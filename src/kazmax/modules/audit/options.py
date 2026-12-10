@@ -1,0 +1,96 @@
+"""Options of the audit module.
+
+Moved from ``kazmax/options/areas/platform.py``; the ids keep their prefixes.
+"""
+
+from __future__ import annotations
+
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.options import Option
+
+_M = "audit"
+
+OPTIONS: tuple[Option, ...] = (
+    # --- audit ----------------------------------------------------------------------------------------------
+    Option(
+        "audit.append_only", _M, B("Append-only audit log", "سجل تدقيق للإضافة فقط"),
+        "table:audit_log",
+        notes="A trigger refuses update, delete and truncate.",
+    ),
+    Option(
+        "audit.export.csv", _M, B("Audit export as CSV", "تصدير سجل التدقيق بصيغة CSV"),
+        "py:kazmax.modules.audit.services.service:AuditService.export_csv",
+    ),
+    Option(
+        "audit.export.json", _M, B("Audit export as JSON", "تصدير سجل التدقيق بصيغة JSON"),
+        "py:kazmax.modules.audit.services.service:AuditService.export_json",
+    ),
+    Option(
+        "audit.from_events", _M,
+        B("Audit entries from domain events", "قيود التدقيق من أحداث النظام"),
+        "py:kazmax.modules.audit.services.service:AuditService.record_event",
+    ),
+    Option(
+        "audit.hash_chain", _M, B("Hash-chain verification", "التحقق من سلسلة التجزئة"),
+        "py:kazmax.modules.audit.services.service:AuditService.verify_chain",
+    ),
+    Option(
+        "audit.log.postgres", _M,
+        B("Hash-chained audit log in Postgres", "سجل تدقيق متسلسل بالتجزئة في بوستغريس"),
+        "py:kazmax.modules.audit.adapters.audit:PostgresAuditLog",
+        requires=("storage.postgres",),
+    ),
+    Option(
+        "audit.record", _M, B("Record an audit entry", "تسجيل قيد تدقيق"),
+        "py:kazmax.modules.audit.services.service:AuditService.record",
+    ),
+    Option(
+        "audit.seal", _M, B("Signed checkpoints of the chain", "نقاط تحقق موقّعة للسلسلة"),
+        "py:kazmax.modules.audit.services.service:AuditService.seal",
+    ),
+    Option(
+        "audit.search", _M, B("Search the audit log", "البحث في سجل التدقيق"),
+        "py:kazmax.modules.audit.services.service:AuditService.search",
+    ),
+    Option(
+        "audit.siem.chronicle", _M,
+        B("Google Security Operations (Chronicle)", "عمليات الأمن من Google (Chronicle)"),
+        "py:kazmax.adapters.observability.siem:ChronicleForwarder",
+        requires=("audit.log.postgres",),
+    ),
+    Option(
+        "audit.siem.destinations", _M, B("SIEM destinations per organisation", "وجهات SIEM لكل جهة"),
+        "table:siem_destinations",
+    ),
+    Option(
+        "audit.siem.elastic", _M, B("Elastic Security", "منصة Elastic Security"),
+        "py:kazmax.adapters.observability.siem:ElasticForwarder",
+        requires=("audit.log.postgres",),
+    ),
+    Option(
+        "audit.siem.forward", _M,
+        B("Forward audit records to a SIEM", "إرسال قيود التدقيق إلى نظام SIEM"),
+        "py:kazmax.modules.audit.services.service:AuditService.forward",
+    ),
+    Option(
+        "audit.siem.qradar", _M, B("IBM QRadar", "منصة IBM QRadar"),
+        "py:kazmax.adapters.observability.siem:QRadarForwarder",
+        requires=("audit.log.postgres",),
+    ),
+    Option(
+        "audit.siem.sentinel", _M, B("Microsoft Sentinel", "منصة Microsoft Sentinel"),
+        "py:kazmax.adapters.observability.siem:SentinelForwarder",
+        requires=("audit.log.postgres",),
+    ),
+    Option(
+        "audit.siem.splunk", _M, B("Splunk (HTTP Event Collector)", "منصة Splunk (مجمّع أحداث HTTP)"),
+        "py:kazmax.adapters.observability.siem:SplunkHecForwarder",
+        requires=("audit.log.postgres",),
+    ),
+    Option(
+        "audit.siem.syslog", _M,
+        B("Syslog (RFC 5424 over TLS)", "بروتوكول Syslog (RFC 5424 عبر TLS)"),
+        "py:kazmax.adapters.observability.siem:SyslogForwarder",
+        requires=("audit.log.postgres",),
+    ),
+)

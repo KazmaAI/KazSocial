@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.audit import (
+from kazmax.modules.audit.ports import (
     AuditEntry,
     AuditLogPort,
     AuditQuery,

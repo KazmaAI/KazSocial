@@ -1,0 +1,9 @@
+id = "audit"
+version = "0.1.0"
+title_en = "Audit"
+title_ar = "سجل التدقيق"
+layer = 1
+kernel = ">=0.1,<1"
+requires = ["storage", "events"]
+prefixes = ["audit."]
+table_prefixes = ["audit_"]

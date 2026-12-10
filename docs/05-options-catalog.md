@@ -2062,18 +2062,18 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `audit.append_only` | Append-only audit log | سجل تدقيق للإضافة فقط | stub | `table:audit_log` |
-| `audit.export.csv` | Audit export as CSV | تصدير سجل التدقيق بصيغة CSV | stub | `py:kazmax.services.audit.service:AuditService.export_csv` |
-| `audit.export.json` | Audit export as JSON | تصدير سجل التدقيق بصيغة JSON | stub | `py:kazmax.services.audit.service:AuditService.export_json` |
-| `audit.from_events` | Audit entries from domain events | قيود التدقيق من أحداث النظام | stub | `py:kazmax.services.audit.service:AuditService.record_event` |
-| `audit.hash_chain` | Hash-chain verification | التحقق من سلسلة التجزئة | stub | `py:kazmax.services.audit.service:AuditService.verify_chain` |
-| `audit.log.postgres` | Hash-chained audit log in Postgres | سجل تدقيق متسلسل بالتجزئة في بوستغريس | stub | `py:kazmax.adapters.storage.audit:PostgresAuditLog` |
-| `audit.record` | Record an audit entry | تسجيل قيد تدقيق | stub | `py:kazmax.services.audit.service:AuditService.record` |
-| `audit.seal` | Signed checkpoints of the chain | نقاط تحقق موقّعة للسلسلة | stub | `py:kazmax.services.audit.service:AuditService.seal` |
-| `audit.search` | Search the audit log | البحث في سجل التدقيق | stub | `py:kazmax.services.audit.service:AuditService.search` |
+| `audit.export.csv` | Audit export as CSV | تصدير سجل التدقيق بصيغة CSV | stub | `py:kazmax.modules.audit.services.service:AuditService.export_csv` |
+| `audit.export.json` | Audit export as JSON | تصدير سجل التدقيق بصيغة JSON | stub | `py:kazmax.modules.audit.services.service:AuditService.export_json` |
+| `audit.from_events` | Audit entries from domain events | قيود التدقيق من أحداث النظام | stub | `py:kazmax.modules.audit.services.service:AuditService.record_event` |
+| `audit.hash_chain` | Hash-chain verification | التحقق من سلسلة التجزئة | stub | `py:kazmax.modules.audit.services.service:AuditService.verify_chain` |
+| `audit.log.postgres` | Hash-chained audit log in Postgres | سجل تدقيق متسلسل بالتجزئة في بوستغريس | stub | `py:kazmax.modules.audit.adapters.audit:PostgresAuditLog` |
+| `audit.record` | Record an audit entry | تسجيل قيد تدقيق | stub | `py:kazmax.modules.audit.services.service:AuditService.record` |
+| `audit.seal` | Signed checkpoints of the chain | نقاط تحقق موقّعة للسلسلة | stub | `py:kazmax.modules.audit.services.service:AuditService.seal` |
+| `audit.search` | Search the audit log | البحث في سجل التدقيق | stub | `py:kazmax.modules.audit.services.service:AuditService.search` |
 | `audit.siem.chronicle` | Google Security Operations (Chronicle) | عمليات الأمن من Google (Chronicle) | stub | `py:kazmax.adapters.observability.siem:ChronicleForwarder` |
 | `audit.siem.destinations` | SIEM destinations per organisation | وجهات SIEM لكل جهة | stub | `table:siem_destinations` |
 | `audit.siem.elastic` | Elastic Security | منصة Elastic Security | stub | `py:kazmax.adapters.observability.siem:ElasticForwarder` |
-| `audit.siem.forward` | Forward audit records to a SIEM | إرسال قيود التدقيق إلى نظام SIEM | stub | `py:kazmax.services.audit.service:AuditService.forward` |
+| `audit.siem.forward` | Forward audit records to a SIEM | إرسال قيود التدقيق إلى نظام SIEM | stub | `py:kazmax.modules.audit.services.service:AuditService.forward` |
 | `audit.siem.qradar` | IBM QRadar | منصة IBM QRadar | stub | `py:kazmax.adapters.observability.siem:QRadarForwarder` |
 | `audit.siem.sentinel` | Microsoft Sentinel | منصة Microsoft Sentinel | stub | `py:kazmax.adapters.observability.siem:SentinelForwarder` |
 | `audit.siem.splunk` | Splunk (HTTP Event Collector) | منصة Splunk (مجمّع أحداث HTTP) | stub | `py:kazmax.adapters.observability.siem:SplunkHecForwarder` |
