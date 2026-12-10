@@ -117,6 +117,7 @@ Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 | `optional` | Modules it uses when they are on, and works without when they are off |
 | `prefixes` | The prefixes of every id it registers (options, events, permissions and so on). Default: its id and a dot |
 | `table_prefixes` | The prefixes of its tables. Default: the last part of its id and `_` |
+| `table_names` | Tables it owns by exact name, when no prefix fits them (such as `jobs`) |
 | `global_tables` | Its tables that carry no tenant (only `storage` and `identity` have any) |
 | `sdk_homes` | Outside SDKs only this module may import (today's `SDK_HOMES`) |
 | `contract` | `draft` until one working path runs through it, then `frozen` |
@@ -514,8 +515,20 @@ Still before wiring anything:
    requires `storage` and `security`): backup credentials are vault
    references, so the backup runner sits above both, and the gates refused
    it inside `storage`.
-   Next: `events`, `effects`, `jobs`, `audit`, `observability`, `i18n`, then
-   `tenancy`, `identity`, `privacy` and `metering`.
+   3d, `effects` (done): the journal and idempotency keys. The effects
+   *service*, which combines the stop-all switch with the outbox, stays
+   legacy until the governor's `Permit` replaces that check (step 5).
+   3e, `events` (done): the outbox, bus and outgoing webhooks; it requires
+   `effects`, because webhook deliveries go through the journal. The record
+   gate found that an endpoint's retry policy lost three of its four settings
+   on save; the whole policy is now one `retry` column.
+   3f, `jobs` (done): the queue, attempts, dead letters, leases and the
+   supervisor. A manifest may now name tables by exact name (`table_names`)
+   when no prefix fits, such as `jobs` and `leases`. The calendar, holiday
+   and recurrence adapters stay with scheduling until step 4.
+   3g, `audit` (done): the append-only, hash-chained log.
+   Next: `observability`, `i18n`, then `tenancy`, `identity`, `privacy` and
+   `metering`.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
 5. Build `governor` from the scattered parts, and `flows` from the mention
