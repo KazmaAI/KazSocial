@@ -470,6 +470,16 @@ Still before wiring anything:
 2. `conversations` and the network contract. This step also lets a module's
    options join the catalogue: `Option.area` takes one of today's areas, so
    it must accept a module id instead.
+   **Done 11 Dec 2026:** `kazmax.modules.conversations` (layer 3): the shared
+   records and their `conv_*` tables, `ConversationStorePort`, `NetworkPort`,
+   interaction and action kinds, event types, 17 options, and stub adapters
+   (Postgres, in-process, and a made-up network for tests). `Option` and
+   `Status` now live in `kazmax.kernel.options`; a module's options carry its
+   id as their area. Until the step 3 modules exist, it declares no
+   `requires` and uses their legacy contracts. The legacy X and audience
+   tables (`x_inbox_items`, `audience_people` and so on) stay until steps 4
+   and 6 move their users. Escalation records are left to the governor
+   (step 5).
 3. Move the layer 1 and layer 2 modules, and fix their Python and SQL
    mismatches as each module's tables move.
 4. Move the layer 4 and layer 5 modules, and turn their X types into

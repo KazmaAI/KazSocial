@@ -31,7 +31,9 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "kazmax.core": (),
     # The kernel (docs/08-modules.md): until step 3 it may import only the rest of the kernel.
     "kazmax.kernel": ("kazmax.core", "kazmax.ports.base"),
-    "kazmax.options": ("kazmax.core", "kazmax.ports.base"),
+    # Modules: tests/test_kernel_gates.py holds the finer rules (docs/08-modules.md, "The rules").
+    "kazmax.modules": ("kazmax.core", "kazmax.ports", "kazmax.kernel"),
+    "kazmax.options": ("kazmax.core", "kazmax.ports.base", "kazmax.kernel"),
     "kazmax.ports": ("kazmax.core",),
     "kazmax.adapters": ("kazmax.core", "kazmax.ports", *SUPPORT),
     "kazmax.services": ("kazmax.core", "kazmax.ports", *SUPPORT),

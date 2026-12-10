@@ -13,6 +13,8 @@ from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
+from kazmax.kernel.loader import ModuleInfo, find_builtin
+from kazmax.kernel.registry import table_owners
 from kazmax.options.model import Option, Status
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
@@ -24,12 +26,18 @@ _CREATE_TABLE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a
 
 
 @cache
-def schema_tables() -> frozenset[str]:
-    """Every table the migrations create."""
+def legacy_tables() -> frozenset[str]:
+    """Every table the legacy migrations (``kazmax/db/migrations``) create."""
     names: set[str] = set()
     for path in sorted(MIGRATIONS.glob("*.sql")):
         names.update(m.group(1).lower() for m in _CREATE_TABLE.finditer(path.read_text(encoding="utf-8")))
     return frozenset(names)
+
+
+def schema_tables(modules: tuple[ModuleInfo, ...] | None = None) -> frozenset[str]:
+    """Every table the migrations create: the legacy ones, and those of *modules* (built-in by default)."""
+    modules = find_builtin() if modules is None else modules
+    return legacy_tables() | frozenset(table_owners(modules))
 
 
 @cache

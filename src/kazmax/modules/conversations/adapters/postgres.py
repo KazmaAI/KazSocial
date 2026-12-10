@@ -1,0 +1,172 @@
+"""Conversations kept in Postgres.
+
+The conv_* tables of this module, under row-level security; psycopg, imported inside methods.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import datetime
+from uuid import UUID
+
+from kazmax.core.context import Context
+from kazmax.core.ids import MemberId, WorkspaceId
+from kazmax.core.paging import PageOf, PageRequest
+from kazmax.modules.conversations.ports import (
+    AccountStatus,
+    ConnectedAccount,
+    ConnectedAccountId,
+    Conversation,
+    ConversationId,
+    ConversationStorePort,
+    Draft,
+    DraftId,
+    DraftState,
+    DraftVersion,
+    HandleRecord,
+    IdentityLink,
+    IdentityLinkId,
+    InboxFilter,
+    InboxItem,
+    InboxItemId,
+    InboxStatus,
+    Interaction,
+    InteractionId,
+    NetworkId,
+    NetworkPerson,
+    NetworkPersonId,
+    Publication,
+    PublicationId,
+    PublicationState,
+)
+from kazmax.ports.base import Adapter
+
+
+class PostgresConversationStore(Adapter, ConversationStorePort):
+    """Conversations kept in Postgres. Stub: every method raises NotWired."""
+
+    option_id = "conversations.store.postgres"
+
+    async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
+        self._not_wired()
+
+    async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
+        self._not_wired()
+
+    async def accounts(
+        self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
+    ) -> tuple[ConnectedAccount, ...]:
+        self._not_wired()
+
+    async def set_account_status(
+        self, ctx: Context, account_id: ConnectedAccountId, status: AccountStatus,
+    ) -> None:
+        self._not_wired()
+
+    async def find_person(
+        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
+    ) -> NetworkPerson | None:
+        self._not_wired()
+
+    async def upsert_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
+        self._not_wired()
+
+    async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:
+        self._not_wired()
+
+    async def people(
+        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
+    ) -> PageOf[NetworkPerson]:
+        self._not_wired()
+
+    async def handles(self, ctx: Context, person_id: NetworkPersonId) -> tuple[HandleRecord, ...]:
+        self._not_wired()
+
+    async def mark_person_deleted(self, ctx: Context, person_id: NetworkPersonId, at: datetime) -> None:
+        self._not_wired()
+
+    async def propose_link(self, ctx: Context, link: IdentityLink) -> IdentityLinkId:
+        self._not_wired()
+
+    async def confirm_link(self, ctx: Context, link_id: IdentityLinkId, consent_record_id: UUID) -> None:
+        self._not_wired()
+
+    async def revoke_link(self, ctx: Context, link_id: IdentityLinkId) -> None:
+        self._not_wired()
+
+    async def links(self, ctx: Context, person_id: NetworkPersonId) -> tuple[IdentityLink, ...]:
+        self._not_wired()
+
+    async def add_interaction(self, ctx: Context, interaction: Interaction) -> InteractionId | None:
+        self._not_wired()
+
+    async def get_interaction(self, ctx: Context, interaction_id: InteractionId) -> Interaction:
+        self._not_wired()
+
+    async def interactions(
+        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, kinds: frozenset[str],
+    ) -> PageOf[Interaction]:
+        self._not_wired()
+
+    async def person_interactions(
+        self, ctx: Context, person_id: NetworkPersonId, kinds: frozenset[str],
+    ) -> int:
+        self._not_wired()
+
+    async def mark_content_deleted(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
+    ) -> int:
+        self._not_wired()
+
+    async def upsert_conversation(self, ctx: Context, conversation: Conversation) -> ConversationId:
+        self._not_wired()
+
+    async def get_conversation(self, ctx: Context, conversation_id: ConversationId) -> Conversation:
+        self._not_wired()
+
+    async def create_draft(self, ctx: Context, draft: Draft, first: DraftVersion) -> DraftId:
+        self._not_wired()
+
+    async def add_version(self, ctx: Context, version: DraftVersion) -> int:
+        self._not_wired()
+
+    async def get_draft(self, ctx: Context, draft_id: DraftId) -> Draft:
+        self._not_wired()
+
+    async def versions(self, ctx: Context, draft_id: DraftId) -> tuple[DraftVersion, ...]:
+        self._not_wired()
+
+    async def set_draft_state(self, ctx: Context, draft_id: DraftId, state: DraftState) -> None:
+        self._not_wired()
+
+    async def record_publication(self, ctx: Context, publication: Publication) -> PublicationId:
+        self._not_wired()
+
+    async def set_publication_state(
+        self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
+        detail: str,
+    ) -> None:
+        self._not_wired()
+
+    async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:
+        self._not_wired()
+
+    async def publication_by_external_id(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> Publication | None:
+        self._not_wired()
+
+    async def add_inbox_item(self, ctx: Context, item: InboxItem) -> InboxItemId:
+        self._not_wired()
+
+    async def inbox(self, ctx: Context, query: InboxFilter, page: PageRequest) -> PageOf[InboxItem]:
+        self._not_wired()
+
+    async def update_inbox_item(
+        self, ctx: Context, item_id: InboxItemId, status: InboxStatus, assignee: MemberId | None,
+        snoozed_until: datetime | None, labels: tuple[str, ...],
+    ) -> None:
+        self._not_wired()
+
+    async def inbox_counts(self, ctx: Context, query: InboxFilter) -> Mapping[InboxStatus, int]:
+        self._not_wired()

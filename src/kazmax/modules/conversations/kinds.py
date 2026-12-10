@@ -1,0 +1,28 @@
+"""The kinds every network maps onto: what people do, and what the account does.
+
+A network module maps its own events onto these interaction kinds, and may
+register kinds of its own (docs/08-modules.md, "Closed lists become registries").
+"""
+
+from __future__ import annotations
+
+from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.registry import Declaration
+
+INTERACTION_KINDS = (
+    Declaration("conversations.mention", B("A mention of the account", "إشارة إلى الحساب")),
+    Declaration("conversations.summon", B("A summon: the account is asked to answer someone else's post",
+                                          "استدعاء: يُطلب من الحساب الرد على منشور لشخص آخر")),
+    Declaration("conversations.public_reply", B("A public reply to the account", "رد علني على الحساب")),
+    Declaration("conversations.quote", B("A quote of the account's post", "اقتباس لمنشور الحساب")),
+    Declaration("conversations.private_message", B("A private message", "رسالة خاصة")),
+    Declaration("conversations.reaction", B("A reaction, such as a like", "تفاعل، مثل الإعجاب")),
+)
+
+ACTION_KINDS = (
+    Declaration("conversations.publish", B("Publish something new", "نشر محتوى جديد")),
+    Declaration("conversations.reply", B("Reply in public", "الرد علنًا")),
+    Declaration("conversations.send_private", B("Send a private message", "إرسال رسالة خاصة")),
+    Declaration("conversations.delete", B("Delete something the account published",
+                                          "حذف محتوى نشره الحساب")),
+)

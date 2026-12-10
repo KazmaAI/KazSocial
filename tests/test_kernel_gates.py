@@ -16,6 +16,8 @@ from conftest import SampleTree
 from kazmax.kernel import gates
 from kazmax.kernel.loader import find_builtin
 from kazmax.kernel.registry import RegistryKind, registry_problems
+from kazmax.options.anchors import legacy_tables
+from kazmax.options.registry import area_options
 
 SRC = Path(gates.__file__).resolve().parents[1]
 ROOT = SRC.parents[1]
@@ -169,7 +171,7 @@ def _secured(table: str, extra: str = "") -> str:
 
 
 def test_module_tables_are_owned_secured_and_linked_downwards(real_modules) -> None:
-    assert gates.table_problems(real_modules, legacy_tables=frozenset()) == []
+    assert gates.table_problems(real_modules, legacy_tables=legacy_tables()) == []
 
 
 def test_table_checker_catches_bad_tables(sample_tree: SampleTree) -> None:
@@ -332,7 +334,8 @@ def test_record_checker_catches_fields_and_enums_that_differ(sample_tree: Sample
 # -- rule 7: declarations -----------------------------------------------------
 
 def test_module_declarations_are_owned_and_unique(real_modules) -> None:
-    assert registry_problems(real_modules, {RegistryKind.OPTIONS: frozenset()}) == []
+    legacy = {RegistryKind.OPTIONS: frozenset(o.id for o in area_options())}
+    assert registry_problems(real_modules, legacy) == []
 
 
 # -- rule 10: frozen contracts ------------------------------------------------

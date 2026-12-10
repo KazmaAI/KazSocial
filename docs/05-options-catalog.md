@@ -1,7 +1,7 @@
 # Options catalogue
 
-Generated from `src/kazmax/options/` by `scripts/gen_catalog.py`. Do not
-edit by hand.
+Generated from `src/kazmax/options/` and the modules' `options.py` by
+`scripts/gen_catalog.py`. Do not edit by hand.
 
 Every option KazmaX offers has its place in the code from day 0.
 **wired** means it works. **stub** means its contract and class exist, and
@@ -46,7 +46,8 @@ calling it raises `NotWired`.
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
-| **all** | **2564** | **62** | **2502** |
+| conversations | 17 | 2 | 15 |
+| **all** | **2581** | **64** | **2517** |
 
 ## core
 
@@ -2786,3 +2787,25 @@ calling it raises `NotWired`.
 | `x.sim.record` | Record X answers for replay | تسجيل ردود X لإعادة تشغيلها | stub | `py:kazmax.adapters.x.recorder:RecordingX` |
 | `x.sim.replay` | Recorded X answers replayed in tests | إعادة تشغيل ردود X المسجّلة في الاختبارات | stub | `py:kazmax.adapters.x.replay:ReplayX` |
 | `x.sim.shadow` | Shadow mode: never sends to X | الوضع الظلي: لا يرسل شيئًا إلى X | stub | `py:kazmax.adapters.x.shadow:ShadowX` |
+
+## conversations
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.confirm_link` |
+| `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazmax.modules.conversations.adapters.simulated:SimulatedNetwork` |
+| `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
+| `conversations.person_counts` | How often a person interacted, by kind | عدد تفاعلات الشخص حسب النوع | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.person_interactions` |
+| `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazmax.modules.conversations.adapters.in_memory:InMemoryConversationStore` |
+| `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | stub | `py:kazmax.modules.conversations.adapters.postgres:PostgresConversationStore` |
+| `conversations.store_contract` | The shared store of every network's conversations | المخزن المشترك لمحادثات كل المنصات | wired | `py:kazmax.modules.conversations.ports:ConversationStorePort` |
+| `conversations.table.accounts` | Table: connected accounts | جدول: الحسابات المرتبطة | stub | `table:conv_accounts` |
+| `conversations.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:conv_draft_versions` |
+| `conversations.table.drafts` | Table: drafts | جدول: المسودات | stub | `table:conv_drafts` |
+| `conversations.table.handles` | Table: handle history | جدول: سجل المعرّفات | stub | `table:conv_handles` |
+| `conversations.table.identity_links` | Table: identity links | جدول: روابط الهوية | stub | `table:conv_identity_links` |
+| `conversations.table.inbox_items` | Table: inbox items | جدول: عناصر صندوق الوارد | stub | `table:conv_inbox_items` |
+| `conversations.table.interactions` | Table: interactions | جدول: التفاعلات | stub | `table:conv_interactions` |
+| `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
+| `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
+| `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |

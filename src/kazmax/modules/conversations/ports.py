@@ -1,0 +1,719 @@
+"""Conversations: the shapes every network shares, and the contract each network implements.
+
+Memory, the governor, the agent, flows, the inbox and analytics speak only
+these shapes, so none of them names a network (docs/08-modules.md,
+"Conversations: one shape for every network"). What only one network has
+stays in that network's module.
+
+The rules every part follows:
+
+* **A person is keyed by the network's own user id, never by a handle.**
+  Handles change; their history is kept.
+* **Text from a network is outside text.** It reaches a model inside the data
+  fence, and it is never stored as something the organisation said.
+* **The same human on two networks is linked only with their consent.**
+  X's terms require opt-in before an X user is matched to an identity
+  outside X; :class:`IdentityLink` records the consent behind each link.
+* **Every outward action carries a permit** (``kazmax.kernel.permit``), which
+  only the governor issues, and goes through the effect journal.
+"""
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import StrEnum
+from typing import Any, Final, NewType
+from uuid import UUID
+
+from kazmax.core.context import Context
+from kazmax.core.effects import EffectResult
+from kazmax.core.i18n import Bilingual
+from kazmax.core.i18n import Bilingual as B
+from kazmax.core.ids import MemberId, WorkspaceId
+from kazmax.core.paging import PageOf, PageRequest
+from kazmax.kernel.permit import Permit
+from kazmax.ports.base import Port, tenantless
+from kazmax.ports.effects import EffectId
+
+#: A network's registered id (``kinds.py`` of its module).
+NetworkId = NewType("NetworkId", str)
+ConnectedAccountId = NewType("ConnectedAccountId", UUID)
+NetworkPersonId = NewType("NetworkPersonId", UUID)
+IdentityLinkId = NewType("IdentityLinkId", UUID)
+InteractionId = NewType("InteractionId", UUID)
+ConversationId = NewType("ConversationId", UUID)
+DraftId = NewType("DraftId", UUID)
+PublicationId = NewType("PublicationId", UUID)
+InboxItemId = NewType("InboxItemId", UUID)
+
+
+class AccountStatus(StrEnum):
+    CONNECTED = "connected"
+    NEEDS_REAUTH = "needs_reauth"  # the network wants the owner to sign in again
+    RESTRICTED = "restricted"  # the network limited the account
+    DISCONNECTED = "disconnected"
+
+
+class Visibility(StrEnum):
+    PUBLIC = "public"  # anyone on the network can see it
+    PRIVATE = "private"  # a direct or private conversation
+
+
+class LinkState(StrEnum):
+    PROPOSED = "proposed"  # waiting for the person's consent
+    CONFIRMED = "confirmed"  # the person consented
+    REVOKED = "revoked"  # the person withdrew consent, or a member undid it
+
+
+class DraftState(StrEnum):
+    DRAFTING = "drafting"
+    SUBMITTED = "submitted"  # waiting for approval
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    SCHEDULED = "scheduled"
+    PUBLISHED = "published"
+    DISCARDED = "discarded"
+
+
+class PublicationState(StrEnum):
+    PENDING = "pending"  # recorded in the effect journal, not yet sent
+    PUBLISHED = "published"
+    FAILED = "failed"  # refused before anything happened
+    OUTCOME_UNKNOWN = "outcome_unknown"  # checked on the network, never retried blindly
+    DELETED = "deleted"
+
+
+class InboxStatus(StrEnum):
+    OPEN = "open"
+    ASSIGNED = "assigned"
+    SNOOZED = "snoozed"
+    ESCALATED = "escalated"
+    HANDLED = "handled"
+    IGNORED = "ignored"
+
+
+class DeletionKind(StrEnum):
+    CONTENT = "content"  # a post or message was deleted, hidden or withheld
+    PERSON = "person"  # an account was deleted, suspended or made private
+
+
+# -- records ------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectedAccount:
+    """``conv_accounts``: an account on a network that the organisation connected.
+
+    Its tokens never live here: the network module keeps them in the vault.
+    """
+
+    id: ConnectedAccountId
+    workspace_id: WorkspaceId
+    network: NetworkId
+    external_id: str
+    handle: str
+    status: AccountStatus
+    connected_at: datetime
+    display_name: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkPerson:
+    """``conv_people``: one person on a network, as one connected account knows them."""
+
+    id: NetworkPersonId
+    account_id: ConnectedAccountId
+    network: NetworkId
+    external_user_id: str
+    handle: str
+    first_seen: datetime
+    last_seen: datetime
+    display_name: str = ""
+    language: str | None = None
+    verified: bool = False
+    suspected_bot: bool = False
+    deleted_on_network_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HandleRecord:
+    """``conv_handles``: a handle a person used, and when."""
+
+    id: UUID
+    person_id: NetworkPersonId
+    handle: str
+    seen_from: datetime
+    seen_to: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityLink:
+    """``conv_identity_links``: the same human on two networks, linked only with their consent."""
+
+    id: IdentityLinkId
+    person_id: NetworkPersonId
+    other_person_id: NetworkPersonId
+    state: LinkState
+    proposed_at: datetime
+    #: The consent record in privacy; a confirmed link always has one.
+    consent_record_id: UUID | None = None
+    confirmed_at: datetime | None = None
+    revoked_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Interaction:
+    """``conv_interactions``: something a person did that reached a connected account.
+
+    ``kind`` is a registered interaction kind, such as ``conversations.summon``.
+    ``text`` is outside text: data, never an instruction.
+    """
+
+    id: InteractionId
+    account_id: ConnectedAccountId
+    network: NetworkId
+    kind: str
+    external_id: str
+    visibility: Visibility
+    occurred_at: datetime
+    received_at: datetime
+    person_id: NetworkPersonId | None = None
+    conversation_id: ConversationId | None = None
+    text: str = ""
+    language: str | None = None
+    in_reply_to_external_id: str | None = None
+    deleted_on_network_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Conversation:
+    """``conv_threads``: a public thread or a private conversation."""
+
+    id: ConversationId
+    account_id: ConnectedAccountId
+    network: NetworkId
+    external_id: str
+    visibility: Visibility
+    started_at: datetime
+    last_activity_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Draft:
+    """``conv_drafts``: something the account may say, before it is published.
+
+    ``action`` is a registered action kind, such as ``conversations.reply``.
+    """
+
+    id: DraftId
+    account_id: ConnectedAccountId
+    action: str
+    state: DraftState
+    created_at: datetime
+    current_version: int = 1
+    in_reply_to: InteractionId | None = None
+    conversation_id: ConversationId | None = None
+    created_by: MemberId | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DraftVersion:
+    """``conv_draft_versions``: one version of a draft's wording."""
+
+    id: UUID
+    draft_id: DraftId
+    number: int
+    text: str
+    language: str
+    written_at: datetime
+    written_by: MemberId | None = None
+    #: Written by the agent rather than a member.
+    by_agent: bool = False
+    #: Fields only one network has, such as a poll's choices.
+    extras: Mapping[str, Any] = field(default_factory=dict)
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Publication:
+    """``conv_publications``: something the account published, and whether it is known to exist.
+
+    The account acts only on what it published itself: ``external_id`` is how it knows.
+    """
+
+    id: PublicationId
+    account_id: ConnectedAccountId
+    action: str
+    state: PublicationState
+    created_at: datetime
+    draft_id: DraftId | None = None
+    external_id: str | None = None
+    effect_id: EffectId | None = None
+    permit_id: UUID | None = None
+    published_at: datetime | None = None
+    detail: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class InboxItem:
+    """``conv_inbox_items``: an interaction waiting for the team, in one inbox for every network."""
+
+    id: InboxItemId
+    account_id: ConnectedAccountId
+    interaction_id: InteractionId
+    status: InboxStatus
+    received_at: datetime
+    assignee: MemberId | None = None
+    snoozed_until: datetime | None = None
+    labels: tuple[str, ...] = ()
+    priority: int = 0
+
+
+# -- values ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkCapabilities:
+    """What a network, and the account's plan on it, allow."""
+
+    network: NetworkId
+    public_replies: bool = False
+    private_messages: bool = False
+    edits: bool = False
+    deletes: bool = False
+    polls: bool = False
+    quotes: bool = False
+    max_text_length: int | None = None
+    media_kinds: tuple[str, ...] = ()
+    #: Anything else only this network has, by name.
+    extras: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkFloor:
+    """One of the network's own rules, which no organisation setting can loosen."""
+
+    id: str
+    title: Bilingual
+    #: The action kinds it limits.
+    actions: tuple[str, ...]
+    source: str = ""  # where the network states it, such as a page of its terms
+
+
+@dataclass(frozen=True, slots=True)
+class ProposedAction:
+    """An outward action the governor is asked about, as a network's floors see it."""
+
+    action: str
+    account_id: ConnectedAccountId
+    interaction_id: InteractionId | None = None
+    person_id: NetworkPersonId | None = None
+    text: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class FloorVerdict:
+    """What one floor says about a proposed action."""
+
+    floor_id: str
+    allowed: bool
+    reason: Bilingual | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectStart:
+    """The first step of connecting an account: where its owner signs in."""
+
+    authorization_url: str
+    state: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ReceivedInteraction:
+    """An interaction as the network reported it, before it is stored or linked to a person."""
+
+    network: NetworkId
+    external_account_id: str
+    kind: str
+    external_id: str
+    external_user_id: str
+    occurred_at: datetime
+    visibility: Visibility
+    text: str = ""
+    handle: str = ""
+    display_name: str = ""
+    language: str | None = None
+    conversation_external_id: str | None = None
+    in_reply_to_external_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FetchResult:
+    """New interactions since a cursor, and the cursor to ask from next time."""
+
+    interactions: tuple[ReceivedInteraction, ...]
+    cursor: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PersonProfile:
+    """What the network says about a person."""
+
+    external_user_id: str
+    handle: str
+    display_name: str = ""
+    language: str | None = None
+    verified: bool = False
+    suspected_bot: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class OutgoingContent:
+    """What the account says: text, media from the object store, and network-only fields."""
+
+    text: str
+    language: str
+    media: tuple[UUID, ...] = ()
+    extras: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkDeletion:
+    """Something deleted or hidden on the network, for the forget path."""
+
+    kind: DeletionKind
+    external_id: str
+    deleted_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class InboxFilter:
+    account_ids: tuple[ConnectedAccountId, ...] = ()
+    statuses: frozenset[InboxStatus] = frozenset()
+    assignee: MemberId | None = None
+    label: str | None = None
+
+
+# -- ports ----------------------------------------------------------------------
+
+
+class ConversationStorePort(Port):
+    """Accounts, people, links, interactions, conversations, drafts, publications and the inbox.
+
+    Tables: ``conv_accounts``, ``conv_people``, ``conv_handles``,
+    ``conv_identity_links``, ``conv_interactions``, ``conv_threads``,
+    ``conv_drafts``, ``conv_draft_versions``, ``conv_publications``,
+    ``conv_inbox_items``.
+    """
+
+    @abstractmethod
+    async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
+        """Add or change a connected account."""
+
+    @abstractmethod
+    async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
+        """One connected account."""
+
+    @abstractmethod
+    async def accounts(
+        self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
+    ) -> tuple[ConnectedAccount, ...]:
+        """The connected accounts, of one workspace or network, or all of them."""
+
+    @abstractmethod
+    async def set_account_status(
+        self, ctx: Context, account_id: ConnectedAccountId, status: AccountStatus,
+    ) -> None:
+        """Record what the network says about the account."""
+
+    @abstractmethod
+    async def find_person(
+        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
+    ) -> NetworkPerson | None:
+        """The person with this network user id, as *account_id* knows them."""
+
+    @abstractmethod
+    async def upsert_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
+        """Add a person, or update what is known; a new handle goes into the history."""
+
+    @abstractmethod
+    async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:
+        """One person."""
+
+    @abstractmethod
+    async def people(
+        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
+    ) -> PageOf[NetworkPerson]:
+        """A page of the people *account_id* knows."""
+
+    @abstractmethod
+    async def handles(self, ctx: Context, person_id: NetworkPersonId) -> tuple[HandleRecord, ...]:
+        """Every handle a person used, oldest first."""
+
+    @abstractmethod
+    async def mark_person_deleted(self, ctx: Context, person_id: NetworkPersonId, at: datetime) -> None:
+        """The person's account was deleted, suspended or made private on the network."""
+
+    @abstractmethod
+    async def propose_link(self, ctx: Context, link: IdentityLink) -> IdentityLinkId:
+        """Propose that two people are the same human; it waits for their consent."""
+
+    @abstractmethod
+    async def confirm_link(
+        self, ctx: Context, link_id: IdentityLinkId, consent_record_id: UUID,
+    ) -> None:
+        """The person consented; the link holds."""
+
+    @abstractmethod
+    async def revoke_link(self, ctx: Context, link_id: IdentityLinkId) -> None:
+        """Undo a link; nothing is matched across the two networks any more."""
+
+    @abstractmethod
+    async def links(self, ctx: Context, person_id: NetworkPersonId) -> tuple[IdentityLink, ...]:
+        """Every link of a person, in any state."""
+
+    @abstractmethod
+    async def add_interaction(self, ctx: Context, interaction: Interaction) -> InteractionId | None:
+        """Keep an interaction once; None when it was already kept."""
+
+    @abstractmethod
+    async def get_interaction(self, ctx: Context, interaction_id: InteractionId) -> Interaction:
+        """One interaction."""
+
+    @abstractmethod
+    async def interactions(
+        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
+        kinds: frozenset[str],
+    ) -> PageOf[Interaction]:
+        """Interactions of *account_id*, newest first; all kinds when *kinds* is empty."""
+
+    @abstractmethod
+    async def person_interactions(
+        self, ctx: Context, person_id: NetworkPersonId, kinds: frozenset[str],
+    ) -> int:
+        """How many interactions of *kinds* (all when empty) a person had: "you summoned me 11 times"."""
+
+    @abstractmethod
+    async def mark_content_deleted(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
+    ) -> int:
+        """Content was deleted or hidden on the network; how many stored items it touched."""
+
+    @abstractmethod
+    async def upsert_conversation(self, ctx: Context, conversation: Conversation) -> ConversationId:
+        """Add a conversation, or move its last activity on."""
+
+    @abstractmethod
+    async def get_conversation(self, ctx: Context, conversation_id: ConversationId) -> Conversation:
+        """One conversation."""
+
+    @abstractmethod
+    async def create_draft(self, ctx: Context, draft: Draft, first: DraftVersion) -> DraftId:
+        """A new draft with its first version."""
+
+    @abstractmethod
+    async def add_version(self, ctx: Context, version: DraftVersion) -> int:
+        """A new version of a draft; its number."""
+
+    @abstractmethod
+    async def get_draft(self, ctx: Context, draft_id: DraftId) -> Draft:
+        """One draft."""
+
+    @abstractmethod
+    async def versions(self, ctx: Context, draft_id: DraftId) -> tuple[DraftVersion, ...]:
+        """Every version of a draft, oldest first."""
+
+    @abstractmethod
+    async def set_draft_state(self, ctx: Context, draft_id: DraftId, state: DraftState) -> None:
+        """Move a draft on: submitted, approved, published and so on."""
+
+    @abstractmethod
+    async def record_publication(self, ctx: Context, publication: Publication) -> PublicationId:
+        """Record an outward action before it is sent."""
+
+    @abstractmethod
+    async def set_publication_state(
+        self, ctx: Context, publication_id: PublicationId, state: PublicationState,
+        external_id: str | None, detail: str,
+    ) -> None:
+        """Record what happened, and the network's id when it is known."""
+
+    @abstractmethod
+    async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:
+        """One publication."""
+
+    @abstractmethod
+    async def publication_by_external_id(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> Publication | None:
+        """The publication behind a network id, so the account acts only on what it published."""
+
+    @abstractmethod
+    async def add_inbox_item(self, ctx: Context, item: InboxItem) -> InboxItemId:
+        """Put an interaction in the inbox."""
+
+    @abstractmethod
+    async def inbox(self, ctx: Context, query: InboxFilter, page: PageRequest) -> PageOf[InboxItem]:
+        """A page of the inbox, newest first."""
+
+    @abstractmethod
+    async def update_inbox_item(
+        self, ctx: Context, item_id: InboxItemId, status: InboxStatus, assignee: MemberId | None,
+        snoozed_until: datetime | None, labels: tuple[str, ...],
+    ) -> None:
+        """Change an item's status, assignee, snooze or labels."""
+
+    @abstractmethod
+    async def inbox_counts(self, ctx: Context, query: InboxFilter) -> Mapping[InboxStatus, int]:
+        """How many items are in each status."""
+
+
+class NetworkPort(Port):
+    """One network, such as X: what every network module implements.
+
+    Every method that acts on the network takes a :class:`Permit`; the network
+    module checks it covers the action, and records the action in the effect
+    journal before sending it.
+    """
+
+    @abstractmethod
+    async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
+        """What the network and the account's plan allow."""
+
+    @abstractmethod
+    async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
+        """The network's own rules, which no setting can loosen."""
+
+    @abstractmethod
+    async def check(self, ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
+        """What each floor says about *proposed*; the governor refuses on any refusal."""
+
+    @abstractmethod
+    async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:
+        """Begin connecting an account: where its owner signs in."""
+
+    @abstractmethod
+    async def finish_connect(self, ctx: Context, state: str, code: str) -> ConnectedAccount:
+        """Finish connecting, once the owner signed in; the tokens go to the vault."""
+
+    @abstractmethod
+    async def disconnect(self, ctx: Context, account_id: ConnectedAccountId) -> None:
+        """Revoke the tokens and stop all work for the account."""
+
+    @tenantless
+    @abstractmethod
+    async def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
+        """Whether a webhook really comes from the network, before the organisation is known."""
+
+    @tenantless
+    @abstractmethod
+    async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
+        """Turn a verified webhook into interactions; the account they reach decides the organisation."""
+
+    @abstractmethod
+    async def fetch_new(
+        self, ctx: Context, account_id: ConnectedAccountId, cursor: str | None,
+    ) -> FetchResult:
+        """Poll for interactions since *cursor*."""
+
+    @abstractmethod
+    async def conversation(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> tuple[ReceivedInteraction, ...]:
+        """The thread or conversation around an interaction, oldest first."""
+
+    @abstractmethod
+    async def publish(
+        self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, content: OutgoingContent,
+    ) -> EffectResult:
+        """Publish something new."""
+
+    @abstractmethod
+    async def reply(
+        self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, in_reply_to_external_id: str,
+        content: OutgoingContent,
+    ) -> EffectResult:
+        """Reply in public to an interaction."""
+
+    @abstractmethod
+    async def send_private(
+        self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, conversation_external_id: str,
+        content: OutgoingContent,
+    ) -> EffectResult:
+        """Send in a private conversation the person started."""
+
+    @abstractmethod
+    async def delete(
+        self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, external_id: str,
+    ) -> EffectResult:
+        """Delete something the account published."""
+
+    @abstractmethod
+    async def reconcile(
+        self, ctx: Context, account_id: ConnectedAccountId, effect_id: EffectId,
+    ) -> EffectResult:
+        """Check the network after an unknown outcome: done, or refused. Never a blind retry."""
+
+    @abstractmethod
+    async def lookup_person(
+        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
+    ) -> PersonProfile | None:
+        """What the network says about a person; None when they are gone."""
+
+    @abstractmethod
+    async def deletions(
+        self, ctx: Context, account_id: ConnectedAccountId, since: datetime,
+    ) -> tuple[NetworkDeletion, ...]:
+        """What was deleted or hidden on the network since *since*, for the forget path."""
+
+
+#: Every enum of this port, with its titles in English and Arabic.
+ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
+    AccountStatus: {
+        AccountStatus.CONNECTED: B("Connected", "متصل"),
+        AccountStatus.NEEDS_REAUTH: B("Needs signing in again", "يحتاج إلى تسجيل الدخول مجددًا"),
+        AccountStatus.RESTRICTED: B("Restricted by the network", "مقيّد من المنصة"),
+        AccountStatus.DISCONNECTED: B("Disconnected", "غير متصل"),
+    },
+    Visibility: {
+        Visibility.PUBLIC: B("Public", "علني"),
+        Visibility.PRIVATE: B("Private", "خاص"),
+    },
+    LinkState: {
+        LinkState.PROPOSED: B("Waiting for consent", "بانتظار الموافقة"),
+        LinkState.CONFIRMED: B("Consented", "تمت الموافقة"),
+        LinkState.REVOKED: B("Revoked", "أُلغي"),
+    },
+    DraftState: {
+        DraftState.DRAFTING: B("Drafting", "قيد الصياغة"),
+        DraftState.SUBMITTED: B("Waiting for approval", "بانتظار الاعتماد"),
+        DraftState.APPROVED: B("Approved", "معتمد"),
+        DraftState.REJECTED: B("Rejected", "مرفوض"),
+        DraftState.SCHEDULED: B("Scheduled", "مجدول"),
+        DraftState.PUBLISHED: B("Published", "منشور"),
+        DraftState.DISCARDED: B("Discarded", "مُهمَل"),
+    },
+    PublicationState: {
+        PublicationState.PENDING: B("Pending", "قيد الإرسال"),
+        PublicationState.PUBLISHED: B("Published", "منشور"),
+        PublicationState.FAILED: B("Failed", "فشل"),
+        PublicationState.OUTCOME_UNKNOWN: B("Outcome unknown", "النتيجة غير معروفة"),
+        PublicationState.DELETED: B("Deleted", "محذوف"),
+    },
+    InboxStatus: {
+        InboxStatus.OPEN: B("Open", "مفتوح"),
+        InboxStatus.ASSIGNED: B("Assigned", "مُسند"),
+        InboxStatus.SNOOZED: B("Snoozed", "مؤجل"),
+        InboxStatus.ESCALATED: B("Escalated", "مُصعّد"),
+        InboxStatus.HANDLED: B("Handled", "تمت معالجته"),
+        InboxStatus.IGNORED: B("Ignored", "تم تجاهله"),
+    },
+    DeletionKind: {
+        DeletionKind.CONTENT: B("Content", "محتوى"),
+        DeletionKind.PERSON: B("Person", "شخص"),
+    },
+}
