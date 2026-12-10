@@ -24,7 +24,7 @@ from kazmax.options.areas.platform import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 #: The platform areas not yet moved into modules; each moved one is found among the modules below.
-LEGACY_PORTS = ("jobs", "scheduling", "effects", "audit", "privacy", "events", "observability", "metering",
+LEGACY_PORTS = ("jobs", "scheduling", "audit", "privacy", "events", "observability", "metering",
                 "plugins")
 LEGACY_ADAPTERS = ("storage", "jobs", "events", "observability", "metering")
 #: The platform's modules: layers 1 and 2 (docs/08-modules.md).
@@ -164,7 +164,7 @@ def test_port_methods_are_async_and_tenant_first() -> None:
 
 
 def test_the_stop_switch_is_not_redeclared_here() -> None:
-    from kazmax.ports import effects
+    from kazmax.modules.effects import ports as effects
 
     assert not hasattr(effects, "StopSwitchPort"), "the stop-all switch belongs to approvals' KillSwitchPort"
 

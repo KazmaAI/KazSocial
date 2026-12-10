@@ -273,55 +273,6 @@ OPTIONS: tuple[Option, ...] = (
         B("Weekend rules per country", "قواعد عطلة نهاية الأسبوع لكل دولة"),
         "py:kazmax.services.scheduling.holidays:CountryHolidays",
     ),
-    # --- effects --------------------------------------------------------------------------------------------
-    Option(
-        "effects.api_idempotency", Area.EFFECTS,
-        B("Idempotency-Key on the API", "مفتاح منع التكرار في الواجهة البرمجية"),
-        "py:kazmax.services.effects.idempotency:IdempotencyService.run",
-        requires=("effects.idempotency.postgres",),
-    ),
-    Option(
-        "effects.idempotency.postgres", Area.EFFECTS,
-        B("Idempotency keys in Postgres", "مفاتيح منع التكرار في بوستغريس"),
-        "py:kazmax.adapters.storage.effects:PostgresIdempotencyStore",
-        requires=("storage.postgres",),
-    ),
-    Option(
-        "effects.idempotency_records", Area.EFFECTS,
-        B("Stored idempotency keys", "مفاتيح منع التكرار المخزنة"),
-        "table:idempotency_keys",
-    ),
-    Option(
-        "effects.journal.postgres", Area.EFFECTS,
-        B("Effect journal in Postgres", "دفتر الإجراءات الخارجية في بوستغريس"),
-        "py:kazmax.adapters.storage.effects:PostgresEffectJournal",
-        requires=("storage.postgres",),
-    ),
-    Option(
-        "effects.journal_records", Area.EFFECTS, B("Effect journal records", "سجلات دفتر الإجراءات"),
-        "table:effect_journal",
-    ),
-    Option(
-        "effects.outbox", Area.EFFECTS,
-        B("Run recorded actions after commit", "تنفيذ الإجراءات المسجّلة بعد الحفظ"),
-        "py:kazmax.services.effects.service:EffectService.dispatch_pending",
-    ),
-    Option(
-        "effects.perform", Area.EFFECTS, B("One door for every outward action", "باب واحد لكل إجراء خارجي"),
-        "py:kazmax.services.effects.service:EffectService.perform",
-        requires=("effects.journal.postgres",),
-        notes="Asks approvals' KillSwitchPort.engaged_for before acting, then journals the action.",
-    ),
-    Option(
-        "effects.reconcile", Area.EFFECTS, B("Reconcile unknown outcomes", "حسم النتائج غير المعروفة"),
-        "py:kazmax.services.effects.service:EffectService.reconcile_unknown",
-        notes="Checks the other side; never retries blindly.",
-    ),
-    Option(
-        "effects.resolve_by_person", Area.EFFECTS,
-        B("A person decides an unknown outcome", "شخص يحسم نتيجة غير معروفة"),
-        "py:kazmax.services.effects.service:EffectService.resolve_by_person",
-    ),
     # --- privacy --------------------------------------------------------------------------------------------
     Option(
         "privacy.breach.notify", Area.PRIVACY,

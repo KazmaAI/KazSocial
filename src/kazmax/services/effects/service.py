@@ -18,7 +18,9 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.approvals import KillSwitchPort
-from kazmax.ports.effects import EffectId, EffectIntent, EffectJournalPort, EffectRecord, Reconciliation
+from kazmax.modules.effects.ports import (
+    EffectId, EffectIntent, EffectJournalPort, EffectRecord, Reconciliation,
+)
 from kazmax.ports.events import OutboxPort
 
 logger = logging.getLogger(__name__)

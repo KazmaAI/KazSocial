@@ -9,7 +9,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.ids import TenantId
 from kazmax.kernel.base import Adapter, tenantless
-from kazmax.ports.effects import EffectId
+from kazmax.modules.effects.ports import EffectId
 from kazmax.ports.x import (
     XAccountId, XAccountStatus, XActivityEventKind, XActivitySubscription, XActivitySubscriptionRef, XApiPlan,
     XApiPort, XApiResponse, XAppId, XArticleRef, XArticleRequest, XAuthCallback, XAuthKind,

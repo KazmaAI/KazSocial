@@ -68,6 +68,8 @@ class EffectIntent:
 
 @dataclass(frozen=True, slots=True)
 class EffectRecord:
+    """``effect_journal``: one outward action, as recorded before and after it ran."""
+
     id: EffectId
     kind: str
     target: str

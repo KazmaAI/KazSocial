@@ -2,7 +2,7 @@
 
 Every action that changes something outside KazmaX (a post, a reply, a
 message, a webhook) goes through the effect journal
-(``kazmax.ports.effects``) and returns an :class:`EffectResult`. An
+(``kazmax.modules.effects.ports``) and returns an :class:`EffectResult`. An
 ``UNKNOWN`` outcome is never retried blindly (docs/03-lessons.md, lesson 3).
 """
 

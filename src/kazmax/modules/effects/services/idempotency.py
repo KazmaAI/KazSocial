@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.effects import IdempotencyStorePort, StoredResponse
+from kazmax.modules.effects.ports import IdempotencyStorePort, StoredResponse
 
 logger = logging.getLogger(__name__)
 

@@ -6,7 +6,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.ids import TenantId
 from kazmax.kernel.base import Adapter
-from kazmax.ports.effects import (
+from kazmax.modules.effects.ports import (
     EffectId,
     EffectIntent,
     EffectJournalPort,

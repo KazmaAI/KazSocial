@@ -101,7 +101,8 @@ def test_ports_import_only_the_core_and_ports() -> None:
     tree = ast.parse(Path(x_ports.__file__).read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-            assert node.module.startswith(("kazmax.kernel", "kazmax.ports")), node.module
+            module_port = node.module.startswith("kazmax.modules.") and node.module.endswith(".ports")
+            assert node.module.startswith(("kazmax.kernel", "kazmax.ports")) or module_port, node.module
 
 
 # -- options ---------------------------------------------------------------

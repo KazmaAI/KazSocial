@@ -28,7 +28,7 @@ from kazmax.modules.conversations.ports import (
     ReceivedInteraction,
 )
 from kazmax.kernel.base import Adapter
-from kazmax.ports.effects import EffectId
+from kazmax.modules.effects.ports import EffectId
 
 
 class SimulatedNetwork(Adapter, NetworkPort):

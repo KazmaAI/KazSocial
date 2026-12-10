@@ -43,7 +43,7 @@ from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Port, tenantless
-from kazmax.ports.effects import EffectId
+from kazmax.modules.effects.ports import EffectId
 
 # --------------------------------------------------------------------------
 # KazmaX's own row ids (UUID v7), one kind per X table

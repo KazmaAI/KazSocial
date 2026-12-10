@@ -4,7 +4,7 @@ title_en = "Conversations"
 title_ar = "المحادثات"
 layer = 3
 kernel = ">=0.1,<1"
-# It will also require tenancy, privacy, effects, events and security once they
+# It will also require tenancy, privacy, events and security once they
 # become modules (docs/08-modules.md, step 3). Until then it uses their legacy contracts.
-requires = ["storage"]
+requires = ["storage", "effects"]
 table_prefixes = ["conv_"]

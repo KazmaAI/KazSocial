@@ -9,7 +9,7 @@ from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.approvals import KillSwitchPort
-from kazmax.ports.effects import EffectJournalPort
+from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.ports.events import OutboxPort
 from kazmax.modules.storage.ports import MalwareScannerPort, ObjectStorePort
 from kazmax.ports.x import (

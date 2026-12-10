@@ -1,0 +1,9 @@
+id = "effects"
+version = "0.1.0"
+title_en = "Effects"
+title_ar = "سجل الإجراءات"
+layer = 1
+kernel = ">=0.1,<1"
+requires = ["storage"]
+prefixes = ["effects."]
+table_prefixes = ["effect_", "idempotency_"]

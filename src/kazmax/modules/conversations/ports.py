@@ -36,7 +36,7 @@ from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.permit import Permit
 from kazmax.kernel.base import Port, tenantless
-from kazmax.ports.effects import EffectId
+from kazmax.modules.effects.ports import EffectId
 
 #: A network's registered id (``kinds.py`` of its module).
 NetworkId = NewType("NetworkId", str)

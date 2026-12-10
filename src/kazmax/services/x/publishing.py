@@ -11,7 +11,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.approvals import ApprovalStore, KillSwitchPort
 from kazmax.ports.behaviour import BehaviourStorePort
-from kazmax.ports.effects import EffectId, EffectJournalPort
+from kazmax.modules.effects.ports import EffectId, EffectJournalPort
 from kazmax.ports.events import OutboxPort
 from kazmax.ports.scheduling import ScheduleStorePort
 from kazmax.ports.x import (

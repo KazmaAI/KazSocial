@@ -1935,10 +1935,10 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `effects.api_idempotency` | Idempotency-Key on the API | مفتاح منع التكرار في الواجهة البرمجية | stub | `py:kazmax.services.effects.idempotency:IdempotencyService.run` |
-| `effects.idempotency.postgres` | Idempotency keys in Postgres | مفاتيح منع التكرار في بوستغريس | stub | `py:kazmax.adapters.storage.effects:PostgresIdempotencyStore` |
+| `effects.api_idempotency` | Idempotency-Key on the API | مفتاح منع التكرار في الواجهة البرمجية | stub | `py:kazmax.modules.effects.services.idempotency:IdempotencyService.run` |
+| `effects.idempotency.postgres` | Idempotency keys in Postgres | مفاتيح منع التكرار في بوستغريس | stub | `py:kazmax.modules.effects.adapters.effects:PostgresIdempotencyStore` |
 | `effects.idempotency_records` | Stored idempotency keys | مفاتيح منع التكرار المخزنة | stub | `table:idempotency_keys` |
-| `effects.journal.postgres` | Effect journal in Postgres | دفتر الإجراءات الخارجية في بوستغريس | stub | `py:kazmax.adapters.storage.effects:PostgresEffectJournal` |
+| `effects.journal.postgres` | Effect journal in Postgres | دفتر الإجراءات الخارجية في بوستغريس | stub | `py:kazmax.modules.effects.adapters.effects:PostgresEffectJournal` |
 | `effects.journal_records` | Effect journal records | سجلات دفتر الإجراءات | stub | `table:effect_journal` |
 | `effects.outbox` | Run recorded actions after commit | تنفيذ الإجراءات المسجّلة بعد الحفظ | stub | `py:kazmax.services.effects.service:EffectService.dispatch_pending` |
 | `effects.perform` | One door for every outward action | باب واحد لكل إجراء خارجي | stub | `py:kazmax.services.effects.service:EffectService.perform` |
