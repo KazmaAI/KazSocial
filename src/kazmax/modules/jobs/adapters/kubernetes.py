@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.jobs import Lease, LeasePort
+from kazmax.modules.jobs.ports import Lease, LeasePort
 
 
 class KubernetesLeases(Adapter, LeasePort):

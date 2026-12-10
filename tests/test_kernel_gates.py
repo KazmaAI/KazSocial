@@ -214,6 +214,13 @@ def test_table_checker_catches_bad_tables(sample_tree: SampleTree) -> None:
     assert not any("conversations_people" in p or "references tenants" in p for p in found)
 
 
+def test_a_table_named_in_the_manifest_needs_no_prefix(sample_tree: SampleTree) -> None:
+    sample_tree.add("jobs", layer=1, extra='table_prefixes = ["job_"]\ntable_names = ["jobs"]\n', files={
+        "migrations/0001_jobs.sql": _secured("jobs") + _secured("job_attempts") + _secured("jobsx")})
+    found = gates.table_problems(sample_tree.modules(), legacy_tables=frozenset())
+    assert [p for p in found if "start with" in p] == ["jobs: table jobsx does not start with job_"]
+
+
 def test_a_global_table_named_in_the_manifest_needs_no_prefix(sample_tree: SampleTree) -> None:
     sample_tree.add("storage", layer=1, extra='table_prefixes = ["tenant_"]\nglobal_tables = ["tenants"]\n',
                     files={"migrations/0001_storage.sql": "create table tenants (id uuid primary key);\n"

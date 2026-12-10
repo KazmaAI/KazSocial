@@ -1,4 +1,4 @@
-"""An in-process job queue, for tests and the X simulator."""
+"""Redis job queue and leases."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.jobs import (
+from kazmax.modules.jobs.ports import (
     ClaimedJob,
     DeadLetter,
     DeadLetterId,
@@ -18,17 +18,19 @@ from kazmax.ports.jobs import (
     JobSpec,
     JobStatus,
     Lane,
+    Lease,
+    LeasePort,
     QueueStats,
 )
 
 
-class InProcessJobQueue(Adapter, JobQueuePort):
-    """In-process job queue (tests). Stub: every method raises NotWired.
+class RedisJobQueue(Adapter, JobQueuePort):
+    """Redis job queue. Stub: every method raises NotWired.
 
-    asyncio queues in one process; lost on restart.
+    Redis Streams with consumer groups (XREADGROUP and XAUTOCLAIM), one stream per lane.
     """
 
-    option_id = "jobs.memory"
+    option_id = "jobs.redis"
 
     async def enqueue(self, ctx: Context, spec: JobSpec) -> JobId:
         self._not_wired()
@@ -95,4 +97,34 @@ class InProcessJobQueue(Adapter, JobQueuePort):
         self._not_wired()
 
     async def stats(self) -> dict[str, QueueStats]:
+        self._not_wired()
+
+
+class RedisLeases(Adapter, LeasePort):
+    """Leases on Redis. Stub: every method raises NotWired.
+
+    SET NX PX with a fencing counter (INCR) on one Redis primary.
+    """
+
+    option_id = "jobs.leases.redis"
+
+    async def acquire(self, ctx: Context, name: str, holder: str, *, ttl_s: float) -> Lease | None:
+        self._not_wired()
+
+    async def renew(self, ctx: Context, lease: Lease, *, ttl_s: float) -> Lease | None:
+        self._not_wired()
+
+    async def release(self, ctx: Context, lease: Lease) -> None:
+        self._not_wired()
+
+    async def current(self, ctx: Context, name: str) -> Lease | None:
+        self._not_wired()
+
+    async def acquire_leader(self, name: str, holder: str, *, ttl_s: float) -> Lease | None:
+        self._not_wired()
+
+    async def renew_leader(self, lease: Lease, *, ttl_s: float) -> Lease | None:
+        self._not_wired()
+
+    async def release_leader(self, lease: Lease) -> None:
         self._not_wired()

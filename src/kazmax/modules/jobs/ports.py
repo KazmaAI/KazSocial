@@ -98,6 +98,8 @@ class ClaimedJob:
 
 @dataclass(frozen=True, slots=True)
 class JobInfo:
+    """``jobs``: one job, as the queue keeps it."""
+
     id: JobId
     kind: str
     status: JobStatus
@@ -112,6 +114,8 @@ class JobInfo:
 
 @dataclass(frozen=True, slots=True)
 class DeadLetter:
+    """``dead_letters``: a job that used up its attempts, kept for a person to requeue or discard."""
+
     id: DeadLetterId
     job_id: JobId
     kind: str
@@ -131,7 +135,10 @@ class QueueStats:
 
 @dataclass(frozen=True, slots=True)
 class Lease:
-    """A named lease. The fencing token grows on every acquisition, so a stale holder is refused."""
+    """``leases``: a named lease.
+
+    The fencing token grows on every acquisition, so a stale holder is refused.
+    """
 
     name: str
     holder: str

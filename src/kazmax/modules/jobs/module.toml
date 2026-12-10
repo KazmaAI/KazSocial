@@ -1,0 +1,10 @@
+id = "jobs"
+version = "0.1.0"
+title_en = "Jobs"
+title_ar = "المهام"
+layer = 1
+kernel = ">=0.1,<1"
+requires = ["storage"]
+prefixes = ["jobs."]
+table_prefixes = ["job_", "dead_"]
+table_names = ["jobs", "leases"]

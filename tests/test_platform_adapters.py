@@ -24,7 +24,7 @@ from kazmax.options.areas.platform import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 #: The platform areas not yet moved into modules; each moved one is found among the modules below.
-LEGACY_PORTS = ("jobs", "scheduling", "audit", "privacy", "observability", "metering",
+LEGACY_PORTS = ("scheduling", "audit", "privacy", "observability", "metering",
                 "plugins")
 LEGACY_ADAPTERS = ("storage", "jobs", "observability", "metering")
 #: The platform's modules: layers 1 and 2 (docs/08-modules.md).

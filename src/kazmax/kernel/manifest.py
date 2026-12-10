@@ -32,7 +32,8 @@ _SDK = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SEMVER = re.compile(r"\d+\.\d+\.\d+")
 
 _REQUIRED: Final = ("id", "version", "title_en", "title_ar", "layer", "kernel")
-_LISTS: Final = ("requires", "optional", "prefixes", "table_prefixes", "global_tables", "sdk_homes")
+_LISTS: Final = ("requires", "optional", "prefixes", "table_prefixes", "table_names", "global_tables",
+                  "sdk_homes")
 _OTHER: Final = ("contract", "contract_fingerprint", "contract_decision")
 _KNOWN: Final = frozenset(_REQUIRED + _LISTS + _OTHER)
 
@@ -59,6 +60,8 @@ class ModuleManifest:
     prefixes: tuple[str, ...] = ()
     #: Prefixes of the tables it creates.
     table_prefixes: tuple[str, ...] = ()
+    #: Tables it owns by exact name, when no prefix fits them (such as ``jobs``).
+    table_names: tuple[str, ...] = ()
     #: Its tables that carry no tenant and need no row security.
     global_tables: tuple[str, ...] = ()
     #: Outside SDKs only this module's adapters may import.
@@ -150,6 +153,7 @@ def parse_manifest(text: str) -> ModuleManifest:
         requires=_strings(data, "requires", MODULE_ID),
         optional=_strings(data, "optional", MODULE_ID),
         prefixes=prefixes, table_prefixes=table_prefixes,
+        table_names=_strings(data, "table_names", _TABLE),
         global_tables=_strings(data, "global_tables", _TABLE),
         sdk_homes=_strings(data, "sdk_homes", _SDK),
         contract=contract, contract_fingerprint=fingerprint, contract_decision=decision,

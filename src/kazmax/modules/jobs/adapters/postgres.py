@@ -7,7 +7,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.jobs import (
+from kazmax.modules.jobs.ports import (
     ClaimedJob,
     DeadLetter,
     DeadLetterId,

@@ -20,6 +20,7 @@ requires = ["conversations", "governor"]
 optional = ["memory"]
 prefixes = ["x.", "x_account."]
 table_prefixes = ["x_"]
+table_names = ["x_jobs"]
 global_tables = []
 sdk_homes = ["xdk"]
 contract = "frozen"
@@ -66,6 +67,7 @@ def test_a_full_manifest_is_read() -> None:
     assert m.requires == ("conversations", "governor")
     assert m.optional == ("memory",)
     assert m.prefixes == ("x.", "x_account.")
+    assert m.table_names == ("x_jobs",)
     assert m.table_prefixes == ("x_",)
     assert m.sdk_homes == ("xdk",)
     assert m.contract is ContractStatus.FROZEN
@@ -76,6 +78,7 @@ def test_a_full_manifest_is_read() -> None:
 def test_a_minimal_manifest_takes_its_defaults() -> None:
     m = parse_manifest(MINIMAL)
     assert m.requires == () and m.optional == () and m.sdk_homes == () and m.global_tables == ()
+    assert m.table_names == ()
     assert m.prefixes == ("memory.",)
     assert m.table_prefixes == ("memory_",)
     assert m.contract is ContractStatus.DRAFT

@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.jobs import SupervisorPort, TaskInfo
+from kazmax.modules.jobs.ports import SupervisorPort, TaskInfo
 
 
 class AsyncioSupervisor(Adapter, SupervisorPort):

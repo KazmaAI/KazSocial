@@ -1910,26 +1910,26 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `jobs.attempt_history` | Job attempt history | سجل محاولات المهام | stub | `table:job_attempts` |
-| `jobs.cancel` | Cancel a job | إلغاء مهمة | stub | `py:kazmax.ports.jobs:JobQueuePort.cancel` |
+| `jobs.cancel` | Cancel a job | إلغاء مهمة | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.cancel` |
 | `jobs.dead_letters` | Dead letters | قائمة المهام المتعثرة | stub | `table:dead_letters` |
-| `jobs.dead_letters.requeue` | Requeue a dead job | إعادة جدولة مهمة متعثرة | stub | `py:kazmax.ports.jobs:JobQueuePort.requeue_dead` |
-| `jobs.fairness` | Per-tenant fairness | العدالة بين الجهات | stub | `py:kazmax.ports.jobs:FairnessPolicy` |
-| `jobs.graceful_release` | Release jobs on shutdown | إرجاع المهام عند الإيقاف | stub | `py:kazmax.ports.jobs:JobQueuePort.release` |
-| `jobs.heartbeats` | Job heartbeats | نبضات المهام الجارية | stub | `py:kazmax.ports.jobs:JobQueuePort.heartbeat` |
-| `jobs.idempotency` | Idempotent enqueueing | إدراج المهام دون تكرار | stub | `py:kazmax.ports.jobs:JobQueuePort.enqueue` |
-| `jobs.leader_election` | Leader election | انتخاب القائد | stub | `py:kazmax.ports.jobs:LeasePort.acquire_leader` |
+| `jobs.dead_letters.requeue` | Requeue a dead job | إعادة جدولة مهمة متعثرة | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.requeue_dead` |
+| `jobs.fairness` | Per-tenant fairness | العدالة بين الجهات | stub | `py:kazmax.modules.jobs.ports:FairnessPolicy` |
+| `jobs.graceful_release` | Release jobs on shutdown | إرجاع المهام عند الإيقاف | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.release` |
+| `jobs.heartbeats` | Job heartbeats | نبضات المهام الجارية | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.heartbeat` |
+| `jobs.idempotency` | Idempotent enqueueing | إدراج المهام دون تكرار | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.enqueue` |
+| `jobs.leader_election` | Leader election | انتخاب القائد | stub | `py:kazmax.modules.jobs.ports:LeasePort.acquire_leader` |
 | `jobs.leases` | Leases for singleton work | أقفال مؤقتة للأعمال المنفردة | stub | `table:leases` |
-| `jobs.leases.kubernetes` | Kubernetes leases | أقفال Kubernetes المؤقتة | stub | `py:kazmax.adapters.jobs.kubernetes:KubernetesLeases` |
-| `jobs.leases.postgres` | Leases in Postgres | أقفال مؤقتة في بوستغريس | stub | `py:kazmax.adapters.jobs.postgres:PostgresLeases` |
-| `jobs.leases.redis` | Leases on Redis | أقفال مؤقتة على Redis | stub | `py:kazmax.adapters.jobs.redis:RedisLeases` |
-| `jobs.memory` | In-process job queue (tests) | قائمة مهام داخل العملية (للاختبارات) | stub | `py:kazmax.adapters.jobs.memory:InProcessJobQueue` |
-| `jobs.postgres` | Postgres job queue (SKIP LOCKED) | قائمة مهام في بوستغريس (SKIP LOCKED) | stub | `py:kazmax.adapters.jobs.postgres:PostgresJobQueue` |
-| `jobs.priority_lanes` | Priority lanes | مسارات الأولوية | stub | `py:kazmax.ports.jobs:Lane` |
-| `jobs.rabbitmq` | RabbitMQ job queue | قائمة مهام على RabbitMQ | stub | `py:kazmax.adapters.jobs.rabbitmq:RabbitMqJobQueue` |
-| `jobs.reaper` | Requeue jobs of dead workers | إعادة جدولة مهام العمّال المتوقفين | stub | `py:kazmax.ports.jobs:JobQueuePort.reap_expired` |
-| `jobs.redis` | Redis job queue | قائمة مهام على Redis | stub | `py:kazmax.adapters.jobs.redis:RedisJobQueue` |
-| `jobs.retries` | Retries with backoff | إعادة المحاولة مع مهلة متزايدة | stub | `py:kazmax.ports.jobs:RetryPolicy` |
-| `jobs.supervisor.asyncio` | Background task supervisor | مشرف المهام الخلفية | stub | `py:kazmax.adapters.jobs.supervisor:AsyncioSupervisor` |
+| `jobs.leases.kubernetes` | Kubernetes leases | أقفال Kubernetes المؤقتة | stub | `py:kazmax.modules.jobs.adapters.kubernetes:KubernetesLeases` |
+| `jobs.leases.postgres` | Leases in Postgres | أقفال مؤقتة في بوستغريس | stub | `py:kazmax.modules.jobs.adapters.postgres:PostgresLeases` |
+| `jobs.leases.redis` | Leases on Redis | أقفال مؤقتة على Redis | stub | `py:kazmax.modules.jobs.adapters.redis:RedisLeases` |
+| `jobs.memory` | In-process job queue (tests) | قائمة مهام داخل العملية (للاختبارات) | stub | `py:kazmax.modules.jobs.adapters.memory:InProcessJobQueue` |
+| `jobs.postgres` | Postgres job queue (SKIP LOCKED) | قائمة مهام في بوستغريس (SKIP LOCKED) | stub | `py:kazmax.modules.jobs.adapters.postgres:PostgresJobQueue` |
+| `jobs.priority_lanes` | Priority lanes | مسارات الأولوية | stub | `py:kazmax.modules.jobs.ports:Lane` |
+| `jobs.rabbitmq` | RabbitMQ job queue | قائمة مهام على RabbitMQ | stub | `py:kazmax.modules.jobs.adapters.rabbitmq:RabbitMqJobQueue` |
+| `jobs.reaper` | Requeue jobs of dead workers | إعادة جدولة مهام العمّال المتوقفين | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.reap_expired` |
+| `jobs.redis` | Redis job queue | قائمة مهام على Redis | stub | `py:kazmax.modules.jobs.adapters.redis:RedisJobQueue` |
+| `jobs.retries` | Retries with backoff | إعادة المحاولة مع مهلة متزايدة | stub | `py:kazmax.modules.jobs.ports:RetryPolicy` |
+| `jobs.supervisor.asyncio` | Background task supervisor | مشرف المهام الخلفية | stub | `py:kazmax.modules.jobs.adapters.supervisor:AsyncioSupervisor` |
 
 ## effects
 
