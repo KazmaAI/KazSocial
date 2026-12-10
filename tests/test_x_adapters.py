@@ -24,7 +24,8 @@ from kazmax.ports.base import Adapter, Port, is_tenantless
 
 #: Every X adapter, by option id. A new adapter is added here and in the area file.
 EXPECTED = {
-    "x.api.client.v2", "x.auth.oauth1", "x.auth.oauth2_pkce", "x.auth.app_bearer", "x.api.streams.v2",
+    "x.api.client.v2", "x.api.client.xdk", "x.auth.oauth1", "x.auth.oauth2_pkce", "x.auth.app_bearer",
+    "x.api.streams.v2",
     "x.api.webhooks.account_activity", "x.api.compliance.batch", "x.api.quota.ledger_postgres",
     "x.api.rate_limit.local", "x.api.rate_limit.shared", "x.api.capability.probe",
     "x.api.capability.declared", "x.api.chat.e2ee", "x.account.records.postgres",

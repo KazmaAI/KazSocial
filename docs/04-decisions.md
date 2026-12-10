@@ -13,6 +13,7 @@ Each decision has a proposal and a status. The status changes to
 | 6 | Audience memory rules | Keyed by X user ID, deletions follow X, no sensitive inference | Proposed; read X's terms first |
 | 7 | First control channels | Telegram and Teams first, then Slack, Discord, WhatsApp | Open |
 | 8 | X API plan | Show each organisation what its plan allows and its quota use | Proposed |
+| 9 | X API client | X's official SDK (XDK) behind `XApiPort` only; writes go through it only if it can turn off retries, use KazmaX's transport and show response headers | **Decided**, 10 Dec 2026 |
 
 ## 1. Name
 
@@ -50,6 +51,15 @@ this is decided.
 
 Proposal: Telegram, because its adapter copies across from Kazma, and Teams,
 because companies and ministries use it. Slack, Discord and WhatsApp follow.
+
+## 9. X API client: XDK behind the port (decided 10 Dec 2026)
+
+X publishes official SDKs, XDK (`xdk` on PyPI, MIT), generated from the same
+OpenAPI document as KazmaX's `operations.json`. KazmaX uses XDK inside the X
+adapter only (`x.api.client.xdk`). The core, services and ports never touch
+it. The conditions and the fallback for writes are in
+[AGENTS.md](../AGENTS.md), "The X API client", and a gate keeps `xdk` inside
+`kazmax.adapters.x`.
 
 ## 8. X API plan and cost
 

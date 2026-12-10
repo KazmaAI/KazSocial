@@ -42,6 +42,7 @@ what is left behind.
 
 | Document | What it covers |
 |---|---|
+| [AGENTS.md](AGENTS.md) | The binding rules for every agent and contributor, including the X API client rule |
 | [docs/01-from-kazma.md](docs/01-from-kazma.md) | What to copy from Kazma, what to keep only as design, what to leave behind |
 | [docs/02-new-requirements.md](docs/02-new-requirements.md) | What companies and governments need that Kazma does not have |
 | [docs/03-lessons.md](docs/03-lessons.md) | The lessons that cost Kazma the most, so KazmaX starts with them |

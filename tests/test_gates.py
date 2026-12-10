@@ -181,6 +181,24 @@ def test_third_party_checker_catches_top_import() -> None:
     assert found == ["kazmax.x.a:1 imports httpx at module top"]
 
 
+def test_outside_packages_only_in_adapters_and_sdks_only_in_their_home(sources) -> None:
+    assert gates.outside_package_problems(sources) == []
+
+
+def test_outside_package_checker_catches_misplaced_imports() -> None:
+    found = gates.outside_package_problems({
+        "kazmax.services.x.publishing": ("async def f():\n    import xdk\n", False),
+        "kazmax.adapters.channels.teams": (
+            "async def f():\n    import xdk.client\n    import httpx\n", False),
+        "kazmax.adapters.x.client_xdk": ("async def f():\n    import xdk\n", False),
+        "kazmax.ports.x": ("import json\n", False),
+    })
+    assert found == [
+        "kazmax.adapters.channels.teams:2 imports xdk.client: only kazmax.adapters.x may use it",
+        "kazmax.services.x.publishing:2 imports xdk: outside packages only in adapters",
+    ]
+
+
 def test_every_file_has_docstring_and_future_import() -> None:
     files = {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8")
              for p in gates.python_files(SRC, ROOT / "tests", ROOT / "scripts")}

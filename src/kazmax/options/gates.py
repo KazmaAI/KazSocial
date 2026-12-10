@@ -291,6 +291,32 @@ def third_party_top_imports(sources: dict[str, tuple[str, bool]]) -> list[str]:
     return out
 
 
+#: A vendor SDK lives in exactly one adapter package (AGENTS.md, "Third-party packages").
+SDK_HOMES: dict[str, str] = {
+    "xdk": "kazmax.adapters.x",  # X's official SDK, only behind XApiPort
+}
+
+
+def outside_package_problems(sources: dict[str, tuple[str, bool]],
+                             homes: dict[str, str] = SDK_HOMES) -> list[str]:
+    """Third-party packages are imported only by adapters (anywhere in them, even
+    inside methods), and a vendor SDK only by its own adapter package."""
+    allowed = set(sys.stdlib_module_names) | ROOT_ALLOWED
+    out = []
+    for modname, (text, is_package) in sorted(sources.items()):
+        in_adapters = modname.startswith("kazmax.adapters.")
+        for name, line, _ in _imports(ast.parse(text), modname, is_package):
+            root = name.split(".")[0]
+            if not root or root in allowed:
+                continue
+            home = homes.get(root)
+            if not in_adapters:
+                out.append(f"{modname}:{line} imports {name}: outside packages only in adapters")
+            elif home and not (modname == home or modname.startswith(home + ".")):
+                out.append(f"{modname}:{line} imports {name}: only {home} may use it")
+    return out
+
+
 def header_problems(files: dict[str, str]) -> list[str]:
     """Every file starts with a docstring and has ``from __future__ import annotations``."""
     out = []

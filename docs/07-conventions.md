@@ -8,8 +8,11 @@ Read [docs/06-architecture.md](06-architecture.md) first.
   `from __future__ import annotations`.
 - It uses type hints everywhere, and docstrings on public classes and functions.
 - It uses `logger = logging.getLogger(__name__)` when it logs.
-- Third-party packages are imported inside the method that needs them, never
-  at module top.
+- Third-party packages are imported only by adapters, inside the method that
+  needs them, never at module top. A vendor SDK lives in one adapter package
+  (`SDK_HOMES` in `src/kazmax/options/gates.py`). For example, X's official
+  SDK, `xdk`, is used only in `kazmax.adapters.x`, behind `XApiPort`; see
+  [AGENTS.md](../AGENTS.md), "The X API client".
 - Lines are at most 110 characters.
 
 ## A port

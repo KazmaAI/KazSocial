@@ -99,6 +99,11 @@ _DECLARED: tuple[Option, ...] = (
     _o("x.api.client.v2", "Official X API v2 client", "عميل واجهة X البرمجية الرسمية (الإصدار 2)",
        "py:kazmax.adapters.x.client_v2:OfficialXApiV2",
        notes="Calls are checked against operations.json before they are sent."),
+    _o("x.api.client.xdk", "Official X API v2 client on X's SDK (XDK)",
+       "عميل واجهة X البرمجية الرسمية عبر حزمة X الرسمية (XDK)",
+       "py:kazmax.adapters.x.client_xdk:XdkApiClient",
+       notes="Default once XDK can turn off retries for writes, use KazmaX's transport and show "
+             "response headers (AGENTS.md); until then reads, sign-in and streams only."),
     _o("x.auth.oauth1", "Sign in with X (OAuth 1.0a)", "تسجيل الدخول عبر X (OAuth 1.0a)",
        "py:kazmax.adapters.x.oauth1:OAuth1UserAuth",
        notes="Three-legged flow and HMAC-SHA1 request signing."),

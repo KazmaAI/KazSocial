@@ -16,7 +16,7 @@ calling it raises `NotWired`.
 | identity | 146 | 0 | 146 |
 | authz | 45 | 14 | 31 |
 | x_accounts | 38 | 0 | 38 |
-| x_api | 303 | 0 | 303 |
+| x_api | 304 | 0 | 304 |
 | x_workflows | 258 | 0 | 258 |
 | agent | 90 | 0 | 90 |
 | behaviour | 91 | 0 | 91 |
@@ -46,7 +46,7 @@ calling it raises `NotWired`.
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
-| **all** | **2556** | **55** | **2501** |
+| **all** | **2557** | **55** | **2502** |
 
 ## core
 
@@ -440,6 +440,7 @@ calling it raises `NotWired`.
 | `x.api.chat_media_upload_finalize` | Finalize Chat Media Upload | إنهاء رفع وسائط الدردشة | stub | `xop:chatMediaUploadFinalize` |
 | `x.api.chat_media_upload_initialize` | Initialize Chat Media Upload | تهيئة رفع وسائط الدردشة | stub | `xop:chatMediaUploadInitialize` |
 | `x.api.client.v2` | Official X API v2 client | عميل واجهة X البرمجية الرسمية (الإصدار 2) | stub | `py:kazmax.adapters.x.client_v2:OfficialXApiV2` |
+| `x.api.client.xdk` | Official X API v2 client on X's SDK (XDK) | عميل واجهة X البرمجية الرسمية عبر حزمة X الرسمية (XDK) | stub | `py:kazmax.adapters.x.client_xdk:XdkApiClient` |
 | `x.api.compliance.batch` | X compliance jobs and streams | مهام الامتثال وتدفقاته في X | stub | `py:kazmax.adapters.x.compliance:BatchCompliance` |
 | `x.api.create_account_activity_subscription` | Create Subscription | إنشاء اشتراك | stub | `xop:createAccountActivitySubscription` |
 | `x.api.create_activity_subscription` | Create X Activity Subscription | إنشاء اشتراك في نشاط X | stub | `xop:createActivitySubscription` |
