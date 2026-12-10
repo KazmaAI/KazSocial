@@ -55,7 +55,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "audit.siem.chronicle", _M,
         B("Google Security Operations (Chronicle)", "عمليات الأمن من Google (Chronicle)"),
-        "py:kazmax.adapters.observability.siem:ChronicleForwarder",
+        "py:kazmax.modules.observability.adapters.siem:ChronicleForwarder",
         requires=("audit.log.postgres",),
     ),
     Option(
@@ -64,7 +64,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "audit.siem.elastic", _M, B("Elastic Security", "منصة Elastic Security"),
-        "py:kazmax.adapters.observability.siem:ElasticForwarder",
+        "py:kazmax.modules.observability.adapters.siem:ElasticForwarder",
         requires=("audit.log.postgres",),
     ),
     Option(
@@ -74,23 +74,23 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "audit.siem.qradar", _M, B("IBM QRadar", "منصة IBM QRadar"),
-        "py:kazmax.adapters.observability.siem:QRadarForwarder",
+        "py:kazmax.modules.observability.adapters.siem:QRadarForwarder",
         requires=("audit.log.postgres",),
     ),
     Option(
         "audit.siem.sentinel", _M, B("Microsoft Sentinel", "منصة Microsoft Sentinel"),
-        "py:kazmax.adapters.observability.siem:SentinelForwarder",
+        "py:kazmax.modules.observability.adapters.siem:SentinelForwarder",
         requires=("audit.log.postgres",),
     ),
     Option(
         "audit.siem.splunk", _M, B("Splunk (HTTP Event Collector)", "منصة Splunk (مجمّع أحداث HTTP)"),
-        "py:kazmax.adapters.observability.siem:SplunkHecForwarder",
+        "py:kazmax.modules.observability.adapters.siem:SplunkHecForwarder",
         requires=("audit.log.postgres",),
     ),
     Option(
         "audit.siem.syslog", _M,
         B("Syslog (RFC 5424 over TLS)", "بروتوكول Syslog (RFC 5424 عبر TLS)"),
-        "py:kazmax.adapters.observability.siem:SyslogForwarder",
+        "py:kazmax.modules.observability.adapters.siem:SyslogForwarder",
         requires=("audit.log.postgres",),
     ),
 )

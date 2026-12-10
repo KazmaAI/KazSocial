@@ -14,7 +14,7 @@ from kazmax.options.anchors import ID_PATTERN, problems
 from kazmax.options.areas.platform import OPTIONS
 from kazmax.options.registry import all_options
 from kazmax.options.model import Area, Status
-from kazmax.ports.observability import ALERT_CATALOGUE
+from kazmax.modules.observability.ports import ALERT_CATALOGUE
 from kazmax.ports.privacy import SENSITIVE_CATEGORIES
 from kazmax.services.privacy.law_profiles import PROFILES, VERIFY
 from kazmax.services.scheduling.holidays import PRESETS

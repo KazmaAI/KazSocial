@@ -6,7 +6,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.events.ports import OutboxPort
 from kazmax.ports.memory import ForgetLedgerPort, MemoryLifecyclePort
-from kazmax.ports.observability import AlertPort
+from kazmax.modules.observability.ports import AlertPort
 from kazmax.ports.privacy import PrivacyStorePort
 from kazmax.ports.x import (
     XAccountId, XAppId, XComplianceJobId, XComplianceJobRecord, XCompliancePort, XComplianceResult,

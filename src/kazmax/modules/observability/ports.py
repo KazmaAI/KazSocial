@@ -208,6 +208,8 @@ ALERT_CATALOGUE: dict[str, AlertDefinition] = {a.id: a for a in (
 
 @dataclass(frozen=True, slots=True)
 class AlertFiring:
+    """``alert_firings``: one firing of an alert, until it is resolved."""
+
     alert_id: str
     fingerprint: str
     fired_at: datetime
@@ -218,6 +220,8 @@ class AlertFiring:
 
 @dataclass(frozen=True, slots=True)
 class HealthResult:
+    """``health_checks``: the last result of one health check."""
+
     name: str
     state: HealthState
     latency_ms: float | None = None

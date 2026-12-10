@@ -2070,14 +2070,14 @@ calling it raises `NotWired`.
 | `audit.record` | Record an audit entry | تسجيل قيد تدقيق | stub | `py:kazmax.modules.audit.services.service:AuditService.record` |
 | `audit.seal` | Signed checkpoints of the chain | نقاط تحقق موقّعة للسلسلة | stub | `py:kazmax.modules.audit.services.service:AuditService.seal` |
 | `audit.search` | Search the audit log | البحث في سجل التدقيق | stub | `py:kazmax.modules.audit.services.service:AuditService.search` |
-| `audit.siem.chronicle` | Google Security Operations (Chronicle) | عمليات الأمن من Google (Chronicle) | stub | `py:kazmax.adapters.observability.siem:ChronicleForwarder` |
+| `audit.siem.chronicle` | Google Security Operations (Chronicle) | عمليات الأمن من Google (Chronicle) | stub | `py:kazmax.modules.observability.adapters.siem:ChronicleForwarder` |
 | `audit.siem.destinations` | SIEM destinations per organisation | وجهات SIEM لكل جهة | stub | `table:siem_destinations` |
-| `audit.siem.elastic` | Elastic Security | منصة Elastic Security | stub | `py:kazmax.adapters.observability.siem:ElasticForwarder` |
+| `audit.siem.elastic` | Elastic Security | منصة Elastic Security | stub | `py:kazmax.modules.observability.adapters.siem:ElasticForwarder` |
 | `audit.siem.forward` | Forward audit records to a SIEM | إرسال قيود التدقيق إلى نظام SIEM | stub | `py:kazmax.modules.audit.services.service:AuditService.forward` |
-| `audit.siem.qradar` | IBM QRadar | منصة IBM QRadar | stub | `py:kazmax.adapters.observability.siem:QRadarForwarder` |
-| `audit.siem.sentinel` | Microsoft Sentinel | منصة Microsoft Sentinel | stub | `py:kazmax.adapters.observability.siem:SentinelForwarder` |
-| `audit.siem.splunk` | Splunk (HTTP Event Collector) | منصة Splunk (مجمّع أحداث HTTP) | stub | `py:kazmax.adapters.observability.siem:SplunkHecForwarder` |
-| `audit.siem.syslog` | Syslog (RFC 5424 over TLS) | بروتوكول Syslog (RFC 5424 عبر TLS) | stub | `py:kazmax.adapters.observability.siem:SyslogForwarder` |
+| `audit.siem.qradar` | IBM QRadar | منصة IBM QRadar | stub | `py:kazmax.modules.observability.adapters.siem:QRadarForwarder` |
+| `audit.siem.sentinel` | Microsoft Sentinel | منصة Microsoft Sentinel | stub | `py:kazmax.modules.observability.adapters.siem:SentinelForwarder` |
+| `audit.siem.splunk` | Splunk (HTTP Event Collector) | منصة Splunk (مجمّع أحداث HTTP) | stub | `py:kazmax.modules.observability.adapters.siem:SplunkHecForwarder` |
+| `audit.siem.syslog` | Syslog (RFC 5424 over TLS) | بروتوكول Syslog (RFC 5424 عبر TLS) | stub | `py:kazmax.modules.observability.adapters.siem:SyslogForwarder` |
 
 ## events
 
@@ -2614,25 +2614,25 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `observability.alerts.catalogue` | Bilingual alert catalogue | فهرس التنبيهات باللغتين | wired | `py:kazmax.ports.observability:ALERT_CATALOGUE` |
+| `observability.alerts.catalogue` | Bilingual alert catalogue | فهرس التنبيهات باللغتين | wired | `py:kazmax.modules.observability.ports:ALERT_CATALOGUE` |
 | `observability.alerts.firings` | Alert history | سجل التنبيهات | stub | `table:alert_firings` |
-| `observability.alerts.postgres` | Alert history in Postgres | سجل التنبيهات في بوستغريس | stub | `py:kazmax.adapters.observability.alerts:PostgresAlerts` |
-| `observability.errors.log` | Errors to the log only | الأخطاء في السجل فقط | stub | `py:kazmax.adapters.observability.errors:LogOnlyErrorTracker` |
-| `observability.errors.sentry` | Sentry error tracking | تتبع الأخطاء عبر Sentry | stub | `py:kazmax.adapters.observability.errors:SentryErrorTracker` |
-| `observability.health.builtin` | Health, readiness and liveness probes | فحوص السلامة والجاهزية والحيوية | stub | `py:kazmax.adapters.observability.health:BuiltinHealthProbe` |
-| `observability.health.liveness` | Liveness probe | فحص الحيوية | stub | `py:kazmax.ports.observability:HealthProbePort.liveness` |
-| `observability.health.readiness` | Readiness probe | فحص الجاهزية | stub | `py:kazmax.ports.observability:HealthProbePort.readiness` |
+| `observability.alerts.postgres` | Alert history in Postgres | سجل التنبيهات في بوستغريس | stub | `py:kazmax.modules.observability.adapters.alerts:PostgresAlerts` |
+| `observability.errors.log` | Errors to the log only | الأخطاء في السجل فقط | stub | `py:kazmax.modules.observability.adapters.errors:LogOnlyErrorTracker` |
+| `observability.errors.sentry` | Sentry error tracking | تتبع الأخطاء عبر Sentry | stub | `py:kazmax.modules.observability.adapters.errors:SentryErrorTracker` |
+| `observability.health.builtin` | Health, readiness and liveness probes | فحوص السلامة والجاهزية والحيوية | stub | `py:kazmax.modules.observability.adapters.health:BuiltinHealthProbe` |
+| `observability.health.liveness` | Liveness probe | فحص الحيوية | stub | `py:kazmax.modules.observability.ports:HealthProbePort.liveness` |
+| `observability.health.readiness` | Readiness probe | فحص الجاهزية | stub | `py:kazmax.modules.observability.ports:HealthProbePort.readiness` |
 | `observability.health.records` | Health check records | سجلات فحوص السلامة | stub | `table:health_checks` |
-| `observability.logs.json` | JSON logs | سجلات بصيغة JSON | stub | `py:kazmax.adapters.observability.logs:JsonLogging` |
-| `observability.logs.otlp` | OpenTelemetry logs (OTLP) | سجلات OpenTelemetry (OTLP) | stub | `py:kazmax.adapters.observability.logs:OtlpLogging` |
-| `observability.logs.text` | Plain-text logs (development) | سجلات نصية (للتطوير) | stub | `py:kazmax.adapters.observability.logs:TextLogging` |
-| `observability.metrics.endpoint` | The /metrics endpoint | نقطة المقاييس /metrics | stub | `py:kazmax.ports.observability:MetricsPort.exposition` |
-| `observability.metrics.none` | No metrics | دون مقاييس | stub | `py:kazmax.adapters.observability.noop:NoMetrics` |
-| `observability.metrics.otel` | OpenTelemetry metrics | مقاييس OpenTelemetry | stub | `py:kazmax.adapters.observability.otel:OtelMetrics` |
-| `observability.metrics.prometheus` | Prometheus metrics endpoint | نقطة مقاييس Prometheus | stub | `py:kazmax.adapters.observability.prometheus:PrometheusMetrics` |
-| `observability.trace_context` | Trace context propagation | تمرير سياق التتبع | stub | `py:kazmax.ports.observability:TracingPort.inject` |
-| `observability.traces.none` | No tracing | دون تتبع | stub | `py:kazmax.adapters.observability.noop:NoTracing` |
-| `observability.traces.otel` | OpenTelemetry traces | تتبعات OpenTelemetry | stub | `py:kazmax.adapters.observability.otel:OtelTracing` |
+| `observability.logs.json` | JSON logs | سجلات بصيغة JSON | stub | `py:kazmax.modules.observability.adapters.logs:JsonLogging` |
+| `observability.logs.otlp` | OpenTelemetry logs (OTLP) | سجلات OpenTelemetry (OTLP) | stub | `py:kazmax.modules.observability.adapters.logs:OtlpLogging` |
+| `observability.logs.text` | Plain-text logs (development) | سجلات نصية (للتطوير) | stub | `py:kazmax.modules.observability.adapters.logs:TextLogging` |
+| `observability.metrics.endpoint` | The /metrics endpoint | نقطة المقاييس /metrics | stub | `py:kazmax.modules.observability.ports:MetricsPort.exposition` |
+| `observability.metrics.none` | No metrics | دون مقاييس | stub | `py:kazmax.modules.observability.adapters.noop:NoMetrics` |
+| `observability.metrics.otel` | OpenTelemetry metrics | مقاييس OpenTelemetry | stub | `py:kazmax.modules.observability.adapters.otel:OtelMetrics` |
+| `observability.metrics.prometheus` | Prometheus metrics endpoint | نقطة مقاييس Prometheus | stub | `py:kazmax.modules.observability.adapters.prometheus:PrometheusMetrics` |
+| `observability.trace_context` | Trace context propagation | تمرير سياق التتبع | stub | `py:kazmax.modules.observability.ports:TracingPort.inject` |
+| `observability.traces.none` | No tracing | دون تتبع | stub | `py:kazmax.modules.observability.adapters.noop:NoTracing` |
+| `observability.traces.otel` | OpenTelemetry traces | تتبعات OpenTelemetry | stub | `py:kazmax.modules.observability.adapters.otel:OtelTracing` |
 
 ## metering
 

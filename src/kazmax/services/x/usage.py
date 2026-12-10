@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.events.ports import OutboxPort
-from kazmax.ports.observability import AlertPort
+from kazmax.modules.observability.ports import AlertPort
 from kazmax.ports.x import (
     XAccountId, XApiPort, XAppId, XCapabilityPort, XDeveloperAccount, XIntegrationRecordsPort, XPlanView,
     XQuotaPort, XQuotaStatus, XRateLimitPort, XRateLimitState, XUsage, XUsageCredits, XUsageSnapshotRecord,

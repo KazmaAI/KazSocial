@@ -1,0 +1,9 @@
+id = "observability"
+version = "0.1.0"
+title_en = "Observability"
+title_ar = "المراقبة التشغيلية"
+layer = 1
+kernel = ">=0.1,<1"
+requires = ["storage", "security", "audit"]
+prefixes = ["observability."]
+table_prefixes = ["alert_", "health_", "siem_"]

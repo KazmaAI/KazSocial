@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.observability import MetricKind, MetricsPort
+from kazmax.modules.observability.ports import MetricKind, MetricsPort
 
 
 class PrometheusMetrics(Adapter, MetricsPort):

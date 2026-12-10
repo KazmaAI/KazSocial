@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.observability import ErrorTrackerPort
+from kazmax.modules.observability.ports import ErrorTrackerPort
 
 
 class SentryErrorTracker(Adapter, ErrorTrackerPort):
