@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import NewType
+from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Actor, Context
@@ -44,6 +44,10 @@ class DeliveryStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class DomainEvent:
+    """``domain_events``: one change of state, written in the same transaction (the outbox)."""
+
+    __columns__: ClassVar[dict[str, str]] = {"type": "event_type"}
+
     id: EventId
     type: str
     tenant_id: TenantId
@@ -68,6 +72,13 @@ class WebhookRetryPolicy:
 
 @dataclass(frozen=True, slots=True)
 class WebhookEndpoint:
+    """``webhook_endpoints``: an organisation's outgoing webhook endpoint.
+
+    The whole retry policy is kept in one ``retry`` column.
+    """
+
+    __columns__: ClassVar[dict[str, str]] = {"secret": "signing_secret_ref_id"}
+
     id: EndpointId
     url: str
     event_types: tuple[str, ...]
@@ -81,6 +92,8 @@ class WebhookEndpoint:
 
 @dataclass(frozen=True, slots=True)
 class WebhookDelivery:
+    """``webhook_deliveries``: one delivery of one event to one endpoint."""
+
     id: DeliveryId
     endpoint_id: EndpointId
     event_id: EventId

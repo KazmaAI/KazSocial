@@ -19,7 +19,7 @@ CLOUDEVENTS_SOURCE_PREFIX = "kazmax:"
 
 
 class EventLike(Protocol):
-    """What a formatter reads from an event (``kazmax.ports.events.DomainEvent`` has it)."""
+    """What a formatter reads from an event (``kazmax.modules.events.ports.DomainEvent`` has it)."""
 
     @property
     def type(self) -> str: ...

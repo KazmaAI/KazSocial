@@ -2083,35 +2083,35 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `events.bus.aws_eventbridge` | Amazon EventBridge | خدمة Amazon EventBridge | stub | `py:kazmax.adapters.events.cloud:AwsEventBridgeBus` |
-| `events.bus.azure_event_grid` | Azure Event Grid | خدمة Azure Event Grid | stub | `py:kazmax.adapters.events.cloud:AzureEventGridBus` |
-| `events.bus.gcp_pubsub` | Google Cloud Pub/Sub | خدمة Google Cloud Pub/Sub | stub | `py:kazmax.adapters.events.cloud:GcpPubSubBus` |
-| `events.bus.in_process` | In-process event bus | ناقل أحداث داخل العملية | stub | `py:kazmax.adapters.events.in_process:InProcessEventBus` |
-| `events.bus.kafka` | Apache Kafka | منصة Apache Kafka | stub | `py:kazmax.adapters.events.kafka:KafkaEventBus` |
-| `events.bus.nats` | NATS JetStream | منصة NATS JetStream | stub | `py:kazmax.adapters.events.nats:NatsEventBus` |
-| `events.bus.rabbitmq` | RabbitMQ | وسيط الرسائل RabbitMQ | stub | `py:kazmax.adapters.events.rabbitmq:RabbitMqEventBus` |
-| `events.bus.redis_streams` | Redis Streams | تدفقات Redis | stub | `py:kazmax.adapters.events.redis_streams:RedisStreamsEventBus` |
+| `events.bus.aws_eventbridge` | Amazon EventBridge | خدمة Amazon EventBridge | stub | `py:kazmax.modules.events.adapters.cloud:AwsEventBridgeBus` |
+| `events.bus.azure_event_grid` | Azure Event Grid | خدمة Azure Event Grid | stub | `py:kazmax.modules.events.adapters.cloud:AzureEventGridBus` |
+| `events.bus.gcp_pubsub` | Google Cloud Pub/Sub | خدمة Google Cloud Pub/Sub | stub | `py:kazmax.modules.events.adapters.cloud:GcpPubSubBus` |
+| `events.bus.in_process` | In-process event bus | ناقل أحداث داخل العملية | stub | `py:kazmax.modules.events.adapters.in_process:InProcessEventBus` |
+| `events.bus.kafka` | Apache Kafka | منصة Apache Kafka | stub | `py:kazmax.modules.events.adapters.kafka:KafkaEventBus` |
+| `events.bus.nats` | NATS JetStream | منصة NATS JetStream | stub | `py:kazmax.modules.events.adapters.nats:NatsEventBus` |
+| `events.bus.rabbitmq` | RabbitMQ | وسيط الرسائل RabbitMQ | stub | `py:kazmax.modules.events.adapters.rabbitmq:RabbitMqEventBus` |
+| `events.bus.redis_streams` | Redis Streams | تدفقات Redis | stub | `py:kazmax.modules.events.adapters.redis_streams:RedisStreamsEventBus` |
 | `events.catalog` | Catalogue of event types | فهرس أنواع الأحداث | wired | `py:kazmax.events.catalog:EVENT_TYPES` |
-| `events.dispatch` | Dispatch events | توزيع الأحداث | stub | `py:kazmax.services.events.service:EventService.dispatch` |
-| `events.emit` | Emit an event with its change | إصدار حدث مع التغيير المسبّب له | stub | `py:kazmax.services.events.service:EventService.emit` |
+| `events.dispatch` | Dispatch events | توزيع الأحداث | stub | `py:kazmax.modules.events.services.service:EventService.dispatch` |
+| `events.emit` | Emit an event with its change | إصدار حدث مع التغيير المسبّب له | stub | `py:kazmax.modules.events.services.service:EventService.emit` |
 | `events.format.cloudevents` | CloudEvents format | صيغة CloudEvents | stub | `py:kazmax.events.formats:to_cloudevent` |
 | `events.format.envelope` | KazmaX event envelope | غلاف أحداث KazmaX | stub | `py:kazmax.events.formats:to_envelope` |
-| `events.outbox.postgres` | Outbox in Postgres | صندوق الصادر في بوستغريس | stub | `py:kazmax.adapters.events.postgres:PostgresOutbox` |
+| `events.outbox.postgres` | Outbox in Postgres | صندوق الصادر في بوستغريس | stub | `py:kazmax.modules.events.adapters.postgres:PostgresOutbox` |
 | `events.outbox_records` | Outbox records | سجلات صندوق الصادر | stub | `table:domain_events` |
-| `events.replay` | Replay events | إعادة تشغيل الأحداث | stub | `py:kazmax.services.events.service:EventService.replay` |
-| `events.subscribe` | Internal subscriptions | الاشتراكات الداخلية | stub | `py:kazmax.services.events.service:EventService.subscribe` |
+| `events.replay` | Replay events | إعادة تشغيل الأحداث | stub | `py:kazmax.modules.events.services.service:EventService.replay` |
+| `events.subscribe` | Internal subscriptions | الاشتراكات الداخلية | stub | `py:kazmax.modules.events.services.service:EventService.subscribe` |
 | `events.webhooks.deliveries` | Webhook delivery records | سجلات تسليم خطافات الويب | stub | `table:webhook_deliveries` |
-| `events.webhooks.disable` | Disable a webhook endpoint | تعطيل نقطة استقبال خطاف ويب | stub | `py:kazmax.services.events.webhooks:WebhookService.disable` |
-| `events.webhooks.enable` | Enable a webhook endpoint | تفعيل نقطة استقبال خطاف ويب | stub | `py:kazmax.services.events.webhooks:WebhookService.enable` |
+| `events.webhooks.disable` | Disable a webhook endpoint | تعطيل نقطة استقبال خطاف ويب | stub | `py:kazmax.modules.events.services.webhooks:WebhookService.disable` |
+| `events.webhooks.enable` | Enable a webhook endpoint | تفعيل نقطة استقبال خطاف ويب | stub | `py:kazmax.modules.events.services.webhooks:WebhookService.enable` |
 | `events.webhooks.endpoints` | Webhook endpoints | نقاط استقبال خطافات الويب | stub | `table:webhook_endpoints` |
-| `events.webhooks.health` | Webhook endpoint health | سلامة نقاط استقبال خطافات الويب | stub | `py:kazmax.services.events.webhooks:WebhookService.health` |
-| `events.webhooks.http` | Signed HTTP webhooks | خطافات ويب HTTP موقّعة | stub | `py:kazmax.adapters.events.webhooks:HttpWebhookSender` |
-| `events.webhooks.redeliver` | Redeliver a webhook | إعادة تسليم خطاف ويب | stub | `py:kazmax.services.events.webhooks:WebhookService.redeliver` |
-| `events.webhooks.register` | Register a webhook endpoint | تسجيل نقطة استقبال خطاف ويب | stub | `py:kazmax.services.events.webhooks:WebhookService.register` |
-| `events.webhooks.retries` | Webhook retries with backoff | إعادة محاولة خطافات الويب مع مهلة متزايدة | stub | `py:kazmax.ports.events:WebhookRetryPolicy` |
-| `events.webhooks.rotate_secret` | Rotate a webhook's signing secret | تدوير سر توقيع خطاف الويب | stub | `py:kazmax.services.events.webhooks:WebhookService.rotate_secret` |
-| `events.webhooks.store.postgres` | Webhook endpoints in Postgres | نقاط استقبال خطافات الويب في بوستغريس | stub | `py:kazmax.adapters.events.postgres:PostgresWebhookStore` |
-| `events.webhooks.test` | Send a test webhook | إرسال خطاف ويب تجريبي | stub | `py:kazmax.services.events.webhooks:WebhookService.send_test` |
+| `events.webhooks.health` | Webhook endpoint health | سلامة نقاط استقبال خطافات الويب | stub | `py:kazmax.modules.events.services.webhooks:WebhookService.health` |
+| `events.webhooks.http` | Signed HTTP webhooks | خطافات ويب HTTP موقّعة | stub | `py:kazmax.modules.events.adapters.webhooks:HttpWebhookSender` |
+| `events.webhooks.redeliver` | Redeliver a webhook | إعادة تسليم خطاف ويب | stub | `py:kazmax.modules.events.services.webhooks:WebhookService.redeliver` |
+| `events.webhooks.register` | Register a webhook endpoint | تسجيل نقطة استقبال خطاف ويب | stub | `py:kazmax.modules.events.services.webhooks:WebhookService.register` |
+| `events.webhooks.retries` | Webhook retries with backoff | إعادة محاولة خطافات الويب مع مهلة متزايدة | stub | `py:kazmax.modules.events.ports:WebhookRetryPolicy` |
+| `events.webhooks.rotate_secret` | Rotate a webhook's signing secret | تدوير سر توقيع خطاف الويب | stub | `py:kazmax.modules.events.services.webhooks:WebhookService.rotate_secret` |
+| `events.webhooks.store.postgres` | Webhook endpoints in Postgres | نقاط استقبال خطافات الويب في بوستغريس | stub | `py:kazmax.modules.events.adapters.postgres:PostgresWebhookStore` |
+| `events.webhooks.test` | Send a test webhook | إرسال خطاف ويب تجريبي | stub | `py:kazmax.modules.events.services.webhooks:WebhookService.send_test` |
 
 ## api
 

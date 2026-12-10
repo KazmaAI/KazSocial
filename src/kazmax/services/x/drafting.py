@@ -14,7 +14,7 @@ from kazmax.ports.agent import PromptRegistryPort
 from kazmax.ports.approvals import ApprovalStore
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectJournalPort
-from kazmax.ports.events import OutboxPort
+from kazmax.modules.events.ports import OutboxPort
 from kazmax.ports.knowledge import KnowledgeIndexPort
 from kazmax.ports.models import ChatModelPort
 from kazmax.ports.moderation import ModerationClassifierPort

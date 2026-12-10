@@ -9,7 +9,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.ports.events import OutboxPort
+from kazmax.modules.events.ports import OutboxPort
 from kazmax.ports.notifications import NotificationStore
 from kazmax.ports.x import (
     XAccountId, XApiPort, XAppId, XContentRecordsPort, XCountGranularity, XCounts, XIntegrationRecordsPort,

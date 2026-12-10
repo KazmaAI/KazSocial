@@ -21,7 +21,7 @@ from kazmax.ports.approvals import KillSwitchPort
 from kazmax.modules.effects.ports import (
     EffectId, EffectIntent, EffectJournalPort, EffectRecord, Reconciliation,
 )
-from kazmax.ports.events import OutboxPort
+from kazmax.modules.events.ports import OutboxPort
 
 logger = logging.getLogger(__name__)
 

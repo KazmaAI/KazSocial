@@ -21,7 +21,7 @@ from kazmax.ports.audit import (
     ChainReport,
     SiemForwarderPort,
 )
-from kazmax.ports.events import DomainEvent
+from kazmax.modules.events.ports import DomainEvent
 
 logger = logging.getLogger(__name__)
 

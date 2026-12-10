@@ -1,4 +1,4 @@
-"""Apache Kafka."""
+"""The in-process event bus for internal subscribers."""
 
 from __future__ import annotations
 
@@ -6,16 +6,17 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.events import DomainEvent, EventBusPort, Handler
+from kazmax.modules.events.ports import DomainEvent, EventBusPort, Handler
 
 
-class KafkaEventBus(Adapter, EventBusPort):
-    """Apache Kafka. Stub: every method raises NotWired.
+class InProcessEventBus(Adapter, EventBusPort):
+    """In-process event bus. Stub: every method raises NotWired.
 
-    aiokafka's idempotent producer, keyed by tenant id; the CloudEvents Kafka binding.
+    Internal subscribers in this process; each handler runs under the event's tenant with a deadline and
+    its failure is reported.
     """
 
-    option_id = "events.bus.kafka"
+    option_id = "events.bus.in_process"
 
     async def publish(self, ctx: Context, event: DomainEvent) -> None:
         self._not_wired()

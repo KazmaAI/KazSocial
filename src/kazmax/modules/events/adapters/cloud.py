@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.events import DomainEvent, EventBusPort, Handler
+from kazmax.modules.events.ports import DomainEvent, EventBusPort, Handler
 
 
 class AwsEventBridgeBus(Adapter, EventBusPort):

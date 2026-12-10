@@ -87,10 +87,10 @@ def test_ownership_moved_out_of_the_platform() -> None:
 
 
 def test_wired_options_are_few_and_real() -> None:
-    wired = {opt.id for opt in OPTIONS if opt.status is Status.WIRED}
+    wired = {opt.id for opt in all_options() if opt.status is Status.WIRED}
     assert "plugins.wiring" in wired and "events.catalog" in wired
-    wired_anchors = [opt.anchor for opt in OPTIONS if opt.status is Status.WIRED]
-    assert not any(anchor.startswith("py:kazmax.adapters.") for anchor in wired_anchors)
+    wired_anchors = [opt.anchor for opt in all_options() if opt.status is Status.WIRED]
+    assert not any(".adapters." in anchor for anchor in wired_anchors)
 
 
 def test_law_profiles_must_be_verified_before_wiring() -> None:

@@ -1,4 +1,4 @@
-"""NATS JetStream."""
+"""Apache Kafka."""
 
 from __future__ import annotations
 
@@ -6,16 +6,16 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.events import DomainEvent, EventBusPort, Handler
+from kazmax.modules.events.ports import DomainEvent, EventBusPort, Handler
 
 
-class NatsEventBus(Adapter, EventBusPort):
-    """NATS JetStream. Stub: every method raises NotWired.
+class KafkaEventBus(Adapter, EventBusPort):
+    """Apache Kafka. Stub: every method raises NotWired.
 
-    nats-py JetStream publishing with Nats-Msg-Id de-duplication on subjects kazmax.<tenant>.<type>.
+    aiokafka's idempotent producer, keyed by tenant id; the CloudEvents Kafka binding.
     """
 
-    option_id = "events.bus.nats"
+    option_id = "events.bus.kafka"
 
     async def publish(self, ctx: Context, event: DomainEvent) -> None:
         self._not_wired()

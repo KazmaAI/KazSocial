@@ -1,0 +1,9 @@
+id = "events"
+version = "0.1.0"
+title_en = "Events"
+title_ar = "الأحداث"
+layer = 1
+kernel = ">=0.1,<1"
+requires = ["storage", "security", "effects"]
+prefixes = ["events."]
+table_prefixes = ["domain_", "webhook_"]

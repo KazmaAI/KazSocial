@@ -1,4 +1,4 @@
-"""The in-process event bus for internal subscribers."""
+"""Redis Streams."""
 
 from __future__ import annotations
 
@@ -6,17 +6,16 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.events import DomainEvent, EventBusPort, Handler
+from kazmax.modules.events.ports import DomainEvent, EventBusPort, Handler
 
 
-class InProcessEventBus(Adapter, EventBusPort):
-    """In-process event bus. Stub: every method raises NotWired.
+class RedisStreamsEventBus(Adapter, EventBusPort):
+    """Redis Streams. Stub: every method raises NotWired.
 
-    Internal subscribers in this process; each handler runs under the event's tenant with a deadline and
-    its failure is reported.
+    XADD with MAXLEN trimming; consumer groups for subscribers.
     """
 
-    option_id = "events.bus.in_process"
+    option_id = "events.bus.redis_streams"
 
     async def publish(self, ctx: Context, event: DomainEvent) -> None:
         self._not_wired()

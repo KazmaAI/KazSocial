@@ -1,4 +1,4 @@
-"""Redis Streams."""
+"""NATS JetStream."""
 
 from __future__ import annotations
 
@@ -6,16 +6,16 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.events import DomainEvent, EventBusPort, Handler
+from kazmax.modules.events.ports import DomainEvent, EventBusPort, Handler
 
 
-class RedisStreamsEventBus(Adapter, EventBusPort):
-    """Redis Streams. Stub: every method raises NotWired.
+class NatsEventBus(Adapter, EventBusPort):
+    """NATS JetStream. Stub: every method raises NotWired.
 
-    XADD with MAXLEN trimming; consumer groups for subscribers.
+    nats-py JetStream publishing with Nats-Msg-Id de-duplication on subjects kazmax.<tenant>.<type>.
     """
 
-    option_id = "events.bus.redis_streams"
+    option_id = "events.bus.nats"
 
     async def publish(self, ctx: Context, event: DomainEvent) -> None:
         self._not_wired()

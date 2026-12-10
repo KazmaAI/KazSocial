@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.base import Adapter
-from kazmax.ports.events import DomainEvent, WebhookEndpoint, WebhookSenderPort
+from kazmax.modules.events.ports import DomainEvent, WebhookEndpoint, WebhookSenderPort
 
 
 class HttpWebhookSender(Adapter, WebhookSenderPort):

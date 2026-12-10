@@ -9,7 +9,7 @@ from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.behaviour import BehaviourStorePort
-from kazmax.ports.events import OutboxPort
+from kazmax.modules.events.ports import OutboxPort
 from kazmax.ports.x import (
     XAccountId, XAccountRecordsPort, XApiPort, XContentRecordsPort, XConversation, XDraftId, XDraftRecord,
     XIntakeMode, XMentionId, XMentionRecord, XMentionStatus, XPost, XPostRef, XSkipReason, XStreamEvent,

@@ -7,7 +7,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.events import (
+from kazmax.modules.events.ports import (
     DeliveryId,
     DomainEvent,
     DueDelivery,
