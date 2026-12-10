@@ -29,6 +29,8 @@ REPO_ROOT = PACKAGE_ROOT.parents[1]
 SUPPORT = ("kazmax.config", "kazmax.events", "kazmax.authz", "kazmax.i18n")
 LAYERS: dict[str, tuple[str, ...]] = {
     "kazmax.core": (),
+    # The kernel (docs/08-modules.md): until step 3 it may import only the rest of the kernel.
+    "kazmax.kernel": ("kazmax.core", "kazmax.ports.base"),
     "kazmax.options": ("kazmax.core", "kazmax.ports.base"),
     "kazmax.ports": ("kazmax.core",),
     "kazmax.adapters": ("kazmax.core", "kazmax.ports", *SUPPORT),

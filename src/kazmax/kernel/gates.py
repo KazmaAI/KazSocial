@@ -1,0 +1,526 @@
+"""The checkers behind ``tests/test_kernel_gates.py``: the rules every module follows.
+
+The rules are in docs/08-modules.md, "The rules". Each checker takes plain
+inputs (modules found by the loader, or module sources) and returns the
+problems it finds, sorted, so the tests can run it on the real code and on
+deliberately broken samples. A checker never fixes anything.
+
+While the code moves, two allowances hold, and both end with the move: a
+module may import the legacy contracts in ``kazmax.ports`` (:data:`LEGACY_CONTRACTS`),
+and a module's table may reference a table of the legacy migrations.
+"""
+
+from __future__ import annotations
+
+import ast
+import dataclasses
+import enum
+import hashlib
+import importlib
+import re
+import sys
+import types
+import typing
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Final
+
+from kazmax.kernel import KERNEL_PACKAGES
+from kazmax.kernel.loader import ModuleInfo, dependency_graph, find_loop
+from kazmax.kernel.manifest import ContractStatus
+from kazmax.kernel.registry import table_owners
+from kazmax.kernel.sql import MIGRATIONS_DIR, migration_files, module_sql, table_bodies
+from kazmax.kernel.versions import KERNEL_VERSION, satisfies
+
+#: Legacy contracts a module may import until they move into modules.
+LEGACY_CONTRACTS: Final = ("kazmax.ports",)
+#: The only package that may create a :class:`~kazmax.kernel.permit.Permit`.
+PERMIT_ISSUER: Final = "kazmax.modules.governor"
+#: Global tables that may name a tenant: the tenants, and the routes to them.
+TENANT_NAMING_GLOBALS: Final = frozenset({"tenants", "tenant_routes"})
+
+_MIGRATION_NAME = re.compile(r"(\d{4})_[a-z0-9_]+\.sql")
+_REFERENCES = re.compile(r"\breferences\s+([a-z_][a-z0-9_]*)", re.IGNORECASE)
+_READS = re.compile(r"\b(?:from|join)\s+([a-z_][a-z0-9_]*)", re.IGNORECASE)
+_BACKTICKED = re.compile(r"``([a-z_][a-z0-9_]*)``")
+_CONSTRAINT_WORDS = frozenset({"unique", "foreign", "primary", "check", "constraint", "exclude"})
+
+
+# -- reading sources ------------------------------------------------------------
+
+def package_sources(package_dir: Path) -> dict[str, tuple[str, bool]]:
+    """Module name -> (source, is a package), for every Python file under *package_dir*."""
+    out = {}
+    for path in sorted(package_dir.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        parts = list(path.relative_to(package_dir.parent).with_suffix("").parts)
+        if parts[-1] == "__init__":
+            parts.pop()
+        out[".".join(parts)] = (path.read_text(encoding="utf-8"), path.name == "__init__.py")
+    return out
+
+
+class _ImportSites(ast.NodeVisitor):
+    """Every import of a file: (module, line, whether it runs when the file is imported)."""
+
+    def __init__(self, modname: str, is_package: bool) -> None:
+        self.base = modname.split(".") if is_package else modname.split(".")[:-1]
+        self.lazy = 0
+        self.found: list[tuple[str, int, bool]] = []
+
+    def _function(self, node: ast.AST) -> None:
+        self.lazy += 1
+        self.generic_visit(node)
+        self.lazy -= 1
+
+    visit_FunctionDef = _function
+    visit_AsyncFunctionDef = _function
+    visit_Lambda = _function
+
+    def visit_If(self, node: ast.If) -> None:
+        if "TYPE_CHECKING" in ast.unparse(node.test):
+            self.lazy += 1
+            for stmt in node.body:
+                self.visit(stmt)
+            self.lazy -= 1
+            for stmt in node.orelse:
+                self.visit(stmt)
+        else:
+            self.generic_visit(node)
+
+    def visit_Import(self, node: ast.Import) -> None:
+        self.found.extend((alias.name, node.lineno, not self.lazy) for alias in node.names)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.level:
+            parent = self.base[: len(self.base) - node.level + 1]
+            name = ".".join([*parent, node.module] if node.module else parent)
+        else:
+            name = node.module or ""
+        self.found.append((name, node.lineno, not self.lazy))
+
+
+def import_sites(source: str, modname: str, is_package: bool) -> list[tuple[str, int, bool]]:
+    """(imported module, line, runs at import time) for every import in *source*."""
+    visitor = _ImportSites(modname, is_package)
+    visitor.visit(ast.parse(source))
+    return visitor.found
+
+
+def _within(name: str, package: str) -> bool:
+    return name == package or name.startswith(package + ".")
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    return path != folder and folder in path.parents
+
+
+def module_files(module: ModuleInfo, modules: Sequence[ModuleInfo]) -> list[tuple[str, Path, bool]]:
+    """(module name, path, is a package) for each Python file of *module*, not of modules inside it."""
+    nested = [m.path for m in modules if _inside(m.path, module.path)]
+    out = []
+    for path in sorted(module.path.rglob("*.py")):
+        if "__pycache__" in path.parts or any(_inside(path, n) or path.parent == n for n in nested):
+            continue
+        parts = list(path.relative_to(module.path).with_suffix("").parts)
+        if parts[-1] == "__init__":
+            parts.pop()
+        out.append((".".join([module.package, *parts]), path, path.name == "__init__.py"))
+    return out
+
+
+# -- rule 1: the kernel imports nothing from any module -------------------------
+
+def kernel_import_problems(sources: Mapping[str, tuple[str, bool]]) -> list[str]:
+    """Kernel files import only the kernel (and the standard library)."""
+    out = []
+    for modname, (text, is_package) in sources.items():
+        if not any(_within(modname, k) for k in KERNEL_PACKAGES):
+            continue
+        for name, line, _ in import_sites(text, modname, is_package):
+            if _within(name, "kazmax") and not any(_within(name, k) for k in KERNEL_PACKAGES):
+                out.append(f"{modname}:{line} imports {name}")
+    return sorted(out)
+
+
+# -- module shape ---------------------------------------------------------------
+
+def shape_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """Each module is a package with its ports, and no module lies inside another."""
+    out = []
+    for module in modules:
+        if not (module.path / "__init__.py").is_file():
+            out.append(f"{module.id}: no __init__.py")
+        if not (module.path / "ports.py").is_file():
+            out.append(f"{module.id}: no ports.py")
+        for other in modules:
+            if _inside(module.path, other.path):
+                out.append(f"{module.id}: lies inside the module {other.id}")
+    return sorted(out)
+
+
+# -- rule 3: dependencies -------------------------------------------------------
+
+def dependency_problems(modules: Sequence[ModuleInfo], kernel_version: str = KERNEL_VERSION) -> list[str]:
+    """No unknown or self dependencies, nothing from a higher layer, no loops, a fitting kernel."""
+    out = []
+    layers = {m.id: m.manifest.layer for m in modules}
+    for module in modules:
+        man = module.manifest
+        deps = (*man.requires, *man.optional)
+        if module.id in deps:
+            out.append(f"{module.id}: depends on itself")
+        out.extend(f"{module.id}: '{d}' is both required and optional"
+                   for d in sorted(set(man.requires) & set(man.optional)))
+        out.extend(f"{module.id}: requires '{d}', which is not a module"
+                   for d in man.requires if d not in layers and d != module.id)
+        for dep in sorted({d for d in deps if d in layers and d != module.id}):
+            if layers[dep] > man.layer:
+                out.append(f"{module.id} (layer {man.layer}) depends on {dep} (layer {layers[dep]}), "
+                           "a higher layer")
+        if not satisfies(kernel_version, man.kernel):
+            out.append(f"{module.id}: needs kernel {man.kernel}, and this kernel is {kernel_version}")
+    graph = {node: deps - {node} for node, deps in dependency_graph(modules).items()}
+    loop = find_loop(graph)
+    if loop:
+        out.append(f"dependency loop: {loop}")
+    return sorted(out)
+
+
+# -- rules 2 and 8: imports between modules -------------------------------------
+
+def _roots(modules: Sequence[ModuleInfo]) -> set[str]:
+    return {"kazmax"} | {m.package.split(".")[0] for m in modules}
+
+
+def import_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """A module imports only the kernel, itself, the ports of its dependencies and legacy contracts.
+
+    The ports of an optional dependency are imported only inside functions, so
+    the module still loads when that dependency is off.
+    """
+    by_id = {m.id: m for m in modules}
+    roots = _roots(modules)
+    out = []
+    for module in modules:
+        man = module.manifest
+        dep_ports = {by_id[d].package + ".ports": d for d in (*man.requires, *man.optional) if d in by_id}
+        for modname, path, is_package in module_files(module, modules):
+            text = path.read_text(encoding="utf-8")
+            for name, line, eager in import_sites(text, modname, is_package):
+                if name.split(".")[0] not in roots:
+                    continue
+                if (_within(name, module.package) or any(_within(name, k) for k in KERNEL_PACKAGES)
+                        or any(_within(name, c) for c in LEGACY_CONTRACTS)):
+                    continue
+                dep = next((d for p, d in dep_ports.items() if _within(name, p)), None)
+                if dep is None:
+                    out.append(f"{modname}:{line} imports {name}")
+                elif eager and dep in man.optional:
+                    out.append(f"{modname}:{line} imports {name} at import time, but {dep} is optional")
+    return sorted(out)
+
+
+# -- rule 9: outside packages and SDKs ------------------------------------------
+
+def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """Outside packages only in adapters, inside functions; an SDK only in the module that homes it."""
+    homes: dict[str, list[str]] = {}
+    for module in modules:
+        for sdk in module.manifest.sdk_homes:
+            homes.setdefault(sdk, []).append(module.id)
+    out = [f"{sdk} is listed in sdk_homes of " + " and ".join(sorted(ids))
+           for sdk, ids in homes.items() if len(ids) > 1]
+    allowed = set(sys.stdlib_module_names) | {"__future__"} | _roots(modules)
+    for module in modules:
+        for modname, path, is_package in module_files(module, modules):
+            in_adapters = path.relative_to(module.path).parts[0] == "adapters"
+            for name, line, eager in import_sites(path.read_text(encoding="utf-8"), modname, is_package):
+                root = name.split(".")[0]
+                if root in allowed:
+                    continue
+                if not in_adapters:
+                    out.append(f"{modname}:{line} imports {name}: outside packages only in adapters")
+                elif eager:
+                    out.append(f"{modname}:{line} imports {name} at import time")
+                elif root in homes and module.id not in homes[root]:
+                    out.append(f"{modname}:{line} imports {name}: only "
+                               + ", ".join(sorted(homes[root])) + " may use it")
+    return sorted(out)
+
+
+# -- rule 4: tables -------------------------------------------------------------
+
+def _requires_closure(module: ModuleInfo, by_id: Mapping[str, ModuleInfo]) -> set[str]:
+    seen: set[str] = set()
+    todo = list(module.manifest.requires)
+    while todo:
+        dep = todo.pop()
+        if dep in seen or dep not in by_id:
+            continue
+        seen.add(dep)
+        todo.extend(by_id[dep].manifest.requires)
+    return seen
+
+
+def _tenant_table_problems(name: str, body: str, sql: str) -> list[str]:
+    low = sql.lower()
+    out = []
+    if not re.search(r"\btenant_id\s+uuid\s+not\s+null", body.lower()):
+        out.append(f"{name}: no 'tenant_id uuid not null'")
+    if not re.search(rf"alter\s+table\s+(only\s+)?{name}\s+enable\s+row\s+level\s+security", low):
+        out.append(f"{name}: row level security not enabled")
+    if not re.search(rf"alter\s+table\s+(only\s+)?{name}\s+force\s+row\s+level\s+security", low):
+        out.append(f"{name}: row level security not forced")
+    if not re.search(rf"create\s+policy\s+\w+\s+on\s+{name}\b", low):
+        out.append(f"{name}: no row security policy")
+    return out
+
+
+def _migration_name_problems(module: ModuleInfo) -> list[str]:
+    out, numbers = [], []
+    for path in migration_files(module.path):
+        match = _MIGRATION_NAME.fullmatch(path.name)
+        if match is None:
+            out.append(f"{module.id}: migration {path.name} is not named NNNN_name.sql")
+        else:
+            numbers.append(int(match.group(1)))
+    if sorted(numbers) != list(range(1, len(numbers) + 1)):
+        out.append(f"{module.id}: migrations are not numbered 0001, 0002 and so on")
+    return out
+
+
+def table_problems(modules: Sequence[ModuleInfo], legacy_tables: frozenset[str]) -> list[str]:
+    """Each module's tables carry its prefix and row security, and reference only downwards."""
+    by_id = {m.id: m for m in modules}
+    owners = table_owners(modules)
+    creators: dict[str, list[str]] = {}
+    out = []
+    for module in modules:
+        man = module.manifest
+        out.extend(_migration_name_problems(module))
+        sql = module_sql(module.path)
+        bodies = table_bodies(sql)
+        closure = _requires_closure(module, by_id)
+        out.extend(f"{module.id}: global table {g} is not created"
+                   for g in man.global_tables if g not in bodies)
+        for name, body in bodies.items():
+            creators.setdefault(name, []).append(module.id)
+            if not name.startswith(man.table_prefixes):
+                out.append(f"{module.id}: table {name} does not start with " + ", ".join(man.table_prefixes))
+            if name in man.global_tables:
+                if re.search(r"\btenant_id\b", body.lower()) and name not in TENANT_NAMING_GLOBALS:
+                    out.append(f"{name}: a global table has tenant_id")
+            else:
+                out.extend(_tenant_table_problems(name, body, sql))
+            for target in {t.lower() for t in _REFERENCES.findall(body)}:
+                owner = owners.get(target)
+                if target in bodies or target in legacy_tables or owner in closure:
+                    continue
+                if owner is None:
+                    out.append(f"{name} references {target}, which no module or legacy migration creates")
+                else:
+                    out.append(f"{name} references {target}, a table of {owner}, "
+                               f"which {module.id} does not require")
+    for name, ids in creators.items():
+        if len(set(ids)) > 1:
+            out.append(f"table {name} is created by " + " and ".join(sorted(set(ids))))
+        if name in legacy_tables:
+            out.append(f"table {name} is also created by the legacy migrations")
+    return sorted(set(out))
+
+
+# -- rule 5: no SQL joins across modules ----------------------------------------
+
+def _docstring_nodes(tree: ast.Module) -> set[int]:
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+                out.add(id(body[0].value))
+    return out
+
+
+def _code_strings(source: str) -> list[str]:
+    """Every string constant of *source* that is not a docstring."""
+    tree = ast.parse(source)
+    skip = _docstring_nodes(tree)
+    return [node.value for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip]
+
+
+def join_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """A module's SQL reads only its own tables; another module's data comes through its port."""
+    owners = table_owners(modules)
+    out = set()
+    for module in modules:
+        texts: list[tuple[str, list[str]]] = [
+            (f"{MIGRATIONS_DIR}/{p.name}", [p.read_text(encoding="utf-8")])
+            for p in migration_files(module.path)]
+        for _, path, _ in module_files(module, modules):
+            strings = _code_strings(path.read_text(encoding="utf-8"))
+            texts.append((path.relative_to(module.path).as_posix(), strings))
+        for where, strings in texts:
+            for text in strings:
+                for table in {t.lower() for t in _READS.findall(text)}:
+                    owner = owners.get(table)
+                    if owner is not None and owner != module.id:
+                        out.add(f"{module.id}: {where} reads {table}, a table of {owner}")
+    return sorted(out)
+
+
+# -- rule 6: every record matches its table ---------------------------------------
+
+def _split_columns(body: str) -> dict[str, str]:
+    """Column name -> its definition, from a table's text."""
+    parts, depth, current = [], 0, []
+    for char in body:
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    parts.append("".join(current))
+    out = {}
+    for part in parts:
+        words = part.split()
+        if words and words[0].lower() not in _CONSTRAINT_WORDS:
+            out[words[0].lower()] = part
+    return out
+
+
+def _enum_of(hint: object) -> type[enum.Enum] | None:
+    """The enum a field holds, also when it may be None."""
+    if isinstance(hint, (types.UnionType,)) or typing.get_origin(hint) is typing.Union:
+        args = [a for a in typing.get_args(hint) if a is not type(None)]
+        hint = args[0] if len(args) == 1 else None
+    if isinstance(hint, type) and issubclass(hint, enum.Enum):
+        return hint
+    return None
+
+
+def _record_tables(cls: type) -> list[str]:
+    doc = cls.__dict__.get("__doc__") or ""
+    first = doc.strip().splitlines()[0] if doc.strip() else ""
+    return _BACKTICKED.findall(first)
+
+
+def _record_field_problems(module: ModuleInfo, cls: type, table: str, body: str) -> list[str]:
+    out = []
+    columns = _split_columns(body)
+    renames: Mapping[str, str] = getattr(cls, "__columns__", {})
+    hints = typing.get_type_hints(cls)
+    for field in dataclasses.fields(cls):
+        column = renames.get(field.name) or next(
+            (c for c in (field.name, field.name + "_id") if c in columns), None)
+        if column is None or column not in columns:
+            out.append(f"{module.id}: {cls.__name__}.{field.name} has no column in {table}")
+            continue
+        kind = _enum_of(hints.get(field.name))
+        if kind is None:
+            continue
+        check = re.search(rf"check\s*\(\s*{column}\s+in\s*\(([^)]*)\)\s*\)", body, re.IGNORECASE)
+        if check is None:
+            out.append(f"{module.id}: {cls.__name__}.{field.name} is an enum, "
+                       f"but {table}.{column} has no check of its values")
+            continue
+        python = {str(e.value) for e in kind}
+        sql = set(re.findall(r"'([^']*)'", check.group(1)))
+        if python != sql:
+            out.append(f"{module.id}: {cls.__name__}.{field.name} and {table}.{column} differ: "
+                       f"only in Python {sorted(python - sql)}, only in SQL {sorted(sql - python)}")
+    return out
+
+
+def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """Each port record has a column for every field, and each enum field the values of its check.
+
+    A record is a dataclass in the module's ``ports.py`` whose docstring's first
+    line names a table in double backquotes; ``__columns__`` maps a field to a
+    column of another name, and a field ``x`` may also be stored as ``x_id``.
+    """
+    owners = table_owners(modules)
+    out = []
+    for module in modules:
+        if not (module.path / "ports.py").is_file():
+            continue
+        ports = importlib.import_module(f"{module.package}.ports")
+        bodies = table_bodies(module_sql(module.path))
+        records = [cls for cls in vars(ports).values()
+                   if isinstance(cls, type) and dataclasses.is_dataclass(cls)
+                   and cls.__module__ == ports.__name__]
+        for cls in records:
+            for table in _record_tables(cls):
+                if table in bodies:
+                    out.extend(_record_field_problems(module, cls, table, bodies[table]))
+                elif table in owners:
+                    out.append(f"{module.id}: {cls.__name__} names {table}, "
+                               f"which {module.id} does not create")
+    return sorted(out)
+
+
+# -- rule 10: frozen contracts ----------------------------------------------------
+
+def contract_fingerprint(source: str) -> str:
+    """A fingerprint of a ``ports.py`` that ignores docstrings, comments and layout."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                node.body = body[1:] or ([ast.Pass()] if not isinstance(node, ast.Module) else [])
+    return hashlib.sha256(ast.unparse(tree).encode("utf-8")).hexdigest()
+
+
+def decided_numbers(decisions: str) -> frozenset[int]:
+    """The numbers of the decisions marked **Decided** in docs/04-decisions.md's table."""
+    out = set()
+    for line in decisions.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells and cells[0].isdigit() and "**Decided**" in cells[-1]:
+            out.add(int(cells[0]))
+    return frozenset(out)
+
+
+def contract_problems(modules: Sequence[ModuleInfo], decisions: str) -> list[str]:
+    """A frozen module's ports change only together with a recorded, decided fingerprint."""
+    decided = decided_numbers(decisions)
+    out = []
+    for module in modules:
+        man = module.manifest
+        ports = module.path / "ports.py"
+        if man.contract is not ContractStatus.FROZEN or not ports.is_file():
+            continue
+        fingerprint = contract_fingerprint(ports.read_text(encoding="utf-8"))
+        if fingerprint != man.contract_fingerprint:
+            out.append(f"{module.id}: its frozen ports changed; record the fingerprint {fingerprint} "
+                       "and the decision that allows it")
+        if man.contract_decision not in decided:
+            out.append(f"{module.id}: decision {man.contract_decision} "
+                       "is not Decided in docs/04-decisions.md")
+    return sorted(out)
+
+
+# -- permits --------------------------------------------------------------------
+
+def permit_problems(sources: Mapping[str, tuple[str, bool]], issuer: str = PERMIT_ISSUER) -> list[str]:
+    """Only the governor creates a permit."""
+    out = []
+    for modname, (text, _) in sources.items():
+        if _within(modname, issuer):
+            continue
+        for node in ast.walk(ast.parse(text)):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = (func.id if isinstance(func, ast.Name)
+                    else func.attr if isinstance(func, ast.Attribute) else None)
+            if name == "Permit":
+                    out.append(f"{modname}:{node.lineno} creates a Permit; only governor may")
+    return sorted(out)

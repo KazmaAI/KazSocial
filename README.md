@@ -50,6 +50,7 @@ what is left behind.
 | [docs/05-options-catalog.md](docs/05-options-catalog.md) | Every option, generated from the code: wired or stub |
 | [docs/06-architecture.md](docs/06-architecture.md) | Layers, rules, wiring, the data model, events and main flows |
 | [docs/07-conventions.md](docs/07-conventions.md) | How to write a port, an adapter, a service and an option |
+| [docs/08-modules.md](docs/08-modules.md) | Proposal: a small kernel and one module per capability, with X as the first network module |
 
 ## Working on it
 

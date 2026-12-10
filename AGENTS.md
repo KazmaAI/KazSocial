@@ -7,8 +7,11 @@ individuals. It is independent of Kazma: it imports nothing from Kazma.
 Read before changing code:
 - [docs/06-architecture.md](docs/06-architecture.md): layers, rules, data model, events.
 - [docs/07-conventions.md](docs/07-conventions.md): how to write a port, adapter, service and option.
+- [docs/08-modules.md](docs/08-modules.md): the module layout decided on 11 Dec 2026. The code moves
+  to it in the order given there; until a step is done, 06 and 07 describe the code as it is.
 
-These rules bind every agent. The tests in `tests/test_gates.py` enforce them.
+These rules bind every agent. The tests in `tests/test_gates.py` enforce them,
+and `tests/test_kernel_gates.py` enforces the module rules of docs/08-modules.md.
 **When a gate fails, fix the code. Never edit the gate to make it pass.**
 
 ## Every option is declared
@@ -48,25 +51,51 @@ These rules bind every agent. The tests in `tests/test_gates.py` enforce them.
 
 ## The X API client
 
-KazmaX uses **X's official SDK, XDK** (`xdk` on PyPI, MIT, generated from X's
-OpenAPI document), and only **behind `XApiPort`**, in the adapter
-`kazmax.adapters.x.client_xdk` (option `x.api.client.xdk`).
+KazmaX uses **only X's official SDK, XDK** (`xdk` on PyPI, MIT, generated
+from X's OpenAPI document), for every X call, writes included, and only
+**behind `XApiPort`**, in the adapter `kazmax.adapters.x.client_xdk` (option
+`x.api.client.xdk`). See decisions 9 and 11 in
+[docs/04-decisions.md](docs/04-decisions.md).
 
 - `xdk` is imported only inside `kazmax.adapters.x` (`SDK_HOMES`). No service,
   port or other adapter uses it directly; they all go through `XApiPort`.
-- Before the XDK adapter is wired, check that the SDK lets it:
-  1. turn off its own retries for every write (post, reply, delete, DM,
-     follow, like and so on), because a write whose outcome is unknown is
-     never retried;
-  2. send through KazmaX's pinned HTTP transport, so the proxy, safe-fetch
-     rules and secret masking still apply;
-  3. see each response's status code and its `x-rate-limit-*` headers.
-- **If all three hold,** the XDK adapter is the default client.
-- **If not,** it serves reads, sign-in and streams only, and writes go
-  through `kazmax.adapters.x.client_v2` (option `x.api.client.v2`).
-- Either way, each call is checked against `operations.json` (X's own
-  operation list), and a timeout after the request has left is an unknown
-  outcome, never a retry.
+- No other X client is written or wired. `kazmax.adapters.x.client_v2`
+  (option `x.api.client.v2`) is removed when X moves into its module; never
+  wire it.
+- The XDK adapter meets three conditions, through XDK itself:
+  1. **XDK's own retries are off** for every call: each `Client` is made with
+     `max_retries=0`. Above 0 it retries writes on 429 and 5xx, which can post
+     twice, and a write whose outcome is unknown is never retried.
+  2. **Every request goes through KazmaX's pinned HTTP transport,** mounted on
+     XDK's `requests` session, so the proxy, safe-fetch rules and secret
+     masking still apply. A timeout is always set. XDK is synchronous, so each
+     call runs in a worker thread and never blocks the event loop.
+  3. **Each response's status code and `x-rate-limit-*` headers are read**
+     through a response hook on the same session.
+- XDK does not document its session as something callers may change, so the
+  XDK version is pinned, and a test fails as soon as a new version changes it.
+- Each call is checked against `operations.json` (X's own operation list),
+  and a timeout after the request has left is an unknown outcome, never a
+  retry.
+
+## X's developer terms
+
+X's rules are floors that no organisation setting can loosen (decision 12 in
+[docs/04-decisions.md](docs/04-decisions.md)). Before you design or change
+anything that acts on X, read the current terms on docs.x.com: the Developer
+Guidelines, Developer Policy, Developer Agreement and restricted use cases.
+The rules, and what each means for the code, are in
+[docs/08-modules.md](docs/08-modules.md), "X's rules as floors".
+
+- Reply automatically only to people who engaged first, once per
+  interaction. Never reply automatically to people who did not, and never
+  mention people uninvited.
+- Send a DM only after the person wrote first, with an easy opt-out.
+- No profiling, tracking or monitoring of people without their consent.
+  Per-person memory and DM content are kept only with a consent record.
+- Never infer or store sensitive traits.
+- Never train or fine-tune a model on X content.
+- No real X content in the repository, not even in tests.
 
 ## Commands
 

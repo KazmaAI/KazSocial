@@ -1,0 +1,197 @@
+"""Registries: the lists that modules fill, so a new module never edits a central file.
+
+A module declares what it adds in its own files (docs/08-modules.md, "The
+kernel"): options in ``options.py``, event types in ``events.py``, permissions
+in ``permissions.py``, settings in ``settings.py``, API routes in ``api.py``,
+pages in ``ui.py``, profiles in ``profiles.py``, and tools, flow triggers and
+actions, action kinds, interaction kinds and networks in ``kinds.py``. Each
+is a tuple of objects with a text ``id`` and a :class:`Bilingual` ``title``;
+:class:`Declaration` is the plain one. Tables are read from the module's
+migrations.
+
+Every id starts with a prefix its module owns, and is declared once.
+"""
+
+from __future__ import annotations
+
+import importlib
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final
+
+from kazmax.core.errors import ConfigError
+from kazmax.core.i18n import Bilingual
+from kazmax.kernel.loader import ModuleInfo
+from kazmax.kernel.sql import module_sql, table_bodies
+
+
+class RegistryKind(StrEnum):
+    OPTIONS = "options"
+    EVENTS = "events"
+    PERMISSIONS = "permissions"
+    SETTINGS = "settings"
+    ROUTES = "routes"
+    PAGES = "pages"
+    TOOLS = "tools"
+    FLOW_TRIGGERS = "flow_triggers"
+    FLOW_ACTIONS = "flow_actions"
+    ACTION_KINDS = "action_kinds"
+    INTERACTION_KINDS = "interaction_kinds"
+    NETWORKS = "networks"
+    PROFILES = "profiles"
+
+
+#: Where a module declares each kind: (file in the module, without ``.py``; tuple in that file).
+SOURCES: Final[dict[RegistryKind, tuple[str, str]]] = {
+    RegistryKind.OPTIONS: ("options", "OPTIONS"),
+    RegistryKind.EVENTS: ("events", "EVENTS"),
+    RegistryKind.PERMISSIONS: ("permissions", "PERMISSIONS"),
+    RegistryKind.SETTINGS: ("settings", "SETTINGS"),
+    RegistryKind.ROUTES: ("api", "ROUTES"),
+    RegistryKind.PAGES: ("ui", "PAGES"),
+    RegistryKind.PROFILES: ("profiles", "PROFILES"),
+    RegistryKind.TOOLS: ("kinds", "TOOLS"),
+    RegistryKind.FLOW_TRIGGERS: ("kinds", "FLOW_TRIGGERS"),
+    RegistryKind.FLOW_ACTIONS: ("kinds", "FLOW_ACTIONS"),
+    RegistryKind.ACTION_KINDS: ("kinds", "ACTION_KINDS"),
+    RegistryKind.INTERACTION_KINDS: ("kinds", "INTERACTION_KINDS"),
+    RegistryKind.NETWORKS: ("kinds", "NETWORKS"),
+}
+
+REGISTERED_ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
+
+
+@dataclass(frozen=True, slots=True)
+class Declaration:
+    """A registered id and its title: an event type, a permission, a kind and so on."""
+
+    id: str
+    title: Bilingual
+    notes: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Registered:
+    """One declaration, with the module that made it."""
+
+    kind: RegistryKind
+    id: str
+    module: str
+    value: object
+
+
+@dataclass(frozen=True, slots=True)
+class Registries:
+    """Everything the modules declared."""
+
+    entries: tuple[Registered, ...] = ()
+
+    def ids(self, kind: RegistryKind) -> tuple[str, ...]:
+        """The ids of *kind*, sorted."""
+        return tuple(sorted(e.id for e in self.entries if e.kind is kind))
+
+    def get(self, kind: RegistryKind, entry_id: str) -> Registered:
+        """The declaration of *entry_id*; ``KeyError`` when there is none."""
+        for entry in self.entries:
+            if entry.kind is kind and entry.id == entry_id:
+                return entry
+        raise KeyError(f"{kind.value} id {entry_id!r}")
+
+
+def _single_kind_files() -> frozenset[str]:
+    counts: dict[str, int] = {}
+    for file, _ in SOURCES.values():
+        counts[file] = counts.get(file, 0) + 1
+    return frozenset(f for f, n in counts.items() if n == 1)
+
+
+def declarations(module: ModuleInfo) -> tuple[list[tuple[RegistryKind, object]], list[str]]:
+    """What *module* declares, kind by kind, and the problems found while reading it."""
+    found: list[tuple[RegistryKind, object]] = []
+    problems: list[str] = []
+    single = _single_kind_files()
+    for kind, (file, name) in SOURCES.items():
+        if not (module.path / f"{file}.py").is_file():
+            continue
+        try:
+            source = importlib.import_module(f"{module.package}.{file}")
+        except Exception as exc:  # the problem is reported, not hidden
+            problems.append(f"{module.id}: {file}.py cannot be imported ({type(exc).__name__})")
+            continue
+        items = getattr(source, name, None)
+        if items is None and file not in single:
+            continue
+        if not isinstance(items, tuple):
+            if f"{module.id}: {file}.py has no tuple {name}" not in problems:
+                problems.append(f"{module.id}: {file}.py has no tuple {name}")
+            continue
+        found.extend((kind, item) for item in items)
+    return found, problems
+
+
+def _prefix_overlaps(modules: Sequence[ModuleInfo]) -> list[str]:
+    owned = sorted((p, m.id) for m in modules for p in m.manifest.prefixes)
+    out = []
+    for i, (pa, ma) in enumerate(owned):
+        for pb, mb in owned[i + 1:]:
+            if ma != mb and (pa.startswith(pb) or pb.startswith(pa)):
+                first, second = sorted([(ma, pa), (mb, pb)])
+                out.append(f"prefixes overlap: {first[1]} ({first[0]}) and {second[1]} ({second[0]})")
+    return sorted(set(out))
+
+
+def registry_problems(modules: Sequence[ModuleInfo],
+                      legacy_ids: Mapping[RegistryKind, frozenset[str]]) -> list[str]:
+    """Problems with what *modules* declare; *legacy_ids* are ids declared outside the modules."""
+    out = _prefix_overlaps(modules)
+    owners: dict[tuple[RegistryKind, str], list[str]] = {}
+    for module in sorted(modules, key=lambda m: m.id):
+        items, problems = declarations(module)
+        out.extend(problems)
+        prefixes = module.manifest.prefixes
+        for index, (kind, item) in enumerate(items):
+            item_id, title = getattr(item, "id", None), getattr(item, "title", None)
+            if not isinstance(item_id, str) or not isinstance(title, Bilingual):
+                position = sum(1 for k, _ in items[:index] if k is kind)
+                out.append(f"{module.id}: {kind.value} entry {position} "
+                           "has no text id and English and Arabic title")
+                continue
+            if not REGISTERED_ID.fullmatch(item_id):
+                out.append(f"{module.id}: {kind.value} id '{item_id}' is not dotted lowercase")
+                continue
+            if not any(item_id.startswith(p) for p in prefixes):
+                out.append(f"{module.id}: {kind.value} id '{item_id}' is not under its prefixes "
+                           + ", ".join(prefixes))
+            if item_id in legacy_ids.get(kind, frozenset()):
+                out.append(f"{module.id}: {kind.value} id '{item_id}' "
+                           "is already declared outside the modules")
+            owners.setdefault((kind, item_id), []).append(module.id)
+    for (kind, item_id), mods in sorted(owners.items()):
+        if len(mods) > 1:
+            out.append(f"{kind.value} id '{item_id}' is declared by " + " and ".join(mods))
+    return out
+
+
+def build_registries(modules: Sequence[ModuleInfo],
+                     legacy_ids: Mapping[RegistryKind, frozenset[str]] | None = None) -> Registries:
+    """Every declaration of *modules*; ``ConfigError`` when any of them has a problem."""
+    problems = registry_problems(modules, legacy_ids or {})
+    if problems:
+        raise ConfigError("The modules' declarations have problems: " + "; ".join(problems))
+    entries = []
+    for module in modules:
+        items, _ = declarations(module)
+        entries.extend(Registered(kind, item.id, module.id, item)  # type: ignore[attr-defined]
+                       for kind, item in items)
+    return Registries(tuple(entries))
+
+
+def table_owners(modules: Sequence[ModuleInfo]) -> dict[str, str]:
+    """Table name -> the id of the module whose migrations create it."""
+    out: dict[str, str] = {}
+    for module in modules:
+        for table in table_bodies(module_sql(module.path)):
+            out.setdefault(table, module.id)
+    return out

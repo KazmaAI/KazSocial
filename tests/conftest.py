@@ -1,0 +1,64 @@
+"""Shared test helpers: sample modules built in a fresh, importable package."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+import pytest
+
+from kazmax.kernel.loader import ModuleInfo, find_builtin
+
+
+def manifest_text(module_id: str, *, layer: int = 4, requires: Iterable[str] = (),
+                  optional: Iterable[str] = (), extra: str = "") -> str:
+    """A valid ``module.toml`` for a sample module."""
+    def toml_list(items: Iterable[str]) -> str:
+        return "[" + ", ".join(f'"{i}"' for i in items) + "]"
+    return (f'id = "{module_id}"\nversion = "0.1.0"\ntitle_en = "Sample"\ntitle_ar = "عينة"\n'
+            f'layer = {layer}\nkernel = ">=0.1,<1"\n'
+            f"requires = {toml_list(requires)}\noptional = {toml_list(optional)}\n{extra}")
+
+
+class SampleTree:
+    """A package of sample modules under a temporary folder on ``sys.path``."""
+
+    def __init__(self, base: Path, package: str) -> None:
+        self.base = base
+        self.package = package
+        self.root = base / package
+        self.root.mkdir()
+        (self.root / "__init__.py").write_text('"""Sample modules."""\n', encoding="utf-8")
+
+    def add(self, module_id: str, *, layer: int = 4, requires: Iterable[str] = (),
+            optional: Iterable[str] = (), extra: str = "", manifest: str | None = None,
+            ports: str | None = '"""Ports."""\n', files: Mapping[str, str] | None = None) -> Path:
+        """Create one module; *files* maps paths inside it to their text."""
+        folder = self.root
+        for part in module_id.split("."):
+            folder = folder / part
+            folder.mkdir(exist_ok=True)
+            init = folder / "__init__.py"
+            if not init.exists():
+                init.write_text('"""Sample."""\n', encoding="utf-8")
+        text = manifest if manifest is not None else manifest_text(
+            module_id, layer=layer, requires=requires, optional=optional, extra=extra)
+        (folder / "module.toml").write_text(text, encoding="utf-8")
+        if ports is not None:
+            (folder / "ports.py").write_text(ports, encoding="utf-8")
+        for name, body in (files or {}).items():
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding="utf-8")
+        return folder
+
+    def modules(self) -> tuple[ModuleInfo, ...]:
+        return find_builtin(self.root, self.package)
+
+
+@pytest.fixture
+def sample_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SampleTree:
+    """An empty package for sample modules, importable for this test only."""
+    monkeypatch.syspath_prepend(str(tmp_path))
+    return SampleTree(tmp_path, f"kxsample_{uuid.uuid4().hex[:10]}")

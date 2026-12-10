@@ -11,7 +11,7 @@ calling it raises `NotWired`.
 
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
-| core | 12 | 9 | 3 |
+| core | 19 | 16 | 3 |
 | tenancy | 94 | 0 | 94 |
 | identity | 146 | 0 | 146 |
 | authz | 45 | 14 | 31 |
@@ -46,7 +46,7 @@ calling it raises `NotWired`.
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
-| **all** | **2557** | **55** | **2502** |
+| **all** | **2564** | **62** | **2502** |
 
 ## core
 
@@ -58,8 +58,15 @@ calling it raises `NotWired`.
 | `core.errors.not_wired` | Declared-but-not-wired signal | إشارة خيار معلن وغير موصول | wired | `py:kazmax.core.errors:NotWired` |
 | `core.i18n.bilingual` | English and Arabic text pairs | نصوص مزدوجة بالعربية والإنجليزية | wired | `py:kazmax.core.i18n:Bilingual` |
 | `core.ids.uuid7` | Time-sorted identifiers (UUID v7) | معرّفات مرتبة زمنيًا (UUID v7) | wired | `py:kazmax.core.ids:new_id` |
+| `core.modules.gates` | Gates holding modules to their contract | بوابات تُلزم الوحدات بعقودها | wired | `py:kazmax.kernel.gates:import_problems` |
+| `core.modules.kernel_version` | Kernel versions a module accepts | إصدارات النواة التي تقبلها الوحدة | wired | `py:kazmax.kernel.versions:satisfies` |
+| `core.modules.loader` | Finding built-in and plugin modules | العثور على الوحدات المدمجة ووحدات الإضافات | wired | `py:kazmax.kernel.loader:find_modules` |
+| `core.modules.manifest` | Module manifests | ملفات تعريف الوحدات | wired | `py:kazmax.kernel.manifest:ModuleManifest` |
+| `core.modules.order` | Ordering modules by their dependencies | ترتيب الوحدات حسب اعتمادياتها | wired | `py:kazmax.kernel.loader:dependency_order` |
+| `core.modules.registries` | Registries that modules fill | سجلات تملؤها الوحدات | wired | `py:kazmax.kernel.registry:build_registries` |
 | `core.options.gates` | Gates holding catalogue, code and schema together | بوابات تربط الفهرس بالشيفرة والمخطط | wired | `py:kazmax.options.gates:stub_problems` |
 | `core.options.registry` | Catalogue of every option | فهرس كل الخيارات | wired | `py:kazmax.options.registry:all_options` |
+| `core.permit` | Permit for one outward action | إذن لإجراء خارجي واحد | wired | `py:kazmax.kernel.permit:Permit` |
 | `core.ports.base` | Port and adapter contracts | عقود المنافذ والمحوّلات | wired | `py:kazmax.ports.base:Port` |
 | `core.text.direction` | Text direction from its own language | اتجاه النص حسب لغته | stub | `py:kazmax.core.text:direction_of_text` |
 | `core.text.fold` | One text normaliser for English and Arabic | موحِّد نصوص واحد للعربية والإنجليزية | stub | `py:kazmax.core.text:fold` |

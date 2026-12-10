@@ -1,0 +1,392 @@
+"""The gates that hold modules to their contract (docs/08-modules.md, "The rules").
+
+Each gate runs on the real repository and on a deliberately broken sample
+(its negative control), so a gate that stops seeing problems fails too.
+Until the code moves into modules (step 2 onwards), the real repository has
+no modules, and only the negative controls show that the gates see problems.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from conftest import SampleTree
+
+from kazmax.kernel import gates
+from kazmax.kernel.loader import find_builtin
+from kazmax.kernel.registry import RegistryKind, registry_problems
+
+SRC = Path(gates.__file__).resolve().parents[1]
+ROOT = SRC.parents[1]
+DECISIONS = (ROOT / "docs" / "04-decisions.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def sources() -> dict[str, tuple[str, bool]]:
+    return gates.package_sources(SRC)
+
+
+@pytest.fixture(scope="module")
+def real_modules():
+    return find_builtin()
+
+
+# -- rule 1: the kernel imports nothing from any module -----------------------
+
+def test_the_kernel_imports_only_the_kernel(sources) -> None:
+    assert gates.kernel_import_problems(sources) == []
+
+
+def test_kernel_import_checker_catches_module_imports() -> None:
+    found = gates.kernel_import_problems({
+        "kazmax.kernel.sample": ("from kazmax.modules.memory.ports import Fact\n", False),
+        "kazmax.core.sample": ("import kazmax.services.memory\n", False),
+        "kazmax.kernel.fine": ("from kazmax.core.errors import ConfigError\nfrom . import loader\n", False),
+        "kazmax.services.other": ("from kazmax.adapters import x\n", False),
+    })
+    assert found == ["kazmax.core.sample:1 imports kazmax.services.memory",
+                     "kazmax.kernel.sample:1 imports kazmax.modules.memory.ports"]
+
+
+# -- module shape -------------------------------------------------------------
+
+def test_every_module_has_its_shape(real_modules) -> None:
+    assert gates.shape_problems(real_modules) == []
+
+
+def test_shape_checker_catches_missing_files_and_nested_modules(sample_tree: SampleTree) -> None:
+    sample_tree.add("memory", ports=None)
+    sample_tree.add("networks", layer=6)
+    sample_tree.add("networks.x", layer=6)
+    folder = sample_tree.add("agent")
+    (folder / "__init__.py").unlink()
+    found = gates.shape_problems(sample_tree.modules())
+    assert found == ["agent: no __init__.py", "memory: no ports.py",
+                     "networks.x: lies inside the module networks"]
+
+
+# -- rule 3: dependencies -----------------------------------------------------
+
+def test_module_dependencies_are_sound(real_modules) -> None:
+    assert gates.dependency_problems(real_modules) == []
+
+
+def test_dependency_checker_catches_bad_dependencies(sample_tree: SampleTree) -> None:
+    sample_tree.add("agent", requires=["memory", "models", "agent"], optional=["models", "not_installed"])
+    sample_tree.add("models")
+    sample_tree.add("conversations", layer=3, requires=["networks.x"])
+    sample_tree.add("networks.x", layer=6, requires=["conversations"])
+    sample_tree.add("old", manifest=(
+        'id = "old"\nversion = "0.1.0"\ntitle_en = "Old"\ntitle_ar = "قديم"\nlayer = 2\n'
+        'kernel = ">=2.0"\n'))
+    found = gates.dependency_problems(sample_tree.modules())
+    assert found == [
+        "agent: 'models' is both required and optional",
+        "agent: depends on itself",
+        "agent: requires 'memory', which is not a module",
+        "conversations (layer 3) depends on networks.x (layer 6), a higher layer",
+        "dependency loop: conversations -> networks.x -> conversations",
+        "old: needs kernel >=2.0, and this kernel is 0.1.0",
+    ]
+
+
+# -- rules 2 and 8: imports between modules -----------------------------------
+
+def test_modules_import_only_what_they_declare(real_modules) -> None:
+    assert gates.import_problems(real_modules) == []
+
+
+def test_import_checker_catches_imports_across_module_boundaries(sample_tree: SampleTree) -> None:
+    pkg = sample_tree.package
+    sample_tree.add("conversations", layer=3)
+    sample_tree.add("models")
+    sample_tree.add("agent")
+    sample_tree.add("memory", requires=["conversations"], optional=["models"], files={
+        "ports.py": f'"""P."""\nfrom kazmax.core.errors import ConfigError\n'
+                    f"from {pkg}.conversations.ports import Person\n",
+        "services/__init__.py": '"""S."""\n',
+        "services/internals.py": f'"""S."""\nfrom {pkg}.conversations.services import x\n',
+        "services/undeclared.py": f'"""S."""\nfrom {pkg}.agent.ports import Run\n',
+        "services/legacy.py": '"""S."""\nfrom kazmax.services.memory import writer\n',
+        "services/contract.py": '"""S."""\nfrom kazmax.ports.tenancy import PageOf\n',
+        "services/relative.py": '"""S."""\nfrom . import internals\nfrom ..ports import Fact\n',
+        "services/package.py": f'"""S."""\nfrom {pkg}.conversations import ports\n',
+        "adapters/__init__.py": '"""A."""\n',
+        "adapters/eager.py": f'"""A."""\nfrom {pkg}.models.ports import Model\n',
+        "adapters/lazy.py": f'"""A."""\ndef f():\n    from {pkg}.models.ports import Model\n',
+    })
+    found = gates.import_problems(sample_tree.modules())
+    m = f"{pkg}.memory"
+    assert found == [
+        f"{m}.adapters.eager:2 imports {pkg}.models.ports at import time, but models is optional",
+        f"{m}.services.internals:2 imports {pkg}.conversations.services",
+        f"{m}.services.legacy:2 imports kazmax.services.memory",
+        f"{m}.services.package:2 imports {pkg}.conversations",
+        f"{m}.services.undeclared:2 imports {pkg}.agent.ports",
+    ]
+
+
+# -- rule 9: outside packages and SDKs ----------------------------------------
+
+def test_outside_packages_stay_in_their_adapters(real_modules) -> None:
+    assert gates.sdk_problems(real_modules) == []
+
+
+def test_sdk_checker_catches_misplaced_outside_packages(sample_tree: SampleTree) -> None:
+    pkg = sample_tree.package
+    sample_tree.add("networks.x", layer=6, extra='sdk_homes = ["xdk"]\n')
+    sample_tree.add("other", extra='sdk_homes = ["vendorsdk"]\n')
+    sample_tree.add("memory", extra='sdk_homes = ["vendorsdk"]\n', files={
+        "services/__init__.py": '"""S."""\n',
+        "services/fetch.py": '"""S."""\ndef f():\n    import httpx\n',
+        "adapters/__init__.py": '"""A."""\n',
+        "adapters/top.py": '"""A."""\nimport psycopg\n',
+        "adapters/fine.py": ('"""A."""\nimport json\n'
+                             'def f():\n    import psycopg\n    import vendorsdk.client\n'),
+        "adapters/foreign.py": '"""A."""\ndef f():\n    import xdk\n',
+    })
+    found = gates.sdk_problems(sample_tree.modules())
+    m = f"{pkg}.memory"
+    assert found == [
+        f"{m}.adapters.foreign:3 imports xdk: only networks.x may use it",
+        f"{m}.adapters.top:2 imports psycopg at import time",
+        f"{m}.services.fetch:3 imports httpx: outside packages only in adapters",
+        "vendorsdk is listed in sdk_homes of memory and other",
+    ]
+
+
+# -- rule 4: tables -----------------------------------------------------------
+
+_SECURED = ("create table {t} (id uuid primary key, tenant_id uuid not null{extra});\n"
+            "alter table {t} enable row level security;\n"
+            "alter table {t} force row level security;\n"
+            "create policy {t}_tenant on {t} using (true);\n")
+
+
+def _secured(table: str, extra: str = "") -> str:
+    return _SECURED.format(t=table, extra=extra)
+
+
+def test_module_tables_are_owned_secured_and_linked_downwards(real_modules) -> None:
+    assert gates.table_problems(real_modules, legacy_tables=frozenset()) == []
+
+
+def test_table_checker_catches_bad_tables(sample_tree: SampleTree) -> None:
+    sample_tree.add("agent", files={"migrations/0001_agent.sql": _secured("agent_runs")})
+    sample_tree.add("conversations", layer=3, files={
+        "migrations/0001_people.sql": _secured("conversations_people")})
+    sample_tree.add("tenancy", layer=2, files={
+        "migrations/0001_t.sql": _secured("tenancy_members") + _secured("memory_facts")})
+    sample_tree.add("memory", requires=["conversations"], optional=["agent"],
+                    extra='global_tables = ["memory_codes", "memory_absent"]\n', files={
+        "migrations/0001_facts.sql": _secured(
+            "memory_facts", ", person_id uuid references conversations_people (id)"
+            ", run_id uuid references agent_runs (id), member uuid references tenancy_members (id)"
+            ", t uuid references tenants (id), z uuid references nowhere_table (id)"),
+        "migrations/0002_more.sql": "create table facts (id uuid primary key);\n"
+                                    "create table memory_codes (id uuid, tenant_id uuid);\n"
+                                    "create table memory_legacy (id uuid primary key);\n",
+        "migrations/0004_late.sql": "",
+        "migrations/notes.sql": "",
+    })
+    found = gates.table_problems(sample_tree.modules(), legacy_tables=frozenset({"tenants", "memory_legacy"}))
+    for needle in (
+        "memory: migration notes.sql is not named NNNN_name.sql",
+        "memory: migrations are not numbered 0001, 0002 and so on",
+        "memory: table facts does not start with memory_",
+        "facts: no 'tenant_id uuid not null'",
+        "facts: row level security not enabled",
+        "facts: row level security not forced",
+        "facts: no row security policy",
+        "memory_codes: a global table has tenant_id",
+        "memory: global table memory_absent is not created",
+        "memory_facts references agent_runs, a table of agent, which memory does not require",
+        "memory_facts references tenancy_members, a table of tenancy, which memory does not require",
+        "memory_facts references nowhere_table, which no module or legacy migration creates",
+        "table memory_facts is created by memory and tenancy",
+        "table memory_legacy is also created by the legacy migrations",
+        "tenancy: table memory_facts does not start with tenancy_",
+    ):
+        assert needle in found, needle
+    assert not any("conversations_people" in p or "references tenants" in p for p in found)
+
+
+# -- rule 5: no SQL joins across modules ---------------------------------------
+
+def test_no_module_reads_another_modules_tables(real_modules) -> None:
+    assert gates.join_problems(real_modules) == []
+
+
+def test_join_checker_catches_reads_of_other_modules_tables(sample_tree: SampleTree) -> None:
+    sample_tree.add("agent", files={"migrations/0001_agent.sql": _secured("agent_runs")})
+    sample_tree.add("conversations", layer=3, files={
+        "migrations/0001_people.sql": _secured("conversations_people")})
+    sample_tree.add("memory", requires=["conversations"], files={
+        "migrations/0001_facts.sql": _secured("memory_facts") +
+        "create view memory_v as select f.id from memory_facts f join conversations_people p on true;\n",
+        "adapters/__init__.py": '"""A."""\n',
+        "adapters/store.py": '"""Reads facts from agent_runs, in prose only."""\n'
+                             'SQL = "select id from AGENT_RUNS where x = 1"\n'
+                             'OWN = "select * from memory_facts"\n',
+    })
+    found = gates.join_problems(sample_tree.modules())
+    assert found == [
+        "memory: adapters/store.py reads agent_runs, a table of agent",
+        "memory: migrations/0001_facts.sql reads conversations_people, a table of conversations",
+    ]
+
+
+# -- rule 6: every record matches its table ------------------------------------
+
+RECORDS = '''"""Ports."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import ClassVar
+from uuid import UUID
+
+
+class Status(StrEnum):
+    CURRENT = "current"
+    ENDED = "ended"
+    FORGOTTEN = "forgotten"
+
+
+class Kind(StrEnum):
+    A = "a"
+
+
+@dataclass(frozen=True, slots=True)
+class PersonRef:
+    value: str
+
+
+@dataclass(frozen=True, slots=True)
+class Fact:
+    """A fact about a person (``memory_facts``)."""
+
+    __columns__: ClassVar[dict[str, str]] = {"note": "remark"}
+
+    id: UUID
+    value: str
+    person: PersonRef
+    status: Status
+    kind: Kind | None
+    said_at: datetime
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Good:
+    """``memory_good``: a record that matches its table."""
+
+    id: UUID
+    status: Status
+
+
+@dataclass(frozen=True, slots=True)
+class Foreign:
+    """``agent_runs``: someone else's table."""
+
+    id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class NotARecord:
+    """A value type.
+
+    Only a line after the first mentions ``agent_runs``, so this is no record.
+    """
+
+    id: UUID
+'''
+
+RECORD_SQL = (
+    "create table memory_facts (id uuid primary key, value text, person_id uuid, remark text,\n"
+    "    status text not null check (status in ('current', 'ended')), kind text);\n"
+    "create table memory_good (id uuid primary key,\n"
+    "    status text not null, check (status in ('current', 'ended', 'forgotten')));\n"
+)
+
+
+def test_module_records_match_their_tables(real_modules) -> None:
+    assert gates.record_problems(real_modules) == []
+
+
+def test_record_checker_catches_fields_and_enums_that_differ(sample_tree: SampleTree) -> None:
+    sample_tree.add("agent", files={"migrations/0001_agent.sql": _secured("agent_runs")})
+    sample_tree.add("memory", ports=RECORDS, files={"migrations/0001_facts.sql": RECORD_SQL})
+    found = gates.record_problems(sample_tree.modules())
+    assert found == [
+        "memory: Fact.kind is an enum, but memory_facts.kind has no check of its values",
+        "memory: Fact.said_at has no column in memory_facts",
+        "memory: Fact.status and memory_facts.status differ: only in Python ['forgotten'], only in SQL []",
+        "memory: Foreign names agent_runs, which memory does not create",
+    ]
+
+
+# -- rule 7: declarations -----------------------------------------------------
+
+def test_module_declarations_are_owned_and_unique(real_modules) -> None:
+    assert registry_problems(real_modules, {RegistryKind.OPTIONS: frozenset()}) == []
+
+
+# -- rule 10: frozen contracts ------------------------------------------------
+
+def test_frozen_contracts_change_only_by_decision(real_modules) -> None:
+    assert gates.contract_problems(real_modules, DECISIONS) == []
+
+
+def test_a_docstring_does_not_change_a_contract() -> None:
+    a = '"""One."""\nclass P:\n    """Doc."""\n    def f(self) -> int: ...\n'
+    b = '"""Two."""\nclass P:\n    """Other doc."""\n\n    def f(self) -> int:  # note\n        ...\n'
+    c = '"""One."""\nclass P:\n    """Doc."""\n    def f(self) -> str: ...\n'
+    assert gates.contract_fingerprint(a) == gates.contract_fingerprint(b)
+    assert gates.contract_fingerprint(a) != gates.contract_fingerprint(c)
+
+
+def test_decided_numbers_are_read_from_the_decisions_table() -> None:
+    text = ("| # | Decision | Proposal | Status |\n|---|---|---|---|\n"
+            "| 1 | Name | x | Open |\n| 9 | Client | y | **Decided**, 10 Dec 2026 |\n"
+            "| 10 | Modules | z | **Decided**, 11 Dec 2026 |\n| 11 | Later | w | Proposed |\n")
+    assert gates.decided_numbers(text) == frozenset({9, 10})
+    assert {9, 10, 11, 12} <= gates.decided_numbers(DECISIONS)
+
+
+def test_contract_checker_catches_unrecorded_changes(sample_tree: SampleTree) -> None:
+    ports = '"""Ports."""\nclass P:\n    def f(self) -> int: ...\n'
+    fp = gates.contract_fingerprint(ports)
+    frozen = 'contract = "frozen"\ncontract_fingerprint = "{fp}"\ncontract_decision = {n}\n'
+    sample_tree.add("good", ports=ports, extra=frozen.format(fp=fp, n=10))
+    sample_tree.add("changed", ports=ports.replace("int", "str"), extra=frozen.format(fp=fp, n=10))
+    sample_tree.add("undecided", ports=ports, extra=frozen.format(fp=fp, n=99))
+    sample_tree.add("draft", ports=ports)
+    found = gates.contract_problems(sample_tree.modules(), "| 10 | M | p | **Decided**, 11 Dec 2026 |\n")
+    changed = gates.contract_fingerprint(ports.replace("int", "str"))
+    assert found == [
+        f"changed: its frozen ports changed; record the fingerprint {changed} "
+        "and the decision that allows it",
+        "undecided: decision 99 is not Decided in docs/04-decisions.md",
+    ]
+
+
+# -- permits ------------------------------------------------------------------
+
+def test_only_the_governor_makes_permits(sources) -> None:
+    assert gates.permit_problems(sources) == []
+
+
+def test_permit_checker_catches_permits_made_elsewhere() -> None:
+    found = gates.permit_problems({
+        "kazmax.modules.memory.services.x": (
+            "from kazmax.kernel.permit import Permit\np = Permit(1, 2)\n", False),
+        "kazmax.modules.flows.services.y": ("import kazmax.kernel.permit as kp\nq = kp.Permit()\n", False),
+        "kazmax.modules.governor.services.issue": ("r = Permit()\n", False),
+        "kazmax.kernel.permit": ("class Permit:\n    pass\n", False),
+    })
+    assert found == ["kazmax.modules.flows.services.y:2 creates a Permit; only governor may",
+                     "kazmax.modules.memory.services.x:2 creates a Permit; only governor may"]
