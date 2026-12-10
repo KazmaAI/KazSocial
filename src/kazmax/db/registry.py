@@ -152,6 +152,18 @@ TABLES: dict[str, TableInfo] = {
     "x_community_notes": _t("x", D.X_CONTENT_SEEN),
     "x_monitor_matches": _t("x", D.X_CONTENT_SEEN),
     "x_inbox_items": _t("x", D.X_CONTENT_SEEN, True),
+    # The conversations module (docs/08-modules.md). Its data classes still carry X's names until the
+    # privacy module makes them network-neutral.
+    "conv_accounts": _t("conversations", D.X_ACCOUNTS),
+    "conv_people": _t("conversations", D.AUDIENCE_MEMORY, True),
+    "conv_handles": _t("conversations", D.AUDIENCE_MEMORY, True),
+    "conv_identity_links": _t("conversations", D.AUDIENCE_MEMORY, True),
+    "conv_threads": _t("conversations", D.X_CONTENT_SEEN),
+    "conv_interactions": _t("conversations", D.X_CONTENT_SEEN, True),
+    "conv_drafts": _t("conversations", D.DRAFTS),
+    "conv_draft_versions": _t("conversations", D.DRAFTS),
+    "conv_publications": _t("conversations", D.X_PUBLISHED),
+    "conv_inbox_items": _t("conversations", D.X_CONTENT_SEEN, True),
     "schedules": _t("scheduling", D.SCHEDULING),
     "schedule_slots": _t("scheduling", D.SCHEDULING),
     "campaigns": _t("scheduling", D.SCHEDULING),

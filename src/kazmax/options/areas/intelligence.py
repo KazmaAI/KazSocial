@@ -424,7 +424,7 @@ _MODELS: tuple[Option, ...] = (
     _a("model.store.postgres", "models.store:PostgresModelStore",
        "Model settings and usage in Postgres", "إعدادات النماذج واستهلاكها في Postgres",
        notes=("model_providers, model_routes, model_usage and model_budgets, through the platform's "
-              "DatabasePort (kazmax.ports.storage), under row security.")),
+              "DatabasePort (kazmax.modules.storage.ports), under row security.")),
     # -- services
     _s("model.gateway.complete", "agent.model_gateway:ModelGateway.complete",
        "Routed chat completions", "إكمال المحادثة الموجَّه",
@@ -1152,7 +1152,7 @@ _KNOWLEDGE: tuple[Option, ...] = (
        notes="Plain Python structures; never for production."),
     _a("knowledge.index.vector_store", "knowledge.search_engines:VectorStoreIndex",
        "Knowledge index on the vector store", "فهرس المعرفة على مخزن المتجهات",
-       notes="The platform's VectorPort (kazmax.ports.vectors) for meaning, Postgres full-text for words."),
+       notes="The storage module's VectorPort for meaning, Postgres full-text for words."),
     _a("knowledge.index.opensearch", "knowledge.search_engines:OpenSearchIndex",
        "Knowledge index on OpenSearch", "فهرس المعرفة على OpenSearch",
        notes="OpenSearch with BM25 and k-NN, the Arabic analyzer, and a hybrid search pipeline."),

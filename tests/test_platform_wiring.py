@@ -12,23 +12,25 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.adapters.cache.null import NullCache
+from kazmax.modules.storage.adapters.cache.null import NullCache
 from kazmax.config.settings import DEFAULT_OPTIONS, Settings, defaults
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import TenantId
+from kazmax.modules.storage.options import OPTIONS as STORAGE_OPTIONS
 from kazmax.options.areas.platform import OPTIONS
 from kazmax.options.model import Area, Option
 from kazmax.plugins.entry_points import discover
 from kazmax.plugins.wiring import adapter_class, build_adapter
-from kazmax.ports.cache import tenant_key
+from kazmax.modules.storage.ports import tenant_key
 from kazmax.ports.secrets import MASK, SecretRefId, SecretValue, parse_secret_uri
 
-OWN = ("kazmax.db", "kazmax.config", "kazmax.events", "kazmax.plugins", "kazmax.services.scheduling",
+OWN = ("kazmax.db", "kazmax.modules.storage", "kazmax.config", "kazmax.events", "kazmax.plugins",
+       "kazmax.services.scheduling",
        "kazmax.services.effects", "kazmax.services.audit", "kazmax.services.privacy",
        "kazmax.services.events", "kazmax.services.metering")
-BY_ID = {opt.id: opt for opt in OPTIONS}
+BY_ID = {opt.id: opt for opt in (*OPTIONS, *STORAGE_OPTIONS)}
 
 
 def _option(option_id: str, anchor: str) -> Option:
@@ -43,14 +45,14 @@ def test_every_platform_module_imports() -> None:
 
 
 def test_wiring_finds_the_adapter_through_its_anchor() -> None:
-    options = {"cache.none": _option("cache.none", "py:kazmax.adapters.cache.null:NullCache")}
+    options = {"cache.none": _option("cache.none", "py:kazmax.modules.storage.adapters.cache.null:NullCache")}
     assert adapter_class("cache.none", options=options) is NullCache
     built = build_adapter("cache.none", {"ttl": 5}, options=options)
     assert isinstance(built, NullCache) and built.config == {"ttl": 5}
 
 
 def test_wiring_refuses_a_mismatched_or_missing_adapter() -> None:
-    wrong = {"cache.other": _option("cache.other", "py:kazmax.adapters.cache.null:NullCache")}
+    wrong = {"cache.other": _option("cache.other", "py:kazmax.modules.storage.adapters.cache.null:NullCache")}
     with pytest.raises(ConfigError):
         adapter_class("cache.other", options=wrong)
     table = {"cache.table": _option("cache.table", "table:jobs")}
@@ -61,8 +63,9 @@ def test_wiring_refuses_a_mismatched_or_missing_adapter() -> None:
 
 
 def test_wiring_works_for_every_platform_adapter_option() -> None:
-    for opt in OPTIONS:
-        if opt.anchor.startswith("py:kazmax.adapters."):
+    for opt in (*OPTIONS, *STORAGE_OPTIONS):
+        if opt.anchor.startswith("py:kazmax.adapters.") or (
+                opt.anchor.startswith("py:kazmax.modules.") and ".adapters." in opt.anchor):
             assert adapter_class(opt.id, options=BY_ID).option_id == opt.id
 
 

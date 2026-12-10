@@ -482,6 +482,31 @@ Still before wiring anything:
    (step 5).
 3. Move the layer 1 and layer 2 modules, and fix their Python and SQL
    mismatches as each module's tables move.
+   **In progress.** 3a (done): `kazmax.core` became part of the kernel, and
+   `kazmax.ports.base` became `kazmax.kernel.base`. 3b, `storage` (done): its
+   four legacy contracts merged into one `ports.py`; its adapters (databases,
+   vectors, objects, caches), the migration runner, the tenant-bound
+   repository and backups moved in; its tables (`tenants`, `tenant_routes`,
+   `schema_migrations`, `media_objects`, `backup_runs`), the extensions and
+   the shared SQL functions moved into its own migration; its 59 options keep
+   their ids. What the move settled:
+   * **One migration order.** Each migration has a source, a module's id or
+     `legacy`, and a version unique within it. Modules of layers 1 and 2 run
+     first, in dependency order, then the legacy migrations, then the modules
+     of layer 3 and above, so every reference points at a table that exists.
+     `schema_migrations` records the source.
+   * **References only point down.** `media_objects` and `backup_runs` keep
+     the member and workspace they name, without a database reference:
+     tenancy sits above storage.
+   * **A global table named in the manifest needs no prefix,** so `tenants`
+     keeps its name.
+   * **Legacy code may import a moved module's `ports`,** and nothing else of
+     it, while the code moves.
+   * Still open: the `conv_*` tables get API resources when the api module
+     builds routes from the modules; the data classes in the table register
+     still carry X's names until the privacy module makes them neutral.
+   Next: `security`, `events`, `effects`, `jobs`, `audit`, `observability`,
+   `i18n`, then `tenancy`, `identity`, `privacy` and `metering`.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
 5. Build `governor` from the scattered parts, and `flows` from the mention

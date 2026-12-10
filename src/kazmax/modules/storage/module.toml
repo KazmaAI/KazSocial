@@ -1,0 +1,10 @@
+id = "storage"
+version = "0.1.0"
+title_en = "Storage"
+title_ar = "التخزين"
+layer = 1
+kernel = ">=0.1,<1"
+# Option ids keep their published-to-be prefixes: storage., objects., vector. and cache.
+prefixes = ["storage.", "objects.", "vector.", "cache."]
+table_prefixes = ["tenant_", "schema_", "media_", "backup_"]
+global_tables = ["tenants", "tenant_routes", "schema_migrations"]

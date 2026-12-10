@@ -189,7 +189,7 @@ class UsageGrouping(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class MediaRef:
-    """A picture, sound or file in the object store (``kazmax.ports.objects``), by its key."""
+    """A picture, sound or file in the object store (``kazmax.modules.storage.ports``), by its key."""
 
     key: str
     mime_type: str

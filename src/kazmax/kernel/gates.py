@@ -307,7 +307,7 @@ def table_problems(modules: Sequence[ModuleInfo], legacy_tables: frozenset[str])
                    for g in man.global_tables if g not in bodies)
         for name, body in bodies.items():
             creators.setdefault(name, []).append(module.id)
-            if not name.startswith(man.table_prefixes):
+            if not name.startswith(man.table_prefixes) and name not in man.global_tables:
                 out.append(f"{module.id}: table {name} does not start with " + ", ".join(man.table_prefixes))
             if name in man.global_tables:
                 if re.search(r"\btenant_id\b", body.lower()) and name not in TENANT_NAMING_GLOBALS:

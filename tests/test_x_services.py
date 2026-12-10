@@ -124,7 +124,8 @@ def test_services_take_ports_never_adapters() -> None:
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
                 allowed = ("kazmax.kernel", "kazmax.ports", "kazmax.services")
-                assert node.module.startswith(allowed), (module.__name__, node.module)
+                module_port = node.module.startswith("kazmax.modules.") and node.module.endswith(".ports")
+                assert node.module.startswith(allowed) or module_port, (module.__name__, node.module)
     siblings = set(_service_classes())
     for cls in _service_classes():
         assert _non_port_params(cls, siblings) == [], cls.__name__
@@ -136,8 +137,10 @@ def _non_port_params(cls: type, siblings: set[type]) -> list[str]:
     for name, kind in typing.get_type_hints(cls.__init__).items():
         if name == "return":
             continue
+        home = getattr(kind, "__module__", "")
+        module_port = home.startswith("kazmax.modules.") and home.endswith(".ports")
         is_port = (inspect.isclass(kind) and issubclass(kind, Port)
-                   and kind.__module__.startswith("kazmax.ports."))
+                   and (home.startswith("kazmax.ports.") or module_port))
         if not (is_port or kind in siblings):
             out.append(name)
     return out

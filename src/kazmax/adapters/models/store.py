@@ -32,7 +32,7 @@ class PostgresModelStore(Adapter, ModelStorePort):
     """Model settings and usage in Postgres. Stub: every method raises NotWired.
 
     model_providers, model_routes, model_usage and model_budgets, through the platform's
-    DatabasePort (kazmax.ports.storage), under row security.
+    DatabasePort (kazmax.modules.storage.ports), under row security.
     """
 
     option_id = "model.store.postgres"

@@ -10,7 +10,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.ports.approvals import KillSwitchPort
 from kazmax.ports.effects import EffectJournalPort
 from kazmax.ports.events import OutboxPort
-from kazmax.ports.objects import ObjectStorePort
+from kazmax.modules.storage.ports import ObjectStorePort
 from kazmax.ports.x import (
     XAccountId, XApiPort, XChatConversationId, XChatConversationRef, XChatCryptoPort, XChatEvent,
     XChatMessage, XChatMessageRecord, XChatRequestRef, XContentRecordsPort, XMediaId, XUserRef,

@@ -214,6 +214,15 @@ def test_table_checker_catches_bad_tables(sample_tree: SampleTree) -> None:
     assert not any("conversations_people" in p or "references tenants" in p for p in found)
 
 
+def test_a_global_table_named_in_the_manifest_needs_no_prefix(sample_tree: SampleTree) -> None:
+    sample_tree.add("storage", layer=1, extra='table_prefixes = ["tenant_"]\nglobal_tables = ["tenants"]\n',
+                    files={"migrations/0001_storage.sql": "create table tenants (id uuid primary key);\n"
+                                                          "create table tenantless (id uuid primary key);\n"})
+    found = gates.table_problems(sample_tree.modules(), legacy_tables=frozenset())
+    assert [p for p in found if "start with" in p] == [
+        "storage: table tenantless does not start with tenant_"]
+
+
 # -- rule 5: no SQL joins across modules ---------------------------------------
 
 def test_no_module_reads_another_modules_tables(real_modules) -> None:

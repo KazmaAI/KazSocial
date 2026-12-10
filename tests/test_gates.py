@@ -13,6 +13,7 @@ import pytest
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual
+from kazmax.modules.storage.services.migrations import schema_sql
 from kazmax.options import anchors, gates
 from kazmax.options.catalog_doc import render
 from kazmax.options.model import Area, Option, Status
@@ -159,13 +160,13 @@ def test_layering_checker_catches_forbidden_imports() -> None:
     found = gates.layering_problems({
         "kazmax.services.sample": ("from kazmax.adapters.channels.teams import TeamsChannel\n", False),
         "kazmax.adapters.x.sample": ("from kazmax.adapters.channels import x\nfrom . import y\n", False),
-        "kazmax.kernel.sample": ("import kazmax.ports.storage\n", False),
+        "kazmax.kernel.sample": ("import kazmax.modules.storage.ports\n", False),
         "kazmax.newpkg.sample": ("", False),
     })
     assert any("services.sample:1 imports kazmax.adapters.channels.teams" in p for p in found)
     assert any("adapters.x.sample:1 imports kazmax.adapters.channels" in p for p in found)
     assert not any("adapters.x.sample:2" in p for p in found)
-    assert any("kernel.sample:1 imports kazmax.ports.storage" in p for p in found)
+    assert any("kernel.sample:1 imports kazmax.modules.storage.ports" in p for p in found)
     assert any("newpkg.sample: its package has no layer" in p for p in found)
 
 
@@ -216,7 +217,8 @@ def test_header_checker_catches_missing_parts() -> None:
 # -- the schema -------------------------------------------------------------
 
 def _schema() -> str:
-    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(anchors.MIGRATIONS.glob("*.sql")))
+    """Every migration, legacy and of the modules, in the order they run."""
+    return schema_sql()
 
 
 def test_schema_tenant_tables_are_row_secured() -> None:

@@ -1,6 +1,6 @@
-"""Options of the platform: storage, vectors, objects, cache, secrets and security, jobs,
-scheduling, effects, privacy, audit, events, observability, metering, config, deployment
-and plugins.
+"""Options of the platform: secrets and security, jobs, scheduling, effects, privacy, audit,
+events, observability, metering, config, deployment and plugins. Storage, vectors, objects
+and the cache moved to the storage module (``kazmax.modules.storage.options``).
 
 Each adapter option is anchored to its adapter class; every other option is anchored to the
 service method, port method, value type, setting or table that is the capability.
@@ -12,298 +12,6 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.options.model import Area, Option, Status
 
 OPTIONS: tuple[Option, ...] = (
-    # --- storage --------------------------------------------------------------------------------------------
-    Option(
-        "storage.auth.aws_iam", Area.STORAGE,
-        B("AWS IAM database authentication", "مصادقة قاعدة البيانات عبر AWS IAM"),
-        "py:kazmax.ports.storage:DatabaseAuth.AWS_IAM",
-    ),
-    Option(
-        "storage.auth.azure_entra", Area.STORAGE,
-        B("Microsoft Entra database authentication", "مصادقة قاعدة البيانات عبر Microsoft Entra"),
-        "py:kazmax.ports.storage:DatabaseAuth.AZURE_ENTRA",
-    ),
-    Option(
-        "storage.auth.client_certificate", Area.STORAGE,
-        B("Database sign-in by client certificate", "الدخول إلى قاعدة البيانات بشهادة العميل"),
-        "py:kazmax.ports.storage:DatabaseAuth.CLIENT_CERTIFICATE",
-    ),
-    Option(
-        "storage.auth.gcp_iam", Area.STORAGE,
-        B("Google Cloud SQL IAM authentication", "مصادقة Cloud SQL عبر IAM من Google"),
-        "py:kazmax.ports.storage:DatabaseAuth.GCP_IAM",
-    ),
-    Option(
-        "storage.auth.password", Area.STORAGE,
-        B("Database password from the vault", "كلمة مرور قاعدة البيانات من الخزنة"),
-        "py:kazmax.ports.storage:DatabaseAuth.PASSWORD",
-    ),
-    Option(
-        "storage.copy_export", Area.STORAGE, B("Bulk export with COPY", "تصدير جماعي عبر COPY"),
-        "py:kazmax.ports.storage:DatabasePort.copy_out",
-    ),
-    Option(
-        "storage.dispatcher_role", Area.STORAGE,
-        B("Dispatcher role for cross-tenant claims", "دور الموزّع لاستلام العمل عبر الجهات"),
-        "py:kazmax.ports.storage:DatabasePort.dispatcher_transaction",
-        notes=(
-            "A role with BYPASSRLS that may only run the claim functions and hands out (tenant_id, id) pairs."
-        ),
-    ),
-    Option(
-        "storage.listen_notify", Area.STORAGE,
-        B("Wake-ups with LISTEN and NOTIFY", "التنبيه الفوري عبر LISTEN وNOTIFY"),
-        "py:kazmax.ports.storage:DatabasePort.listen",
-    ),
-    Option(
-        "storage.migrations.files", Area.STORAGE,
-        B("Ordered migration files with checksums", "ملفات ترحيل مرتبة مع بصماتها"),
-        "py:kazmax.db.runner:discover",
-        status=Status.WIRED,
-    ),
-    Option(
-        "storage.migrations.postgres", Area.STORAGE,
-        B("Schema migrations for Postgres", "ترحيلات المخطط لبوستغريس"),
-        "py:kazmax.adapters.storage.postgres:PostgresMigrator",
-        requires=("storage.postgres",),
-    ),
-    Option(
-        "storage.migrations.runner", Area.STORAGE, B("Migration runner", "مشغّل الترحيلات"),
-        "py:kazmax.db.runner:MigrationRunner.upgrade",
-        requires=("storage.migrations.postgres",),
-    ),
-    Option(
-        "storage.partitioning.time", Area.STORAGE,
-        B("Time partitions for append-heavy tables", "تقسيم زمني للجداول كثيرة الإضافة"),
-        "py:kazmax.db.registry:PARTITION_CANDIDATES",
-        notes="Monthly partitions in a later migration; retention then detaches whole partitions.",
-    ),
-    Option(
-        "storage.pool.builtin", Area.STORAGE, B("Built-in connection pool", "مجمّع الاتصالات المدمج"),
-        "py:kazmax.ports.storage:PoolMode.BUILTIN",
-    ),
-    Option(
-        "storage.pool.pgbouncer", Area.STORAGE,
-        B("PgBouncer in transaction mode", "PgBouncer في وضع المعاملات"),
-        "py:kazmax.ports.storage:PoolMode.PGBOUNCER_TRANSACTION",
-        notes="Safe because the tenant is bound per transaction.",
-    ),
-    Option(
-        "storage.pool.rds_proxy", Area.STORAGE, B("Amazon RDS Proxy", "وكيل Amazon RDS"),
-        "py:kazmax.ports.storage:PoolMode.RDS_PROXY",
-    ),
-    Option(
-        "storage.postgres", Area.STORAGE,
-        B("PostgreSQL with row-level security", "بوستغريس مع أمان على مستوى الصفوف"),
-        "py:kazmax.adapters.storage.postgres:PostgresDatabase",
-        notes="The default store, and the only one for production; needs the pgvector extension.",
-    ),
-    Option(
-        "storage.postgres.read_replicas", Area.STORAGE, B("Postgres read replicas", "نسخ القراءة لبوستغريس"),
-        "py:kazmax.adapters.storage.postgres:PostgresReadReplicas",
-        requires=("storage.postgres",),
-    ),
-    Option(
-        "storage.row_security", Area.STORAGE,
-        B("Row-level security on every tenant table", "أمان الصفوف في كل جداول الجهات"),
-        "py:kazmax.db.registry:tenant_tables",
-        status=Status.WIRED,
-        notes="Every non-global table has row security enabled and forced, with one tenant policy.",
-    ),
-    Option(
-        "storage.schema_migrations", Area.STORAGE, B("Applied-migration records", "سجلات الترحيلات المطبّقة"),
-        "table:schema_migrations",
-    ),
-    Option(
-        "storage.sqlite_dev", Area.STORAGE, B("SQLite for development only", "SQLite للتطوير فقط"),
-        "py:kazmax.adapters.storage.sqlite_dev:SqliteDevDatabase",
-        notes="Development only: there is no row-level security, so it must never hold real data.",
-    ),
-    Option(
-        "storage.table_register", Area.STORAGE, B("Register of every table", "سجل بجميع الجداول"),
-        "py:kazmax.db.registry:TABLES",
-        status=Status.WIRED,
-        notes="Group, data class and personal-data flag of every table; tests hold it to the migrations.",
-    ),
-    Option(
-        "storage.tenant_routes", Area.STORAGE,
-        B("Routes to organisations for work that arrives first", "توجيه العمل الوارد قبل معرفة الجهة"),
-        "table:tenant_routes",
-        notes="The only global table that names a tenant: (kind, key, tenant_id), unique on (kind, key).",
-    ),
-    Option(
-        "storage.tenant_routes.kinds", Area.STORAGE, B("Kinds of routed keys", "أنواع المفاتيح الموجَّهة"),
-        "py:kazmax.ports.storage:RouteKind",
-    ),
-    Option(
-        "storage.tenant_routes.postgres", Area.STORAGE,
-        B("Tenant routes in Postgres", "توجيه المفاتيح الخارجية إلى الجهات في بوستغريس"),
-        "py:kazmax.adapters.storage.tenant_routes:PostgresTenantRoutes",
-        requires=("storage.postgres",),
-    ),
-    Option(
-        "storage.tenant_routes.register", Area.STORAGE,
-        B("Route a key to an organisation", "توجيه مفتاح إلى جهة"),
-        "py:kazmax.ports.storage:TenantRoutesPort.add",
-    ),
-    Option(
-        "storage.tenant_routes.resolve", Area.STORAGE,
-        B("Find the organisation of an outside key", "تحديد الجهة من مفتاح خارجي"),
-        "py:kazmax.ports.storage:TenantRoutesPort.resolve",
-        requires=("storage.tenant_routes.postgres",),
-    ),
-    Option(
-        "storage.tenant_transactions", Area.STORAGE, B("Tenant-bound transactions", "معاملات مقيّدة بالجهة"),
-        "py:kazmax.db.repository:Repository.transaction",
-        requires=("storage.postgres",),
-        notes="Binds kazmax.tenant_id with set_config(..., true) before any statement.",
-    ),
-    # --- vector ---------------------------------------------------------------------------------------------
-    Option(
-        "vector.azure_ai_search", Area.STORAGE, B("Azure AI Search", "خدمة البحث بالذكاء الاصطناعي من Azure"),
-        "py:kazmax.adapters.vectors.azure_ai_search:AzureAiSearchStore",
-    ),
-    Option(
-        "vector.chroma", Area.STORAGE, B("Chroma", "قاعدة المتجهات Chroma"),
-        "py:kazmax.adapters.vectors.chroma:ChromaStore",
-    ),
-    Option(
-        "vector.elasticsearch", Area.STORAGE,
-        B("Elasticsearch dense vectors", "المتجهات الكثيفة في Elasticsearch"),
-        "py:kazmax.adapters.vectors.elasticsearch:ElasticsearchStore",
-    ),
-    Option(
-        "vector.forget_by_filter", Area.STORAGE,
-        B("Delete vectors by filter (forget path)", "حذف المتجهات بالتصفية (مسار النسيان)"),
-        "py:kazmax.ports.vectors:VectorPort.delete_where",
-    ),
-    Option(
-        "vector.hybrid_search", Area.STORAGE,
-        B("Hybrid search (meaning and words)", "بحث هجين (بالمعنى وبالكلمات)"),
-        "py:kazmax.ports.vectors:VectorPort.hybrid_query",
-    ),
-    Option(
-        "vector.milvus", Area.STORAGE, B("Milvus", "قاعدة المتجهات Milvus"),
-        "py:kazmax.adapters.vectors.milvus:MilvusStore",
-    ),
-    Option(
-        "vector.opensearch", Area.STORAGE, B("OpenSearch k-NN", "البحث المتجهي في OpenSearch"),
-        "py:kazmax.adapters.vectors.opensearch:OpenSearchStore",
-    ),
-    Option(
-        "vector.pgvector", Area.STORAGE, B("pgvector in Postgres", "المتجهات داخل بوستغريس (pgvector)"),
-        "py:kazmax.adapters.vectors.pgvector:PgVectorStore",
-        requires=("storage.postgres",),
-        notes="The default: forget and retention act in one place.",
-    ),
-    Option(
-        "vector.pinecone", Area.STORAGE, B("Pinecone", "قاعدة المتجهات Pinecone"),
-        "py:kazmax.adapters.vectors.pinecone:PineconeStore",
-        notes="A hosted service: data leaves the install, so check the tenant's residency first.",
-    ),
-    Option(
-        "vector.qdrant", Area.STORAGE, B("Qdrant", "قاعدة المتجهات Qdrant"),
-        "py:kazmax.adapters.vectors.qdrant:QdrantStore",
-    ),
-    Option(
-        "vector.redis", Area.STORAGE, B("Redis vector search", "البحث المتجهي في Redis"),
-        "py:kazmax.adapters.vectors.redis:RedisVectorStore",
-    ),
-    Option(
-        "vector.weaviate", Area.STORAGE, B("Weaviate", "قاعدة المتجهات Weaviate"),
-        "py:kazmax.adapters.vectors.weaviate:WeaviateStore",
-    ),
-    # --- objects --------------------------------------------------------------------------------------------
-    Option(
-        "objects.azure_blob", Area.STORAGE, B("Azure Blob Storage", "تخزين Azure Blob"),
-        "py:kazmax.adapters.objects.azure_blob:AzureBlobObjectStore",
-    ),
-    Option(
-        "objects.gcs", Area.STORAGE, B("Google Cloud Storage", "التخزين السحابي من Google"),
-        "py:kazmax.adapters.objects.gcs:GcsObjectStore",
-    ),
-    Option(
-        "objects.local", Area.STORAGE, B("Local file system", "نظام الملفات المحلي"),
-        "py:kazmax.adapters.objects.local:LocalObjectStore",
-        notes="For single-server installs; back the folder up with the database.",
-    ),
-    Option(
-        "objects.media_records", Area.STORAGE, B("Media object records", "سجلات ملفات الوسائط"),
-        "table:media_objects",
-    ),
-    Option(
-        "objects.minio", Area.STORAGE, B("MinIO", "خادم التخزين MinIO"),
-        "py:kazmax.adapters.objects.s3:MinioObjectStore",
-    ),
-    Option(
-        "objects.presigned_urls", Area.STORAGE,
-        B("Short-lived download and upload addresses", "عناوين تنزيل ورفع قصيرة الأجل"),
-        "py:kazmax.ports.objects:ObjectStorePort.presign_get",
-    ),
-    Option(
-        "objects.r2", Area.STORAGE, B("Cloudflare R2", "تخزين Cloudflare R2"),
-        "py:kazmax.adapters.objects.s3:R2ObjectStore",
-    ),
-    Option(
-        "objects.retention_lock", Area.STORAGE,
-        B("Object lock and legal holds", "قفل الكائنات والحفظ القانوني"),
-        "py:kazmax.ports.objects:ObjectStorePort.set_retention",
-    ),
-    Option(
-        "objects.s3", Area.STORAGE, B("Amazon S3", "خدمة التخزين Amazon S3"),
-        "py:kazmax.adapters.objects.s3:S3ObjectStore",
-    ),
-    Option(
-        "objects.scan.clamav", Area.STORAGE, B("ClamAV malware scanning", "فحص البرمجيات الخبيثة عبر ClamAV"),
-        "py:kazmax.adapters.objects.scanners:ClamAvScanner",
-    ),
-    Option(
-        "objects.scan.icap", Area.STORAGE, B("ICAP antivirus gateway", "بوابة مكافحة الفيروسات عبر ICAP"),
-        "py:kazmax.adapters.objects.scanners:IcapScanner",
-    ),
-    Option(
-        "objects.scan.none", Area.STORAGE,
-        B("No malware scanning (development)", "دون فحص للبرمجيات الخبيثة (للتطوير)"),
-        "py:kazmax.adapters.objects.scanners:NullScanner",
-        notes="Development only.",
-    ),
-    Option(
-        "objects.scan_policy", Area.STORAGE,
-        B("Uploads unusable until scanned clean", "الملفات المرفوعة محجوبة حتى يثبت خلوها"),
-        "py:kazmax.ports.objects:ScanPolicy",
-    ),
-    Option(
-        "objects.server_side_encryption", Area.STORAGE,
-        B("Encryption at rest in the object store", "التشفير أثناء التخزين في مخزن الكائنات"),
-        "py:kazmax.ports.objects:ServerSideEncryption",
-    ),
-    # --- cache ----------------------------------------------------------------------------------------------
-    Option(
-        "cache.memcached", Area.STORAGE, B("Memcached", "خادم Memcached"),
-        "py:kazmax.adapters.cache.memcached:MemcachedCache",
-    ),
-    Option(
-        "cache.memory", Area.STORAGE, B("In-process cache", "ذاكرة تخزين مؤقت داخل العملية"),
-        "py:kazmax.adapters.cache.memory:InProcessCache",
-    ),
-    Option(
-        "cache.none", Area.STORAGE, B("No cache", "دون ذاكرة تخزين مؤقت"),
-        "py:kazmax.adapters.cache.null:NullCache",
-    ),
-    Option(
-        "cache.redis", Area.STORAGE, B("Redis", "خادم Redis"),
-        "py:kazmax.adapters.cache.redis:RedisCache",
-    ),
-    Option(
-        "cache.tenant_namespacing", Area.STORAGE,
-        B("Tenant-namespaced cache keys", "مفاتيح تخزين مؤقت ضمن نطاق الجهة"),
-        "py:kazmax.ports.cache:tenant_key",
-        status=Status.WIRED,
-    ),
-    Option(
-        "cache.valkey", Area.STORAGE, B("Valkey", "خادم Valkey"),
-        "py:kazmax.adapters.cache.redis:ValkeyCache",
-    ),
     # --- secrets --------------------------------------------------------------------------------------------
     Option(
         "secrets.aws_secrets_manager", Area.SECURITY, B("AWS Secrets Manager", "مدير الأسرار في AWS"),
@@ -1606,11 +1314,11 @@ OPTIONS: tuple[Option, ...] = (
     # --- deploy ---------------------------------------------------------------------------------------------
     Option(
         "deploy.backup.objects", Area.DEPLOYMENT, B("Object store backups", "النسخ الاحتياطي لمخزن الكائنات"),
-        "py:kazmax.db.backup:BackupRunner.copy_objects",
+        "py:kazmax.modules.storage.services.backup:BackupRunner.copy_objects",
     ),
     Option(
         "deploy.backup.postgres", Area.DEPLOYMENT, B("Postgres backups", "النسخ الاحتياطي لبوستغريس"),
-        "py:kazmax.db.backup:BackupRunner.dump_postgres",
+        "py:kazmax.modules.storage.services.backup:BackupRunner.dump_postgres",
     ),
     Option(
         "deploy.backup.records", Area.DEPLOYMENT,
@@ -1620,7 +1328,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "deploy.backup.restic", Area.DEPLOYMENT,
         B("Encrypted offsite backups with restic", "نسخ احتياطية مشفرة خارج الموقع عبر restic"),
-        "py:kazmax.db.backup:BackupRunner.restic_snapshot",
+        "py:kazmax.modules.storage.services.backup:BackupRunner.restic_snapshot",
     ),
     Option(
         "deploy.compose", Area.DEPLOYMENT, B("Docker Compose", "التشغيل عبر Docker Compose"),
@@ -1651,11 +1359,11 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "deploy.restore", Area.DEPLOYMENT, B("Restore", "الاستعادة"),
-        "py:kazmax.db.backup:BackupRunner.restore",
+        "py:kazmax.modules.storage.services.backup:BackupRunner.restore",
     ),
     Option(
         "deploy.restore_drill", Area.DEPLOYMENT, B("Restore drill", "تمرين الاستعادة"),
-        "py:kazmax.db.backup:BackupRunner.restore_drill",
+        "py:kazmax.modules.storage.services.backup:BackupRunner.restore_drill",
         notes="Restores the latest backup into a scratch database and checks it, on a schedule.",
     ),
     Option(

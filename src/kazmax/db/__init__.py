@@ -1,9 +1,10 @@
-"""The database: migrations for every table of every area, the register of tables, and their helpers.
+"""The legacy migrations, and the register of every table.
 
-``migrations/*.sql`` creates every table in docs/06-architecture.md, in order. :mod:`kazmax.db.registry`
-says what each table is; :mod:`kazmax.db.runner` finds and applies the migrations;
-:mod:`kazmax.db.repository` is the base of every Postgres store, binding the tenant to each transaction;
-:mod:`kazmax.db.backup` dumps, restores and drills.
+``migrations/*.sql`` creates the tables that have not yet moved into a module (docs/08-modules.md).
+:mod:`kazmax.db.registry` says what each table is, legacy or a module's. The storage module finds and
+applies every migration (:mod:`kazmax.modules.storage.services.migrations`), binds the tenant to each
+transaction (:mod:`kazmax.modules.storage.services.repository`) and dumps, restores and drills
+(:mod:`kazmax.modules.storage.services.backup`).
 """
 
 from __future__ import annotations

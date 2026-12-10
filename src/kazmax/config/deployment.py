@@ -34,7 +34,8 @@ class ProcessRole(StrEnum):
     SCHEDULER = "scheduler"
     DISPATCHER = "dispatcher"
     MIGRATE = "migrate"
-    #: One-shot operations (``kazmax.db.backup.BackupRunner``); the deploy scripts only call these.
+    #: One-shot operations (``kazmax.modules.storage.services.backup.BackupRunner``);
+    #: the deploy scripts only call these.
     BACKUP = "backup"
     RESTORE = "restore"
     RESTORE_DRILL = "restore-drill"

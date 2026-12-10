@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.events import DomainEvent, EventBusPort, Handler, OutboxPort, WebhookStorePort
-from kazmax.ports.storage import Session
+from kazmax.modules.storage.ports import Session
 
 logger = logging.getLogger(__name__)
 

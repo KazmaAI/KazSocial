@@ -16,7 +16,7 @@ from kazmax.ports.knowledge import IndexedItem, IndexQuery, KnowledgeHit, Knowle
 class VectorStoreIndex(Adapter, KnowledgeIndexPort):
     """Knowledge index on the vector store. Stub: every method raises NotWired.
 
-    The platform's VectorPort (kazmax.ports.vectors) for meaning, Postgres full-text for words.
+    The platform's VectorPort (kazmax.modules.storage.ports) for meaning, Postgres full-text for words.
     """
 
     option_id = "knowledge.index.vector_store"

@@ -2550,65 +2550,65 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `cache.memcached` | Memcached | خادم Memcached | stub | `py:kazmax.adapters.cache.memcached:MemcachedCache` |
-| `cache.memory` | In-process cache | ذاكرة تخزين مؤقت داخل العملية | stub | `py:kazmax.adapters.cache.memory:InProcessCache` |
-| `cache.none` | No cache | دون ذاكرة تخزين مؤقت | stub | `py:kazmax.adapters.cache.null:NullCache` |
-| `cache.redis` | Redis | خادم Redis | stub | `py:kazmax.adapters.cache.redis:RedisCache` |
-| `cache.tenant_namespacing` | Tenant-namespaced cache keys | مفاتيح تخزين مؤقت ضمن نطاق الجهة | wired | `py:kazmax.ports.cache:tenant_key` |
-| `cache.valkey` | Valkey | خادم Valkey | stub | `py:kazmax.adapters.cache.redis:ValkeyCache` |
-| `objects.azure_blob` | Azure Blob Storage | تخزين Azure Blob | stub | `py:kazmax.adapters.objects.azure_blob:AzureBlobObjectStore` |
-| `objects.gcs` | Google Cloud Storage | التخزين السحابي من Google | stub | `py:kazmax.adapters.objects.gcs:GcsObjectStore` |
-| `objects.local` | Local file system | نظام الملفات المحلي | stub | `py:kazmax.adapters.objects.local:LocalObjectStore` |
+| `cache.memcached` | Memcached | خادم Memcached | stub | `py:kazmax.modules.storage.adapters.cache.memcached:MemcachedCache` |
+| `cache.memory` | In-process cache | ذاكرة تخزين مؤقت داخل العملية | stub | `py:kazmax.modules.storage.adapters.cache.memory:InProcessCache` |
+| `cache.none` | No cache | دون ذاكرة تخزين مؤقت | stub | `py:kazmax.modules.storage.adapters.cache.null:NullCache` |
+| `cache.redis` | Redis | خادم Redis | stub | `py:kazmax.modules.storage.adapters.cache.redis:RedisCache` |
+| `cache.tenant_namespacing` | Tenant-namespaced cache keys | مفاتيح تخزين مؤقت ضمن نطاق الجهة | wired | `py:kazmax.modules.storage.ports:tenant_key` |
+| `cache.valkey` | Valkey | خادم Valkey | stub | `py:kazmax.modules.storage.adapters.cache.redis:ValkeyCache` |
+| `objects.azure_blob` | Azure Blob Storage | تخزين Azure Blob | stub | `py:kazmax.modules.storage.adapters.objects.azure_blob:AzureBlobObjectStore` |
+| `objects.gcs` | Google Cloud Storage | التخزين السحابي من Google | stub | `py:kazmax.modules.storage.adapters.objects.gcs:GcsObjectStore` |
+| `objects.local` | Local file system | نظام الملفات المحلي | stub | `py:kazmax.modules.storage.adapters.objects.local:LocalObjectStore` |
 | `objects.media_records` | Media object records | سجلات ملفات الوسائط | stub | `table:media_objects` |
-| `objects.minio` | MinIO | خادم التخزين MinIO | stub | `py:kazmax.adapters.objects.s3:MinioObjectStore` |
-| `objects.presigned_urls` | Short-lived download and upload addresses | عناوين تنزيل ورفع قصيرة الأجل | stub | `py:kazmax.ports.objects:ObjectStorePort.presign_get` |
-| `objects.r2` | Cloudflare R2 | تخزين Cloudflare R2 | stub | `py:kazmax.adapters.objects.s3:R2ObjectStore` |
-| `objects.retention_lock` | Object lock and legal holds | قفل الكائنات والحفظ القانوني | stub | `py:kazmax.ports.objects:ObjectStorePort.set_retention` |
-| `objects.s3` | Amazon S3 | خدمة التخزين Amazon S3 | stub | `py:kazmax.adapters.objects.s3:S3ObjectStore` |
-| `objects.scan.clamav` | ClamAV malware scanning | فحص البرمجيات الخبيثة عبر ClamAV | stub | `py:kazmax.adapters.objects.scanners:ClamAvScanner` |
-| `objects.scan.icap` | ICAP antivirus gateway | بوابة مكافحة الفيروسات عبر ICAP | stub | `py:kazmax.adapters.objects.scanners:IcapScanner` |
-| `objects.scan.none` | No malware scanning (development) | دون فحص للبرمجيات الخبيثة (للتطوير) | stub | `py:kazmax.adapters.objects.scanners:NullScanner` |
-| `objects.scan_policy` | Uploads unusable until scanned clean | الملفات المرفوعة محجوبة حتى يثبت خلوها | stub | `py:kazmax.ports.objects:ScanPolicy` |
-| `objects.server_side_encryption` | Encryption at rest in the object store | التشفير أثناء التخزين في مخزن الكائنات | stub | `py:kazmax.ports.objects:ServerSideEncryption` |
-| `storage.auth.aws_iam` | AWS IAM database authentication | مصادقة قاعدة البيانات عبر AWS IAM | stub | `py:kazmax.ports.storage:DatabaseAuth.AWS_IAM` |
-| `storage.auth.azure_entra` | Microsoft Entra database authentication | مصادقة قاعدة البيانات عبر Microsoft Entra | stub | `py:kazmax.ports.storage:DatabaseAuth.AZURE_ENTRA` |
-| `storage.auth.client_certificate` | Database sign-in by client certificate | الدخول إلى قاعدة البيانات بشهادة العميل | stub | `py:kazmax.ports.storage:DatabaseAuth.CLIENT_CERTIFICATE` |
-| `storage.auth.gcp_iam` | Google Cloud SQL IAM authentication | مصادقة Cloud SQL عبر IAM من Google | stub | `py:kazmax.ports.storage:DatabaseAuth.GCP_IAM` |
-| `storage.auth.password` | Database password from the vault | كلمة مرور قاعدة البيانات من الخزنة | stub | `py:kazmax.ports.storage:DatabaseAuth.PASSWORD` |
-| `storage.copy_export` | Bulk export with COPY | تصدير جماعي عبر COPY | stub | `py:kazmax.ports.storage:DatabasePort.copy_out` |
-| `storage.dispatcher_role` | Dispatcher role for cross-tenant claims | دور الموزّع لاستلام العمل عبر الجهات | stub | `py:kazmax.ports.storage:DatabasePort.dispatcher_transaction` |
-| `storage.listen_notify` | Wake-ups with LISTEN and NOTIFY | التنبيه الفوري عبر LISTEN وNOTIFY | stub | `py:kazmax.ports.storage:DatabasePort.listen` |
-| `storage.migrations.files` | Ordered migration files with checksums | ملفات ترحيل مرتبة مع بصماتها | wired | `py:kazmax.db.runner:discover` |
-| `storage.migrations.postgres` | Schema migrations for Postgres | ترحيلات المخطط لبوستغريس | stub | `py:kazmax.adapters.storage.postgres:PostgresMigrator` |
-| `storage.migrations.runner` | Migration runner | مشغّل الترحيلات | stub | `py:kazmax.db.runner:MigrationRunner.upgrade` |
+| `objects.minio` | MinIO | خادم التخزين MinIO | stub | `py:kazmax.modules.storage.adapters.objects.s3:MinioObjectStore` |
+| `objects.presigned_urls` | Short-lived download and upload addresses | عناوين تنزيل ورفع قصيرة الأجل | stub | `py:kazmax.modules.storage.ports:ObjectStorePort.presign_get` |
+| `objects.r2` | Cloudflare R2 | تخزين Cloudflare R2 | stub | `py:kazmax.modules.storage.adapters.objects.s3:R2ObjectStore` |
+| `objects.retention_lock` | Object lock and legal holds | قفل الكائنات والحفظ القانوني | stub | `py:kazmax.modules.storage.ports:ObjectStorePort.set_retention` |
+| `objects.s3` | Amazon S3 | خدمة التخزين Amazon S3 | stub | `py:kazmax.modules.storage.adapters.objects.s3:S3ObjectStore` |
+| `objects.scan.clamav` | ClamAV malware scanning | فحص البرمجيات الخبيثة عبر ClamAV | stub | `py:kazmax.modules.storage.adapters.objects.scanners:ClamAvScanner` |
+| `objects.scan.icap` | ICAP antivirus gateway | بوابة مكافحة الفيروسات عبر ICAP | stub | `py:kazmax.modules.storage.adapters.objects.scanners:IcapScanner` |
+| `objects.scan.none` | No malware scanning (development) | دون فحص للبرمجيات الخبيثة (للتطوير) | stub | `py:kazmax.modules.storage.adapters.objects.scanners:NullScanner` |
+| `objects.scan_policy` | Uploads unusable until scanned clean | الملفات المرفوعة محجوبة حتى يثبت خلوها | stub | `py:kazmax.modules.storage.ports:ScanPolicy` |
+| `objects.server_side_encryption` | Encryption at rest in the object store | التشفير أثناء التخزين في مخزن الكائنات | stub | `py:kazmax.modules.storage.ports:ServerSideEncryption` |
+| `storage.auth.aws_iam` | AWS IAM database authentication | مصادقة قاعدة البيانات عبر AWS IAM | stub | `py:kazmax.modules.storage.ports:DatabaseAuth.AWS_IAM` |
+| `storage.auth.azure_entra` | Microsoft Entra database authentication | مصادقة قاعدة البيانات عبر Microsoft Entra | stub | `py:kazmax.modules.storage.ports:DatabaseAuth.AZURE_ENTRA` |
+| `storage.auth.client_certificate` | Database sign-in by client certificate | الدخول إلى قاعدة البيانات بشهادة العميل | stub | `py:kazmax.modules.storage.ports:DatabaseAuth.CLIENT_CERTIFICATE` |
+| `storage.auth.gcp_iam` | Google Cloud SQL IAM authentication | مصادقة Cloud SQL عبر IAM من Google | stub | `py:kazmax.modules.storage.ports:DatabaseAuth.GCP_IAM` |
+| `storage.auth.password` | Database password from the vault | كلمة مرور قاعدة البيانات من الخزنة | stub | `py:kazmax.modules.storage.ports:DatabaseAuth.PASSWORD` |
+| `storage.copy_export` | Bulk export with COPY | تصدير جماعي عبر COPY | stub | `py:kazmax.modules.storage.ports:DatabasePort.copy_out` |
+| `storage.dispatcher_role` | Dispatcher role for cross-tenant claims | دور الموزّع لاستلام العمل عبر الجهات | stub | `py:kazmax.modules.storage.ports:DatabasePort.dispatcher_transaction` |
+| `storage.listen_notify` | Wake-ups with LISTEN and NOTIFY | التنبيه الفوري عبر LISTEN وNOTIFY | stub | `py:kazmax.modules.storage.ports:DatabasePort.listen` |
+| `storage.migrations.files` | Ordered migration files with checksums | ملفات ترحيل مرتبة مع بصماتها | wired | `py:kazmax.modules.storage.services.migrations:discover` |
+| `storage.migrations.postgres` | Schema migrations for Postgres | ترحيلات المخطط لبوستغريس | stub | `py:kazmax.modules.storage.adapters.postgres:PostgresMigrator` |
+| `storage.migrations.runner` | Migration runner | مشغّل الترحيلات | stub | `py:kazmax.modules.storage.services.migrations:MigrationRunner.upgrade` |
 | `storage.partitioning.time` | Time partitions for append-heavy tables | تقسيم زمني للجداول كثيرة الإضافة | stub | `py:kazmax.db.registry:PARTITION_CANDIDATES` |
-| `storage.pool.builtin` | Built-in connection pool | مجمّع الاتصالات المدمج | stub | `py:kazmax.ports.storage:PoolMode.BUILTIN` |
-| `storage.pool.pgbouncer` | PgBouncer in transaction mode | PgBouncer في وضع المعاملات | stub | `py:kazmax.ports.storage:PoolMode.PGBOUNCER_TRANSACTION` |
-| `storage.pool.rds_proxy` | Amazon RDS Proxy | وكيل Amazon RDS | stub | `py:kazmax.ports.storage:PoolMode.RDS_PROXY` |
-| `storage.postgres` | PostgreSQL with row-level security | بوستغريس مع أمان على مستوى الصفوف | stub | `py:kazmax.adapters.storage.postgres:PostgresDatabase` |
-| `storage.postgres.read_replicas` | Postgres read replicas | نسخ القراءة لبوستغريس | stub | `py:kazmax.adapters.storage.postgres:PostgresReadReplicas` |
+| `storage.pool.builtin` | Built-in connection pool | مجمّع الاتصالات المدمج | stub | `py:kazmax.modules.storage.ports:PoolMode.BUILTIN` |
+| `storage.pool.pgbouncer` | PgBouncer in transaction mode | PgBouncer في وضع المعاملات | stub | `py:kazmax.modules.storage.ports:PoolMode.PGBOUNCER_TRANSACTION` |
+| `storage.pool.rds_proxy` | Amazon RDS Proxy | وكيل Amazon RDS | stub | `py:kazmax.modules.storage.ports:PoolMode.RDS_PROXY` |
+| `storage.postgres` | PostgreSQL with row-level security | بوستغريس مع أمان على مستوى الصفوف | stub | `py:kazmax.modules.storage.adapters.postgres:PostgresDatabase` |
+| `storage.postgres.read_replicas` | Postgres read replicas | نسخ القراءة لبوستغريس | stub | `py:kazmax.modules.storage.adapters.postgres:PostgresReadReplicas` |
 | `storage.row_security` | Row-level security on every tenant table | أمان الصفوف في كل جداول الجهات | wired | `py:kazmax.db.registry:tenant_tables` |
 | `storage.schema_migrations` | Applied-migration records | سجلات الترحيلات المطبّقة | stub | `table:schema_migrations` |
-| `storage.sqlite_dev` | SQLite for development only | SQLite للتطوير فقط | stub | `py:kazmax.adapters.storage.sqlite_dev:SqliteDevDatabase` |
+| `storage.sqlite_dev` | SQLite for development only | SQLite للتطوير فقط | stub | `py:kazmax.modules.storage.adapters.sqlite_dev:SqliteDevDatabase` |
 | `storage.table_register` | Register of every table | سجل بجميع الجداول | wired | `py:kazmax.db.registry:TABLES` |
 | `storage.tenant_routes` | Routes to organisations for work that arrives first | توجيه العمل الوارد قبل معرفة الجهة | stub | `table:tenant_routes` |
-| `storage.tenant_routes.kinds` | Kinds of routed keys | أنواع المفاتيح الموجَّهة | stub | `py:kazmax.ports.storage:RouteKind` |
-| `storage.tenant_routes.postgres` | Tenant routes in Postgres | توجيه المفاتيح الخارجية إلى الجهات في بوستغريس | stub | `py:kazmax.adapters.storage.tenant_routes:PostgresTenantRoutes` |
-| `storage.tenant_routes.register` | Route a key to an organisation | توجيه مفتاح إلى جهة | stub | `py:kazmax.ports.storage:TenantRoutesPort.add` |
-| `storage.tenant_routes.resolve` | Find the organisation of an outside key | تحديد الجهة من مفتاح خارجي | stub | `py:kazmax.ports.storage:TenantRoutesPort.resolve` |
-| `storage.tenant_transactions` | Tenant-bound transactions | معاملات مقيّدة بالجهة | stub | `py:kazmax.db.repository:Repository.transaction` |
-| `vector.azure_ai_search` | Azure AI Search | خدمة البحث بالذكاء الاصطناعي من Azure | stub | `py:kazmax.adapters.vectors.azure_ai_search:AzureAiSearchStore` |
-| `vector.chroma` | Chroma | قاعدة المتجهات Chroma | stub | `py:kazmax.adapters.vectors.chroma:ChromaStore` |
-| `vector.elasticsearch` | Elasticsearch dense vectors | المتجهات الكثيفة في Elasticsearch | stub | `py:kazmax.adapters.vectors.elasticsearch:ElasticsearchStore` |
-| `vector.forget_by_filter` | Delete vectors by filter (forget path) | حذف المتجهات بالتصفية (مسار النسيان) | stub | `py:kazmax.ports.vectors:VectorPort.delete_where` |
-| `vector.hybrid_search` | Hybrid search (meaning and words) | بحث هجين (بالمعنى وبالكلمات) | stub | `py:kazmax.ports.vectors:VectorPort.hybrid_query` |
-| `vector.milvus` | Milvus | قاعدة المتجهات Milvus | stub | `py:kazmax.adapters.vectors.milvus:MilvusStore` |
-| `vector.opensearch` | OpenSearch k-NN | البحث المتجهي في OpenSearch | stub | `py:kazmax.adapters.vectors.opensearch:OpenSearchStore` |
-| `vector.pgvector` | pgvector in Postgres | المتجهات داخل بوستغريس (pgvector) | stub | `py:kazmax.adapters.vectors.pgvector:PgVectorStore` |
-| `vector.pinecone` | Pinecone | قاعدة المتجهات Pinecone | stub | `py:kazmax.adapters.vectors.pinecone:PineconeStore` |
-| `vector.qdrant` | Qdrant | قاعدة المتجهات Qdrant | stub | `py:kazmax.adapters.vectors.qdrant:QdrantStore` |
-| `vector.redis` | Redis vector search | البحث المتجهي في Redis | stub | `py:kazmax.adapters.vectors.redis:RedisVectorStore` |
-| `vector.weaviate` | Weaviate | قاعدة المتجهات Weaviate | stub | `py:kazmax.adapters.vectors.weaviate:WeaviateStore` |
+| `storage.tenant_routes.kinds` | Kinds of routed keys | أنواع المفاتيح الموجَّهة | stub | `py:kazmax.modules.storage.ports:RouteKind` |
+| `storage.tenant_routes.postgres` | Tenant routes in Postgres | توجيه المفاتيح الخارجية إلى الجهات في بوستغريس | stub | `py:kazmax.modules.storage.adapters.tenant_routes:PostgresTenantRoutes` |
+| `storage.tenant_routes.register` | Route a key to an organisation | توجيه مفتاح إلى جهة | stub | `py:kazmax.modules.storage.ports:TenantRoutesPort.add` |
+| `storage.tenant_routes.resolve` | Find the organisation of an outside key | تحديد الجهة من مفتاح خارجي | stub | `py:kazmax.modules.storage.ports:TenantRoutesPort.resolve` |
+| `storage.tenant_transactions` | Tenant-bound transactions | معاملات مقيّدة بالجهة | stub | `py:kazmax.modules.storage.services.repository:Repository.transaction` |
+| `vector.azure_ai_search` | Azure AI Search | خدمة البحث بالذكاء الاصطناعي من Azure | stub | `py:kazmax.modules.storage.adapters.vectors.azure_ai_search:AzureAiSearchStore` |
+| `vector.chroma` | Chroma | قاعدة المتجهات Chroma | stub | `py:kazmax.modules.storage.adapters.vectors.chroma:ChromaStore` |
+| `vector.elasticsearch` | Elasticsearch dense vectors | المتجهات الكثيفة في Elasticsearch | stub | `py:kazmax.modules.storage.adapters.vectors.elasticsearch:ElasticsearchStore` |
+| `vector.forget_by_filter` | Delete vectors by filter (forget path) | حذف المتجهات بالتصفية (مسار النسيان) | stub | `py:kazmax.modules.storage.ports:VectorPort.delete_where` |
+| `vector.hybrid_search` | Hybrid search (meaning and words) | بحث هجين (بالمعنى وبالكلمات) | stub | `py:kazmax.modules.storage.ports:VectorPort.hybrid_query` |
+| `vector.milvus` | Milvus | قاعدة المتجهات Milvus | stub | `py:kazmax.modules.storage.adapters.vectors.milvus:MilvusStore` |
+| `vector.opensearch` | OpenSearch k-NN | البحث المتجهي في OpenSearch | stub | `py:kazmax.modules.storage.adapters.vectors.opensearch:OpenSearchStore` |
+| `vector.pgvector` | pgvector in Postgres | المتجهات داخل بوستغريس (pgvector) | stub | `py:kazmax.modules.storage.adapters.vectors.pgvector:PgVectorStore` |
+| `vector.pinecone` | Pinecone | قاعدة المتجهات Pinecone | stub | `py:kazmax.modules.storage.adapters.vectors.pinecone:PineconeStore` |
+| `vector.qdrant` | Qdrant | قاعدة المتجهات Qdrant | stub | `py:kazmax.modules.storage.adapters.vectors.qdrant:QdrantStore` |
+| `vector.redis` | Redis vector search | البحث المتجهي في Redis | stub | `py:kazmax.modules.storage.adapters.vectors.redis:RedisVectorStore` |
+| `vector.weaviate` | Weaviate | قاعدة المتجهات Weaviate | stub | `py:kazmax.modules.storage.adapters.vectors.weaviate:WeaviateStore` |
 
 ## observability
 
@@ -2687,18 +2687,18 @@ calling it raises `NotWired`.
 | `config.tenant_overrides` | Per-organisation settings | إعدادات لكل جهة | stub | `py:kazmax.config.overrides:SettingsResolver.for_tenant` |
 | `config.validation` | Settings validation | التحقق من صحة الإعدادات | stub | `py:kazmax.config.validation:validate` |
 | `config.workspace_overrides` | Per-workspace settings | إعدادات لكل مساحة عمل | stub | `py:kazmax.config.overrides:SettingsResolver.for_workspace` |
-| `deploy.backup.objects` | Object store backups | النسخ الاحتياطي لمخزن الكائنات | stub | `py:kazmax.db.backup:BackupRunner.copy_objects` |
-| `deploy.backup.postgres` | Postgres backups | النسخ الاحتياطي لبوستغريس | stub | `py:kazmax.db.backup:BackupRunner.dump_postgres` |
+| `deploy.backup.objects` | Object store backups | النسخ الاحتياطي لمخزن الكائنات | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.copy_objects` |
+| `deploy.backup.postgres` | Postgres backups | النسخ الاحتياطي لبوستغريس | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.dump_postgres` |
 | `deploy.backup.records` | Backup and drill records | سجلات النسخ الاحتياطي وتمارين الاستعادة | stub | `table:backup_runs` |
-| `deploy.backup.restic` | Encrypted offsite backups with restic | نسخ احتياطية مشفرة خارج الموقع عبر restic | stub | `py:kazmax.db.backup:BackupRunner.restic_snapshot` |
+| `deploy.backup.restic` | Encrypted offsite backups with restic | نسخ احتياطية مشفرة خارج الموقع عبر restic | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.restic_snapshot` |
 | `deploy.compose` | Docker Compose | التشغيل عبر Docker Compose | stub | `py:kazmax.config.deployment:DeploymentMode.COMPOSE` |
 | `deploy.container_image` | Container image (non-root, Python 3.12) | صورة حاوية (دون صلاحيات الجذر، Python 3.12) | stub | `py:kazmax.config.deployment:main` |
 | `deploy.graceful_shutdown` | Graceful shutdown | إيقاف سلس | stub | `py:kazmax.config.deployment:graceful_shutdown` |
 | `deploy.ha` | Several app and worker replicas | عدة نسخ من التطبيق والعمّال | stub | `py:kazmax.config.deployment:HighAvailability` |
 | `deploy.helm` | Kubernetes with Helm | التشغيل على Kubernetes عبر Helm | stub | `py:kazmax.config.deployment:DeploymentMode.KUBERNETES` |
 | `deploy.offline` | Offline install bundle | حزمة تثبيت دون اتصال بالإنترنت | stub | `py:kazmax.config.deployment:check_offline_bundle` |
-| `deploy.restore` | Restore | الاستعادة | stub | `py:kazmax.db.backup:BackupRunner.restore` |
-| `deploy.restore_drill` | Restore drill | تمرين الاستعادة | stub | `py:kazmax.db.backup:BackupRunner.restore_drill` |
+| `deploy.restore` | Restore | الاستعادة | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.restore` |
+| `deploy.restore_drill` | Restore drill | تمرين الاستعادة | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.restore_drill` |
 | `deploy.roles.api` | API process | عملية الواجهة البرمجية | stub | `py:kazmax.config.deployment:ProcessRole.API` |
 | `deploy.roles.dispatcher` | Event dispatcher process | عملية موزّع الأحداث | stub | `py:kazmax.config.deployment:ProcessRole.DISPATCHER` |
 | `deploy.roles.migrate` | Migration step | خطوة الترحيل | stub | `py:kazmax.config.deployment:ProcessRole.MIGRATE` |

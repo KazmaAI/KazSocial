@@ -176,7 +176,8 @@ def test_adapters_import_only_the_core_and_ports() -> None:
         tree = ast.parse(inspect.getsource(module))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-                assert node.module.startswith(("kazmax.kernel", "kazmax.ports")), (
+                module_port = node.module.startswith("kazmax.modules.") and node.module.endswith(".ports")
+                assert node.module.startswith(("kazmax.kernel", "kazmax.ports")) or module_port, (
                     module.__name__, node.module)
             if isinstance(node, ast.Import):
                 assert all(not a.name.startswith("kazmax.adapters") for a in node.names), module.__name__

@@ -2715,6 +2715,10 @@ RESOURCES: tuple[Resource, ...] = (
 )
 
 #: Tables of the data model that have no resource of their own, and why.
+#: Tables of the conversations module wait for the api module, which builds routes from what modules
+#: declare (docs/08-modules.md, step 3); the legacy X resources serve these needs until then.
+_NOT_YET = "Not in the API yet: the conversations module's routes come with the api module."
+
 INTERNAL_TABLES: dict[str, str] = {
     "schema_migrations": "Migration bookkeeping; never exposed.",
     "tenant_routes": "Maps outside keys to organisations before any is known; read only by the routers.",
@@ -2726,4 +2730,14 @@ INTERNAL_TABLES: dict[str, str] = {
     "kb_vectors": "Embeddings of knowledge; reached only through knowledge search.",
     "leases": "Worker leases; internal to the job runner.",
     "idempotency_keys": "Kept by the API itself for the Idempotency-Key header.",
+    "conv_accounts": _NOT_YET,
+    "conv_people": _NOT_YET,
+    "conv_handles": _NOT_YET,
+    "conv_identity_links": _NOT_YET,
+    "conv_threads": _NOT_YET,
+    "conv_interactions": _NOT_YET,
+    "conv_drafts": _NOT_YET,
+    "conv_draft_versions": _NOT_YET,
+    "conv_publications": _NOT_YET,
+    "conv_inbox_items": _NOT_YET,
 }

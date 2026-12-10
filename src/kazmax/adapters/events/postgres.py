@@ -19,7 +19,7 @@ from kazmax.ports.events import (
     WebhookEndpoint,
     WebhookStorePort,
 )
-from kazmax.ports.storage import Session
+from kazmax.modules.storage.ports import Session
 
 
 class PostgresOutbox(Adapter, OutboxPort):

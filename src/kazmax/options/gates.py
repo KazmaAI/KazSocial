@@ -19,6 +19,7 @@ from pathlib import Path
 from types import ModuleType
 
 from kazmax.kernel.errors import NotWired
+from kazmax.kernel.loader import find_builtin
 from kazmax.options.model import Area, Option, Status
 from kazmax.kernel.base import Adapter, Port, is_tenantless
 
@@ -46,6 +47,12 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "kazmax.authz": ("kazmax.kernel",),
     "kazmax.i18n": ("kazmax.kernel",),
 }
+#: While the code moves, legacy packages may import a moved module's contract (its ``ports``), and
+#: nothing else of it (docs/08-modules.md).
+MODULE_PORTS = tuple(f"{m.package}.ports" for m in find_builtin())
+for _layer in LAYERS:
+    if _layer not in ("kazmax.kernel", "kazmax.modules"):
+        LAYERS[_layer] = (*LAYERS[_layer], *MODULE_PORTS)
 ROOT_ALLOWED = {"__future__", "kazmax"}
 
 

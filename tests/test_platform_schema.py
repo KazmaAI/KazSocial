@@ -9,14 +9,14 @@ import re
 from pathlib import Path
 
 from kazmax.db import registry
-from kazmax.db.runner import MIGRATIONS_DIR, checksum_problems, discover
+from kazmax.modules.storage.services.migrations import checksum_problems, discover, schema_sql
 from kazmax.ports.privacy import SENSITIVE_CATEGORIES, DataClass
 from kazmax.ports.scheduling import CalendarSystem
-from kazmax.ports.storage import MigrationRecord, RouteKind
+from kazmax.modules.storage.ports import MigrationRecord, RouteKind
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
-SQL = "\n".join(p.read_text(encoding="utf-8") for p in sorted(MIGRATIONS_DIR.glob("*.sql")))
+SQL = schema_sql()
 GLOBAL = frozenset({"tenants", "users", "user_identities", "user_credentials", "user_sessions",
                     "schema_migrations", "tenant_routes"})
 POLICY = ("create policy {t}_tenant on {t} using (tenant_id = current_setting('kazmax.tenant_id')::uuid) "
@@ -175,10 +175,13 @@ def test_enum_checks_match_the_ports() -> None:
 
 def test_migrations_are_ordered_with_checksums() -> None:
     files = discover()
-    assert [f.version for f in files] == sorted(f.version for f in files)
-    assert files[0].name == "foundation"
+    for source in {f.source for f in files}:
+        versions = [f.version for f in files if f.source == source]
+        assert versions == sorted(versions), source
+    assert files[0].label == "storage/0001_storage"
     assert all(len(f.checksum) == 64 for f in files)
-    applied = [MigrationRecord(files[0].version, files[0].name, "0" * 64)]
+    legacy = next(f for f in files if f.source == "legacy")
+    applied = [MigrationRecord(legacy.version, legacy.name, "0" * 64)]
     assert checksum_problems(files, applied) == ["0001_foundation: the file changed after it was applied"]
 
 

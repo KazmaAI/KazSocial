@@ -18,14 +18,18 @@ import pytest
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
+from kazmax.modules.storage.options import OPTIONS as STORAGE_OPTIONS
 from kazmax.options.areas.platform import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
 
-PORT_MODULES = ("storage", "vectors", "objects", "cache", "secrets", "jobs", "scheduling", "effects", "audit",
-                "privacy", "events", "observability", "metering", "plugins")
-ADAPTER_PACKAGES = ("storage", "vectors", "objects", "cache", "secrets", "jobs", "events", "observability",
-                    "metering")
-BY_ID = {opt.id: opt for opt in OPTIONS}
+_STORAGE = "kazmax.modules.storage"
+PORT_MODULES = (f"{_STORAGE}.ports", *(f"kazmax.ports.{name}" for name in (
+    "secrets", "jobs", "scheduling", "effects", "audit", "privacy", "events", "observability", "metering",
+    "plugins")))
+ADAPTER_PACKAGES = (f"{_STORAGE}.adapters", f"{_STORAGE}.adapters.vectors", f"{_STORAGE}.adapters.objects",
+                    f"{_STORAGE}.adapters.cache", *(f"kazmax.adapters.{name}" for name in (
+                        "storage", "secrets", "jobs", "events", "observability", "metering")))
+BY_ID = {opt.id: opt for opt in (*OPTIONS, *STORAGE_OPTIONS)}
 
 
 def _ctx() -> Context:
@@ -35,10 +39,10 @@ def _ctx() -> Context:
 def _modules() -> list[ModuleType]:
     out = []
     for pkg in ADAPTER_PACKAGES:
-        root = importlib.import_module(f"kazmax.adapters.{pkg}")
+        root = importlib.import_module(pkg)
         out.append(root)
-        out.extend(importlib.import_module(f"kazmax.adapters.{pkg}.{info.name}")
-                   for info in pkgutil.iter_modules(root.__path__))
+        out.extend(importlib.import_module(f"{pkg}.{info.name}")
+                   for info in pkgutil.iter_modules(root.__path__) if not info.ispkg)
     return out
 
 
@@ -54,7 +58,7 @@ def _adapters() -> list[type[Adapter]]:
 def _ports() -> list[type[Port]]:
     found = []
     for name in PORT_MODULES:
-        mod = importlib.import_module(f"kazmax.ports.{name}")
+        mod = importlib.import_module(name)
         for obj in vars(mod).values():
             if inspect.isclass(obj) and issubclass(obj, Port) and obj.__module__ == mod.__name__:
                 found.append(obj)

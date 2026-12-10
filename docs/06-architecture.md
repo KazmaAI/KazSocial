@@ -107,6 +107,7 @@ app's bot or app id, a webhook endpoint id, an API key's prefix. Each row is
 | Knowledge | `kb_collections`, `kb_sources` (connectors, web and sitemap sources with a sync cursor), `kb_sync_runs`, `kb_documents`, `kb_document_versions`, `kb_chunks`, `kb_vectors`, `approved_answers` |
 | Models | `model_providers`, `model_routes` (role to model, with fallbacks), `model_usage`, `model_budgets`, `model_spend_reservations` |
 | Moderation | `moderation_policies`, `moderation_results`, `blocklists`, `blocklist_entries` |
+| Conversations | `conv_accounts`, `conv_people`, `conv_handles`, `conv_identity_links`, `conv_threads`, `conv_interactions`, `conv_drafts`, `conv_draft_versions`, `conv_publications`, `conv_inbox_items` (the conversations module: docs/08-modules.md) |
 | Channels | `channel_connections` (a bot or app per tenant), `channel_links` (a member's chat identity), `channel_messages`, `channel_outbox` |
 | Notifications | `notification_rules`, `notifications`, `push_subscriptions` (browser and phone push endpoints) |
 | Scheduling | `schedules`, `schedule_slots`, `calendars` (holidays, Gregorian and Hijri), `calendar_days`, `campaigns`, `campaign_items` |
