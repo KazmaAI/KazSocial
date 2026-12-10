@@ -1,0 +1,26 @@
+<!--
+  KazmaX as a Windows service through WinSW (https://github.com/winsw/winsw).
+  Copy WinSW-x64.exe next to this file as kazmax-service.exe, then run install-service.ps1.
+  The service runs every role in one process ("all") as a dedicated, unprivileged account.
+  Secrets are files under %ProgramData%\KazmaX\secrets readable by that account only.
+-->
+<service>
+  <id>KazmaX</id>
+  <name>KazmaX</name>
+  <description>KazmaX: an AI agent on X with memory, controlled from chat apps.</description>
+  <executable>%ProgramFiles%\KazmaX\.venv\Scripts\python.exe</executable>
+  <arguments>-m kazmax.config.deployment all</arguments>
+  <workingdirectory>%ProgramData%\KazmaX</workingdirectory>
+  <env name="KAZMAX_DEPLOYMENT__MODE" value="windows_service"/>
+  <env name="KAZMAX_DEPLOYMENT__DATA_DIR" value="%ProgramData%\KazmaX\data"/>
+  <env name="KAZMAX_SECRETS__MASTER_KEY_PATH" value="%ProgramData%\KazmaX\secrets\master_key"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <stoptimeout>45 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

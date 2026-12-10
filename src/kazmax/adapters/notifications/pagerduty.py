@@ -1,0 +1,34 @@
+"""PagerDuty, through the Events API v2."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from kazmax.core.context import Context
+from kazmax.ports.base import Adapter
+from kazmax.ports.notifications import DeliveryStatus, NotificationMessage, NotifierPort, Recipient
+
+
+class PagerDutyNotifier(Adapter, NotifierPort):
+    """PagerDuty, through the Events API v2.
+
+    Stub: every method raises ``NotWired`` until it is wired.
+    """
+
+    option_id = "notify.on_call.pagerduty"
+
+    async def send(self, ctx: Context, recipient: Recipient, message: NotificationMessage) -> str:
+        self._not_wired()
+
+    async def send_batch(
+        self, ctx: Context, recipients: tuple[Recipient, ...], message: NotificationMessage
+    ) -> tuple[str, ...]:
+        self._not_wired()
+
+    async def validate_recipient(self, ctx: Context, recipient: Recipient) -> tuple[str, ...]:
+        self._not_wired()
+
+    async def parse_status_callback(
+        self, headers: Mapping[str, str], body: bytes
+    ) -> tuple[DeliveryStatus, ...]:
+        self._not_wired()

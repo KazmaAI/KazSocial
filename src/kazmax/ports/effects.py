@@ -1,0 +1,171 @@
+"""Effects: the journal of outward actions, idempotency keys and the stop-all switch.
+
+Every action that changes something outside KazmaX (a post, a reply, a
+message, a webhook) is recorded before it runs and after it returns
+(docs/06-architecture.md, rules 3 and 4):
+
+1. the stop-all switch is checked (``kazmax.ports.approvals.KillSwitchPort.engaged_for``,
+   the one answer, owned by approvals);
+2. an intent is written with its idempotency key (:meth:`EffectJournalPort.begin`);
+3. the action runs;
+4. its :class:`~kazmax.core.effects.EffectResult` is recorded (done, refused or unknown).
+
+An ``unknown`` outcome is never retried blindly. It is reconciled by asking
+the other side, or shown to a person (docs/03-lessons.md, lesson 3).
+"""
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import NewType
+from uuid import UUID
+
+from kazmax.core.context import Context
+from kazmax.core.effects import EffectResult
+from kazmax.core.ids import TenantId, WorkspaceId
+from kazmax.ports.base import Port, tenantless
+
+EffectId = NewType("EffectId", UUID)
+
+
+class EffectStatus(StrEnum):
+    PENDING = "pending"  # recorded, not started (the effect outbox)
+    RUNNING = "running"
+    DONE = "done"
+    REFUSED = "refused"  # refused before anything was done
+    UNKNOWN = "unknown"  # may or may not have happened
+    RECONCILED_DONE = "reconciled_done"  # checked at the other side: it happened
+    RECONCILED_ABSENT = "reconciled_absent"  # checked at the other side: it did not
+    ABANDONED = "abandoned"  # a person decided to let it go
+
+
+
+class ReserveState(StrEnum):
+    NEW = "new"  # the caller runs the request
+    IN_PROGRESS = "in_progress"  # another request with the key is running: answer 409
+    REPLAY = "replay"  # done before: return the stored response
+    MISMATCH = "mismatch"  # the key was used with a different request: refuse
+
+
+@dataclass(frozen=True, slots=True)
+class EffectIntent:
+    #: A stable kind such as ``x.post``, ``x.reply``, ``x.dm``, ``channel.send``, ``webhook.deliver``.
+    kind: str
+    #: What it acts on (an X account, a chat, an endpoint), never a secret.
+    target: str
+    idempotency_key: str
+    #: A hash of the request, to tell a replay from a different request with the same key.
+    request_digest: str
+    #: A safe one-line summary for people.
+    summary: str = ""
+    workspace_id: WorkspaceId | None = None
+    #: Record now, run after commit (the effect outbox).
+    deferred: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class EffectRecord:
+    id: EffectId
+    kind: str
+    target: str
+    status: EffectStatus
+    idempotency_key: str
+    attempt: int
+    created_at: datetime
+    finished_at: datetime | None = None
+    external_id: str | None = None
+    detail: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Reconciliation:
+    """What a check at the other side found for an unknown outcome."""
+
+    #: ``True`` it happened, ``False`` it did not, ``None`` still cannot tell.
+    happened: bool | None
+    checked_by: str
+    external_id: str | None = None
+    detail: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class StoredResponse:
+    status_code: int
+    body: bytes
+    content_type: str = "application/json"
+
+
+@dataclass(frozen=True, slots=True)
+class Reservation:
+    state: ReserveState
+    response: StoredResponse | None = None
+
+
+
+
+class EffectJournalPort(Port):
+    """The record of every outward action."""
+
+    @abstractmethod
+    async def begin(self, ctx: Context, intent: EffectIntent) -> EffectRecord:
+        """Record the intent; with the same idempotency key, return the existing record."""
+
+    @abstractmethod
+    async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:
+        """Record the outcome the action returned."""
+
+    @abstractmethod
+    async def get(self, ctx: Context, effect_id: EffectId) -> EffectRecord | None:
+        """One record."""
+
+    @abstractmethod
+    async def find(self, ctx: Context, idempotency_key: str) -> EffectRecord | None:
+        """The record with this key."""
+
+    @abstractmethod
+    async def list_unknown(
+        self, ctx: Context, *, older_than_s: float = 0.0, limit: int = 100
+    ) -> list[EffectRecord]:
+        """Unknown outcomes waiting for a check."""
+
+    @abstractmethod
+    async def list_pending(self, ctx: Context, *, limit: int = 100) -> list[EffectRecord]:
+        """Deferred intents waiting to run after their transaction committed."""
+
+    @abstractmethod
+    async def reconcile(self, ctx: Context, effect_id: EffectId, finding: Reconciliation) -> EffectRecord:
+        """Record what a check at the other side found."""
+
+    @abstractmethod
+    async def abandon(self, ctx: Context, effect_id: EffectId, *, reason: str) -> EffectRecord:
+        """A person decided an unknown outcome needs nothing more."""
+
+    @tenantless
+    @abstractmethod
+    async def tenants_with_unknown(self) -> list[TenantId]:
+        """Tenants with unknown outcomes, for the reconciler's sweep."""
+
+
+class IdempotencyStorePort(Port):
+    """Idempotency keys of API requests (``Idempotency-Key``) and other repeatable calls."""
+
+    @abstractmethod
+    async def reserve(
+        self, ctx: Context, scope: str, key: str, request_digest: str, *, ttl_s: float = 86_400.0
+    ) -> Reservation:
+        """Claim *key*, or say it is running, done before, or used for another request."""
+
+    @abstractmethod
+    async def complete(self, ctx: Context, scope: str, key: str, response: StoredResponse) -> None:
+        """Store the response to replay."""
+
+    @abstractmethod
+    async def release(self, ctx: Context, scope: str, key: str) -> None:
+        """Free *key* after a failure that did nothing, so the caller may try again."""
+
+    @abstractmethod
+    async def purge_expired(self, ctx: Context) -> int:
+        """Delete expired keys."""

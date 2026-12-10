@@ -1,0 +1,85 @@
+"""Google's Gemini API.
+
+Every class here is a stub until it is wired: each port method raises ``NotWired``
+with the class's option id.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+from kazmax.core.context import Context
+from kazmax.ports.base import Adapter
+from kazmax.ports.models import (
+    BatchJob,
+    BatchPort,
+    ChatChunk,
+    ChatModelPort,
+    ChatRequest,
+    ChatResponse,
+    EmbeddingPort,
+    EmbeddingRequest,
+    EmbeddingResult,
+    GeneratedImage,
+    ImageGenerationPort,
+    ImageRequest,
+    ModelInfo,
+    ModelProviderPort,
+    ProviderHealth,
+)
+
+
+class GeminiProvider(
+    Adapter,
+    ModelProviderPort,
+    ChatModelPort,
+    EmbeddingPort,
+    ImageGenerationPort,
+    BatchPort,
+):
+    """Google Gemini API. Stub: every method raises NotWired.
+
+    The Gemini API (generativelanguage.googleapis.com): generateContent and its stream,
+    embedContent, Imagen, context caching and batch mode.
+    """
+
+    option_id = "model.provider.google_gemini"
+
+    async def list_models(self, ctx: Context) -> tuple[ModelInfo, ...]:
+        self._not_wired()
+
+    async def model_info(self, ctx: Context, model: str) -> ModelInfo:
+        self._not_wired()
+
+    async def check_health(self, ctx: Context) -> ProviderHealth:
+        self._not_wired()
+
+    async def complete(self, ctx: Context, request: ChatRequest) -> ChatResponse:
+        self._not_wired()
+
+    async def stream(self, ctx: Context, request: ChatRequest) -> AsyncIterator[ChatChunk]:
+        self._not_wired()
+
+    async def count_tokens(self, ctx: Context, request: ChatRequest) -> int:
+        self._not_wired()
+
+    async def embed(self, ctx: Context, request: EmbeddingRequest) -> EmbeddingResult:
+        self._not_wired()
+
+    async def generate_image(self, ctx: Context, request: ImageRequest) -> tuple[GeneratedImage, ...]:
+        self._not_wired()
+
+    async def edit_image(self, ctx: Context, request: ImageRequest) -> tuple[GeneratedImage, ...]:
+        self._not_wired()
+
+    async def submit_batch(self, ctx: Context, requests: tuple[ChatRequest, ...]) -> BatchJob:
+        self._not_wired()
+
+    async def batch_status(self, ctx: Context, job_id: str) -> BatchJob:
+        self._not_wired()
+
+    async def batch_results(self, ctx: Context, job_id: str) -> tuple[ChatResponse | None, ...]:
+        self._not_wired()
+
+    async def cancel_batch(self, ctx: Context, job_id: str) -> BatchJob:
+        self._not_wired()

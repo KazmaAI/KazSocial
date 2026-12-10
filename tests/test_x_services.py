@@ -1,0 +1,156 @@
+"""X services: every public method is one option and raises NotWired with its id."""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import inspect
+import pkgutil
+import socket
+import typing
+from collections.abc import Coroutine
+from typing import Any
+from uuid import uuid4
+
+import pytest
+
+import kazmax.services.x as x_services
+from kazmax.core.context import Actor, ActorKind, Context
+from kazmax.core.errors import NotWired
+from kazmax.core.ids import TenantId
+from kazmax.adapters.x.client_v2 import OfficialXApiV2
+from kazmax.options.areas.x import OPTIONS
+from kazmax.ports.base import Port
+
+_PREFIX = "py:kazmax.services.x."
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("X tests must not touch the network")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
+
+def _modules() -> list[Any]:
+    return [importlib.import_module(f"{x_services.__name__}.{m.name}")
+            for m in pkgutil.iter_modules(x_services.__path__)]
+
+
+def _service_classes() -> list[type]:
+    out = []
+    for module in _modules():
+        for obj in vars(module).values():
+            if inspect.isclass(obj) and obj.__module__ == module.__name__:
+                out.append(obj)
+    return out
+
+
+def _methods(cls: type) -> list[str]:
+    return [name for name, fn in vars(cls).items()
+            if inspect.iscoroutinefunction(fn) and not name.startswith("_")]
+
+
+def _build(cls: type) -> object:
+    params = [p for p in inspect.signature(cls).parameters]
+    return cls(*[None] * len(params))
+
+
+def _ctx() -> Context:
+    return Context(tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="test")
+
+
+def _call(func: Any) -> Coroutine[Any, Any, Any]:
+    args: list[object] = []
+    kwargs: dict[str, object] = {}
+    for name, param in inspect.signature(func).parameters.items():
+        if param.default is not inspect.Parameter.empty:
+            continue
+        value = _ctx() if name == "ctx" else None
+        if param.kind is inspect.Parameter.KEYWORD_ONLY:
+            kwargs[name] = value
+        else:
+            args.append(value)
+    return func(*args, **kwargs)
+
+
+def _raised(coro: Coroutine[Any, Any, Any]) -> BaseException | None:
+    try:
+        coro.send(None)
+    except BaseException as exc:  # noqa: BLE001 - the test inspects what was raised
+        return exc
+    finally:
+        coro.close()
+    return None
+
+
+def _service_options() -> dict[str, str]:
+    """``{anchor target: option id}`` for every option anchored to an X service method."""
+    return {opt.anchor[len(_PREFIX):]: opt.id for opt in OPTIONS if opt.anchor.startswith(_PREFIX)}
+
+
+def test_there_are_services_with_methods() -> None:
+    classes = _service_classes()
+    assert len(classes) >= 20
+    assert sum(len(_methods(c)) for c in classes) >= 200
+
+
+@pytest.mark.parametrize("cls", _service_classes(), ids=lambda c: c.__name__)
+def test_every_service_method_raises_not_wired_with_its_own_option(cls: type) -> None:
+    by_target = _service_options()
+    service = _build(cls)
+    module = cls.__module__.rsplit(".", 1)[1]
+    for name in _methods(cls):
+        target = f"{module}:{cls.__name__}.{name}"
+        assert target in by_target, f"{target} has no option"
+        params = list(inspect.signature(getattr(cls, name)).parameters)
+        assert params[:2] == ["self", "ctx"], f"{target}: ctx must come first"
+        exc = _raised(_call(getattr(service, name)))
+        assert isinstance(exc, NotWired), f"{target} raised {exc!r}"
+        assert exc.option_id == by_target[target], target
+
+
+def test_every_service_option_names_a_real_method() -> None:
+    targets = {f"{c.__module__.rsplit('.', 1)[1]}:{c.__name__}.{m}"
+               for c in _service_classes() for m in _methods(c)}
+    assert sorted(set(_service_options()) - targets) == []
+
+
+def test_services_take_ports_never_adapters() -> None:
+    for module in _modules():
+        tree = ast.parse(inspect.getsource(module))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
+                allowed = ("kazmax.core", "kazmax.ports", "kazmax.services")
+                assert node.module.startswith(allowed), (module.__name__, node.module)
+    siblings = set(_service_classes())
+    for cls in _service_classes():
+        assert _non_port_params(cls, siblings) == [], cls.__name__
+
+
+def _non_port_params(cls: type, siblings: set[type]) -> list[str]:
+    """Constructor parameters that are neither a port contract nor a sibling X service."""
+    out = []
+    for name, kind in typing.get_type_hints(cls.__init__).items():
+        if name == "return":
+            continue
+        is_port = (inspect.isclass(kind) and issubclass(kind, Port)
+                   and kind.__module__.startswith("kazmax.ports."))
+        if not (is_port or kind in siblings):
+            out.append(name)
+    return out
+
+
+class _TakesAnAdapter:
+    """A service that wrongly takes an adapter and a plain value."""
+
+    def __init__(self, api: OfficialXApiV2, retries: int) -> None:
+        self._api = api
+        self._retries = retries
+
+
+def test_service_constructor_check_catches_an_adapter() -> None:
+    # Negative control: an adapter (a Port subclass outside kazmax.ports) and a plain value are caught.
+    assert _non_port_params(_TakesAnAdapter, set()) == ["api", "retries"]

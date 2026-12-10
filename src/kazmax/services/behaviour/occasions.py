@@ -1,0 +1,33 @@
+"""Occasions: Ramadan, the Eids, national days and mourning, for tone, greetings and timing."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from kazmax.core.context import Context
+from kazmax.core.errors import not_wired
+from kazmax.core.i18n import Locale
+from kazmax.ports.behaviour import BehaviourStorePort, Occasion, OccasionSourcePort, QuietHours
+from kazmax.ports.x import XAccountId
+
+
+class OccasionService:
+    """Knows today's occasions and what they change."""
+
+    def __init__(self, sources: tuple[OccasionSourcePort, ...], store: BehaviourStorePort) -> None:
+        self._sources = sources
+        self._store = store
+
+    async def current(self, ctx: Context, day: date, country: str | None) -> tuple[Occasion, ...]:
+        """The occasions on *day*, from every source, announced dates first."""
+        not_wired("behaviour.occasions")
+
+    async def greeting(self, ctx: Context, occasion: Occasion, locale: Locale) -> str:
+        """The organisation's greeting template for *occasion*."""
+        not_wired("behaviour.occasions.greeting")
+
+    async def ramadan_hours(
+        self, ctx: Context, x_account_id: XAccountId, year: int
+    ) -> tuple[QuietHours, ...]:
+        """The account's posting hours during Ramadan (after iftar, before suhoor), as quiet-hours rules."""
+        not_wired("behaviour.occasions.ramadan_hours")

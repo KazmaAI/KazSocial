@@ -1,0 +1,50 @@
+"""SAML 2.0 Web Browser SSO profile: redirect and POST bindings, signed assertions checked against the IdP
+certificate, single logout (python3-saml or pysaml2)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from kazmax.core.context import Context
+from kazmax.ports.base import Adapter
+from kazmax.ports.identity import ExternalIdentity, FederatedStart, FederationPort, SsoConnection
+
+
+class Saml2(Adapter, FederationPort):
+    """SAML 2.0 Web Browser SSO profile: redirect and POST bindings, signed assertions checked against the
+    IdP certificate, single logout (python3-saml or pysaml2).
+
+    Stub: every method raises ``NotWired`` until it is wired.
+    """
+
+    option_id = "identity.saml.generic"
+
+    async def begin(
+        self, connection: SsoConnection, return_to: str, login_hint: str | None = None
+    ) -> FederatedStart:
+        self._not_wired()
+
+    async def complete(
+        self, connection: SsoConnection, flow_id: str, params: Mapping[str, str]
+    ) -> ExternalIdentity:
+        self._not_wired()
+
+    async def poll(self, connection: SsoConnection, flow_id: str) -> ExternalIdentity | None:
+        self._not_wired()
+
+    async def service_provider_metadata(self, connection: SsoConnection) -> str:
+        self._not_wired()
+
+    async def refresh_provider_metadata(self, connection: SsoConnection) -> None:
+        self._not_wired()
+
+    async def logout_url(
+        self, connection: SsoConnection, subject: str, session_hint: str | None
+    ) -> str | None:
+        self._not_wired()
+
+    async def handle_logout(self, connection: SsoConnection, params: Mapping[str, str]) -> tuple[str, ...]:
+        self._not_wired()
+
+    async def test_connection(self, ctx: Context, connection: SsoConnection) -> tuple[str, ...]:
+        self._not_wired()

@@ -1,0 +1,141 @@
+# KazmaX on Docker Compose: app, worker, scheduler, dispatcher and Postgres with pgvector.
+#
+#   cp .env.example .env            # no secret goes in .env
+#   mkdir -p secrets && ...         # one file per secret, readable by its owner only
+#   docker compose up -d                              # the core
+#   docker compose --profile minio up -d              # with MinIO for objects
+#   docker compose --profile scan up -d               # with ClamAV for uploads
+#   docker compose --profile cache up -d              # with Valkey for cache and rate limits
+#   docker compose up -d --scale api=2 --scale worker=3   # several replicas
+#
+# Secrets reach containers as files under /run/secrets (the secrets.files option), never as
+# environment variables. Pin every image by digest for production.
+
+name: kazmax
+
+x-kazmax: &kazmax
+  image: ${KAZMAX_IMAGE:-kazmax:latest}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  environment:
+    KAZMAX_DEPLOYMENT__MODE: compose
+    KAZMAX_DEPLOYMENT__PUBLIC_URL: ${KAZMAX_PUBLIC_URL:-http://localhost:8080}
+    KAZMAX_DATABASE__HOST: postgres
+    KAZMAX_DATABASE__NAME: ${POSTGRES_DB:-kazmax}
+    KAZMAX_DATABASE__USER: kazmax_app
+    KAZMAX_DATABASE__PASSWORD_FILE: /run/secrets/kazmax_app_db_password
+    KAZMAX_DATABASE__DISPATCHER_PASSWORD_FILE: /run/secrets/kazmax_dispatcher_db_password
+    KAZMAX_DATABASE__SSLMODE: ${KAZMAX_DATABASE_SSLMODE:-disable}
+    KAZMAX_OPTIONS__SECRETSTOREPORT: secrets.vault.builtin
+    KAZMAX_OPTIONS__KEYMANAGEMENTPORT: secrets.kms.local
+    KAZMAX_SECRETS__MASTER_KEY_PATH: /run/secrets/kazmax_master_key
+  secrets: [kazmax_master_key, kazmax_app_db_password, kazmax_dispatcher_db_password]
+  volumes:
+    - kazmax-data:/var/lib/kazmax
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg17}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kazmax}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password, kazmax_owner_db_password, kazmax_app_db_password, kazmax_dispatcher_db_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-kazmax}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: ${KAZMAX_IMAGE:-kazmax:latest}
+    command: ["migrate"]
+    restart: "no"
+    read_only: true
+    environment:
+      KAZMAX_DATABASE__HOST: postgres
+      KAZMAX_DATABASE__NAME: ${POSTGRES_DB:-kazmax}
+      KAZMAX_DATABASE__USER: kazmax_owner
+      KAZMAX_DATABASE__PASSWORD_FILE: /run/secrets/kazmax_owner_db_password
+    secrets: [kazmax_owner_db_password]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *kazmax
+    command: ["api"]
+    ports: ["${KAZMAX_PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    <<: *kazmax
+    command: ["worker"]
+
+  # The scheduler and the dispatcher elect a leader through a lease: extra replicas wait as standbys.
+  scheduler:
+    <<: *kazmax
+    command: ["scheduler"]
+
+  dispatcher:
+    <<: *kazmax
+    command: ["dispatcher"]
+
+  minio:
+    image: ${MINIO_IMAGE:-minio/minio:latest}
+    profiles: [minio]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/minio_root_user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
+    secrets: [minio_root_user, minio_root_password]
+    volumes:
+      - minio-data:/data
+
+  clamav:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:stable}
+    profiles: [scan]
+    volumes:
+      - clamav-data:/var/lib/clamav
+
+  valkey:
+    image: ${VALKEY_IMAGE:-valkey/valkey:8}
+    profiles: [cache]
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+  kazmax_owner_db_password:
+    file: ./secrets/kazmax_owner_db_password
+  kazmax_app_db_password:
+    file: ./secrets/kazmax_app_db_password
+  kazmax_dispatcher_db_password:
+    file: ./secrets/kazmax_dispatcher_db_password
+  kazmax_master_key:
+    file: ./secrets/kazmax_master_key
+  minio_root_user:
+    file: ./secrets/minio_root_user
+  minio_root_password:
+    file: ./secrets/minio_root_password
+
+volumes:
+  postgres-data:
+  kazmax-data:
+  minio-data:
+  clamav-data:

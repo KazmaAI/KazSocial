@@ -1,0 +1,78 @@
+{{- range $role, $spec := .Values.roles }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kazmax.fullname" $ }}-{{ $role }}
+  labels:
+    {{- include "kazmax.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+spec:
+  replicas: {{ $spec.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/component: {{ $role }}
+  template:
+    metadata:
+      labels:
+        {{- include "kazmax.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $role }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "kazmax.serviceAccountName" $ }}
+      automountServiceAccountToken: {{ if or (eq $role "scheduler") (eq $role "dispatcher") }}true{{ else }}false{{ end }}
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: {{ $role }}
+          image: {{ include "kazmax.image" $ }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: [{{ $role | quote }}]
+          envFrom:
+            - configMapRef:
+                name: {{ include "kazmax.fullname" $ }}
+          env:
+            - name: KAZMAX_DATABASE__USER
+              value: {{ if eq $role "dispatcher" }}kazmax_dispatcher{{ else }}kazmax_app{{ end }}
+          securityContext:
+            {{- toYaml $.Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $spec.resources | nindent 12 }}
+          {{- if eq $role "api" }}
+          ports:
+            - name: http
+              containerPort: {{ $spec.port }}
+          livenessProbe:
+            httpGet: {path: /livez, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /var/lib/kazmax
+            - name: secrets
+              mountPath: /run/secrets/kazmax
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
+        - name: secrets
+          projected:
+            defaultMode: 0400
+            sources:
+              - secret:
+                  name: {{ $.Values.secrets.masterKeySecret }}
+                  items: [{key: master_key, path: master_key}]
+              - secret:
+                  name: {{ if eq $role "dispatcher" }}{{ $.Values.database.dispatcherPasswordSecret }}{{ else }}{{ $.Values.database.appPasswordSecret }}{{ end }}
+                  items: [{key: password, path: db_password}]
+{{- end }}

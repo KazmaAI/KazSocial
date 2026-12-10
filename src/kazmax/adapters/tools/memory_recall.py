@@ -1,0 +1,27 @@
+"""The audience memory tool.
+
+Every class here is a stub until it is wired: each port method raises ``NotWired``
+with the class's option id.
+"""
+
+from __future__ import annotations
+
+from kazmax.core.context import Context
+from kazmax.ports.base import Adapter
+from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
+
+
+class MemoryRecallTool(Adapter, ToolPort):
+    """Audience memory recall. Stub: every method raises NotWired.
+
+    Wraps kazmax.services.memory.recall (given by wiring) for the person in the conversation only;
+    results are fenced as memory. Tier: safe.
+    """
+
+    option_id = "tool.memory_recall"
+
+    async def describe(self, ctx: Context) -> ToolSpec:
+        self._not_wired()
+
+    async def invoke(self, ctx: Context, call: ToolCall) -> ToolResult:
+        self._not_wired()

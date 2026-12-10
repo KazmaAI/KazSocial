@@ -1,0 +1,33 @@
+"""Stances: the organisation's declared views. The agent never invents an opinion.
+
+With no stance on a subject, the agent has no opinion on it: it declines, or
+hands the conversation to a person. Port from Kazma (same author):
+``kazma-core/kazma_core/x_api/stance.py``.
+"""
+
+from __future__ import annotations
+
+from kazmax.core.context import Context
+from kazmax.core.errors import not_wired
+from kazmax.core.i18n import Locale
+from kazmax.ports.behaviour import BehaviourStorePort, Stance, StanceId
+from kazmax.ports.x import XAccountId
+
+
+class StanceService:
+    """Finds the declared stance on a subject, or says there is none."""
+
+    def __init__(self, store: BehaviourStorePort) -> None:
+        self._store = store
+
+    async def stance_for(self, ctx: Context, x_account_id: XAccountId, text: str) -> Stance | None:
+        """The stance whose subject *text* is about (folded words, both languages), or None."""
+        not_wired("behaviour.stances")
+
+    async def declare(self, ctx: Context, stance: Stance) -> StanceId:
+        """Declare or change a stance; the member who declared it is recorded."""
+        not_wired("behaviour.stances.declare")
+
+    async def no_opinion_reply(self, ctx: Context, x_account_id: XAccountId, locale: Locale) -> str:
+        """What the account says when it has no stance: a declining template, never a guess."""
+        not_wired("behaviour.stances.no_opinion")

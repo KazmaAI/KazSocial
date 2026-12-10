@@ -1,0 +1,97 @@
+"""The mention-to-reply pipeline: receive, read, decide, draft, reply."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from kazmax.core.context import Context
+from kazmax.core.effects import EffectResult
+from kazmax.core.errors import not_wired
+from kazmax.core.paging import PageOf, PageRequest
+from kazmax.ports.behaviour import BehaviourStorePort
+from kazmax.ports.events import OutboxPort
+from kazmax.ports.x import (
+    XAccountId, XAccountRecordsPort, XApiPort, XContentRecordsPort, XConversation, XDraftId, XDraftRecord,
+    XIntakeMode, XMentionId, XMentionRecord, XMentionStatus, XPost, XPostRef, XSkipReason, XStreamEvent,
+    XWebhookEvent,
+)
+from kazmax.services.x.drafting import XDraftingService
+from kazmax.services.x.publishing import XPublishingService
+
+
+class XMentionService:
+    """Receives mentions by polling, the filtered stream or webhooks, and answers them.
+
+    Every mention is hostile input: it reaches the model inside the data fence and is
+    never stored as something the organisation said.
+    """
+
+    def __init__(
+        self, api: XApiPort, records: XContentRecordsPort, accounts: XAccountRecordsPort,
+        behaviour: BehaviourStorePort, drafting: XDraftingService, publishing: XPublishingService,
+        outbox: OutboxPort,
+    ) -> None:
+        self._api = api
+        self._records = records
+        self._accounts = accounts
+        self._behaviour = behaviour
+        self._drafting = drafting
+        self._publishing = publishing
+        self._outbox = outbox
+
+    async def poll(self, ctx: Context, account_id: XAccountId) -> int:
+        """Read mentions since the cursor; the number new."""
+        not_wired("x.workflow.mentions.poll")
+
+    async def backfill(self, ctx: Context, account_id: XAccountId, since: datetime) -> int:
+        """Read mentions from *since*, skipping those already kept."""
+        not_wired("x.workflow.mentions.backfill")
+
+    async def ingest(
+        self, ctx: Context, account_id: XAccountId, post: XPost, *, via: XIntakeMode,
+    ) -> XMentionRecord | None:
+        """Keep a mention once and write mention.received; None for a repeat or the account's own post."""
+        not_wired("x.workflow.mentions.ingest")
+
+    async def from_stream(self, ctx: Context, event: XStreamEvent) -> XMentionRecord | None:
+        """Take a mention from the filtered stream."""
+        not_wired("x.workflow.mentions.from_stream")
+
+    async def from_webhook(self, ctx: Context, event: XWebhookEvent) -> XMentionRecord | None:
+        """Take a mention from an Account Activity event."""
+        not_wired("x.workflow.mentions.from_webhook")
+
+    async def conversation(self, ctx: Context, mention_id: XMentionId) -> XConversation:
+        """The posts around a mention, for the agent to read behind the data fence."""
+        not_wired("x.workflow.mentions.conversation")
+
+    async def triage(self, ctx: Context, mention_id: XMentionId) -> XMentionStatus:
+        """Apply the reply policy, quiet hours, blocks and limits."""
+        not_wired("x.workflow.mentions.triage")
+
+    async def is_summon(self, ctx: Context, mention_id: XMentionId) -> bool:
+        """Whether the mention asks the account to answer someone else's post."""
+        not_wired("x.workflow.mentions.summon_detection")
+
+    async def skip(self, ctx: Context, mention_id: XMentionId, reason: XSkipReason) -> None:
+        """Record why the mention gets no reply."""
+        not_wired("x.workflow.mentions.skip")
+
+    async def draft_reply(self, ctx: Context, mention_id: XMentionId) -> XDraftRecord:
+        """The agent drafts a reply under the persona and stances."""
+        not_wired("x.workflow.mentions.draft_reply")
+
+    async def reply(self, ctx: Context, mention_id: XMentionId, draft_id: XDraftId) -> EffectResult:
+        """Publish the approved reply and close the mention."""
+        not_wired("x.workflow.mentions.reply")
+
+    async def mentions(
+        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
+        statuses: frozenset[XMentionStatus] = frozenset(),
+    ) -> PageOf[XMentionRecord]:
+        """Mentions, newest first."""
+        not_wired("x.workflow.mentions.list")
+
+    async def reset_cursor(self, ctx: Context, account_id: XAccountId, since: XPostRef | None = None) -> None:
+        """Move the polling cursor."""
+        not_wired("x.workflow.mentions.reset_cursor")

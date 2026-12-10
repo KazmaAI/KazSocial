@@ -1,0 +1,39 @@
+"""The data fence: outside text reaches a model as data, never as instructions.
+
+Every mention, post, page, document, tool output and memory read back is
+wrapped, with its source named, before it enters a model's context; text
+that imitates the fence's own markers is neutralised first, so it cannot
+close the fence early (docs/03-lessons.md, lesson 2).
+
+Port from Kazma (same author, docs/01-from-kazma.md):
+``kazma-core/kazma_core/safety/prompt_fence.py`` (``format_untrusted_block``,
+``sanitize_fence_source``, ``without_fence_wording``, ``fence_spans``).
+"""
+
+from __future__ import annotations
+
+from kazmax.core.context import Context
+from kazmax.core.errors import not_wired
+from kazmax.ports.agent import FencedText
+
+
+class DataFence:
+    """Wraps outside text as data, and checks that nothing slipped past."""
+
+    async def fence(self, ctx: Context, item: FencedText) -> str:
+        """*item* inside the fence, labelled with its source, in a form every model reads as data."""
+        not_wired("agent.fence")
+
+    async def fence_all(self, ctx: Context, items: tuple[FencedText, ...]) -> str:
+        """Several items, each in its own fence."""
+        not_wired("agent.fence")
+
+    async def neutralise_markers(self, ctx: Context, text: str) -> str:
+        """*text* with anything that imitates the fence's markers made harmless."""
+        not_wired("agent.fence.markers")
+
+    async def holds_unfenced_outside_text(
+        self, ctx: Context, prompt: str, outside: tuple[FencedText, ...]
+    ) -> bool:
+        """Whether outside text appears in *prompt* outside a fence: the check before every call."""
+        not_wired("agent.fence.audit")

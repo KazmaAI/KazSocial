@@ -1,0 +1,81 @@
+"""The effect journal and idempotency keys, in Postgres."""
+
+from __future__ import annotations
+
+from kazmax.core.context import Context
+from kazmax.core.effects import EffectResult
+from kazmax.core.ids import TenantId
+from kazmax.ports.base import Adapter
+from kazmax.ports.effects import (
+    EffectId,
+    EffectIntent,
+    EffectJournalPort,
+    EffectRecord,
+    IdempotencyStorePort,
+    Reconciliation,
+    Reservation,
+    StoredResponse,
+)
+
+
+class PostgresEffectJournal(Adapter, EffectJournalPort):
+    """Effect journal in Postgres. Stub: every method raises NotWired.
+
+    effect_journal rows with a unique (tenant_id, idempotency_key); the intent is committed before the
+    action runs, and the outcome after it returns.
+    """
+
+    option_id = "effects.journal.postgres"
+
+    async def begin(self, ctx: Context, intent: EffectIntent) -> EffectRecord:
+        self._not_wired()
+
+    async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:
+        self._not_wired()
+
+    async def get(self, ctx: Context, effect_id: EffectId) -> EffectRecord | None:
+        self._not_wired()
+
+    async def find(self, ctx: Context, idempotency_key: str) -> EffectRecord | None:
+        self._not_wired()
+
+    async def list_unknown(
+        self, ctx: Context, *, older_than_s: float = 0.0, limit: int = 100
+    ) -> list[EffectRecord]:
+        self._not_wired()
+
+    async def list_pending(self, ctx: Context, *, limit: int = 100) -> list[EffectRecord]:
+        self._not_wired()
+
+    async def reconcile(self, ctx: Context, effect_id: EffectId, finding: Reconciliation) -> EffectRecord:
+        self._not_wired()
+
+    async def abandon(self, ctx: Context, effect_id: EffectId, *, reason: str) -> EffectRecord:
+        self._not_wired()
+
+    async def tenants_with_unknown(self) -> list[TenantId]:
+        self._not_wired()
+
+
+class PostgresIdempotencyStore(Adapter, IdempotencyStorePort):
+    """Idempotency keys in Postgres. Stub: every method raises NotWired.
+
+    idempotency_keys rows claimed with INSERT ... ON CONFLICT DO NOTHING; the stored response is replayed
+    for the same request and refused for a different one.
+    """
+
+    option_id = "effects.idempotency.postgres"
+
+    async def reserve(
+        self, ctx: Context, scope: str, key: str, request_digest: str, *, ttl_s: float = 86400.0
+    ) -> Reservation:
+        self._not_wired()
+
+    async def complete(self, ctx: Context, scope: str, key: str, response: StoredResponse) -> None:
+        self._not_wired()
+
+    async def release(self, ctx: Context, scope: str, key: str) -> None:
+        self._not_wired()
+
+    async def purge_expired(self, ctx: Context) -> int:
+        self._not_wired()

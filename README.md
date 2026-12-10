@@ -3,7 +3,9 @@
 An open-source framework for running an AI agent on X with memory, controlled
 from chat apps. It is built for companies, government bodies and individuals.
 
-**Status:** design stage. There is no code yet, and the name is a placeholder.
+**Status:** day-0 skeleton. Every option is declared and has its place in the
+code; most are stubs that raise `NotWired` until they are wired. The name is
+a placeholder.
 
 ## What it does
 
@@ -44,3 +46,19 @@ what is left behind.
 | [docs/02-new-requirements.md](docs/02-new-requirements.md) | What companies and governments need that Kazma does not have |
 | [docs/03-lessons.md](docs/03-lessons.md) | The lessons that cost Kazma the most, so KazmaX starts with them |
 | [docs/04-decisions.md](docs/04-decisions.md) | Decisions to make before the first line of code |
+| [docs/05-options-catalog.md](docs/05-options-catalog.md) | Every option, generated from the code: wired or stub |
+| [docs/06-architecture.md](docs/06-architecture.md) | Layers, rules, wiring, the data model, events and main flows |
+| [docs/07-conventions.md](docs/07-conventions.md) | How to write a port, an adapter, a service and an option |
+
+## Working on it
+
+```powershell
+uv venv --python 3.12 .venv
+uv pip install --python .venv\Scripts\python.exe "pytest>=8"
+.venv\Scripts\python.exe -m pytest
+.venv\Scripts\python.exe scripts\gen_catalog.py --write
+```
+
+The tests include the gates that hold the catalogue, the code, the schema and
+the layering to each other. Each gate also runs on a deliberately broken
+sample, so a gate that stops seeing problems fails too.

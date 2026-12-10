@@ -1,0 +1,43 @@
+"""Text to speech inside KazmaX, with no server.
+
+Every class here is a stub until it is wired: each port method raises ``NotWired``
+with the class's option id.
+"""
+
+from __future__ import annotations
+
+from kazmax.core.context import Context
+from kazmax.ports.base import Adapter
+from kazmax.ports.models import (
+    ModelInfo,
+    ModelProviderPort,
+    ProviderHealth,
+    SpeechAudio,
+    SpeechRequest,
+    TextToSpeechPort,
+    Voice,
+)
+
+
+class PiperProvider(Adapter, ModelProviderPort, TextToSpeechPort):
+    """Local text to speech (Piper). Stub: every method raises NotWired.
+
+    The Piper neural voices in process, with its Arabic voices.
+    """
+
+    option_id = "model.provider.piper"
+
+    async def list_models(self, ctx: Context) -> tuple[ModelInfo, ...]:
+        self._not_wired()
+
+    async def model_info(self, ctx: Context, model: str) -> ModelInfo:
+        self._not_wired()
+
+    async def check_health(self, ctx: Context) -> ProviderHealth:
+        self._not_wired()
+
+    async def synthesise(self, ctx: Context, request: SpeechRequest) -> SpeechAudio:
+        self._not_wired()
+
+    async def list_voices(self, ctx: Context, language: str | None) -> tuple[Voice, ...]:
+        self._not_wired()

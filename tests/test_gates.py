@@ -1,0 +1,233 @@
+"""The gates that hold KazmaX together: catalogue, code, schema and layering.
+
+Each gate runs on the real repository and on a deliberately broken sample
+(its negative control), so a gate that stops seeing problems fails too.
+"""
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from pathlib import Path
+
+import pytest
+
+from kazmax.core.context import Context
+from kazmax.core.i18n import Bilingual
+from kazmax.options import anchors, gates
+from kazmax.options.catalog_doc import render
+from kazmax.options.model import Area, Option, Status
+from kazmax.options.registry import AREA_MODULES, all_options, by_id
+from kazmax.ports.base import Adapter, Port, tenantless
+
+ROOT = gates.REPO_ROOT
+SRC = gates.PACKAGE_ROOT
+B = Bilingual("Sample", "عينة")
+
+
+@pytest.fixture(scope="module")
+def modules():
+    return gates.import_all("kazmax")
+
+
+@pytest.fixture(scope="module")
+def sources() -> dict[str, tuple[str, bool]]:
+    return {gates.module_name(p): (p.read_text(encoding="utf-8"), p.name == "__init__.py")
+            for p in gates.python_files(SRC)}
+
+
+# -- the catalogue ----------------------------------------------------------
+
+def test_catalogue_has_no_problems() -> None:
+    assert anchors.problems(all_options()) == []
+
+
+def test_catalogue_checker_catches_broken_options() -> None:
+    bad = (
+        Option("Bad Id", Area.CORE, B, "py:kazmax.core.ids:new_id"),
+        Option("core.dup", Area.CORE, B, "py:kazmax.core.ids:new_id"),
+        Option("core.dup", Area.CORE, B, "py:kazmax.core.ids:new_id"),
+        Option("core.missing", Area.CORE, B, "py:kazmax.core.ids:nothing_here"),
+        Option("core.table", Area.CORE, B, "table:no_such_table"),
+        Option("core.xop", Area.CORE, B, "xop:noSuchOperation"),
+        Option("core.kind", Area.CORE, B, "file:README.md"),
+        Option("core.req", Area.CORE, B, "py:kazmax.core.ids:new_id", requires=("core.absent",)),
+    )
+    found = anchors.problems(bad, tables=frozenset(), xops=frozenset())
+    for needle in ("Bad Id", "declared twice", "core.missing", "no_such_table", "noSuchOperation",
+                   "anchor kind 'file'", "core.absent"):
+        assert any(needle in p for p in found), needle
+
+
+def test_every_area_module_is_listed() -> None:
+    assert gates.unlisted_area_modules(SRC / "options" / "areas", AREA_MODULES) == []
+    for name in AREA_MODULES:
+        assert (SRC / "options" / "areas" / f"{name.rsplit('.', 1)[1]}.py").exists(), name
+
+
+def test_unlisted_area_module_is_caught(tmp_path: Path) -> None:
+    (tmp_path / "extra.py").write_text("OPTIONS = ()\n", encoding="utf-8")
+    assert gates.unlisted_area_modules(tmp_path, ()) == ["extra"]
+
+
+def test_every_area_has_options() -> None:
+    assert gates.empty_areas(all_options()) == []
+
+
+def test_empty_area_is_caught() -> None:
+    assert "tenancy" in gates.empty_areas([Option("core.x", Area.CORE, B, "py:kazmax.core.ids:new_id")])
+
+
+def test_catalogue_document_is_current() -> None:
+    doc = ROOT / "docs" / "05-options-catalog.md"
+    assert doc.read_text(encoding="utf-8") == render(all_options()), "run scripts/gen_catalog.py --write"
+
+
+# -- ports and adapters -----------------------------------------------------
+
+class _SyncPort(Port):
+    @abstractmethod
+    def bad_sync(self, ctx: Context) -> None: ...
+
+    @abstractmethod
+    async def bad_no_ctx(self, value: int) -> None: ...
+
+    @tenantless
+    @abstractmethod
+    async def fine_tenantless(self, body: bytes) -> None: ...
+
+
+class _ReturningStub(Adapter, _SyncPort):
+    option_id = "core.sample"
+
+    def bad_sync(self, ctx: Context) -> None:
+        return None
+
+    async def bad_no_ctx(self, value: int) -> None:
+        self._not_wired()
+
+    async def fine_tenantless(self, body: bytes) -> None:
+        raise RuntimeError("boom")
+
+
+def test_port_methods_are_async_and_take_ctx(modules) -> None:
+    assert gates.port_method_problems(gates.port_classes(modules)) == []
+
+
+def test_port_method_checker_catches_bad_methods() -> None:
+    found = gates.port_method_problems([_SyncPort])
+    assert any("bad_sync: not async" in p for p in found)
+    assert any("bad_no_ctx: first parameter" in p for p in found)
+    assert not any("fine_tenantless" in p for p in found)
+
+
+def test_every_port_has_an_adapter(modules) -> None:
+    assert gates.ports_without_adapter(gates.port_classes(modules), gates.adapter_classes(modules)) == []
+
+
+def test_port_without_adapter_is_caught() -> None:
+    assert gates.ports_without_adapter([_SyncPort], []) == ["_SyncPort"]
+
+
+def test_every_adapter_is_its_own_option(modules) -> None:
+    assert gates.adapter_registration_problems(gates.adapter_classes(modules), by_id()) == []
+
+
+def test_unregistered_adapter_is_caught() -> None:
+    found = gates.adapter_registration_problems([_ReturningStub], {})
+    assert found and "core.sample is not declared" in found[0]
+
+
+def test_every_stub_raises_not_wired_with_its_id(modules) -> None:
+    assert gates.stub_problems(gates.adapter_classes(modules), by_id()) == []
+
+
+def test_stub_that_does_not_raise_is_caught() -> None:
+    opt = Option("core.sample", Area.CORE, B, f"py:{__name__}:_ReturningStub", Status.STUB)
+    found = gates.stub_problems([_ReturningStub], {"core.sample": opt})
+    assert any("bad_sync: returned" in p for p in found)
+    assert any("fine_tenantless: raised RuntimeError" in p for p in found)
+    assert not any("bad_no_ctx" in p for p in found)
+
+
+# -- source rules -----------------------------------------------------------
+
+def test_layering(sources) -> None:
+    assert gates.layering_problems(sources) == []
+
+
+def test_layering_checker_catches_forbidden_imports() -> None:
+    found = gates.layering_problems({
+        "kazmax.services.sample": ("from kazmax.adapters.channels.teams import TeamsChannel\n", False),
+        "kazmax.adapters.x.sample": ("from kazmax.adapters.channels import x\nfrom . import y\n", False),
+        "kazmax.core.sample": ("import kazmax.ports.base\n", False),
+        "kazmax.newpkg.sample": ("", False),
+    })
+    assert any("services.sample:1 imports kazmax.adapters.channels.teams" in p for p in found)
+    assert any("adapters.x.sample:1 imports kazmax.adapters.channels" in p for p in found)
+    assert not any("adapters.x.sample:2" in p for p in found)
+    assert any("core.sample:1" in p for p in found)
+    assert any("newpkg.sample: its package has no layer" in p for p in found)
+
+
+def test_no_third_party_import_at_module_top(sources) -> None:
+    assert gates.third_party_top_imports(sources) == []
+
+
+def test_third_party_checker_catches_top_import() -> None:
+    found = gates.third_party_top_imports({
+        "kazmax.x.a": ("import httpx\n\ndef f():\n    import psycopg\n", False),
+        "kazmax.x.b": ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import httpx\n", False),
+    })
+    assert found == ["kazmax.x.a:1 imports httpx at module top"]
+
+
+def test_every_file_has_docstring_and_future_import() -> None:
+    files = {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8")
+             for p in gates.python_files(SRC, ROOT / "tests", ROOT / "scripts")}
+    assert gates.header_problems(files) == []
+    assert gates.long_lines(files) == []
+
+
+def test_header_checker_catches_missing_parts() -> None:
+    found = gates.header_problems({"a.py": "import os\n", "b.py": '"""Doc."""\nimport os\n'})
+    assert found == ["a.py: no module docstring", "a.py: no 'from __future__ import annotations'",
+                     "b.py: no 'from __future__ import annotations'"]
+    assert gates.long_lines({"c.py": "x" * 111}) == ["c.py:1"]
+
+
+# -- the schema -------------------------------------------------------------
+
+def _schema() -> str:
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(anchors.MIGRATIONS.glob("*.sql")))
+
+
+def test_schema_tenant_tables_are_row_secured() -> None:
+    assert gates.schema_problems(_schema()) == []
+
+
+def test_schema_checker_catches_unsecured_tables() -> None:
+    sql = ("create table tenants (id uuid primary key);\n"
+           "create table users (id uuid primary key, tenant_id uuid);\n"
+           "create table leaky (id uuid primary key);\n"
+           "create table half (id uuid primary key, tenant_id uuid not null);\n"
+           "alter table half enable row level security;\n")
+    found = gates.schema_problems(sql, frozenset({"tenants", "users", "sessions"}))
+    for needle in ("global table sessions is missing", "users: a global table has tenant_id",
+                   "leaky: no 'tenant_id uuid not null'", "half: row level security not forced",
+                   "half: no row security policy"):
+        assert needle in found, needle
+
+
+def test_schema_matches_the_documented_data_model() -> None:
+    doc = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
+    documented = gates.documented_tables(doc)
+    created = set(gates.table_bodies(_schema()))
+    assert sorted(documented - created) == [], "documented but not created"
+    assert sorted(created - documented) == [], "created but not documented in docs/06-architecture.md"
+
+
+def test_documented_tables_parser_reads_rows_and_globals() -> None:
+    doc = ("## Data model\n\n**Global tables** (no `tenant_id`): `tenants`,\n`users`.\n\n"
+           "| Group | Tables |\n|---|---|\n| A | `one` (note `not_this`), `two` |\n\n"
+           "Text `nope`.\n\n## Next\n")
+    assert gates.documented_tables(doc) == {"tenants", "users", "one", "not_this", "two"}

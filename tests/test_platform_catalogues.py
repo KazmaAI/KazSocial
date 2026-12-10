@@ -1,0 +1,114 @@
+"""Platform catalogues and options: events, alerts, feature flags, law profiles, holiday presets and the
+platform's option declarations.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from kazmax.config.flags import FLAGS
+from kazmax.core.i18n import Bilingual
+from kazmax.events.catalog import EVENT_TYPES, is_known
+from kazmax.options.anchors import ID_PATTERN, problems
+from kazmax.options.areas.platform import OPTIONS
+from kazmax.options.model import Area, Status
+from kazmax.ports.observability import ALERT_CATALOGUE
+from kazmax.ports.privacy import SENSITIVE_CATEGORIES
+from kazmax.services.privacy.law_profiles import PROFILES, VERIFY
+from kazmax.services.scheduling.holidays import PRESETS
+
+ROOT = Path(__file__).resolve().parents[1]
+DOC = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
+
+PREFIX_AREA = {
+    "storage": Area.STORAGE, "vector": Area.STORAGE, "objects": Area.STORAGE, "cache": Area.STORAGE,
+    "secrets": Area.SECURITY, "security": Area.SECURITY, "jobs": Area.JOBS, "schedule": Area.SCHEDULING,
+    "effects": Area.EFFECTS, "privacy": Area.PRIVACY, "audit": Area.AUDIT, "events": Area.EVENTS,
+    "observability": Area.OBSERVABILITY, "metering": Area.METERING, "config": Area.DEPLOYMENT,
+    "deploy": Area.DEPLOYMENT, "plugins": Area.PLUGINS,
+}
+
+
+def documented_events() -> set[str]:
+    section = DOC.split("## Events", 1)[1].split("\n## ", 1)[0]
+    return {name for line in section.splitlines() if line.startswith("- **")
+            for name in re.findall(r"`([a-z_]+\.[a-z_]+)`", line)}
+
+
+def missing_events(catalogue: dict[str, Bilingual]) -> list[str]:
+    return sorted(documented_events() - set(catalogue))
+
+
+def test_every_documented_event_is_catalogued() -> None:
+    assert len(documented_events()) > 50
+    assert missing_events(EVENT_TYPES) == []
+
+
+def test_event_types_are_dotted_and_bilingual() -> None:
+    for name, title in EVENT_TYPES.items():
+        assert ID_PATTERN.fullmatch(name), name
+        assert isinstance(title, Bilingual), name
+    assert is_known("post.published") and not is_known("post.vanished")
+
+
+def test_negative_control_missing_event_is_reported() -> None:
+    catalogue = dict(EVENT_TYPES)
+    del catalogue["chat.received"]
+    assert missing_events(catalogue) == ["chat.received"]
+
+
+def test_alerts_and_flags_are_bilingual() -> None:
+    assert len(ALERT_CATALOGUE) > 30
+    for alert_id, alert in ALERT_CATALOGUE.items():
+        assert alert.id == alert_id and ID_PATTERN.fullmatch(alert_id)
+        assert isinstance(alert.title, Bilingual) and isinstance(alert.advice, Bilingual)
+    for key, flag in FLAGS.items():
+        assert flag.key == key and isinstance(flag.title, Bilingual)
+
+
+def test_platform_options_hold() -> None:
+    assert problems(OPTIONS) == []
+
+
+def test_platform_options_use_platform_prefixes_and_areas() -> None:
+    for opt in OPTIONS:
+        prefix = opt.id.split(".")[0]
+        assert prefix in PREFIX_AREA, opt.id
+        assert opt.area is PREFIX_AREA[prefix], opt.id
+        assert isinstance(opt.title, Bilingual)
+
+
+def test_ownership_moved_out_of_the_platform() -> None:
+    ids = {opt.id for opt in OPTIONS}
+    assert not any(i.startswith(("privacy.x_compliance", "effects.stop_switch")) for i in ids)
+    assert not any("x_compliance" in opt.anchor or "StopSwitch" in opt.anchor for opt in OPTIONS)
+
+
+def test_wired_options_are_few_and_real() -> None:
+    wired = {opt.id for opt in OPTIONS if opt.status is Status.WIRED}
+    assert "plugins.wiring" in wired and "events.catalog" in wired
+    wired_anchors = [opt.anchor for opt in OPTIONS if opt.status is Status.WIRED]
+    assert not any(anchor.startswith("py:kazmax.adapters.") for anchor in wired_anchors)
+
+
+def test_law_profiles_must_be_verified_before_wiring() -> None:
+    assert {"gdpr", "sa_pdpl", "ae_pdpl", "kw_dppr", "qa_pdppl", "bh_pdpl", "om_pdpl"} <= set(PROFILES)
+    for profile in PROFILES.values():
+        assert VERIFY in profile.notes and profile.verified is False
+    law_options = [
+        opt for opt in OPTIONS if opt.id.startswith("privacy.law.") and opt.id != "privacy.law.custom"
+    ]
+    assert law_options and all(VERIFY in opt.notes for opt in law_options)
+
+
+def test_gulf_presets() -> None:
+    assert set(PRESETS) == {"KW", "SA", "AE", "QA", "BH", "OM"}
+    assert PRESETS["AE"].weekend == (5, 6)
+    assert all(p.weekend == (4, 5) for code, p in PRESETS.items() if code != "AE")
+
+
+def test_sensitive_categories_are_the_one_list() -> None:
+    added = {"disability", "sect", "tribe_or_lineage", "nationality", "gender_identity"}
+    assert added <= SENSITIVE_CATEGORIES
+    assert {"health", "religion", "politics"} <= SENSITIVE_CATEGORIES

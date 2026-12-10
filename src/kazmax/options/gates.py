@@ -1,0 +1,376 @@
+"""The checkers behind ``tests/test_gates.py``.
+
+Each checker takes plain inputs and returns the problems it finds, so the
+tests can run it on the real code and on deliberately broken samples
+(negative controls).
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import importlib
+import inspect
+import pkgutil
+import re
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+from types import ModuleType
+
+from kazmax.core.errors import NotWired
+from kazmax.options.model import Area, Option, Status
+from kazmax.ports.base import Adapter, Port, is_tenantless
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = PACKAGE_ROOT.parents[1]
+
+#: Which kazmax packages each package may import (besides itself).
+SUPPORT = ("kazmax.config", "kazmax.events", "kazmax.authz", "kazmax.i18n")
+LAYERS: dict[str, tuple[str, ...]] = {
+    "kazmax.core": (),
+    "kazmax.options": ("kazmax.core", "kazmax.ports.base"),
+    "kazmax.ports": ("kazmax.core",),
+    "kazmax.adapters": ("kazmax.core", "kazmax.ports", *SUPPORT),
+    "kazmax.services": ("kazmax.core", "kazmax.ports", *SUPPORT),
+    "kazmax.api": ("kazmax.core", "kazmax.ports", "kazmax.services", "kazmax.options", *SUPPORT),
+    "kazmax.ui": ("kazmax.core", "kazmax.ports", "kazmax.services", "kazmax.options", *SUPPORT),
+    "kazmax.evals": ("kazmax.core", "kazmax.ports", "kazmax.services", *SUPPORT),
+    "kazmax.db": ("kazmax.core", "kazmax.ports", "kazmax.config"),
+    "kazmax.plugins": ("kazmax.core", "kazmax.ports", "kazmax.options", "kazmax.config"),
+    "kazmax.config": ("kazmax.core",),
+    "kazmax.events": ("kazmax.core",),
+    "kazmax.authz": ("kazmax.core",),
+    "kazmax.i18n": ("kazmax.core",),
+}
+ROOT_ALLOWED = {"__future__", "kazmax"}
+
+
+def import_all(package: str = "kazmax") -> list[ModuleType]:
+    """Import every module of *package*."""
+    root = importlib.import_module(package)
+    mods = [root]
+    for info in pkgutil.walk_packages(root.__path__, prefix=f"{package}."):
+        mods.append(importlib.import_module(info.name))
+    return mods
+
+
+def python_files(*roots: Path) -> list[Path]:
+    out: list[Path] = []
+    for root in roots:
+        out.extend(p for p in sorted(root.rglob("*.py")) if "__pycache__" not in p.parts)
+    return out
+
+
+def module_name(path: Path) -> str:
+    rel = path.relative_to(PACKAGE_ROOT.parent).with_suffix("")
+    parts = list(rel.parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+# -- catalogue --------------------------------------------------------------
+
+def unlisted_area_modules(area_dir: Path, listed: Iterable[str]) -> list[str]:
+    """Area modules that declare OPTIONS but are not in AREA_MODULES."""
+    listed = set(listed)
+    out = []
+    for path in sorted(area_dir.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        declares = "OPTIONS" in path.read_text(encoding="utf-8")
+        if declares and f"kazmax.options.areas.{path.stem}" not in listed:
+            out.append(path.stem)
+    return out
+
+
+def empty_areas(options: Iterable[Option]) -> list[str]:
+    present = {opt.area for opt in options}
+    return [area.value for area in Area if area not in present]
+
+
+# -- ports and adapters -----------------------------------------------------
+
+def port_classes(modules: Iterable[ModuleType]) -> list[type[Port]]:
+    out = []
+    for mod in modules:
+        for obj in vars(mod).values():
+            if (inspect.isclass(obj) and issubclass(obj, Port) and obj is not Port
+                    and obj.__module__ == mod.__name__):
+                out.append(obj)
+    return out
+
+
+def adapter_classes(modules: Iterable[ModuleType]) -> list[type[Adapter]]:
+    out = []
+    for mod in modules:
+        for obj in vars(mod).values():
+            if (inspect.isclass(obj) and issubclass(obj, Adapter) and obj is not Adapter
+                    and obj.__module__ == mod.__name__ and not inspect.isabstract(obj)):
+                out.append(obj)
+    return out
+
+
+def port_method_problems(ports: Iterable[type[Port]]) -> list[str]:
+    """Abstract port methods must be async and take ctx first unless tenantless."""
+    out = []
+    for port in ports:
+        for name in sorted(getattr(port, "__abstractmethods__", ())):
+            func = inspect.getattr_static(port, name)
+            if isinstance(func, (staticmethod, classmethod)):
+                out.append(f"{port.__qualname__}.{name}: static or class method in a port")
+                continue
+            if not (inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)):
+                out.append(f"{port.__qualname__}.{name}: not async")
+            params = list(inspect.signature(func).parameters)
+            if not is_tenantless(func) and (len(params) < 2 or params[1] != "ctx"):
+                out.append(f"{port.__qualname__}.{name}: first parameter is not ctx "
+                           "and it is not @tenantless")
+    return out
+
+
+def ports_without_adapter(ports: Iterable[type[Port]], adapters: Iterable[type[Adapter]]) -> list[str]:
+    adapters = list(adapters)
+    out = []
+    for port in ports:
+        if not getattr(port, "__abstractmethods__", None):
+            continue  # a value holder or mixin, not a contract
+        if not any(issubclass(a, port) for a in adapters):
+            out.append(port.__qualname__)
+    return out
+
+
+def adapter_registration_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option]) -> list[str]:
+    out = []
+    for cls in adapters:
+        oid = getattr(cls, "option_id", None)
+        where = f"{cls.__module__}:{cls.__qualname__}"
+        if not oid:
+            out.append(f"{where}: no option_id")
+        elif oid not in options:
+            out.append(f"{where}: option {oid} is not declared")
+        elif options[oid].anchor != f"py:{where}":
+            out.append(f"{where}: option {oid} is anchored to {options[oid].anchor}")
+    return out
+
+
+def _port_methods(cls: type) -> list[str]:
+    names: set[str] = set()
+    for base in cls.__mro__:
+        if isinstance(base, type) and issubclass(base, Port) and base is not Port:
+            names.update(getattr(base, "__abstractmethods__", ()))
+    return sorted(names)
+
+
+def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option]) -> list[str]:
+    """Every stub adapter builds with no arguments and raises NotWired(its id) from every port method."""
+    out = []
+    loop = asyncio.new_event_loop()
+    try:
+        for cls in adapters:
+            opt = options.get(getattr(cls, "option_id", ""))
+            if opt is None or opt.status is not Status.STUB:
+                continue
+            where = f"{cls.__module__}:{cls.__qualname__}"
+            try:
+                inst = cls()
+            except Exception as exc:  # noqa: BLE001 - reported as a problem
+                out.append(f"{where}: does not build with no arguments ({type(exc).__name__})")
+                continue
+            for name in _port_methods(cls):
+                method = getattr(inst, name)
+                args, kwargs = [], {}
+                for p in inspect.signature(method).parameters.values():
+                    if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+                        args.append(None)
+                    elif p.kind is p.KEYWORD_ONLY:
+                        kwargs[p.name] = None
+                try:
+                    result = method(*args, **kwargs)
+                    if inspect.isasyncgen(result):
+                        loop.run_until_complete(result.__anext__())
+                    elif inspect.isawaitable(result):
+                        loop.run_until_complete(result)
+                    out.append(f"{where}.{name}: returned instead of raising NotWired")
+                except NotWired as exc:
+                    if exc.option_id != cls.option_id:
+                        out.append(f"{where}.{name}: raised NotWired({exc.option_id})")
+                except Exception as exc:  # noqa: BLE001 - reported as a problem
+                    out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
+    finally:
+        loop.close()
+    return out
+
+
+# -- source rules -----------------------------------------------------------
+
+def _imports(tree: ast.Module, modname: str, is_package: bool) -> list[tuple[str, int, bool]]:
+    """(imported module, line, at module top) for every import in *tree*."""
+    top = {id(node) for node in tree.body}
+    out = []
+    base = modname.split(".") if is_package else modname.split(".")[:-1]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.extend((alias.name, node.lineno, id(node) in top) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                parent = base[: len(base) - node.level + 1]
+                name = ".".join([*parent, node.module] if node.module else parent)
+            else:
+                name = node.module or ""
+            out.append((name, node.lineno, id(node) in top))
+    return out
+
+
+def layer_of(modname: str) -> str | None:
+    for layer in sorted(LAYERS, key=len, reverse=True):
+        if modname == layer or modname.startswith(layer + "."):
+            return layer
+    return None
+
+
+def layering_problems(sources: dict[str, tuple[str, bool]]) -> list[str]:
+    """*sources*: module name -> (source text, is package)."""
+    out = []
+    for modname, (text, is_package) in sorted(sources.items()):
+        if modname == "kazmax":
+            continue
+        layer = layer_of(modname)
+        if layer is None:
+            out.append(f"{modname}: its package has no layer in options/gates.py LAYERS")
+            continue
+        own = layer
+        if layer == "kazmax.adapters":
+            parts = modname.split(".")
+            own = ".".join(parts[:3]) if len(parts) > 2 else layer
+        allowed = (own, *LAYERS[layer])
+        for name, line, _ in _imports(ast.parse(text), modname, is_package):
+            if not name.startswith("kazmax"):
+                continue
+            if name == "kazmax" or not any(name == a or name.startswith(a + ".") for a in allowed):
+                out.append(f"{modname}:{line} imports {name}")
+    return out
+
+
+def _import_time_imports(body: list[ast.stmt]) -> list[tuple[str, int]]:
+    """Absolute imports that run when the module is imported (not in functions,
+    not under ``if TYPE_CHECKING``)."""
+    out: list[tuple[str, int]] = []
+    for node in body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if isinstance(node, ast.Import):
+            out.extend((alias.name, node.lineno) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if not node.level:
+                out.append((node.module or "", node.lineno))
+        elif isinstance(node, ast.If):
+            if "TYPE_CHECKING" not in ast.unparse(node.test):
+                out.extend(_import_time_imports(node.body))
+            out.extend(_import_time_imports(node.orelse))
+        else:
+            for field in ("body", "orelse", "finalbody", "handlers"):
+                inner = getattr(node, field, None)
+                if isinstance(inner, list):
+                    stmts = [s for s in inner if isinstance(s, ast.stmt)]
+                    for handler in (h for h in inner if isinstance(h, ast.ExceptHandler)):
+                        stmts.extend(handler.body)
+                    out.extend(_import_time_imports(stmts))
+    return out
+
+
+def third_party_top_imports(sources: dict[str, tuple[str, bool]]) -> list[str]:
+    """Imports of packages outside the standard library that run at import time."""
+    allowed = set(sys.stdlib_module_names) | ROOT_ALLOWED
+    out = []
+    for modname, (text, _is_package) in sorted(sources.items()):
+        for name, line in _import_time_imports(ast.parse(text).body):
+            if name.split(".")[0] not in allowed:
+                out.append(f"{modname}:{line} imports {name} at module top")
+    return out
+
+
+def header_problems(files: dict[str, str]) -> list[str]:
+    """Every file starts with a docstring and has ``from __future__ import annotations``."""
+    out = []
+    for name, text in sorted(files.items()):
+        tree = ast.parse(text)
+        first = tree.body[0] if tree.body else None
+        if not (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)):
+            out.append(f"{name}: no module docstring")
+        if not any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
+                   and any(a.name == "annotations" for a in n.names) for n in tree.body):
+            out.append(f"{name}: no 'from __future__ import annotations'")
+    return out
+
+
+def long_lines(files: dict[str, str], limit: int = 110) -> list[str]:
+    return [f"{name}:{i}" for name, text in sorted(files.items())
+            for i, line in enumerate(text.splitlines(), 1) if len(line) > limit]
+
+
+# -- schema -----------------------------------------------------------------
+
+GLOBAL_TABLES = frozenset({"tenants", "users", "user_identities", "user_credentials", "user_sessions",
+                           "schema_migrations", "tenant_routes"})
+#: Global tables that may name a tenant: the tenants themselves, and the routes
+#: that find a tenant for work arriving before one is known.
+TENANT_NAMING_GLOBALS = frozenset({"tenants", "tenant_routes"})
+_TABLE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\s*\(", re.IGNORECASE)
+
+
+def table_bodies(sql: str) -> dict[str, str]:
+    """Table name -> the text between its parentheses."""
+    out = {}
+    for match in _TABLE.finditer(sql):
+        depth, i = 1, match.end()
+        while depth and i < len(sql):
+            depth += {"(": 1, ")": -1}.get(sql[i], 0)
+            i += 1
+        out[match.group(1).lower()] = sql[match.end(): i - 1]
+    return out
+
+
+def schema_problems(sql: str, global_tables: frozenset[str] = GLOBAL_TABLES) -> list[str]:
+    """Tenant tables carry tenant_id, row security on and forced, and a policy."""
+    out = []
+    low = sql.lower()
+    bodies = table_bodies(sql)
+    for gt in sorted(global_tables - set(bodies)):
+        out.append(f"global table {gt} is missing")
+    for name, body in sorted(bodies.items()):
+        if name in global_tables:
+            if re.search(r"\btenant_id\b", body.lower()) and name not in TENANT_NAMING_GLOBALS:
+                out.append(f"{name}: a global table has tenant_id")
+            continue
+        if not re.search(r"\btenant_id\s+uuid\s+not\s+null", body.lower()):
+            out.append(f"{name}: no 'tenant_id uuid not null'")
+        if not re.search(rf"alter\s+table\s+(only\s+)?{name}\s+enable\s+row\s+level\s+security", low):
+            out.append(f"{name}: row level security not enabled")
+        if not re.search(rf"alter\s+table\s+(only\s+)?{name}\s+force\s+row\s+level\s+security", low):
+            out.append(f"{name}: row level security not forced")
+        if not re.search(rf"create\s+policy\s+\w+\s+on\s+{name}\b", low):
+            out.append(f"{name}: no row security policy")
+    return out
+
+
+def documented_tables(doc: str) -> set[str]:
+    """Table names in docs/06-architecture.md's data model."""
+    section = doc.split("## Data model", 1)[1].split("\n## ", 1)[0]
+    names: set[str] = set()
+    in_table = False
+    global_paragraph = re.search(r"\*\*Global tables\*\*.*?(?:\n\n|\Z)", section, re.DOTALL)
+    if global_paragraph:
+        names.update(n for n in re.findall(r"`([a-z_][a-z0-9_]*)`", global_paragraph.group(0))
+                     if n != "tenant_id")
+    for line in section.splitlines():
+        if line.startswith("| Group | Tables |"):
+            in_table = True
+            continue
+        if in_table and line.startswith("|") and not line.startswith("|---"):
+            names.update(re.findall(r"`([a-z_][a-z0-9_]*)`", line.split("|")[2]))
+        elif in_table and not line.startswith("|"):
+            in_table = False
+    return names

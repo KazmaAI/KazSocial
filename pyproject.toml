@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kazmax"
+version = "0.0.0"
+description = "KazmaX (temporary name): an open-source framework for an AI agent on X with memory, controlled from chat apps."
+readme = "README.md"
+requires-python = ">=3.12"
+# The licence is still open: docs/04-decisions.md, decision 2.
+# Runtime dependencies are added only when an option is wired; every
+# declared option imports its third-party packages inside its methods.
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kazmax"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "tests"]

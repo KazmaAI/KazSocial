@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kazmax.fullname" . }}
+  labels:
+    {{- include "kazmax.labels" . | nindent 4 }}
+data:
+  KAZMAX_DEPLOYMENT__MODE: kubernetes
+  KAZMAX_DEPLOYMENT__PUBLIC_URL: {{ .Values.publicUrl | quote }}
+  KAZMAX_DATABASE__HOST: {{ .Values.database.host | quote }}
+  KAZMAX_DATABASE__PORT: {{ .Values.database.port | quote }}
+  KAZMAX_DATABASE__NAME: {{ .Values.database.name | quote }}
+  KAZMAX_DATABASE__SSLMODE: {{ .Values.database.sslmode | quote }}
+  KAZMAX_OPTIONS__SECRETSTOREPORT: {{ .Values.secrets.storeOption | quote }}
+  KAZMAX_OPTIONS__KEYMANAGEMENTPORT: {{ .Values.secrets.kmsOption | quote }}
+  KAZMAX_SECRETS__MASTER_KEY_PATH: /run/secrets/kazmax/master_key
+  KAZMAX_DATABASE__PASSWORD_FILE: /run/secrets/kazmax/db_password
+  {{- range $port, $option := .Values.options }}
+  KAZMAX_OPTIONS__{{ upper $port }}: {{ $option | quote }}
+  {{- end }}
