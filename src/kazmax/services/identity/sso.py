@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.ids import MemberId
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import MemberId
 from kazmax.ports.authz import RoleStore
 from kazmax.ports.identity import (
     AccessPolicyStore,

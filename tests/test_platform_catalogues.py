@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from kazmax.config.flags import FLAGS
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual
 from kazmax.events.catalog import EVENT_TYPES, is_known
 from kazmax.options.anchors import ID_PATTERN, problems
 from kazmax.options.areas.platform import OPTIONS

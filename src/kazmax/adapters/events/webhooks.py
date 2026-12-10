@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.base import Adapter
 from kazmax.ports.events import DomainEvent, WebhookEndpoint, WebhookSenderPort
 
 

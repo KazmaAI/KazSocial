@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 
 VERIFY = "Verify against the current text before wiring."
 

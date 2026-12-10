@@ -24,11 +24,11 @@ from enum import StrEnum
 from typing import Any, Final, NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.ids import MemberId, WorkspaceId
-from kazmax.ports.base import Port
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.kernel.base import Port
 from kazmax.ports.models import MediaRef, ProviderHealth
 from kazmax.ports.secrets import SecretRef
 from kazmax.ports.tenancy import PageOf, PageRequest
@@ -257,7 +257,7 @@ class IndexedItem:
     id: UUID
     collection_id: CollectionId | None
     text: str
-    folded: str  # ``kazmax.core.text.fold`` of the text
+    folded: str  # ``kazmax.kernel.text.fold`` of the text
     vector: tuple[float, ...] | None
     embedding_model: str
     language: str | None = None

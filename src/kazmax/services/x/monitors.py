@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.ids import WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.events import OutboxPort
 from kazmax.ports.notifications import NotificationStore
 from kazmax.ports.x import (

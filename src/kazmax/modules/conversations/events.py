@@ -6,7 +6,7 @@ privacy react to a deletion without knowing which network it came from.
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
 EVENTS = (

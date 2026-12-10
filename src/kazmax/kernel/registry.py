@@ -21,8 +21,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from kazmax.core.errors import ConfigError
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql, table_bodies
 

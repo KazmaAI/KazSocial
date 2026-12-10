@@ -23,12 +23,12 @@ from enum import StrEnum
 from typing import Any, Final, NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.i18n import Bilingual, Locale
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.ids import MemberId
-from kazmax.ports.base import Port
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.i18n import Bilingual, Locale
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.ids import MemberId
+from kazmax.kernel.base import Port
 from kazmax.ports.models import MediaRef, ProviderHealth
 from kazmax.ports.tenancy import PageOf, PageRequest
 from kazmax.ports.x import XAccountId

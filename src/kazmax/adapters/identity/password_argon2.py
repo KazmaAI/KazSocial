@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from kazmax.core.ids import UserId
-from kazmax.ports.base import Adapter
+from kazmax.kernel.ids import UserId
+from kazmax.kernel.base import Adapter
 from kazmax.ports.identity import PasswordPolicy, PasswordPort
 
 

@@ -8,7 +8,7 @@ message, a webhook) is recorded before it runs and after it returns
    the one answer, owned by approvals);
 2. an intent is written with its idempotency key (:meth:`EffectJournalPort.begin`);
 3. the action runs;
-4. its :class:`~kazmax.core.effects.EffectResult` is recorded (done, refused or unknown).
+4. its :class:`~kazmax.kernel.effects.EffectResult` is recorded (done, refused or unknown).
 
 An ``unknown`` outcome is never retried blindly. It is reconciled by asking
 the other side, or shown to a person (docs/03-lessons.md, lesson 3).
@@ -23,10 +23,10 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.ids import TenantId, WorkspaceId
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.ids import TenantId, WorkspaceId
+from kazmax.kernel.base import Port, tenantless
 
 EffectId = NewType("EffectId", UUID)
 

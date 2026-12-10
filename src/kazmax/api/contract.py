@@ -24,8 +24,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Bilingual
 
 API_VERSION = "v1"
 BASE_PATH = "/v1"

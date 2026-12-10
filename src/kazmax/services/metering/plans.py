@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.ports.metering import Limit, Metric, Period, PlanSpec
 
 _M, _T = Period.MONTH, Period.TOTAL

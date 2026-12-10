@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual
 from kazmax.options import anchors, gates
 from kazmax.options.areas.intelligence import OPTIONS
 from kazmax.options.model import Area, Option, Status
@@ -148,8 +148,8 @@ def test_ids_use_only_the_intelligence_prefixes() -> None:
 
 def test_prefix_checks_catch_a_foreign_option() -> None:
     title = Bilingual("Sample", "عينة")
-    bad = (Option("x.api.sample", Area.X_API, title, "py:kazmax.core.ids:new_id"),
-           Option("memory.sample", Area.AGENT, title, "py:kazmax.core.ids:new_id"))
+    bad = (Option("x.api.sample", Area.X_API, title, "py:kazmax.kernel.ids:new_id"),
+           Option("memory.sample", Area.AGENT, title, "py:kazmax.kernel.ids:new_id"))
     assert foreign_ids(bad) == ["x.api.sample"]
     assert wrong_areas(bad) == ["x.api.sample", "memory.sample"]
 

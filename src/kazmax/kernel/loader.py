@@ -17,7 +17,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Final, Protocol
 
-from kazmax.core.errors import ConfigError
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.manifest import MANIFEST_FILE, ModuleManifest, load_manifest
 
 #: The entry-point group through which plugins offer modules.

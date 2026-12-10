@@ -12,9 +12,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Locale
-from kazmax.core.ids import TenantId
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import TenantId
 from kazmax.ports.identity import (
     AccessPolicyStore,
     BreachedPasswordPort,

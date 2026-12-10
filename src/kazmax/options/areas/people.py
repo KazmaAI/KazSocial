@@ -10,7 +10,7 @@ carry their option id and title where they are defined;
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.options.model import Area, Option, Status
 
 W = Status.WIRED
@@ -1957,13 +1957,13 @@ _LITERAL: tuple[Option, ...] = (
     # ============================== web app =====================================================
     _o("ui.web_app", UI, B("The admin web app", "تطبيق الإدارة على الويب"), "py:kazmax.ui.pages:PAGES"),
     # ============================== languages ===================================================
-    _o("i18n.locale.en", L10N, B("English", "الإنجليزية"), "py:kazmax.core.i18n:Locale.EN", W),
-    _o("i18n.locale.ar", L10N, B("Arabic", "العربية"), "py:kazmax.core.i18n:Locale.AR", W),
+    _o("i18n.locale.en", L10N, B("English", "الإنجليزية"), "py:kazmax.kernel.i18n:Locale.EN", W),
+    _o("i18n.locale.ar", L10N, B("Arabic", "العربية"), "py:kazmax.kernel.i18n:Locale.AR", W),
     _o(
         "i18n.rtl",
         L10N,
         B("Right-to-left for Arabic", "الكتابة من اليمين إلى اليسار للعربية"),
-        "py:kazmax.core.i18n:direction_of",
+        "py:kazmax.kernel.i18n:direction_of",
         W,
     ),
     _o(
@@ -2032,28 +2032,28 @@ _LITERAL: tuple[Option, ...] = (
         "i18n.calendar.umm_al_qura",
         L10N,
         B("Umm al-Qura calendar", "تقويم أم القرى"),
-        "py:kazmax.core.i18n:CalendarSystem.HIJRI_UMM_AL_QURA",
+        "py:kazmax.kernel.i18n:CalendarSystem.HIJRI_UMM_AL_QURA",
         requires=("i18n.calendar.hijri",),
     ),
     _o(
         "i18n.calendar.civil",
         L10N,
         B("Arithmetic Hijri calendar, civil epoch", "التقويم الهجري الحسابي (الحقبة المدنية)"),
-        "py:kazmax.core.i18n:CalendarSystem.HIJRI_CIVIL",
+        "py:kazmax.kernel.i18n:CalendarSystem.HIJRI_CIVIL",
         requires=("i18n.calendar.hijri",),
     ),
     _o(
         "i18n.calendar.tabular",
         L10N,
         B("Arithmetic Hijri calendar, astronomical epoch", "التقويم الهجري الحسابي (الحقبة الفلكية)"),
-        "py:kazmax.core.i18n:CalendarSystem.HIJRI_TABULAR",
+        "py:kazmax.kernel.i18n:CalendarSystem.HIJRI_TABULAR",
         requires=("i18n.calendar.hijri",),
     ),
     _o(
         "i18n.calendar.announced",
         L10N,
         B("Hijri dates as announced after moon sighting", "التاريخ الهجري المعلن بعد رؤية الهلال"),
-        "py:kazmax.core.i18n:CalendarSystem.HIJRI_ANNOUNCED",
+        "py:kazmax.kernel.i18n:CalendarSystem.HIJRI_ANNOUNCED",
         requires=("i18n.calendar.hijri",),
         notes="Month starts entered or confirmed per country in the scheduling area's calendar_days.",
     ),

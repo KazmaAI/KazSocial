@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.x import (
     XAccountHealth, XAccountId, XAccountRecordsPort, XActivitySubscription, XApiPort, XAppId, XIntakeMode,
     XIntegrationRecordsPort, XStreamPort, XWebhookEvent, XWebhookPort, XWebhookSubscriptionRecord,

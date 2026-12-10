@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Locale
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Locale
 from kazmax.ports.behaviour import BehaviourStorePort, Occasion, OccasionSourcePort, QuietHours
 from kazmax.ports.x import XAccountId
 

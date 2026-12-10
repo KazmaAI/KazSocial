@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.ports.base import Adapter, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.base import Adapter, tenantless
 from kazmax.ports.effects import EffectId
 from kazmax.ports.x import (
     XAccountId, XApiPort, XApiResponse, XArticleRef, XArticleRequest, XAuthKind, XBookmarkFolder,

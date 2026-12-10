@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from kazmax.core.context import Context
-from kazmax.core.ids import MemberId
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import MemberId
 from kazmax.ports.analytics import (
     AnalyticsStorePort,
     MetricQuery,
@@ -22,7 +22,7 @@ from kazmax.ports.analytics import (
     SavedView,
     SavedViewId,
 )
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 from kazmax.ports.tenancy import PageOf, PageRequest
 
 

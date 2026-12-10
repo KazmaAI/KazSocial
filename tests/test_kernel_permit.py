@@ -7,7 +7,7 @@ from uuid import UUID
 
 import pytest
 
-from kazmax.core.ids import TenantId
+from kazmax.kernel.ids import TenantId
 from kazmax.kernel.permit import Permit
 
 T0 = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)

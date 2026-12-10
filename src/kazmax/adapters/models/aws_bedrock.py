@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 
-from kazmax.core.context import Context
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Adapter
 from kazmax.ports.models import (
     BatchJob,
     BatchPort,

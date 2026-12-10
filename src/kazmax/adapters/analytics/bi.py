@@ -6,11 +6,11 @@ with the class's option id.
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.ids import MemberId
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.ids import MemberId
 from kazmax.ports.analytics import BiConnectorPort, ExportTable, SavedViewId
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 from kazmax.ports.models import ProviderHealth
 
 

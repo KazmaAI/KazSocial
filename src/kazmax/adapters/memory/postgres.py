@@ -10,8 +10,8 @@ from collections.abc import AsyncIterator, Mapping
 from datetime import datetime
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Adapter
 from kazmax.ports.memory import (
     AudiencePerson,
     AudiencePersonId,

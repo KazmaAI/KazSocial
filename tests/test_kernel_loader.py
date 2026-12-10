@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import SampleTree, manifest_text
 
-from kazmax.core.errors import ConfigError
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.loader import dependency_order, find_builtin, find_modules, find_plugins
 
 

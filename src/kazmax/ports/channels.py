@@ -23,11 +23,11 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual, Locale
-from kazmax.core.ids import MemberId, TenantId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual, Locale
+from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Port, tenantless
 
 ChannelConnectionId = NewType("ChannelConnectionId", UUID)
 ChannelLinkId = NewType("ChannelLinkId", UUID)

@@ -16,7 +16,7 @@ decided in one place, the tool registry (``kazmax.services.agent.tools``):
 
 What a tool returns is outside text: it reaches a model inside the data
 fence. A tool that acts outside KazmaX (a ticket, a CRM record) goes through
-the effect journal and returns an :class:`~kazmax.core.effects.EffectResult`;
+the effect journal and returns an :class:`~kazmax.kernel.effects.EffectResult`;
 an unknown outcome is never retried blindly.
 """
 
@@ -30,12 +30,12 @@ from enum import StrEnum
 from typing import Any, Final, NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.i18n import Bilingual
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.ids import WorkspaceId
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.ids import WorkspaceId
+from kazmax.kernel.base import Port, tenantless
 from kazmax.ports.models import MediaRef, ProviderHealth
 from kazmax.ports.scheduling import CalendarDate, CalendarSystem
 from kazmax.ports.secrets import SecretRef

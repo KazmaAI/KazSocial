@@ -26,11 +26,11 @@ from uuid import uuid4
 import pytest
 
 import kazmax
-from kazmax.core.context import Actor, ActorKind, Context
-from kazmax.core.errors import NotWired
-from kazmax.core.ids import TenantId
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import NotWired
+from kazmax.kernel.ids import TenantId
 from kazmax.options.areas.people import OPTIONS
-from kazmax.ports.base import Adapter, Port, is_tenantless
+from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 PACKAGE = Path(kazmax.__file__).resolve().parent
 PORT_MODULES = tuple(
@@ -191,7 +191,7 @@ def test_every_port_has_an_adapter() -> None:
 @pytest.mark.parametrize("name", PORT_MODULES)
 def test_ports_import_only_core_and_ports(name: str) -> None:
     source = Path(importlib.import_module(name).__file__).read_text(encoding="utf-8")
-    assert import_problems(source, ("kazmax.core", "kazmax.ports")) == []
+    assert import_problems(source, ("kazmax.kernel", "kazmax.ports")) == []
 
 
 # --- the adapters --------------------------------------------------------------------------------
@@ -233,7 +233,7 @@ def test_adapter_stub_bodies_are_only_not_wired(name: str) -> None:
 @pytest.mark.parametrize("name", _adapter_modules())
 def test_adapters_import_only_core_and_ports(name: str) -> None:
     source = Path(importlib.import_module(name).__file__).read_text(encoding="utf-8")
-    assert import_problems(source, ("kazmax.core", "kazmax.ports")) == []
+    assert import_problems(source, ("kazmax.kernel", "kazmax.ports")) == []
 
 
 def test_structural_checks_negative_controls() -> None:
@@ -247,9 +247,9 @@ def test_structural_checks_negative_controls() -> None:
     bad_imports = (
         "import httpx\n"
         "from kazmax.adapters.channels import teams\n"
-        "from kazmax.ports.base import Port\n"
+        "from kazmax.kernel.base import Port\n"
     )
-    assert import_problems(bad_imports, ("kazmax.core", "kazmax.ports")) == [
+    assert import_problems(bad_imports, ("kazmax.kernel", "kazmax.ports")) == [
         "httpx",
         "kazmax.adapters.channels",
     ]

@@ -20,12 +20,12 @@ from types import ModuleType
 
 import pytest
 
-from kazmax.core.context import Context
-from kazmax.core.errors import NotWired, not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import NotWired, not_wired
 from kazmax.options import gates
 from kazmax.options.anchors import resolve_py
 from kazmax.options.areas.intelligence import OPTIONS
-from kazmax.ports.base import Adapter, Port
+from kazmax.kernel.base import Adapter, Port
 
 PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics")
 ADAPTER_PACKAGES = ("models", "tools", "memory", "knowledge", "moderation", "analytics")

@@ -14,9 +14,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual as B
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.base import Port, tenantless
 
 
 class Severity(StrEnum):

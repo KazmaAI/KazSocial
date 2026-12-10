@@ -15,12 +15,12 @@ from uuid import uuid4
 import pytest
 
 import kazmax.services.x as x_services
-from kazmax.core.context import Actor, ActorKind, Context
-from kazmax.core.errors import NotWired
-from kazmax.core.ids import TenantId
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import NotWired
+from kazmax.kernel.ids import TenantId
 from kazmax.adapters.x.client_v2 import OfficialXApiV2
 from kazmax.options.areas.x import OPTIONS
-from kazmax.ports.base import Port
+from kazmax.kernel.base import Port
 
 _PREFIX = "py:kazmax.services.x."
 
@@ -123,7 +123,7 @@ def test_services_take_ports_never_adapters() -> None:
         tree = ast.parse(inspect.getsource(module))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-                allowed = ("kazmax.core", "kazmax.ports", "kazmax.services")
+                allowed = ("kazmax.kernel", "kazmax.ports", "kazmax.services")
                 assert node.module.startswith(allowed), (module.__name__, node.module)
     siblings = set(_service_classes())
     for cls in _service_classes():

@@ -11,8 +11,8 @@ from abc import abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from kazmax.core.context import Context
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Port, tenantless
 
 
 def tenant_key(ctx: Context, key: str) -> str:

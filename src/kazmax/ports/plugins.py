@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from kazmax.core.context import Context
-from kazmax.ports.base import Port
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Port
 
 #: The entry-point group of adapter classes.
 ADAPTERS_GROUP = "kazmax.adapters"

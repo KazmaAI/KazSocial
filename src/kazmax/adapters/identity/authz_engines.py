@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
+from kazmax.kernel.context import Context
 from kazmax.ports.authz import AccessDecision, AccessRequest, PolicyEnginePort, Principal, Scope
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class BuiltinRbacEngine(Adapter, PolicyEnginePort):

@@ -20,11 +20,11 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Locale
-from kazmax.core.ids import MemberId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Port, tenantless
 
 NotificationRuleId = NewType("NotificationRuleId", UUID)
 NotificationId = NewType("NotificationId", UUID)

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual
 from kazmax.ports.authz import (
     AccessGovernancePort,
     AccessReview,
@@ -24,7 +24,7 @@ from kazmax.ports.authz import (
     SeparationRule,
     SeparationRuleId,
 )
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class PostgresRoleStore(Adapter, RoleStore):

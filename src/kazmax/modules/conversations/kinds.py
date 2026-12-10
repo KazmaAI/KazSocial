@@ -6,7 +6,7 @@ register kinds of its own (docs/08-modules.md, "Closed lists become registries")
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
 INTERACTION_KINDS = (

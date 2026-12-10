@@ -8,7 +8,7 @@ service method, port method, value type, setting or table that is the capability
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.options.model import Area, Option, Status
 
 OPTIONS: tuple[Option, ...] = (

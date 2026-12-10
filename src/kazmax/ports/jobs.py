@@ -1,7 +1,7 @@
 """Jobs: background work, leases for singleton work, and the supervisor.
 
 Every job runs under its tenant: a claimed job carries its ``tenant_id`` and
-the worker builds the job's :class:`~kazmax.core.context.Context` from it.
+the worker builds the job's :class:`~kazmax.kernel.context.Context` from it.
 Work with no tenant is never queued.
 
 A job that fails is retried with backoff up to its limit, then moved to dead
@@ -20,9 +20,9 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.ids import TenantId, WorkspaceId
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import TenantId, WorkspaceId
+from kazmax.kernel.base import Port, tenantless
 
 JobId = NewType("JobId", UUID)
 DeadLetterId = NewType("DeadLetterId", UUID)

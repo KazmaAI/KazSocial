@@ -6,10 +6,10 @@ with the class's option id.
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Locale
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Locale
 from kazmax.ports.agent import PromptRegistryPort, PromptState, PromptTemplate, PromptVersion, PromptVersionId
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class PostgresPromptRegistry(Adapter, PromptRegistryPort):

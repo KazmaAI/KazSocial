@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.core.i18n import Locale
-from kazmax.core.ids import TenantId, UserId
-from kazmax.ports.base import Adapter
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import TenantId, UserId
+from kazmax.kernel.base import Adapter
 from kazmax.ports.identity import ExternalIdentity, User, UserStore
 
 

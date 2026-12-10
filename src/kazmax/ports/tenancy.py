@@ -2,12 +2,12 @@
 
 The organisation (the tenant) is the boundary of everything KazmaX keeps:
 every row carries it and every call names it through
-:class:`~kazmax.core.context.Context`. Roles and grants are in
+:class:`~kazmax.kernel.context.Context`. Roles and grants are in
 :mod:`kazmax.ports.authz`; sign-in is in :mod:`kazmax.ports.identity`.
 
-The listing types (:class:`~kazmax.core.paging.PageRequest`,
-:class:`~kazmax.core.paging.PageOf`) and the numeral and calendar systems
-(:class:`~kazmax.core.i18n.NumeralSystem`, :class:`~kazmax.core.i18n.CalendarSystem`)
+The listing types (:class:`~kazmax.kernel.paging.PageRequest`,
+:class:`~kazmax.kernel.paging.PageOf`) and the numeral and calendar systems
+(:class:`~kazmax.kernel.i18n.NumeralSystem`, :class:`~kazmax.kernel.i18n.CalendarSystem`)
 live in the core; this module uses them and still re-exports them for older imports.
 """
 
@@ -21,11 +21,11 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import CalendarSystem, Locale, NumeralSystem
-from kazmax.core.ids import MemberId, OrgUnitId, TenantId, UserId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import CalendarSystem, Locale, NumeralSystem
+from kazmax.kernel.ids import MemberId, OrgUnitId, TenantId, UserId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Port, tenantless
 
 InvitationId = NewType("InvitationId", UUID)
 JoinRequestId = NewType("JoinRequestId", UUID)

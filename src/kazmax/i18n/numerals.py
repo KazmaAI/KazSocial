@@ -1,16 +1,16 @@
 """Digits: Western (0-9) or Arabic-Indic (٠-٩), as each member chooses.
 
-Comparing text folds digits in :func:`kazmax.core.text.fold`; this module
+Comparing text folds digits in :func:`kazmax.kernel.text.fold`; this module
 only writes and reads numbers for people. The numbering systems are
-:class:`kazmax.core.i18n.NumeralSystem`, whose values are CLDR ids.
+:class:`kazmax.kernel.i18n.NumeralSystem`, whose values are CLDR ids.
 """
 
 from __future__ import annotations
 
 from decimal import Decimal
 
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Locale, NumeralSystem
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Locale, NumeralSystem
 
 #: Digits by numbering system.
 DIGITS: dict[NumeralSystem, str] = {

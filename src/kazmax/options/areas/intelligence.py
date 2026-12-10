@@ -9,7 +9,7 @@ grouped in that order. Every option is a stub until it is wired.
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.options.model import Area, Option
 
 _AREAS: dict[str, Area] = {
@@ -75,7 +75,7 @@ _AGENT: tuple[Option, ...] = (
        notes="Google's Agent Development Kit (google-adk) with KazmaX tools."),
     _a("agent.language.script", "models.language:ScriptLanguageDetector",
        "Language by script", "تحديد اللغة من نوع الحروف",
-       notes=("No model: counts Arabic and Latin letters (kazmax.core.text.direction_of_text) and reads "
+       notes=("No model: counts Arabic and Latin letters (kazmax.kernel.text.direction_of_text) and reads "
               "mixed text; the fallback that always works offline.")),
     _a("agent.language.fasttext", "models.language:FastTextLanguageDetector",
        "fastText language identification", "تحديد اللغة بنموذج fastText",

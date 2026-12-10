@@ -16,10 +16,10 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual, CalendarSystem  # CalendarSystem: the core's one list
-from kazmax.core.ids import TenantId, WorkspaceId
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual, CalendarSystem  # CalendarSystem: the core's one list
+from kazmax.kernel.ids import TenantId, WorkspaceId
+from kazmax.kernel.base import Port, tenantless
 
 ScheduleId = NewType("ScheduleId", UUID)
 SlotId = NewType("SlotId", UUID)
@@ -27,7 +27,7 @@ CampaignId = NewType("CampaignId", UUID)
 CalendarId = NewType("CalendarId", UUID)
 
 
-# CalendarSystem is the core's one list (kazmax.core.i18n), re-exported here.
+# CalendarSystem is the core's one list (kazmax.kernel.i18n), re-exported here.
 
 class RecurrenceKind(StrEnum):
     ONCE = "once"

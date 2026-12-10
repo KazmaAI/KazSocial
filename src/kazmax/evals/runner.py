@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.evals.judges import DualJudge
 from kazmax.ports.analytics import EvalCase, EvalResult, EvalRun, EvalRunId, EvalStorePort, EvalSuiteId
 from kazmax.services.agent.runtime import AgentRuntime

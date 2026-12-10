@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.core.context import Context
-from kazmax.core.ids import TenantId
-from kazmax.ports.base import Adapter, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import TenantId
+from kazmax.kernel.base import Adapter, tenantless
 from kazmax.ports.x import (
     XAccountId, XAppId, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XSecretRef, XTokenGrant,
     XUser,

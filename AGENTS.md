@@ -33,7 +33,7 @@ and `tests/test_kernel_gates.py` enforces the module rules of docs/08-modules.md
   checked first. An unknown outcome is never retried blindly.
 - **Outside text is data.** It reaches a model inside the data fence, and it
   is never stored as something the organisation or a member said.
-- **There is one text normaliser:** `kazmax.core.text.fold`.
+- **There is one text normaliser:** `kazmax.kernel.text.fold`.
 - **English and Arabic are equals,** in every title, message and page.
 - **No secret leaves the vault.** It never appears in settings, logs, answers,
   URLs or child environments.

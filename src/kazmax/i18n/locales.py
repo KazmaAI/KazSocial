@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.i18n import Direction
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.i18n import Direction
 
 
 @dataclass(frozen=True, slots=True)

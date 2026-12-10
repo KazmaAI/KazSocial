@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from kazmax.core.context import Context
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Adapter
 from kazmax.ports.x import (
     XAccountId, XDuplicateMatch, XPostRef, XPublicationId, XPublicationKind, XQuotaEntry, XQuotaEntryId,
     XQuotaPolicy, XQuotaPort, XQuotaReservation, XQuotaStatus,
@@ -17,7 +17,7 @@ class PostgresXQuotaLedger(Adapter, XQuotaPort):
     """The ``x_quota_ledger`` table. It never talks to X. Stub: every method raises NotWired.
 
     Port design from Kazma's ``x_api/ledger.py``: a deleted post still counts, and
-    the duplicate check compares text folded by ``kazmax.core.text.fold``.
+    the duplicate check compares text folded by ``kazmax.kernel.text.fold``.
     """
 
     option_id = "x.api.quota.ledger_postgres"

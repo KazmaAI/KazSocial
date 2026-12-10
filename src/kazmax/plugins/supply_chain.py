@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from kazmax.core.errors import not_wired
+from kazmax.kernel.errors import not_wired
 
 logger = logging.getLogger(__name__)
 

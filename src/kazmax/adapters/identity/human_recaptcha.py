@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 from kazmax.ports.identity import HumanCheckPort
 
 

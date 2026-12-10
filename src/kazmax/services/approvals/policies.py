@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.approvals import ApprovalPolicy, ApprovalPolicyId, ApprovalStore, RiskLevel
 
 

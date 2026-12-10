@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from kazmax.authz.permissions import OPERATOR_PERMISSIONS, PERMISSIONS, SELF_PERMISSIONS
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 
 
 @dataclass(frozen=True, slots=True)

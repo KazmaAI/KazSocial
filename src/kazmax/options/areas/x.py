@@ -15,7 +15,7 @@ import re
 from functools import cache
 from pathlib import Path
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.options.model import Area, Option
 
 _X_ADAPTERS = Path(__file__).resolve().parents[2] / "adapters" / "x"

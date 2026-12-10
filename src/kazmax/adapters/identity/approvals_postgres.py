@@ -6,9 +6,9 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.ids import MemberId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.approvals import (
     ApprovalDecision,
     ApprovalPolicy,
@@ -28,7 +28,7 @@ from kazmax.ports.approvals import (
     RequestStatus,
     RiskLevel,
 )
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class PostgresApprovalStore(Adapter, ApprovalStore):

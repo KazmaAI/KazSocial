@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.i18n import Locale
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.i18n import Locale
 from kazmax.i18n.plurals import PluralText, arabic, english
 
 MESSAGES: dict[str, B] = {

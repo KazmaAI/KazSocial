@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass
 from importlib.metadata import EntryPoint, entry_points
 
-from kazmax.core.errors import not_wired
+from kazmax.kernel.errors import not_wired
 from kazmax.options.model import Option
 from kazmax.ports.plugins import ADAPTERS_GROUP, OPTIONS_GROUP
 

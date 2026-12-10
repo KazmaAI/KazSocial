@@ -465,8 +465,8 @@ Still before wiring anything:
 
 1. The kernel, the module contract, the registries and the new gates.
    **Done 11 Dec 2026:** `kazmax.kernel` (manifest, loader, registries,
-   `Permit`, gates) and `tests/test_kernel_*.py`. `kazmax.core` and
-   `kazmax.ports.base` count as kernel until they fold into it in step 3.
+   `Permit`, gates) and `tests/test_kernel_*.py`. In step 3, `kazmax.core`
+   became part of the kernel, and `kazmax.ports.base` became `kazmax.kernel.base`.
 2. `conversations` and the network contract. This step also lets a module's
    options join the catalogue: `Option.area` takes one of today's areas, so
    it must accept a module id instead.

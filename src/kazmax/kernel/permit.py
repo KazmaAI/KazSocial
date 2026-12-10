@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
-from kazmax.core.ids import TenantId
+from kazmax.kernel.ids import TenantId
 
 #: The longest a permit may last.
 MAX_LIFETIME: Final = timedelta(seconds=30)

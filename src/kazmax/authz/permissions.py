@@ -11,7 +11,7 @@ organisation of a multi-tenant install; no customer role holds them.
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 
 #: (area, permission id, English, Arabic), grouped as the role editor shows them.
 _CATALOGUE: tuple[tuple[str, str, str, str], ...] = (

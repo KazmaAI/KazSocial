@@ -6,9 +6,9 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.ids import WorkspaceId
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import WorkspaceId
+from kazmax.kernel.base import Adapter
 from kazmax.ports.scheduling import (
     CalendarDay,
     CalendarId,

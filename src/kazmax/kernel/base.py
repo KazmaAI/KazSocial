@@ -17,7 +17,7 @@ from abc import ABC
 from collections.abc import Callable, Mapping
 from typing import Any, ClassVar, NoReturn, TypeVar
 
-from kazmax.core.errors import NotWired
+from kazmax.kernel.errors import NotWired
 
 F = TypeVar("F", bound=Callable[..., Any])
 

@@ -21,10 +21,10 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.ids import MemberId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Port, tenantless
 
 ApprovalPolicyId = NewType("ApprovalPolicyId", UUID)
 ApprovalRequestId = NewType("ApprovalRequestId", UUID)

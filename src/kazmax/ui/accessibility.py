@@ -11,9 +11,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.i18n import Locale
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.i18n import Locale
 
 
 @dataclass(frozen=True, slots=True)

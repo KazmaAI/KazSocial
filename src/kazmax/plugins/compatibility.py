@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from kazmax.core.errors import not_wired
+from kazmax.kernel.errors import not_wired
 
 
 def is_compatible(kazmax_requires: str, kazmax_version: str) -> bool:

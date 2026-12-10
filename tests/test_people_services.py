@@ -21,9 +21,9 @@ from uuid import uuid4
 import pytest
 
 import kazmax
-from kazmax.core.context import Actor, ActorKind, Context
-from kazmax.core.errors import NotWired
-from kazmax.core.ids import TenantId
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import NotWired
+from kazmax.kernel.ids import TenantId
 from kazmax.options.anchors import resolve_py
 from kazmax.options.areas.people import OPTIONS
 from kazmax.options.model import Status
@@ -211,6 +211,6 @@ def test_services_import_only_core_ports_and_services(name: str) -> None:
         top = module.split(".")[0]
         if top == "__future__" or (top in sys.stdlib_module_names and top != "kazmax"):
             continue
-        if not module.startswith(("kazmax.core", "kazmax.ports", "kazmax.services")):
+        if not module.startswith(("kazmax.kernel", "kazmax.ports", "kazmax.services")):
             bad.append(module)
     assert bad == []

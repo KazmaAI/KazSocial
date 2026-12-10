@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.x import (
     XAccountId, XApiPort, XContentRecordsPort, XPage, XPost, XPostRequest, XSpaceInfo, XSpaceRecord,
     XSpaceRef, XUser, XUserRef,

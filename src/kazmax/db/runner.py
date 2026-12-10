@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from kazmax.core.errors import ConfigError, not_wired
+from kazmax.kernel.errors import ConfigError, not_wired
 from kazmax.ports.storage import MigrationPort, MigrationRecord
 
 logger = logging.getLogger(__name__)

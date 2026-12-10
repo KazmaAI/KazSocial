@@ -9,7 +9,7 @@ prompt injection is caught before the text reaches a model (it would be
 fenced anyway).
 
 Blocklists (words, users, domains, hashtags) are compared on folded text
-(``kazmax.core.text.fold``) and never with a pattern that can run away.
+(``kazmax.kernel.text.fold``) and never with a pattern that can run away.
 """
 
 from __future__ import annotations
@@ -22,11 +22,11 @@ from enum import StrEnum
 from typing import Any, Final, NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.ids import MemberId, WorkspaceId
-from kazmax.ports.base import Port
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.kernel.base import Port
 from kazmax.ports.models import MediaRef
 from kazmax.ports.x import XAccountId
 

@@ -6,15 +6,15 @@ with the class's option id.
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
+from kazmax.kernel.context import Context
 from kazmax.ports.agent import DetectedLanguage, LanguageDetectorPort
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
     """Language by script. Stub: every method raises NotWired.
 
-    No model: counts Arabic and Latin letters (kazmax.core.text.direction_of_text) and reads mixed
+    No model: counts Arabic and Latin letters (kazmax.kernel.text.direction_of_text) and reads mixed
     text; the fallback that always works offline.
     """
 

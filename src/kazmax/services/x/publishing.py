@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.errors import not_wired
-from kazmax.core.paging import PageOf, PageRequest
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.approvals import ApprovalStore, KillSwitchPort
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.ports.effects import EffectId, EffectJournalPort

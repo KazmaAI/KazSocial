@@ -16,11 +16,11 @@ import pytest
 
 import kazmax.adapters.x as x_adapters
 import kazmax.ports.x as x_ports
-from kazmax.core.context import Actor, ActorKind, Context
-from kazmax.core.errors import NotWired
-from kazmax.core.ids import TenantId
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import NotWired
+from kazmax.kernel.ids import TenantId
 from kazmax.options.areas.x import OPTIONS
-from kazmax.ports.base import Adapter, Port, is_tenantless
+from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 #: Every X adapter, by option id. A new adapter is added here and in the area file.
 EXPECTED = {
@@ -176,6 +176,7 @@ def test_adapters_import_only_the_core_and_ports() -> None:
         tree = ast.parse(inspect.getsource(module))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-                assert node.module.startswith(("kazmax.core", "kazmax.ports")), (module.__name__, node.module)
+                assert node.module.startswith(("kazmax.kernel", "kazmax.ports")), (
+                    module.__name__, node.module)
             if isinstance(node, ast.Import):
                 assert all(not a.name.startswith("kazmax.adapters") for a in node.names), module.__name__

@@ -6,7 +6,7 @@
 -- The setting is bound per transaction (set_config(..., true)); with no tenant bound, current_setting
 -- raises or the cast fails, so work with no tenant reads nothing and writes nothing.
 --
--- Identifiers are UUID v7, supplied by the application (kazmax.core.ids.new_id). Secrets are never stored
+-- Identifiers are UUID v7, supplied by the application (kazmax.kernel.ids.new_id). Secrets are never stored
 -- in a table: a column holds a reference into the vault (secret_refs).
 
 create extension if not exists vector;

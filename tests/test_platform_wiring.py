@@ -14,10 +14,10 @@ import pytest
 
 from kazmax.adapters.cache.null import NullCache
 from kazmax.config.settings import DEFAULT_OPTIONS, Settings, defaults
-from kazmax.core.context import Actor, ActorKind, Context
-from kazmax.core.errors import ConfigError
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.ids import TenantId
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.ids import TenantId
 from kazmax.options.areas.platform import OPTIONS
 from kazmax.options.model import Area, Option
 from kazmax.plugins.entry_points import discover

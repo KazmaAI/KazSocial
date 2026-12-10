@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.approvals import KillSwitchPort
 from kazmax.ports.effects import EffectJournalPort
 from kazmax.ports.events import OutboxPort

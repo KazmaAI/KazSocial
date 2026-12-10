@@ -15,9 +15,9 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from kazmax.core.context import Actor, Context
-from kazmax.core.ids import WorkspaceId
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Actor, Context
+from kazmax.kernel.ids import WorkspaceId
+from kazmax.kernel.base import Port, tenantless
 
 #: The hash of the record before a tenant's first record.
 GENESIS_HASH = bytes(32)

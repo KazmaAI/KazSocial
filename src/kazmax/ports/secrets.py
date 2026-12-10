@@ -20,9 +20,9 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.errors import ConfigError, not_wired
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import ConfigError, not_wired
+from kazmax.kernel.base import Port, tenantless
 
 SecretRefId = NewType("SecretRefId", UUID)
 KeyId = NewType("KeyId", UUID)

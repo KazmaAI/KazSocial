@@ -13,7 +13,7 @@ from types import ModuleType
 
 import pytest
 
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual
 from kazmax.ports.memory import MatchForm, SensitiveTrait
 
 PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics")

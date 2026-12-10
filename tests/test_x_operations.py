@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual
 from kazmax.options.anchors import ID_PATTERN
 from kazmax.options.areas import x as x_area
 from kazmax.options.model import Area

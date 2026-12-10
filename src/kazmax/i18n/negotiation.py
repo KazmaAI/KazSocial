@@ -7,7 +7,7 @@ English. A language KazmaX does not speak is skipped, never guessed.
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Locale
+from kazmax.kernel.i18n import Locale
 
 
 def parse_accept_language(header: str) -> list[tuple[str, float]]:

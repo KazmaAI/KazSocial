@@ -21,11 +21,11 @@ from enum import StrEnum
 from typing import Any, Final, NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual, Locale
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.ids import MemberId
-from kazmax.ports.base import Port
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual, Locale
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.ids import MemberId
+from kazmax.kernel.base import Port
 from kazmax.ports.knowledge import Citation
 from kazmax.ports.models import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
 from kazmax.ports.tools import ToolCall, ToolDecision, ToolResult, ToolSpec

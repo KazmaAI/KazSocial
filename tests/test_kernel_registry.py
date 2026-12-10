@@ -5,14 +5,14 @@ from __future__ import annotations
 import pytest
 from conftest import SampleTree
 
-from kazmax.core.errors import ConfigError
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.registry import RegistryKind, build_registries, registry_problems, table_owners
 
 EVENTS = '''"""Events."""
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
 EVENTS = (
@@ -25,7 +25,7 @@ KINDS = '''"""Kinds."""
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
 NETWORKS = (Declaration("x.network", B("X", "إكس")),)

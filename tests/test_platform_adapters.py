@@ -15,11 +15,11 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.core.context import Actor, ActorKind, Context
-from kazmax.core.errors import NotWired
-from kazmax.core.ids import TenantId
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import NotWired
+from kazmax.kernel.ids import TenantId
 from kazmax.options.areas.platform import OPTIONS
-from kazmax.ports.base import Adapter, Port, is_tenantless
+from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 PORT_MODULES = ("storage", "vectors", "objects", "cache", "secrets", "jobs", "scheduling", "effects", "audit",
                 "privacy", "events", "observability", "metering", "plugins")

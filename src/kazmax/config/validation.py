@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from kazmax.config.settings import Settings
-from kazmax.core.errors import not_wired
+from kazmax.kernel.errors import not_wired
 
 #: Options allowed only in development mode.
 DEVELOPMENT_ONLY_OPTIONS: frozenset[str] = frozenset({

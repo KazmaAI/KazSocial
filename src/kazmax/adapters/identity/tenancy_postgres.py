@@ -7,10 +7,10 @@ from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.ids import MemberId, OrgUnitId, TenantId, UserId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import MemberId, OrgUnitId, TenantId, UserId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Adapter
 from kazmax.ports.tenancy import (
     DomainCheck,
     DomainId,

@@ -6,10 +6,10 @@ posting at once.
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Locale
-from kazmax.core.ids import WorkspaceId
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import WorkspaceId
 from kazmax.ports.behaviour import BehaviourStorePort, CrisisLevel, CrisisMode
 
 

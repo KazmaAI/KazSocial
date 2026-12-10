@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Protocol
 
-from kazmax.core.errors import not_wired
+from kazmax.kernel.errors import not_wired
 
 #: The version of the KazmaX envelope.
 ENVELOPE_VERSION = "1"

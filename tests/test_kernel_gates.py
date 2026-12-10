@@ -43,11 +43,11 @@ def test_the_kernel_imports_only_the_kernel(sources) -> None:
 def test_kernel_import_checker_catches_module_imports() -> None:
     found = gates.kernel_import_problems({
         "kazmax.kernel.sample": ("from kazmax.modules.memory.ports import Fact\n", False),
-        "kazmax.core.sample": ("import kazmax.services.memory\n", False),
-        "kazmax.kernel.fine": ("from kazmax.core.errors import ConfigError\nfrom . import loader\n", False),
+        "kazmax.kernel.other": ("import kazmax.services.memory\n", False),
+        "kazmax.kernel.fine": ("from kazmax.kernel.errors import ConfigError\nfrom . import loader\n", False),
         "kazmax.services.other": ("from kazmax.adapters import x\n", False),
     })
-    assert found == ["kazmax.core.sample:1 imports kazmax.services.memory",
+    assert found == ["kazmax.kernel.other:1 imports kazmax.services.memory",
                      "kazmax.kernel.sample:1 imports kazmax.modules.memory.ports"]
 
 
@@ -105,7 +105,7 @@ def test_import_checker_catches_imports_across_module_boundaries(sample_tree: Sa
     sample_tree.add("models")
     sample_tree.add("agent")
     sample_tree.add("memory", requires=["conversations"], optional=["models"], files={
-        "ports.py": f'"""P."""\nfrom kazmax.core.errors import ConfigError\n'
+        "ports.py": f'"""P."""\nfrom kazmax.kernel.errors import ConfigError\n'
                     f"from {pkg}.conversations.ports import Person\n",
         "services/__init__.py": '"""S."""\n',
         "services/internals.py": f'"""S."""\nfrom {pkg}.conversations.services import x\n',

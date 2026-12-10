@@ -25,8 +25,8 @@ from __future__ import annotations
 from abc import abstractmethod
 from dataclasses import dataclass
 
-from kazmax.core.context import Context
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Port, tenantless
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,8 +64,8 @@ class ChannelPort(Port):
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Adapter
 from kazmax.ports.channels import ChannelPort, OutgoingCard
 
 
@@ -102,7 +102,7 @@ class ApprovalService:
 ```
 
 Services take ports, never adapters. A stub service method calls
-`kazmax.core.errors.not_wired("<option id>")`.
+`kazmax.kernel.errors.not_wired("<option id>")`.
 
 ## An option
 
@@ -110,7 +110,7 @@ Declare each option once, in your area file
 (`src/kazmax/options/areas/<part>.py`), in the tuple `OPTIONS`:
 
 ```python
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.options.model import Area, Option
 
 OPTIONS: tuple[Option, ...] = (

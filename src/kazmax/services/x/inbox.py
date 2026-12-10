@@ -6,10 +6,10 @@ from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.ids import MemberId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.ports.notifications import NotificationStore
 from kazmax.ports.x import (

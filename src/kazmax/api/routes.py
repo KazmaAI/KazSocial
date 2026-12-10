@@ -11,7 +11,7 @@ import re
 from kazmax.api.contract import BASE_PATH, HttpMethod, RateClass, Route, RouteAuth
 from kazmax.api.groups import GROUPS_BY_KEY
 from kazmax.api.resources import RESOURCES, Resource
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 
 GET, POST, PUT, PATCH, DELETE = (
     HttpMethod.GET,

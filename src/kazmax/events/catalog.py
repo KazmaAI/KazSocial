@@ -6,7 +6,7 @@ webhook subscriptions, notification rules and the audit log refer to these names
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 
 #: Every event type KazmaX emits.
 EVENT_TYPES: dict[str, B] = {

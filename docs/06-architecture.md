@@ -9,7 +9,7 @@ data model and the events stay as they are.
 ## Layers
 
 ```
-kazmax.core      ids, Context, errors, languages, text, effect results
+kazmax.kernel    ids, Context, errors, languages, text, effect results, port base, module contract
 kazmax.options   the catalogue of every option, and the checks behind it
 kazmax.ports     abstract contracts, one module per area
 kazmax.adapters  one class per option that implements a port (stubs until wired)
@@ -23,12 +23,12 @@ The direction of imports:
 
 | Package | May import |
 |---|---|
-| `core` | the standard library only |
-| `options` | `core`, plus any module it anchors to, when it checks them |
-| `ports` | `core` |
-| `adapters` | `core`, `ports`. **Never another adapter package.** |
-| `services` | `core`, `ports`, other services. **Never an adapter.** |
-| `api`, `ui` | `core`, `ports`, `services` |
+| `kernel` | the standard library only |
+| `options` | `kernel`, plus any module it anchors to, when it checks them |
+| `ports` | `kernel` |
+| `adapters` | `kernel`, `ports`. **Never another adapter package.** |
+| `services` | `kernel`, `ports`, other services. **Never an adapter.** |
+| `api`, `ui` | `kernel`, `ports`, `services` |
 
 ## The rules every part follows
 
@@ -46,7 +46,7 @@ The direction of imports:
 5. **Outside text is data.** Posts, mentions, DMs, pages and files reach a
    model inside the data fence, and they are never stored as something the
    organisation or a member said.
-6. **There is one text normaliser,** `kazmax.core.text.fold`, used for every
+6. **There is one text normaliser,** `kazmax.kernel.text.fold`, used for every
    comparison.
 7. **English and Arabic are equals.** Every title, message and page exists
    in both languages (`Bilingual`).
@@ -70,7 +70,7 @@ The skeleton was built in five parts that touch no common file.
 
 | Part | Areas | Files |
 |---|---|---|
-| Core | core, options, port base | `src/kazmax/core/`, `src/kazmax/options/` (except the area files below), `src/kazmax/ports/base.py`, `tests/test_gates.py`, `scripts/gen_catalog.py` |
+| Core | core, options, port base | `src/kazmax/kernel/`, `src/kazmax/options/` (except the area files below), `tests/test_gates.py`, `scripts/gen_catalog.py` |
 | X | x_accounts, x_api, x_workflows, X simulator | `src/kazmax/ports/x.py`, `src/kazmax/adapters/x/`, `src/kazmax/services/x/`, `src/kazmax/options/areas/x.py`, `tests/test_x_*.py` |
 | People | tenancy, identity, authz, approvals, channels, notifications, api, ui, i18n, accessibility | `src/kazmax/ports/{tenancy,identity,authz,approvals,channels,notifications}.py`, `src/kazmax/adapters/{identity,channels,notifications}/`, `src/kazmax/services/{tenancy,identity,approvals,channels}/`, `src/kazmax/authz/`, `src/kazmax/api/`, `src/kazmax/ui/`, `src/kazmax/i18n/`, `src/kazmax/options/areas/people.py`, `tests/test_people_*.py` |
 | Intelligence | agent, behaviour, memory, knowledge, models, tools, moderation, analytics, testing (evals) | `src/kazmax/ports/{agent,behaviour,memory,knowledge,models,tools,moderation,analytics}.py`, `src/kazmax/adapters/{models,memory,knowledge,tools,moderation,analytics}/`, `src/kazmax/services/{agent,behaviour,memory,knowledge,moderation,analytics}/`, `src/kazmax/evals/`, `src/kazmax/options/areas/intelligence.py`, `tests/test_intelligence_*.py` |

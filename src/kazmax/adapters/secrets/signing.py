@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 
-from kazmax.core.context import Context
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Adapter
 from kazmax.ports.secrets import RequestSignerPort, SecretRef
 
 

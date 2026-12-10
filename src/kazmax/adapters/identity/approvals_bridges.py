@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.core.context import Context
+from kazmax.kernel.context import Context
 from kazmax.ports.approvals import ApprovalBridgePort, ApprovalRequest, BridgeTicket, DecisionKind
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class ServiceNowBridge(Adapter, ApprovalBridgePort):

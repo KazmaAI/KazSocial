@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.ids import MemberId, OrgUnitId, UserId, WorkspaceId
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import MemberId, OrgUnitId, UserId, WorkspaceId
 from kazmax.ports.authz import RoleStore
 from kazmax.ports.channels import ChannelLinkStore
 from kazmax.ports.identity import MachineAccessStore, SessionStore

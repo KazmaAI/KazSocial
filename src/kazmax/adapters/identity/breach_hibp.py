@@ -3,7 +3,7 @@ leave (k-anonymity)."""
 
 from __future__ import annotations
 
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 from kazmax.ports.identity import BreachedPasswordPort
 
 

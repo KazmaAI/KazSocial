@@ -17,7 +17,7 @@ import kazmax.ports.x as x_ports
 from kazmax.options.anchors import ID_PATTERN, problems
 from kazmax.options.areas.x import OPTIONS
 from kazmax.options.model import Area
-from kazmax.ports.base import Port, is_tenantless
+from kazmax.kernel.base import Port, is_tenantless
 
 ARCHITECTURE = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
 PREFIXES = {"x.account.": Area.X_ACCOUNTS, "x.auth.": Area.X_ACCOUNTS, "x.api.": Area.X_API,
@@ -101,7 +101,7 @@ def test_ports_import_only_the_core_and_ports() -> None:
     tree = ast.parse(Path(x_ports.__file__).read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-            assert node.module.startswith(("kazmax.core", "kazmax.ports")), node.module
+            assert node.module.startswith(("kazmax.kernel", "kazmax.ports")), node.module
 
 
 # -- options ---------------------------------------------------------------

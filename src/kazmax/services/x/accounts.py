@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.ids import WorkspaceId
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import WorkspaceId
 from kazmax.ports.events import OutboxPort
 from kazmax.ports.observability import AlertPort
 from kazmax.ports.secrets import SecretStorePort

@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import kazmax
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual
 from kazmax.options.anchors import problems
 from kazmax.options.areas.people import OPTIONS
 from kazmax.options.model import Area, Option
@@ -155,7 +155,7 @@ def test_namespace_entries_match_their_options() -> None:
 
 
 def test_i18n_follows_the_core_enums() -> None:
-    from kazmax.core.i18n import CalendarSystem, NumeralSystem
+    from kazmax.kernel.i18n import CalendarSystem, NumeralSystem
     from kazmax.i18n.numerals import DIGITS
 
     assert set(DIGITS) == set(NumeralSystem)
@@ -163,4 +163,4 @@ def test_i18n_follows_the_core_enums() -> None:
     for calendar in CalendarSystem:
         assert calendar.cldr, calendar
         if calendar is not CalendarSystem.GREGORIAN:
-            assert f"py:kazmax.core.i18n:CalendarSystem.{calendar.name}" in by_anchor, calendar
+            assert f"py:kazmax.kernel.i18n:CalendarSystem.{calendar.name}" in by_anchor, calendar

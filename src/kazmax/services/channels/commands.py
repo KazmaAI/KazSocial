@@ -7,7 +7,7 @@ group is answered only where the connection allows groups.
 
 from __future__ import annotations
 
-from kazmax.core.i18n import Bilingual as B
+from kazmax.kernel.i18n import Bilingual as B
 from kazmax.ports.channels import CommandSpec
 
 

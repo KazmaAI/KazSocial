@@ -2,7 +2,7 @@
 
 An option of the catalogue names its adapter class in its ``py:`` anchor. A third-party adapter is
 published in the ``kazmax.adapters`` entry-point group under its option id. Either way the class must be
-an :class:`~kazmax.ports.base.Adapter` whose ``option_id`` is that id.
+an :class:`~kazmax.kernel.base.Adapter` whose ``option_id`` is that id.
 """
 
 from __future__ import annotations
@@ -10,11 +10,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 
-from kazmax.core.errors import ConfigError
+from kazmax.kernel.errors import ConfigError
 from kazmax.options.anchors import resolve_py
 from kazmax.options.model import Option
 from kazmax.plugins.entry_points import load_adapter_entry_point
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 logger = logging.getLogger(__name__)
 

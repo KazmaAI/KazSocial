@@ -6,7 +6,7 @@ import importlib
 from collections.abc import Sequence
 from functools import cache
 
-from kazmax.core.errors import ConfigError
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.loader import ModuleInfo, find_builtin
 from kazmax.kernel.registry import RegistryKind, declarations
 from kazmax.options.model import Option

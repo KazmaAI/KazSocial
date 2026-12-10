@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.core.context import Context
-from kazmax.core.ids import MemberId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import MemberId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Adapter
 from kazmax.ports.identity import OAuthClient, OAuthClientId, OAuthGrant, OAuthGrantId, OAuthServerPort
 
 

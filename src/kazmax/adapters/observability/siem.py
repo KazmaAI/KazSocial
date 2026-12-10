@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from kazmax.core.context import Context
+from kazmax.kernel.context import Context
 from kazmax.ports.audit import AuditRecord, SiemForwarderPort
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class SplunkHecForwarder(Adapter, SiemForwarderPort):

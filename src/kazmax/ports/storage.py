@@ -19,9 +19,9 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Protocol, TypeVar
 
-from kazmax.core.context import Context
-from kazmax.core.ids import TenantId
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import TenantId
+from kazmax.kernel.base import Port, tenantless
 
 T = TypeVar("T")
 

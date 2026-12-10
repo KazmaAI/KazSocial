@@ -4,7 +4,7 @@
    error while asking, refuses before anything is done.
 2. The intent is committed to the effect journal with its idempotency key; the same key returns the
    earlier record instead of acting twice.
-3. The action runs and its :class:`~kazmax.core.effects.EffectResult` is recorded.
+3. The action runs and its :class:`~kazmax.kernel.effects.EffectResult` is recorded.
 4. An ``unknown`` outcome is never retried. The reconciler asks the other side; when it still cannot
    tell, a person decides.
 """
@@ -14,9 +14,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.approvals import KillSwitchPort
 from kazmax.ports.effects import EffectId, EffectIntent, EffectJournalPort, EffectRecord, Reconciliation
 from kazmax.ports.events import OutboxPort

@@ -1,11 +1,11 @@
 """Calendars: Gregorian and Hijri dates, month and day names, and weekends by country.
 
-The calendars are :class:`kazmax.core.i18n.CalendarSystem`: Gregorian, Umm
+The calendars are :class:`kazmax.kernel.i18n.CalendarSystem`: Gregorian, Umm
 al-Qura (Saudi Arabia's official tables), the arithmetic calendar with the
 civil or the astronomical epoch, and dates as announced after moon sighting
 (entered or confirmed per country in the scheduling area's ``calendar_days``).
 Their values are KazmaX's own, as stored; ``CalendarSystem.cldr`` gives the
-CLDR id a formatter needs. Digits are :class:`kazmax.core.i18n.NumeralSystem`.
+CLDR id a formatter needs. Digits are :class:`kazmax.kernel.i18n.NumeralSystem`.
 """
 
 from __future__ import annotations
@@ -13,9 +13,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Bilingual as B
-from kazmax.core.i18n import CalendarSystem, Locale, NumeralSystem
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.i18n import CalendarSystem, Locale, NumeralSystem
 
 
 @dataclass(frozen=True, slots=True)

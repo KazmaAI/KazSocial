@@ -1,13 +1,13 @@
 """Blocklists: words, phrases, accounts (the never-reply list), domains and hashtags.
 
-Entries are stored folded (``kazmax.core.text.fold``) and matched as whole
+Entries are stored folded (``kazmax.kernel.text.fold``) and matched as whole
 words, so an Arabic entry never catches a longer word that contains it.
 """
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.models import MediaRef
 from kazmax.ports.moderation import (
     Blocklist,

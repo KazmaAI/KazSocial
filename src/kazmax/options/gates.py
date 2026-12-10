@@ -18,9 +18,9 @@ from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 
-from kazmax.core.errors import NotWired
+from kazmax.kernel.errors import NotWired
 from kazmax.options.model import Area, Option, Status
-from kazmax.ports.base import Adapter, Port, is_tenantless
+from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = PACKAGE_ROOT.parents[1]
@@ -28,24 +28,23 @@ REPO_ROOT = PACKAGE_ROOT.parents[1]
 #: Which kazmax packages each package may import (besides itself).
 SUPPORT = ("kazmax.config", "kazmax.events", "kazmax.authz", "kazmax.i18n")
 LAYERS: dict[str, tuple[str, ...]] = {
-    "kazmax.core": (),
-    # The kernel (docs/08-modules.md): until step 3 it may import only the rest of the kernel.
-    "kazmax.kernel": ("kazmax.core", "kazmax.ports.base"),
+    # The kernel (docs/08-modules.md) imports nothing but itself.
+    "kazmax.kernel": (),
     # Modules: tests/test_kernel_gates.py holds the finer rules (docs/08-modules.md, "The rules").
-    "kazmax.modules": ("kazmax.core", "kazmax.ports", "kazmax.kernel"),
-    "kazmax.options": ("kazmax.core", "kazmax.ports.base", "kazmax.kernel"),
-    "kazmax.ports": ("kazmax.core",),
-    "kazmax.adapters": ("kazmax.core", "kazmax.ports", *SUPPORT),
-    "kazmax.services": ("kazmax.core", "kazmax.ports", *SUPPORT),
-    "kazmax.api": ("kazmax.core", "kazmax.ports", "kazmax.services", "kazmax.options", *SUPPORT),
-    "kazmax.ui": ("kazmax.core", "kazmax.ports", "kazmax.services", "kazmax.options", *SUPPORT),
-    "kazmax.evals": ("kazmax.core", "kazmax.ports", "kazmax.services", *SUPPORT),
-    "kazmax.db": ("kazmax.core", "kazmax.ports", "kazmax.config"),
-    "kazmax.plugins": ("kazmax.core", "kazmax.ports", "kazmax.options", "kazmax.config"),
-    "kazmax.config": ("kazmax.core",),
-    "kazmax.events": ("kazmax.core",),
-    "kazmax.authz": ("kazmax.core",),
-    "kazmax.i18n": ("kazmax.core",),
+    "kazmax.modules": ("kazmax.kernel", "kazmax.ports"),
+    "kazmax.options": ("kazmax.kernel",),
+    "kazmax.ports": ("kazmax.kernel",),
+    "kazmax.adapters": ("kazmax.kernel", "kazmax.ports", *SUPPORT),
+    "kazmax.services": ("kazmax.kernel", "kazmax.ports", *SUPPORT),
+    "kazmax.api": ("kazmax.kernel", "kazmax.ports", "kazmax.services", "kazmax.options", *SUPPORT),
+    "kazmax.ui": ("kazmax.kernel", "kazmax.ports", "kazmax.services", "kazmax.options", *SUPPORT),
+    "kazmax.evals": ("kazmax.kernel", "kazmax.ports", "kazmax.services", *SUPPORT),
+    "kazmax.db": ("kazmax.kernel", "kazmax.ports", "kazmax.config"),
+    "kazmax.plugins": ("kazmax.kernel", "kazmax.ports", "kazmax.options", "kazmax.config"),
+    "kazmax.config": ("kazmax.kernel",),
+    "kazmax.events": ("kazmax.kernel",),
+    "kazmax.authz": ("kazmax.kernel",),
+    "kazmax.i18n": ("kazmax.kernel",),
 }
 ROOT_ALLOWED = {"__future__", "kazmax"}
 

@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from kazmax.core.i18n import Locale
+from kazmax.kernel.i18n import Locale
 
 
 class PluralCategory(StrEnum):

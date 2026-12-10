@@ -9,9 +9,9 @@ from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.ids import MemberId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
@@ -39,7 +39,7 @@ from kazmax.modules.conversations.ports import (
     PublicationId,
     PublicationState,
 )
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class InMemoryConversationStore(Adapter, ConversationStorePort):

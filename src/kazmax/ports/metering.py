@@ -17,9 +17,9 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.base import Port, tenantless
 
 ReservationId = NewType("ReservationId", UUID)
 InvoiceId = NewType("InvoiceId", UUID)

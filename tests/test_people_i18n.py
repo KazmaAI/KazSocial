@@ -15,8 +15,8 @@ import string
 import pytest
 
 import kazmax
-from kazmax.core.errors import KazmaXError
-from kazmax.core.i18n import Direction, Locale, NumeralSystem
+from kazmax.kernel.errors import KazmaXError
+from kazmax.kernel.i18n import Direction, Locale, NumeralSystem
 from kazmax.i18n.bidi import isolate, strip_controls
 from kazmax.i18n.catalog import MESSAGES, PLURALS, message
 from kazmax.i18n.locales import FUTURE_LOCALES
@@ -62,7 +62,7 @@ def test_every_error_code_in_kazmax_has_a_message() -> None:
 
 
 def test_missing_messages_negative_control() -> None:
-    sample = {"not_wired": ["kazmax.core.errors.NotWired"], "made_up": ["kazmax.sample.MadeUp"]}
+    sample = {"not_wired": ["kazmax.kernel.errors.NotWired"], "made_up": ["kazmax.sample.MadeUp"]}
     assert missing_messages(sample, MESSAGES) == ["made_up (kazmax.sample.MadeUp)"]
 
 
@@ -85,7 +85,7 @@ def test_common_buttons_exist() -> None:
 def test_message_fills_and_overrides() -> None:
     assert message("card.approved_by", Locale.EN, name="Sara") == "Approved by Sara"
     assert message("card.approved_by", Locale.AR, name="سارة") == "اعتمده سارة"
-    from kazmax.core.i18n import Bilingual
+    from kazmax.kernel.i18n import Bilingual
 
     overrides = {"button.approve": Bilingual("Endorse", "اعتماد نهائي")}
     assert message("button.approve", Locale.AR, overrides) == "اعتماد نهائي"

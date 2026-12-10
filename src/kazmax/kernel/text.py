@@ -12,8 +12,8 @@ forgetting a name in every form without the prefix trap,
 
 from __future__ import annotations
 
-from kazmax.core.errors import not_wired
-from kazmax.core.i18n import Direction
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Direction
 
 
 def fold(text: str) -> str:

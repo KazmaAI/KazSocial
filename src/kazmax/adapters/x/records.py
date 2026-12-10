@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 
-from kazmax.core.context import Context
-from kazmax.core.ids import TenantId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Adapter, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import TenantId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Adapter, tenantless
 from kazmax.ports.x import (
     XAccountId, XAccountRecord, XAccountRecordsPort, XAccountStatus, XActivityEventId, XActivityEventRecord,
     XAppId, XAppRecord, XAuthAttemptId, XAuthAttemptRecord, XAuthAttemptStatus, XAuthKind, XBookmarkRecord,

@@ -21,7 +21,7 @@ from kazmax.api.resources import INTERNAL_TABLES, RESOURCES
 from kazmax.api.routes import ROUTES
 from kazmax.authz.permissions import OPERATOR_PERMISSIONS, PERMISSION_AREAS, PERMISSIONS
 from kazmax.authz.roles import BUILTIN_ROLES, ROLES_BY_KEY
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.i18n import Bilingual
 from kazmax.options.areas.people import OPTIONS
 from kazmax.ports.channels import CAPABILITIES, ChannelKind
 from kazmax.services.channels.commands import COMMANDS

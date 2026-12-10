@@ -6,7 +6,7 @@ rate limits, the plan probe, the X data KazmaX keeps, X Chat encryption and
 the X simulator. Adding an X feature later fills in an adapter or a service;
 it never changes these contracts.
 
-Lists of KazmaX's own records page with ``kazmax.core.paging``; lists read from
+Lists of KazmaX's own records page with ``kazmax.kernel.paging``; lists read from
 X keep X's own paging (``XPage``: X's ``next_token`` and the ``includes`` beside
 the page).
 
@@ -37,12 +37,12 @@ from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.effects import EffectResult
-from kazmax.core.i18n import Locale
-from kazmax.core.ids import MemberId, TenantId, WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
-from kazmax.ports.base import Port, tenantless
+from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.base import Port, tenantless
 from kazmax.ports.effects import EffectId
 
 # --------------------------------------------------------------------------
@@ -3300,7 +3300,7 @@ class XQuotaPort(Port):
     """The post ledger: local quota counting and duplicate detection. It never talks to X.
 
     X counts every post it created, so a deleted post still counts here.
-    Duplicate detection compares text folded by ``kazmax.core.text.fold``.
+    Duplicate detection compares text folded by ``kazmax.kernel.text.fold``.
     """
 
     @abstractmethod

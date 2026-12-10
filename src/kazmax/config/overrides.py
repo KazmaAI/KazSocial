@@ -12,9 +12,9 @@ from collections.abc import Awaitable, Callable, Mapping
 from enum import StrEnum
 
 from kazmax.config.settings import Settings
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.ids import WorkspaceId
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import WorkspaceId
 
 logger = logging.getLogger(__name__)
 

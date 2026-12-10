@@ -6,9 +6,9 @@ with the class's option id.
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
+from kazmax.kernel.context import Context
 from kazmax.ports.agent import AgentRecordPort, AgentRun, AgentRunId, AgentStep, AgentStepId, RunQuery
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 from kazmax.ports.tools import ToolCall, ToolDecision, ToolResult
 
 

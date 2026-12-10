@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.core.errors import ConfigError
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.manifest import ContractStatus, load_manifest, parse_manifest
 from kazmax.kernel.versions import satisfies
 

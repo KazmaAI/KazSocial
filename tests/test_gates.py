@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.core.context import Context
-from kazmax.core.i18n import Bilingual
+from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual
 from kazmax.options import anchors, gates
 from kazmax.options.catalog_doc import render
 from kazmax.options.model import Area, Option, Status
 from kazmax.options.registry import AREA_MODULES, all_options, by_id
-from kazmax.ports.base import Adapter, Port, tenantless
+from kazmax.kernel.base import Adapter, Port, tenantless
 
 ROOT = gates.REPO_ROOT
 SRC = gates.PACKAGE_ROOT
@@ -43,14 +43,14 @@ def test_catalogue_has_no_problems() -> None:
 
 def test_catalogue_checker_catches_broken_options() -> None:
     bad = (
-        Option("Bad Id", Area.CORE, B, "py:kazmax.core.ids:new_id"),
-        Option("core.dup", Area.CORE, B, "py:kazmax.core.ids:new_id"),
-        Option("core.dup", Area.CORE, B, "py:kazmax.core.ids:new_id"),
-        Option("core.missing", Area.CORE, B, "py:kazmax.core.ids:nothing_here"),
+        Option("Bad Id", Area.CORE, B, "py:kazmax.kernel.ids:new_id"),
+        Option("core.dup", Area.CORE, B, "py:kazmax.kernel.ids:new_id"),
+        Option("core.dup", Area.CORE, B, "py:kazmax.kernel.ids:new_id"),
+        Option("core.missing", Area.CORE, B, "py:kazmax.kernel.ids:nothing_here"),
         Option("core.table", Area.CORE, B, "table:no_such_table"),
         Option("core.xop", Area.CORE, B, "xop:noSuchOperation"),
         Option("core.kind", Area.CORE, B, "file:README.md"),
-        Option("core.req", Area.CORE, B, "py:kazmax.core.ids:new_id", requires=("core.absent",)),
+        Option("core.req", Area.CORE, B, "py:kazmax.kernel.ids:new_id", requires=("core.absent",)),
     )
     found = anchors.problems(bad, tables=frozenset(), xops=frozenset())
     for needle in ("Bad Id", "declared twice", "core.missing", "no_such_table", "noSuchOperation",
@@ -74,7 +74,7 @@ def test_every_area_has_options() -> None:
 
 
 def test_empty_area_is_caught() -> None:
-    assert "tenancy" in gates.empty_areas([Option("core.x", Area.CORE, B, "py:kazmax.core.ids:new_id")])
+    assert "tenancy" in gates.empty_areas([Option("core.x", Area.CORE, B, "py:kazmax.kernel.ids:new_id")])
 
 
 def test_catalogue_document_is_current() -> None:
@@ -159,13 +159,13 @@ def test_layering_checker_catches_forbidden_imports() -> None:
     found = gates.layering_problems({
         "kazmax.services.sample": ("from kazmax.adapters.channels.teams import TeamsChannel\n", False),
         "kazmax.adapters.x.sample": ("from kazmax.adapters.channels import x\nfrom . import y\n", False),
-        "kazmax.core.sample": ("import kazmax.ports.base\n", False),
+        "kazmax.kernel.sample": ("import kazmax.ports.storage\n", False),
         "kazmax.newpkg.sample": ("", False),
     })
     assert any("services.sample:1 imports kazmax.adapters.channels.teams" in p for p in found)
     assert any("adapters.x.sample:1 imports kazmax.adapters.channels" in p for p in found)
     assert not any("adapters.x.sample:2" in p for p in found)
-    assert any("core.sample:1" in p for p in found)
+    assert any("kernel.sample:1 imports kazmax.ports.storage" in p for p in found)
     assert any("newpkg.sample: its package has no layer" in p for p in found)
 
 

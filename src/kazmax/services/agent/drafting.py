@@ -9,8 +9,8 @@ Port from Kazma (same author, docs/01-from-kazma.md):
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import AgentRequest, DraftKind, DraftOutput, ReviewFinding
 from kazmax.ports.models import ChatModelPort, ChatResponse
 from kazmax.services.agent.runtime import AgentRuntime

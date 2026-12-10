@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
-from kazmax.core.ids import WorkspaceId
-from kazmax.core.paging import PageOf, PageRequest
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import WorkspaceId
+from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.approvals import KillScope, KillSwitch, KillSwitchId, KillSwitchPort
 
 

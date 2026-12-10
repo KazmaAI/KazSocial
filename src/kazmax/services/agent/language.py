@@ -3,13 +3,13 @@
 English and Arabic are equals. A reply goes out in the asker's language unless
 the persona says otherwise. Gulf dialect is read and understood; the reply's
 Arabic register (Modern Standard, light Gulf, or like the asker) is the
-persona's choice. Every comparison of text uses ``kazmax.core.text.fold``.
+persona's choice. Every comparison of text uses ``kazmax.kernel.text.fold``.
 """
 
 from __future__ import annotations
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import (
     DetectedLanguage,
     DialectPort,

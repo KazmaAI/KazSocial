@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from kazmax.core.context import Context
-from kazmax.core.errors import not_wired
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.ports.memory import ForgetLedgerPort, MemoryDataClass, MemoryLifecyclePort
 from kazmax.ports.privacy import PrivacyStorePort
 

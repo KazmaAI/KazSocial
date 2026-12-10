@@ -12,9 +12,9 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from uuid import UUID
 
-from kazmax.core.errors import NoTenant, NotPermitted, RefusedBeforeEffect
-from kazmax.core.i18n import Locale
-from kazmax.core.ids import TenantId, WorkspaceId
+from kazmax.kernel.errors import NoTenant, NotPermitted, RefusedBeforeEffect
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import TenantId, WorkspaceId
 
 
 class ActorKind(StrEnum):

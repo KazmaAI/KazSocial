@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 
-from kazmax.core.context import Context
+from kazmax.kernel.context import Context
 from kazmax.ports.audit import (
     AuditEntry,
     AuditLogPort,
@@ -14,7 +14,7 @@ from kazmax.ports.audit import (
     ChainReport,
     ExportFormat,
 )
-from kazmax.ports.base import Adapter
+from kazmax.kernel.base import Adapter
 
 
 class PostgresAuditLog(Adapter, AuditLogPort):
