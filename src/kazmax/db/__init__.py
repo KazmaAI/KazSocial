@@ -4,7 +4,7 @@
 :mod:`kazmax.db.registry` says what each table is, legacy or a module's. The storage module finds and
 applies every migration (:mod:`kazmax.modules.storage.services.migrations`), binds the tenant to each
 transaction (:mod:`kazmax.modules.storage.services.repository`) and dumps, restores and drills
-(:mod:`kazmax.modules.storage.services.backup`).
+(:mod:`kazmax.modules.backups.services.backup`).
 """
 
 from __future__ import annotations

@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import NewType
+from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -137,6 +137,10 @@ class KeyStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class KeyVersion:
+    """``encryption_keys``: one version of a key; never key material in clear."""
+
+    __columns__: ClassVar[dict[str, str]] = {"key_id": "id"}
+
     key_id: KeyId
     version: int
     purpose: KeyPurpose
@@ -288,6 +292,8 @@ class SecurityEventKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class SecurityEvent:
+    """``security_events``: one security event, kept and forwarded to the SIEM."""
+
     kind: SecurityEventKind
     severity: SecuritySeverity
     occurred_at: datetime

@@ -18,7 +18,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.storage.ports import ObjectStorePort
-from kazmax.ports.secrets import SecretRef
+from kazmax.modules.security.ports import SecretRef
 from kazmax.modules.storage.ports import DatabasePort
 
 logger = logging.getLogger(__name__)

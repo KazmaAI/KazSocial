@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import SecretFinding, SecretScannerPort
+from kazmax.modules.security.ports import SecretFinding, SecretScannerPort
 
 
 class BuiltinSecretScanner(Adapter, SecretScannerPort):
     """Built-in secret scanner. Stub: every method raises NotWired.
 
-    The token shapes declared in kazmax.ports.secrets; linear patterns only.
+    The token shapes declared in kazmax.modules.security.ports; linear patterns only.
     """
 
     option_id = "security.secret_scan.builtin"

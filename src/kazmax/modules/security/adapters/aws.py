@@ -1,10 +1,10 @@
-"""Google Cloud: Secret Manager and Cloud KMS."""
+"""Amazon Web Services: Secrets Manager and KMS."""
 
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import (
+from kazmax.modules.security.ports import (
     KeyId,
     KeyManagementPort,
     KeyPurpose,
@@ -17,13 +17,13 @@ from kazmax.ports.secrets import (
 )
 
 
-class GcpSecretManager(Adapter, SecretStorePort):
-    """Google Secret Manager. Stub: every method raises NotWired.
+class AwsSecretsManager(Adapter, SecretStorePort):
+    """AWS Secrets Manager. Stub: every method raises NotWired.
 
-    google-cloud-secret-manager; KazmaX versions map to secret versions.
+    The Secrets Manager API through aioboto3, with version stages.
     """
 
-    option_id = "secrets.gcp_secret_manager"
+    option_id = "secrets.aws_secrets_manager"
 
     async def put(self, ctx: Context, name: str, value: SecretValue, *, purpose: str) -> SecretRef:
         self._not_wired()
@@ -50,13 +50,14 @@ class GcpSecretManager(Adapter, SecretStorePort):
         self._not_wired()
 
 
-class GcpKms(Adapter, KeyManagementPort):
-    """Google Cloud KMS. Stub: every method raises NotWired.
+class AwsKms(Adapter, KeyManagementPort):
+    """AWS KMS. Stub: every method raises NotWired.
 
-    Cloud KMS encrypt and decrypt with CryptoKey versions; the HSM protection level is supported.
+    KMS GenerateDataKey, Decrypt and ReEncrypt through aioboto3; automatic key rotation; CloudHSM key
+    stores supported.
     """
 
-    option_id = "secrets.kms.gcp"
+    option_id = "secrets.kms.aws"
 
     async def create_key(self, ctx: Context, purpose: KeyPurpose) -> KeyVersion:
         self._not_wired()

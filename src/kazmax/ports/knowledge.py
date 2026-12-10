@@ -30,7 +30,7 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.base import Port
 from kazmax.ports.models import MediaRef, ProviderHealth
-from kazmax.ports.secrets import SecretRef
+from kazmax.modules.security.ports import SecretRef
 from kazmax.ports.tenancy import PageOf, PageRequest
 
 CollectionId = NewType("CollectionId", UUID)

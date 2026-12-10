@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import RateDecision, RateLimiterPort, RateRule
+from kazmax.modules.security.ports import RateDecision, RateLimiterPort, RateRule
 
 
 class InProcessRateLimiter(Adapter, RateLimiterPort):

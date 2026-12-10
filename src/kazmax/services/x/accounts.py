@@ -9,7 +9,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.ports.events import OutboxPort
 from kazmax.ports.observability import AlertPort
-from kazmax.ports.secrets import SecretStorePort
+from kazmax.modules.security.ports import SecretStorePort
 from kazmax.ports.x import (
     XAccountHealth, XAccountId, XAccountRecord, XAccountRecordsPort, XAccountStatus, XApiPort, XAppId,
     XAppRecord, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XBotInfo, XBotRef, XCapabilityPort,

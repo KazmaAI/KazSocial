@@ -1,0 +1,9 @@
+id = "security"
+version = "0.1.0"
+title_en = "Security"
+title_ar = "الأمن"
+layer = 1
+kernel = ">=0.1,<1"
+requires = ["storage"]
+prefixes = ["secrets.", "security."]
+table_prefixes = ["encryption_", "secret_", "vault_", "security_"]

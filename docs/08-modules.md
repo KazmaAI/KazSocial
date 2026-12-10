@@ -162,6 +162,7 @@ the code moves, by the gates.
 |---|---|---|---|
 | 0 | `kernel` | as above | nothing |
 | 1 | `storage` | Postgres, SQLite for development, the migration runner, row security, vectors, objects, cache, backup records | kernel |
+| 1 | `backups` | backup, restore and restore-drill records and the runner (settled by the gates in step 3c) | storage, security |
 | 1 | `security` | the vault and secret references, keys, signing, pseudonyms, rate limits, safe fetch, secret scanning, security events | storage |
 | 1 | `events` | the domain-event outbox and outgoing webhooks | storage, security |
 | 1 | `effects` | the effect journal and idempotency keys | storage, events |
@@ -505,8 +506,16 @@ Still before wiring anything:
    * Still open: the `conv_*` tables get API resources when the api module
      builds routes from the modules; the data classes in the table register
      still carry X's names until the privacy module makes them neutral.
-   Next: `security`, `events`, `effects`, `jobs`, `audit`, `observability`,
-   `i18n`, then `tenancy`, `identity`, `privacy` and `metering`.
+   3c, `security` (done): the vault, keys, signing, pseudonyms, rate
+   limits, safe fetch, secret scanning and security events, with its four
+   tables and 57 options. The record gate found its first drift there:
+   `security_events.kind` had no check of its values, and now allows exactly
+   the contract's kinds. **`backups` became a module of its own** (layer 1,
+   requires `storage` and `security`): backup credentials are vault
+   references, so the backup runner sits above both, and the gates refused
+   it inside `storage`.
+   Next: `events`, `effects`, `jobs`, `audit`, `observability`, `i18n`, then
+   `tenancy`, `identity`, `privacy` and `metering`.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
 5. Build `governor` from the scattered parts, and `flows` from the mention

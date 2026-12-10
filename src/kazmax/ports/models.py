@@ -29,7 +29,7 @@ from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.base import Port
-from kazmax.ports.secrets import SecretRef
+from kazmax.modules.security.ports import SecretRef
 
 ModelProviderId = NewType("ModelProviderId", UUID)
 ModelRouteId = NewType("ModelRouteId", UUID)

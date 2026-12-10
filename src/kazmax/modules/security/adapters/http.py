@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import AddressVerdict, HttpClientPort, OutboundRequest, OutboundResponse
+from kazmax.modules.security.ports import AddressVerdict, HttpClientPort, OutboundRequest, OutboundResponse
 
 
 class PinnedHttpClient(Adapter, HttpClientPort):

@@ -1949,63 +1949,63 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `secrets.aws_secrets_manager` | AWS Secrets Manager | مدير الأسرار في AWS | stub | `py:kazmax.adapters.secrets.aws:AwsSecretsManager` |
-| `secrets.azure_key_vault` | Azure Key Vault secrets | أسرار Azure Key Vault | stub | `py:kazmax.adapters.secrets.azure:AzureKeyVaultSecrets` |
+| `secrets.aws_secrets_manager` | AWS Secrets Manager | مدير الأسرار في AWS | stub | `py:kazmax.modules.security.adapters.aws:AwsSecretsManager` |
+| `secrets.azure_key_vault` | Azure Key Vault secrets | أسرار Azure Key Vault | stub | `py:kazmax.modules.security.adapters.azure:AzureKeyVaultSecrets` |
 | `secrets.encryption_keys` | Key versions | إصدارات المفاتيح | stub | `table:encryption_keys` |
-| `secrets.env` | Environment variables (development) | متغيرات البيئة (للتطوير) | stub | `py:kazmax.adapters.secrets.env:EnvironmentSecrets` |
-| `secrets.envelope.aes_gcm` | Envelope encryption with AES-256-GCM | التشفير المغلّف بخوارزمية AES-256-GCM | stub | `py:kazmax.adapters.secrets.cipher:AesGcmEnvelopeCipher` |
-| `secrets.files` | Mounted secret files | ملفات أسرار مركّبة | stub | `py:kazmax.adapters.secrets.env:MountedFileSecrets` |
-| `secrets.gcp_secret_manager` | Google Secret Manager | مدير الأسرار في Google | stub | `py:kazmax.adapters.secrets.gcp:GcpSecretManager` |
-| `secrets.hashicorp_vault` | HashiCorp Vault | خزنة HashiCorp Vault | stub | `py:kazmax.adapters.secrets.hashicorp:HashiCorpVault` |
-| `secrets.kms.aws` | AWS KMS | خدمة إدارة المفاتيح AWS KMS | stub | `py:kazmax.adapters.secrets.aws:AwsKms` |
-| `secrets.kms.azure_key_vault` | Azure Key Vault keys | مفاتيح Azure Key Vault | stub | `py:kazmax.adapters.secrets.azure:AzureKeyVaultKeys` |
-| `secrets.kms.gcp` | Google Cloud KMS | خدمة إدارة المفاتيح في Google | stub | `py:kazmax.adapters.secrets.gcp:GcpKms` |
-| `secrets.kms.local` | Local master key | مفتاح رئيسي محلي | stub | `py:kazmax.adapters.secrets.kms_local:LocalMasterKey` |
-| `secrets.kms.pkcs11` | Hardware security module (PKCS#11) | وحدة أمان مادية (PKCS#11) | stub | `py:kazmax.adapters.secrets.pkcs11:Pkcs11Hsm` |
-| `secrets.kms.rotation` | Key rotation and re-wrapping | تدوير المفاتيح وإعادة تغليفها | stub | `py:kazmax.ports.secrets:KeyManagementPort.rotate` |
-| `secrets.kms.vault_transit` | HashiCorp Vault Transit keys | مفاتيح Transit في HashiCorp Vault | stub | `py:kazmax.adapters.secrets.hashicorp:VaultTransitKeys` |
-| `secrets.kubernetes` | Kubernetes Secrets | أسرار Kubernetes | stub | `py:kazmax.adapters.secrets.kubernetes:KubernetesSecrets` |
-| `secrets.reference_uri` | secret:// references in settings | مراجع secret:// في الإعدادات | wired | `py:kazmax.ports.secrets:parse_secret_uri` |
+| `secrets.env` | Environment variables (development) | متغيرات البيئة (للتطوير) | stub | `py:kazmax.modules.security.adapters.env:EnvironmentSecrets` |
+| `secrets.envelope.aes_gcm` | Envelope encryption with AES-256-GCM | التشفير المغلّف بخوارزمية AES-256-GCM | stub | `py:kazmax.modules.security.adapters.cipher:AesGcmEnvelopeCipher` |
+| `secrets.files` | Mounted secret files | ملفات أسرار مركّبة | stub | `py:kazmax.modules.security.adapters.env:MountedFileSecrets` |
+| `secrets.gcp_secret_manager` | Google Secret Manager | مدير الأسرار في Google | stub | `py:kazmax.modules.security.adapters.gcp:GcpSecretManager` |
+| `secrets.hashicorp_vault` | HashiCorp Vault | خزنة HashiCorp Vault | stub | `py:kazmax.modules.security.adapters.hashicorp:HashiCorpVault` |
+| `secrets.kms.aws` | AWS KMS | خدمة إدارة المفاتيح AWS KMS | stub | `py:kazmax.modules.security.adapters.aws:AwsKms` |
+| `secrets.kms.azure_key_vault` | Azure Key Vault keys | مفاتيح Azure Key Vault | stub | `py:kazmax.modules.security.adapters.azure:AzureKeyVaultKeys` |
+| `secrets.kms.gcp` | Google Cloud KMS | خدمة إدارة المفاتيح في Google | stub | `py:kazmax.modules.security.adapters.gcp:GcpKms` |
+| `secrets.kms.local` | Local master key | مفتاح رئيسي محلي | stub | `py:kazmax.modules.security.adapters.kms_local:LocalMasterKey` |
+| `secrets.kms.pkcs11` | Hardware security module (PKCS#11) | وحدة أمان مادية (PKCS#11) | stub | `py:kazmax.modules.security.adapters.pkcs11:Pkcs11Hsm` |
+| `secrets.kms.rotation` | Key rotation and re-wrapping | تدوير المفاتيح وإعادة تغليفها | stub | `py:kazmax.modules.security.ports:KeyManagementPort.rotate` |
+| `secrets.kms.vault_transit` | HashiCorp Vault Transit keys | مفاتيح Transit في HashiCorp Vault | stub | `py:kazmax.modules.security.adapters.hashicorp:VaultTransitKeys` |
+| `secrets.kubernetes` | Kubernetes Secrets | أسرار Kubernetes | stub | `py:kazmax.modules.security.adapters.kubernetes:KubernetesSecrets` |
+| `secrets.reference_uri` | secret:// references in settings | مراجع secret:// في الإعدادات | wired | `py:kazmax.modules.security.ports:parse_secret_uri` |
 | `secrets.refs` | Secret references | مراجع الأسرار | stub | `table:secret_refs` |
-| `secrets.rotation` | Secret rotation | تدوير الأسرار | stub | `py:kazmax.ports.secrets:SecretStorePort.rotate` |
-| `secrets.value_wrapper` | Secret values that never print | قيم سرية لا تُطبع أبدًا | wired | `py:kazmax.ports.secrets:SecretValue` |
-| `secrets.vault.builtin` | Built-in encrypted vault | الخزنة المشفرة المدمجة | stub | `py:kazmax.adapters.secrets.vault:BuiltinVault` |
+| `secrets.rotation` | Secret rotation | تدوير الأسرار | stub | `py:kazmax.modules.security.ports:SecretStorePort.rotate` |
+| `secrets.value_wrapper` | Secret values that never print | قيم سرية لا تُطبع أبدًا | wired | `py:kazmax.modules.security.ports:SecretValue` |
+| `secrets.vault.builtin` | Built-in encrypted vault | الخزنة المشفرة المدمجة | stub | `py:kazmax.modules.security.adapters.vault:BuiltinVault` |
 | `secrets.vault_storage` | Encrypted vault rows | صفوف الخزنة المشفرة | stub | `table:vault_secrets` |
-| `security.blind_index` | Searching encrypted columns (blind index) | البحث في الأعمدة المشفرة (فهرس أعمى) | stub | `py:kazmax.ports.secrets:CipherPort.blind_index` |
-| `security.column_encryption` | Column encryption at rest | تشفير الأعمدة أثناء التخزين | stub | `py:kazmax.ports.secrets:CipherPort.encrypt_column` |
-| `security.crypto.aes_siv` | Deterministic encryption (AES-SIV) | التشفير الحتمي (AES-SIV) | stub | `py:kazmax.adapters.secrets.cipher:AesSivCipher` |
+| `security.blind_index` | Searching encrypted columns (blind index) | البحث في الأعمدة المشفرة (فهرس أعمى) | stub | `py:kazmax.modules.security.ports:CipherPort.blind_index` |
+| `security.column_encryption` | Column encryption at rest | تشفير الأعمدة أثناء التخزين | stub | `py:kazmax.modules.security.ports:CipherPort.encrypt_column` |
+| `security.crypto.aes_siv` | Deterministic encryption (AES-SIV) | التشفير الحتمي (AES-SIV) | stub | `py:kazmax.modules.security.adapters.cipher:AesSivCipher` |
 | `security.csp` | Content Security Policy | سياسة أمان المحتوى | stub | `py:kazmax.config.security:ContentSecurityPolicy` |
-| `security.csrf` | CSRF protection | الحماية من تزوير الطلبات عبر المواقع | stub | `py:kazmax.ports.secrets:WebGuardPort.verify_csrf` |
+| `security.csrf` | CSRF protection | الحماية من تزوير الطلبات عبر المواقع | stub | `py:kazmax.modules.security.ports:WebGuardPort.verify_csrf` |
 | `security.dependency_pinning` | Pinned, hash-checked dependencies | اعتماديات مثبّتة الإصدار ومفحوصة البصمة | stub | `py:kazmax.plugins.supply_chain:verify_pins` |
 | `security.events` | Security event records | سجلات الأحداث الأمنية | stub | `table:security_events` |
-| `security.events.postgres` | Security events in Postgres | الأحداث الأمنية في بوستغريس | stub | `py:kazmax.adapters.secrets.security_events:PostgresSecurityEvents` |
-| `security.headers` | Security headers on every response | ترويسات الأمان في كل استجابة | stub | `py:kazmax.ports.secrets:WebGuardPort.security_headers` |
-| `security.http.egress_proxy` | HTTP through an egress proxy | HTTP عبر وكيل خروج | stub | `py:kazmax.adapters.secrets.http:EgressProxyHttpClient` |
-| `security.http.pinned` | HTTP client pinned to checked addresses | عميل HTTP مثبّت على عناوين مفحوصة | stub | `py:kazmax.adapters.secrets.http:PinnedHttpClient` |
+| `security.events.postgres` | Security events in Postgres | الأحداث الأمنية في بوستغريس | stub | `py:kazmax.modules.security.adapters.security_events:PostgresSecurityEvents` |
+| `security.headers` | Security headers on every response | ترويسات الأمان في كل استجابة | stub | `py:kazmax.modules.security.ports:WebGuardPort.security_headers` |
+| `security.http.egress_proxy` | HTTP through an egress proxy | HTTP عبر وكيل خروج | stub | `py:kazmax.modules.security.adapters.http:EgressProxyHttpClient` |
+| `security.http.pinned` | HTTP client pinned to checked addresses | عميل HTTP مثبّت على عناوين مفحوصة | stub | `py:kazmax.modules.security.adapters.http:PinnedHttpClient` |
 | `security.image_signing` | Signed container images | صور حاويات موقّعة | stub | `py:kazmax.plugins.supply_chain:verify_image_signature` |
-| `security.ip_allowlist` | IP allowlist enforcement | فرض قائمة عناوين IP المسموحة | stub | `py:kazmax.ports.secrets:WebGuardPort.check_ip` |
-| `security.masking.by_key` | Masking secrets by key name | إخفاء الأسرار حسب اسم المفتاح | stub | `py:kazmax.ports.secrets:key_is_secret` |
-| `security.masking.by_value` | Masking secrets by their shape | إخفاء الأسرار حسب شكلها | stub | `py:kazmax.ports.secrets:mask_tokens` |
-| `security.masking.deep` | Masking nested settings and payloads | إخفاء الأسرار في البيانات المتداخلة | stub | `py:kazmax.ports.secrets:mask_deep` |
-| `security.mtls.inbound` | Mutual TLS for API clients | مصادقة TLS المتبادلة لعملاء الواجهة البرمجية | stub | `py:kazmax.ports.secrets:WebGuardPort.verify_client_certificate` |
-| `security.mtls.outbound` | Client certificates on outbound calls | شهادات العميل في الاتصالات الصادرة | stub | `py:kazmax.ports.secrets:ClientCertificate` |
+| `security.ip_allowlist` | IP allowlist enforcement | فرض قائمة عناوين IP المسموحة | stub | `py:kazmax.modules.security.ports:WebGuardPort.check_ip` |
+| `security.masking.by_key` | Masking secrets by key name | إخفاء الأسرار حسب اسم المفتاح | stub | `py:kazmax.modules.security.ports:key_is_secret` |
+| `security.masking.by_value` | Masking secrets by their shape | إخفاء الأسرار حسب شكلها | stub | `py:kazmax.modules.security.ports:mask_tokens` |
+| `security.masking.deep` | Masking nested settings and payloads | إخفاء الأسرار في البيانات المتداخلة | stub | `py:kazmax.modules.security.ports:mask_deep` |
+| `security.mtls.inbound` | Mutual TLS for API clients | مصادقة TLS المتبادلة لعملاء الواجهة البرمجية | stub | `py:kazmax.modules.security.ports:WebGuardPort.verify_client_certificate` |
+| `security.mtls.outbound` | Client certificates on outbound calls | شهادات العميل في الاتصالات الصادرة | stub | `py:kazmax.modules.security.ports:ClientCertificate` |
 | `security.rate_limit.api` | API rate limits | حدود معدل الواجهة البرمجية | stub | `py:kazmax.config.security:ApiRateLimits` |
-| `security.rate_limit.memory` | In-process rate limiter | محدِّد معدل داخل العملية | stub | `py:kazmax.adapters.secrets.rate_limit:InProcessRateLimiter` |
-| `security.rate_limit.redis` | Rate limiter on Redis or Valkey | محدِّد معدل على Redis أو Valkey | stub | `py:kazmax.adapters.secrets.rate_limit:RedisRateLimiter` |
+| `security.rate_limit.memory` | In-process rate limiter | محدِّد معدل داخل العملية | stub | `py:kazmax.modules.security.adapters.rate_limit:InProcessRateLimiter` |
+| `security.rate_limit.redis` | Rate limiter on Redis or Valkey | محدِّد معدل على Redis أو Valkey | stub | `py:kazmax.modules.security.adapters.rate_limit:RedisRateLimiter` |
 | `security.rate_limit.sign_in` | Sign-in rate limits | حدود معدل تسجيل الدخول | stub | `py:kazmax.config.security:SignInRateLimits` |
 | `security.sbom` | Software bill of materials (SBOM) | قائمة مكونات البرمجيات (SBOM) | stub | `py:kazmax.plugins.supply_chain:generate_sbom` |
-| `security.secret_scan.builtin` | Built-in secret scanner | ماسح الأسرار المدمج | stub | `py:kazmax.adapters.secrets.secret_scan:BuiltinSecretScanner` |
-| `security.secret_scan.gitleaks` | Gitleaks secret scanner | ماسح الأسرار Gitleaks | stub | `py:kazmax.adapters.secrets.secret_scan:GitleaksScanner` |
+| `security.secret_scan.builtin` | Built-in secret scanner | ماسح الأسرار المدمج | stub | `py:kazmax.modules.security.adapters.secret_scan:BuiltinSecretScanner` |
+| `security.secret_scan.gitleaks` | Gitleaks secret scanner | ماسح الأسرار Gitleaks | stub | `py:kazmax.modules.security.adapters.secret_scan:GitleaksScanner` |
 | `security.secret_scan.repository` | Secret scanning of the code and images | فحص الشيفرة وصور الحاويات بحثًا عن أسرار | stub | `py:kazmax.plugins.supply_chain:scan_repository` |
-| `security.signing.ed25519` | Ed25519 signatures | توقيعات Ed25519 | stub | `py:kazmax.adapters.secrets.signing:Ed25519Signer` |
-| `security.signing.hmac_sha256` | HMAC-SHA256 signatures | توقيعات HMAC-SHA256 | stub | `py:kazmax.adapters.secrets.signing:HmacSha256Signer` |
-| `security.signing.verify` | Verifying signed requests | التحقق من الطلبات الموقّعة | stub | `py:kazmax.ports.secrets:RequestSignerPort.verify` |
-| `security.ssrf.address_check` | Refusing private and metadata addresses | رفض العناوين الداخلية وعناوين البيانات الوصفية | stub | `py:kazmax.ports.secrets:HttpClientPort.check_address` |
+| `security.signing.ed25519` | Ed25519 signatures | توقيعات Ed25519 | stub | `py:kazmax.modules.security.adapters.signing:Ed25519Signer` |
+| `security.signing.hmac_sha256` | HMAC-SHA256 signatures | توقيعات HMAC-SHA256 | stub | `py:kazmax.modules.security.adapters.signing:HmacSha256Signer` |
+| `security.signing.verify` | Verifying signed requests | التحقق من الطلبات الموقّعة | stub | `py:kazmax.modules.security.ports:RequestSignerPort.verify` |
+| `security.ssrf.address_check` | Refusing private and metadata addresses | رفض العناوين الداخلية وعناوين البيانات الوصفية | stub | `py:kazmax.modules.security.ports:HttpClientPort.check_address` |
 | `security.tls` | TLS settings | إعدادات بروتوكول TLS | stub | `py:kazmax.config.security:TlsSettings` |
-| `security.trusted_proxies` | Client address behind trusted proxies | عنوان العميل خلف وكلاء موثوقين | stub | `py:kazmax.ports.secrets:WebGuardPort.client_ip` |
+| `security.trusted_proxies` | Client address behind trusted proxies | عنوان العميل خلف وكلاء موثوقين | stub | `py:kazmax.modules.security.ports:WebGuardPort.client_ip` |
 | `security.vulnerability_scan` | Dependency vulnerability scanning | فحص الاعتماديات بحثًا عن الثغرات | stub | `py:kazmax.plugins.supply_chain:audit_dependencies` |
-| `security.web_guard.behind_proxy` | Request guard behind a reverse proxy | حارس الطلبات خلف وكيل عكسي | stub | `py:kazmax.adapters.secrets.web_guard:ProxyAwareWebGuard` |
-| `security.web_guard.builtin` | Built-in request guard | حارس الطلبات المدمج | stub | `py:kazmax.adapters.secrets.web_guard:BuiltinWebGuard` |
+| `security.web_guard.behind_proxy` | Request guard behind a reverse proxy | حارس الطلبات خلف وكيل عكسي | stub | `py:kazmax.modules.security.adapters.web_guard:ProxyAwareWebGuard` |
+| `security.web_guard.builtin` | Built-in request guard | حارس الطلبات المدمج | stub | `py:kazmax.modules.security.adapters.web_guard:BuiltinWebGuard` |
 
 ## privacy
 
@@ -2047,7 +2047,7 @@ calling it raises `NotWired`.
 | `privacy.no_sensitive_inference` | No inference of sensitive traits | منع استنتاج السمات الحساسة | stub | `py:kazmax.services.privacy.sensitive:SensitiveInferenceGuard.check` |
 | `privacy.offboarding.erase` | Erase an organisation's data | محو بيانات جهة | stub | `py:kazmax.services.privacy.offboarding:OffboardingService.erase_tenant` |
 | `privacy.offboarding.export` | Export everything when an organisation leaves | تصدير كل البيانات عند مغادرة الجهة | stub | `py:kazmax.services.privacy.offboarding:OffboardingService.export_all` |
-| `privacy.pseudonymise.hmac` | Keyed pseudonyms (HMAC-SHA256) | أسماء مستعارة بمفتاح (HMAC-SHA256) | stub | `py:kazmax.adapters.secrets.pseudonym:HmacPseudonymiser` |
+| `privacy.pseudonymise.hmac` | Keyed pseudonyms (HMAC-SHA256) | أسماء مستعارة بمفتاح (HMAC-SHA256) | stub | `py:kazmax.modules.security.adapters.pseudonym:HmacPseudonymiser` |
 | `privacy.residency.enforce` | Refuse transfers outside the region | رفض نقل البيانات خارج المنطقة | stub | `py:kazmax.services.privacy.residency:ResidencyService.check_destination` |
 | `privacy.residency.region` | Data residency per organisation | إقامة البيانات لكل جهة | stub | `py:kazmax.services.privacy.residency:ResidencyService.region_of` |
 | `privacy.retention.rules` | Retention rules per data class | قواعد الاحتفاظ لكل فئة بيانات | stub | `table:retention_policies` |
@@ -2687,18 +2687,18 @@ calling it raises `NotWired`.
 | `config.tenant_overrides` | Per-organisation settings | إعدادات لكل جهة | stub | `py:kazmax.config.overrides:SettingsResolver.for_tenant` |
 | `config.validation` | Settings validation | التحقق من صحة الإعدادات | stub | `py:kazmax.config.validation:validate` |
 | `config.workspace_overrides` | Per-workspace settings | إعدادات لكل مساحة عمل | stub | `py:kazmax.config.overrides:SettingsResolver.for_workspace` |
-| `deploy.backup.objects` | Object store backups | النسخ الاحتياطي لمخزن الكائنات | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.copy_objects` |
-| `deploy.backup.postgres` | Postgres backups | النسخ الاحتياطي لبوستغريس | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.dump_postgres` |
+| `deploy.backup.objects` | Object store backups | النسخ الاحتياطي لمخزن الكائنات | stub | `py:kazmax.modules.backups.services.backup:BackupRunner.copy_objects` |
+| `deploy.backup.postgres` | Postgres backups | النسخ الاحتياطي لبوستغريس | stub | `py:kazmax.modules.backups.services.backup:BackupRunner.dump_postgres` |
 | `deploy.backup.records` | Backup and drill records | سجلات النسخ الاحتياطي وتمارين الاستعادة | stub | `table:backup_runs` |
-| `deploy.backup.restic` | Encrypted offsite backups with restic | نسخ احتياطية مشفرة خارج الموقع عبر restic | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.restic_snapshot` |
+| `deploy.backup.restic` | Encrypted offsite backups with restic | نسخ احتياطية مشفرة خارج الموقع عبر restic | stub | `py:kazmax.modules.backups.services.backup:BackupRunner.restic_snapshot` |
 | `deploy.compose` | Docker Compose | التشغيل عبر Docker Compose | stub | `py:kazmax.config.deployment:DeploymentMode.COMPOSE` |
 | `deploy.container_image` | Container image (non-root, Python 3.12) | صورة حاوية (دون صلاحيات الجذر، Python 3.12) | stub | `py:kazmax.config.deployment:main` |
 | `deploy.graceful_shutdown` | Graceful shutdown | إيقاف سلس | stub | `py:kazmax.config.deployment:graceful_shutdown` |
 | `deploy.ha` | Several app and worker replicas | عدة نسخ من التطبيق والعمّال | stub | `py:kazmax.config.deployment:HighAvailability` |
 | `deploy.helm` | Kubernetes with Helm | التشغيل على Kubernetes عبر Helm | stub | `py:kazmax.config.deployment:DeploymentMode.KUBERNETES` |
 | `deploy.offline` | Offline install bundle | حزمة تثبيت دون اتصال بالإنترنت | stub | `py:kazmax.config.deployment:check_offline_bundle` |
-| `deploy.restore` | Restore | الاستعادة | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.restore` |
-| `deploy.restore_drill` | Restore drill | تمرين الاستعادة | stub | `py:kazmax.modules.storage.services.backup:BackupRunner.restore_drill` |
+| `deploy.restore` | Restore | الاستعادة | stub | `py:kazmax.modules.backups.services.backup:BackupRunner.restore` |
+| `deploy.restore_drill` | Restore drill | تمرين الاستعادة | stub | `py:kazmax.modules.backups.services.backup:BackupRunner.restore_drill` |
 | `deploy.roles.api` | API process | عملية الواجهة البرمجية | stub | `py:kazmax.config.deployment:ProcessRole.API` |
 | `deploy.roles.dispatcher` | Event dispatcher process | عملية موزّع الأحداث | stub | `py:kazmax.config.deployment:ProcessRole.DISPATCHER` |
 | `deploy.roles.migrate` | Migration step | خطوة الترحيل | stub | `py:kazmax.config.deployment:ProcessRole.MIGRATE` |

@@ -11,8 +11,8 @@ from kazmax.config.flags import FLAGS
 from kazmax.kernel.i18n import Bilingual
 from kazmax.events.catalog import EVENT_TYPES, is_known
 from kazmax.options.anchors import ID_PATTERN, problems
-from kazmax.modules.storage.options import OPTIONS as STORAGE_OPTIONS
 from kazmax.options.areas.platform import OPTIONS
+from kazmax.options.registry import all_options
 from kazmax.options.model import Area, Status
 from kazmax.ports.observability import ALERT_CATALOGUE
 from kazmax.ports.privacy import SENSITIVE_CATEGORIES
@@ -69,7 +69,7 @@ def test_alerts_and_flags_are_bilingual() -> None:
 
 
 def test_platform_options_hold() -> None:
-    assert problems((*OPTIONS, *STORAGE_OPTIONS)) == []
+    assert problems(all_options()) == []
 
 
 def test_platform_options_use_platform_prefixes_and_areas() -> None:

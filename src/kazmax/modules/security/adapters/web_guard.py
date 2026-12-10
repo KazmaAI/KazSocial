@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import ClientIdentity, Surface, WebGuardPort
+from kazmax.modules.security.ports import ClientIdentity, Surface, WebGuardPort
 
 
 class BuiltinWebGuard(Adapter, WebGuardPort):

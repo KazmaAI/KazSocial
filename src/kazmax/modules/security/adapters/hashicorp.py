@@ -1,10 +1,10 @@
-"""Amazon Web Services: Secrets Manager and KMS."""
+"""HashiCorp Vault: secrets (KV v2) and keys (Transit)."""
 
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import (
+from kazmax.modules.security.ports import (
     KeyId,
     KeyManagementPort,
     KeyPurpose,
@@ -17,13 +17,13 @@ from kazmax.ports.secrets import (
 )
 
 
-class AwsSecretsManager(Adapter, SecretStorePort):
-    """AWS Secrets Manager. Stub: every method raises NotWired.
+class HashiCorpVault(Adapter, SecretStorePort):
+    """HashiCorp Vault. Stub: every method raises NotWired.
 
-    The Secrets Manager API through aioboto3, with version stages.
+    Vault's KV v2 HTTP API through hvac, with AppRole, Kubernetes or JWT auth; a path per tenant.
     """
 
-    option_id = "secrets.aws_secrets_manager"
+    option_id = "secrets.hashicorp_vault"
 
     async def put(self, ctx: Context, name: str, value: SecretValue, *, purpose: str) -> SecretRef:
         self._not_wired()
@@ -50,14 +50,13 @@ class AwsSecretsManager(Adapter, SecretStorePort):
         self._not_wired()
 
 
-class AwsKms(Adapter, KeyManagementPort):
-    """AWS KMS. Stub: every method raises NotWired.
+class VaultTransitKeys(Adapter, KeyManagementPort):
+    """HashiCorp Vault Transit keys. Stub: every method raises NotWired.
 
-    KMS GenerateDataKey, Decrypt and ReEncrypt through aioboto3; automatic key rotation; CloudHSM key
-    stores supported.
+    Vault's Transit engine: datakey, decrypt and rewrap; versioned keys with rotation.
     """
 
-    option_id = "secrets.kms.aws"
+    option_id = "secrets.kms.vault_transit"
 
     async def create_key(self, ctx: Context, purpose: KeyPurpose) -> KeyVersion:
         self._not_wired()

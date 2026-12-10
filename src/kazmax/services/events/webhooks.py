@@ -19,7 +19,7 @@ from kazmax.ports.events import (
     WebhookSenderPort,
     WebhookStorePort,
 )
-from kazmax.ports.secrets import SecretStorePort
+from kazmax.modules.security.ports import SecretStorePort
 
 logger = logging.getLogger(__name__)
 

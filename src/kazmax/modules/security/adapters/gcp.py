@@ -1,10 +1,10 @@
-"""HashiCorp Vault: secrets (KV v2) and keys (Transit)."""
+"""Google Cloud: Secret Manager and Cloud KMS."""
 
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import (
+from kazmax.modules.security.ports import (
     KeyId,
     KeyManagementPort,
     KeyPurpose,
@@ -17,13 +17,13 @@ from kazmax.ports.secrets import (
 )
 
 
-class HashiCorpVault(Adapter, SecretStorePort):
-    """HashiCorp Vault. Stub: every method raises NotWired.
+class GcpSecretManager(Adapter, SecretStorePort):
+    """Google Secret Manager. Stub: every method raises NotWired.
 
-    Vault's KV v2 HTTP API through hvac, with AppRole, Kubernetes or JWT auth; a path per tenant.
+    google-cloud-secret-manager; KazmaX versions map to secret versions.
     """
 
-    option_id = "secrets.hashicorp_vault"
+    option_id = "secrets.gcp_secret_manager"
 
     async def put(self, ctx: Context, name: str, value: SecretValue, *, purpose: str) -> SecretRef:
         self._not_wired()
@@ -50,13 +50,13 @@ class HashiCorpVault(Adapter, SecretStorePort):
         self._not_wired()
 
 
-class VaultTransitKeys(Adapter, KeyManagementPort):
-    """HashiCorp Vault Transit keys. Stub: every method raises NotWired.
+class GcpKms(Adapter, KeyManagementPort):
+    """Google Cloud KMS. Stub: every method raises NotWired.
 
-    Vault's Transit engine: datakey, decrypt and rewrap; versioned keys with rotation.
+    Cloud KMS encrypt and decrypt with CryptoKey versions; the HSM protection level is supported.
     """
 
-    option_id = "secrets.kms.vault_transit"
+    option_id = "secrets.kms.gcp"
 
     async def create_key(self, ctx: Context, purpose: KeyPurpose) -> KeyVersion:
         self._not_wired()

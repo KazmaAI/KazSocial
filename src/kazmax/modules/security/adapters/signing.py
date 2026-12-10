@@ -7,7 +7,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import RequestSignerPort, SecretRef
+from kazmax.modules.security.ports import RequestSignerPort, SecretRef
 
 
 class HmacSha256Signer(Adapter, RequestSignerPort):

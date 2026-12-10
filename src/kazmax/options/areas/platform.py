@@ -12,278 +12,6 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.options.model import Area, Option, Status
 
 OPTIONS: tuple[Option, ...] = (
-    # --- secrets --------------------------------------------------------------------------------------------
-    Option(
-        "secrets.aws_secrets_manager", Area.SECURITY, B("AWS Secrets Manager", "مدير الأسرار في AWS"),
-        "py:kazmax.adapters.secrets.aws:AwsSecretsManager",
-    ),
-    Option(
-        "secrets.azure_key_vault", Area.SECURITY, B("Azure Key Vault secrets", "أسرار Azure Key Vault"),
-        "py:kazmax.adapters.secrets.azure:AzureKeyVaultSecrets",
-    ),
-    Option(
-        "secrets.encryption_keys", Area.SECURITY, B("Key versions", "إصدارات المفاتيح"),
-        "table:encryption_keys",
-        notes="Versions and wrapped keys only; never key material in clear.",
-    ),
-    Option(
-        "secrets.env", Area.SECURITY, B("Environment variables (development)", "متغيرات البيئة (للتطوير)"),
-        "py:kazmax.adapters.secrets.env:EnvironmentSecrets",
-        notes="Development only.",
-    ),
-    Option(
-        "secrets.envelope.aes_gcm", Area.SECURITY,
-        B("Envelope encryption with AES-256-GCM", "التشفير المغلّف بخوارزمية AES-256-GCM"),
-        "py:kazmax.adapters.secrets.cipher:AesGcmEnvelopeCipher",
-    ),
-    Option(
-        "secrets.files", Area.SECURITY, B("Mounted secret files", "ملفات أسرار مركّبة"),
-        "py:kazmax.adapters.secrets.env:MountedFileSecrets",
-    ),
-    Option(
-        "secrets.gcp_secret_manager", Area.SECURITY, B("Google Secret Manager", "مدير الأسرار في Google"),
-        "py:kazmax.adapters.secrets.gcp:GcpSecretManager",
-    ),
-    Option(
-        "secrets.hashicorp_vault", Area.SECURITY, B("HashiCorp Vault", "خزنة HashiCorp Vault"),
-        "py:kazmax.adapters.secrets.hashicorp:HashiCorpVault",
-    ),
-    Option(
-        "secrets.kms.aws", Area.SECURITY, B("AWS KMS", "خدمة إدارة المفاتيح AWS KMS"),
-        "py:kazmax.adapters.secrets.aws:AwsKms",
-    ),
-    Option(
-        "secrets.kms.azure_key_vault", Area.SECURITY, B("Azure Key Vault keys", "مفاتيح Azure Key Vault"),
-        "py:kazmax.adapters.secrets.azure:AzureKeyVaultKeys",
-    ),
-    Option(
-        "secrets.kms.gcp", Area.SECURITY, B("Google Cloud KMS", "خدمة إدارة المفاتيح في Google"),
-        "py:kazmax.adapters.secrets.gcp:GcpKms",
-    ),
-    Option(
-        "secrets.kms.local", Area.SECURITY, B("Local master key", "مفتاح رئيسي محلي"),
-        "py:kazmax.adapters.secrets.kms_local:LocalMasterKey",
-        notes="For single-server and offline installs; keep the key file out of backups of the data.",
-    ),
-    Option(
-        "secrets.kms.pkcs11", Area.SECURITY,
-        B("Hardware security module (PKCS#11)", "وحدة أمان مادية (PKCS#11)"),
-        "py:kazmax.adapters.secrets.pkcs11:Pkcs11Hsm",
-    ),
-    Option(
-        "secrets.kms.rotation", Area.SECURITY,
-        B("Key rotation and re-wrapping", "تدوير المفاتيح وإعادة تغليفها"),
-        "py:kazmax.ports.secrets:KeyManagementPort.rotate",
-    ),
-    Option(
-        "secrets.kms.vault_transit", Area.SECURITY,
-        B("HashiCorp Vault Transit keys", "مفاتيح Transit في HashiCorp Vault"),
-        "py:kazmax.adapters.secrets.hashicorp:VaultTransitKeys",
-    ),
-    Option(
-        "secrets.kubernetes", Area.SECURITY, B("Kubernetes Secrets", "أسرار Kubernetes"),
-        "py:kazmax.adapters.secrets.kubernetes:KubernetesSecrets",
-    ),
-    Option(
-        "secrets.reference_uri", Area.SECURITY,
-        B("secret:// references in settings", "مراجع secret:// في الإعدادات"),
-        "py:kazmax.ports.secrets:parse_secret_uri",
-        status=Status.WIRED,
-    ),
-    Option(
-        "secrets.refs", Area.SECURITY, B("Secret references", "مراجع الأسرار"),
-        "table:secret_refs",
-    ),
-    Option(
-        "secrets.rotation", Area.SECURITY, B("Secret rotation", "تدوير الأسرار"),
-        "py:kazmax.ports.secrets:SecretStorePort.rotate",
-    ),
-    Option(
-        "secrets.value_wrapper", Area.SECURITY,
-        B("Secret values that never print", "قيم سرية لا تُطبع أبدًا"),
-        "py:kazmax.ports.secrets:SecretValue",
-        status=Status.WIRED,
-    ),
-    Option(
-        "secrets.vault.builtin", Area.SECURITY, B("Built-in encrypted vault", "الخزنة المشفرة المدمجة"),
-        "py:kazmax.adapters.secrets.vault:BuiltinVault",
-        requires=("storage.postgres", "secrets.envelope.aes_gcm"),
-    ),
-    Option(
-        "secrets.vault_storage", Area.SECURITY, B("Encrypted vault rows", "صفوف الخزنة المشفرة"),
-        "table:vault_secrets",
-    ),
-    # --- security -------------------------------------------------------------------------------------------
-    Option(
-        "security.blind_index", Area.SECURITY,
-        B("Searching encrypted columns (blind index)", "البحث في الأعمدة المشفرة (فهرس أعمى)"),
-        "py:kazmax.ports.secrets:CipherPort.blind_index",
-    ),
-    Option(
-        "security.column_encryption", Area.SECURITY,
-        B("Column encryption at rest", "تشفير الأعمدة أثناء التخزين"),
-        "py:kazmax.ports.secrets:CipherPort.encrypt_column",
-        requires=("secrets.envelope.aes_gcm",),
-    ),
-    Option(
-        "security.crypto.aes_siv", Area.SECURITY,
-        B("Deterministic encryption (AES-SIV)", "التشفير الحتمي (AES-SIV)"),
-        "py:kazmax.adapters.secrets.cipher:AesSivCipher",
-    ),
-    Option(
-        "security.csp", Area.SECURITY, B("Content Security Policy", "سياسة أمان المحتوى"),
-        "py:kazmax.config.security:ContentSecurityPolicy",
-    ),
-    Option(
-        "security.csrf", Area.SECURITY, B("CSRF protection", "الحماية من تزوير الطلبات عبر المواقع"),
-        "py:kazmax.ports.secrets:WebGuardPort.verify_csrf",
-    ),
-    Option(
-        "security.dependency_pinning", Area.SECURITY,
-        B("Pinned, hash-checked dependencies", "اعتماديات مثبّتة الإصدار ومفحوصة البصمة"),
-        "py:kazmax.plugins.supply_chain:verify_pins",
-    ),
-    Option(
-        "security.events", Area.SECURITY, B("Security event records", "سجلات الأحداث الأمنية"),
-        "table:security_events",
-    ),
-    Option(
-        "security.events.postgres", Area.SECURITY,
-        B("Security events in Postgres", "الأحداث الأمنية في بوستغريس"),
-        "py:kazmax.adapters.secrets.security_events:PostgresSecurityEvents",
-        requires=("storage.postgres",),
-    ),
-    Option(
-        "security.headers", Area.SECURITY,
-        B("Security headers on every response", "ترويسات الأمان في كل استجابة"),
-        "py:kazmax.ports.secrets:WebGuardPort.security_headers",
-    ),
-    Option(
-        "security.http.egress_proxy", Area.SECURITY, B("HTTP through an egress proxy", "HTTP عبر وكيل خروج"),
-        "py:kazmax.adapters.secrets.http:EgressProxyHttpClient",
-    ),
-    Option(
-        "security.http.pinned", Area.SECURITY,
-        B("HTTP client pinned to checked addresses", "عميل HTTP مثبّت على عناوين مفحوصة"),
-        "py:kazmax.adapters.secrets.http:PinnedHttpClient",
-        notes="Port of Kazma's ssrf, ssrf_pin and pinned_request design.",
-    ),
-    Option(
-        "security.image_signing", Area.SECURITY, B("Signed container images", "صور حاويات موقّعة"),
-        "py:kazmax.plugins.supply_chain:verify_image_signature",
-        notes="Sigstore cosign signatures and attestations.",
-    ),
-    Option(
-        "security.ip_allowlist", Area.SECURITY, B("IP allowlist enforcement", "فرض قائمة عناوين IP المسموحة"),
-        "py:kazmax.ports.secrets:WebGuardPort.check_ip",
-        notes="Lists live in ip_allowlists; this is the one place that enforces them.",
-    ),
-    Option(
-        "security.masking.by_key", Area.SECURITY,
-        B("Masking secrets by key name", "إخفاء الأسرار حسب اسم المفتاح"),
-        "py:kazmax.ports.secrets:key_is_secret",
-        notes="Port of Kazma's config_mask.",
-    ),
-    Option(
-        "security.masking.by_value", Area.SECURITY,
-        B("Masking secrets by their shape", "إخفاء الأسرار حسب شكلها"),
-        "py:kazmax.ports.secrets:mask_tokens",
-        notes="Port of Kazma's token_shapes.",
-    ),
-    Option(
-        "security.masking.deep", Area.SECURITY,
-        B("Masking nested settings and payloads", "إخفاء الأسرار في البيانات المتداخلة"),
-        "py:kazmax.ports.secrets:mask_deep",
-    ),
-    Option(
-        "security.mtls.inbound", Area.SECURITY,
-        B("Mutual TLS for API clients", "مصادقة TLS المتبادلة لعملاء الواجهة البرمجية"),
-        "py:kazmax.ports.secrets:WebGuardPort.verify_client_certificate",
-    ),
-    Option(
-        "security.mtls.outbound", Area.SECURITY,
-        B("Client certificates on outbound calls", "شهادات العميل في الاتصالات الصادرة"),
-        "py:kazmax.ports.secrets:ClientCertificate",
-    ),
-    Option(
-        "security.rate_limit.api", Area.SECURITY, B("API rate limits", "حدود معدل الواجهة البرمجية"),
-        "py:kazmax.config.security:ApiRateLimits",
-    ),
-    Option(
-        "security.rate_limit.memory", Area.SECURITY, B("In-process rate limiter", "محدِّد معدل داخل العملية"),
-        "py:kazmax.adapters.secrets.rate_limit:InProcessRateLimiter",
-    ),
-    Option(
-        "security.rate_limit.redis", Area.SECURITY,
-        B("Rate limiter on Redis or Valkey", "محدِّد معدل على Redis أو Valkey"),
-        "py:kazmax.adapters.secrets.rate_limit:RedisRateLimiter",
-    ),
-    Option(
-        "security.rate_limit.sign_in", Area.SECURITY, B("Sign-in rate limits", "حدود معدل تسجيل الدخول"),
-        "py:kazmax.config.security:SignInRateLimits",
-    ),
-    Option(
-        "security.sbom", Area.SECURITY,
-        B("Software bill of materials (SBOM)", "قائمة مكونات البرمجيات (SBOM)"),
-        "py:kazmax.plugins.supply_chain:generate_sbom",
-        notes="CycloneDX 1.6 or SPDX 2.3 for the image and the wheel.",
-    ),
-    Option(
-        "security.secret_scan.builtin", Area.SECURITY, B("Built-in secret scanner", "ماسح الأسرار المدمج"),
-        "py:kazmax.adapters.secrets.secret_scan:BuiltinSecretScanner",
-        notes="Port of Kazma's token_shapes and secret_scan.",
-    ),
-    Option(
-        "security.secret_scan.gitleaks", Area.SECURITY, B("Gitleaks secret scanner", "ماسح الأسرار Gitleaks"),
-        "py:kazmax.adapters.secrets.secret_scan:GitleaksScanner",
-    ),
-    Option(
-        "security.secret_scan.repository", Area.SECURITY,
-        B("Secret scanning of the code and images", "فحص الشيفرة وصور الحاويات بحثًا عن أسرار"),
-        "py:kazmax.plugins.supply_chain:scan_repository",
-    ),
-    Option(
-        "security.signing.ed25519", Area.SECURITY, B("Ed25519 signatures", "توقيعات Ed25519"),
-        "py:kazmax.adapters.secrets.signing:Ed25519Signer",
-    ),
-    Option(
-        "security.signing.hmac_sha256", Area.SECURITY, B("HMAC-SHA256 signatures", "توقيعات HMAC-SHA256"),
-        "py:kazmax.adapters.secrets.signing:HmacSha256Signer",
-    ),
-    Option(
-        "security.signing.verify", Area.SECURITY,
-        B("Verifying signed requests", "التحقق من الطلبات الموقّعة"),
-        "py:kazmax.ports.secrets:RequestSignerPort.verify",
-    ),
-    Option(
-        "security.ssrf.address_check", Area.SECURITY,
-        B("Refusing private and metadata addresses", "رفض العناوين الداخلية وعناوين البيانات الوصفية"),
-        "py:kazmax.ports.secrets:HttpClientPort.check_address",
-    ),
-    Option(
-        "security.tls", Area.SECURITY, B("TLS settings", "إعدادات بروتوكول TLS"),
-        "py:kazmax.config.security:TlsSettings",
-    ),
-    Option(
-        "security.trusted_proxies", Area.SECURITY,
-        B("Client address behind trusted proxies", "عنوان العميل خلف وكلاء موثوقين"),
-        "py:kazmax.ports.secrets:WebGuardPort.client_ip",
-    ),
-    Option(
-        "security.vulnerability_scan", Area.SECURITY,
-        B("Dependency vulnerability scanning", "فحص الاعتماديات بحثًا عن الثغرات"),
-        "py:kazmax.plugins.supply_chain:audit_dependencies",
-        notes="pip-audit or OSV-Scanner against the lock file.",
-    ),
-    Option(
-        "security.web_guard.behind_proxy", Area.SECURITY,
-        B("Request guard behind a reverse proxy", "حارس الطلبات خلف وكيل عكسي"),
-        "py:kazmax.adapters.secrets.web_guard:ProxyAwareWebGuard",
-    ),
-    Option(
-        "security.web_guard.builtin", Area.SECURITY, B("Built-in request guard", "حارس الطلبات المدمج"),
-        "py:kazmax.adapters.secrets.web_guard:BuiltinWebGuard",
-    ),
     # --- jobs -----------------------------------------------------------------------------------------------
     Option(
         "jobs.attempt_history", Area.JOBS, B("Job attempt history", "سجل محاولات المهام"),
@@ -772,7 +500,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "privacy.pseudonymise.hmac", Area.PRIVACY,
         B("Keyed pseudonyms (HMAC-SHA256)", "أسماء مستعارة بمفتاح (HMAC-SHA256)"),
-        "py:kazmax.adapters.secrets.pseudonym:HmacPseudonymiser",
+        "py:kazmax.modules.security.adapters.pseudonym:HmacPseudonymiser",
     ),
     Option(
         "privacy.residency.enforce", Area.PRIVACY,
@@ -1314,11 +1042,11 @@ OPTIONS: tuple[Option, ...] = (
     # --- deploy ---------------------------------------------------------------------------------------------
     Option(
         "deploy.backup.objects", Area.DEPLOYMENT, B("Object store backups", "النسخ الاحتياطي لمخزن الكائنات"),
-        "py:kazmax.modules.storage.services.backup:BackupRunner.copy_objects",
+        "py:kazmax.modules.backups.services.backup:BackupRunner.copy_objects",
     ),
     Option(
         "deploy.backup.postgres", Area.DEPLOYMENT, B("Postgres backups", "النسخ الاحتياطي لبوستغريس"),
-        "py:kazmax.modules.storage.services.backup:BackupRunner.dump_postgres",
+        "py:kazmax.modules.backups.services.backup:BackupRunner.dump_postgres",
     ),
     Option(
         "deploy.backup.records", Area.DEPLOYMENT,
@@ -1328,7 +1056,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "deploy.backup.restic", Area.DEPLOYMENT,
         B("Encrypted offsite backups with restic", "نسخ احتياطية مشفرة خارج الموقع عبر restic"),
-        "py:kazmax.modules.storage.services.backup:BackupRunner.restic_snapshot",
+        "py:kazmax.modules.backups.services.backup:BackupRunner.restic_snapshot",
     ),
     Option(
         "deploy.compose", Area.DEPLOYMENT, B("Docker Compose", "التشغيل عبر Docker Compose"),
@@ -1359,11 +1087,11 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "deploy.restore", Area.DEPLOYMENT, B("Restore", "الاستعادة"),
-        "py:kazmax.modules.storage.services.backup:BackupRunner.restore",
+        "py:kazmax.modules.backups.services.backup:BackupRunner.restore",
     ),
     Option(
         "deploy.restore_drill", Area.DEPLOYMENT, B("Restore drill", "تمرين الاستعادة"),
-        "py:kazmax.modules.storage.services.backup:BackupRunner.restore_drill",
+        "py:kazmax.modules.backups.services.backup:BackupRunner.restore_drill",
         notes="Restores the latest backup into a scratch database and checks it, on a schedule.",
     ),
     Option(

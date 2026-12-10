@@ -38,7 +38,7 @@ from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.base import Port, tenantless
 from kazmax.ports.models import MediaRef, ProviderHealth
 from kazmax.ports.scheduling import CalendarDate, CalendarSystem
-from kazmax.ports.secrets import SecretRef
+from kazmax.modules.security.ports import SecretRef
 from kazmax.ports.x import XAccountId
 
 ToolCallId = NewType("ToolCallId", UUID)

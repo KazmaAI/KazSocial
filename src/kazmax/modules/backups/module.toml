@@ -1,0 +1,10 @@
+id = "backups"
+version = "0.1.0"
+title_en = "Backups"
+title_ar = "النسخ الاحتياطية"
+layer = 1
+kernel = ">=0.1,<1"
+# Backup credentials are vault references, so backups sit above storage and security.
+requires = ["storage", "security"]
+prefixes = ["backups."]
+table_prefixes = ["backup_"]

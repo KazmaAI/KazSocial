@@ -18,19 +18,18 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import TenantId
-from kazmax.modules.storage.options import OPTIONS as STORAGE_OPTIONS
-from kazmax.options.areas.platform import OPTIONS
+from kazmax.options.registry import by_id
 from kazmax.options.model import Area, Option
 from kazmax.plugins.entry_points import discover
 from kazmax.plugins.wiring import adapter_class, build_adapter
 from kazmax.modules.storage.ports import tenant_key
-from kazmax.ports.secrets import MASK, SecretRefId, SecretValue, parse_secret_uri
+from kazmax.modules.security.ports import MASK, SecretRefId, SecretValue, parse_secret_uri
 
 OWN = ("kazmax.db", "kazmax.modules.storage", "kazmax.config", "kazmax.events", "kazmax.plugins",
        "kazmax.services.scheduling",
        "kazmax.services.effects", "kazmax.services.audit", "kazmax.services.privacy",
        "kazmax.services.events", "kazmax.services.metering")
-BY_ID = {opt.id: opt for opt in (*OPTIONS, *STORAGE_OPTIONS)}
+BY_ID = by_id()
 
 
 def _option(option_id: str, anchor: str) -> Option:
@@ -63,7 +62,7 @@ def test_wiring_refuses_a_mismatched_or_missing_adapter() -> None:
 
 
 def test_wiring_works_for_every_platform_adapter_option() -> None:
-    for opt in (*OPTIONS, *STORAGE_OPTIONS):
+    for opt in BY_ID.values():
         if opt.anchor.startswith("py:kazmax.adapters.") or (
                 opt.anchor.startswith("py:kazmax.modules.") and ".adapters." in opt.anchor):
             assert adapter_class(opt.id, options=BY_ID).option_id == opt.id

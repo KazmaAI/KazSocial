@@ -1,19 +1,20 @@
-"""Kubernetes Secrets."""
+"""The built-in vault: secrets sealed in Postgres with envelope encryption."""
 
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.secrets import SecretMeta, SecretRef, SecretStorePort, SecretValue
+from kazmax.modules.security.ports import SecretMeta, SecretRef, SecretStorePort, SecretValue
 
 
-class KubernetesSecrets(Adapter, SecretStorePort):
-    """Kubernetes Secrets. Stub: every method raises NotWired.
+class BuiltinVault(Adapter, SecretStorePort):
+    """Built-in encrypted vault. Stub: every method raises NotWired.
 
-    The Kubernetes API (v1 Secret objects) through kubernetes-asyncio, in the install's namespace.
+    Secrets in vault_secrets, sealed with AES-256-GCM data keys that the configured key-management option
+    wraps (envelope encryption); secret_refs holds only references.
     """
 
-    option_id = "secrets.kubernetes"
+    option_id = "secrets.vault.builtin"
 
     async def put(self, ctx: Context, name: str, value: SecretValue, *, purpose: str) -> SecretRef:
         self._not_wired()
