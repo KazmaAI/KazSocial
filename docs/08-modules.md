@@ -532,8 +532,18 @@ Still before wiring anything:
    3i, `i18n` (done): it has no port of its own, so its `ports.py`
    re-exports the public functions of its `services`; other modules may
    import only that. **Layer 1 is complete.**
-   Next, layer 2: `tenancy` (with today's authz), `identity`, `privacy` and
-   `metering`.
+   3j, `tenancy` (done), with authz: organisations, workspaces, users,
+   members, roles and permissions. **`tenancy` owns `users`** (who a person
+   is); `identity` will own how people sign in, and require `tenancy`.
+   Removing a member writes an event that identity and channels react to.
+   The record gate found drift in five tables; the contract was the source
+   of truth, except for `Workspace`, whose yes/no `archived` gave way to the
+   table's status. Two findings carried to step 8: the permission and role
+   catalogues still live in `services/` rather than the module's declaration
+   files, and no people enum has English and Arabic titles yet (a gate should
+   require them). References from layer 1 tables to members and workspaces
+   stay dropped: layer 1 still sits below tenancy.
+   Next: `identity`, `privacy` and `metering`.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
 5. Build `governor` from the scattered parts, and `flows` from the mention
