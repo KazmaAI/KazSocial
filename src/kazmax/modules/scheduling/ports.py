@@ -1,38 +1,29 @@
-"""Scheduling: calendars, holidays, recurrence rules, and the store of schedules and campaigns.
+"""Scheduling: the store of schedules, posting slots and campaigns.
 
 A schedule fires jobs under its tenant. Times are stored in UTC and shown in
-the member's time zone and calendar. The Gregorian calendar and the Hijri
-calendar (Umm al-Qura) are equals, and holidays come per country, the Gulf
-states first.
+the member's time zone and calendar. Calendars, holidays and recurrence rules
+are the jobs module's.
 """
 
 from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.i18n import Bilingual, CalendarSystem  # CalendarSystem: the core's one list
 from kazmax.kernel.ids import TenantId, WorkspaceId
 from kazmax.kernel.base import Port, tenantless
+from kazmax.modules.conversations.ports import DraftId
+from kazmax.modules.jobs.ports import CalendarId, Recurrence
 
 ScheduleId = NewType("ScheduleId", UUID)
 SlotId = NewType("SlotId", UUID)
 CampaignId = NewType("CampaignId", UUID)
-CalendarId = NewType("CalendarId", UUID)
-
-
-# CalendarSystem is the core's one list (kazmax.kernel.i18n), re-exported here.
-
-class RecurrenceKind(StrEnum):
-    ONCE = "once"
-    CRON = "cron"
-    RRULE = "rrule"  # RFC 5545
 
 
 class ScheduleStatus(StrEnum):
@@ -59,13 +50,6 @@ class CampaignStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
-class DayKind(StrEnum):
-    HOLIDAY = "holiday"
-    WEEKEND = "weekend"
-    WORKING_OVERRIDE = "working_override"  # a weekend day declared a working day
-    OBSERVANCE = "observance"  # marked, but not a day off
-
-
 class BlockReason(StrEnum):
     """Why a time is not allowed for posting."""
 
@@ -74,36 +58,6 @@ class BlockReason(StrEnum):
     HOLIDAY = "holiday"
     WEEKEND = "weekend"
     KILL_SWITCH = "kill_switch"
-
-
-@dataclass(frozen=True, slots=True)
-class CalendarDate:
-    """A date in a calendar system."""
-
-    system: CalendarSystem
-    year: int
-    month: int
-    day: int
-
-
-@dataclass(frozen=True, slots=True)
-class CalendarDay:
-    day: date
-    kind: DayKind
-    name: Bilingual | None = None
-    hijri: CalendarDate | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Recurrence:
-    kind: RecurrenceKind
-    #: A cron expression, an RRULE, or empty for ``ONCE``.
-    expression: str
-    #: An IANA time zone, such as ``Asia/Kuwait``.
-    timezone: str
-    starts_at: datetime
-    ends_at: datetime | None = None
-    count: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,21 +85,24 @@ class ScheduleInfo:
 
 @dataclass(frozen=True, slots=True)
 class Slot:
+    """``schedule_slots``: a time a schedule keeps for one post."""
+
     id: SlotId
     schedule_id: ScheduleId
     slot_at: datetime
     status: SlotStatus
-    draft_id: UUID | None = None
+    draft_id: DraftId | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class CampaignInfo:
+    """``campaigns``: posts planned together, with a start and an end."""
+
     id: CampaignId
     name: str
     status: CampaignStatus
     starts_at: datetime | None = None
     ends_at: datetime | None = None
-    item_ids: tuple[UUID, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,68 +112,8 @@ class DueSchedule:
     fire_at: datetime
 
 
-class CalendarSystemPort(Port):
-    """One calendar system: conversion, month lengths and formatting."""
-
-    @abstractmethod
-    async def from_gregorian(self, ctx: Context, day: date) -> CalendarDate:
-        """*day* in this calendar."""
-
-    @abstractmethod
-    async def to_gregorian(self, ctx: Context, value: CalendarDate) -> date:
-        """The Gregorian date of *value*."""
-
-    @abstractmethod
-    async def month_length(self, ctx: Context, year: int, month: int) -> int:
-        """Days in a month of this calendar."""
-
-    @abstractmethod
-    async def month_names(self, ctx: Context) -> list[Bilingual]:
-        """The month names in English and Arabic."""
-
-    @tenantless
-    @abstractmethod
-    async def supported_range(self) -> tuple[date, date]:
-        """The Gregorian range this calendar converts reliably."""
-
-
-class HolidaySourcePort(Port):
-    """Where a country's holidays come from."""
-
-    @abstractmethod
-    async def days(self, ctx: Context, country: str, start: date, end: date) -> list[CalendarDay]:
-        """Holidays and weekend overrides of *country* (ISO 3166-1 alpha-2) between two dates."""
-
-    @abstractmethod
-    async def refresh(self, ctx: Context, calendar_id: CalendarId) -> int:
-        """Reload a calendar from its source into ``calendar_days``; return the days written."""
-
-    @tenantless
-    @abstractmethod
-    async def countries(self) -> list[str]:
-        """The countries this source covers."""
-
-
-class RecurrencePort(Port):
-    """Expands recurrence rules into times."""
-
-    @abstractmethod
-    async def validate(self, ctx: Context, recurrence: Recurrence) -> list[str]:
-        """Problems with the rule; empty when it is valid."""
-
-    @abstractmethod
-    async def next_times(
-        self, ctx: Context, recurrence: Recurrence, *, after: datetime, count: int = 10
-    ) -> list[datetime]:
-        """The next *count* times after *after*, in UTC, across daylight-saving changes."""
-
-    @abstractmethod
-    async def describe(self, ctx: Context, recurrence: Recurrence) -> Bilingual:
-        """The rule in plain English and Arabic."""
-
-
 class ScheduleStorePort(Port):
-    """Schedules, slots, calendars and campaigns."""
+    """Schedules, slots and campaigns."""
 
     @abstractmethod
     async def create_schedule(self, ctx: Context, spec: ScheduleSpec) -> ScheduleId:
@@ -265,21 +162,9 @@ class ScheduleStorePort(Port):
 
     @abstractmethod
     async def set_slot(
-        self, ctx: Context, slot_id: SlotId, status: SlotStatus, *, draft_id: UUID | None = None
+        self, ctx: Context, slot_id: SlotId, status: SlotStatus, *, draft_id: DraftId | None = None
     ) -> None:
         """Fill, skip, release or mark a slot published."""
-
-    @abstractmethod
-    async def calendar_days(
-        self, ctx: Context, calendar_id: CalendarId, start: date, end: date
-    ) -> list[CalendarDay]:
-        """The stored days of a calendar."""
-
-    @abstractmethod
-    async def put_calendar_days(
-        self, ctx: Context, calendar_id: CalendarId, days: Sequence[CalendarDay]
-    ) -> int:
-        """Store days of a calendar, replacing those on the same dates."""
 
     @abstractmethod
     async def create_campaign(self, ctx: Context, name: str, *, workspace_id: WorkspaceId) -> CampaignId:
@@ -297,6 +182,10 @@ class ScheduleStorePort(Port):
 
     @abstractmethod
     async def set_campaign_items(
-        self, ctx: Context, campaign_id: CampaignId, draft_ids: Sequence[UUID]
+        self, ctx: Context, campaign_id: CampaignId, draft_ids: Sequence[DraftId]
     ) -> None:
+        """The campaign's drafts, in order (``campaign_items``)."""
+
+    @abstractmethod
+    async def campaign_items(self, ctx: Context, campaign_id: CampaignId) -> list[DraftId]:
         """The campaign's drafts, in order."""

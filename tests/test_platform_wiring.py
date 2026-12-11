@@ -28,7 +28,7 @@ from kazmax.modules.security.ports import MASK, SecretRefId, SecretValue, parse_
 
 OWN = tuple(name for name in (
     "kazmax.db", "kazmax.modules.storage", "kazmax.config", "kazmax.events", "kazmax.plugins",
-    "kazmax.services.scheduling", "kazmax.services.effects", "kazmax.modules.privacy.services",
+    "kazmax.modules.scheduling", "kazmax.services.effects", "kazmax.modules.privacy.services",
 ) if importlib.util.find_spec(name) is not None)
 BY_ID = by_id()
 

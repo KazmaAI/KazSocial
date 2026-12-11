@@ -15,12 +15,13 @@ from __future__ import annotations
 from abc import abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
-from typing import NewType
+from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.i18n import Bilingual, CalendarSystem  # CalendarSystem: the kernel's one list
 from kazmax.kernel.ids import TenantId, WorkspaceId
 from kazmax.kernel.base import Port, tenantless
 
@@ -309,3 +310,134 @@ class SupervisorPort(Port):
     @abstractmethod
     async def shutdown(self, *, wait_s: float = 30.0) -> None:
         """Stop taking work, release claimed jobs, and cancel the rest within *wait_s*."""
+
+
+# -- calendars, holidays and recurrence ---------------------------------------------
+# Gregorian and Hijri calendars are equals; holidays come per country, the Gulf states first.
+# CalendarSystem is the kernel's one list (kazmax.kernel.i18n), re-exported here.
+
+CalendarId = NewType("CalendarId", UUID)
+
+
+class RecurrenceKind(StrEnum):
+    ONCE = "once"
+    CRON = "cron"
+    RRULE = "rrule"  # RFC 5545
+
+
+class DayKind(StrEnum):
+    HOLIDAY = "holiday"
+    WEEKEND = "weekend"
+    WORKING_OVERRIDE = "working_override"  # a weekend day declared a working day
+    OBSERVANCE = "observance"  # marked, but not a day off
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarDate:
+    """A date in a calendar system."""
+
+    system: CalendarSystem
+    year: int
+    month: int
+    day: int
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarDay:
+    """``calendar_days``: a holiday, weekend or observance of one calendar."""
+
+    __columns__: ClassVar[dict[str, object]] = {
+        "name": ("name_en", "name_ar"), "hijri": ("hijri_year", "hijri_month", "hijri_day")}
+
+    day: date
+    kind: DayKind
+    name: Bilingual | None = None
+    hijri: CalendarDate | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Recurrence:
+    kind: RecurrenceKind
+    #: A cron expression, an RRULE, or empty for ``ONCE``.
+    expression: str
+    #: An IANA time zone, such as ``Asia/Kuwait``.
+    timezone: str
+    starts_at: datetime
+    ends_at: datetime | None = None
+    count: int | None = None
+
+
+class CalendarSystemPort(Port):
+    """One calendar system: conversion, month lengths and formatting."""
+
+    @abstractmethod
+    async def from_gregorian(self, ctx: Context, day: date) -> CalendarDate:
+        """*day* in this calendar."""
+
+    @abstractmethod
+    async def to_gregorian(self, ctx: Context, value: CalendarDate) -> date:
+        """The Gregorian date of *value*."""
+
+    @abstractmethod
+    async def month_length(self, ctx: Context, year: int, month: int) -> int:
+        """Days in a month of this calendar."""
+
+    @abstractmethod
+    async def month_names(self, ctx: Context) -> list[Bilingual]:
+        """The month names in English and Arabic."""
+
+    @tenantless
+    @abstractmethod
+    async def supported_range(self) -> tuple[date, date]:
+        """The Gregorian range this calendar converts reliably."""
+
+
+class HolidaySourcePort(Port):
+    """Where a country's holidays come from."""
+
+    @abstractmethod
+    async def days(self, ctx: Context, country: str, start: date, end: date) -> list[CalendarDay]:
+        """Holidays and weekend overrides of *country* (ISO 3166-1 alpha-2) between two dates."""
+
+    @abstractmethod
+    async def refresh(self, ctx: Context, calendar_id: CalendarId) -> int:
+        """Reload a calendar from its source into ``calendar_days``; return the days written."""
+
+    @tenantless
+    @abstractmethod
+    async def countries(self) -> list[str]:
+        """The countries this source covers."""
+
+
+class RecurrencePort(Port):
+    """Expands recurrence rules into times."""
+
+    @abstractmethod
+    async def validate(self, ctx: Context, recurrence: Recurrence) -> list[str]:
+        """Problems with the rule; empty when it is valid."""
+
+    @abstractmethod
+    async def next_times(
+        self, ctx: Context, recurrence: Recurrence, *, after: datetime, count: int = 10
+    ) -> list[datetime]:
+        """The next *count* times after *after*, in UTC, across daylight-saving changes."""
+
+    @abstractmethod
+    async def describe(self, ctx: Context, recurrence: Recurrence) -> Bilingual:
+        """The rule in plain English and Arabic."""
+
+
+class CalendarStorePort(Port):
+    """The stored days of each calendar (``calendars``, ``calendar_days``)."""
+
+    @abstractmethod
+    async def calendar_days(
+        self, ctx: Context, calendar_id: CalendarId, start: date, end: date
+    ) -> list[CalendarDay]:
+        """The stored days of a calendar."""
+
+    @abstractmethod
+    async def put_calendar_days(
+        self, ctx: Context, calendar_id: CalendarId, days: Sequence[CalendarDay]
+    ) -> int:
+        """Store days of a calendar, replacing those on the same dates."""

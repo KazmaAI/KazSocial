@@ -18,7 +18,7 @@ from kazmax.modules.events.ports import OutboxPort
 from kazmax.modules.knowledge.ports import KnowledgeIndexPort
 from kazmax.modules.models.ports import ChatModelPort
 from kazmax.modules.moderation.ports import ModerationClassifierPort
-from kazmax.ports.scheduling import ScheduleStorePort
+from kazmax.modules.scheduling.ports import ScheduleStorePort
 from kazmax.ports.x import (
     XAccountId, XApiPort, XContentRecordsPort, XDraftBrief, XDraftContent, XDraftId, XDraftRecord,
     XDraftSource, XDraftState, XDraftVersionRecord, XPublicationKind,

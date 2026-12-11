@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.modules.jobs.ports import (
+    CalendarDay,
+    CalendarId,
+    CalendarStorePort,
     ClaimedJob,
     DeadLetter,
     DeadLetterId,
@@ -129,4 +132,20 @@ class PostgresLeases(Adapter, LeasePort):
         self._not_wired()
 
     async def release_leader(self, lease: Lease) -> None:
+        self._not_wired()
+
+
+class PostgresCalendarStore(Adapter, CalendarStorePort):
+    """The stored days of each calendar in Postgres. Stub: every method raises NotWired."""
+
+    option_id = "jobs.calendar.store.postgres"
+
+    async def calendar_days(
+        self, ctx: Context, calendar_id: CalendarId, start: date, end: date
+    ) -> list[CalendarDay]:
+        self._not_wired()
+
+    async def put_calendar_days(
+        self, ctx: Context, calendar_id: CalendarId, days: Sequence[CalendarDay]
+    ) -> int:
         self._not_wired()

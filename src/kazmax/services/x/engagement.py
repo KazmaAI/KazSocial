@@ -11,7 +11,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.ports.approvals import KillSwitchPort
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectJournalPort
-from kazmax.ports.scheduling import ScheduleStorePort
+from kazmax.modules.scheduling.ports import ScheduleStorePort
 from kazmax.ports.x import (
     XAccountId, XApiPort, XContentRecordsPort, XEngagementKind, XPolicyDecision, XPostRef, XUserRef,
 )

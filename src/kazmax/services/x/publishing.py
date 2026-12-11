@@ -13,7 +13,7 @@ from kazmax.ports.approvals import ApprovalStore, KillSwitchPort
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectId, EffectJournalPort
 from kazmax.modules.events.ports import OutboxPort
-from kazmax.ports.scheduling import ScheduleStorePort
+from kazmax.modules.scheduling.ports import ScheduleStorePort
 from kazmax.ports.x import (
     XAccountId, XAccountRecordsPort, XApiPort, XArticleRequest, XBackoff, XCapabilityPort, XCapabilityState,
     XCommunityRef, XContentRecordsPort, XDraftId, XDuplicateMatch, XMediaId, XPolicyDecision, XPollSpec,

@@ -7,7 +7,7 @@ from datetime import date
 from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.base import Adapter
-from kazmax.ports.scheduling import CalendarDate, CalendarSystemPort
+from kazmax.modules.jobs.ports import CalendarDate, CalendarSystemPort
 
 
 class GregorianCalendar(Adapter, CalendarSystemPort):
@@ -16,7 +16,7 @@ class GregorianCalendar(Adapter, CalendarSystemPort):
     The proleptic Gregorian calendar of the standard library.
     """
 
-    option_id = "schedule.calendar.gregorian"
+    option_id = "jobs.calendar.gregorian"
 
     async def from_gregorian(self, ctx: Context, day: date) -> CalendarDate:
         self._not_wired()
@@ -41,7 +41,7 @@ class UmmAlQuraCalendar(Adapter, CalendarSystemPort):
     rather than guesses.
     """
 
-    option_id = "schedule.calendar.umm_al_qura"
+    option_id = "jobs.calendar.umm_al_qura"
 
     async def from_gregorian(self, ctx: Context, day: date) -> CalendarDate:
         self._not_wired()
@@ -66,7 +66,7 @@ class CivilHijriCalendar(Adapter, CalendarSystemPort):
     cycle computed with no tables.
     """
 
-    option_id = "schedule.calendar.hijri_civil"
+    option_id = "jobs.calendar.hijri_civil"
 
     async def from_gregorian(self, ctx: Context, day: date) -> CalendarDate:
         self._not_wired()
@@ -91,7 +91,7 @@ class TabularHijriCalendar(Adapter, CalendarSystemPort):
     outside the Umm al-Qura range.
     """
 
-    option_id = "schedule.calendar.hijri_tabular"
+    option_id = "jobs.calendar.hijri_tabular"
 
     async def from_gregorian(self, ctx: Context, day: date) -> CalendarDate:
         self._not_wired()
@@ -116,7 +116,7 @@ class AnnouncedHijriCalendar(Adapter, CalendarSystemPort):
     calendar_days; an unconfirmed month falls back to Umm al-Qura and is marked provisional.
     """
 
-    option_id = "schedule.calendar.hijri_announced"
+    option_id = "jobs.calendar.hijri_announced"
 
     async def from_gregorian(self, ctx: Context, day: date) -> CalendarDate:
         self._not_wired()

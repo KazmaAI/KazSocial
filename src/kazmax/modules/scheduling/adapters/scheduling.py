@@ -1,17 +1,15 @@
-"""Schedules, slots, calendars and campaigns, in Postgres."""
+"""Schedules, slots and campaigns, in Postgres."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime
-from uuid import UUID
+from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.base import Adapter
-from kazmax.ports.scheduling import (
-    CalendarDay,
-    CalendarId,
+from kazmax.modules.conversations.ports import DraftId
+from kazmax.modules.scheduling.ports import (
     CampaignId,
     CampaignInfo,
     CampaignStatus,
@@ -30,7 +28,7 @@ from kazmax.ports.scheduling import (
 class PostgresScheduleStore(Adapter, ScheduleStorePort):
     """Schedules and campaigns in Postgres. Stub: every method raises NotWired.
 
-    schedules, schedule_slots, calendars, calendar_days, campaigns and campaign_items; due schedules are
+    schedules, schedule_slots, campaigns and campaign_items; due schedules are
     claimed with FOR UPDATE SKIP LOCKED by the dispatcher role.
     """
 
@@ -72,18 +70,8 @@ class PostgresScheduleStore(Adapter, ScheduleStorePort):
         self._not_wired()
 
     async def set_slot(
-        self, ctx: Context, slot_id: SlotId, status: SlotStatus, *, draft_id: UUID | None = None
+        self, ctx: Context, slot_id: SlotId, status: SlotStatus, *, draft_id: DraftId | None = None
     ) -> None:
-        self._not_wired()
-
-    async def calendar_days(
-        self, ctx: Context, calendar_id: CalendarId, start: date, end: date
-    ) -> list[CalendarDay]:
-        self._not_wired()
-
-    async def put_calendar_days(
-        self, ctx: Context, calendar_id: CalendarId, days: Sequence[CalendarDay]
-    ) -> int:
         self._not_wired()
 
     async def create_campaign(self, ctx: Context, name: str, *, workspace_id: WorkspaceId) -> CampaignId:
@@ -98,6 +86,9 @@ class PostgresScheduleStore(Adapter, ScheduleStorePort):
         self._not_wired()
 
     async def set_campaign_items(
-        self, ctx: Context, campaign_id: CampaignId, draft_ids: Sequence[UUID]
+        self, ctx: Context, campaign_id: CampaignId, draft_ids: Sequence[DraftId]
     ) -> None:
+        self._not_wired()
+
+    async def campaign_items(self, ctx: Context, campaign_id: CampaignId) -> list[DraftId]:
         self._not_wired()

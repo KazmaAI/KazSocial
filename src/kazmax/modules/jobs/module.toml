@@ -6,5 +6,5 @@ layer = 1
 kernel = ">=0.1,<1"
 requires = ["storage"]
 prefixes = ["jobs."]
-table_prefixes = ["job_", "dead_"]
-table_names = ["jobs", "leases"]
+table_prefixes = ["job_", "dead_", "calendar_"]
+table_names = ["jobs", "leases", "calendars"]

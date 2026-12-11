@@ -1,0 +1,10 @@
+id = "scheduling"
+version = "0.1.0"
+title_en = "Scheduling"
+title_ar = "الجدولة"
+layer = 4
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy", "events", "jobs", "conversations"]
+prefixes = ["schedule."]
+table_prefixes = ["schedule_", "campaign_"]
+table_names = ["schedules", "campaigns"]

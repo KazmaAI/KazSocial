@@ -1,7 +1,7 @@
 """Country presets for holidays and weekends, the Gulf states first.
 
 A preset says which weekend a country keeps, which calendars its holidays follow and which time zone it
-uses. The holidays themselves come from a holiday source (``schedule.holidays.*``); holidays set by moon
+uses. The holidays themselves come from a holiday source (``jobs.holidays.*``); holidays set by moon
 sighting are estimates until an organisation confirms them.
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.ports.scheduling import CalendarSystem
+from kazmax.modules.jobs.ports import CalendarSystem
 
 _GREG_HIJRI = (CalendarSystem.GREGORIAN, CalendarSystem.HIJRI_ANNOUNCED)
 

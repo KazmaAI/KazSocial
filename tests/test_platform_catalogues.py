@@ -17,7 +17,7 @@ from kazmax.options.model import Area, Status
 from kazmax.modules.observability.ports import ALERT_CATALOGUE
 from kazmax.modules.privacy.ports import SENSITIVE_CATEGORIES
 from kazmax.modules.privacy.services.law_profiles import PROFILES, VERIFY
-from kazmax.services.scheduling.holidays import PRESETS
+from kazmax.modules.jobs.services.holidays import PRESETS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")

@@ -11,7 +11,7 @@ from pathlib import Path
 from kazmax.db import registry
 from kazmax.modules.storage.services.migrations import checksum_problems, discover, schema_sql
 from kazmax.modules.privacy.ports import SENSITIVE_CATEGORIES, DataClass
-from kazmax.ports.scheduling import CalendarSystem
+from kazmax.modules.jobs.ports import CalendarSystem
 from kazmax.modules.storage.ports import MigrationRecord, RouteKind
 
 ROOT = Path(__file__).resolve().parents[1]

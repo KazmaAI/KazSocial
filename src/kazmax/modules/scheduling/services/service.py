@@ -16,18 +16,14 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual, Locale
 from kazmax.modules.jobs.ports import JobQueuePort, LeasePort
-from kazmax.ports.scheduling import (
-    BlockReason,
+from kazmax.modules.jobs.ports import (
     CalendarSystem,
     CalendarSystemPort,
     HolidaySourcePort,
     Recurrence,
     RecurrencePort,
-    ScheduleId,
-    ScheduleSpec,
-    ScheduleStorePort,
-    SlotId,
 )
+from kazmax.modules.scheduling.ports import BlockReason, ScheduleId, ScheduleSpec, ScheduleStorePort, SlotId
 
 logger = logging.getLogger(__name__)
 

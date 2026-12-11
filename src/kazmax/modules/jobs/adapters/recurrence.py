@@ -7,7 +7,7 @@ from datetime import datetime
 from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.base import Adapter
-from kazmax.ports.scheduling import Recurrence, RecurrencePort
+from kazmax.modules.jobs.ports import Recurrence, RecurrencePort
 
 
 class CronRecurrence(Adapter, RecurrencePort):
@@ -16,7 +16,7 @@ class CronRecurrence(Adapter, RecurrencePort):
     Five-field cron expressions evaluated in the schedule's time zone through croniter.
     """
 
-    option_id = "schedule.recurrence.cron"
+    option_id = "jobs.recurrence.cron"
 
     async def validate(self, ctx: Context, recurrence: Recurrence) -> list[str]:
         self._not_wired()
@@ -36,7 +36,7 @@ class RRuleRecurrence(Adapter, RecurrencePort):
     RFC 5545 RRULE through dateutil.rrule with zoneinfo time zones.
     """
 
-    option_id = "schedule.recurrence.rrule"
+    option_id = "jobs.recurrence.rrule"
 
     async def validate(self, ctx: Context, recurrence: Recurrence) -> list[str]:
         self._not_wired()

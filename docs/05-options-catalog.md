@@ -27,8 +27,8 @@ calling it raises `NotWired`.
 | moderation | 80 | 0 | 80 |
 | channels | 100 | 1 | 99 |
 | notifications | 30 | 0 | 30 |
-| scheduling | 38 | 0 | 38 |
-| jobs | 21 | 0 | 21 |
+| scheduling | 20 | 0 | 20 |
+| jobs | 40 | 0 | 40 |
 | effects | 9 | 0 | 9 |
 | security | 57 | 2 | 55 |
 | privacy | 45 | 0 | 45 |
@@ -46,7 +46,7 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
 | conversations | 17 | 2 | 15 |
-| **all** | **2579** | **64** | **2515** |
+| **all** | **2580** | **64** | **2516** |
 
 ## core
 
@@ -1858,56 +1858,54 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `schedule.blackouts` | Respect blackouts, quiet hours and holidays | احترام فترات الحظر وساعات الهدوء والعطل | stub | `py:kazmax.services.scheduling.service:SchedulingService.blocked_by` |
-| `schedule.calendar.gregorian` | Gregorian calendar | التقويم الميلادي | stub | `py:kazmax.adapters.jobs.calendars:GregorianCalendar` |
-| `schedule.calendar.hijri_announced` | Hijri calendar as announced (moon sighting) | التقويم الهجري المعلن (رؤية الهلال) | stub | `py:kazmax.adapters.jobs.calendars:AnnouncedHijriCalendar` |
-| `schedule.calendar.hijri_civil` | Hijri calendar (arithmetic, civil epoch) | التقويم الهجري الحسابي (الحقبة المدنية) | stub | `py:kazmax.adapters.jobs.calendars:CivilHijriCalendar` |
-| `schedule.calendar.hijri_tabular` | Hijri calendar (arithmetic, astronomical epoch) | التقويم الهجري الحسابي (الحقبة الفلكية) | stub | `py:kazmax.adapters.jobs.calendars:TabularHijriCalendar` |
-| `schedule.calendar.umm_al_qura` | Hijri calendar (Umm al-Qura) | التقويم الهجري (أم القرى) | stub | `py:kazmax.adapters.jobs.calendars:UmmAlQuraCalendar` |
-| `schedule.calendars` | Holiday calendars | تقويمات العطل | stub | `table:calendars` |
-| `schedule.campaigns` | Campaigns | الحملات | stub | `py:kazmax.services.scheduling.campaigns:CampaignService.create` |
-| `schedule.campaigns.cancel` | Cancel a campaign | إلغاء حملة | stub | `py:kazmax.services.scheduling.campaigns:CampaignService.cancel` |
-| `schedule.campaigns.finish` | Finish a campaign | إنهاء حملة | stub | `py:kazmax.services.scheduling.campaigns:CampaignService.finish` |
-| `schedule.campaigns.pause` | Pause a campaign | إيقاف حملة مؤقتًا | stub | `py:kazmax.services.scheduling.campaigns:CampaignService.pause` |
-| `schedule.campaigns.resume` | Resume a campaign | استئناف حملة | stub | `py:kazmax.services.scheduling.campaigns:CampaignService.resume` |
-| `schedule.campaigns.start` | Start a campaign | بدء حملة | stub | `py:kazmax.services.scheduling.campaigns:CampaignService.start` |
-| `schedule.cancel` | Cancel a schedule | إلغاء جدول | stub | `py:kazmax.services.scheduling.service:SchedulingService.cancel` |
-| `schedule.dual_calendar` | Dates in Hijri and Gregorian | التواريخ بالهجري والميلادي | stub | `py:kazmax.services.scheduling.service:SchedulingService.describe_date` |
-| `schedule.holidays.ae` | United Arab Emirates holidays | عطل الإمارات العربية المتحدة | stub | `py:kazmax.services.scheduling.holidays:UNITED_ARAB_EMIRATES` |
-| `schedule.holidays.bh` | Bahrain holidays | عطل البحرين | stub | `py:kazmax.services.scheduling.holidays:BAHRAIN` |
-| `schedule.holidays.ics` | Holidays from an iCalendar feed | العطل من موجز iCalendar | stub | `py:kazmax.adapters.jobs.holidays:IcsHolidaySource` |
-| `schedule.holidays.kw` | Kuwait holidays | عطل الكويت | stub | `py:kazmax.services.scheduling.holidays:KUWAIT` |
-| `schedule.holidays.om` | Oman holidays | عطل سلطنة عُمان | stub | `py:kazmax.services.scheduling.holidays:OMAN` |
-| `schedule.holidays.python_holidays` | Holidays from the holidays package | العطل من حزمة holidays | stub | `py:kazmax.adapters.jobs.holidays:PythonHolidaysSource` |
-| `schedule.holidays.qa` | Qatar holidays | عطل قطر | stub | `py:kazmax.services.scheduling.holidays:QATAR` |
-| `schedule.holidays.sa` | Saudi Arabia holidays | عطل المملكة العربية السعودية | stub | `py:kazmax.services.scheduling.holidays:SAUDI_ARABIA` |
-| `schedule.holidays.table` | Holidays entered by the organisation | عطل تُدخلها الجهة | stub | `py:kazmax.adapters.jobs.holidays:TableHolidaySource` |
-| `schedule.next_allowed` | Next allowed posting time | أقرب وقت مسموح فيه بالنشر | stub | `py:kazmax.services.scheduling.service:SchedulingService.next_allowed_time` |
-| `schedule.once` | One-off scheduled posts | منشورات مجدولة لمرة واحدة | stub | `py:kazmax.services.scheduling.service:SchedulingService.schedule_once` |
-| `schedule.pause` | Pause a schedule | إيقاف جدول مؤقتًا | stub | `py:kazmax.services.scheduling.service:SchedulingService.pause` |
-| `schedule.recurrence.cron` | Cron schedules | جداول cron الزمنية | stub | `py:kazmax.adapters.jobs.recurrence:CronRecurrence` |
-| `schedule.recurrence.rrule` | Recurrence rules (RRULE) | قواعد التكرار (RRULE) | stub | `py:kazmax.adapters.jobs.recurrence:RRuleRecurrence` |
-| `schedule.recurring` | Recurring schedules | جداول متكررة | stub | `py:kazmax.services.scheduling.service:SchedulingService.schedule_recurring` |
-| `schedule.reschedule` | Move a scheduled post | تغيير موعد منشور مجدول | stub | `py:kazmax.services.scheduling.service:SchedulingService.reschedule` |
-| `schedule.resume` | Resume a schedule | استئناف جدول | stub | `py:kazmax.services.scheduling.service:SchedulingService.resume` |
-| `schedule.slots` | Posting slot queues | طوابير مواعيد النشر | stub | `py:kazmax.services.scheduling.service:SchedulingService.define_slots` |
-| `schedule.slots.fill` | Fill the next free slot | ملء أقرب موعد شاغر | stub | `py:kazmax.services.scheduling.service:SchedulingService.fill_next_slot` |
-| `schedule.store.postgres` | Schedules and campaigns in Postgres | الجداول الزمنية والحملات في بوستغريس | stub | `py:kazmax.adapters.storage.scheduling:PostgresScheduleStore` |
-| `schedule.tick` | Fire due schedules | تنفيذ الجداول المستحقة | stub | `py:kazmax.services.scheduling.service:SchedulingService.fire_due` |
-| `schedule.time_zones` | Time zones per schedule and member | المناطق الزمنية لكل جدول وعضو | stub | `py:kazmax.services.scheduling.service:SchedulingService.local_time` |
-| `schedule.weekends` | Weekend rules per country | قواعد عطلة نهاية الأسبوع لكل دولة | stub | `py:kazmax.services.scheduling.holidays:CountryHolidays` |
+| `schedule.blackouts` | Respect blackouts, quiet hours and holidays | احترام فترات الحظر وساعات الهدوء والعطل | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.blocked_by` |
+| `schedule.campaigns` | Campaigns | الحملات | stub | `py:kazmax.modules.scheduling.services.campaigns:CampaignService.create` |
+| `schedule.campaigns.cancel` | Cancel a campaign | إلغاء حملة | stub | `py:kazmax.modules.scheduling.services.campaigns:CampaignService.cancel` |
+| `schedule.campaigns.finish` | Finish a campaign | إنهاء حملة | stub | `py:kazmax.modules.scheduling.services.campaigns:CampaignService.finish` |
+| `schedule.campaigns.pause` | Pause a campaign | إيقاف حملة مؤقتًا | stub | `py:kazmax.modules.scheduling.services.campaigns:CampaignService.pause` |
+| `schedule.campaigns.resume` | Resume a campaign | استئناف حملة | stub | `py:kazmax.modules.scheduling.services.campaigns:CampaignService.resume` |
+| `schedule.campaigns.start` | Start a campaign | بدء حملة | stub | `py:kazmax.modules.scheduling.services.campaigns:CampaignService.start` |
+| `schedule.cancel` | Cancel a schedule | إلغاء جدول | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.cancel` |
+| `schedule.dual_calendar` | Dates in Hijri and Gregorian | التواريخ بالهجري والميلادي | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.describe_date` |
+| `schedule.next_allowed` | Next allowed posting time | أقرب وقت مسموح فيه بالنشر | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.next_allowed_time` |
+| `schedule.once` | One-off scheduled posts | منشورات مجدولة لمرة واحدة | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.schedule_once` |
+| `schedule.pause` | Pause a schedule | إيقاف جدول مؤقتًا | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.pause` |
+| `schedule.recurring` | Recurring schedules | جداول متكررة | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.schedule_recurring` |
+| `schedule.reschedule` | Move a scheduled post | تغيير موعد منشور مجدول | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.reschedule` |
+| `schedule.resume` | Resume a schedule | استئناف جدول | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.resume` |
+| `schedule.slots` | Posting slot queues | طوابير مواعيد النشر | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.define_slots` |
+| `schedule.slots.fill` | Fill the next free slot | ملء أقرب موعد شاغر | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.fill_next_slot` |
+| `schedule.store.postgres` | Schedules and campaigns in Postgres | الجداول الزمنية والحملات في بوستغريس | stub | `py:kazmax.modules.scheduling.adapters.scheduling:PostgresScheduleStore` |
+| `schedule.tick` | Fire due schedules | تنفيذ الجداول المستحقة | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.fire_due` |
+| `schedule.time_zones` | Time zones per schedule and member | المناطق الزمنية لكل جدول وعضو | stub | `py:kazmax.modules.scheduling.services.service:SchedulingService.local_time` |
 
 ## jobs
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `jobs.attempt_history` | Job attempt history | سجل محاولات المهام | stub | `table:job_attempts` |
+| `jobs.calendar.gregorian` | Gregorian calendar | التقويم الميلادي | stub | `py:kazmax.modules.jobs.adapters.calendars:GregorianCalendar` |
+| `jobs.calendar.hijri_announced` | Hijri calendar as announced (moon sighting) | التقويم الهجري المعلن (رؤية الهلال) | stub | `py:kazmax.modules.jobs.adapters.calendars:AnnouncedHijriCalendar` |
+| `jobs.calendar.hijri_civil` | Hijri calendar (arithmetic, civil epoch) | التقويم الهجري الحسابي (الحقبة المدنية) | stub | `py:kazmax.modules.jobs.adapters.calendars:CivilHijriCalendar` |
+| `jobs.calendar.hijri_tabular` | Hijri calendar (arithmetic, astronomical epoch) | التقويم الهجري الحسابي (الحقبة الفلكية) | stub | `py:kazmax.modules.jobs.adapters.calendars:TabularHijriCalendar` |
+| `jobs.calendar.store.postgres` | Calendar days in Postgres | أيام التقويم في Postgres | stub | `py:kazmax.modules.jobs.adapters.postgres:PostgresCalendarStore` |
+| `jobs.calendar.umm_al_qura` | Hijri calendar (Umm al-Qura) | التقويم الهجري (أم القرى) | stub | `py:kazmax.modules.jobs.adapters.calendars:UmmAlQuraCalendar` |
+| `jobs.calendars` | Holiday calendars | تقويمات العطل | stub | `table:calendars` |
 | `jobs.cancel` | Cancel a job | إلغاء مهمة | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.cancel` |
 | `jobs.dead_letters` | Dead letters | قائمة المهام المتعثرة | stub | `table:dead_letters` |
 | `jobs.dead_letters.requeue` | Requeue a dead job | إعادة جدولة مهمة متعثرة | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.requeue_dead` |
 | `jobs.fairness` | Per-tenant fairness | العدالة بين الجهات | stub | `py:kazmax.modules.jobs.ports:FairnessPolicy` |
 | `jobs.graceful_release` | Release jobs on shutdown | إرجاع المهام عند الإيقاف | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.release` |
 | `jobs.heartbeats` | Job heartbeats | نبضات المهام الجارية | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.heartbeat` |
+| `jobs.holidays.ae` | United Arab Emirates holidays | عطل الإمارات العربية المتحدة | stub | `py:kazmax.modules.jobs.services.holidays:UNITED_ARAB_EMIRATES` |
+| `jobs.holidays.bh` | Bahrain holidays | عطل البحرين | stub | `py:kazmax.modules.jobs.services.holidays:BAHRAIN` |
+| `jobs.holidays.ics` | Holidays from an iCalendar feed | العطل من موجز iCalendar | stub | `py:kazmax.modules.jobs.adapters.holidays:IcsHolidaySource` |
+| `jobs.holidays.kw` | Kuwait holidays | عطل الكويت | stub | `py:kazmax.modules.jobs.services.holidays:KUWAIT` |
+| `jobs.holidays.om` | Oman holidays | عطل سلطنة عُمان | stub | `py:kazmax.modules.jobs.services.holidays:OMAN` |
+| `jobs.holidays.python_holidays` | Holidays from the holidays package | العطل من حزمة holidays | stub | `py:kazmax.modules.jobs.adapters.holidays:PythonHolidaysSource` |
+| `jobs.holidays.qa` | Qatar holidays | عطل قطر | stub | `py:kazmax.modules.jobs.services.holidays:QATAR` |
+| `jobs.holidays.sa` | Saudi Arabia holidays | عطل المملكة العربية السعودية | stub | `py:kazmax.modules.jobs.services.holidays:SAUDI_ARABIA` |
+| `jobs.holidays.table` | Holidays entered by the organisation | عطل تُدخلها الجهة | stub | `py:kazmax.modules.jobs.adapters.holidays:TableHolidaySource` |
 | `jobs.idempotency` | Idempotent enqueueing | إدراج المهام دون تكرار | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.enqueue` |
 | `jobs.leader_election` | Leader election | انتخاب القائد | stub | `py:kazmax.modules.jobs.ports:LeasePort.acquire_leader` |
 | `jobs.leases` | Leases for singleton work | أقفال مؤقتة للأعمال المنفردة | stub | `table:leases` |
@@ -1919,9 +1917,12 @@ calling it raises `NotWired`.
 | `jobs.priority_lanes` | Priority lanes | مسارات الأولوية | stub | `py:kazmax.modules.jobs.ports:Lane` |
 | `jobs.rabbitmq` | RabbitMQ job queue | قائمة مهام على RabbitMQ | stub | `py:kazmax.modules.jobs.adapters.rabbitmq:RabbitMqJobQueue` |
 | `jobs.reaper` | Requeue jobs of dead workers | إعادة جدولة مهام العمّال المتوقفين | stub | `py:kazmax.modules.jobs.ports:JobQueuePort.reap_expired` |
+| `jobs.recurrence.cron` | Cron schedules | جداول cron الزمنية | stub | `py:kazmax.modules.jobs.adapters.recurrence:CronRecurrence` |
+| `jobs.recurrence.rrule` | Recurrence rules (RRULE) | قواعد التكرار (RRULE) | stub | `py:kazmax.modules.jobs.adapters.recurrence:RRuleRecurrence` |
 | `jobs.redis` | Redis job queue | قائمة مهام على Redis | stub | `py:kazmax.modules.jobs.adapters.redis:RedisJobQueue` |
 | `jobs.retries` | Retries with backoff | إعادة المحاولة مع مهلة متزايدة | stub | `py:kazmax.modules.jobs.ports:RetryPolicy` |
 | `jobs.supervisor.asyncio` | Background task supervisor | مشرف المهام الخلفية | stub | `py:kazmax.modules.jobs.adapters.supervisor:AsyncioSupervisor` |
+| `jobs.weekends` | Weekend rules per country | قواعد عطلة نهاية الأسبوع لكل دولة | stub | `py:kazmax.modules.jobs.services.holidays:CountryHolidays` |
 
 ## effects
 
