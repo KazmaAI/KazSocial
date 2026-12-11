@@ -16,7 +16,8 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import AgentRecordPort, AgentRunId
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.agent.ports import AgentRecordPort, AgentRunId
 from kazmax.modules.governor.ports import ToolDecision, ToolPolicy, ToolPolicyStorePort
 from kazmax.modules.tools.ports import (
     McpClientPort,
@@ -26,7 +27,6 @@ from kazmax.modules.tools.ports import (
     ToolResult,
     ToolSpec,
 )
-from kazmax.ports.x import XAccountId
 
 
 class ToolRegistry:
@@ -44,7 +44,7 @@ class ToolRegistry:
         self._tools = tools
         self._mcp = mcp
 
-    async def available(self, ctx: Context, x_account_id: XAccountId | None) -> tuple[ToolSpec, ...]:
+    async def available(self, ctx: Context, account_id: ConnectedAccountId | None) -> tuple[ToolSpec, ...]:
         """The tools a run may see: those a policy allows or asks for, never the denied ones."""
         not_wired("agent.tools.registry")
 

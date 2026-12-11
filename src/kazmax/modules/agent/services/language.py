@@ -12,7 +12,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.behaviour.ports import DialectReplyPolicy, ReplyLanguagePolicy
 from kazmax.modules.models.ports import DetectedLanguage, LanguageDetectorPort
-from kazmax.ports.agent import DialectPort, DialectReading
+from kazmax.modules.agent.ports import DialectPort, DialectReading
 from kazmax.modules.tools.ports import TranslationPort
 
 

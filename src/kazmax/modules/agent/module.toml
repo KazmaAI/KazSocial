@@ -1,0 +1,10 @@
+id = "agent"
+version = "0.1.0"
+title_en = "Agent"
+title_ar = "الوكيل"
+layer = 4
+kernel = ">=0.1,<1"
+requires = ["storage", "security", "tenancy", "jobs", "conversations", "models", "knowledge", "memory", "moderation", "governor", "behaviour", "tools"]
+prefixes = ["agent."]
+table_prefixes = ["agent_", "prompt_"]
+table_names = ["prompts", "tool_calls"]

@@ -20,7 +20,7 @@ from collections.abc import AsyncIterator
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import (
+from kazmax.modules.agent.ports import (
     AgentEnginePort,
     AgentEvent,
     AgentRecordPort,
@@ -30,10 +30,10 @@ from kazmax.ports.agent import (
     ResumeInput,
 )
 from kazmax.modules.models.ports import ChatModelPort
-from kazmax.services.agent.context_window import ContextWindow
-from kazmax.services.agent.limits import TurnLimiter
-from kazmax.services.agent.prompts import PromptService
-from kazmax.services.agent.tools import ToolRegistry
+from kazmax.modules.agent.services.context_window import ContextWindow
+from kazmax.modules.agent.services.limits import TurnLimiter
+from kazmax.modules.agent.services.prompts import PromptService
+from kazmax.modules.agent.services.tools import ToolRegistry
 
 
 class AgentRuntime:

@@ -1,6 +1,6 @@
 """The agent: runs, steps, prompts, languages and the engines that can run a turn.
 
-KazmaX's own loop is a service (``kazmax.services.agent.runtime``). This port
+KazmaX's own loop is a service (``kazmax.modules.agent.services.runtime``). This port
 holds what the loop records and reads, and the contracts it can hand a turn
 to: another agent engine, a prompt registry, a language detector and a
 dialect reader.
@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Final, NewType
+from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -27,6 +27,7 @@ from kazmax.kernel.i18n import Bilingual, Locale
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
+from kazmax.modules.conversations.ports import ConnectedAccountId
 from kazmax.modules.knowledge.ports import Citation
 from kazmax.modules.models.ports import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
 from kazmax.modules.governor.ports import ToolDecision
@@ -39,7 +40,6 @@ from kazmax.modules.behaviour.ports import (
     ReviewFindingKind,
 )
 from kazmax.modules.tools.ports import ToolCall, ToolResult, ToolSpec
-from kazmax.ports.x import XAccountId
 
 AgentRunId = NewType("AgentRunId", UUID)
 AgentStepId = NewType("AgentStepId", UUID)
@@ -169,7 +169,7 @@ class AgentRequest:
     kind: DraftKind
     instructions: str = ""
     outside: tuple[FencedText, ...] = ()
-    x_account_id: XAccountId | None = None
+    account_id: ConnectedAccountId | None = None
     conversation_id: str | None = None  # the X conversation
     person_id: UUID | None = None  # the audience person, when there is one
     language: str | None = None
@@ -234,7 +234,7 @@ class AgentRun:
     cost_micros: int = 0
     limit_reached: LimitKind | None = None
     prompt_version_id: PromptVersionId | None = None
-    x_account_id: XAccountId | None = None
+    account_id: ConnectedAccountId | None = None
     error_code: str | None = None
 
 
@@ -256,7 +256,7 @@ class AgentStep:
 class RunQuery:
     status: RunStatus | None = None
     trigger: RunTrigger | None = None
-    x_account_id: XAccountId | None = None
+    account_id: ConnectedAccountId | None = None
     since: datetime | None = None
     limit: int = 50
     cursor: str | None = None
@@ -299,7 +299,11 @@ class PromptTemplate:
 
 @dataclass(frozen=True, slots=True)
 class PromptVersion:
-    """One version of a prompt template (``prompt_versions``)."""
+    """``prompt_versions``: one version of a prompt template."""
+
+    __columns__: ClassVar[dict[str, object]] = {
+        "system": "system_text", "user": "user_text", "locale": "language",
+        "created_by": "author_id", "note": "notes"}
 
     id: PromptVersionId
     prompt_id: PromptId
@@ -518,3 +522,14 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         AgentEventKind.FAILED: B("Failed", "فشل"),
     },
 }
+
+
+# -- the service other modules use ---------------------------------------------------
+
+
+class AgentService(Protocol):
+    """The agent, as other modules (flows, evaluations) call it."""
+
+    async def run(self, ctx: Context, request: AgentRequest) -> AgentResult:
+        """Run one turn to a draft, a question for a person, or a stop."""
+        ...

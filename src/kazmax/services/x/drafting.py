@@ -10,7 +10,7 @@ from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.ports.agent import PromptRegistryPort
+from kazmax.modules.agent.ports import PromptRegistryPort
 from kazmax.modules.governor.ports import ApprovalStore
 from kazmax.modules.behaviour.ports import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectJournalPort

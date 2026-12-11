@@ -6,7 +6,7 @@ answers. A provider adapter implements the capability ports its API offers.
 
 Choosing a model for a role per tenant, falling back when it fails, budgets
 and token accounting are the model gateway's work
-(``kazmax.services.agent.model_gateway``). The gateway speaks these same
+(``kazmax.modules.models.services.model_gateway``). The gateway speaks these same
 ports, so anything that needs "a model" takes a :class:`ChatModelPort` and
 never knows which provider answered.
 
@@ -218,7 +218,7 @@ class ChatMessage:
     """One message of a conversation with a model.
 
     Outside text (posts, pages, files, tool output, memory read back) is put
-    in a message only after the data fence (``kazmax.services.agent.fence``).
+    in a message only after the data fence (``kazmax.kernel.fence``).
     """
 
     role: MessageRole

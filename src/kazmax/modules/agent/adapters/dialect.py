@@ -7,7 +7,7 @@ with the class's option id.
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
-from kazmax.ports.agent import DialectPort, DialectReading
+from kazmax.modules.agent.ports import DialectPort, DialectReading
 from kazmax.kernel.base import Adapter
 
 

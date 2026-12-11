@@ -986,80 +986,80 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `agent.citations` | Internal citations | الاستشهادات الداخلية | stub | `py:kazmax.services.agent.grounding:GroundingChecker.cite` |
-| `agent.context.budget` | Context budget | ميزانية السياق | stub | `py:kazmax.services.agent.context_window:ContextWindow.budget` |
-| `agent.context.build` | Context building | بناء السياق | stub | `py:kazmax.services.agent.context_window:ContextWindow.build` |
-| `agent.context.summarise` | Summary of what no longer fits | تلخيص ما لم يعد يتسع | stub | `py:kazmax.services.agent.context_window:ContextWindow.summarise_overflow` |
-| `agent.context.trim` | Context trimming by priority | تقليص السياق حسب الأولوية | stub | `py:kazmax.services.agent.context_window:ContextWindow.trim` |
+| `agent.citations` | Internal citations | الاستشهادات الداخلية | stub | `py:kazmax.modules.agent.services.grounding:GroundingChecker.cite` |
+| `agent.context.budget` | Context budget | ميزانية السياق | stub | `py:kazmax.modules.agent.services.context_window:ContextWindow.budget` |
+| `agent.context.build` | Context building | بناء السياق | stub | `py:kazmax.modules.agent.services.context_window:ContextWindow.build` |
+| `agent.context.summarise` | Summary of what no longer fits | تلخيص ما لم يعد يتسع | stub | `py:kazmax.modules.agent.services.context_window:ContextWindow.summarise_overflow` |
+| `agent.context.trim` | Context trimming by priority | تقليص السياق حسب الأولوية | stub | `py:kazmax.modules.agent.services.context_window:ContextWindow.trim` |
 | `agent.data.prompt_versions` | Prompt versions | إصدارات التعليمات | stub | `table:prompt_versions` |
 | `agent.data.prompts` | Prompt templates | قوالب التعليمات | stub | `table:prompts` |
 | `agent.data.runs` | Agent runs | سجل تشغيل الوكيل | stub | `table:agent_runs` |
 | `agent.data.steps` | Agent steps | خطوات الوكيل | stub | `table:agent_steps` |
 | `agent.data.tool_calls` | Tool calls | استدعاءات الأدوات | stub | `table:tool_calls` |
-| `agent.dialect.camel_tools` | CAMeL Tools dialect identification | تحديد اللهجة بأدوات CAMeL | stub | `py:kazmax.adapters.models.dialect:CamelToolsDialect` |
-| `agent.dialect.gulf_lexicon` | Gulf dialect lexicon | معجم اللهجات الخليجية | stub | `py:kazmax.adapters.models.dialect:GulfLexiconDialect` |
-| `agent.dialect.model` | Dialect by a model | تحديد اللهجة بنموذج | stub | `py:kazmax.adapters.models.dialect:ModelDialect` |
-| `agent.dialect.read` | Arabic dialect reading | قراءة اللهجات العربية | stub | `py:kazmax.services.agent.language:LanguageService.read_dialect` |
-| `agent.dialect.reply_register` | Arabic register of replies | مستوى العربية في الردود | stub | `py:kazmax.services.agent.language:LanguageService.reply_register` |
-| `agent.dialect.standardise` | Dialect to Modern Standard for checks | تحويل اللهجة إلى الفصحى للفحص | stub | `py:kazmax.services.agent.language:LanguageService.standardise` |
-| `agent.draft.alternatives` | Alternative wordings | صيغ بديلة | stub | `py:kazmax.services.agent.drafting:DraftingService.alternatives` |
-| `agent.draft.dm` | Direct message drafts | مسودات الرسائل الخاصة | stub | `py:kazmax.services.agent.drafting:DraftingService.draft_dm` |
-| `agent.draft.post` | Post drafts | مسودات المنشورات | stub | `py:kazmax.services.agent.drafting:DraftingService.draft_post` |
-| `agent.draft.quote` | Quote drafts | مسودات الاقتباسات | stub | `py:kazmax.services.agent.drafting:DraftingService.draft_quote` |
-| `agent.draft.reply` | Reply drafts | مسودات الردود | stub | `py:kazmax.services.agent.drafting:DraftingService.draft_reply` |
-| `agent.draft.rewrite` | Rewrite after findings | إعادة الصياغة بعد الملاحظات | stub | `py:kazmax.services.agent.drafting:DraftingService.rewrite` |
-| `agent.draft.staff_answer` | Answers to members | إجابات الأعضاء | stub | `py:kazmax.services.agent.drafting:DraftingService.answer_member` |
-| `agent.draft.structured` | Structured draft output | مخرجات المسودة المنظَّمة | stub | `py:kazmax.services.agent.drafting:DraftingService.parse_structured` |
-| `agent.draft.thread` | Thread drafts | مسودات السلاسل | stub | `py:kazmax.services.agent.drafting:DraftingService.draft_thread` |
-| `agent.engine.google_adk` | Google Agent Development Kit engine | محرك Google ADK | stub | `py:kazmax.adapters.models.engines:GoogleAdkEngine` |
-| `agent.engine.langgraph` | LangGraph engine | محرك LangGraph | stub | `py:kazmax.adapters.models.engines:LangGraphEngine` |
-| `agent.engine.openai_agents` | OpenAI Agents SDK engine | محرك OpenAI Agents SDK | stub | `py:kazmax.adapters.models.engines:OpenAIAgentsEngine` |
-| `agent.engine.pydantic_ai` | Pydantic AI engine | محرك Pydantic AI | stub | `py:kazmax.adapters.models.engines:PydanticAIEngine` |
-| `agent.engine.semantic_kernel` | Microsoft Semantic Kernel engine | محرك Semantic Kernel من مايكروسوفت | stub | `py:kazmax.adapters.models.engines:SemanticKernelEngine` |
-| `agent.fence` | Data fence for outside text | حاجز البيانات للنصوص الخارجية | stub | `py:kazmax.services.agent.fence:DataFence.fence` |
-| `agent.fence.audit` | Unfenced text check before every call | فحص النص غير المحجوز قبل كل طلب | stub | `py:kazmax.services.agent.fence:DataFence.holds_unfenced_outside_text` |
-| `agent.fence.markers` | Fence marker neutralising | تحييد علامات الحاجز | stub | `py:kazmax.services.agent.fence:DataFence.neutralise_markers` |
-| `agent.fence.sources` | Outside text sources | مصادر النصوص الخارجية | stub | `py:kazmax.ports.agent:FenceSource` |
-| `agent.grounding` | Grounding check against knowledge | التحقق من الاستناد إلى المعرفة | stub | `py:kazmax.services.agent.grounding:GroundingChecker.check` |
-| `agent.grounding.claims` | Claim finding | استخراج الادعاءات | stub | `py:kazmax.services.agent.grounding:GroundingChecker.claims` |
-| `agent.injection_screen` | Prompt-injection screening | فحص حقن التعليمات | stub | `py:kazmax.services.agent.injection:InjectionScreen.screen` |
-| `agent.injection_screen.hidden_text` | Hidden character removal | إزالة الأحرف المخفية | stub | `py:kazmax.services.agent.injection:InjectionScreen.strip_hidden` |
-| `agent.language.detect` | Language detection | تحديد اللغة | stub | `py:kazmax.services.agent.language:LanguageService.detect` |
-| `agent.language.reply_in_asker_language` | Reply in the asker's language | الرد بلغة السائل | stub | `py:kazmax.services.agent.language:LanguageService.reply_language` |
-| `agent.language.translate` | Translation for reviewers | الترجمة للمراجعين | stub | `py:kazmax.services.agent.language:LanguageService.translate` |
-| `agent.limits` | Turn limits per kind of run | حدود التشغيل حسب نوعه | stub | `py:kazmax.services.agent.limits:TurnLimiter.limits_for` |
-| `agent.limits.check` | Stop at the first limit | التوقف عند أول حدّ | stub | `py:kazmax.services.agent.limits:TurnLimiter.reached` |
-| `agent.limits.cost` | Run limit: Cost | حدّ التشغيل: التكلفة | stub | `py:kazmax.ports.agent:LimitKind.COST` |
-| `agent.limits.input_tokens` | Run limit: Input tokens | حدّ التشغيل: رموز الإدخال | stub | `py:kazmax.ports.agent:LimitKind.INPUT_TOKENS` |
-| `agent.limits.output_tokens` | Run limit: Output tokens | حدّ التشغيل: رموز الإخراج | stub | `py:kazmax.ports.agent:LimitKind.OUTPUT_TOKENS` |
-| `agent.limits.steps` | Run limit: Steps | حدّ التشغيل: الخطوات | stub | `py:kazmax.ports.agent:LimitKind.STEPS` |
-| `agent.limits.time` | Run limit: Time | حدّ التشغيل: الوقت | stub | `py:kazmax.ports.agent:LimitKind.TIME` |
-| `agent.limits.tool_calls` | Run limit: Tool calls | حدّ التشغيل: استدعاءات الأدوات | stub | `py:kazmax.ports.agent:LimitKind.TOOL_CALLS` |
-| `agent.prompts.ab_test` | Prompt A/B tests | اختبارات المقارنة للتعليمات | stub | `py:kazmax.services.agent.prompts:PromptService.choose_version` |
-| `agent.prompts.experiments` | Prompt experiments | تجارب التعليمات | stub | `py:kazmax.services.agent.prompts:PromptService.start_experiment` |
-| `agent.prompts.files` | Prompt files in a folder | ملفات التعليمات في مجلد | stub | `py:kazmax.adapters.models.prompts:FilePromptRegistry` |
-| `agent.prompts.langfuse` | Langfuse prompt management | إدارة التعليمات في Langfuse | stub | `py:kazmax.adapters.models.prompts:LangfusePromptRegistry` |
-| `agent.prompts.outcomes` | Prompt version outcomes | نتائج إصدارات التعليمات | stub | `py:kazmax.services.agent.prompts:PromptService.outcomes` |
-| `agent.prompts.postgres` | Prompt versions in Postgres | نسخ التعليمات في Postgres | stub | `py:kazmax.adapters.models.prompts:PostgresPromptRegistry` |
-| `agent.prompts.render` | Prompt rendering | تجهيز التعليمات | stub | `py:kazmax.services.agent.prompts:PromptService.render` |
-| `agent.prompts.rollback` | Prompt rollback | الرجوع إلى إصدار سابق من التعليمات | stub | `py:kazmax.services.agent.prompts:PromptService.roll_back` |
-| `agent.prompts.versions` | Versioned prompt templates | قوالب تعليمات بإصدارات | stub | `py:kazmax.services.agent.prompts:PromptService.publish` |
+| `agent.dialect.camel_tools` | CAMeL Tools dialect identification | تحديد اللهجة بأدوات CAMeL | stub | `py:kazmax.modules.agent.adapters.dialect:CamelToolsDialect` |
+| `agent.dialect.gulf_lexicon` | Gulf dialect lexicon | معجم اللهجات الخليجية | stub | `py:kazmax.modules.agent.adapters.dialect:GulfLexiconDialect` |
+| `agent.dialect.model` | Dialect by a model | تحديد اللهجة بنموذج | stub | `py:kazmax.modules.agent.adapters.dialect:ModelDialect` |
+| `agent.dialect.read` | Arabic dialect reading | قراءة اللهجات العربية | stub | `py:kazmax.modules.agent.services.language:LanguageService.read_dialect` |
+| `agent.dialect.reply_register` | Arabic register of replies | مستوى العربية في الردود | stub | `py:kazmax.modules.agent.services.language:LanguageService.reply_register` |
+| `agent.dialect.standardise` | Dialect to Modern Standard for checks | تحويل اللهجة إلى الفصحى للفحص | stub | `py:kazmax.modules.agent.services.language:LanguageService.standardise` |
+| `agent.draft.alternatives` | Alternative wordings | صيغ بديلة | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.alternatives` |
+| `agent.draft.dm` | Direct message drafts | مسودات الرسائل الخاصة | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_dm` |
+| `agent.draft.post` | Post drafts | مسودات المنشورات | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_post` |
+| `agent.draft.quote` | Quote drafts | مسودات الاقتباسات | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_quote` |
+| `agent.draft.reply` | Reply drafts | مسودات الردود | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_reply` |
+| `agent.draft.rewrite` | Rewrite after findings | إعادة الصياغة بعد الملاحظات | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.rewrite` |
+| `agent.draft.staff_answer` | Answers to members | إجابات الأعضاء | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.answer_member` |
+| `agent.draft.structured` | Structured draft output | مخرجات المسودة المنظَّمة | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.parse_structured` |
+| `agent.draft.thread` | Thread drafts | مسودات السلاسل | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_thread` |
+| `agent.engine.google_adk` | Google Agent Development Kit engine | محرك Google ADK | stub | `py:kazmax.modules.agent.adapters.engines:GoogleAdkEngine` |
+| `agent.engine.langgraph` | LangGraph engine | محرك LangGraph | stub | `py:kazmax.modules.agent.adapters.engines:LangGraphEngine` |
+| `agent.engine.openai_agents` | OpenAI Agents SDK engine | محرك OpenAI Agents SDK | stub | `py:kazmax.modules.agent.adapters.engines:OpenAIAgentsEngine` |
+| `agent.engine.pydantic_ai` | Pydantic AI engine | محرك Pydantic AI | stub | `py:kazmax.modules.agent.adapters.engines:PydanticAIEngine` |
+| `agent.engine.semantic_kernel` | Microsoft Semantic Kernel engine | محرك Semantic Kernel من مايكروسوفت | stub | `py:kazmax.modules.agent.adapters.engines:SemanticKernelEngine` |
+| `agent.fence` | Data fence for outside text | حاجز البيانات للنصوص الخارجية | stub | `py:kazmax.modules.agent.services.fence:DataFence.fence` |
+| `agent.fence.audit` | Unfenced text check before every call | فحص النص غير المحجوز قبل كل طلب | stub | `py:kazmax.modules.agent.services.fence:DataFence.holds_unfenced_outside_text` |
+| `agent.fence.markers` | Fence marker neutralising | تحييد علامات الحاجز | stub | `py:kazmax.modules.agent.services.fence:DataFence.neutralise_markers` |
+| `agent.fence.sources` | Outside text sources | مصادر النصوص الخارجية | stub | `py:kazmax.modules.agent.ports:FenceSource` |
+| `agent.grounding` | Grounding check against knowledge | التحقق من الاستناد إلى المعرفة | stub | `py:kazmax.modules.agent.services.grounding:GroundingChecker.check` |
+| `agent.grounding.claims` | Claim finding | استخراج الادعاءات | stub | `py:kazmax.modules.agent.services.grounding:GroundingChecker.claims` |
+| `agent.injection_screen` | Prompt-injection screening | فحص حقن التعليمات | stub | `py:kazmax.modules.agent.services.injection:InjectionScreen.screen` |
+| `agent.injection_screen.hidden_text` | Hidden character removal | إزالة الأحرف المخفية | stub | `py:kazmax.modules.agent.services.injection:InjectionScreen.strip_hidden` |
+| `agent.language.detect` | Language detection | تحديد اللغة | stub | `py:kazmax.modules.agent.services.language:LanguageService.detect` |
+| `agent.language.reply_in_asker_language` | Reply in the asker's language | الرد بلغة السائل | stub | `py:kazmax.modules.agent.services.language:LanguageService.reply_language` |
+| `agent.language.translate` | Translation for reviewers | الترجمة للمراجعين | stub | `py:kazmax.modules.agent.services.language:LanguageService.translate` |
+| `agent.limits` | Turn limits per kind of run | حدود التشغيل حسب نوعه | stub | `py:kazmax.modules.agent.services.limits:TurnLimiter.limits_for` |
+| `agent.limits.check` | Stop at the first limit | التوقف عند أول حدّ | stub | `py:kazmax.modules.agent.services.limits:TurnLimiter.reached` |
+| `agent.limits.cost` | Run limit: Cost | حدّ التشغيل: التكلفة | stub | `py:kazmax.modules.agent.ports:LimitKind.COST` |
+| `agent.limits.input_tokens` | Run limit: Input tokens | حدّ التشغيل: رموز الإدخال | stub | `py:kazmax.modules.agent.ports:LimitKind.INPUT_TOKENS` |
+| `agent.limits.output_tokens` | Run limit: Output tokens | حدّ التشغيل: رموز الإخراج | stub | `py:kazmax.modules.agent.ports:LimitKind.OUTPUT_TOKENS` |
+| `agent.limits.steps` | Run limit: Steps | حدّ التشغيل: الخطوات | stub | `py:kazmax.modules.agent.ports:LimitKind.STEPS` |
+| `agent.limits.time` | Run limit: Time | حدّ التشغيل: الوقت | stub | `py:kazmax.modules.agent.ports:LimitKind.TIME` |
+| `agent.limits.tool_calls` | Run limit: Tool calls | حدّ التشغيل: استدعاءات الأدوات | stub | `py:kazmax.modules.agent.ports:LimitKind.TOOL_CALLS` |
+| `agent.prompts.ab_test` | Prompt A/B tests | اختبارات المقارنة للتعليمات | stub | `py:kazmax.modules.agent.services.prompts:PromptService.choose_version` |
+| `agent.prompts.experiments` | Prompt experiments | تجارب التعليمات | stub | `py:kazmax.modules.agent.services.prompts:PromptService.start_experiment` |
+| `agent.prompts.files` | Prompt files in a folder | ملفات التعليمات في مجلد | stub | `py:kazmax.modules.agent.adapters.prompts:FilePromptRegistry` |
+| `agent.prompts.langfuse` | Langfuse prompt management | إدارة التعليمات في Langfuse | stub | `py:kazmax.modules.agent.adapters.prompts:LangfusePromptRegistry` |
+| `agent.prompts.outcomes` | Prompt version outcomes | نتائج إصدارات التعليمات | stub | `py:kazmax.modules.agent.services.prompts:PromptService.outcomes` |
+| `agent.prompts.postgres` | Prompt versions in Postgres | نسخ التعليمات في Postgres | stub | `py:kazmax.modules.agent.adapters.prompts:PostgresPromptRegistry` |
+| `agent.prompts.render` | Prompt rendering | تجهيز التعليمات | stub | `py:kazmax.modules.agent.services.prompts:PromptService.render` |
+| `agent.prompts.rollback` | Prompt rollback | الرجوع إلى إصدار سابق من التعليمات | stub | `py:kazmax.modules.agent.services.prompts:PromptService.roll_back` |
+| `agent.prompts.versions` | Versioned prompt templates | قوالب تعليمات بإصدارات | stub | `py:kazmax.modules.agent.services.prompts:PromptService.publish` |
 | `agent.reasoning_level` | Reasoning level | مستوى الاستدلال | stub | `py:kazmax.modules.models.ports:ReasoningLevel` |
-| `agent.records.postgres` | Agent runs in Postgres | سجل تشغيل الوكيل في Postgres | stub | `py:kazmax.adapters.models.records:PostgresAgentRecords` |
-| `agent.reviewer` | Reviewer agent | وكيل المراجعة | stub | `py:kazmax.services.agent.review:ReviewerAgent.review` |
-| `agent.reviewer.revise` | Reviewer's revision | تعديل المراجع | stub | `py:kazmax.services.agent.review:ReviewerAgent.revise` |
-| `agent.runtime.cancel` | Cancel a run | إلغاء التشغيل | stub | `py:kazmax.services.agent.runtime:AgentRuntime.cancel` |
-| `agent.runtime.engines` | Hand a turn to another engine | إسناد الدور إلى محرك آخر | stub | `py:kazmax.services.agent.runtime:AgentRuntime.run_on_engine` |
-| `agent.runtime.events` | Live run events | أحداث التشغيل المباشرة | stub | `py:kazmax.services.agent.runtime:AgentRuntime.events` |
-| `agent.runtime.replay` | Replay a past run | إعادة تشغيل سابق | stub | `py:kazmax.services.agent.runtime:AgentRuntime.replay` |
-| `agent.runtime.resume` | Resume after a decision | الاستئناف بعد القرار | stub | `py:kazmax.services.agent.runtime:AgentRuntime.resume` |
-| `agent.runtime.run` | Agent loop | حلقة الوكيل | stub | `py:kazmax.services.agent.runtime:AgentRuntime.run` |
-| `agent.tools.approval` | Tool call approval | الموافقة على استدعاء الأدوات | stub | `py:kazmax.services.agent.tools:ToolRegistry.request_approval` |
-| `agent.tools.default_deny` | Default-deny tool decisions | رفض الأدوات افتراضيًا | stub | `py:kazmax.services.agent.tools:ToolRegistry.decide` |
-| `agent.tools.invoke` | Tool calls through the journal | استدعاء الأدوات عبر السجل | stub | `py:kazmax.services.agent.tools:ToolRegistry.invoke` |
-| `agent.tools.mcp` | MCP server tools | أدوات خوادم MCP | stub | `py:kazmax.services.agent.tools:ToolRegistry.register_mcp_server` |
-| `agent.tools.policies` | Tool policies | سياسات الأدوات | stub | `py:kazmax.services.agent.tools:ToolRegistry.set_policy` |
-| `agent.tools.registry` | Tool registry | سجل الأدوات | stub | `py:kazmax.services.agent.tools:ToolRegistry.available` |
+| `agent.records.postgres` | Agent runs in Postgres | سجل تشغيل الوكيل في Postgres | stub | `py:kazmax.modules.agent.adapters.records:PostgresAgentRecords` |
+| `agent.reviewer` | Reviewer agent | وكيل المراجعة | stub | `py:kazmax.modules.agent.services.review:ReviewerAgent.review` |
+| `agent.reviewer.revise` | Reviewer's revision | تعديل المراجع | stub | `py:kazmax.modules.agent.services.review:ReviewerAgent.revise` |
+| `agent.runtime.cancel` | Cancel a run | إلغاء التشغيل | stub | `py:kazmax.modules.agent.services.runtime:AgentRuntime.cancel` |
+| `agent.runtime.engines` | Hand a turn to another engine | إسناد الدور إلى محرك آخر | stub | `py:kazmax.modules.agent.services.runtime:AgentRuntime.run_on_engine` |
+| `agent.runtime.events` | Live run events | أحداث التشغيل المباشرة | stub | `py:kazmax.modules.agent.services.runtime:AgentRuntime.events` |
+| `agent.runtime.replay` | Replay a past run | إعادة تشغيل سابق | stub | `py:kazmax.modules.agent.services.runtime:AgentRuntime.replay` |
+| `agent.runtime.resume` | Resume after a decision | الاستئناف بعد القرار | stub | `py:kazmax.modules.agent.services.runtime:AgentRuntime.resume` |
+| `agent.runtime.run` | Agent loop | حلقة الوكيل | stub | `py:kazmax.modules.agent.services.runtime:AgentRuntime.run` |
+| `agent.tools.approval` | Tool call approval | الموافقة على استدعاء الأدوات | stub | `py:kazmax.modules.agent.services.tools:ToolRegistry.request_approval` |
+| `agent.tools.default_deny` | Default-deny tool decisions | رفض الأدوات افتراضيًا | stub | `py:kazmax.modules.agent.services.tools:ToolRegistry.decide` |
+| `agent.tools.invoke` | Tool calls through the journal | استدعاء الأدوات عبر السجل | stub | `py:kazmax.modules.agent.services.tools:ToolRegistry.invoke` |
+| `agent.tools.mcp` | MCP server tools | أدوات خوادم MCP | stub | `py:kazmax.modules.agent.services.tools:ToolRegistry.register_mcp_server` |
+| `agent.tools.policies` | Tool policies | سياسات الأدوات | stub | `py:kazmax.modules.agent.services.tools:ToolRegistry.set_policy` |
+| `agent.tools.registry` | Tool registry | سجل الأدوات | stub | `py:kazmax.modules.agent.services.tools:ToolRegistry.available` |
 
 ## behaviour
 
@@ -1327,31 +1327,31 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `model.accounting` | Token accounting | محاسبة الرموز | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.settle` |
-| `model.budgets` | Model budgets per tenant | ميزانيات النماذج لكل جهة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.reserve_budget` |
+| `model.accounting` | Token accounting | محاسبة الرموز | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.settle` |
+| `model.budgets` | Model budgets per tenant | ميزانيات النماذج لكل جهة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.reserve_budget` |
 | `model.capabilities` | Model capabilities | قدرات النماذج | stub | `py:kazmax.modules.models.ports:ModelCapability` |
-| `model.circuit_breaker` | Circuit breaker for failing providers | قاطع الدائرة للمزوّدين المتعثرين | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.breaker_open` |
+| `model.circuit_breaker` | Circuit breaker for failing providers | قاطع الدائرة للمزوّدين المتعثرين | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.breaker_open` |
 | `model.data.budgets` | Model budgets | ميزانيات النماذج | stub | `table:model_budgets` |
 | `model.data.providers` | Model providers | مزوّدو النماذج | stub | `table:model_providers` |
 | `model.data.routes` | Model routes | مسارات النماذج | stub | `table:model_routes` |
 | `model.data.usage` | Model usage | استهلاك النماذج | stub | `table:model_usage` |
-| `model.gateway.complete` | Routed chat completions | إكمال المحادثة الموجَّه | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.complete` |
-| `model.gateway.embed` | Routed embeddings | التمثيلات المتجهية الموجَّهة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.embed` |
-| `model.gateway.images` | Routed image generation | توليد الصور الموجَّه | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.generate_image` |
-| `model.gateway.rerank` | Routed reranking | إعادة الترتيب الموجَّهة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.rerank` |
-| `model.gateway.speech` | Routed text to speech | تحويل النص إلى كلام الموجَّه | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.synthesise` |
-| `model.gateway.transcribe` | Routed speech to text | تحويل الكلام إلى نص الموجَّه | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.transcribe` |
-| `model.health` | Provider health | حالة المزوّدين | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.provider_health` |
+| `model.gateway.complete` | Routed chat completions | إكمال المحادثة الموجَّه | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.complete` |
+| `model.gateway.embed` | Routed embeddings | التمثيلات المتجهية الموجَّهة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.embed` |
+| `model.gateway.images` | Routed image generation | توليد الصور الموجَّه | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.generate_image` |
+| `model.gateway.rerank` | Routed reranking | إعادة الترتيب الموجَّهة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.rerank` |
+| `model.gateway.speech` | Routed text to speech | تحويل النص إلى كلام الموجَّه | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.synthesise` |
+| `model.gateway.transcribe` | Routed speech to text | تحويل الكلام إلى نص الموجَّه | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.transcribe` |
+| `model.health` | Provider health | حالة المزوّدين | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.provider_health` |
 | `model.language.cld3` | CLD3 language detection | تحديد اللغة بمكتبة CLD3 | stub | `py:kazmax.modules.models.adapters.language:Cld3LanguageDetector` |
 | `model.language.fasttext` | fastText language identification | تحديد اللغة بنموذج fastText | stub | `py:kazmax.modules.models.adapters.language:FastTextLanguageDetector` |
 | `model.language.lingua` | Lingua language detection | تحديد اللغة بمكتبة Lingua | stub | `py:kazmax.modules.models.adapters.language:LinguaLanguageDetector` |
 | `model.language.model` | Language and dialect by a model | تحديد اللغة واللهجة بنموذج | stub | `py:kazmax.modules.models.adapters.language:ModelLanguageDetector` |
 | `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | stub | `py:kazmax.modules.models.adapters.language:ScriptLanguageDetector` |
-| `model.policy.local_only` | Local-only mode | وضع النماذج المحلية فقط | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.local_only` |
-| `model.policy.pii_redaction` | Personal data hidden from outside models | إخفاء البيانات الشخصية عن النماذج الخارجية | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.redact_for_outside` |
-| `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.enforce_residency` |
-| `model.pricing` | Model prices | أسعار النماذج | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.price` |
-| `model.prompt_caching` | Prompt caching | التخزين المؤقت للتعليمات | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.apply_cache_hints` |
+| `model.policy.local_only` | Local-only mode | وضع النماذج المحلية فقط | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.local_only` |
+| `model.policy.pii_redaction` | Personal data hidden from outside models | إخفاء البيانات الشخصية عن النماذج الخارجية | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.redact_for_outside` |
+| `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.enforce_residency` |
+| `model.pricing` | Model prices | أسعار النماذج | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.price` |
+| `model.prompt_caching` | Prompt caching | التخزين المؤقت للتعليمات | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.apply_cache_hints` |
 | `model.provider.anthropic` | Anthropic Claude | نماذج Claude من Anthropic | stub | `py:kazmax.modules.models.adapters.anthropic:AnthropicProvider` |
 | `model.provider.aws_bedrock` | Amazon Bedrock | منصة Amazon Bedrock | stub | `py:kazmax.modules.models.adapters.aws_bedrock:BedrockProvider` |
 | `model.provider.aws_speech` | Amazon Transcribe and Polly | خدمتا Amazon Transcribe وPolly | stub | `py:kazmax.modules.models.adapters.aws_speech:AwsSpeechProvider` |
@@ -1393,7 +1393,7 @@ calling it raises `NotWired`.
 | `model.provider.voyage` | Voyage AI | نماذج Voyage AI | stub | `py:kazmax.modules.models.adapters.voyage:VoyageProvider` |
 | `model.provider.xai` | xAI Grok | نماذج Grok من xAI | stub | `py:kazmax.modules.models.adapters.xai:XAIProvider` |
 | `model.residency` | Processing region choices | خيارات منطقة المعالجة | stub | `py:kazmax.modules.models.ports:Residency` |
-| `model.retry_policy` | Retry policy | سياسة إعادة المحاولة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.retry_policy` |
+| `model.retry_policy` | Retry policy | سياسة إعادة المحاولة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.retry_policy` |
 | `model.role.agent` | Model role: Planning and tool use | دور النموذج: التخطيط واستخدام الأدوات | stub | `py:kazmax.modules.models.ports:ModelRole.AGENT` |
 | `model.role.classification` | Model role: Classification | دور النموذج: التصنيف | stub | `py:kazmax.modules.models.ports:ModelRole.CLASSIFICATION` |
 | `model.role.drafting` | Model role: Drafting posts | دور النموذج: صياغة المنشورات | stub | `py:kazmax.modules.models.ports:ModelRole.DRAFTING` |
@@ -1411,15 +1411,15 @@ calling it raises `NotWired`.
 | `model.role.text_to_speech` | Model role: Text to speech | دور النموذج: تحويل النص إلى كلام | stub | `py:kazmax.modules.models.ports:ModelRole.TEXT_TO_SPEECH` |
 | `model.role.translation` | Model role: Translation | دور النموذج: الترجمة | stub | `py:kazmax.modules.models.ports:ModelRole.TRANSLATION` |
 | `model.role.vision` | Model role: Image understanding | دور النموذج: فهم الصور | stub | `py:kazmax.modules.models.ports:ModelRole.VISION` |
-| `model.routing` | Model routing per tenant | توجيه النماذج لكل جهة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.resolve_route` |
-| `model.routing.fallback_notice` | Fallback notice | التنبيه عند استخدام البديل | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.notify_fallback` |
-| `model.routing.fallbacks` | Model fallbacks | النماذج البديلة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.call_with_fallbacks` |
-| `model.routing.test` | Route test | اختبار المسار | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.test_route` |
+| `model.routing` | Model routing per tenant | توجيه النماذج لكل جهة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.resolve_route` |
+| `model.routing.fallback_notice` | Fallback notice | التنبيه عند استخدام البديل | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.notify_fallback` |
+| `model.routing.fallbacks` | Model fallbacks | النماذج البديلة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.call_with_fallbacks` |
+| `model.routing.test` | Route test | اختبار المسار | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.test_route` |
 | `model.store.postgres` | Model settings and usage in Postgres | إعدادات النماذج واستهلاكها في Postgres | stub | `py:kazmax.modules.models.adapters.store:PostgresModelStore` |
-| `model.streaming` | Streaming answers | الإجابات المتدفقة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.stream` |
-| `model.structured_output` | Structured output | المخرجات المنظَّمة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.validate_structured` |
-| `model.token_counting` | Token counting | عدّ الرموز | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.count_tokens` |
-| `model.usage_report` | Model usage report | تقرير استهلاك النماذج | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.usage_report` |
+| `model.streaming` | Streaming answers | الإجابات المتدفقة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.stream` |
+| `model.structured_output` | Structured output | المخرجات المنظَّمة | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.validate_structured` |
+| `model.token_counting` | Token counting | عدّ الرموز | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.count_tokens` |
+| `model.usage_report` | Model usage report | تقرير استهلاك النماذج | stub | `py:kazmax.modules.models.services.model_gateway:ModelGateway.usage_report` |
 
 ## tools
 

@@ -6,5 +6,5 @@ layer = 4
 kernel = ">=0.1,<1"
 requires = ["storage", "security", "tenancy", "jobs", "conversations", "governor", "models", "knowledge", "memory"]
 prefixes = ["tool."]
-table_prefixes = ["tool_", "mcp_"]
+table_prefixes = ["mcp_"]
 table_names = ["mcp_servers"]

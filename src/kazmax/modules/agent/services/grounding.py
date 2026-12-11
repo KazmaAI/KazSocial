@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import DraftOutput, GroundingReport
+from kazmax.modules.agent.ports import DraftOutput, GroundingReport
 from kazmax.modules.knowledge.ports import KnowledgeHit, KnowledgeSearchService
 from kazmax.modules.models.ports import ChatModelPort
 

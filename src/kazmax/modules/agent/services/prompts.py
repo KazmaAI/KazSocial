@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.agent import (
+from kazmax.modules.agent.ports import (
     AgentRecordPort,
     ExperimentOutcome,
     PromptRegistryPort,

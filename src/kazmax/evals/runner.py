@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
+from kazmax.modules.agent.ports import AgentService
 from kazmax.evals.judges import DualJudge
 from kazmax.ports.analytics import EvalCase, EvalResult, EvalRun, EvalRunId, EvalStorePort, EvalSuiteId
-from kazmax.services.agent.runtime import AgentRuntime
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +27,7 @@ class RegressionReport:
 class EvalRunner:
     """Runs suites and gates releases on them."""
 
-    def __init__(self, store: EvalStorePort, judge: DualJudge, runtime: AgentRuntime) -> None:
+    def __init__(self, store: EvalStorePort, judge: DualJudge, runtime: AgentService) -> None:
         self._store = store
         self._judge = judge
         self._runtime = runtime

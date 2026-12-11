@@ -1,6 +1,6 @@
 """Context-window management: what goes into a model's context, and what is cut first.
 
-Sections are kept in the order of :class:`~kazmax.ports.agent.ContextSectionKind`
+Sections are kept in the order of :class:`~kazmax.modules.agent.ports.ContextSectionKind`
 when space runs out. Outside text arrives already fenced; trimming never
 cuts a fence in half.
 """
@@ -11,7 +11,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import AgentRequest, ContextSectionKind
+from kazmax.modules.agent.ports import AgentRequest, ContextSectionKind
 from kazmax.modules.models.ports import ChatMessage, ChatModelPort
 
 
