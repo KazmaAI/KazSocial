@@ -561,8 +561,37 @@ Still before wiring anything:
    notifications, analytics and evals, and plugins.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
+   **Layer 4 done 11 Dec 2026** (layer 5 is in step 5). Each module's X
+   fields became `ConnectedAccountId`, `NetworkPersonId`, `InteractionId` and
+   `DraftId`, and its tables reference `conv_*`.
+   4a, `models`; 4b, `knowledge`; 4c, `moderation`. 4d, `memory`: the people
+   are conversations' `conv_people` (memory's own people tables are gone),
+   and a fact may carry a stated like or dislike, never inferred and never for
+   a sensitive trait. 4e, `scheduling`; calendars, holidays and recurrence went
+   down to `jobs`. 4f, `governor`: approvals whole, behaviour's rules
+   (subjects, escalation, quiet hours, blackouts, engagement, caps, crisis) and
+   the tool tiers; their options took the `governor.` prefix. 4g, the
+   governor's decision contract: circuits, `CHECK_ORDER`, decisions,
+   `GovernorService` and the only `Permit` issuer. 4h, `behaviour`. 4i,
+   language detection went to `models` and page reading to `security`, so
+   nothing below reaches up. 4j, `tools`. 4k, `agent`; the model gateway went
+   to `models`. What the gates settled on the way:
+   * **A module offers a service to others through a `Protocol` in its
+     `ports.py`:** `KnowledgeSearchService`, `MemoryRecallService`,
+     `MemoryForgetService`, `GovernorService`, `AgentService`.
+   * **A type lives in the lowest module that needs it:** the fence in the
+     kernel; draft kinds, review findings and reply language in behaviour;
+     language detection in models; page reading in security.
+   * **Moderation names checks, and the governor maps them to escalation
+     triggers,** because moderation sits below the governor.
+   * **A legacy table may not reference a module table of layer 3 or
+     above,** because legacy migrations run first: legacy channels'
+     `approval_request_id` keeps no foreign key until step 6.
 5. Build `governor` from the scattered parts, and `flows` from the mention
    and DM pipelines.
+   The governor's contract is built (4f, 4g); its wiring is step 9. Left
+   for this step: the `flows` contract (layer 5), and moving `analytics` and
+   `evals` into modules.
 6. Move X into `networks.x`, with XDK only and its floors.
 7. The profiles.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),

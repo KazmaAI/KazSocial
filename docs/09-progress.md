@@ -1,0 +1,162 @@
+# Progress and handoff
+
+This is the living record of the work: where the project is, what was built,
+where the last agent stopped, and where the next one starts. Every agent
+updates it before it stops (the rule is in [AGENTS.md](../AGENTS.md),
+"Record your work before you stop").
+
+The plan itself is in [docs/08-modules.md](08-modules.md), "The move, in
+order". This file says how far along that plan the code is.
+
+## Where we are
+
+*Last updated 11 Dec 2026, at the end of step 4 (layer 4).*
+
+- **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
+  build structure and contracts: modules, ports, records, tables, options,
+  gates. Nothing is wired. Wiring starts at step 9 (the first working path).
+- **Branch:** `modules-step-1`, not pushed. One commit per step or sub-step,
+  each with the test count in its message.
+- **Tests:** 1,749 pass (`.venv\Scripts\python.exe -m pytest`). The
+  catalogue is current (`scripts\gen_catalog.py --check`).
+- **Modules:** 23, in `src/kazmax/modules/`, with 2,609 options in the
+  catalogue.
+
+| Layer | Modules | State |
+|---|---|---|
+| 0 | `kazmax.kernel` | done (step 1) |
+| 1 | storage, backups, security, events, effects, jobs, audit, observability, i18n | done (step 3) |
+| 2 | tenancy, identity, privacy, metering | done (step 3) |
+| 3 | conversations | done (step 2) |
+| 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
+| 5 | flows, analytics, evals | **next** (step 5) |
+| 6 | networks.x, future networks, channels | step 6 |
+| 7 | api, ui | step 8 (the UI stack is not decided yet) |
+
+Still legacy, outside `modules/`: `kazmax/ports/{analytics,channels,notifications,plugins,x}.py`,
+`kazmax/services/{analytics,channels,effects,x}`, `kazmax/adapters/{analytics,channels,notifications,storage,x}`,
+`kazmax/evals`, the legacy migrations in `kazmax/db/migrations` that still
+create tables (X, channels and notifications, analytics and evals, plugins),
+and `kazmax/api`, `kazmax/ui`.
+
+## What step 4 built
+
+Commits `1b94f4b` to `84e962e`; the details are in each commit message and in
+docs/08, step 4.
+
+- Each layer 4 area became a module. Its contract, adapters, services,
+  tables and options moved together, and its X fields became conversations
+  types.
+- **governor** is new: approvals, the governance rules from behaviour and the
+  tool tiers, plus its own decision contract. That contract has circuits
+  (open, allowlist, closed, per kind of use), `CHECK_ORDER`, the decision
+  log, `GovernorService` and the only `Permit` issuer.
+- **memory** keeps no people of its own: it uses conversations' people. A
+  fact may carry a stated like or dislike (`Polarity`). The table allows it
+  only from the person's own words, never inferred and never for a
+  sensitive trait. The person card carries per-kind interaction counts
+  ("you summoned me 11 times").
+- Cross-module services are Protocols in `ports.py`:
+  `KnowledgeSearchService`, `MemoryRecallService`, `MemoryForgetService`,
+  `GovernorService`, `AgentService`.
+- The record gate now checks every declared record against its table. A
+  column named like a SQL keyword (`exclude`) is no longer mistaken for a
+  constraint.
+
+## Where to pick up: step 5
+
+1. **`flows`** (layer 5, a new module). A flow is data: trigger, conditions,
+   action, approval (docs/08, "Governor and flows"). Write its contract
+   (`ports.py`: flow records, the trigger and action registries, a
+   `FlowStorePort`, the run loop as a service stub), its tables, options and
+   stub adapters. It requires agent, governor, memory, behaviour, knowledge,
+   scheduling and conversations.
+2. **`analytics`** and **`evals`** (layer 5): move them from `kazmax/ports/analytics.py`,
+   `kazmax/services/analytics`, `kazmax/adapters/analytics` and `kazmax/evals`,
+   in the same way as the layer 4 moves. Turn their X types into
+   conversations types.
+3. Then **step 6**: move X into `networks.x` with XDK only (AGENTS.md, "The X
+   API client") and its floors. The owner asked that the other networks
+   (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
+   channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
+   **ready**: declare each as a stub module, or a stub adapter of the
+   `channels` module, with its manifest, options and `NotWired` classes, so
+   that wiring one later changes nothing else.
+4. Steps 7 (profiles) and 8 (rewrite docs/06, docs/07 and AGENTS.md for
+   modules), as docs/08 says.
+
+National IDs: a place is kept for them in identity (staff sign-in only), and
+nothing is built. Leave them so until the owner asks.
+
+## Known debts
+
+These are left for the steps named; none of them blocks step 5.
+
+- **Records not declared yet:** these module tables have no record that
+  names them, so the record gate does not check them yet:
+  - agent: `agent_runs`, `agent_steps`, `prompts`, `tool_calls`
+  - governor: `approval_policies`, `approval_requests`, `approval_decisions`,
+    `draft_comments`, `delegations`, `kill_switches`, `engagement_rules`,
+    `posting_caps`, `crisis_modes`, `escalations`
+  - knowledge: `kb_sync_runs`, `kb_vectors`; memory: `memory_entity_merges`;
+    models: `model_routes`, `model_spend_reservations`; moderation:
+    `blocklists`, `blocklist_entries`; scheduling: `schedules`,
+    `campaign_items`
+
+  Declare each (the first line of its docstring names the table) and
+  reconcile it. Treat the contract as the source of truth, unless it is the
+  poorer side.
+- **Closed lists that should be registries** (docs/08, "Closed lists become
+  registries"): the governor's `ActionType` still lists X-shaped actions, and
+  event types are still in the legacy central catalogue. Step 5 or 6.
+- **scheduling** should require `governor` for blackouts and quiet hours. Its
+  `SchedulingService.blocked_by` still stands in for that.
+- **tools** still holds the X lookup tools (`tool.x.*`). They go to
+  `networks.x` in step 6.
+- **Legacy channels:** `approval_request_id` in `0018_channels_notifications`
+  has no foreign key. Channels takes it back when it becomes a module.
+- **API:** the `conv_*` tables have no REST resources yet (`_NOT_YET` in
+  `kazmax/api/resources.py`).
+- **Carried from step 3:** permission and role catalogues live in tenancy's
+  `services/`, not declaration files. People enums have no bilingual-title
+  gate. `SUPPORT` in `kazmax/options/gates.py` still names `kazmax.authz`.
+  docs/06 and docs/07 describe the legacy layout (step 8).
+- **Waiting on the owner:** the web UI stack. **Waiting on X:** the open
+  questions in docs/08 (self-hosted installs, outside models, watches,
+  XDK's session).
+
+## How the moves were done
+
+So the next agent can repeat them:
+
+1. Move the files with `git mv`: the contract becomes `ports.py`, and
+   adapters, services and the migration move too. Give the module a
+   `module.toml` (id, layer, requires, prefixes, table prefixes or exact
+   table names).
+2. Move the area's options into the module's `options.py` with their ids
+   unchanged. An option that changes module takes the new module's prefix,
+   with every use renamed. Add the area to `_MOVED_AREAS` in
+   `kazmax/options/areas/intelligence.py`, and the module to
+   `INTELLIGENCE_MODULES` or `PEOPLE_MODULES` in `tests/conftest.py`.
+3. Turn X types into conversations types, in Python and SQL.
+4. Declare the records and reconcile them with their tables. Keep comments
+   out of `create table` bodies: the column splitter reads them as part of
+   the next column. Put notes above the table.
+5. Settle every upward import the gates report. Move the type down to the
+   lowest module that needs it, or offer a `Protocol`. Never loosen a gate.
+6. Run the suite, `scripts\gen_catalog.py --write`, and a per-file
+   comparison of collected test counts against the last commit, so a test
+   that silently stopped running is caught. Then commit.
+
+Two things to know about the tools:
+
+- Write files with LF line endings.
+- Pass `--basetemp` to pytest, pointing at a scratch folder, when the default
+  temporary folder is locked.
+
+## Log
+
+- **11 Dec 2026**, steps 1 to 4. Step 1 built the kernel and gates. Step 2
+  built `conversations`. Step 3 built layers 1 and 2. Step 4 built layer 4,
+  including `governor`'s decision contract. Stopped at the end of layer 4,
+  as the owner asked. Next: step 5 (`flows`, `analytics`, `evals`).

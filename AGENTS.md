@@ -9,10 +9,28 @@ Read before changing code:
 - [docs/07-conventions.md](docs/07-conventions.md): how to write a port, adapter, service and option.
 - [docs/08-modules.md](docs/08-modules.md): the module layout decided on 11 Dec 2026. The code moves
   to it in the order given there; until a step is done, 06 and 07 describe the code as it is.
+- [docs/09-progress.md](docs/09-progress.md): where the work is now, what the last agent built,
+  where it stopped and where you start. Read it first.
 
 These rules bind every agent. The tests in `tests/test_gates.py` enforce them,
 and `tests/test_kernel_gates.py` enforces the module rules of docs/08-modules.md.
 **When a gate fails, fix the code. Never edit the gate to make it pass.**
+
+## Record your work before you stop
+
+The next agent knows only what the repository tells it. Before you stop,
+whether the work is finished or not:
+
+- Update [docs/09-progress.md](docs/09-progress.md):
+  - "Where we are": the date, the branch, the test count and the module table.
+  - What you built, with the commits.
+  - Where you stopped and why.
+  - Where the next agent picks up: concrete next steps, in order.
+  - The known debts you added or settled.
+  - One line in the log.
+- Mark the step's progress in [docs/08-modules.md](docs/08-modules.md), "The
+  move, in order", if your work belongs to one of its steps.
+- Commit the docs with the work. Never leave the record behind the code.
 
 ## Every option is declared
 
