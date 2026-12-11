@@ -45,8 +45,8 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
 | conversations | 17 | 2 | 15 |
-| governor | 157 | 0 | 157 |
-| **all** | **2582** | **64** | **2518** |
+| governor | 183 | 0 | 183 |
+| **all** | **2608** | **64** | **2544** |
 
 ## core
 
@@ -2754,6 +2754,24 @@ calling it raises `NotWired`.
 | `governor.blackout.national_mourning` | Blackout: National mourning | إيقاف النشر: حداد وطني | stub | `py:kazmax.modules.governor.ports:BlackoutReason.NATIONAL_MOURNING` |
 | `governor.blackout.sensitive_date` | Blackout: Sensitive date | إيقاف النشر: تاريخ حساس | stub | `py:kazmax.modules.governor.ports:BlackoutReason.SENSITIVE_DATE` |
 | `governor.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_blackout` |
+| `governor.check.approval` | Check: approval | فحص: الاعتماد | stub | `py:kazmax.modules.governor.services.decide:Governor.check_approval` |
+| `governor.check.circuit` | Check: circuit | فحص: الدائرة | stub | `py:kazmax.modules.governor.services.decide:Governor.check_circuit` |
+| `governor.check.feature` | Check: feature switched on | فحص: تفعيل الميزة | stub | `py:kazmax.modules.governor.services.decide:Governor.check_feature` |
+| `governor.check.moderation` | Check: moderation | فحص: الإشراف على المحتوى | stub | `py:kazmax.modules.governor.services.decide:Governor.check_moderation` |
+| `governor.check.network_floor` | Check: the network's own rules | فحص: قواعد المنصة | stub | `py:kazmax.modules.governor.services.decide:Governor.check_network_floors` |
+| `governor.check.quota` | Check: quotas, caps and timing | فحص: الحصص والحدود والتوقيت | stub | `py:kazmax.modules.governor.services.decide:Governor.check_quota` |
+| `governor.check.stop_all` | Check: stop-all switch | فحص: مفتاح الإيقاف الشامل | stub | `py:kazmax.modules.governor.services.decide:Governor.check_stop_all` |
+| `governor.check.subject` | Check: subject policy | فحص: سياسة الموضوعات | stub | `py:kazmax.modules.governor.services.decide:Governor.check_subject` |
+| `governor.circuit.mode.allowlist` | Allowlist circuit | دائرة القائمة المسموحة | stub | `py:kazmax.modules.governor.ports:CircuitMode.ALLOWLIST` |
+| `governor.circuit.mode.closed` | Closed circuit | دائرة مغلقة | stub | `py:kazmax.modules.governor.ports:CircuitMode.CLOSED` |
+| `governor.circuit.mode.open` | Open circuit | دائرة مفتوحة | stub | `py:kazmax.modules.governor.ports:CircuitMode.OPEN` |
+| `governor.circuit.polite_refusal` | A polite refusal outside the circuit | اعتذار مهذّب لمن هم خارج الدائرة | stub | `py:kazmax.modules.governor.ports:ClosedResponse.POLITE_REFUSAL` |
+| `governor.circuit.use.chat` | Circuit for network chat | دائرة محادثات المنصة | stub | `py:kazmax.modules.governor.ports:UseKind.CHAT` |
+| `governor.circuit.use.mention` | Circuit for mentions | دائرة الإشارات | stub | `py:kazmax.modules.governor.ports:UseKind.MENTION` |
+| `governor.circuit.use.private_message` | Circuit for private messages | دائرة الرسائل الخاصة | stub | `py:kazmax.modules.governor.ports:UseKind.PRIVATE_MESSAGE` |
+| `governor.circuit.use.summon` | Circuit for summons | دائرة الاستدعاء | stub | `py:kazmax.modules.governor.ports:UseKind.SUMMON` |
+| `governor.circuits` | Circuits: who may use the agent | الدوائر: من يمكنه استخدام الوكيل | stub | `py:kazmax.modules.governor.services.decide:Governor.save_circuit` |
+| `governor.circuits.postgres` | Circuits in Postgres | الدوائر في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresCircuitStore` |
 | `governor.crisis` | Crisis mode | وضع الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.current` |
 | `governor.crisis.declare` | Declare a crisis | إعلان أزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.declare` |
 | `governor.crisis.holding_statement` | Crisis holding statement | البيان المؤقت في الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.holding_statement` |
@@ -2762,10 +2780,14 @@ calling it raises `NotWired`.
 | `governor.crisis.level.watch` | Crisis level: Watch: every reply approved | مستوى الأزمة: مراقبة: اعتماد كل رد | stub | `py:kazmax.modules.governor.ports:CrisisLevel.WATCH` |
 | `governor.crisis.stand_down` | End a crisis | إنهاء الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.stand_down` |
 | `governor.data.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `table:blackout_periods` |
+| `governor.data.circuits` | Table: circuits | جدول: الدوائر | stub | `table:governor_circuits` |
+| `governor.data.decisions` | Table: decisions | جدول: القرارات | stub | `table:governor_decisions` |
 | `governor.data.escalation_rules` | Escalation rules | قواعد التصعيد | stub | `table:escalation_rules` |
 | `governor.data.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `table:quiet_hours` |
 | `governor.data.subject_policies` | Subject policies | سياسات الموضوعات | stub | `table:subject_policies` |
 | `governor.data.tool_policies` | Tool policies | سياسات الأدوات | stub | `table:tool_policies` |
+| `governor.decide` | May this action happen now? | هل يُسمح بهذا الإجراء الآن؟ | stub | `py:kazmax.modules.governor.services.decide:Governor.decide` |
+| `governor.decisions.postgres` | Decisions in Postgres | القرارات في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresDecisionLog` |
 | `governor.engagement` | Who to engage | من يُتفاعَل معه | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.should_engage` |
 | `governor.engagement.ignore_bots` | Ignore bots | تجاهل الحسابات الآلية | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.passes_bot_check` |
 | `governor.engagement.reply_rate` | Replies per person per day | عدد الردود لكل شخص يوميًا | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.within_reply_rate` |
@@ -2789,6 +2811,7 @@ calling it raises `NotWired`.
 | `governor.escalation.trigger.threat` | Escalation: Threat | التصعيد: تهديد | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.THREAT` |
 | `governor.escalation.trigger.vip` | Escalation: Important person | التصعيد: شخصية مهمة | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.VIP` |
 | `governor.never_reply` | Never-reply list | قائمة عدم الرد | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.on_never_reply_list` |
+| `governor.permit` | Permits for allowed actions | تصاريح للإجراءات المسموحة | stub | `py:kazmax.modules.governor.services.decide:Governor.permit` |
 | `governor.posting_caps` | Posting frequency caps | حدود عدد المنشورات | stub | `py:kazmax.modules.governor.services.timing:TimingService.within_caps` |
 | `governor.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_quiet_hours` |
 | `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresPolicyStore` |
@@ -2804,3 +2827,6 @@ calling it raises `NotWired`.
 | `governor.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazmax.modules.governor.ports:ToolTier.DANGER` |
 | `governor.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazmax.modules.governor.ports:ToolTier.GATED` |
 | `governor.tools.tier.safe` | Tool tier: Safe | فئة الأداة: آمنة | stub | `py:kazmax.modules.governor.ports:ToolTier.SAFE` |
+| `governor.trust.ask_first` | Trust: ask first | الثقة: الاستئذان أولًا | stub | `py:kazmax.modules.governor.ports:TrustLevel.ASK_FIRST` |
+| `governor.trust.draft_only` | Trust: draft only | الثقة: مسودة فقط | stub | `py:kazmax.modules.governor.ports:TrustLevel.DRAFT_ONLY` |
+| `governor.trust.on_its_own` | Trust: on its own | الثقة: بنفسه | stub | `py:kazmax.modules.governor.ports:TrustLevel.ON_ITS_OWN` |

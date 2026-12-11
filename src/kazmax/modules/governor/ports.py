@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from enum import StrEnum
-from typing import Any, ClassVar, Final, NewType
+from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -27,7 +27,13 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Port, tenantless
-from kazmax.modules.conversations.ports import ConnectedAccountId, InteractionId, NetworkPersonId
+from kazmax.kernel.permit import Permit
+from kazmax.modules.conversations.ports import (
+    ConnectedAccountId,
+    InteractionId,
+    NetworkPersonId,
+    ProposedAction,
+)
 from kazmax.modules.tenancy.ports import RoleId
 
 ApprovalPolicyId = NewType("ApprovalPolicyId", UUID)
@@ -750,7 +756,192 @@ class PolicyStorePort(Port):
         """Escalations in *state*, or all of them, newest first."""
 
 
+# -- the decision: circuits, the check order, decisions and permits ------------------
+# The governor answers one question: may this action happen now? It decides in one fixed order
+# and stops at the first refusal (CHECK_ORDER). Only an allowed decision becomes a Permit, and
+# only the governor creates one (docs/08-modules.md, "Governor and flows").
+
+CircuitId = NewType("CircuitId", UUID)
+DecisionId = NewType("DecisionId", UUID)
+
+
+class UseKind(StrEnum):
+    """What a person asks of the agent: each kind has its own circuit."""
+
+    SUMMON = "summon"  # the person called the agent into a public thread
+    MENTION = "mention"  # the person mentioned the account
+    PRIVATE_MESSAGE = "private_message"  # the person wrote privately first
+    CHAT = "chat"  # a network's chat, such as X Chat
+
+
+class CircuitMode(StrEnum):
+    """Who may use the agent for one kind of use."""
+
+    OPEN = "open"  # anyone, with per-person rate limits and the blocklist
+    ALLOWLIST = "allowlist"  # named people, network lists or groups of people
+    CLOSED = "closed"  # named people and members only
+
+
+class ClosedResponse(StrEnum):
+    """What someone outside a circuit gets."""
+
+    SILENCE = "silence"
+    POLITE_REFUSAL = "polite_refusal"
+
+
+class TrustLevel(StrEnum):
+    """How much the agent may do on its own inside a circuit."""
+
+    DRAFT_ONLY = "draft_only"  # it drafts; a person sends
+    ASK_FIRST = "ask_first"  # it may send once a person approves
+    ON_ITS_OWN = "on_its_own"  # it sends within every other rule
+
+
+class CheckStep(StrEnum):
+    """One step of the governor's check."""
+
+    STOP_ALL = "stop_all"
+    NETWORK_FLOOR = "network_floor"  # the network's own rules, which no setting loosens
+    CIRCUIT = "circuit"
+    FEATURE = "feature"  # is the feature on for this organisation and account?
+    QUOTA = "quota"  # quotas, rate limits, posting caps, quiet hours and blackouts
+    SUBJECT = "subject"
+    MODERATION = "moderation"
+    APPROVAL = "approval"
+
+
+#: The fixed order of the check; the first refusal ends it.
+CHECK_ORDER: Final[tuple[CheckStep, ...]] = tuple(CheckStep)
+
+
+class Outcome(StrEnum):
+    ALLOW = "allow"
+    DENY = "deny"
+    ASK = "ask"  # allowed once a person approves (an approval request is open)
+    HOLD = "hold"  # allowed later, such as after quiet hours
+
+
+@dataclass(frozen=True, slots=True)
+class Circuit:
+    """``governor_circuits``: who may use the agent for one kind of use, on one connected account."""
+
+    __columns__: ClassVar[dict[str, object]] = {"allowed_people": "allowed_person_ids"}
+
+    id: CircuitId
+    account_id: ConnectedAccountId
+    use: UseKind
+    mode: CircuitMode
+    trust: TrustLevel = TrustLevel.DRAFT_ONLY
+    #: For an allowlist or a closed circuit: named people, network lists, and groups (person tags).
+    allowed_people: tuple[NetworkPersonId, ...] = ()
+    allowed_lists: tuple[str, ...] = ()
+    allowed_tags: tuple[str, ...] = ()
+    members_allowed: bool = True
+    closed_response: ClosedResponse = ClosedResponse.SILENCE
+    #: For an open circuit: the most a person may ask in a day; None for no limit.
+    per_person_per_day: int | None = None
+    archived: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """``governor_decisions``: one answer to "may this action happen now?", kept for the audit."""
+
+    __columns__: ClassVar[dict[str, object]] = {"reason": ("reason_en", "reason_ar")}
+
+    id: DecisionId
+    action: str  # a registered action kind, such as conversations.reply
+    account_id: ConnectedAccountId
+    outcome: Outcome
+    decided_at: datetime
+    #: The step that refused, asked or held; None when every step allowed.
+    step: CheckStep | None = None
+    reason: Bilingual | None = None
+    use: UseKind | None = None
+    interaction_id: InteractionId | None = None
+    person_id: NetworkPersonId | None = None
+    approval_request_id: ApprovalRequestId | None = None
+    floor_ids: tuple[str, ...] = ()  # the network floors that applied
+
+
+class CircuitStorePort(Port):
+    """The circuits of each connected account (``governor_circuits``)."""
+
+    @abstractmethod
+    async def circuits(self, ctx: Context, account_id: ConnectedAccountId) -> tuple[Circuit, ...]:
+        """Every circuit of an account, one per kind of use."""
+
+    @abstractmethod
+    async def save_circuit(self, ctx: Context, circuit: Circuit) -> CircuitId:
+        """Add or change a circuit."""
+
+
+class DecisionLogPort(Port):
+    """Every decision the governor made (``governor_decisions``)."""
+
+    @abstractmethod
+    async def record(self, ctx: Context, decision: Decision) -> DecisionId:
+        """Keep a decision before anything acts on it."""
+
+    @abstractmethod
+    async def get(self, ctx: Context, decision_id: DecisionId) -> Decision:
+        """One decision."""
+
+
+# -- the service other modules use ---------------------------------------------------
+
+
+class GovernorService(Protocol):
+    """The governor, as other modules ask it. Implemented by ``kazmax.modules.governor.services.decide``."""
+
+    async def decide(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None
+    ) -> Decision:
+        """May *proposed* happen now? Every step of CHECK_ORDER, in order; the decision is logged."""
+        ...
+
+    async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:
+        """Leave for one allowed action, for seconds; refused for any decision that did not allow it."""
+        ...
+
+
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
+    UseKind: {
+        UseKind.SUMMON: B("Summons", "الاستدعاء"),
+        UseKind.MENTION: B("Mentions", "الإشارات"),
+        UseKind.PRIVATE_MESSAGE: B("Private messages", "الرسائل الخاصة"),
+        UseKind.CHAT: B("Network chat", "محادثات المنصة"),
+    },
+    CircuitMode: {
+        CircuitMode.OPEN: B("Open: anyone", "مفتوحة: للجميع"),
+        CircuitMode.ALLOWLIST: B("Allowlist: named people and groups", "قائمة مسموحة: أشخاص ومجموعات محددة"),
+        CircuitMode.CLOSED: B("Closed: named people and members only", "مغلقة: أشخاص محددون والأعضاء فقط"),
+    },
+    ClosedResponse: {
+        ClosedResponse.SILENCE: B("Silence", "صمت"),
+        ClosedResponse.POLITE_REFUSAL: B("A polite refusal", "اعتذار مهذّب"),
+    },
+    TrustLevel: {
+        TrustLevel.DRAFT_ONLY: B("Draft only: a person sends", "مسودة فقط: يرسلها شخص"),
+        TrustLevel.ASK_FIRST: B("Ask first: a person approves", "الاستئذان أولًا: يعتمدها شخص"),
+        TrustLevel.ON_ITS_OWN: B("On its own, within every rule", "بنفسه، ضمن كل القواعد"),
+    },
+    CheckStep: {
+        CheckStep.STOP_ALL: B("Stop-all switch", "مفتاح الإيقاف الشامل"),
+        CheckStep.NETWORK_FLOOR: B("The network's own rules", "قواعد المنصة نفسها"),
+        CheckStep.CIRCUIT: B("Circuit", "الدائرة"),
+        CheckStep.FEATURE: B("Feature switched on", "تفعيل الميزة"),
+        CheckStep.QUOTA: B("Quotas, caps and timing", "الحصص والحدود والتوقيت"),
+        CheckStep.SUBJECT: B("Subject policy", "سياسة الموضوعات"),
+        CheckStep.MODERATION: B("Moderation", "الإشراف على المحتوى"),
+        CheckStep.APPROVAL: B("Approval", "الاعتماد"),
+    },
+    Outcome: {
+        Outcome.ALLOW: B("Allowed", "مسموح"),
+        Outcome.DENY: B("Refused", "مرفوض"),
+        Outcome.ASK: B("Needs approval", "يحتاج إلى اعتماد"),
+        Outcome.HOLD: B("Held for later", "مؤجّل"),
+    },
     ToolTier: {
         ToolTier.SAFE: B("Safe", "آمنة"),
         ToolTier.GATED: B("Needs approval", "تحتاج إلى موافقة"),

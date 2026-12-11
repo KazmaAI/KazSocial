@@ -173,6 +173,8 @@ TABLES: dict[str, TableInfo] = {
     "approval_decisions": _t("governor", D.APPROVALS, True),
     "delegations": _t("governor", D.APPROVALS),
     "kill_switches": _t("governor", D.APPROVALS),
+    "governor_circuits": _t("governor", D.APPROVALS),
+    "governor_decisions": _t("governor", D.APPROVALS, True),
     "audience_notes": _t("memory", D.AUDIENCE_MEMORY, True),
     "memory_entities": _t("memory", D.AUDIENCE_MEMORY, True),
     "memory_episodes": _t("memory", D.AUDIENCE_MEMORY, True),

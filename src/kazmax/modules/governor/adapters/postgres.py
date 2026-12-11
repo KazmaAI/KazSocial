@@ -1,4 +1,4 @@
-"""The governor's rules in Postgres: subjects, escalation, timing, engagement, caps and crisis."""
+"""The governor's rules, circuits and decisions in Postgres."""
 
 from __future__ import annotations
 
@@ -9,6 +9,12 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.modules.conversations.ports import ConnectedAccountId
 from kazmax.modules.governor.ports import (
+    Circuit,
+    CircuitId,
+    CircuitStorePort,
+    Decision,
+    DecisionId,
+    DecisionLogPort,
     BlackoutPeriod,
     BlackoutPeriodId,
     CrisisMode,
@@ -87,4 +93,28 @@ class PostgresPolicyStore(Adapter, PolicyStorePort):
         self._not_wired()
 
     async def escalations(self, ctx: Context, state: EscalationState | None) -> tuple[Escalation, ...]:
+        self._not_wired()
+
+
+class PostgresCircuitStore(Adapter, CircuitStorePort):
+    """Circuits in Postgres (``governor_circuits``). Stub: every method raises NotWired."""
+
+    option_id = "governor.circuits.postgres"
+
+    async def circuits(self, ctx: Context, account_id: ConnectedAccountId) -> tuple[Circuit, ...]:
+        self._not_wired()
+
+    async def save_circuit(self, ctx: Context, circuit: Circuit) -> CircuitId:
+        self._not_wired()
+
+
+class PostgresDecisionLog(Adapter, DecisionLogPort):
+    """Decisions in Postgres (``governor_decisions``), kept before anything acts. Stub: raises NotWired."""
+
+    option_id = "governor.decisions.postgres"
+
+    async def record(self, ctx: Context, decision: Decision) -> DecisionId:
+        self._not_wired()
+
+    async def get(self, ctx: Context, decision_id: DecisionId) -> Decision:
         self._not_wired()
