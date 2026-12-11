@@ -2380,46 +2380,46 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `i18n.bidi.isolate` | Mixed-direction text kept readable | إبقاء النص مختلط الاتجاه مقروءًا | wired | `py:kazmax.i18n.bidi:isolate` |
-| `i18n.bidi.strip_controls` | Hidden direction controls removed from outside text | إزالة محارف التحكم الخفية بالاتجاه من النصوص الخارجية | wired | `py:kazmax.i18n.bidi:strip_controls` |
+| `i18n.bidi.isolate` | Mixed-direction text kept readable | إبقاء النص مختلط الاتجاه مقروءًا | wired | `py:kazmax.modules.i18n.services.bidi:isolate` |
+| `i18n.bidi.strip_controls` | Hidden direction controls removed from outside text | إزالة محارف التحكم الخفية بالاتجاه من النصوص الخارجية | wired | `py:kazmax.modules.i18n.services.bidi:strip_controls` |
 | `i18n.calendar.announced` | Hijri dates as announced after moon sighting | التاريخ الهجري المعلن بعد رؤية الهلال | stub | `py:kazmax.kernel.i18n:CalendarSystem.HIJRI_ANNOUNCED` |
 | `i18n.calendar.civil` | Arithmetic Hijri calendar, civil epoch | التقويم الهجري الحسابي (الحقبة المدنية) | stub | `py:kazmax.kernel.i18n:CalendarSystem.HIJRI_CIVIL` |
 | `i18n.calendar.dual` | Two calendars side by side | تقويمان جنبًا إلى جنب | stub | `py:kazmax.ports.tenancy:MemberPreferences.second_calendar` |
-| `i18n.calendar.hijri` | Hijri dates | التاريخ الهجري | stub | `py:kazmax.i18n.calendars:to_hijri` |
-| `i18n.calendar.names` | Month and day names | أسماء الأشهر والأيام | wired | `py:kazmax.i18n.calendars:HIJRI_MONTHS` |
+| `i18n.calendar.hijri` | Hijri dates | التاريخ الهجري | stub | `py:kazmax.modules.i18n.services.calendars:to_hijri` |
+| `i18n.calendar.names` | Month and day names | أسماء الأشهر والأيام | wired | `py:kazmax.modules.i18n.services.calendars:HIJRI_MONTHS` |
 | `i18n.calendar.tabular` | Arithmetic Hijri calendar, astronomical epoch | التقويم الهجري الحسابي (الحقبة الفلكية) | stub | `py:kazmax.kernel.i18n:CalendarSystem.HIJRI_TABULAR` |
 | `i18n.calendar.umm_al_qura` | Umm al-Qura calendar | تقويم أم القرى | stub | `py:kazmax.kernel.i18n:CalendarSystem.HIJRI_UMM_AL_QURA` |
-| `i18n.catalogue` | Shared messages in English and Arabic | الرسائل المشتركة بالعربية والإنجليزية | wired | `py:kazmax.i18n.catalog:MESSAGES` |
-| `i18n.catalogue.export` | Catalogue for translators (XLIFF, PO) | الفهرس للمترجمين (XLIFF وPO) | stub | `py:kazmax.i18n.catalog:export_catalogue` |
-| `i18n.dates.format` | Dates in each member's calendar, digits and time zone | التواريخ بتقويم كل عضو وأرقامه ومنطقته الزمنية | stub | `py:kazmax.i18n.calendars:format_date` |
-| `i18n.dates.relative` | Relative times ("5 minutes ago") | الأوقات النسبية ("منذ ٥ دقائق") | stub | `py:kazmax.i18n.calendars:format_relative` |
+| `i18n.catalogue` | Shared messages in English and Arabic | الرسائل المشتركة بالعربية والإنجليزية | wired | `py:kazmax.modules.i18n.services.catalog:MESSAGES` |
+| `i18n.catalogue.export` | Catalogue for translators (XLIFF, PO) | الفهرس للمترجمين (XLIFF وPO) | stub | `py:kazmax.modules.i18n.services.catalog:export_catalogue` |
+| `i18n.dates.format` | Dates in each member's calendar, digits and time zone | التواريخ بتقويم كل عضو وأرقامه ومنطقته الزمنية | stub | `py:kazmax.modules.i18n.services.calendars:format_date` |
+| `i18n.dates.relative` | Relative times ("5 minutes ago") | الأوقات النسبية ("منذ ٥ دقائق") | stub | `py:kazmax.modules.i18n.services.calendars:format_relative` |
 | `i18n.locale.ar` | Arabic | العربية | wired | `py:kazmax.kernel.i18n:Locale.AR` |
-| `i18n.locale.bn` | Bengali | البنغالية | stub | `py:kazmax.i18n.locales:FutureLocales.bn` |
-| `i18n.locale.ckb` | Kurdish (Sorani) | الكردية (السورانية) | stub | `py:kazmax.i18n.locales:FutureLocales.ckb` |
-| `i18n.locale.de` | German | الألمانية | stub | `py:kazmax.i18n.locales:FutureLocales.de` |
+| `i18n.locale.bn` | Bengali | البنغالية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.bn` |
+| `i18n.locale.ckb` | Kurdish (Sorani) | الكردية (السورانية) | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.ckb` |
+| `i18n.locale.de` | German | الألمانية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.de` |
 | `i18n.locale.en` | English | الإنجليزية | wired | `py:kazmax.kernel.i18n:Locale.EN` |
-| `i18n.locale.es` | Spanish | الإسبانية | stub | `py:kazmax.i18n.locales:FutureLocales.es` |
-| `i18n.locale.fa` | Persian | الفارسية | stub | `py:kazmax.i18n.locales:FutureLocales.fa` |
-| `i18n.locale.fil` | Filipino | الفلبينية | stub | `py:kazmax.i18n.locales:FutureLocales.fil` |
-| `i18n.locale.fr` | French | الفرنسية | stub | `py:kazmax.i18n.locales:FutureLocales.fr` |
-| `i18n.locale.hi` | Hindi | الهندية | stub | `py:kazmax.i18n.locales:FutureLocales.hi` |
-| `i18n.locale.id` | Indonesian | الإندونيسية | stub | `py:kazmax.i18n.locales:FutureLocales.id` |
-| `i18n.locale.ms` | Malay | الملايوية | stub | `py:kazmax.i18n.locales:FutureLocales.ms` |
-| `i18n.locale.pt` | Portuguese | البرتغالية | stub | `py:kazmax.i18n.locales:FutureLocales.pt` |
-| `i18n.locale.ru` | Russian | الروسية | stub | `py:kazmax.i18n.locales:FutureLocales.ru` |
-| `i18n.locale.sw` | Swahili | السواحيلية | stub | `py:kazmax.i18n.locales:FutureLocales.sw` |
-| `i18n.locale.tr` | Turkish | التركية | stub | `py:kazmax.i18n.locales:FutureLocales.tr` |
-| `i18n.locale.ur` | Urdu | الأردية | stub | `py:kazmax.i18n.locales:FutureLocales.ur` |
-| `i18n.locale.zh` | Chinese | الصينية | stub | `py:kazmax.i18n.locales:FutureLocales.zh` |
-| `i18n.negotiation` | Choosing the reader's language | اختيار لغة القارئ | wired | `py:kazmax.i18n.negotiation:negotiate` |
-| `i18n.numerals` | Western or Arabic-Indic digits | الأرقام اللاتينية أو العربية المشرقية | wired | `py:kazmax.i18n.numerals:to_numerals` |
-| `i18n.numerals.format` | Number grouping and decimals by language | تجميع الأرقام والفواصل العشرية حسب اللغة | stub | `py:kazmax.i18n.numerals:format_number` |
-| `i18n.numerals.input` | Digits read in any system | قراءة الأرقام بأي نظام | wired | `py:kazmax.i18n.numerals:to_western` |
-| `i18n.overrides` | Organisation wording overrides | تخصيص الجهة لصياغة الرسائل | wired | `py:kazmax.i18n.catalog:message` |
-| `i18n.plural_messages` | Counted messages | الرسائل المعدودة | wired | `py:kazmax.i18n.catalog:PLURALS` |
-| `i18n.plurals` | Plural forms, six in Arabic | صيغ الجمع، ست في العربية | wired | `py:kazmax.i18n.plurals:plural_category` |
+| `i18n.locale.es` | Spanish | الإسبانية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.es` |
+| `i18n.locale.fa` | Persian | الفارسية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.fa` |
+| `i18n.locale.fil` | Filipino | الفلبينية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.fil` |
+| `i18n.locale.fr` | French | الفرنسية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.fr` |
+| `i18n.locale.hi` | Hindi | الهندية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.hi` |
+| `i18n.locale.id` | Indonesian | الإندونيسية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.id` |
+| `i18n.locale.ms` | Malay | الملايوية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.ms` |
+| `i18n.locale.pt` | Portuguese | البرتغالية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.pt` |
+| `i18n.locale.ru` | Russian | الروسية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.ru` |
+| `i18n.locale.sw` | Swahili | السواحيلية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.sw` |
+| `i18n.locale.tr` | Turkish | التركية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.tr` |
+| `i18n.locale.ur` | Urdu | الأردية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.ur` |
+| `i18n.locale.zh` | Chinese | الصينية | stub | `py:kazmax.modules.i18n.services.locales:FutureLocales.zh` |
+| `i18n.negotiation` | Choosing the reader's language | اختيار لغة القارئ | wired | `py:kazmax.modules.i18n.services.negotiation:negotiate` |
+| `i18n.numerals` | Western or Arabic-Indic digits | الأرقام اللاتينية أو العربية المشرقية | wired | `py:kazmax.modules.i18n.services.numerals:to_numerals` |
+| `i18n.numerals.format` | Number grouping and decimals by language | تجميع الأرقام والفواصل العشرية حسب اللغة | stub | `py:kazmax.modules.i18n.services.numerals:format_number` |
+| `i18n.numerals.input` | Digits read in any system | قراءة الأرقام بأي نظام | wired | `py:kazmax.modules.i18n.services.numerals:to_western` |
+| `i18n.overrides` | Organisation wording overrides | تخصيص الجهة لصياغة الرسائل | wired | `py:kazmax.modules.i18n.services.catalog:message` |
+| `i18n.plural_messages` | Counted messages | الرسائل المعدودة | wired | `py:kazmax.modules.i18n.services.catalog:PLURALS` |
+| `i18n.plurals` | Plural forms, six in Arabic | صيغ الجمع، ست في العربية | wired | `py:kazmax.modules.i18n.services.plurals:plural_category` |
 | `i18n.rtl` | Right-to-left for Arabic | الكتابة من اليمين إلى اليسار للعربية | wired | `py:kazmax.kernel.i18n:direction_of` |
-| `i18n.weekends` | Weekends by country | عطلة نهاية الأسبوع حسب البلد | wired | `py:kazmax.i18n.calendars:WEEKEND_BY_COUNTRY` |
+| `i18n.weekends` | Weekends by country | عطلة نهاية الأسبوع حسب البلد | wired | `py:kazmax.modules.i18n.services.calendars:WEEKEND_BY_COUNTRY` |
 
 ## accessibility
 

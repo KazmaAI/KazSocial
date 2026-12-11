@@ -1,0 +1,8 @@
+id = "i18n"
+version = "0.1.0"
+title_en = "Languages"
+title_ar = "اللغات"
+layer = 1
+kernel = ">=0.1,<1"
+requires = []
+prefixes = ["i18n."]

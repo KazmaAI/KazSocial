@@ -17,12 +17,12 @@ import pytest
 import kazmax
 from kazmax.kernel.errors import KazmaXError
 from kazmax.kernel.i18n import Direction, Locale, NumeralSystem
-from kazmax.i18n.bidi import isolate, strip_controls
-from kazmax.i18n.catalog import MESSAGES, PLURALS, message
-from kazmax.i18n.locales import FUTURE_LOCALES
-from kazmax.i18n.negotiation import negotiate, parse_accept_language
-from kazmax.i18n.numerals import to_numerals, to_western
-from kazmax.i18n.plurals import PluralCategory, PluralText, arabic, english, plural_category
+from kazmax.modules.i18n.services.bidi import isolate, strip_controls
+from kazmax.modules.i18n.services.catalog import MESSAGES, PLURALS, message
+from kazmax.modules.i18n.services.locales import FUTURE_LOCALES
+from kazmax.modules.i18n.services.negotiation import negotiate, parse_accept_language
+from kazmax.modules.i18n.services.numerals import to_numerals, to_western
+from kazmax.modules.i18n.services.plurals import PluralCategory, PluralText, arabic, english, plural_category
 from kazmax.ui.accessibility import contrast_ratio
 
 C = PluralCategory

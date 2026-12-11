@@ -19,8 +19,12 @@ import pytest
 import kazmax
 from kazmax.kernel.i18n import Bilingual
 from kazmax.options.anchors import problems
-from kazmax.options.areas.people import OPTIONS
+from kazmax.modules.i18n.options import OPTIONS as I18N_OPTIONS
+from kazmax.options.areas.people import OPTIONS as PEOPLE_OPTIONS
 from kazmax.options.model import Area, Option
+
+#: The people options, with the language options that moved to the i18n module.
+OPTIONS = (*PEOPLE_OPTIONS, *I18N_OPTIONS)
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = Path(kazmax.__file__).resolve().parent
@@ -49,7 +53,7 @@ def _my_files() -> list[Path]:
                                                      "notifications")]
     for folder in ("adapters/identity", "adapters/channels", "adapters/notifications", "services/tenancy",
                    "services/identity", "services/approvals", "services/channels", "authz", "api",
-                   "ui", "i18n"):
+                   "ui", "modules/i18n", "modules/i18n/services"):
         files += sorted((PACKAGE / folder).glob("*.py"))
     files.append(PACKAGE / "options" / "areas" / "people.py")
     files += sorted((ROOT / "tests").glob("test_people_*.py"))
@@ -119,7 +123,7 @@ def _namespace_entries() -> list[tuple[str, str, Bilingual]]:
     from kazmax.api.contract import Sdks
     from kazmax.api.groups import ApiGroups
     from kazmax.authz.roles import BuiltinRoles
-    from kazmax.i18n.locales import FutureLocales
+    from kazmax.modules.i18n.services.locales import FutureLocales
     from kazmax.services.channels.commands import Commands
     from kazmax.ui.accessibility import A11yRules
     from kazmax.ui.components import Components
@@ -156,7 +160,7 @@ def test_namespace_entries_match_their_options() -> None:
 
 def test_i18n_follows_the_core_enums() -> None:
     from kazmax.kernel.i18n import CalendarSystem, NumeralSystem
-    from kazmax.i18n.numerals import DIGITS
+    from kazmax.modules.i18n.services.numerals import DIGITS
 
     assert set(DIGITS) == set(NumeralSystem)
     by_anchor = {opt.anchor: opt for opt in OPTIONS}

@@ -25,8 +25,12 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
 from kazmax.options.anchors import resolve_py
-from kazmax.options.areas.people import OPTIONS
+from kazmax.modules.i18n.options import OPTIONS as I18N_OPTIONS
+from kazmax.options.areas.people import OPTIONS as PEOPLE_OPTIONS
 from kazmax.options.model import Status
+
+#: The people options, with the language options that moved to the i18n module.
+OPTIONS = (*PEOPLE_OPTIONS, *I18N_OPTIONS)
 
 PACKAGE = Path(kazmax.__file__).resolve().parent
 SERVICE_PACKAGES = (
@@ -35,7 +39,7 @@ SERVICE_PACKAGES = (
     "kazmax.services.approvals",
     "kazmax.services.channels",
 )
-STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazmax.authz", "kazmax.api", "kazmax.ui", "kazmax.i18n")
+STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazmax.authz", "kazmax.api", "kazmax.ui", "kazmax.modules.i18n")
 OPTIONS_BY_ID = {opt.id: opt for opt in OPTIONS}
 CTX = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, uuid4()), "test-trace")
 #: Service methods that run before any organisation is known, so they take no context.
@@ -142,8 +146,8 @@ def _callable_stub_options() -> list[str]:
         if opt.status is not Status.STUB or not opt.anchor.startswith("py:"):
             continue
         module_name = opt.anchor[3:].partition(":")[0]
-        if not module_name.startswith(("kazmax.services.", "kazmax.authz.", "kazmax.api.", "kazmax.i18n.",
-                                       "kazmax.ui.")):
+        if not module_name.startswith(("kazmax.services.", "kazmax.authz.", "kazmax.api.",
+                                       "kazmax.modules.i18n.", "kazmax.ui.")):
             continue
         if inspect.isfunction(resolve_py(opt.anchor[3:])):
             out.append(opt.id)

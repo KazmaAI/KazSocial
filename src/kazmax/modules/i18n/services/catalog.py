@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.i18n import Locale
-from kazmax.i18n.plurals import PluralText, arabic, english
+from kazmax.modules.i18n.services.plurals import PluralText, arabic, english
 
 MESSAGES: dict[str, B] = {
     # --- errors: every KazmaXError.code, and the API's own ---
