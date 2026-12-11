@@ -61,6 +61,9 @@ alter table channel_links force row level security;
 create policy channel_links_tenant on channel_links using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- Messages in and out of chat apps.
+-- approval_request_id keeps no foreign key while channels is legacy: approval_requests belongs to
+-- the governor module, whose tables are created after the legacy ones. Channels takes the
+-- reference back when it becomes a module (step 6, docs/08-modules.md).
 create table channel_messages (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -82,7 +85,6 @@ create table channel_messages (
     unique (tenant_id, id),
     foreign key (tenant_id, connection_id) references channel_connections (tenant_id, id) on delete restrict,
     foreign key (tenant_id, member_id) references members (tenant_id, id) on delete set null (member_id),
-    foreign key (tenant_id, approval_request_id) references approval_requests (tenant_id, id) on delete set null (approval_request_id),
     foreign key (tenant_id, effect_id) references effect_journal (tenant_id, id) on delete set null (effect_id)
 );
 create index channel_messages_tenant_idx on channel_messages (tenant_id, created_at);

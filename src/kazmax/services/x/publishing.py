@@ -9,7 +9,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.ports.approvals import ApprovalStore, KillSwitchPort
+from kazmax.modules.governor.ports import ApprovalStore, KillSwitchPort
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectId, EffectJournalPort
 from kazmax.modules.events.ports import OutboxPort

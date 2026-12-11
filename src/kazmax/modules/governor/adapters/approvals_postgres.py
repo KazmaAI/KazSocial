@@ -9,7 +9,8 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.ports.approvals import (
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.governor.ports import (
     ApprovalDecision,
     ApprovalPolicy,
     ApprovalPolicyId,
@@ -55,7 +56,7 @@ class PostgresApprovalStore(Adapter, ApprovalStore):
         self._not_wired()
 
     async def matching_policies(
-        self, ctx: Context, action: str, *, x_account_id: UUID | None, risk: RiskLevel
+        self, ctx: Context, action: str, *, account_id: ConnectedAccountId | None, risk: RiskLevel
     ) -> tuple[ApprovalPolicy, ...]:
         self._not_wired()
 
@@ -135,7 +136,7 @@ class PostgresKillSwitch(Adapter, KillSwitchPort):
         ctx: Context,
         *,
         workspace_id: WorkspaceId | None,
-        x_account_id: UUID | None,
+        account_id: ConnectedAccountId | None,
         action: str,
         autonomous: bool,
     ) -> KillSwitch | None:

@@ -9,7 +9,8 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.ports.agent import AgentRecordPort, AgentRun, AgentRunId, AgentStep, AgentStepId, RunQuery
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolCall, ToolDecision, ToolResult
+from kazmax.modules.governor.ports import ToolDecision
+from kazmax.ports.tools import ToolCall, ToolResult
 
 
 class PostgresAgentRecords(Adapter, AgentRecordPort):

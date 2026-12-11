@@ -267,12 +267,6 @@ _AGENT: tuple[Option, ...] = (
        "Run limit: Steps", "حدّ التشغيل: الخطوات"),
     _v("agent.limits.tool_calls", "agent:LimitKind.TOOL_CALLS",
        "Run limit: Tool calls", "حدّ التشغيل: استدعاءات الأدوات"),
-    _v("agent.tools.tier.safe", "tools:ToolTier.SAFE",
-       "Tool tier: Safe", "فئة الأداة: آمنة"),
-    _v("agent.tools.tier.gated", "tools:ToolTier.GATED",
-       "Tool tier: Needs approval", "فئة الأداة: تحتاج إلى موافقة"),
-    _v("agent.tools.tier.danger", "tools:ToolTier.DANGER",
-       "Tool tier: Dangerous: approval every time", "فئة الأداة: خطرة: موافقة في كل مرة"),
     _v("agent.language.reply.match_asker", "agent:ReplyLanguagePolicy.MATCH_ASKER",
        "Reply language: The asker's language", "لغة الرد: لغة السائل"),
     _v("agent.language.reply.account_default", "agent:ReplyLanguagePolicy.ACCOUNT_DEFAULT",
@@ -313,7 +307,6 @@ _MODELS: tuple[Option, ...] = (
     # -- adapters
     # -- services
     # -- values
-    # -- tables
 )
 
 
@@ -453,16 +446,13 @@ _TOOLS: tuple[Option, ...] = (
     _a("tool.calculator", "tools.calculator:CalculatorTool",
        "Calculator", "الآلة الحاسبة",
        notes="Safe arithmetic on numbers and dates (an expression parser, never eval). Tier: safe."),
+    _a("tool.mcp_store.postgres", "tools.mcp_store:PostgresMcpServerStore",
+       "MCP servers in Postgres", "خوادم MCP في Postgres",
+       notes="mcp_servers, through the platform's DatabasePort."),
     _a("tool.escalate", "tools.escalate:EscalateTool",
        "Hand to a person", "الإحالة إلى شخص",
-       notes=("Raises an escalation through kazmax.services.behaviour.escalation (given by wiring). Tier: "
-              "safe.")),
-    _a("tool.policy_store.postgres", "tools.policy_store:PostgresToolPolicyStore",
-       "Tool policies in Postgres", "سياسات الأدوات في Postgres",
-       notes="tool_policies (and MCP server connections), through the platform's DatabasePort."),
-    # -- tables
-    _t("tool.data.policies", "tool_policies",
-       "Tool policies", "سياسات الأدوات"),
+       notes=("Raises an escalation through the governor's escalation service (given by wiring). "
+              "Tier: safe.")),
 )
 
 
@@ -486,36 +476,6 @@ _BEHAVIOUR: tuple[Option, ...] = (
        notes=("personas, brand_voices, stances, subject_policies, reply_styles, response_templates, "
               "escalation_rules, quiet_hours and blackout_periods, through the platform's DatabasePort.")),
     # -- services
-    _s("behaviour.crisis.declare", "behaviour.crisis:CrisisService.declare",
-       "Declare a crisis", "إعلان أزمة"),
-    _s("behaviour.crisis.stand_down", "behaviour.crisis:CrisisService.stand_down",
-       "End a crisis", "إنهاء الأزمة"),
-    _s("behaviour.crisis", "behaviour.crisis:CrisisService.current",
-       "Crisis mode", "وضع الأزمة"),
-    _s("behaviour.crisis.holding_statement", "behaviour.crisis:CrisisService.holding_statement",
-       "Crisis holding statement", "البيان المؤقت في الأزمة"),
-    _s("behaviour.engagement", "behaviour.engagement:EngagementService.should_engage",
-       "Who to engage", "من يُتفاعَل معه"),
-    _s("behaviour.never_reply", "behaviour.engagement:EngagementService.on_never_reply_list",
-       "Never-reply list", "قائمة عدم الرد"),
-    _s("behaviour.engagement.verified_only", "behaviour.engagement:EngagementService.passes_verification",
-       "Verified accounts only", "الحسابات الموثقة فقط"),
-    _s("behaviour.engagement.thresholds", "behaviour.engagement:EngagementService.passes_thresholds",
-       "Follower and account-age thresholds", "حدود عدد المتابعين وعمر الحساب"),
-    _s("behaviour.engagement.ignore_bots", "behaviour.engagement:EngagementService.passes_bot_check",
-       "Ignore bots", "تجاهل الحسابات الآلية"),
-    _s("behaviour.engagement.reply_rate", "behaviour.engagement:EngagementService.within_reply_rate",
-       "Replies per person per day", "عدد الردود لكل شخص يوميًا"),
-    _s("behaviour.escalation.evaluate", "behaviour.escalation:EscalationService.evaluate",
-       "Escalation rules", "قواعد التصعيد"),
-    _s("behaviour.escalation.raise", "behaviour.escalation:EscalationService.raise_escalation",
-       "Hand to a person", "الإحالة إلى شخص"),
-    _s("behaviour.escalation.acknowledge", "behaviour.escalation:EscalationService.acknowledge",
-       "Escalation acknowledgement", "استلام التصعيد"),
-    _s("behaviour.escalation.resolve", "behaviour.escalation:EscalationService.resolve",
-       "Escalation resolution", "إغلاق التصعيد"),
-    _s("behaviour.escalation.response_time", "behaviour.escalation:EscalationService.overdue",
-       "Escalation response times", "أزمنة الاستجابة للتصعيد"),
     _s("behaviour.occasions", "behaviour.occasions:OccasionService.current",
        "Occasions calendar", "تقويم المناسبات"),
     _s("behaviour.occasions.greeting", "behaviour.occasions:OccasionService.greeting",
@@ -561,53 +521,7 @@ _BEHAVIOUR: tuple[Option, ...] = (
        "Legal disclaimers", "إخلاء المسؤولية القانونية"),
     _s("behaviour.occasion_tone", "behaviour.style:StyleService.occasion_voice",
        "Ramadan and occasion tone", "نبرة رمضان والمناسبات"),
-    _s("behaviour.subjects.classify", "behaviour.subjects:SubjectPolicyService.subjects_of",
-       "Subject finding", "تحديد الموضوعات"),
-    _s("behaviour.subjects", "behaviour.subjects:SubjectPolicyService.decide",
-       "Subject policy decision", "قرار سياسة الموضوع"),
-    _s("behaviour.subjects.policies", "behaviour.subjects:SubjectPolicyService.save_policy",
-       "Subject policies", "سياسات الموضوعات"),
-    _s("behaviour.timing", "behaviour.timing:TimingService.may_post",
-       "Posting time decision", "قرار وقت النشر"),
-    _s("behaviour.quiet_hours", "behaviour.timing:TimingService.in_quiet_hours",
-       "Quiet hours", "ساعات الهدوء"),
-    _s("behaviour.blackout_periods", "behaviour.timing:TimingService.in_blackout",
-       "Blackout periods", "فترات إيقاف النشر"),
-    _s("behaviour.posting_caps", "behaviour.timing:TimingService.within_caps",
-       "Posting frequency caps", "حدود عدد المنشورات"),
-    _s("behaviour.timing.next_allowed", "behaviour.timing:TimingService.next_allowed",
-       "Next allowed posting time", "أقرب وقت مسموح للنشر"),
     # -- values
-    _v("behaviour.subjects.level.allowed", "behaviour:SubjectLevel.ALLOWED",
-       "Subject policy: Allowed", "سياسة الموضوع: مسموح"),
-    _v("behaviour.subjects.level.careful", "behaviour:SubjectLevel.CAREFUL",
-       "Subject policy: Careful: a person approves", "سياسة الموضوع: بحذر: يعتمده شخص"),
-    _v("behaviour.subjects.level.forbidden", "behaviour:SubjectLevel.FORBIDDEN",
-       "Subject policy: Forbidden", "سياسة الموضوع: ممنوع"),
-    _v("behaviour.escalation.trigger.complaint", "behaviour:EscalationTrigger.COMPLAINT",
-       "Escalation: Complaint", "التصعيد: شكوى"),
-    _v("behaviour.escalation.trigger.legal", "behaviour:EscalationTrigger.LEGAL",
-       "Escalation: Legal matter", "التصعيد: مسألة قانونية"),
-    _v("behaviour.escalation.trigger.crisis", "behaviour:EscalationTrigger.CRISIS",
-       "Escalation: Crisis", "التصعيد: أزمة"),
-    _v("behaviour.escalation.trigger.vip", "behaviour:EscalationTrigger.VIP",
-       "Escalation: Important person", "التصعيد: شخصية مهمة"),
-    _v("behaviour.escalation.trigger.threat", "behaviour:EscalationTrigger.THREAT",
-       "Escalation: Threat", "التصعيد: تهديد"),
-    _v("behaviour.escalation.trigger.self_harm", "behaviour:EscalationTrigger.SELF_HARM",
-       "Escalation: Risk of self-harm", "التصعيد: خطر إيذاء النفس"),
-    _v("behaviour.escalation.trigger.media_inquiry", "behaviour:EscalationTrigger.MEDIA_INQUIRY",
-       "Escalation: Media inquiry", "التصعيد: استفسار إعلامي"),
-    _v("behaviour.escalation.trigger.official_inquiry", "behaviour:EscalationTrigger.OFFICIAL_INQUIRY",
-       "Escalation: Official inquiry", "التصعيد: استفسار رسمي"),
-    _v("behaviour.escalation.trigger.data_request", "behaviour:EscalationTrigger.DATA_REQUEST",
-       "Escalation: Personal data request", "التصعيد: طلب بيانات شخصية"),
-    _v("behaviour.escalation.trigger.repeated_contact", "behaviour:EscalationTrigger.REPEATED_CONTACT",
-       "Escalation: Repeated contact", "التصعيد: تواصل متكرر"),
-    _v("behaviour.escalation.trigger.sentiment_spike", "behaviour:EscalationTrigger.SENTIMENT_SPIKE",
-       "Escalation: Sudden negative mood", "التصعيد: موجة استياء مفاجئة"),
-    _v("behaviour.escalation.trigger.no_answer", "behaviour:EscalationTrigger.NO_ANSWER",
-       "Escalation: No approved answer", "التصعيد: لا توجد إجابة معتمدة"),
     _v("behaviour.occasion.ramadan", "behaviour:OccasionKind.RAMADAN",
        "Occasion: Ramadan", "مناسبة: شهر رمضان"),
     _v("behaviour.occasion.eid_al_fitr", "behaviour:OccasionKind.EID_AL_FITR",
@@ -628,22 +542,6 @@ _BEHAVIOUR: tuple[Option, ...] = (
        "Occasion: Election", "مناسبة: انتخابات"),
     _v("behaviour.occasion.custom", "behaviour:OccasionKind.CUSTOM",
        "Occasion: Other occasion", "مناسبة: مناسبة أخرى"),
-    _v("behaviour.blackout.national_mourning", "behaviour:BlackoutReason.NATIONAL_MOURNING",
-       "Blackout: National mourning", "إيقاف النشر: حداد وطني"),
-    _v("behaviour.blackout.sensitive_date", "behaviour:BlackoutReason.SENSITIVE_DATE",
-       "Blackout: Sensitive date", "إيقاف النشر: تاريخ حساس"),
-    _v("behaviour.blackout.election_silence", "behaviour:BlackoutReason.ELECTION_SILENCE",
-       "Blackout: Election silence", "إيقاف النشر: الصمت الانتخابي"),
-    _v("behaviour.blackout.crisis", "behaviour:BlackoutReason.CRISIS",
-       "Blackout: Crisis", "إيقاف النشر: أزمة"),
-    _v("behaviour.blackout.custom", "behaviour:BlackoutReason.CUSTOM",
-       "Blackout: Other reason", "إيقاف النشر: سبب آخر"),
-    _v("behaviour.crisis.level.none", "behaviour:CrisisLevel.NONE",
-       "Crisis level: Normal", "مستوى الأزمة: الوضع الطبيعي"),
-    _v("behaviour.crisis.level.watch", "behaviour:CrisisLevel.WATCH",
-       "Crisis level: Watch: every reply approved", "مستوى الأزمة: مراقبة: اعتماد كل رد"),
-    _v("behaviour.crisis.level.active", "behaviour:CrisisLevel.ACTIVE",
-       "Crisis level: Crisis: holding statements only", "مستوى الأزمة: أزمة: البيانات المؤقتة فقط"),
     # -- tables
     _t("behaviour.data.personas", "personas",
        "Personas", "الشخصيات"),
@@ -651,18 +549,10 @@ _BEHAVIOUR: tuple[Option, ...] = (
        "Brand voices", "أساليب الهوية"),
     _t("behaviour.data.stances", "stances",
        "Stances", "المواقف"),
-    _t("behaviour.data.subject_policies", "subject_policies",
-       "Subject policies", "سياسات الموضوعات"),
     _t("behaviour.data.reply_styles", "reply_styles",
        "Reply styles", "أنماط الردود"),
     _t("behaviour.data.response_templates", "response_templates",
        "Response templates", "قوالب الردود"),
-    _t("behaviour.data.escalation_rules", "escalation_rules",
-       "Escalation rules", "قواعد التصعيد"),
-    _t("behaviour.data.quiet_hours", "quiet_hours",
-       "Quiet hours", "ساعات الهدوء"),
-    _t("behaviour.data.blackout_periods", "blackout_periods",
-       "Blackout periods", "فترات إيقاف النشر"),
 )
 
 
@@ -670,7 +560,6 @@ _MEMORY: tuple[Option, ...] = (
     # -- adapters
     # -- services
     # -- values
-    # -- tables
 )
 
 
@@ -678,7 +567,6 @@ _KNOWLEDGE: tuple[Option, ...] = (
     # -- adapters
     # -- services
     # -- values
-    # -- tables
 )
 
 
@@ -686,7 +574,6 @@ _MODERATION: tuple[Option, ...] = (
     # -- adapters
     # -- services
     # -- values
-    # -- tables
 )
 
 

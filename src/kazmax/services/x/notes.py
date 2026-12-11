@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.approvals import ApprovalStore, KillSwitchPort
+from kazmax.modules.governor.ports import ApprovalStore, KillSwitchPort
 from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.ports.notifications import NotificationStore
 from kazmax.ports.x import (

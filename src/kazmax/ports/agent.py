@@ -29,7 +29,8 @@ from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
 from kazmax.modules.knowledge.ports import Citation
 from kazmax.modules.models.ports import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
-from kazmax.ports.tools import ToolCall, ToolDecision, ToolResult, ToolSpec
+from kazmax.modules.governor.ports import ToolDecision
+from kazmax.ports.tools import ToolCall, ToolResult, ToolSpec
 from kazmax.ports.x import XAccountId
 
 AgentRunId = NewType("AgentRunId", UUID)

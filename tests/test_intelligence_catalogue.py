@@ -17,7 +17,7 @@ from kazmax.options.model import Area, Option, Status
 OPTIONS = intelligence_options()
 
 PREFIXES = ("agent.", "behaviour.", "memory.", "knowledge.", "model.", "tool.", "moderation.", "analytics.",
-            "eval.")
+            "eval.", "governor.", "approvals.")
 AREAS = {Area.AGENT, Area.BEHAVIOUR, Area.MEMORY, Area.KNOWLEDGE, Area.MODELS, Area.TOOLS, Area.MODERATION,
          Area.ANALYTICS, Area.TESTING}
 
@@ -43,8 +43,8 @@ REQUIRED = frozenset((
     """
     # agent
     """
-    agent.runtime.run agent.tools.registry agent.tools.default_deny agent.tools.tier.safe
-    agent.tools.tier.gated agent.tools.tier.danger agent.context.build agent.limits.time
+    agent.runtime.run agent.tools.registry agent.tools.default_deny governor.tools.tier.safe
+    governor.tools.tier.gated governor.tools.tier.danger agent.context.build agent.limits.time
     agent.limits.input_tokens agent.limits.output_tokens agent.limits.cost agent.prompts.versions
     agent.prompts.ab_test agent.reasoning_level agent.draft.structured agent.reviewer agent.grounding
     agent.citations agent.language.detect agent.language.reply_in_asker_language
@@ -52,16 +52,16 @@ REQUIRED = frozenset((
     """
     # behaviour
     """
-    behaviour.personas behaviour.brand_voice behaviour.stances behaviour.subjects
-    behaviour.subjects.level.allowed behaviour.subjects.level.careful behaviour.subjects.level.forbidden
-    behaviour.reply_styles behaviour.response_templates behaviour.escalation.evaluate
-    behaviour.escalation.trigger.complaint behaviour.escalation.trigger.legal
-    behaviour.escalation.trigger.crisis behaviour.escalation.trigger.vip
-    behaviour.escalation.trigger.threat behaviour.quiet_hours behaviour.blackout_periods
-    behaviour.blackout.national_mourning behaviour.blackout.sensitive_date behaviour.posting_caps
-    behaviour.crisis behaviour.occasion_tone behaviour.occasion.ramadan behaviour.policy.emoji
-    behaviour.policy.hashtags behaviour.policy.links behaviour.engagement.verified_only
-    behaviour.engagement.thresholds behaviour.engagement.ignore_bots behaviour.never_reply
+    behaviour.personas behaviour.brand_voice behaviour.stances governor.subjects
+    governor.subjects.level.allowed governor.subjects.level.careful governor.subjects.level.forbidden
+    behaviour.reply_styles behaviour.response_templates governor.escalation.evaluate
+    governor.escalation.trigger.complaint governor.escalation.trigger.legal
+    governor.escalation.trigger.crisis governor.escalation.trigger.vip
+    governor.escalation.trigger.threat governor.quiet_hours governor.blackout_periods
+    governor.blackout.national_mourning governor.blackout.sensitive_date governor.posting_caps
+    governor.crisis behaviour.occasion_tone behaviour.occasion.ramadan behaviour.policy.emoji
+    behaviour.policy.hashtags behaviour.policy.links governor.engagement.verified_only
+    governor.engagement.thresholds governor.engagement.ignore_bots governor.never_reply
     behaviour.disclaimers
     """
     # memory
@@ -130,7 +130,8 @@ def wrong_areas(options: Iterable[Option]) -> list[str]:
     """Options whose area is not the one their prefix names."""
     expected = {"agent": Area.AGENT, "behaviour": Area.BEHAVIOUR, "memory": Area.MEMORY,
                 "knowledge": Area.KNOWLEDGE, "model": Area.MODELS, "tool": Area.TOOLS,
-                "moderation": Area.MODERATION, "analytics": Area.ANALYTICS, "eval": Area.TESTING}
+                "moderation": Area.MODERATION, "analytics": Area.ANALYTICS, "eval": Area.TESTING,
+                "governor": "governor", "approvals": "governor"}
     return [opt.id for opt in options if expected.get(opt.id.split(".", 1)[0]) != opt.area]
 
 

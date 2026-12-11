@@ -1,4 +1,4 @@
-"""Options of the people part: tenancy, identity, authorisation, approvals, channels,
+"""Options of the people part: tenancy, identity, authorisation, channels,
 notifications, the REST API, the admin web app, languages and accessibility.
 
 Every option is written out here, because this module imports only the core
@@ -39,48 +39,8 @@ def _table(option_id: str, area: Area, table: str, en: str, ar: str) -> Option:
     )
 
 
-_ACTIONS: tuple[tuple[str, str, str], ...] = (
-    ("POST", "posts", "المنشورات"),
-    ("REPLY", "replies", "الردود"),
-    ("QUOTE", "quote posts", "الاقتباسات"),
-    ("REPOST", "reposts", "إعادة النشر"),
-    ("THREAD", "threads", "السلاسل"),
-    ("POLL", "polls", "الاستطلاعات"),
-    ("DM", "direct messages", "الرسائل الخاصة"),
-    ("DELETE", "deleting posts", "حذف المنشورات"),
-    ("EDIT", "editing posts", "تعديل المنشورات"),
-    ("PIN", "pinning posts", "تثبيت المنشورات"),
-    ("FOLLOW", "following", "المتابعة"),
-    ("UNFOLLOW", "unfollowing", "إلغاء المتابعة"),
-    ("LIKE", "likes", "الإعجابات"),
-    ("UNLIKE", "removing likes", "إلغاء الإعجاب"),
-    ("BOOKMARK", "bookmarks", "الإشارات المرجعية"),
-    ("BLOCK", "blocking", "الحظر"),
-    ("MUTE", "muting", "الكتم"),
-    ("LIST_CHANGE", "list changes", "تغييرات القوائم"),
-    ("PROFILE_CHANGE", "profile changes", "تغييرات الملف"),
-    ("MEDIA_UPLOAD", "media uploads", "رفع الوسائط"),
-    ("COMMUNITY_POST", "community posts", "منشورات المجتمعات"),
-    ("COMMUNITY_NOTE", "Community Notes", "الملاحظات المجتمعية"),
-    ("SCHEDULE", "scheduling", "الجدولة"),
-    ("CAMPAIGN_LAUNCH", "launching campaigns", "إطلاق الحملات"),
-    ("AUTOMATED_REPLY_RULE", "automatic-reply rules", "قواعد الرد التلقائي"),
-    ("APPROVED_ANSWER", "approved answers", "الإجابات المعتمدة"),
-    ("PERSONA_CHANGE", "persona changes", "تغييرات الشخصية"),
-    ("STANCE_CHANGE", "stance changes", "تغييرات المواقف"),
-    ("ROLE_GRANT", "role grants", "منح الأدوار"),
-    ("DATA_EXPORT", "data exports", "تصدير البيانات"),
-    ("MEMORY_FORGET", "forgetting from memory", "الحذف من الذاكرة"),
-    ("RETENTION_CHANGE", "retention changes", "تغييرات الاحتفاظ"),
-    ("LEGAL_HOLD_RELEASE", "releasing legal holds", "رفع التحفّظات القانونية"),
-    ("KILL_SWITCH_RELEASE", "releasing the stop-all switch", "إلغاء الإيقاف الشامل"),
-    ("X_ACCOUNT_CONNECT", "connecting X accounts", "ربط حسابات إكس"),
-    ("WEBHOOK_CREATE", "creating webhooks", "إنشاء خطافات الويب"),
-    ("MODEL_ROUTE_CHANGE", "model route changes", "تغييرات مسارات النماذج"),
-    ("PLUGIN_INSTALL", "installing plugins", "تثبيت الإضافات"),
-)
 
-T, I, AP = Area.TENANCY, Area.IDENTITY, Area.APPROVALS
+T, I = Area.TENANCY, Area.IDENTITY
 CH, N, API, UI, L10N, A11Y = (
     Area.CHANNELS,
     Area.NOTIFICATIONS,
@@ -89,12 +49,10 @@ CH, N, API, UI, L10N, A11Y = (
     Area.I18N,
     Area.ACCESSIBILITY,
 )
-_APS = "py:kazmax.services.approvals."
 _CHS = "py:kazmax.services.channels."
 _PT = "py:kazmax.modules.tenancy.ports:"
 _PI = "py:kazmax.modules.identity.ports:"
 _PZ = "py:kazmax.modules.tenancy.ports:"
-_PA = "py:kazmax.ports.approvals:"
 _PC = "py:kazmax.ports.channels:"
 _PN = "py:kazmax.ports.notifications:"
 _API = "py:kazmax.api.contract:"
@@ -103,312 +61,6 @@ _LITERAL: tuple[Option, ...] = (
     # ============================== tenancy =====================================================
     # ============================== identity ====================================================
     # ============================== authorisation ===============================================
-    # ============================== approvals ===================================================
-    _table(
-        "approvals.table.approval_policies", AP, "approval_policies", "approval policies", "سياسات الاعتماد"
-    ),
-    _table(
-        "approvals.table.approval_requests", AP, "approval_requests", "approval requests", "طلبات الاعتماد"
-    ),
-    _table(
-        "approvals.table.approval_decisions",
-        AP,
-        "approval_decisions",
-        "approval decisions",
-        "قرارات الاعتماد",
-    ),
-    _table("approvals.table.delegations", AP, "delegations", "delegations", "التفويضات"),
-    _table("approvals.table.draft_comments", AP, "draft_comments", "comments on drafts",
-           "التعليقات على المسودات"),
-    _table(
-        "approvals.table.kill_switches", AP, "kill_switches", "stop-all switches", "مفاتيح الإيقاف الشامل"
-    ),
-    _o(
-        "approvals.mode.automatic",
-        AP,
-        B("Automatic approval by rule", "الاعتماد التلقائي وفق قاعدة"),
-        _PA + "ApprovalMode.AUTOMATIC",
-    ),
-    _o("approvals.mode.single", AP, B("One approver", "معتمِد واحد"), _PA + "ApprovalMode.SINGLE"),
-    _o(
-        "approvals.mode.n_of_m",
-        AP,
-        B("N of M approvers", "عدد محدد من المعتمِدين"),
-        _PA + "ApprovalMode.N_OF_M",
-    ),
-    _o(
-        "approvals.mode.sequential",
-        AP,
-        B("Sequential approval chain", "سلسلة اعتماد متتابعة"),
-        _PA + "ApprovalMode.SEQUENTIAL",
-    ),
-    _o(
-        "approvals.mode.four_eyes",
-        AP,
-        B("Four eyes: never the author alone", "العينان الأربع: لا ينفرد الكاتب بالاعتماد"),
-        _PA + "ApprovalMode.FOUR_EYES",
-    ),
-    _o(
-        "approvals.per_account",
-        AP,
-        B("Policies per X account", "سياسات لكل حساب إكس"),
-        _PA + "ApprovalPolicy.x_account_ids",
-    ),
-    _o(
-        "approvals.per_risk",
-        AP,
-        B("Policies by risk level", "سياسات حسب مستوى المخاطر"),
-        _PA + "ApprovalPolicy.min_risk",
-    ),
-    _o(
-        "approvals.approver.role",
-        AP,
-        B("Approvers by role", "المعتمِدون حسب الدور"),
-        _PA + "ApproverKind.ROLE",
-    ),
-    _o("approvals.approver.member", AP, B("Named approvers", "معتمِدون بالاسم"), _PA + "ApproverKind.MEMBER"),
-    _o(
-        "approvals.approver.directory_group",
-        AP,
-        B("Approvers from a directory group", "معتمِدون من مجموعة في الدليل"),
-        _PA + "ApproverKind.DIRECTORY_GROUP",
-    ),
-    _o(
-        "approvals.approver.unit_head",
-        AP,
-        B("The unit head approves", "رئيس الوحدة يعتمد"),
-        _PA + "ApproverKind.ORG_UNIT_HEAD",
-    ),
-    _o(
-        "approvals.approver.account_owner",
-        AP,
-        B("The account owner approves", "مالك الحساب يعتمد"),
-        _PA + "ApproverKind.ACCOUNT_OWNER",
-    ),
-    _o(
-        "approvals.surface.chat_card",
-        AP,
-        B("Decide from a chat card", "البتّ من بطاقة المحادثة"),
-        _PA + "DecisionSurface.CHAT_CARD",
-    ),
-    _o(
-        "approvals.surface.web",
-        AP,
-        B("Decide in the web app", "البتّ في تطبيق الويب"),
-        _PA + "DecisionSurface.WEB",
-    ),
-    _o(
-        "approvals.surface.email",
-        AP,
-        B("Decide by email", "البتّ عبر البريد الإلكتروني"),
-        _PA + "DecisionSurface.EMAIL",
-    ),
-    _o(
-        "approvals.surface.api",
-        AP,
-        B("Decide through the API", "البتّ عبر الواجهة البرمجية"),
-        _PA + "DecisionSurface.API",
-    ),
-    _o(
-        "approvals.surface.mobile_push",
-        AP,
-        B("Decide from a phone notification", "البتّ من إشعار الهاتف"),
-        _PA + "DecisionSurface.MOBILE_PUSH",
-    ),
-    _o(
-        "approvals.surface.external",
-        AP,
-        B("Decide in an outside system", "البتّ في نظام خارجي"),
-        _PA + "DecisionSurface.EXTERNAL_SYSTEM",
-    ),
-    _o(
-        "approvals.comments.inline",
-        AP,
-        B("Comments on part of a draft", "تعليقات على جزء من المسودة"),
-        _PA + "DraftComment.span",
-    ),
-    _o(
-        "approvals.kill_switch.scope.tenant",
-        AP,
-        B("Stop all for the organisation", "الإيقاف الشامل للجهة"),
-        _PA + "KillScope.TENANT",
-    ),
-    _o(
-        "approvals.kill_switch.scope.workspace",
-        AP,
-        B("Stop all for a workspace", "الإيقاف الشامل لمساحة عمل"),
-        _PA + "KillScope.WORKSPACE",
-    ),
-    _o(
-        "approvals.kill_switch.scope.x_account",
-        AP,
-        B("Stop all for one X account", "الإيقاف الشامل لحساب إكس"),
-        _PA + "KillScope.X_ACCOUNT",
-    ),
-    _o(
-        "approvals.kill_switch.scope.action",
-        AP,
-        B("Stop one kind of action everywhere", "إيقاف نوع واحد من الإجراءات في كل مكان"),
-        _PA + "KillScope.ACTION_TYPE",
-    ),
-    _o(
-        "approvals.kill_switch.scope.autonomous",
-        AP,
-        B("Stop only what the agent does on its own", "إيقاف ما يفعله الوكيل من تلقاء نفسه فقط"),
-        _PA + "KillScope.AUTONOMOUS",
-    ),
-    _o(
-        "approvals.kill_switch.engage",
-        AP,
-        B("Engage the stop-all switch", "تفعيل مفتاح الإيقاف الشامل"),
-        _APS + "kill_switch:KillSwitchService.engage",
-    ),
-    _o(
-        "approvals.kill_switch.release",
-        AP,
-        B("Release the stop-all switch", "إلغاء الإيقاف الشامل"),
-        _APS + "kill_switch:KillSwitchService.release",
-    ),
-    _o(
-        "approvals.kill_switch.check",
-        AP,
-        B("Stop-all check before every outward action", "فحص الإيقاف الشامل قبل كل إجراء خارجي"),
-        _APS + "kill_switch:KillSwitchService.check",
-    ),
-    _o(
-        "approvals.kill_switch.chat_command",
-        AP,
-        B("Stop all from a chat app", "الإيقاف الشامل من تطبيق المحادثة"),
-        _APS + "kill_switch:KillSwitchService.engage_from_chat",
-    ),
-    _o(
-        "approvals.kill_switch.status",
-        AP,
-        B("Stop-all status and history", "حالة الإيقاف الشامل وسجله"),
-        _APS + "kill_switch:KillSwitchService.status",
-    ),
-    _o(
-        "approvals.policies",
-        AP,
-        B("Approval policies", "سياسات الاعتماد"),
-        _APS + "policies:ApprovalPolicyService.save_policy",
-    ),
-    _o(
-        "approvals.policy.simulate",
-        AP,
-        B("Simulate approval policies", "محاكاة سياسات الاعتماد"),
-        _APS + "policies:ApprovalPolicyService.simulate",
-    ),
-    _o(
-        "approvals.policy.templates",
-        AP,
-        B("Ready-made approval policies", "سياسات اعتماد جاهزة"),
-        _APS + "policies:ApprovalPolicyService.templates",
-    ),
-    _o(
-        "approvals.policy.match",
-        AP,
-        B("Match an action to its policy", "مطابقة الإجراء مع سياسته"),
-        _APS + "service:ApprovalService.route",
-    ),
-    _o(
-        "approvals.risk",
-        AP,
-        B("Risk level from moderation", "مستوى المخاطر من نتيجة الإشراف"),
-        _APS + "service:ApprovalService.assess_risk",
-    ),
-    _o(
-        "approvals.auto_approve",
-        AP,
-        B("Auto-approve rules (templates, low risk)", "قواعد الاعتماد التلقائي (القوالب والمخاطر المنخفضة)"),
-        _APS + "service:ApprovalService.check_auto_approve",
-    ),
-    _o(
-        "approvals.request",
-        AP,
-        B("Ask for approval", "طلب الاعتماد"),
-        _APS + "service:ApprovalService.request",
-    ),
-    _o(
-        "approvals.approvers",
-        AP,
-        B("Who may decide: one answer for every surface", "من يحق له البتّ: إجابة واحدة لكل الواجهات"),
-        _APS + "service:ApprovalService.approvers",
-    ),
-    _o(
-        "approvals.decide",
-        AP,
-        B("Approve or reject", "الاعتماد أو الرفض"),
-        _APS + "service:ApprovalService.decide",
-    ),
-    _o(
-        "approvals.edit_before_approve",
-        AP,
-        B("Edit before approving", "التعديل قبل الاعتماد"),
-        _APS + "service:ApprovalService.edit_and_approve",
-    ),
-    _o(
-        "approvals.request_changes",
-        AP,
-        B("Ask for changes", "طلب تعديلات"),
-        _APS + "service:ApprovalService.request_changes",
-    ),
-    _o(
-        "approvals.surface.email_link",
-        AP,
-        B("Decide from a signed email link", "البتّ من رابط موقّع في البريد"),
-        _APS + "service:ApprovalService.decide_by_email_link",
-    ),
-    _o("approvals.cancel", AP, B("Withdraw a request", "سحب طلب"), _APS + "service:ApprovalService.cancel"),
-    _o(
-        "approvals.supersede",
-        AP,
-        B("A changed draft supersedes its request", "المسودة المعدّلة تُبطل طلبها السابق"),
-        _APS + "service:ApprovalService.supersede_on_change",
-    ),
-    _o(
-        "approvals.comments",
-        AP,
-        B("Comments on drafts", "التعليقات على المسودات"),
-        _APS + "service:ApprovalService.comment",
-    ),
-    _o(
-        "approvals.queue",
-        AP,
-        B("Approvals queue", "قائمة الاعتمادات"),
-        _APS + "service:ApprovalService.queue",
-    ),
-    _o(
-        "approvals.expiry",
-        AP,
-        B("Request expiry", "انتهاء صلاحية الطلبات"),
-        _APS + "service:ApprovalService.expire_due",
-    ),
-    _o("approvals.escalation", AP, B("Escalation", "التصعيد"), _APS + "service:ApprovalService.escalate"),
-    _o(
-        "approvals.sla_alerts",
-        AP,
-        B("Approval SLA alerts", "تنبيهات مهلة الاعتماد"),
-        _APS + "service:ApprovalService.sla_alerts",
-    ),
-    _o(
-        "approvals.delegation",
-        AP,
-        B("Delegation and out of office", "التفويض والغياب"),
-        _APS + "service:ApprovalService.delegate",
-    ),
-    _o(
-        "approvals.bridge",
-        AP,
-        B("Outside approval systems", "أنظمة الاعتماد الخارجية"),
-        _APS + "service:ApprovalService.submit_to_bridge",
-    ),
-    _o(
-        "approvals.override",
-        AP,
-        B("Emergency override, audited", "التجاوز الطارئ مع التدقيق"),
-        _APS + "service:ApprovalService.override",
-    ),
     # ============================== channels ====================================================
     _table(
         "channel.table.channel_connections",
@@ -895,15 +547,6 @@ _LITERAL: tuple[Option, ...] = (
     ),
 )
 
-_ACTION_OPTIONS: tuple[Option, ...] = tuple(
-    _o(
-        f"approvals.action.{name.lower()}",
-        AP,
-        B(f"Approval of {en}", f"اعتماد {ar}"),
-        _PA + f"ActionType.{name}",
-    )
-    for name, en, ar in _ACTIONS
-)
 
 # Adapters: one option per adapter class (kazmax.adapters.identity, .channels, .notifications).
 _ADAPTERS: tuple[Option, ...] = (
@@ -1147,42 +790,6 @@ _ADAPTERS: tuple[Option, ...] = (
         Area.NOTIFICATIONS,
         B("Notification rules and inbox in Postgres", "قواعد الإشعارات وصندوقها في Postgres"),
         "py:kazmax.adapters.notifications.store_postgres:PostgresNotificationStore",
-    ),
-    _o(
-        "approvals.store.postgres",
-        Area.APPROVALS,
-        B("Approvals in Postgres", "الاعتمادات في Postgres"),
-        "py:kazmax.adapters.identity.approvals_postgres:PostgresApprovalStore",
-    ),
-    _o(
-        "approvals.kill_switch.postgres",
-        Area.APPROVALS,
-        B("Stop-all switch in Postgres", "مفتاح الإيقاف الشامل في Postgres"),
-        "py:kazmax.adapters.identity.approvals_postgres:PostgresKillSwitch",
-    ),
-    _o(
-        "approvals.bridge.servicenow",
-        Area.APPROVALS,
-        B("Approvals in ServiceNow", "الاعتمادات عبر ServiceNow"),
-        "py:kazmax.adapters.identity.approvals_bridges:ServiceNowBridge",
-    ),
-    _o(
-        "approvals.bridge.jira",
-        Area.APPROVALS,
-        B("Approvals in Jira Service Management", "الاعتمادات عبر Jira Service Management"),
-        "py:kazmax.adapters.identity.approvals_bridges:JiraServiceBridge",
-    ),
-    _o(
-        "approvals.bridge.power_automate",
-        Area.APPROVALS,
-        B("Approvals in Microsoft Power Automate", "الاعتمادات عبر Microsoft Power Automate"),
-        "py:kazmax.adapters.identity.approvals_bridges:PowerAutomateBridge",
-    ),
-    _o(
-        "approvals.bridge.webhook",
-        Area.APPROVALS,
-        B("Approvals in any system by signed webhook", "الاعتمادات في أي نظام عبر خطاف ويب موقّع"),
-        "py:kazmax.adapters.identity.approvals_bridges:WebhookBridge",
     ),
 )
 
@@ -2511,4 +2118,4 @@ _FROM_CODE: tuple[Option, ...] = (
     ),
 )
 
-OPTIONS: tuple[Option, ...] = _LITERAL + _ACTION_OPTIONS + _ADAPTERS + _FROM_CODE
+OPTIONS: tuple[Option, ...] = _LITERAL + _ADAPTERS + _FROM_CODE

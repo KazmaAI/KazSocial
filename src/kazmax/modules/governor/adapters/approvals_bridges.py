@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
-from kazmax.ports.approvals import ApprovalBridgePort, ApprovalRequest, BridgeTicket, DecisionKind
+from kazmax.modules.governor.ports import ApprovalBridgePort, ApprovalRequest, BridgeTicket, DecisionKind
 from kazmax.kernel.base import Adapter
 
 

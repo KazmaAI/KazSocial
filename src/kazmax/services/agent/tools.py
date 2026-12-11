@@ -17,17 +17,8 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import AgentRecordPort, AgentRunId
-from kazmax.ports.tools import (
-    McpClientPort,
-    McpServerConfig,
-    ToolCall,
-    ToolDecision,
-    ToolPolicy,
-    ToolPolicyStorePort,
-    ToolPort,
-    ToolResult,
-    ToolSpec,
-)
+from kazmax.modules.governor.ports import ToolDecision, ToolPolicy, ToolPolicyStorePort
+from kazmax.ports.tools import McpClientPort, McpServerConfig, ToolCall, ToolPort, ToolResult, ToolSpec
 from kazmax.ports.x import XAccountId
 
 

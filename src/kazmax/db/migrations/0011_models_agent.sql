@@ -50,29 +50,6 @@ alter table prompt_versions enable row level security;
 alter table prompt_versions force row level security;
 create policy prompt_versions_tenant on prompt_versions using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- The tier of each tool.
-create table tool_policies (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    workspace_id uuid,
-    tool text not null,
-    tier text not null default 'gated' check (tier in ('safe', 'gated', 'danger', 'denied')),
-    rate_limit_per_hour integer,
-    applies_to_role_ids uuid[] not null default '{}',
-    notes text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, id),
-    foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete set null (workspace_id)
-);
-create index tool_policies_tenant_idx on tool_policies (tenant_id, created_at);
-create unique index tool_policies_tool_idx on tool_policies (tenant_id, tool, coalesce(workspace_id, '00000000-0000-0000-0000-000000000000'::uuid));
-create trigger tool_policies_touch before update on tool_policies
-    for each row execute function kazmax_touch_updated_at();
-alter table tool_policies enable row level security;
-alter table tool_policies force row level security;
-create policy tool_policies_tenant on tool_policies using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
 -- MCP servers the agent may use; credentials are vault references.
 create table mcp_servers (
     id uuid primary key,

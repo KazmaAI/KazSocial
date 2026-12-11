@@ -14,7 +14,7 @@ from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
 class EscalateTool(Adapter, ToolPort):
     """Hand to a person. Stub: every method raises NotWired.
 
-    Raises an escalation through kazmax.services.behaviour.escalation (given by wiring). Tier: safe.
+    Raises an escalation through kazmax.modules.governor.services.escalation (given by wiring). Tier: safe.
     """
 
     option_id = "tool.escalate"

@@ -6,7 +6,8 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.approvals import ApprovalPolicy, ApprovalPolicyId, ApprovalStore, RiskLevel
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.governor.ports import ApprovalPolicy, ApprovalPolicyId, ApprovalStore, RiskLevel
 
 
 class ApprovalPolicyService:
@@ -24,7 +25,7 @@ class ApprovalPolicyService:
         not_wired("approvals.policies")
 
     async def simulate(
-        self, ctx: Context, action: str, x_account_id: UUID | None, risk: RiskLevel
+        self, ctx: Context, action: str, account_id: ConnectedAccountId | None, risk: RiskLevel
     ) -> tuple[ApprovalPolicy, ...]:
         """Which policies would apply to an action, and who would be asked, without asking anyone."""
         not_wired("approvals.policy.simulate")

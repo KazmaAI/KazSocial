@@ -11,7 +11,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.agent import PromptRegistryPort
-from kazmax.ports.approvals import ApprovalStore
+from kazmax.modules.governor.ports import ApprovalStore
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.modules.events.ports import OutboxPort

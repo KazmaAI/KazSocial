@@ -7,7 +7,8 @@ from datetime import date
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.behaviour import BehaviourStorePort, Occasion, OccasionSourcePort, QuietHours
+from kazmax.modules.governor.ports import QuietHours
+from kazmax.ports.behaviour import BehaviourStorePort, Occasion, OccasionSourcePort
 from kazmax.ports.x import XAccountId
 
 

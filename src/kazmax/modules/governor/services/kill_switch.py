@@ -8,7 +8,8 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.ports.approvals import KillScope, KillSwitch, KillSwitchId, KillSwitchPort
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.governor.ports import KillScope, KillSwitch, KillSwitchId, KillSwitchPort
 
 
 class KillSwitchService:
@@ -37,7 +38,7 @@ class KillSwitchService:
         ctx: Context,
         action: str,
         workspace_id: WorkspaceId | None,
-        x_account_id: UUID | None,
+        account_id: ConnectedAccountId | None,
         autonomous: bool,
     ) -> None:
         """Raise ``KillSwitchEngaged`` when the action is stopped. Called before every outward action."""

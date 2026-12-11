@@ -17,7 +17,8 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.ports.approvals import (
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.governor.ports import (
     ApprovalBridgePort,
     ApprovalPolicy,
     ApprovalRequest,
@@ -64,7 +65,7 @@ class ApprovalService:
         self,
         ctx: Context,
         action: str,
-        x_account_id: UUID | None,
+        account_id: ConnectedAccountId | None,
         risk: RiskLevel,
         template_id: UUID | None = None,
     ) -> ApprovalRoute:
@@ -89,7 +90,7 @@ class ApprovalService:
         subject_id: UUID,
         summary: str,
         risk: RiskLevel,
-        x_account_id: UUID | None = None,
+        account_id: ConnectedAccountId | None = None,
     ) -> ApprovalRequest:
         """Open a request and send its card to every approver of the first step, in their own channel."""
         not_wired("approvals.request")
@@ -121,8 +122,11 @@ class ApprovalService:
         """Send the draft back to its author with a comment."""
         not_wired("approvals.request_changes")
 
-    async def decide_by_email_link(self, token: str, kind: DecisionKind) -> ApprovalRequest:
-        """A decision from a signed, single-use link in an approval email (it asks to confirm first)."""
+    async def decide_by_email_link(self, ctx: Context, token: str, kind: DecisionKind) -> ApprovalRequest:
+        """A decision from a signed, single-use link in an approval email (it asks to confirm first).
+
+        The API checks the token and builds the organisation's context from it before this is called.
+        """
         not_wired("approvals.surface.email_link")
 
     async def cancel(self, ctx: Context, request_id: ApprovalRequestId, reason: str) -> ApprovalRequest:

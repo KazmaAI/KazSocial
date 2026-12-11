@@ -35,7 +35,7 @@ PACKAGE = Path(kazmax.__file__).resolve().parent
 SERVICE_PACKAGES = (
     "kazmax.modules.tenancy.services",
     "kazmax.modules.identity.services",
-    "kazmax.services.approvals",
+    "kazmax.modules.governor.services",
     "kazmax.services.channels",
 )
 STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazmax.api", "kazmax.ui", "kazmax.modules.i18n")
@@ -68,7 +68,6 @@ TENANTLESS_SERVICE_METHODS = frozenset({
     "AccountService.confirm_email_change",
     "AdminAccessService.open_break_glass",
     "SsoService.provider_metadata",
-    "ApprovalService.decide_by_email_link",
     "ChannelService.receive_webhook",
 })
 

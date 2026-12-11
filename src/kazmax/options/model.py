@@ -20,7 +20,6 @@ class Area(StrEnum):
     X_WORKFLOWS = "x_workflows"
     AGENT = "agent"
     BEHAVIOUR = "behaviour"
-    APPROVALS = "approvals"
     MEMORY = "memory"
     KNOWLEDGE = "knowledge"
     MODELS = "models"

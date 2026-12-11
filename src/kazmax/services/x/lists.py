@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.approvals import KillSwitchPort
+from kazmax.modules.governor.ports import KillSwitchPort
 from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.ports.x import (
     XAccountId, XApiPort, XContentRecordsPort, XListId, XListMemberRecord, XListRecord, XListRef, XListSpec,

@@ -39,11 +39,11 @@ PACKAGE = Path(kazmax.__file__).resolve().parent
 #: The people part's modules (tenancy so far), then its areas not yet moved.
 PORT_MODULES = (
     *(f"kazmax.modules.{m}.ports" for m in PEOPLE_MODULES),
-    *(f"kazmax.ports.{name}" for name in ("approvals", "channels", "notifications")),
+    *(f"kazmax.ports.{name}" for name in ("channels", "notifications")),
 )
 ADAPTER_PACKAGES = (*(f"kazmax.modules.{m}.adapters" for m in PEOPLE_MODULES
                       if (Path(kazmax.__file__).parent / "modules" / m / "adapters").is_dir()),
-                    "kazmax.adapters.identity", "kazmax.adapters.channels", "kazmax.adapters.notifications")
+                    "kazmax.adapters.channels", "kazmax.adapters.notifications")
 OPTIONS_BY_ID = by_id()
 CTX = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, uuid4()), "test-trace")
 

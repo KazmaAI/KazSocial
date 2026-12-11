@@ -125,7 +125,7 @@ OPTIONS: tuple[Option, ...] = (
 - **Titles** are short, in English and in real Arabic: a translation, not a
   transliteration. Use Gulf-neutral Modern Standard Arabic.
 - **Anchors** take one of three forms: `py:<module>:<name>` for a class,
-  function or method (`py:kazmax.services.approvals.service:ApprovalService.request`);
+  function or method (`py:kazmax.modules.governor.services.service:ApprovalService.request`);
   `table:<name>` for a table named in the data model; or `xop:<operationId>`
   for an X API operation.
 - **`requires`** lists other option ids the option needs.

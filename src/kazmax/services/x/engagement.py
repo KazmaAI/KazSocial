@@ -8,7 +8,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.approvals import KillSwitchPort
+from kazmax.modules.governor.ports import KillSwitchPort
 from kazmax.ports.behaviour import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.modules.scheduling.ports import ScheduleStorePort

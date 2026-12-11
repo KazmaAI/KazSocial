@@ -10,8 +10,8 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.behaviour import EscalationTrigger
 from kazmax.modules.moderation.ports import (
+    Check,
     AccountSignals,
     BotDetectorPort,
     InjectionDetectorPort,
@@ -50,6 +50,10 @@ class TriageService:
 
     async def escalation_triggers(
         self, ctx: Context, verdict: ModerationVerdict
-    ) -> tuple[EscalationTrigger, ...]:
-        """The escalation triggers a verdict raises (crisis, self-harm, threat, legal)."""
+    ) -> tuple[Check, ...]:
+        """The checks in a verdict that call for a person (crisis, self-harm, threat, legal).
+
+        Moderation sits below the governor, so it names checks; the governor maps them to its
+        escalation triggers.
+        """
         not_wired("moderation.incoming.escalation")

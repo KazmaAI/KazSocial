@@ -6,9 +6,9 @@ from dataclasses import dataclass
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.behaviour import BehaviourStorePort, EngagementRules
+from kazmax.modules.conversations.ports import ConnectedAccountId, NetworkPersonId
+from kazmax.modules.governor.ports import EngagementRules, PolicyStorePort
 from kazmax.modules.moderation.ports import AccountSignals, BotDetectorPort, ModerationStorePort
-from kazmax.ports.x import XAccountId
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,36 +21,40 @@ class EngagementService:
     """Decides whether an account answers a person at all."""
 
     def __init__(
-        self, store: BehaviourStorePort, bots: BotDetectorPort, blocklists: ModerationStorePort
+        self, store: PolicyStorePort, bots: BotDetectorPort, blocklists: ModerationStorePort
     ) -> None:
         self._store = store
         self._bots = bots
         self._blocklists = blocklists
 
     async def should_engage(
-        self, ctx: Context, x_account_id: XAccountId, signals: AccountSignals, language: str | None
+        self, ctx: Context, account_id: ConnectedAccountId, signals: AccountSignals, language: str | None
     ) -> EngagementDecision:
         """The combined decision. The only function that decides it."""
-        not_wired("behaviour.engagement")
+        not_wired("governor.engagement")
 
-    async def on_never_reply_list(self, ctx: Context, x_account_id: XAccountId, x_user_id: str) -> bool:
+    async def on_never_reply_list(
+        self, ctx: Context, account_id: ConnectedAccountId, person_id: NetworkPersonId
+    ) -> bool:
         """Whether the person is on a never-reply list (by X user id)."""
-        not_wired("behaviour.never_reply")
+        not_wired("governor.never_reply")
 
     async def passes_verification(
         self, ctx: Context, rules: EngagementRules, signals: AccountSignals
     ) -> bool:
         """The verified-only rule."""
-        not_wired("behaviour.engagement.verified_only")
+        not_wired("governor.engagement.verified_only")
 
     async def passes_thresholds(self, ctx: Context, rules: EngagementRules, signals: AccountSignals) -> bool:
         """The follower and account-age thresholds."""
-        not_wired("behaviour.engagement.thresholds")
+        not_wired("governor.engagement.thresholds")
 
     async def passes_bot_check(self, ctx: Context, rules: EngagementRules, signals: AccountSignals) -> bool:
         """The ignore-bots rule."""
-        not_wired("behaviour.engagement.ignore_bots")
+        not_wired("governor.engagement.ignore_bots")
 
-    async def within_reply_rate(self, ctx: Context, rules: EngagementRules, x_user_id: str) -> bool:
+    async def within_reply_rate(
+        self, ctx: Context, rules: EngagementRules, person_id: NetworkPersonId
+    ) -> bool:
         """The most replies to one person in a day."""
-        not_wired("behaviour.engagement.reply_rate")
+        not_wired("governor.engagement.reply_rate")

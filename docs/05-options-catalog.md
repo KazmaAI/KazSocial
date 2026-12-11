@@ -17,13 +17,12 @@ calling it raises `NotWired`.
 | x_accounts | 38 | 0 | 38 |
 | x_api | 304 | 0 | 304 |
 | x_workflows | 258 | 0 | 258 |
-| agent | 90 | 0 | 90 |
-| behaviour | 91 | 0 | 91 |
-| approvals | 101 | 0 | 101 |
+| agent | 87 | 0 | 87 |
+| behaviour | 41 | 0 | 41 |
 | memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
 | models | 88 | 0 | 88 |
-| tools | 44 | 0 | 44 |
+| tools | 43 | 0 | 43 |
 | moderation | 80 | 0 | 80 |
 | channels | 100 | 1 | 99 |
 | notifications | 30 | 0 | 30 |
@@ -46,7 +45,8 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
 | conversations | 17 | 2 | 15 |
-| **all** | **2580** | **64** | **2516** |
+| governor | 157 | 0 | 157 |
+| **all** | **2582** | **64** | **2518** |
 
 ## core
 
@@ -1073,9 +1073,6 @@ calling it raises `NotWired`.
 | `agent.tools.mcp` | MCP server tools | أدوات خوادم MCP | stub | `py:kazmax.services.agent.tools:ToolRegistry.register_mcp_server` |
 | `agent.tools.policies` | Tool policies | سياسات الأدوات | stub | `py:kazmax.services.agent.tools:ToolRegistry.set_policy` |
 | `agent.tools.registry` | Tool registry | سجل الأدوات | stub | `py:kazmax.services.agent.tools:ToolRegistry.available` |
-| `agent.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazmax.ports.tools:ToolTier.DANGER` |
-| `agent.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazmax.ports.tools:ToolTier.GATED` |
-| `agent.tools.tier.safe` | Tool tier: Safe | فئة الأداة: آمنة | stub | `py:kazmax.ports.tools:ToolTier.SAFE` |
 
 ## behaviour
 
@@ -1083,54 +1080,14 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `behaviour.archive` | Archive behaviour rules | أرشفة قواعد السلوك | stub | `py:kazmax.services.behaviour.profile:BehaviourService.archive` |
 | `behaviour.automation_disclosure` | Automated account notice | التنويه بأن الحساب آلي | stub | `py:kazmax.services.behaviour.profile:BehaviourService.automation_disclosure` |
-| `behaviour.blackout.crisis` | Blackout: Crisis | إيقاف النشر: أزمة | stub | `py:kazmax.ports.behaviour:BlackoutReason.CRISIS` |
-| `behaviour.blackout.custom` | Blackout: Other reason | إيقاف النشر: سبب آخر | stub | `py:kazmax.ports.behaviour:BlackoutReason.CUSTOM` |
-| `behaviour.blackout.election_silence` | Blackout: Election silence | إيقاف النشر: الصمت الانتخابي | stub | `py:kazmax.ports.behaviour:BlackoutReason.ELECTION_SILENCE` |
-| `behaviour.blackout.national_mourning` | Blackout: National mourning | إيقاف النشر: حداد وطني | stub | `py:kazmax.ports.behaviour:BlackoutReason.NATIONAL_MOURNING` |
-| `behaviour.blackout.sensitive_date` | Blackout: Sensitive date | إيقاف النشر: تاريخ حساس | stub | `py:kazmax.ports.behaviour:BlackoutReason.SENSITIVE_DATE` |
-| `behaviour.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `py:kazmax.services.behaviour.timing:TimingService.in_blackout` |
 | `behaviour.brand_voice` | Brand voice | أسلوب الهوية | stub | `py:kazmax.services.behaviour.profile:BehaviourService.save_brand_voice` |
 | `behaviour.brand_voice.check` | Brand voice check | فحص أسلوب الهوية | stub | `py:kazmax.services.behaviour.style:StyleService.check_voice` |
-| `behaviour.crisis` | Crisis mode | وضع الأزمة | stub | `py:kazmax.services.behaviour.crisis:CrisisService.current` |
-| `behaviour.crisis.declare` | Declare a crisis | إعلان أزمة | stub | `py:kazmax.services.behaviour.crisis:CrisisService.declare` |
-| `behaviour.crisis.holding_statement` | Crisis holding statement | البيان المؤقت في الأزمة | stub | `py:kazmax.services.behaviour.crisis:CrisisService.holding_statement` |
-| `behaviour.crisis.level.active` | Crisis level: Crisis: holding statements only | مستوى الأزمة: أزمة: البيانات المؤقتة فقط | stub | `py:kazmax.ports.behaviour:CrisisLevel.ACTIVE` |
-| `behaviour.crisis.level.none` | Crisis level: Normal | مستوى الأزمة: الوضع الطبيعي | stub | `py:kazmax.ports.behaviour:CrisisLevel.NONE` |
-| `behaviour.crisis.level.watch` | Crisis level: Watch: every reply approved | مستوى الأزمة: مراقبة: اعتماد كل رد | stub | `py:kazmax.ports.behaviour:CrisisLevel.WATCH` |
-| `behaviour.crisis.stand_down` | End a crisis | إنهاء الأزمة | stub | `py:kazmax.services.behaviour.crisis:CrisisService.stand_down` |
-| `behaviour.data.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `table:blackout_periods` |
 | `behaviour.data.brand_voices` | Brand voices | أساليب الهوية | stub | `table:brand_voices` |
-| `behaviour.data.escalation_rules` | Escalation rules | قواعد التصعيد | stub | `table:escalation_rules` |
 | `behaviour.data.personas` | Personas | الشخصيات | stub | `table:personas` |
-| `behaviour.data.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `table:quiet_hours` |
 | `behaviour.data.reply_styles` | Reply styles | أنماط الردود | stub | `table:reply_styles` |
 | `behaviour.data.response_templates` | Response templates | قوالب الردود | stub | `table:response_templates` |
 | `behaviour.data.stances` | Stances | المواقف | stub | `table:stances` |
-| `behaviour.data.subject_policies` | Subject policies | سياسات الموضوعات | stub | `table:subject_policies` |
 | `behaviour.disclaimers` | Legal disclaimers | إخلاء المسؤولية القانونية | stub | `py:kazmax.services.behaviour.style:StyleService.add_disclaimer` |
-| `behaviour.engagement` | Who to engage | من يُتفاعَل معه | stub | `py:kazmax.services.behaviour.engagement:EngagementService.should_engage` |
-| `behaviour.engagement.ignore_bots` | Ignore bots | تجاهل الحسابات الآلية | stub | `py:kazmax.services.behaviour.engagement:EngagementService.passes_bot_check` |
-| `behaviour.engagement.reply_rate` | Replies per person per day | عدد الردود لكل شخص يوميًا | stub | `py:kazmax.services.behaviour.engagement:EngagementService.within_reply_rate` |
-| `behaviour.engagement.thresholds` | Follower and account-age thresholds | حدود عدد المتابعين وعمر الحساب | stub | `py:kazmax.services.behaviour.engagement:EngagementService.passes_thresholds` |
-| `behaviour.engagement.verified_only` | Verified accounts only | الحسابات الموثقة فقط | stub | `py:kazmax.services.behaviour.engagement:EngagementService.passes_verification` |
-| `behaviour.escalation.acknowledge` | Escalation acknowledgement | استلام التصعيد | stub | `py:kazmax.services.behaviour.escalation:EscalationService.acknowledge` |
-| `behaviour.escalation.evaluate` | Escalation rules | قواعد التصعيد | stub | `py:kazmax.services.behaviour.escalation:EscalationService.evaluate` |
-| `behaviour.escalation.raise` | Hand to a person | الإحالة إلى شخص | stub | `py:kazmax.services.behaviour.escalation:EscalationService.raise_escalation` |
-| `behaviour.escalation.resolve` | Escalation resolution | إغلاق التصعيد | stub | `py:kazmax.services.behaviour.escalation:EscalationService.resolve` |
-| `behaviour.escalation.response_time` | Escalation response times | أزمنة الاستجابة للتصعيد | stub | `py:kazmax.services.behaviour.escalation:EscalationService.overdue` |
-| `behaviour.escalation.trigger.complaint` | Escalation: Complaint | التصعيد: شكوى | stub | `py:kazmax.ports.behaviour:EscalationTrigger.COMPLAINT` |
-| `behaviour.escalation.trigger.crisis` | Escalation: Crisis | التصعيد: أزمة | stub | `py:kazmax.ports.behaviour:EscalationTrigger.CRISIS` |
-| `behaviour.escalation.trigger.data_request` | Escalation: Personal data request | التصعيد: طلب بيانات شخصية | stub | `py:kazmax.ports.behaviour:EscalationTrigger.DATA_REQUEST` |
-| `behaviour.escalation.trigger.legal` | Escalation: Legal matter | التصعيد: مسألة قانونية | stub | `py:kazmax.ports.behaviour:EscalationTrigger.LEGAL` |
-| `behaviour.escalation.trigger.media_inquiry` | Escalation: Media inquiry | التصعيد: استفسار إعلامي | stub | `py:kazmax.ports.behaviour:EscalationTrigger.MEDIA_INQUIRY` |
-| `behaviour.escalation.trigger.no_answer` | Escalation: No approved answer | التصعيد: لا توجد إجابة معتمدة | stub | `py:kazmax.ports.behaviour:EscalationTrigger.NO_ANSWER` |
-| `behaviour.escalation.trigger.official_inquiry` | Escalation: Official inquiry | التصعيد: استفسار رسمي | stub | `py:kazmax.ports.behaviour:EscalationTrigger.OFFICIAL_INQUIRY` |
-| `behaviour.escalation.trigger.repeated_contact` | Escalation: Repeated contact | التصعيد: تواصل متكرر | stub | `py:kazmax.ports.behaviour:EscalationTrigger.REPEATED_CONTACT` |
-| `behaviour.escalation.trigger.self_harm` | Escalation: Risk of self-harm | التصعيد: خطر إيذاء النفس | stub | `py:kazmax.ports.behaviour:EscalationTrigger.SELF_HARM` |
-| `behaviour.escalation.trigger.sentiment_spike` | Escalation: Sudden negative mood | التصعيد: موجة استياء مفاجئة | stub | `py:kazmax.ports.behaviour:EscalationTrigger.SENTIMENT_SPIKE` |
-| `behaviour.escalation.trigger.threat` | Escalation: Threat | التصعيد: تهديد | stub | `py:kazmax.ports.behaviour:EscalationTrigger.THREAT` |
-| `behaviour.escalation.trigger.vip` | Escalation: Important person | التصعيد: شخصية مهمة | stub | `py:kazmax.ports.behaviour:EscalationTrigger.VIP` |
-| `behaviour.never_reply` | Never-reply list | قائمة عدم الرد | stub | `py:kazmax.services.behaviour.engagement:EngagementService.on_never_reply_list` |
 | `behaviour.occasion.custom` | Occasion: Other occasion | مناسبة: مناسبة أخرى | stub | `py:kazmax.ports.behaviour:OccasionKind.CUSTOM` |
 | `behaviour.occasion.day_of_arafah` | Occasion: Day of Arafah | مناسبة: يوم عرفة | stub | `py:kazmax.ports.behaviour:OccasionKind.DAY_OF_ARAFAH` |
 | `behaviour.occasion.eid_al_adha` | Occasion: Eid al-Adha | مناسبة: عيد الأضحى | stub | `py:kazmax.ports.behaviour:OccasionKind.EID_AL_ADHA` |
@@ -1153,9 +1110,7 @@ calling it raises `NotWired`.
 | `behaviour.policy.emoji` | Emoji rule | قاعدة الرموز التعبيرية | stub | `py:kazmax.services.behaviour.style:StyleService.check_emoji` |
 | `behaviour.policy.hashtags` | Hashtag rule | قاعدة الوسوم | stub | `py:kazmax.services.behaviour.style:StyleService.check_hashtags` |
 | `behaviour.policy.links` | Link rule | قاعدة الروابط | stub | `py:kazmax.services.behaviour.style:StyleService.check_links` |
-| `behaviour.posting_caps` | Posting frequency caps | حدود عدد المنشورات | stub | `py:kazmax.services.behaviour.timing:TimingService.within_caps` |
 | `behaviour.profile` | Behaviour profile per account | ملف السلوك لكل حساب | stub | `py:kazmax.services.behaviour.profile:BehaviourService.profile_for` |
-| `behaviour.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `py:kazmax.services.behaviour.timing:TimingService.in_quiet_hours` |
 | `behaviour.reply_style` | Reply style choice | اختيار نمط الرد | stub | `py:kazmax.services.behaviour.style:StyleService.choose_style` |
 | `behaviour.reply_styles` | Reply styles | أنماط الردود | stub | `py:kazmax.services.behaviour.profile:BehaviourService.save_reply_style` |
 | `behaviour.response_templates` | Response templates | قوالب الردود | stub | `py:kazmax.services.behaviour.profile:BehaviourService.save_template` |
@@ -1163,121 +1118,7 @@ calling it raises `NotWired`.
 | `behaviour.stances.declare` | Declare a stance | إعلان موقف | stub | `py:kazmax.services.behaviour.stances:StanceService.declare` |
 | `behaviour.stances.no_opinion` | No-opinion reply | رد عدم إبداء الرأي | stub | `py:kazmax.services.behaviour.stances:StanceService.no_opinion_reply` |
 | `behaviour.store.postgres` | Behaviour rules in Postgres | قواعد السلوك في Postgres | stub | `py:kazmax.adapters.moderation.behaviour_store:PostgresBehaviourStore` |
-| `behaviour.subjects` | Subject policy decision | قرار سياسة الموضوع | stub | `py:kazmax.services.behaviour.subjects:SubjectPolicyService.decide` |
-| `behaviour.subjects.classify` | Subject finding | تحديد الموضوعات | stub | `py:kazmax.services.behaviour.subjects:SubjectPolicyService.subjects_of` |
-| `behaviour.subjects.level.allowed` | Subject policy: Allowed | سياسة الموضوع: مسموح | stub | `py:kazmax.ports.behaviour:SubjectLevel.ALLOWED` |
-| `behaviour.subjects.level.careful` | Subject policy: Careful: a person approves | سياسة الموضوع: بحذر: يعتمده شخص | stub | `py:kazmax.ports.behaviour:SubjectLevel.CAREFUL` |
-| `behaviour.subjects.level.forbidden` | Subject policy: Forbidden | سياسة الموضوع: ممنوع | stub | `py:kazmax.ports.behaviour:SubjectLevel.FORBIDDEN` |
-| `behaviour.subjects.policies` | Subject policies | سياسات الموضوعات | stub | `py:kazmax.services.behaviour.subjects:SubjectPolicyService.save_policy` |
 | `behaviour.templates.fill` | Template filling | تعبئة القوالب | stub | `py:kazmax.services.behaviour.style:StyleService.fill_template` |
-| `behaviour.timing` | Posting time decision | قرار وقت النشر | stub | `py:kazmax.services.behaviour.timing:TimingService.may_post` |
-| `behaviour.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | stub | `py:kazmax.services.behaviour.timing:TimingService.next_allowed` |
-
-## approvals
-
-| Id | English | العربية | Status | Anchor |
-|---|---|---|---|---|
-| `approvals.action.approved_answer` | Approval of approved answers | اعتماد الإجابات المعتمدة | stub | `py:kazmax.ports.approvals:ActionType.APPROVED_ANSWER` |
-| `approvals.action.automated_reply_rule` | Approval of automatic-reply rules | اعتماد قواعد الرد التلقائي | stub | `py:kazmax.ports.approvals:ActionType.AUTOMATED_REPLY_RULE` |
-| `approvals.action.block` | Approval of blocking | اعتماد الحظر | stub | `py:kazmax.ports.approvals:ActionType.BLOCK` |
-| `approvals.action.bookmark` | Approval of bookmarks | اعتماد الإشارات المرجعية | stub | `py:kazmax.ports.approvals:ActionType.BOOKMARK` |
-| `approvals.action.campaign_launch` | Approval of launching campaigns | اعتماد إطلاق الحملات | stub | `py:kazmax.ports.approvals:ActionType.CAMPAIGN_LAUNCH` |
-| `approvals.action.community_note` | Approval of Community Notes | اعتماد الملاحظات المجتمعية | stub | `py:kazmax.ports.approvals:ActionType.COMMUNITY_NOTE` |
-| `approvals.action.community_post` | Approval of community posts | اعتماد منشورات المجتمعات | stub | `py:kazmax.ports.approvals:ActionType.COMMUNITY_POST` |
-| `approvals.action.data_export` | Approval of data exports | اعتماد تصدير البيانات | stub | `py:kazmax.ports.approvals:ActionType.DATA_EXPORT` |
-| `approvals.action.delete` | Approval of deleting posts | اعتماد حذف المنشورات | stub | `py:kazmax.ports.approvals:ActionType.DELETE` |
-| `approvals.action.dm` | Approval of direct messages | اعتماد الرسائل الخاصة | stub | `py:kazmax.ports.approvals:ActionType.DM` |
-| `approvals.action.edit` | Approval of editing posts | اعتماد تعديل المنشورات | stub | `py:kazmax.ports.approvals:ActionType.EDIT` |
-| `approvals.action.follow` | Approval of following | اعتماد المتابعة | stub | `py:kazmax.ports.approvals:ActionType.FOLLOW` |
-| `approvals.action.kill_switch_release` | Approval of releasing the stop-all switch | اعتماد إلغاء الإيقاف الشامل | stub | `py:kazmax.ports.approvals:ActionType.KILL_SWITCH_RELEASE` |
-| `approvals.action.legal_hold_release` | Approval of releasing legal holds | اعتماد رفع التحفّظات القانونية | stub | `py:kazmax.ports.approvals:ActionType.LEGAL_HOLD_RELEASE` |
-| `approvals.action.like` | Approval of likes | اعتماد الإعجابات | stub | `py:kazmax.ports.approvals:ActionType.LIKE` |
-| `approvals.action.list_change` | Approval of list changes | اعتماد تغييرات القوائم | stub | `py:kazmax.ports.approvals:ActionType.LIST_CHANGE` |
-| `approvals.action.media_upload` | Approval of media uploads | اعتماد رفع الوسائط | stub | `py:kazmax.ports.approvals:ActionType.MEDIA_UPLOAD` |
-| `approvals.action.memory_forget` | Approval of forgetting from memory | اعتماد الحذف من الذاكرة | stub | `py:kazmax.ports.approvals:ActionType.MEMORY_FORGET` |
-| `approvals.action.model_route_change` | Approval of model route changes | اعتماد تغييرات مسارات النماذج | stub | `py:kazmax.ports.approvals:ActionType.MODEL_ROUTE_CHANGE` |
-| `approvals.action.mute` | Approval of muting | اعتماد الكتم | stub | `py:kazmax.ports.approvals:ActionType.MUTE` |
-| `approvals.action.persona_change` | Approval of persona changes | اعتماد تغييرات الشخصية | stub | `py:kazmax.ports.approvals:ActionType.PERSONA_CHANGE` |
-| `approvals.action.pin` | Approval of pinning posts | اعتماد تثبيت المنشورات | stub | `py:kazmax.ports.approvals:ActionType.PIN` |
-| `approvals.action.plugin_install` | Approval of installing plugins | اعتماد تثبيت الإضافات | stub | `py:kazmax.ports.approvals:ActionType.PLUGIN_INSTALL` |
-| `approvals.action.poll` | Approval of polls | اعتماد الاستطلاعات | stub | `py:kazmax.ports.approvals:ActionType.POLL` |
-| `approvals.action.post` | Approval of posts | اعتماد المنشورات | stub | `py:kazmax.ports.approvals:ActionType.POST` |
-| `approvals.action.profile_change` | Approval of profile changes | اعتماد تغييرات الملف | stub | `py:kazmax.ports.approvals:ActionType.PROFILE_CHANGE` |
-| `approvals.action.quote` | Approval of quote posts | اعتماد الاقتباسات | stub | `py:kazmax.ports.approvals:ActionType.QUOTE` |
-| `approvals.action.reply` | Approval of replies | اعتماد الردود | stub | `py:kazmax.ports.approvals:ActionType.REPLY` |
-| `approvals.action.repost` | Approval of reposts | اعتماد إعادة النشر | stub | `py:kazmax.ports.approvals:ActionType.REPOST` |
-| `approvals.action.retention_change` | Approval of retention changes | اعتماد تغييرات الاحتفاظ | stub | `py:kazmax.ports.approvals:ActionType.RETENTION_CHANGE` |
-| `approvals.action.role_grant` | Approval of role grants | اعتماد منح الأدوار | stub | `py:kazmax.ports.approvals:ActionType.ROLE_GRANT` |
-| `approvals.action.schedule` | Approval of scheduling | اعتماد الجدولة | stub | `py:kazmax.ports.approvals:ActionType.SCHEDULE` |
-| `approvals.action.stance_change` | Approval of stance changes | اعتماد تغييرات المواقف | stub | `py:kazmax.ports.approvals:ActionType.STANCE_CHANGE` |
-| `approvals.action.thread` | Approval of threads | اعتماد السلاسل | stub | `py:kazmax.ports.approvals:ActionType.THREAD` |
-| `approvals.action.unfollow` | Approval of unfollowing | اعتماد إلغاء المتابعة | stub | `py:kazmax.ports.approvals:ActionType.UNFOLLOW` |
-| `approvals.action.unlike` | Approval of removing likes | اعتماد إلغاء الإعجاب | stub | `py:kazmax.ports.approvals:ActionType.UNLIKE` |
-| `approvals.action.webhook_create` | Approval of creating webhooks | اعتماد إنشاء خطافات الويب | stub | `py:kazmax.ports.approvals:ActionType.WEBHOOK_CREATE` |
-| `approvals.action.x_account_connect` | Approval of connecting X accounts | اعتماد ربط حسابات إكس | stub | `py:kazmax.ports.approvals:ActionType.X_ACCOUNT_CONNECT` |
-| `approvals.approver.account_owner` | The account owner approves | مالك الحساب يعتمد | stub | `py:kazmax.ports.approvals:ApproverKind.ACCOUNT_OWNER` |
-| `approvals.approver.directory_group` | Approvers from a directory group | معتمِدون من مجموعة في الدليل | stub | `py:kazmax.ports.approvals:ApproverKind.DIRECTORY_GROUP` |
-| `approvals.approver.member` | Named approvers | معتمِدون بالاسم | stub | `py:kazmax.ports.approvals:ApproverKind.MEMBER` |
-| `approvals.approver.role` | Approvers by role | المعتمِدون حسب الدور | stub | `py:kazmax.ports.approvals:ApproverKind.ROLE` |
-| `approvals.approver.unit_head` | The unit head approves | رئيس الوحدة يعتمد | stub | `py:kazmax.ports.approvals:ApproverKind.ORG_UNIT_HEAD` |
-| `approvals.approvers` | Who may decide: one answer for every surface | من يحق له البتّ: إجابة واحدة لكل الواجهات | stub | `py:kazmax.services.approvals.service:ApprovalService.approvers` |
-| `approvals.auto_approve` | Auto-approve rules (templates, low risk) | قواعد الاعتماد التلقائي (القوالب والمخاطر المنخفضة) | stub | `py:kazmax.services.approvals.service:ApprovalService.check_auto_approve` |
-| `approvals.bridge` | Outside approval systems | أنظمة الاعتماد الخارجية | stub | `py:kazmax.services.approvals.service:ApprovalService.submit_to_bridge` |
-| `approvals.bridge.jira` | Approvals in Jira Service Management | الاعتمادات عبر Jira Service Management | stub | `py:kazmax.adapters.identity.approvals_bridges:JiraServiceBridge` |
-| `approvals.bridge.power_automate` | Approvals in Microsoft Power Automate | الاعتمادات عبر Microsoft Power Automate | stub | `py:kazmax.adapters.identity.approvals_bridges:PowerAutomateBridge` |
-| `approvals.bridge.servicenow` | Approvals in ServiceNow | الاعتمادات عبر ServiceNow | stub | `py:kazmax.adapters.identity.approvals_bridges:ServiceNowBridge` |
-| `approvals.bridge.webhook` | Approvals in any system by signed webhook | الاعتمادات في أي نظام عبر خطاف ويب موقّع | stub | `py:kazmax.adapters.identity.approvals_bridges:WebhookBridge` |
-| `approvals.cancel` | Withdraw a request | سحب طلب | stub | `py:kazmax.services.approvals.service:ApprovalService.cancel` |
-| `approvals.comments` | Comments on drafts | التعليقات على المسودات | stub | `py:kazmax.services.approvals.service:ApprovalService.comment` |
-| `approvals.comments.inline` | Comments on part of a draft | تعليقات على جزء من المسودة | stub | `py:kazmax.ports.approvals:DraftComment.span` |
-| `approvals.decide` | Approve or reject | الاعتماد أو الرفض | stub | `py:kazmax.services.approvals.service:ApprovalService.decide` |
-| `approvals.delegation` | Delegation and out of office | التفويض والغياب | stub | `py:kazmax.services.approvals.service:ApprovalService.delegate` |
-| `approvals.edit_before_approve` | Edit before approving | التعديل قبل الاعتماد | stub | `py:kazmax.services.approvals.service:ApprovalService.edit_and_approve` |
-| `approvals.escalation` | Escalation | التصعيد | stub | `py:kazmax.services.approvals.service:ApprovalService.escalate` |
-| `approvals.expiry` | Request expiry | انتهاء صلاحية الطلبات | stub | `py:kazmax.services.approvals.service:ApprovalService.expire_due` |
-| `approvals.kill_switch.chat_command` | Stop all from a chat app | الإيقاف الشامل من تطبيق المحادثة | stub | `py:kazmax.services.approvals.kill_switch:KillSwitchService.engage_from_chat` |
-| `approvals.kill_switch.check` | Stop-all check before every outward action | فحص الإيقاف الشامل قبل كل إجراء خارجي | stub | `py:kazmax.services.approvals.kill_switch:KillSwitchService.check` |
-| `approvals.kill_switch.engage` | Engage the stop-all switch | تفعيل مفتاح الإيقاف الشامل | stub | `py:kazmax.services.approvals.kill_switch:KillSwitchService.engage` |
-| `approvals.kill_switch.postgres` | Stop-all switch in Postgres | مفتاح الإيقاف الشامل في Postgres | stub | `py:kazmax.adapters.identity.approvals_postgres:PostgresKillSwitch` |
-| `approvals.kill_switch.release` | Release the stop-all switch | إلغاء الإيقاف الشامل | stub | `py:kazmax.services.approvals.kill_switch:KillSwitchService.release` |
-| `approvals.kill_switch.scope.action` | Stop one kind of action everywhere | إيقاف نوع واحد من الإجراءات في كل مكان | stub | `py:kazmax.ports.approvals:KillScope.ACTION_TYPE` |
-| `approvals.kill_switch.scope.autonomous` | Stop only what the agent does on its own | إيقاف ما يفعله الوكيل من تلقاء نفسه فقط | stub | `py:kazmax.ports.approvals:KillScope.AUTONOMOUS` |
-| `approvals.kill_switch.scope.tenant` | Stop all for the organisation | الإيقاف الشامل للجهة | stub | `py:kazmax.ports.approvals:KillScope.TENANT` |
-| `approvals.kill_switch.scope.workspace` | Stop all for a workspace | الإيقاف الشامل لمساحة عمل | stub | `py:kazmax.ports.approvals:KillScope.WORKSPACE` |
-| `approvals.kill_switch.scope.x_account` | Stop all for one X account | الإيقاف الشامل لحساب إكس | stub | `py:kazmax.ports.approvals:KillScope.X_ACCOUNT` |
-| `approvals.kill_switch.status` | Stop-all status and history | حالة الإيقاف الشامل وسجله | stub | `py:kazmax.services.approvals.kill_switch:KillSwitchService.status` |
-| `approvals.mode.automatic` | Automatic approval by rule | الاعتماد التلقائي وفق قاعدة | stub | `py:kazmax.ports.approvals:ApprovalMode.AUTOMATIC` |
-| `approvals.mode.four_eyes` | Four eyes: never the author alone | العينان الأربع: لا ينفرد الكاتب بالاعتماد | stub | `py:kazmax.ports.approvals:ApprovalMode.FOUR_EYES` |
-| `approvals.mode.n_of_m` | N of M approvers | عدد محدد من المعتمِدين | stub | `py:kazmax.ports.approvals:ApprovalMode.N_OF_M` |
-| `approvals.mode.sequential` | Sequential approval chain | سلسلة اعتماد متتابعة | stub | `py:kazmax.ports.approvals:ApprovalMode.SEQUENTIAL` |
-| `approvals.mode.single` | One approver | معتمِد واحد | stub | `py:kazmax.ports.approvals:ApprovalMode.SINGLE` |
-| `approvals.override` | Emergency override, audited | التجاوز الطارئ مع التدقيق | stub | `py:kazmax.services.approvals.service:ApprovalService.override` |
-| `approvals.per_account` | Policies per X account | سياسات لكل حساب إكس | stub | `py:kazmax.ports.approvals:ApprovalPolicy.x_account_ids` |
-| `approvals.per_risk` | Policies by risk level | سياسات حسب مستوى المخاطر | stub | `py:kazmax.ports.approvals:ApprovalPolicy.min_risk` |
-| `approvals.policies` | Approval policies | سياسات الاعتماد | stub | `py:kazmax.services.approvals.policies:ApprovalPolicyService.save_policy` |
-| `approvals.policy.match` | Match an action to its policy | مطابقة الإجراء مع سياسته | stub | `py:kazmax.services.approvals.service:ApprovalService.route` |
-| `approvals.policy.simulate` | Simulate approval policies | محاكاة سياسات الاعتماد | stub | `py:kazmax.services.approvals.policies:ApprovalPolicyService.simulate` |
-| `approvals.policy.templates` | Ready-made approval policies | سياسات اعتماد جاهزة | stub | `py:kazmax.services.approvals.policies:ApprovalPolicyService.templates` |
-| `approvals.queue` | Approvals queue | قائمة الاعتمادات | stub | `py:kazmax.services.approvals.service:ApprovalService.queue` |
-| `approvals.request` | Ask for approval | طلب الاعتماد | stub | `py:kazmax.services.approvals.service:ApprovalService.request` |
-| `approvals.request_changes` | Ask for changes | طلب تعديلات | stub | `py:kazmax.services.approvals.service:ApprovalService.request_changes` |
-| `approvals.risk` | Risk level from moderation | مستوى المخاطر من نتيجة الإشراف | stub | `py:kazmax.services.approvals.service:ApprovalService.assess_risk` |
-| `approvals.sla_alerts` | Approval SLA alerts | تنبيهات مهلة الاعتماد | stub | `py:kazmax.services.approvals.service:ApprovalService.sla_alerts` |
-| `approvals.store.postgres` | Approvals in Postgres | الاعتمادات في Postgres | stub | `py:kazmax.adapters.identity.approvals_postgres:PostgresApprovalStore` |
-| `approvals.supersede` | A changed draft supersedes its request | المسودة المعدّلة تُبطل طلبها السابق | stub | `py:kazmax.services.approvals.service:ApprovalService.supersede_on_change` |
-| `approvals.surface.api` | Decide through the API | البتّ عبر الواجهة البرمجية | stub | `py:kazmax.ports.approvals:DecisionSurface.API` |
-| `approvals.surface.chat_card` | Decide from a chat card | البتّ من بطاقة المحادثة | stub | `py:kazmax.ports.approvals:DecisionSurface.CHAT_CARD` |
-| `approvals.surface.email` | Decide by email | البتّ عبر البريد الإلكتروني | stub | `py:kazmax.ports.approvals:DecisionSurface.EMAIL` |
-| `approvals.surface.email_link` | Decide from a signed email link | البتّ من رابط موقّع في البريد | stub | `py:kazmax.services.approvals.service:ApprovalService.decide_by_email_link` |
-| `approvals.surface.external` | Decide in an outside system | البتّ في نظام خارجي | stub | `py:kazmax.ports.approvals:DecisionSurface.EXTERNAL_SYSTEM` |
-| `approvals.surface.mobile_push` | Decide from a phone notification | البتّ من إشعار الهاتف | stub | `py:kazmax.ports.approvals:DecisionSurface.MOBILE_PUSH` |
-| `approvals.surface.web` | Decide in the web app | البتّ في تطبيق الويب | stub | `py:kazmax.ports.approvals:DecisionSurface.WEB` |
-| `approvals.table.approval_decisions` | Table: approval decisions | جدول: قرارات الاعتماد | stub | `table:approval_decisions` |
-| `approvals.table.approval_policies` | Table: approval policies | جدول: سياسات الاعتماد | stub | `table:approval_policies` |
-| `approvals.table.approval_requests` | Table: approval requests | جدول: طلبات الاعتماد | stub | `table:approval_requests` |
-| `approvals.table.delegations` | Table: delegations | جدول: التفويضات | stub | `table:delegations` |
-| `approvals.table.draft_comments` | Table: comments on drafts | جدول: التعليقات على المسودات | stub | `table:draft_comments` |
-| `approvals.table.kill_switches` | Table: stop-all switches | جدول: مفاتيح الإيقاف الشامل | stub | `table:kill_switches` |
 
 ## memory
 
@@ -1590,7 +1431,6 @@ calling it raises `NotWired`.
 | `tool.crm.hubspot` | CRM: HubSpot | إدارة العملاء: HubSpot | stub | `py:kazmax.adapters.tools.crm:HubSpotCrm` |
 | `tool.crm.salesforce` | CRM: Salesforce | إدارة العملاء: Salesforce | stub | `py:kazmax.adapters.tools.crm:SalesforceCrm` |
 | `tool.crm.zoho` | CRM: Zoho | إدارة العملاء: Zoho | stub | `py:kazmax.adapters.tools.crm:ZohoCrm` |
-| `tool.data.policies` | Tool policies | سياسات الأدوات | stub | `table:tool_policies` |
 | `tool.dates.hijri` | Hijri and Gregorian dates | التاريخ الهجري والميلادي | stub | `py:kazmax.adapters.tools.dates:HijriDateTool` |
 | `tool.escalate` | Hand to a person | الإحالة إلى شخص | stub | `py:kazmax.adapters.tools.escalate:EscalateTool` |
 | `tool.image_describe.aws` | Describe a picture: Amazon Rekognition | وصف صورة: Amazon Rekognition | stub | `py:kazmax.adapters.tools.image_describe:RekognitionDescriber` |
@@ -1603,8 +1443,8 @@ calling it raises `NotWired`.
 | `tool.mcp.http` | MCP server over HTTP | خادم MCP عبر HTTP | stub | `py:kazmax.adapters.tools.mcp:McpHttpClient` |
 | `tool.mcp.sse` | MCP server over SSE (older) | خادم MCP عبر SSE (قديم) | stub | `py:kazmax.adapters.tools.mcp:McpSseClient` |
 | `tool.mcp.stdio` | Local MCP server | خادم MCP محلي | stub | `py:kazmax.adapters.tools.mcp:McpStdioClient` |
+| `tool.mcp_store.postgres` | MCP servers in Postgres | خوادم MCP في Postgres | stub | `py:kazmax.adapters.tools.mcp_store:PostgresMcpServerStore` |
 | `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | stub | `py:kazmax.adapters.tools.memory_recall:MemoryRecallTool` |
-| `tool.policy_store.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | stub | `py:kazmax.adapters.tools.policy_store:PostgresToolPolicyStore` |
 | `tool.read_url.browser` | Read a web page in a browser | قراءة صفحة ويب في متصفح | stub | `py:kazmax.adapters.tools.read_url:BrowserUrlReader` |
 | `tool.read_url.firecrawl` | Read a web page with Firecrawl | قراءة صفحة ويب عبر Firecrawl | stub | `py:kazmax.adapters.tools.read_url:FirecrawlUrlReader` |
 | `tool.read_url.pinned` | Read a web page | قراءة صفحة ويب | stub | `py:kazmax.adapters.tools.read_url:PinnedUrlReader` |
@@ -2802,3 +2642,165 @@ calling it raises `NotWired`.
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
+
+## governor
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `approvals.action.account_connect` | Approval of connecting accounts | اعتماد ربط الحسابات | stub | `py:kazmax.modules.governor.ports:ActionType.ACCOUNT_CONNECT` |
+| `approvals.action.approved_answer` | Approval of approved answers | اعتماد الإجابات المعتمدة | stub | `py:kazmax.modules.governor.ports:ActionType.APPROVED_ANSWER` |
+| `approvals.action.automated_reply_rule` | Approval of automatic-reply rules | اعتماد قواعد الرد التلقائي | stub | `py:kazmax.modules.governor.ports:ActionType.AUTOMATED_REPLY_RULE` |
+| `approvals.action.block` | Approval of blocking | اعتماد الحظر | stub | `py:kazmax.modules.governor.ports:ActionType.BLOCK` |
+| `approvals.action.bookmark` | Approval of bookmarks | اعتماد الإشارات المرجعية | stub | `py:kazmax.modules.governor.ports:ActionType.BOOKMARK` |
+| `approvals.action.campaign_launch` | Approval of launching campaigns | اعتماد إطلاق الحملات | stub | `py:kazmax.modules.governor.ports:ActionType.CAMPAIGN_LAUNCH` |
+| `approvals.action.community_note` | Approval of Community Notes | اعتماد الملاحظات المجتمعية | stub | `py:kazmax.modules.governor.ports:ActionType.COMMUNITY_NOTE` |
+| `approvals.action.community_post` | Approval of community posts | اعتماد منشورات المجتمعات | stub | `py:kazmax.modules.governor.ports:ActionType.COMMUNITY_POST` |
+| `approvals.action.data_export` | Approval of data exports | اعتماد تصدير البيانات | stub | `py:kazmax.modules.governor.ports:ActionType.DATA_EXPORT` |
+| `approvals.action.delete` | Approval of deleting posts | اعتماد حذف المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.DELETE` |
+| `approvals.action.dm` | Approval of direct messages | اعتماد الرسائل الخاصة | stub | `py:kazmax.modules.governor.ports:ActionType.DM` |
+| `approvals.action.edit` | Approval of editing posts | اعتماد تعديل المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.EDIT` |
+| `approvals.action.follow` | Approval of following | اعتماد المتابعة | stub | `py:kazmax.modules.governor.ports:ActionType.FOLLOW` |
+| `approvals.action.kill_switch_release` | Approval of releasing the stop-all switch | اعتماد إلغاء الإيقاف الشامل | stub | `py:kazmax.modules.governor.ports:ActionType.KILL_SWITCH_RELEASE` |
+| `approvals.action.legal_hold_release` | Approval of releasing legal holds | اعتماد رفع التحفّظات القانونية | stub | `py:kazmax.modules.governor.ports:ActionType.LEGAL_HOLD_RELEASE` |
+| `approvals.action.like` | Approval of likes | اعتماد الإعجابات | stub | `py:kazmax.modules.governor.ports:ActionType.LIKE` |
+| `approvals.action.list_change` | Approval of list changes | اعتماد تغييرات القوائم | stub | `py:kazmax.modules.governor.ports:ActionType.LIST_CHANGE` |
+| `approvals.action.media_upload` | Approval of media uploads | اعتماد رفع الوسائط | stub | `py:kazmax.modules.governor.ports:ActionType.MEDIA_UPLOAD` |
+| `approvals.action.memory_forget` | Approval of forgetting from memory | اعتماد الحذف من الذاكرة | stub | `py:kazmax.modules.governor.ports:ActionType.MEMORY_FORGET` |
+| `approvals.action.model_route_change` | Approval of model route changes | اعتماد تغييرات مسارات النماذج | stub | `py:kazmax.modules.governor.ports:ActionType.MODEL_ROUTE_CHANGE` |
+| `approvals.action.mute` | Approval of muting | اعتماد الكتم | stub | `py:kazmax.modules.governor.ports:ActionType.MUTE` |
+| `approvals.action.persona_change` | Approval of persona changes | اعتماد تغييرات الشخصية | stub | `py:kazmax.modules.governor.ports:ActionType.PERSONA_CHANGE` |
+| `approvals.action.pin` | Approval of pinning posts | اعتماد تثبيت المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.PIN` |
+| `approvals.action.plugin_install` | Approval of installing plugins | اعتماد تثبيت الإضافات | stub | `py:kazmax.modules.governor.ports:ActionType.PLUGIN_INSTALL` |
+| `approvals.action.poll` | Approval of polls | اعتماد الاستطلاعات | stub | `py:kazmax.modules.governor.ports:ActionType.POLL` |
+| `approvals.action.post` | Approval of posts | اعتماد المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.POST` |
+| `approvals.action.profile_change` | Approval of profile changes | اعتماد تغييرات الملف | stub | `py:kazmax.modules.governor.ports:ActionType.PROFILE_CHANGE` |
+| `approvals.action.quote` | Approval of quote posts | اعتماد الاقتباسات | stub | `py:kazmax.modules.governor.ports:ActionType.QUOTE` |
+| `approvals.action.reply` | Approval of replies | اعتماد الردود | stub | `py:kazmax.modules.governor.ports:ActionType.REPLY` |
+| `approvals.action.repost` | Approval of reposts | اعتماد إعادة النشر | stub | `py:kazmax.modules.governor.ports:ActionType.REPOST` |
+| `approvals.action.retention_change` | Approval of retention changes | اعتماد تغييرات الاحتفاظ | stub | `py:kazmax.modules.governor.ports:ActionType.RETENTION_CHANGE` |
+| `approvals.action.role_grant` | Approval of role grants | اعتماد منح الأدوار | stub | `py:kazmax.modules.governor.ports:ActionType.ROLE_GRANT` |
+| `approvals.action.schedule` | Approval of scheduling | اعتماد الجدولة | stub | `py:kazmax.modules.governor.ports:ActionType.SCHEDULE` |
+| `approvals.action.stance_change` | Approval of stance changes | اعتماد تغييرات المواقف | stub | `py:kazmax.modules.governor.ports:ActionType.STANCE_CHANGE` |
+| `approvals.action.thread` | Approval of threads | اعتماد السلاسل | stub | `py:kazmax.modules.governor.ports:ActionType.THREAD` |
+| `approvals.action.unfollow` | Approval of unfollowing | اعتماد إلغاء المتابعة | stub | `py:kazmax.modules.governor.ports:ActionType.UNFOLLOW` |
+| `approvals.action.unlike` | Approval of removing likes | اعتماد إلغاء الإعجاب | stub | `py:kazmax.modules.governor.ports:ActionType.UNLIKE` |
+| `approvals.action.webhook_create` | Approval of creating webhooks | اعتماد إنشاء خطافات الويب | stub | `py:kazmax.modules.governor.ports:ActionType.WEBHOOK_CREATE` |
+| `approvals.approver.account_owner` | The account owner approves | مالك الحساب يعتمد | stub | `py:kazmax.modules.governor.ports:ApproverKind.ACCOUNT_OWNER` |
+| `approvals.approver.directory_group` | Approvers from a directory group | معتمِدون من مجموعة في الدليل | stub | `py:kazmax.modules.governor.ports:ApproverKind.DIRECTORY_GROUP` |
+| `approvals.approver.member` | Named approvers | معتمِدون بالاسم | stub | `py:kazmax.modules.governor.ports:ApproverKind.MEMBER` |
+| `approvals.approver.role` | Approvers by role | المعتمِدون حسب الدور | stub | `py:kazmax.modules.governor.ports:ApproverKind.ROLE` |
+| `approvals.approver.unit_head` | The unit head approves | رئيس الوحدة يعتمد | stub | `py:kazmax.modules.governor.ports:ApproverKind.ORG_UNIT_HEAD` |
+| `approvals.approvers` | Who may decide: one answer for every surface | من يحق له البتّ: إجابة واحدة لكل الواجهات | stub | `py:kazmax.modules.governor.services.service:ApprovalService.approvers` |
+| `approvals.auto_approve` | Auto-approve rules (templates, low risk) | قواعد الاعتماد التلقائي (القوالب والمخاطر المنخفضة) | stub | `py:kazmax.modules.governor.services.service:ApprovalService.check_auto_approve` |
+| `approvals.bridge` | Outside approval systems | أنظمة الاعتماد الخارجية | stub | `py:kazmax.modules.governor.services.service:ApprovalService.submit_to_bridge` |
+| `approvals.bridge.jira` | Approvals in Jira Service Management | الاعتمادات عبر Jira Service Management | stub | `py:kazmax.modules.governor.adapters.approvals_bridges:JiraServiceBridge` |
+| `approvals.bridge.power_automate` | Approvals in Microsoft Power Automate | الاعتمادات عبر Microsoft Power Automate | stub | `py:kazmax.modules.governor.adapters.approvals_bridges:PowerAutomateBridge` |
+| `approvals.bridge.servicenow` | Approvals in ServiceNow | الاعتمادات عبر ServiceNow | stub | `py:kazmax.modules.governor.adapters.approvals_bridges:ServiceNowBridge` |
+| `approvals.bridge.webhook` | Approvals in any system by signed webhook | الاعتمادات في أي نظام عبر خطاف ويب موقّع | stub | `py:kazmax.modules.governor.adapters.approvals_bridges:WebhookBridge` |
+| `approvals.cancel` | Withdraw a request | سحب طلب | stub | `py:kazmax.modules.governor.services.service:ApprovalService.cancel` |
+| `approvals.comments` | Comments on drafts | التعليقات على المسودات | stub | `py:kazmax.modules.governor.services.service:ApprovalService.comment` |
+| `approvals.comments.inline` | Comments on part of a draft | تعليقات على جزء من المسودة | stub | `py:kazmax.modules.governor.ports:DraftComment.span` |
+| `approvals.decide` | Approve or reject | الاعتماد أو الرفض | stub | `py:kazmax.modules.governor.services.service:ApprovalService.decide` |
+| `approvals.delegation` | Delegation and out of office | التفويض والغياب | stub | `py:kazmax.modules.governor.services.service:ApprovalService.delegate` |
+| `approvals.edit_before_approve` | Edit before approving | التعديل قبل الاعتماد | stub | `py:kazmax.modules.governor.services.service:ApprovalService.edit_and_approve` |
+| `approvals.escalation` | Escalation | التصعيد | stub | `py:kazmax.modules.governor.services.service:ApprovalService.escalate` |
+| `approvals.expiry` | Request expiry | انتهاء صلاحية الطلبات | stub | `py:kazmax.modules.governor.services.service:ApprovalService.expire_due` |
+| `approvals.kill_switch.chat_command` | Stop all from a chat app | الإيقاف الشامل من تطبيق المحادثة | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.engage_from_chat` |
+| `approvals.kill_switch.check` | Stop-all check before every outward action | فحص الإيقاف الشامل قبل كل إجراء خارجي | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.check` |
+| `approvals.kill_switch.engage` | Engage the stop-all switch | تفعيل مفتاح الإيقاف الشامل | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.engage` |
+| `approvals.kill_switch.postgres` | Stop-all switch in Postgres | مفتاح الإيقاف الشامل في Postgres | stub | `py:kazmax.modules.governor.adapters.approvals_postgres:PostgresKillSwitch` |
+| `approvals.kill_switch.release` | Release the stop-all switch | إلغاء الإيقاف الشامل | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.release` |
+| `approvals.kill_switch.scope.account` | Stop all for one connected account | الإيقاف الشامل لحساب مرتبط | stub | `py:kazmax.modules.governor.ports:KillScope.ACCOUNT` |
+| `approvals.kill_switch.scope.action` | Stop one kind of action everywhere | إيقاف نوع واحد من الإجراءات في كل مكان | stub | `py:kazmax.modules.governor.ports:KillScope.ACTION_TYPE` |
+| `approvals.kill_switch.scope.autonomous` | Stop only what the agent does on its own | إيقاف ما يفعله الوكيل من تلقاء نفسه فقط | stub | `py:kazmax.modules.governor.ports:KillScope.AUTONOMOUS` |
+| `approvals.kill_switch.scope.tenant` | Stop all for the organisation | الإيقاف الشامل للجهة | stub | `py:kazmax.modules.governor.ports:KillScope.TENANT` |
+| `approvals.kill_switch.scope.workspace` | Stop all for a workspace | الإيقاف الشامل لمساحة عمل | stub | `py:kazmax.modules.governor.ports:KillScope.WORKSPACE` |
+| `approvals.kill_switch.status` | Stop-all status and history | حالة الإيقاف الشامل وسجله | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.status` |
+| `approvals.mode.automatic` | Automatic approval by rule | الاعتماد التلقائي وفق قاعدة | stub | `py:kazmax.modules.governor.ports:ApprovalMode.AUTOMATIC` |
+| `approvals.mode.four_eyes` | Four eyes: never the author alone | العينان الأربع: لا ينفرد الكاتب بالاعتماد | stub | `py:kazmax.modules.governor.ports:ApprovalMode.FOUR_EYES` |
+| `approvals.mode.n_of_m` | N of M approvers | عدد محدد من المعتمِدين | stub | `py:kazmax.modules.governor.ports:ApprovalMode.N_OF_M` |
+| `approvals.mode.sequential` | Sequential approval chain | سلسلة اعتماد متتابعة | stub | `py:kazmax.modules.governor.ports:ApprovalMode.SEQUENTIAL` |
+| `approvals.mode.single` | One approver | معتمِد واحد | stub | `py:kazmax.modules.governor.ports:ApprovalMode.SINGLE` |
+| `approvals.override` | Emergency override, audited | التجاوز الطارئ مع التدقيق | stub | `py:kazmax.modules.governor.services.service:ApprovalService.override` |
+| `approvals.per_account` | Policies per connected account | سياسات لكل حساب مرتبط | stub | `py:kazmax.modules.governor.ports:ApprovalPolicy.account_ids` |
+| `approvals.per_risk` | Policies by risk level | سياسات حسب مستوى المخاطر | stub | `py:kazmax.modules.governor.ports:ApprovalPolicy.min_risk` |
+| `approvals.policies` | Approval policies | سياسات الاعتماد | stub | `py:kazmax.modules.governor.services.policies:ApprovalPolicyService.save_policy` |
+| `approvals.policy.match` | Match an action to its policy | مطابقة الإجراء مع سياسته | stub | `py:kazmax.modules.governor.services.service:ApprovalService.route` |
+| `approvals.policy.simulate` | Simulate approval policies | محاكاة سياسات الاعتماد | stub | `py:kazmax.modules.governor.services.policies:ApprovalPolicyService.simulate` |
+| `approvals.policy.templates` | Ready-made approval policies | سياسات اعتماد جاهزة | stub | `py:kazmax.modules.governor.services.policies:ApprovalPolicyService.templates` |
+| `approvals.queue` | Approvals queue | قائمة الاعتمادات | stub | `py:kazmax.modules.governor.services.service:ApprovalService.queue` |
+| `approvals.request` | Ask for approval | طلب الاعتماد | stub | `py:kazmax.modules.governor.services.service:ApprovalService.request` |
+| `approvals.request_changes` | Ask for changes | طلب تعديلات | stub | `py:kazmax.modules.governor.services.service:ApprovalService.request_changes` |
+| `approvals.risk` | Risk level from moderation | مستوى المخاطر من نتيجة الإشراف | stub | `py:kazmax.modules.governor.services.service:ApprovalService.assess_risk` |
+| `approvals.sla_alerts` | Approval SLA alerts | تنبيهات مهلة الاعتماد | stub | `py:kazmax.modules.governor.services.service:ApprovalService.sla_alerts` |
+| `approvals.store.postgres` | Approvals in Postgres | الاعتمادات في Postgres | stub | `py:kazmax.modules.governor.adapters.approvals_postgres:PostgresApprovalStore` |
+| `approvals.supersede` | A changed draft supersedes its request | المسودة المعدّلة تُبطل طلبها السابق | stub | `py:kazmax.modules.governor.services.service:ApprovalService.supersede_on_change` |
+| `approvals.surface.api` | Decide through the API | البتّ عبر الواجهة البرمجية | stub | `py:kazmax.modules.governor.ports:DecisionSurface.API` |
+| `approvals.surface.chat_card` | Decide from a chat card | البتّ من بطاقة المحادثة | stub | `py:kazmax.modules.governor.ports:DecisionSurface.CHAT_CARD` |
+| `approvals.surface.email` | Decide by email | البتّ عبر البريد الإلكتروني | stub | `py:kazmax.modules.governor.ports:DecisionSurface.EMAIL` |
+| `approvals.surface.email_link` | Decide from a signed email link | البتّ من رابط موقّع في البريد | stub | `py:kazmax.modules.governor.services.service:ApprovalService.decide_by_email_link` |
+| `approvals.surface.external` | Decide in an outside system | البتّ في نظام خارجي | stub | `py:kazmax.modules.governor.ports:DecisionSurface.EXTERNAL_SYSTEM` |
+| `approvals.surface.mobile_push` | Decide from a phone notification | البتّ من إشعار الهاتف | stub | `py:kazmax.modules.governor.ports:DecisionSurface.MOBILE_PUSH` |
+| `approvals.surface.web` | Decide in the web app | البتّ في تطبيق الويب | stub | `py:kazmax.modules.governor.ports:DecisionSurface.WEB` |
+| `approvals.table.approval_decisions` | Table: approval decisions | جدول: قرارات الاعتماد | stub | `table:approval_decisions` |
+| `approvals.table.approval_policies` | Table: approval policies | جدول: سياسات الاعتماد | stub | `table:approval_policies` |
+| `approvals.table.approval_requests` | Table: approval requests | جدول: طلبات الاعتماد | stub | `table:approval_requests` |
+| `approvals.table.delegations` | Table: delegations | جدول: التفويضات | stub | `table:delegations` |
+| `approvals.table.draft_comments` | Table: comments on drafts | جدول: التعليقات على المسودات | stub | `table:draft_comments` |
+| `approvals.table.kill_switches` | Table: stop-all switches | جدول: مفاتيح الإيقاف الشامل | stub | `table:kill_switches` |
+| `governor.blackout.crisis` | Blackout: Crisis | إيقاف النشر: أزمة | stub | `py:kazmax.modules.governor.ports:BlackoutReason.CRISIS` |
+| `governor.blackout.custom` | Blackout: Other reason | إيقاف النشر: سبب آخر | stub | `py:kazmax.modules.governor.ports:BlackoutReason.CUSTOM` |
+| `governor.blackout.election_silence` | Blackout: Election silence | إيقاف النشر: الصمت الانتخابي | stub | `py:kazmax.modules.governor.ports:BlackoutReason.ELECTION_SILENCE` |
+| `governor.blackout.national_mourning` | Blackout: National mourning | إيقاف النشر: حداد وطني | stub | `py:kazmax.modules.governor.ports:BlackoutReason.NATIONAL_MOURNING` |
+| `governor.blackout.sensitive_date` | Blackout: Sensitive date | إيقاف النشر: تاريخ حساس | stub | `py:kazmax.modules.governor.ports:BlackoutReason.SENSITIVE_DATE` |
+| `governor.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_blackout` |
+| `governor.crisis` | Crisis mode | وضع الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.current` |
+| `governor.crisis.declare` | Declare a crisis | إعلان أزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.declare` |
+| `governor.crisis.holding_statement` | Crisis holding statement | البيان المؤقت في الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.holding_statement` |
+| `governor.crisis.level.active` | Crisis level: Crisis: holding statements only | مستوى الأزمة: أزمة: البيانات المؤقتة فقط | stub | `py:kazmax.modules.governor.ports:CrisisLevel.ACTIVE` |
+| `governor.crisis.level.none` | Crisis level: Normal | مستوى الأزمة: الوضع الطبيعي | stub | `py:kazmax.modules.governor.ports:CrisisLevel.NONE` |
+| `governor.crisis.level.watch` | Crisis level: Watch: every reply approved | مستوى الأزمة: مراقبة: اعتماد كل رد | stub | `py:kazmax.modules.governor.ports:CrisisLevel.WATCH` |
+| `governor.crisis.stand_down` | End a crisis | إنهاء الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.stand_down` |
+| `governor.data.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `table:blackout_periods` |
+| `governor.data.escalation_rules` | Escalation rules | قواعد التصعيد | stub | `table:escalation_rules` |
+| `governor.data.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `table:quiet_hours` |
+| `governor.data.subject_policies` | Subject policies | سياسات الموضوعات | stub | `table:subject_policies` |
+| `governor.data.tool_policies` | Tool policies | سياسات الأدوات | stub | `table:tool_policies` |
+| `governor.engagement` | Who to engage | من يُتفاعَل معه | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.should_engage` |
+| `governor.engagement.ignore_bots` | Ignore bots | تجاهل الحسابات الآلية | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.passes_bot_check` |
+| `governor.engagement.reply_rate` | Replies per person per day | عدد الردود لكل شخص يوميًا | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.within_reply_rate` |
+| `governor.engagement.thresholds` | Follower and account-age thresholds | حدود عدد المتابعين وعمر الحساب | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.passes_thresholds` |
+| `governor.engagement.verified_only` | Verified accounts only | الحسابات الموثقة فقط | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.passes_verification` |
+| `governor.escalation.acknowledge` | Escalation acknowledgement | استلام التصعيد | stub | `py:kazmax.modules.governor.services.escalation:EscalationService.acknowledge` |
+| `governor.escalation.evaluate` | Escalation rules | قواعد التصعيد | stub | `py:kazmax.modules.governor.services.escalation:EscalationService.evaluate` |
+| `governor.escalation.raise` | Hand to a person | الإحالة إلى شخص | stub | `py:kazmax.modules.governor.services.escalation:EscalationService.raise_escalation` |
+| `governor.escalation.resolve` | Escalation resolution | إغلاق التصعيد | stub | `py:kazmax.modules.governor.services.escalation:EscalationService.resolve` |
+| `governor.escalation.response_time` | Escalation response times | أزمنة الاستجابة للتصعيد | stub | `py:kazmax.modules.governor.services.escalation:EscalationService.overdue` |
+| `governor.escalation.trigger.complaint` | Escalation: Complaint | التصعيد: شكوى | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.COMPLAINT` |
+| `governor.escalation.trigger.crisis` | Escalation: Crisis | التصعيد: أزمة | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.CRISIS` |
+| `governor.escalation.trigger.data_request` | Escalation: Personal data request | التصعيد: طلب بيانات شخصية | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.DATA_REQUEST` |
+| `governor.escalation.trigger.legal` | Escalation: Legal matter | التصعيد: مسألة قانونية | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.LEGAL` |
+| `governor.escalation.trigger.media_inquiry` | Escalation: Media inquiry | التصعيد: استفسار إعلامي | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.MEDIA_INQUIRY` |
+| `governor.escalation.trigger.no_answer` | Escalation: No approved answer | التصعيد: لا توجد إجابة معتمدة | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.NO_ANSWER` |
+| `governor.escalation.trigger.official_inquiry` | Escalation: Official inquiry | التصعيد: استفسار رسمي | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.OFFICIAL_INQUIRY` |
+| `governor.escalation.trigger.repeated_contact` | Escalation: Repeated contact | التصعيد: تواصل متكرر | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.REPEATED_CONTACT` |
+| `governor.escalation.trigger.self_harm` | Escalation: Risk of self-harm | التصعيد: خطر إيذاء النفس | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.SELF_HARM` |
+| `governor.escalation.trigger.sentiment_spike` | Escalation: Sudden negative mood | التصعيد: موجة استياء مفاجئة | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.SENTIMENT_SPIKE` |
+| `governor.escalation.trigger.threat` | Escalation: Threat | التصعيد: تهديد | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.THREAT` |
+| `governor.escalation.trigger.vip` | Escalation: Important person | التصعيد: شخصية مهمة | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.VIP` |
+| `governor.never_reply` | Never-reply list | قائمة عدم الرد | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.on_never_reply_list` |
+| `governor.posting_caps` | Posting frequency caps | حدود عدد المنشورات | stub | `py:kazmax.modules.governor.services.timing:TimingService.within_caps` |
+| `governor.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_quiet_hours` |
+| `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresPolicyStore` |
+| `governor.subjects` | Subject policy decision | قرار سياسة الموضوع | stub | `py:kazmax.modules.governor.services.subjects:SubjectPolicyService.decide` |
+| `governor.subjects.classify` | Subject finding | تحديد الموضوعات | stub | `py:kazmax.modules.governor.services.subjects:SubjectPolicyService.subjects_of` |
+| `governor.subjects.level.allowed` | Subject policy: Allowed | سياسة الموضوع: مسموح | stub | `py:kazmax.modules.governor.ports:SubjectLevel.ALLOWED` |
+| `governor.subjects.level.careful` | Subject policy: Careful: a person approves | سياسة الموضوع: بحذر: يعتمده شخص | stub | `py:kazmax.modules.governor.ports:SubjectLevel.CAREFUL` |
+| `governor.subjects.level.forbidden` | Subject policy: Forbidden | سياسة الموضوع: ممنوع | stub | `py:kazmax.modules.governor.ports:SubjectLevel.FORBIDDEN` |
+| `governor.subjects.policies` | Subject policies | سياسات الموضوعات | stub | `py:kazmax.modules.governor.services.subjects:SubjectPolicyService.save_policy` |
+| `governor.timing` | Posting time decision | قرار وقت النشر | stub | `py:kazmax.modules.governor.services.timing:TimingService.may_post` |
+| `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | stub | `py:kazmax.modules.governor.services.timing:TimingService.next_allowed` |
+| `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | stub | `py:kazmax.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
+| `governor.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazmax.modules.governor.ports:ToolTier.DANGER` |
+| `governor.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazmax.modules.governor.ports:ToolTier.GATED` |
+| `governor.tools.tier.safe` | Tool tier: Safe | فئة الأداة: آمنة | stub | `py:kazmax.modules.governor.ports:ToolTier.SAFE` |

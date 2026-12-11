@@ -11,9 +11,8 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import DraftKind
-from kazmax.ports.behaviour import BehaviourStorePort
-from kazmax.ports.x import XAccountId
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.governor.ports import PolicyStorePort
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,31 +27,31 @@ class TimingDecision:
 class TimingService:
     """Says whether an account may post at a time."""
 
-    def __init__(self, store: BehaviourStorePort) -> None:
+    def __init__(self, store: PolicyStorePort) -> None:
         self._store = store
 
     async def may_post(
-        self, ctx: Context, x_account_id: XAccountId, kind: DraftKind, at: datetime
+        self, ctx: Context, account_id: ConnectedAccountId, action: str, at: datetime
     ) -> TimingDecision:
         """The combined decision of the rules below. The only function that decides it."""
-        not_wired("behaviour.timing")
+        not_wired("governor.timing")
 
-    async def in_quiet_hours(self, ctx: Context, x_account_id: XAccountId, at: datetime) -> bool:
+    async def in_quiet_hours(self, ctx: Context, account_id: ConnectedAccountId, at: datetime) -> bool:
         """Whether *at* falls in the account's quiet hours, in its own time zone."""
-        not_wired("behaviour.quiet_hours")
+        not_wired("governor.quiet_hours")
 
-    async def in_blackout(self, ctx: Context, x_account_id: XAccountId, at: datetime) -> bool:
+    async def in_blackout(self, ctx: Context, account_id: ConnectedAccountId, at: datetime) -> bool:
         """Whether *at* falls in a blackout period."""
-        not_wired("behaviour.blackout_periods")
+        not_wired("governor.blackout_periods")
 
     async def within_caps(
-        self, ctx: Context, x_account_id: XAccountId, kind: DraftKind, at: datetime
+        self, ctx: Context, account_id: ConnectedAccountId, action: str, at: datetime
     ) -> bool:
         """Whether one more post of *kind* stays within the account's caps."""
-        not_wired("behaviour.posting_caps")
+        not_wired("governor.posting_caps")
 
     async def next_allowed(
-        self, ctx: Context, x_account_id: XAccountId, kind: DraftKind, after: datetime
+        self, ctx: Context, account_id: ConnectedAccountId, action: str, after: datetime
     ) -> datetime:
         """The first time after *after* the account may post."""
-        not_wired("behaviour.timing.next_allowed")
+        not_wired("governor.timing.next_allowed")

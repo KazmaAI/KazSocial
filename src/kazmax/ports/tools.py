@@ -38,23 +38,11 @@ from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.base import Port, tenantless
 from kazmax.modules.models.ports import MediaRef, ProviderHealth
 from kazmax.modules.jobs.ports import CalendarDate, CalendarSystem
+from kazmax.modules.governor.ports import ToolDecision, ToolTier
 from kazmax.modules.security.ports import SecretRef
-from kazmax.ports.x import XAccountId
 
 ToolCallId = NewType("ToolCallId", UUID)
 McpServerId = NewType("McpServerId", UUID)
-
-
-class ToolTier(StrEnum):
-    SAFE = "safe"
-    GATED = "gated"
-    DANGER = "danger"
-
-
-class ToolDecision(StrEnum):
-    ALLOW = "allow"
-    ASK = "ask"
-    DENY = "deny"
 
 
 class ToolEffect(StrEnum):
@@ -132,19 +120,6 @@ class ToolResult:
     refusal_reason: str = ""
     effect: EffectResult | None = None
     source_urls: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class ToolPolicy:
-    """Whether a tool may run for a tenant, a workspace or one X account (``tool_policies``)."""
-
-    tool_name: str
-    tier: ToolTier
-    decision: ToolDecision
-    workspace_id: WorkspaceId | None = None
-    x_account_id: XAccountId | None = None
-    max_calls_per_run: int | None = None
-    approver_role: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,22 +282,8 @@ class ToolPort(Port):
         """Run the tool once. The registry has already decided it may run."""
 
 
-class ToolPolicyStorePort(Port):
-    """Tool policies and MCP server connections (``tool_policies``)."""
-
-    @abstractmethod
-    async def tool_policies(self, ctx: Context, workspace_id: WorkspaceId | None) -> tuple[ToolPolicy, ...]:
-        """Every policy of the tenant, or of one workspace."""
-
-    @abstractmethod
-    async def save_tool_policy(self, ctx: Context, policy: ToolPolicy) -> None:
-        """Add or change a policy."""
-
-    @abstractmethod
-    async def remove_tool_policy(
-        self, ctx: Context, tool_name: str, workspace_id: WorkspaceId | None
-    ) -> None:
-        """Remove a policy: the tool is denied again."""
+class McpServerStorePort(Port):
+    """The MCP servers a tenant connected (``mcp_servers``). Tool policies are the governor's."""
 
     @abstractmethod
     async def mcp_servers(self, ctx: Context) -> tuple[McpServerConfig, ...]:
@@ -484,16 +445,6 @@ class CrmPort(Port):
 
 #: Every enum of this port, with its titles in English and Arabic.
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
-    ToolTier: {
-        ToolTier.SAFE: B("Safe", "آمنة"),
-        ToolTier.GATED: B("Needs approval", "تحتاج إلى موافقة"),
-        ToolTier.DANGER: B("Dangerous: approval every time", "خطرة: موافقة في كل مرة"),
-    },
-    ToolDecision: {
-        ToolDecision.ALLOW: B("Allow", "سماح"),
-        ToolDecision.ASK: B("Ask a person", "سؤال شخص"),
-        ToolDecision.DENY: B("Deny", "رفض"),
-    },
     ToolEffect: {
         ToolEffect.READ_ONLY: B("Reads only", "قراءة فقط"),
         ToolEffect.WRITES_INSIDE: B("Changes data inside KazmaX", "يغيّر بيانات داخل KazmaX"),

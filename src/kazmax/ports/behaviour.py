@@ -3,9 +3,9 @@
 The organisation declares everything here; the agent invents nothing. A
 persona says who the account is, a brand voice how it writes, a stance what
 it thinks about a subject (with no stance, the agent has no opinion), a
-subject policy whether a subject is allowed, needs care or is forbidden.
-Escalation rules hand a conversation to a person. Quiet hours, blackout
-periods, posting caps and crisis mode decide when nothing is posted.
+The governor's rules (subject policies, escalation, quiet hours, blackout
+periods, engagement rules, posting caps and crisis mode) are in
+``kazmax.modules.governor.ports``.
 
 Port from Kazma (same author, docs/01-from-kazma.md):
 ``kazma-core/kazma_core/x_api/stance.py`` and ``x_api/reply_style.py``.
@@ -32,19 +32,8 @@ from kazmax.ports.x import XAccountId
 PersonaId = NewType("PersonaId", UUID)
 BrandVoiceId = NewType("BrandVoiceId", UUID)
 StanceId = NewType("StanceId", UUID)
-SubjectPolicyId = NewType("SubjectPolicyId", UUID)
 ReplyStyleId = NewType("ReplyStyleId", UUID)
 ResponseTemplateId = NewType("ResponseTemplateId", UUID)
-EscalationRuleId = NewType("EscalationRuleId", UUID)
-EscalationId = NewType("EscalationId", UUID)
-QuietHoursId = NewType("QuietHoursId", UUID)
-BlackoutPeriodId = NewType("BlackoutPeriodId", UUID)
-
-
-class SubjectLevel(StrEnum):
-    ALLOWED = "allowed"
-    CAREFUL = "careful"  # every draft on it goes to a person
-    FORBIDDEN = "forbidden"
 
 
 class StanceDisclosure(StrEnum):
@@ -94,48 +83,6 @@ class TemplateKind(StrEnum):
     GREETING = "greeting"  # an occasion's greeting
     CLOSING = "closing"
     AUTOMATION_DISCLOSURE = "automation_disclosure"
-
-
-class EscalationTrigger(StrEnum):
-    COMPLAINT = "complaint"
-    LEGAL = "legal"
-    CRISIS = "crisis"
-    VIP = "vip"
-    THREAT = "threat"
-    SELF_HARM = "self_harm"
-    MEDIA_INQUIRY = "media_inquiry"
-    OFFICIAL_INQUIRY = "official_inquiry"  # a regulator or another government body
-    DATA_REQUEST = "data_request"  # a privacy request made on X
-    REPEATED_CONTACT = "repeated_contact"
-    SENTIMENT_SPIKE = "sentiment_spike"
-    NO_ANSWER = "no_answer"  # no stance, no knowledge: the agent must not guess
-
-
-class EscalationState(StrEnum):
-    OPEN = "open"
-    ACKNOWLEDGED = "acknowledged"
-    RESOLVED = "resolved"
-    DISMISSED = "dismissed"
-
-
-class QuietAction(StrEnum):
-    HOLD = "hold"  # draft, hold until the quiet time ends
-    DRAFT_ONLY = "draft_only"  # draft for a person, never post on its own
-    SKIP = "skip"
-
-
-class BlackoutReason(StrEnum):
-    NATIONAL_MOURNING = "national_mourning"
-    SENSITIVE_DATE = "sensitive_date"
-    ELECTION_SILENCE = "election_silence"
-    CRISIS = "crisis"
-    CUSTOM = "custom"
-
-
-class CrisisLevel(StrEnum):
-    NONE = "none"
-    WATCH = "watch"  # every reply needs approval
-    ACTIVE = "active"  # holding statements only; campaigns paused
 
 
 class OccasionKind(StrEnum):
@@ -208,20 +155,6 @@ class Stance:
 
 
 @dataclass(frozen=True, slots=True)
-class SubjectPolicy:
-    """Whether a subject is allowed, needs care, or is forbidden (``subject_policies``)."""
-
-    id: SubjectPolicyId
-    subject: str
-    terms: tuple[str, ...]
-    level: SubjectLevel
-    note: Bilingual | None = None
-    applies_to_incoming: bool = True
-    applies_to_outgoing: bool = True
-    archived: bool = False
-
-
-@dataclass(frozen=True, slots=True)
 class ReplyStyle:
     """The shape of a reply (``reply_styles``)."""
 
@@ -249,103 +182,6 @@ class ResponseTemplate:
 
 
 @dataclass(frozen=True, slots=True)
-class EscalationRule:
-    """When a conversation goes to a person (``escalation_rules``)."""
-
-    id: EscalationRuleId
-    trigger: EscalationTrigger
-    route_to_role: str
-    priority: int = 0
-    conditions: Mapping[str, str] = field(default_factory=dict)
-    hold_reply: bool = True  # nothing is posted until a person acts
-    respond_within_minutes: int | None = None
-    holding_template_id: ResponseTemplateId | None = None
-    archived: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class Escalation:
-    """One conversation handed to a person."""
-
-    id: EscalationId
-    trigger: EscalationTrigger
-    state: EscalationState
-    raised_at: datetime
-    reason: str
-    x_account_id: XAccountId | None = None
-    x_user_id: str | None = None
-    x_post_id: str | None = None
-    rule_id: EscalationRuleId | None = None
-    assignee: MemberId | None = None
-    resolved_at: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class QuietHours:
-    """Times an account does not post on its own (``quiet_hours``)."""
-
-    id: QuietHoursId
-    weekdays: tuple[int, ...]  # 0 is Monday
-    start: time
-    end: time
-    time_zone: str
-    action: QuietAction = QuietAction.HOLD
-    x_account_id: XAccountId | None = None
-    archived: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class BlackoutPeriod:
-    """Dates when nothing is posted (``blackout_periods``)."""
-
-    id: BlackoutPeriodId
-    reason: BlackoutReason
-    start: datetime
-    end: datetime
-    note: Bilingual | None = None
-    x_account_ids: tuple[XAccountId, ...] = ()  # empty: every account of the workspace
-    allow_essential: bool = True  # public-safety information may still go out
-    archived: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class EngagementRules:
-    """Who an account answers at all."""
-
-    x_account_id: XAccountId
-    verified_only: bool = False
-    min_followers: int = 0
-    min_account_age_days: int = 0
-    ignore_suspected_bots: bool = True
-    languages: tuple[str, ...] = ()  # empty: any language
-    max_replies_per_person_per_day: int | None = None
-    answer_replies_to_replies: bool = True
-
-
-@dataclass(frozen=True, slots=True)
-class PostingCaps:
-    """How often an account may post."""
-
-    x_account_id: XAccountId
-    posts_per_hour: int | None = None
-    posts_per_day: int | None = None
-    replies_per_hour: int | None = None
-    replies_per_day: int | None = None
-    dms_per_day: int | None = None
-    min_gap_minutes: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class CrisisMode:
-    workspace_id: WorkspaceId
-    level: CrisisLevel
-    since: datetime | None = None
-    declared_by: MemberId | None = None
-    holding_template_id: ResponseTemplateId | None = None
-    note: str = ""
-
-
-@dataclass(frozen=True, slots=True)
 class Occasion:
     kind: OccasionKind
     name: Bilingual
@@ -364,15 +200,8 @@ class BehaviourProfile:
     persona: Persona | None
     voice: BrandVoice | None
     stances: tuple[Stance, ...]
-    subject_policies: tuple[SubjectPolicy, ...]
     reply_styles: tuple[ReplyStyle, ...]
     templates: tuple[ResponseTemplate, ...]
-    escalation_rules: tuple[EscalationRule, ...]
-    quiet_hours: tuple[QuietHours, ...]
-    blackouts: tuple[BlackoutPeriod, ...]
-    engagement: EngagementRules | None
-    caps: PostingCaps | None
-    crisis: CrisisMode | None
     occasions: tuple[Occasion, ...] = ()
 
 
@@ -415,14 +244,6 @@ class BehaviourStorePort(Port):
         """Declare or change a stance."""
 
     @abstractmethod
-    async def subject_policies(self, ctx: Context) -> tuple[SubjectPolicy, ...]:
-        """Every subject policy."""
-
-    @abstractmethod
-    async def save_subject_policy(self, ctx: Context, policy: SubjectPolicy) -> SubjectPolicyId:
-        """Add or change a subject policy."""
-
-    @abstractmethod
     async def reply_styles(self, ctx: Context) -> tuple[ReplyStyle, ...]:
         """Every reply style."""
 
@@ -441,70 +262,8 @@ class BehaviourStorePort(Port):
         """Add or change a template."""
 
     @abstractmethod
-    async def escalation_rules(self, ctx: Context) -> tuple[EscalationRule, ...]:
-        """Every escalation rule."""
-
-    @abstractmethod
-    async def save_escalation_rule(self, ctx: Context, rule: EscalationRule) -> EscalationRuleId:
-        """Add or change an escalation rule."""
-
-    @abstractmethod
-    async def quiet_hours(self, ctx: Context) -> tuple[QuietHours, ...]:
-        """Every quiet-hours rule."""
-
-    @abstractmethod
-    async def save_quiet_hours(self, ctx: Context, quiet: QuietHours) -> QuietHoursId:
-        """Add or change quiet hours."""
-
-    @abstractmethod
-    async def blackout_periods(self, ctx: Context, since: datetime | None) -> tuple[BlackoutPeriod, ...]:
-        """Blackout periods that end after *since*, or all of them."""
-
-    @abstractmethod
-    async def save_blackout_period(self, ctx: Context, period: BlackoutPeriod) -> BlackoutPeriodId:
-        """Add or change a blackout period."""
-
-    @abstractmethod
     async def archive(self, ctx: Context, kind: str, record_id: UUID) -> None:
         """Archive one record of *kind* (a table name above); archived records stop applying."""
-
-    @abstractmethod
-    async def engagement_rules(self, ctx: Context, x_account_id: XAccountId) -> EngagementRules | None:
-        """Who the account answers."""
-
-    @abstractmethod
-    async def save_engagement_rules(self, ctx: Context, rules: EngagementRules) -> None:
-        """Set who the account answers."""
-
-    @abstractmethod
-    async def posting_caps(self, ctx: Context, x_account_id: XAccountId) -> PostingCaps | None:
-        """How often the account may post."""
-
-    @abstractmethod
-    async def save_posting_caps(self, ctx: Context, caps: PostingCaps) -> None:
-        """Set how often the account may post."""
-
-    @abstractmethod
-    async def crisis_mode(self, ctx: Context, workspace_id: WorkspaceId) -> CrisisMode:
-        """The workspace's crisis level."""
-
-    @abstractmethod
-    async def set_crisis_mode(self, ctx: Context, mode: CrisisMode) -> None:
-        """Change the workspace's crisis level."""
-
-    @abstractmethod
-    async def raise_escalation(self, ctx: Context, escalation: Escalation) -> EscalationId:
-        """Record a conversation handed to a person."""
-
-    @abstractmethod
-    async def update_escalation(
-        self, ctx: Context, escalation_id: EscalationId, state: EscalationState, assignee: MemberId | None
-    ) -> None:
-        """Acknowledge, assign, resolve or dismiss an escalation."""
-
-    @abstractmethod
-    async def escalations(self, ctx: Context, state: EscalationState | None) -> tuple[Escalation, ...]:
-        """Escalations in *state*, or all of them, newest first."""
 
 
 class OccasionSourcePort(Port):
@@ -519,11 +278,6 @@ class OccasionSourcePort(Port):
 
 #: Every enum of this port, with its titles in English and Arabic.
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
-    SubjectLevel: {
-        SubjectLevel.ALLOWED: B("Allowed", "مسموح"),
-        SubjectLevel.CAREFUL: B("Careful: a person approves", "بحذر: يعتمده شخص"),
-        SubjectLevel.FORBIDDEN: B("Forbidden", "ممنوع"),
-    },
     StanceDisclosure: {
         StanceDisclosure.STATE: B("May be said", "يجوز التصريح به"),
         StanceDisclosure.GUIDE_ONLY: B("Guides the tone only", "يوجّه النبرة فقط"),
@@ -563,43 +317,6 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         TemplateKind.GREETING: B("Occasion greeting", "تهنئة بمناسبة"),
         TemplateKind.CLOSING: B("Closing", "ختام"),
         TemplateKind.AUTOMATION_DISCLOSURE: B("Automated account notice", "تنويه بأن الحساب آلي"),
-    },
-    EscalationTrigger: {
-        EscalationTrigger.COMPLAINT: B("Complaint", "شكوى"),
-        EscalationTrigger.LEGAL: B("Legal matter", "مسألة قانونية"),
-        EscalationTrigger.CRISIS: B("Crisis", "أزمة"),
-        EscalationTrigger.VIP: B("Important person", "شخصية مهمة"),
-        EscalationTrigger.THREAT: B("Threat", "تهديد"),
-        EscalationTrigger.SELF_HARM: B("Risk of self-harm", "خطر إيذاء النفس"),
-        EscalationTrigger.MEDIA_INQUIRY: B("Media inquiry", "استفسار إعلامي"),
-        EscalationTrigger.OFFICIAL_INQUIRY: B("Official inquiry", "استفسار رسمي"),
-        EscalationTrigger.DATA_REQUEST: B("Personal data request", "طلب بيانات شخصية"),
-        EscalationTrigger.REPEATED_CONTACT: B("Repeated contact", "تواصل متكرر"),
-        EscalationTrigger.SENTIMENT_SPIKE: B("Sudden negative mood", "موجة استياء مفاجئة"),
-        EscalationTrigger.NO_ANSWER: B("No approved answer", "لا توجد إجابة معتمدة"),
-    },
-    EscalationState: {
-        EscalationState.OPEN: B("Open", "مفتوح"),
-        EscalationState.ACKNOWLEDGED: B("Acknowledged", "تم الاستلام"),
-        EscalationState.RESOLVED: B("Resolved", "تمت المعالجة"),
-        EscalationState.DISMISSED: B("Dismissed", "تم التجاهل"),
-    },
-    QuietAction: {
-        QuietAction.HOLD: B("Hold until later", "التأجيل إلى ما بعد"),
-        QuietAction.DRAFT_ONLY: B("Draft only", "مسودة فقط"),
-        QuietAction.SKIP: B("Skip", "التخطي"),
-    },
-    BlackoutReason: {
-        BlackoutReason.NATIONAL_MOURNING: B("National mourning", "حداد وطني"),
-        BlackoutReason.SENSITIVE_DATE: B("Sensitive date", "تاريخ حساس"),
-        BlackoutReason.ELECTION_SILENCE: B("Election silence", "الصمت الانتخابي"),
-        BlackoutReason.CRISIS: B("Crisis", "أزمة"),
-        BlackoutReason.CUSTOM: B("Other reason", "سبب آخر"),
-    },
-    CrisisLevel: {
-        CrisisLevel.NONE: B("Normal", "الوضع الطبيعي"),
-        CrisisLevel.WATCH: B("Watch: every reply approved", "مراقبة: اعتماد كل رد"),
-        CrisisLevel.ACTIVE: B("Crisis: holding statements only", "أزمة: البيانات المؤقتة فقط"),
     },
     OccasionKind: {
         OccasionKind.RAMADAN: B("Ramadan", "شهر رمضان"),
