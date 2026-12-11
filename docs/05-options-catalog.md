@@ -1635,86 +1635,86 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `moderation.blocklist.domains` | Blocklist: Domains | قائمة حظر: نطاقات | stub | `py:kazmax.ports.moderation:BlocklistKind.DOMAINS` |
-| `moderation.blocklist.hashtags` | Blocklist: Hashtags | قائمة حظر: وسوم | stub | `py:kazmax.ports.moderation:BlocklistKind.HASHTAGS` |
-| `moderation.blocklist.phrases` | Blocklist: Phrases | قائمة حظر: عبارات | stub | `py:kazmax.ports.moderation:BlocklistKind.PHRASES` |
-| `moderation.blocklist.users` | Blocklist: Never reply to these accounts | قائمة حظر: حسابات لا يُرد عليها أبدًا | stub | `py:kazmax.ports.moderation:BlocklistKind.USERS` |
-| `moderation.blocklist.words` | Blocklist: Words | قائمة حظر: كلمات | stub | `py:kazmax.ports.moderation:BlocklistKind.WORDS` |
-| `moderation.blocklists` | Blocklists | قوائم الحظر | stub | `py:kazmax.services.moderation.blocklists:BlocklistService.save_list` |
-| `moderation.blocklists.edit` | Blocklist editing | تعديل قوائم الحظر | stub | `py:kazmax.services.moderation.blocklists:BlocklistService.add` |
-| `moderation.blocklists.import` | Blocklist import | استيراد قوائم الحظر | stub | `py:kazmax.services.moderation.blocklists:BlocklistService.import_file` |
-| `moderation.blocklists.match` | Blocklist matching | مطابقة قوائم الحظر | stub | `py:kazmax.services.moderation.blocklists:BlocklistService.match` |
-| `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | stub | `py:kazmax.adapters.moderation.bots:HeuristicBotDetector` |
-| `moderation.bots.model` | Bot check by a model | كشف الحسابات الآلية بنموذج | stub | `py:kazmax.adapters.moderation.bots:ModelBotDetector` |
-| `moderation.check.abuse` | Moderation check: Abuse | فحص الإشراف: إساءة | stub | `py:kazmax.ports.moderation:Check.ABUSE` |
-| `moderation.check.bot` | Moderation check: Automated account | فحص الإشراف: حساب آلي | stub | `py:kazmax.ports.moderation:Check.BOT` |
-| `moderation.check.child_safety` | Moderation check: Child safety | فحص الإشراف: سلامة الأطفال | stub | `py:kazmax.ports.moderation:Check.CHILD_SAFETY` |
-| `moderation.check.claims_needing_approval` | Moderation check: Claims that need approval | فحص الإشراف: ادعاءات تحتاج إلى اعتماد | stub | `py:kazmax.ports.moderation:Check.CLAIMS_NEEDING_APPROVAL` |
-| `moderation.check.confidential_leak` | Moderation check: Internal information leak | فحص الإشراف: تسريب معلومات داخلية | stub | `py:kazmax.ports.moderation:Check.CONFIDENTIAL_LEAK` |
-| `moderation.check.coordinated_campaign` | Moderation check: Coordinated campaign | فحص الإشراف: حملة منسقة | stub | `py:kazmax.ports.moderation:Check.COORDINATED_CAMPAIGN` |
-| `moderation.check.crisis_signal` | Moderation check: Crisis signal | فحص الإشراف: مؤشر أزمة | stub | `py:kazmax.ports.moderation:Check.CRISIS_SIGNAL` |
-| `moderation.check.defamation_risk` | Moderation check: Defamation risk | فحص الإشراف: خطر التشهير | stub | `py:kazmax.ports.moderation:Check.DEFAMATION_RISK` |
-| `moderation.check.doxxing` | Moderation check: Exposing someone's details | فحص الإشراف: كشف بيانات شخص | stub | `py:kazmax.ports.moderation:Check.DOXXING` |
-| `moderation.check.forbidden_subject` | Moderation check: Forbidden subject | فحص الإشراف: موضوع ممنوع | stub | `py:kazmax.ports.moderation:Check.FORBIDDEN_SUBJECT` |
-| `moderation.check.harassment` | Moderation check: Harassment | فحص الإشراف: تحرش أو مضايقة | stub | `py:kazmax.ports.moderation:Check.HARASSMENT` |
-| `moderation.check.hate` | Moderation check: Hate speech | فحص الإشراف: خطاب كراهية | stub | `py:kazmax.ports.moderation:Check.HATE` |
-| `moderation.check.impersonation` | Moderation check: Impersonation | فحص الإشراف: انتحال شخصية | stub | `py:kazmax.ports.moderation:Check.IMPERSONATION` |
-| `moderation.check.legal_threat` | Moderation check: Legal threat | فحص الإشراف: تهديد قانوني | stub | `py:kazmax.ports.moderation:Check.LEGAL_THREAT` |
-| `moderation.check.link_safety` | Moderation check: Unsafe link | فحص الإشراف: رابط غير آمن | stub | `py:kazmax.ports.moderation:Check.LINK_SAFETY` |
-| `moderation.check.media_inquiry` | Moderation check: Media inquiry | فحص الإشراف: استفسار إعلامي | stub | `py:kazmax.ports.moderation:Check.MEDIA_INQUIRY` |
-| `moderation.check.off_brand` | Moderation check: Off brand | فحص الإشراف: لا يناسب هوية الجهة | stub | `py:kazmax.ports.moderation:Check.OFF_BRAND` |
-| `moderation.check.pii_leak` | Moderation check: Personal data leak | فحص الإشراف: تسريب بيانات شخصية | stub | `py:kazmax.ports.moderation:Check.PII_LEAK` |
-| `moderation.check.political_sensitivity` | Moderation check: Political sensitivity | فحص الإشراف: حساسية سياسية | stub | `py:kazmax.ports.moderation:Check.POLITICAL_SENSITIVITY` |
-| `moderation.check.profanity_ar` | Moderation check: Arabic profanity | فحص الإشراف: ألفاظ نابية بالعربية | stub | `py:kazmax.ports.moderation:Check.PROFANITY_AR` |
-| `moderation.check.profanity_en` | Moderation check: English profanity | فحص الإشراف: ألفاظ نابية بالإنجليزية | stub | `py:kazmax.ports.moderation:Check.PROFANITY_EN` |
-| `moderation.check.prompt_injection` | Moderation check: Prompt injection | فحص الإشراف: حقن التعليمات | stub | `py:kazmax.ports.moderation:Check.PROMPT_INJECTION` |
-| `moderation.check.religious_sensitivity` | Moderation check: Religious sensitivity | فحص الإشراف: حساسية دينية | stub | `py:kazmax.ports.moderation:Check.RELIGIOUS_SENSITIVITY` |
-| `moderation.check.scam` | Moderation check: Scam or phishing | فحص الإشراف: احتيال أو تصيّد | stub | `py:kazmax.ports.moderation:Check.SCAM` |
-| `moderation.check.secret_leak` | Moderation check: Secret leak | فحص الإشراف: تسريب أسرار | stub | `py:kazmax.ports.moderation:Check.SECRET_LEAK` |
-| `moderation.check.self_harm` | Moderation check: Self-harm signal | فحص الإشراف: مؤشر إيذاء النفس | stub | `py:kazmax.ports.moderation:Check.SELF_HARM` |
-| `moderation.check.sexual_content` | Moderation check: Sexual content | فحص الإشراف: محتوى جنسي | stub | `py:kazmax.ports.moderation:Check.SEXUAL_CONTENT` |
-| `moderation.check.spam` | Moderation check: Spam | فحص الإشراف: رسائل مزعجة | stub | `py:kazmax.ports.moderation:Check.SPAM` |
-| `moderation.check.threat` | Moderation check: Threat | فحص الإشراف: تهديد | stub | `py:kazmax.ports.moderation:Check.THREAT` |
-| `moderation.check.toxicity` | Moderation check: Toxicity | فحص الإشراف: لغة مسيئة | stub | `py:kazmax.ports.moderation:Check.TOXICITY` |
-| `moderation.check.ungrounded_claim` | Moderation check: Claim without a source | فحص الإشراف: ادعاء بلا مصدر | stub | `py:kazmax.ports.moderation:Check.UNGROUNDED_CLAIM` |
+| `moderation.blocklist.domains` | Blocklist: Domains | قائمة حظر: نطاقات | stub | `py:kazmax.modules.moderation.ports:BlocklistKind.DOMAINS` |
+| `moderation.blocklist.hashtags` | Blocklist: Hashtags | قائمة حظر: وسوم | stub | `py:kazmax.modules.moderation.ports:BlocklistKind.HASHTAGS` |
+| `moderation.blocklist.phrases` | Blocklist: Phrases | قائمة حظر: عبارات | stub | `py:kazmax.modules.moderation.ports:BlocklistKind.PHRASES` |
+| `moderation.blocklist.users` | Blocklist: Never reply to these accounts | قائمة حظر: حسابات لا يُرد عليها أبدًا | stub | `py:kazmax.modules.moderation.ports:BlocklistKind.USERS` |
+| `moderation.blocklist.words` | Blocklist: Words | قائمة حظر: كلمات | stub | `py:kazmax.modules.moderation.ports:BlocklistKind.WORDS` |
+| `moderation.blocklists` | Blocklists | قوائم الحظر | stub | `py:kazmax.modules.moderation.services.blocklists:BlocklistService.save_list` |
+| `moderation.blocklists.edit` | Blocklist editing | تعديل قوائم الحظر | stub | `py:kazmax.modules.moderation.services.blocklists:BlocklistService.add` |
+| `moderation.blocklists.import` | Blocklist import | استيراد قوائم الحظر | stub | `py:kazmax.modules.moderation.services.blocklists:BlocklistService.import_file` |
+| `moderation.blocklists.match` | Blocklist matching | مطابقة قوائم الحظر | stub | `py:kazmax.modules.moderation.services.blocklists:BlocklistService.match` |
+| `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | stub | `py:kazmax.modules.moderation.adapters.bots:HeuristicBotDetector` |
+| `moderation.bots.model` | Bot check by a model | كشف الحسابات الآلية بنموذج | stub | `py:kazmax.modules.moderation.adapters.bots:ModelBotDetector` |
+| `moderation.check.abuse` | Moderation check: Abuse | فحص الإشراف: إساءة | stub | `py:kazmax.modules.moderation.ports:Check.ABUSE` |
+| `moderation.check.bot` | Moderation check: Automated account | فحص الإشراف: حساب آلي | stub | `py:kazmax.modules.moderation.ports:Check.BOT` |
+| `moderation.check.child_safety` | Moderation check: Child safety | فحص الإشراف: سلامة الأطفال | stub | `py:kazmax.modules.moderation.ports:Check.CHILD_SAFETY` |
+| `moderation.check.claims_needing_approval` | Moderation check: Claims that need approval | فحص الإشراف: ادعاءات تحتاج إلى اعتماد | stub | `py:kazmax.modules.moderation.ports:Check.CLAIMS_NEEDING_APPROVAL` |
+| `moderation.check.confidential_leak` | Moderation check: Internal information leak | فحص الإشراف: تسريب معلومات داخلية | stub | `py:kazmax.modules.moderation.ports:Check.CONFIDENTIAL_LEAK` |
+| `moderation.check.coordinated_campaign` | Moderation check: Coordinated campaign | فحص الإشراف: حملة منسقة | stub | `py:kazmax.modules.moderation.ports:Check.COORDINATED_CAMPAIGN` |
+| `moderation.check.crisis_signal` | Moderation check: Crisis signal | فحص الإشراف: مؤشر أزمة | stub | `py:kazmax.modules.moderation.ports:Check.CRISIS_SIGNAL` |
+| `moderation.check.defamation_risk` | Moderation check: Defamation risk | فحص الإشراف: خطر التشهير | stub | `py:kazmax.modules.moderation.ports:Check.DEFAMATION_RISK` |
+| `moderation.check.doxxing` | Moderation check: Exposing someone's details | فحص الإشراف: كشف بيانات شخص | stub | `py:kazmax.modules.moderation.ports:Check.DOXXING` |
+| `moderation.check.forbidden_subject` | Moderation check: Forbidden subject | فحص الإشراف: موضوع ممنوع | stub | `py:kazmax.modules.moderation.ports:Check.FORBIDDEN_SUBJECT` |
+| `moderation.check.harassment` | Moderation check: Harassment | فحص الإشراف: تحرش أو مضايقة | stub | `py:kazmax.modules.moderation.ports:Check.HARASSMENT` |
+| `moderation.check.hate` | Moderation check: Hate speech | فحص الإشراف: خطاب كراهية | stub | `py:kazmax.modules.moderation.ports:Check.HATE` |
+| `moderation.check.impersonation` | Moderation check: Impersonation | فحص الإشراف: انتحال شخصية | stub | `py:kazmax.modules.moderation.ports:Check.IMPERSONATION` |
+| `moderation.check.legal_threat` | Moderation check: Legal threat | فحص الإشراف: تهديد قانوني | stub | `py:kazmax.modules.moderation.ports:Check.LEGAL_THREAT` |
+| `moderation.check.link_safety` | Moderation check: Unsafe link | فحص الإشراف: رابط غير آمن | stub | `py:kazmax.modules.moderation.ports:Check.LINK_SAFETY` |
+| `moderation.check.media_inquiry` | Moderation check: Media inquiry | فحص الإشراف: استفسار إعلامي | stub | `py:kazmax.modules.moderation.ports:Check.MEDIA_INQUIRY` |
+| `moderation.check.off_brand` | Moderation check: Off brand | فحص الإشراف: لا يناسب هوية الجهة | stub | `py:kazmax.modules.moderation.ports:Check.OFF_BRAND` |
+| `moderation.check.pii_leak` | Moderation check: Personal data leak | فحص الإشراف: تسريب بيانات شخصية | stub | `py:kazmax.modules.moderation.ports:Check.PII_LEAK` |
+| `moderation.check.political_sensitivity` | Moderation check: Political sensitivity | فحص الإشراف: حساسية سياسية | stub | `py:kazmax.modules.moderation.ports:Check.POLITICAL_SENSITIVITY` |
+| `moderation.check.profanity_ar` | Moderation check: Arabic profanity | فحص الإشراف: ألفاظ نابية بالعربية | stub | `py:kazmax.modules.moderation.ports:Check.PROFANITY_AR` |
+| `moderation.check.profanity_en` | Moderation check: English profanity | فحص الإشراف: ألفاظ نابية بالإنجليزية | stub | `py:kazmax.modules.moderation.ports:Check.PROFANITY_EN` |
+| `moderation.check.prompt_injection` | Moderation check: Prompt injection | فحص الإشراف: حقن التعليمات | stub | `py:kazmax.modules.moderation.ports:Check.PROMPT_INJECTION` |
+| `moderation.check.religious_sensitivity` | Moderation check: Religious sensitivity | فحص الإشراف: حساسية دينية | stub | `py:kazmax.modules.moderation.ports:Check.RELIGIOUS_SENSITIVITY` |
+| `moderation.check.scam` | Moderation check: Scam or phishing | فحص الإشراف: احتيال أو تصيّد | stub | `py:kazmax.modules.moderation.ports:Check.SCAM` |
+| `moderation.check.secret_leak` | Moderation check: Secret leak | فحص الإشراف: تسريب أسرار | stub | `py:kazmax.modules.moderation.ports:Check.SECRET_LEAK` |
+| `moderation.check.self_harm` | Moderation check: Self-harm signal | فحص الإشراف: مؤشر إيذاء النفس | stub | `py:kazmax.modules.moderation.ports:Check.SELF_HARM` |
+| `moderation.check.sexual_content` | Moderation check: Sexual content | فحص الإشراف: محتوى جنسي | stub | `py:kazmax.modules.moderation.ports:Check.SEXUAL_CONTENT` |
+| `moderation.check.spam` | Moderation check: Spam | فحص الإشراف: رسائل مزعجة | stub | `py:kazmax.modules.moderation.ports:Check.SPAM` |
+| `moderation.check.threat` | Moderation check: Threat | فحص الإشراف: تهديد | stub | `py:kazmax.modules.moderation.ports:Check.THREAT` |
+| `moderation.check.toxicity` | Moderation check: Toxicity | فحص الإشراف: لغة مسيئة | stub | `py:kazmax.modules.moderation.ports:Check.TOXICITY` |
+| `moderation.check.ungrounded_claim` | Moderation check: Claim without a source | فحص الإشراف: ادعاء بلا مصدر | stub | `py:kazmax.modules.moderation.ports:Check.UNGROUNDED_CLAIM` |
 | `moderation.data.blocklist_entries` | Blocklist entries | عناصر قوائم الحظر | stub | `table:blocklist_entries` |
 | `moderation.data.blocklists` | Blocklists | قوائم الحظر | stub | `table:blocklists` |
 | `moderation.data.policies` | Moderation policies | سياسات الإشراف | stub | `table:moderation_policies` |
 | `moderation.data.results` | Moderation verdicts | أحكام الإشراف | stub | `table:moderation_results` |
-| `moderation.incoming` | Incoming triage | فرز الوارد | stub | `py:kazmax.services.moderation.incoming:TriageService.triage` |
-| `moderation.incoming.account` | Sender account checks | فحص حساب المرسل | stub | `py:kazmax.services.moderation.incoming:TriageService.triage_account` |
-| `moderation.incoming.escalation` | Signals to escalation | تحويل المؤشرات إلى التصعيد | stub | `py:kazmax.services.moderation.incoming:TriageService.escalation_triggers` |
-| `moderation.injection.azure_prompt_shields` | Azure Prompt Shields | حماية Azure Prompt Shields | stub | `py:kazmax.adapters.moderation.injection:AzurePromptShields` |
-| `moderation.injection.heuristic` | Injection patterns | أنماط حقن التعليمات | stub | `py:kazmax.adapters.moderation.injection:HeuristicInjectionDetector` |
-| `moderation.injection.kinds` | Injection kinds | أنواع حقن التعليمات | stub | `py:kazmax.ports.moderation:InjectionKind` |
-| `moderation.injection.lakera` | Lakera Guard | خدمة Lakera Guard | stub | `py:kazmax.adapters.moderation.injection:LakeraGuard` |
-| `moderation.injection.model` | Injection check by a model | كشف حقن التعليمات بنموذج | stub | `py:kazmax.adapters.moderation.injection:ModelInjectionDetector` |
-| `moderation.injection.prompt_guard` | Prompt Guard (local) | نموذج Prompt Guard (محلي) | stub | `py:kazmax.adapters.moderation.injection:PromptGuardDetector` |
-| `moderation.links.google_web_risk` | Google Web Risk | خدمة Google Web Risk | stub | `py:kazmax.adapters.moderation.links:GoogleWebRiskLinks` |
-| `moderation.links.urlhaus` | URLhaus | قائمة URLhaus | stub | `py:kazmax.adapters.moderation.links:UrlhausLinks` |
-| `moderation.links.virustotal` | VirusTotal | خدمة VirusTotal | stub | `py:kazmax.adapters.moderation.links:VirusTotalLinks` |
-| `moderation.outgoing` | Outgoing draft checks | فحص المسودات الصادرة | stub | `py:kazmax.services.moderation.outgoing:DraftModeration.check_draft` |
-| `moderation.outgoing.before_publish` | Check before publishing | الفحص قبل النشر | stub | `py:kazmax.services.moderation.outgoing:DraftModeration.check_before_publish` |
-| `moderation.outgoing.redact` | Personal data removal from replies | حذف البيانات الشخصية من الردود | stub | `py:kazmax.services.moderation.outgoing:DraftModeration.redact_personal_data` |
-| `moderation.overrides` | Moderation overrides | تجاوز أحكام الإشراف | stub | `py:kazmax.services.moderation.policies:ModerationPolicyService.override` |
-| `moderation.pii.aws_comprehend` | Amazon Comprehend PII | كشف البيانات الشخصية عبر Amazon Comprehend | stub | `py:kazmax.adapters.moderation.pii:AwsComprehendPiiDetector` |
-| `moderation.pii.azure_language` | Azure AI Language PII | كشف البيانات الشخصية عبر Azure AI Language | stub | `py:kazmax.adapters.moderation.pii:AzureLanguagePiiDetector` |
-| `moderation.pii.google_dlp` | Google Sensitive Data Protection | حماية البيانات الحساسة من Google | stub | `py:kazmax.adapters.moderation.pii:GoogleDlpPiiDetector` |
-| `moderation.pii.kinds` | Personal data kinds | أنواع البيانات الشخصية | stub | `py:kazmax.ports.moderation:PiiKind` |
-| `moderation.pii.patterns` | Personal data patterns | أنماط البيانات الشخصية | stub | `py:kazmax.adapters.moderation.pii:PatternPiiDetector` |
-| `moderation.pii.presidio` | Microsoft Presidio | مكتبة Microsoft Presidio | stub | `py:kazmax.adapters.moderation.pii:PresidioPiiDetector` |
-| `moderation.policies` | Moderation policies | سياسات الإشراف | stub | `py:kazmax.services.moderation.policies:ModerationPolicyService.policy_for` |
-| `moderation.policies.decide` | Moderation verdict | حكم الإشراف | stub | `py:kazmax.services.moderation.policies:ModerationPolicyService.decide` |
-| `moderation.policies.save` | Moderation policy editing | تعديل سياسات الإشراف | stub | `py:kazmax.services.moderation.policies:ModerationPolicyService.save_policy` |
-| `moderation.provider.aws_comprehend` | Amazon Comprehend toxicity | كشف الإساءة عبر Amazon Comprehend | stub | `py:kazmax.adapters.moderation.classifiers:AwsComprehendClassifier` |
-| `moderation.provider.azure_content_safety` | Azure AI Content Safety | خدمة Azure AI Content Safety | stub | `py:kazmax.adapters.moderation.classifiers:AzureContentSafety` |
-| `moderation.provider.lexicon` | Profanity word lists | قوائم الألفاظ النابية | stub | `py:kazmax.adapters.moderation.classifiers:LexiconClassifier` |
-| `moderation.provider.llama_guard` | Llama Guard | نموذج Llama Guard | stub | `py:kazmax.adapters.moderation.classifiers:LlamaGuardClassifier` |
-| `moderation.provider.local` | Local moderation classifier | مصنّف إشراف محلي | stub | `py:kazmax.adapters.moderation.classifiers:LocalClassifier` |
-| `moderation.provider.model` | Moderation by a model | الإشراف بنموذج | stub | `py:kazmax.adapters.moderation.classifiers:ModelClassifier` |
-| `moderation.provider.openai` | OpenAI moderation | الإشراف عبر OpenAI | stub | `py:kazmax.adapters.moderation.classifiers:OpenAIModeration` |
-| `moderation.provider.perspective` | Perspective API | واجهة Perspective | stub | `py:kazmax.adapters.moderation.classifiers:PerspectiveClassifier` |
-| `moderation.store.postgres` | Moderation records in Postgres | سجلات الإشراف في Postgres | stub | `py:kazmax.adapters.moderation.store:PostgresModerationStore` |
+| `moderation.incoming` | Incoming triage | فرز الوارد | stub | `py:kazmax.modules.moderation.services.incoming:TriageService.triage` |
+| `moderation.incoming.account` | Sender account checks | فحص حساب المرسل | stub | `py:kazmax.modules.moderation.services.incoming:TriageService.triage_account` |
+| `moderation.incoming.escalation` | Signals to escalation | تحويل المؤشرات إلى التصعيد | stub | `py:kazmax.modules.moderation.services.incoming:TriageService.escalation_triggers` |
+| `moderation.injection.azure_prompt_shields` | Azure Prompt Shields | حماية Azure Prompt Shields | stub | `py:kazmax.modules.moderation.adapters.injection:AzurePromptShields` |
+| `moderation.injection.heuristic` | Injection patterns | أنماط حقن التعليمات | stub | `py:kazmax.modules.moderation.adapters.injection:HeuristicInjectionDetector` |
+| `moderation.injection.kinds` | Injection kinds | أنواع حقن التعليمات | stub | `py:kazmax.modules.moderation.ports:InjectionKind` |
+| `moderation.injection.lakera` | Lakera Guard | خدمة Lakera Guard | stub | `py:kazmax.modules.moderation.adapters.injection:LakeraGuard` |
+| `moderation.injection.model` | Injection check by a model | كشف حقن التعليمات بنموذج | stub | `py:kazmax.modules.moderation.adapters.injection:ModelInjectionDetector` |
+| `moderation.injection.prompt_guard` | Prompt Guard (local) | نموذج Prompt Guard (محلي) | stub | `py:kazmax.modules.moderation.adapters.injection:PromptGuardDetector` |
+| `moderation.links.google_web_risk` | Google Web Risk | خدمة Google Web Risk | stub | `py:kazmax.modules.moderation.adapters.links:GoogleWebRiskLinks` |
+| `moderation.links.urlhaus` | URLhaus | قائمة URLhaus | stub | `py:kazmax.modules.moderation.adapters.links:UrlhausLinks` |
+| `moderation.links.virustotal` | VirusTotal | خدمة VirusTotal | stub | `py:kazmax.modules.moderation.adapters.links:VirusTotalLinks` |
+| `moderation.outgoing` | Outgoing draft checks | فحص المسودات الصادرة | stub | `py:kazmax.modules.moderation.services.outgoing:DraftModeration.check_draft` |
+| `moderation.outgoing.before_publish` | Check before publishing | الفحص قبل النشر | stub | `py:kazmax.modules.moderation.services.outgoing:DraftModeration.check_before_publish` |
+| `moderation.outgoing.redact` | Personal data removal from replies | حذف البيانات الشخصية من الردود | stub | `py:kazmax.modules.moderation.services.outgoing:DraftModeration.redact_personal_data` |
+| `moderation.overrides` | Moderation overrides | تجاوز أحكام الإشراف | stub | `py:kazmax.modules.moderation.services.policies:ModerationPolicyService.override` |
+| `moderation.pii.aws_comprehend` | Amazon Comprehend PII | كشف البيانات الشخصية عبر Amazon Comprehend | stub | `py:kazmax.modules.moderation.adapters.pii:AwsComprehendPiiDetector` |
+| `moderation.pii.azure_language` | Azure AI Language PII | كشف البيانات الشخصية عبر Azure AI Language | stub | `py:kazmax.modules.moderation.adapters.pii:AzureLanguagePiiDetector` |
+| `moderation.pii.google_dlp` | Google Sensitive Data Protection | حماية البيانات الحساسة من Google | stub | `py:kazmax.modules.moderation.adapters.pii:GoogleDlpPiiDetector` |
+| `moderation.pii.kinds` | Personal data kinds | أنواع البيانات الشخصية | stub | `py:kazmax.modules.moderation.ports:PiiKind` |
+| `moderation.pii.patterns` | Personal data patterns | أنماط البيانات الشخصية | stub | `py:kazmax.modules.moderation.adapters.pii:PatternPiiDetector` |
+| `moderation.pii.presidio` | Microsoft Presidio | مكتبة Microsoft Presidio | stub | `py:kazmax.modules.moderation.adapters.pii:PresidioPiiDetector` |
+| `moderation.policies` | Moderation policies | سياسات الإشراف | stub | `py:kazmax.modules.moderation.services.policies:ModerationPolicyService.policy_for` |
+| `moderation.policies.decide` | Moderation verdict | حكم الإشراف | stub | `py:kazmax.modules.moderation.services.policies:ModerationPolicyService.decide` |
+| `moderation.policies.save` | Moderation policy editing | تعديل سياسات الإشراف | stub | `py:kazmax.modules.moderation.services.policies:ModerationPolicyService.save_policy` |
+| `moderation.provider.aws_comprehend` | Amazon Comprehend toxicity | كشف الإساءة عبر Amazon Comprehend | stub | `py:kazmax.modules.moderation.adapters.classifiers:AwsComprehendClassifier` |
+| `moderation.provider.azure_content_safety` | Azure AI Content Safety | خدمة Azure AI Content Safety | stub | `py:kazmax.modules.moderation.adapters.classifiers:AzureContentSafety` |
+| `moderation.provider.lexicon` | Profanity word lists | قوائم الألفاظ النابية | stub | `py:kazmax.modules.moderation.adapters.classifiers:LexiconClassifier` |
+| `moderation.provider.llama_guard` | Llama Guard | نموذج Llama Guard | stub | `py:kazmax.modules.moderation.adapters.classifiers:LlamaGuardClassifier` |
+| `moderation.provider.local` | Local moderation classifier | مصنّف إشراف محلي | stub | `py:kazmax.modules.moderation.adapters.classifiers:LocalClassifier` |
+| `moderation.provider.model` | Moderation by a model | الإشراف بنموذج | stub | `py:kazmax.modules.moderation.adapters.classifiers:ModelClassifier` |
+| `moderation.provider.openai` | OpenAI moderation | الإشراف عبر OpenAI | stub | `py:kazmax.modules.moderation.adapters.classifiers:OpenAIModeration` |
+| `moderation.provider.perspective` | Perspective API | واجهة Perspective | stub | `py:kazmax.modules.moderation.adapters.classifiers:PerspectiveClassifier` |
+| `moderation.store.postgres` | Moderation records in Postgres | سجلات الإشراف في Postgres | stub | `py:kazmax.modules.moderation.adapters.store:PostgresModerationStore` |
 
 ## channels
 

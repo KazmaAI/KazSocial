@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId
-from kazmax.ports.moderation import (
+from kazmax.modules.moderation.ports import (
     CheckResult,
     ModerationPolicy,
     ModerationPolicyId,
@@ -14,7 +14,7 @@ from kazmax.ports.moderation import (
     ModerationStorePort,
     ModerationVerdict,
 )
-from kazmax.ports.x import XAccountId
+from kazmax.modules.conversations.ports import ConnectedAccountId
 
 
 class ModerationPolicyService:
@@ -24,7 +24,7 @@ class ModerationPolicyService:
         self._store = store
 
     async def policy_for(
-        self, ctx: Context, stage: ModerationStage, x_account_id: XAccountId | None
+        self, ctx: Context, stage: ModerationStage, account_id: ConnectedAccountId | None
     ) -> ModerationPolicy:
         """The policy of a stage: the account's own, else the workspace's, else the tenant's."""
         not_wired("moderation.policies")

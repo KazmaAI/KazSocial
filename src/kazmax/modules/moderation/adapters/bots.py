@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.moderation import AccountSignals, BotDetectorPort, BotScore
+from kazmax.modules.moderation.ports import AccountSignals, BotDetectorPort, BotScore
 
 
 class HeuristicBotDetector(Adapter, BotDetectorPort):

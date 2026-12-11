@@ -10,7 +10,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId
 from kazmax.ports.behaviour import BehaviourStorePort, Escalation, EscalationId, EscalationRule
-from kazmax.ports.moderation import CheckResult
+from kazmax.modules.moderation.ports import CheckResult
 from kazmax.ports.x import XAccountId
 
 

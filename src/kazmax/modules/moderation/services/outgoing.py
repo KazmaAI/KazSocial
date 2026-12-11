@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.moderation import (
+from kazmax.modules.moderation.ports import (
     LinkSafetyPort,
     ModerationClassifierPort,
     ModerationInput,
@@ -14,7 +14,7 @@ from kazmax.ports.moderation import (
     ModerationVerdict,
     PiiDetectorPort,
 )
-from kazmax.services.moderation.policies import ModerationPolicyService
+from kazmax.modules.moderation.services.policies import ModerationPolicyService
 
 
 class DraftModeration:

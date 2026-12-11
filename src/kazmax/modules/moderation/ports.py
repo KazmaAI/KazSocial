@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Final, NewType
+from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -28,7 +28,7 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.base import Port
 from kazmax.modules.models.ports import MediaRef
-from kazmax.ports.x import XAccountId
+from kazmax.modules.conversations.ports import ConnectedAccountId
 
 ModerationPolicyId = NewType("ModerationPolicyId", UUID)
 ModerationResultId = NewType("ModerationResultId", UUID)
@@ -140,7 +140,7 @@ class ModerationInput:
     text: str
     language: str | None = None
     x_user_id: str | None = None
-    x_account_id: XAccountId | None = None
+    account_id: ConnectedAccountId | None = None
     links: tuple[str, ...] = ()
     media: tuple[MediaRef, ...] = ()
     #: The conversation the text answers, for context (outside text).
@@ -184,13 +184,16 @@ class ModerationPolicy:
     stage: ModerationStage
     rules: tuple[CheckRule, ...]
     workspace_id: WorkspaceId | None = None
-    x_account_id: XAccountId | None = None
+    account_id: ConnectedAccountId | None = None
     languages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class ModerationRecord:
     """A verdict kept for audit and appeal (``moderation_results``)."""
+
+    __columns__: ClassVar[dict[str, object]] = {
+        "at": "created_at", "overridden_by": "reviewed_by", "subject_ref": ("subject_type", "subject_id")}
 
     id: ModerationResultId
     stage: ModerationStage

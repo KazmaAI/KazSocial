@@ -9,7 +9,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.models.ports import MediaRef
-from kazmax.ports.moderation import (
+from kazmax.modules.moderation.ports import (
     Blocklist,
     BlocklistEntry,
     BlocklistHit,

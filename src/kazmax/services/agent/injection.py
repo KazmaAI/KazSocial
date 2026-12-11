@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import FencedText
-from kazmax.ports.moderation import InjectionDetectorPort, InjectionFinding
+from kazmax.modules.moderation.ports import InjectionDetectorPort, InjectionFinding
 
 
 class InjectionScreen:

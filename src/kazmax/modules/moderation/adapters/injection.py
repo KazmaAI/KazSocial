@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.moderation import InjectionDetectorPort, InjectionFinding
+from kazmax.modules.moderation.ports import InjectionDetectorPort, InjectionFinding
 
 
 class HeuristicInjectionDetector(Adapter, InjectionDetectorPort):
