@@ -1392,102 +1392,102 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `knowledge.answers.approve` | Approve an answer | اعتماد إجابة | stub | `py:kazmax.services.knowledge.answers:ApprovedAnswerService.approve` |
-| `knowledge.answers.from_approved_reply` | Answers from approved replies | إجابات من الردود المعتمدة | stub | `py:kazmax.services.knowledge.answers:ApprovedAnswerService.from_approved_reply` |
-| `knowledge.answers.match` | Approved answer matching | مطابقة الإجابات المعتمدة | stub | `py:kazmax.services.knowledge.answers:ApprovedAnswerService.match` |
-| `knowledge.answers.propose` | Propose an approved answer | اقتراح إجابة معتمدة | stub | `py:kazmax.services.knowledge.answers:ApprovedAnswerService.propose` |
-| `knowledge.answers.withdraw` | Withdraw an answer | سحب إجابة | stub | `py:kazmax.services.knowledge.answers:ApprovedAnswerService.withdraw` |
-| `knowledge.audience.internal` | Knowledge audience: Internal: informs drafts only | جمهور المعرفة: داخلي: للاستئناس في المسودات فقط | stub | `py:kazmax.ports.knowledge:KnowledgeAudience.INTERNAL` |
-| `knowledge.audience.public` | Knowledge audience: Public: may be quoted | جمهور المعرفة: عام: يجوز الاقتباس منه | stub | `py:kazmax.ports.knowledge:KnowledgeAudience.PUBLIC` |
-| `knowledge.audience.restricted` | Knowledge audience: Restricted: staff only | جمهور المعرفة: مقيَّد: للموظفين فقط | stub | `py:kazmax.ports.knowledge:KnowledgeAudience.RESTRICTED` |
-| `knowledge.chunking` | Chunking | تقسيم المستندات | stub | `py:kazmax.services.knowledge.ingest:IngestService.chunk` |
-| `knowledge.chunking.strategy.fixed_tokens` | Chunking: Fixed size | التقسيم: حجم ثابت | stub | `py:kazmax.ports.knowledge:ChunkingStrategy.FIXED_TOKENS` |
-| `knowledge.chunking.strategy.pages` | Chunking: By pages | التقسيم: حسب الصفحات | stub | `py:kazmax.ports.knowledge:ChunkingStrategy.PAGES` |
-| `knowledge.chunking.strategy.question_answer` | Chunking: Question and answer pairs | التقسيم: أزواج سؤال وجواب | stub | `py:kazmax.ports.knowledge:ChunkingStrategy.QUESTION_ANSWER` |
-| `knowledge.chunking.strategy.semantic` | Chunking: By meaning | التقسيم: حسب المعنى | stub | `py:kazmax.ports.knowledge:ChunkingStrategy.SEMANTIC` |
-| `knowledge.chunking.strategy.sentences` | Chunking: By sentences | التقسيم: حسب الجمل | stub | `py:kazmax.ports.knowledge:ChunkingStrategy.SENTENCES` |
-| `knowledge.chunking.strategy.structure` | Chunking: By headings | التقسيم: حسب العناوين | stub | `py:kazmax.ports.knowledge:ChunkingStrategy.STRUCTURE` |
-| `knowledge.chunking.strategy.table_rows` | Chunking: By table rows | التقسيم: حسب صفوف الجدول | stub | `py:kazmax.ports.knowledge:ChunkingStrategy.TABLE_ROWS` |
-| `knowledge.citations` | Knowledge citations | الاستشهاد بالمعرفة | stub | `py:kazmax.services.knowledge.search:KnowledgeSearch.cite` |
-| `knowledge.collections` | Knowledge collections | مجموعات المعرفة | stub | `py:kazmax.services.knowledge.collections:CollectionService.save` |
-| `knowledge.collections.archive` | Collection archive | أرشفة المجموعات | stub | `py:kazmax.services.knowledge.collections:CollectionService.archive` |
-| `knowledge.collections.audience` | Who may see a collection | من يحق له رؤية المجموعة | stub | `py:kazmax.services.knowledge.collections:CollectionService.set_audience` |
-| `knowledge.connector.azure_blob` | Azure Blob Storage | تخزين Azure Blob | stub | `py:kazmax.adapters.knowledge.connectors:AzureBlobConnector` |
-| `knowledge.connector.box` | Box | خدمة Box | stub | `py:kazmax.adapters.knowledge.connectors:BoxConnector` |
-| `knowledge.connector.confluence` | Confluence | كونفلونس | stub | `py:kazmax.adapters.knowledge.connectors:ConfluenceConnector` |
-| `knowledge.connector.dropbox` | Dropbox | دروب بوكس | stub | `py:kazmax.adapters.knowledge.connectors:DropboxConnector` |
-| `knowledge.connector.folder` | Server folder | مجلد على الخادم | stub | `py:kazmax.adapters.knowledge.connectors:FolderConnector` |
-| `knowledge.connector.freshdesk_solutions` | Freshdesk solutions | حلول Freshdesk | stub | `py:kazmax.adapters.knowledge.connectors:FreshdeskSolutionsConnector` |
-| `knowledge.connector.github` | GitHub repository | مستودع GitHub | stub | `py:kazmax.adapters.knowledge.connectors:GitHubConnector` |
-| `knowledge.connector.google_cloud_storage` | Google Cloud Storage | تخزين Google Cloud | stub | `py:kazmax.adapters.knowledge.connectors:GcsConnector` |
-| `knowledge.connector.google_drive` | Google Drive | جوجل درايف | stub | `py:kazmax.adapters.knowledge.connectors:GoogleDriveConnector` |
-| `knowledge.connector.notion` | Notion | نوشن | stub | `py:kazmax.adapters.knowledge.connectors:NotionConnector` |
-| `knowledge.connector.rss` | News feed | موجز أخبار | stub | `py:kazmax.adapters.knowledge.connectors:RssConnector` |
-| `knowledge.connector.s3` | S3 folder | مجلد S3 | stub | `py:kazmax.adapters.knowledge.connectors:S3Connector` |
-| `knowledge.connector.servicenow_kb` | ServiceNow knowledge base | قاعدة معارف ServiceNow | stub | `py:kazmax.adapters.knowledge.connectors:ServiceNowKbConnector` |
-| `knowledge.connector.sharepoint` | SharePoint and OneDrive | شيربوينت وون درايف | stub | `py:kazmax.adapters.knowledge.connectors:SharePointConnector` |
-| `knowledge.connector.zendesk_guide` | Zendesk help centre | مركز مساعدة Zendesk | stub | `py:kazmax.adapters.knowledge.connectors:ZendeskGuideConnector` |
+| `knowledge.answers.approve` | Approve an answer | اعتماد إجابة | stub | `py:kazmax.modules.knowledge.services.answers:ApprovedAnswerService.approve` |
+| `knowledge.answers.from_approved_reply` | Answers from approved replies | إجابات من الردود المعتمدة | stub | `py:kazmax.modules.knowledge.services.answers:ApprovedAnswerService.from_approved_reply` |
+| `knowledge.answers.match` | Approved answer matching | مطابقة الإجابات المعتمدة | stub | `py:kazmax.modules.knowledge.services.answers:ApprovedAnswerService.match` |
+| `knowledge.answers.propose` | Propose an approved answer | اقتراح إجابة معتمدة | stub | `py:kazmax.modules.knowledge.services.answers:ApprovedAnswerService.propose` |
+| `knowledge.answers.withdraw` | Withdraw an answer | سحب إجابة | stub | `py:kazmax.modules.knowledge.services.answers:ApprovedAnswerService.withdraw` |
+| `knowledge.audience.internal` | Knowledge audience: Internal: informs drafts only | جمهور المعرفة: داخلي: للاستئناس في المسودات فقط | stub | `py:kazmax.modules.knowledge.ports:KnowledgeAudience.INTERNAL` |
+| `knowledge.audience.public` | Knowledge audience: Public: may be quoted | جمهور المعرفة: عام: يجوز الاقتباس منه | stub | `py:kazmax.modules.knowledge.ports:KnowledgeAudience.PUBLIC` |
+| `knowledge.audience.restricted` | Knowledge audience: Restricted: staff only | جمهور المعرفة: مقيَّد: للموظفين فقط | stub | `py:kazmax.modules.knowledge.ports:KnowledgeAudience.RESTRICTED` |
+| `knowledge.chunking` | Chunking | تقسيم المستندات | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.chunk` |
+| `knowledge.chunking.strategy.fixed_tokens` | Chunking: Fixed size | التقسيم: حجم ثابت | stub | `py:kazmax.modules.knowledge.ports:ChunkingStrategy.FIXED_TOKENS` |
+| `knowledge.chunking.strategy.pages` | Chunking: By pages | التقسيم: حسب الصفحات | stub | `py:kazmax.modules.knowledge.ports:ChunkingStrategy.PAGES` |
+| `knowledge.chunking.strategy.question_answer` | Chunking: Question and answer pairs | التقسيم: أزواج سؤال وجواب | stub | `py:kazmax.modules.knowledge.ports:ChunkingStrategy.QUESTION_ANSWER` |
+| `knowledge.chunking.strategy.semantic` | Chunking: By meaning | التقسيم: حسب المعنى | stub | `py:kazmax.modules.knowledge.ports:ChunkingStrategy.SEMANTIC` |
+| `knowledge.chunking.strategy.sentences` | Chunking: By sentences | التقسيم: حسب الجمل | stub | `py:kazmax.modules.knowledge.ports:ChunkingStrategy.SENTENCES` |
+| `knowledge.chunking.strategy.structure` | Chunking: By headings | التقسيم: حسب العناوين | stub | `py:kazmax.modules.knowledge.ports:ChunkingStrategy.STRUCTURE` |
+| `knowledge.chunking.strategy.table_rows` | Chunking: By table rows | التقسيم: حسب صفوف الجدول | stub | `py:kazmax.modules.knowledge.ports:ChunkingStrategy.TABLE_ROWS` |
+| `knowledge.citations` | Knowledge citations | الاستشهاد بالمعرفة | stub | `py:kazmax.modules.knowledge.services.search:KnowledgeSearch.cite` |
+| `knowledge.collections` | Knowledge collections | مجموعات المعرفة | stub | `py:kazmax.modules.knowledge.services.collections:CollectionService.save` |
+| `knowledge.collections.archive` | Collection archive | أرشفة المجموعات | stub | `py:kazmax.modules.knowledge.services.collections:CollectionService.archive` |
+| `knowledge.collections.audience` | Who may see a collection | من يحق له رؤية المجموعة | stub | `py:kazmax.modules.knowledge.services.collections:CollectionService.set_audience` |
+| `knowledge.connector.azure_blob` | Azure Blob Storage | تخزين Azure Blob | stub | `py:kazmax.modules.knowledge.adapters.connectors:AzureBlobConnector` |
+| `knowledge.connector.box` | Box | خدمة Box | stub | `py:kazmax.modules.knowledge.adapters.connectors:BoxConnector` |
+| `knowledge.connector.confluence` | Confluence | كونفلونس | stub | `py:kazmax.modules.knowledge.adapters.connectors:ConfluenceConnector` |
+| `knowledge.connector.dropbox` | Dropbox | دروب بوكس | stub | `py:kazmax.modules.knowledge.adapters.connectors:DropboxConnector` |
+| `knowledge.connector.folder` | Server folder | مجلد على الخادم | stub | `py:kazmax.modules.knowledge.adapters.connectors:FolderConnector` |
+| `knowledge.connector.freshdesk_solutions` | Freshdesk solutions | حلول Freshdesk | stub | `py:kazmax.modules.knowledge.adapters.connectors:FreshdeskSolutionsConnector` |
+| `knowledge.connector.github` | GitHub repository | مستودع GitHub | stub | `py:kazmax.modules.knowledge.adapters.connectors:GitHubConnector` |
+| `knowledge.connector.google_cloud_storage` | Google Cloud Storage | تخزين Google Cloud | stub | `py:kazmax.modules.knowledge.adapters.connectors:GcsConnector` |
+| `knowledge.connector.google_drive` | Google Drive | جوجل درايف | stub | `py:kazmax.modules.knowledge.adapters.connectors:GoogleDriveConnector` |
+| `knowledge.connector.notion` | Notion | نوشن | stub | `py:kazmax.modules.knowledge.adapters.connectors:NotionConnector` |
+| `knowledge.connector.rss` | News feed | موجز أخبار | stub | `py:kazmax.modules.knowledge.adapters.connectors:RssConnector` |
+| `knowledge.connector.s3` | S3 folder | مجلد S3 | stub | `py:kazmax.modules.knowledge.adapters.connectors:S3Connector` |
+| `knowledge.connector.servicenow_kb` | ServiceNow knowledge base | قاعدة معارف ServiceNow | stub | `py:kazmax.modules.knowledge.adapters.connectors:ServiceNowKbConnector` |
+| `knowledge.connector.sharepoint` | SharePoint and OneDrive | شيربوينت وون درايف | stub | `py:kazmax.modules.knowledge.adapters.connectors:SharePointConnector` |
+| `knowledge.connector.zendesk_guide` | Zendesk help centre | مركز مساعدة Zendesk | stub | `py:kazmax.modules.knowledge.adapters.connectors:ZendeskGuideConnector` |
 | `knowledge.data.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `table:approved_answers` |
 | `knowledge.data.chunks` | Document chunks | مقاطع المستندات | stub | `table:kb_chunks` |
 | `knowledge.data.collections` | Knowledge collections | مجموعات المعرفة | stub | `table:kb_collections` |
 | `knowledge.data.document_versions` | Document versions | إصدارات المستندات | stub | `table:kb_document_versions` |
 | `knowledge.data.documents` | Knowledge documents | مستندات المعرفة | stub | `table:kb_documents` |
 | `knowledge.data.vectors` | Knowledge vectors | متجهات المعرفة | stub | `table:kb_vectors` |
-| `knowledge.embeddings` | Knowledge embeddings | التمثيلات المتجهية للمعرفة | stub | `py:kazmax.services.knowledge.ingest:IngestService.embed` |
-| `knowledge.expiry` | Knowledge expiry | انتهاء صلاحية المعرفة | stub | `py:kazmax.services.knowledge.lifecycle:KnowledgeLifecycle.expire_due` |
-| `knowledge.expiry.reminders` | Expiry reminders | التذكير بانتهاء الصلاحية | stub | `py:kazmax.services.knowledge.lifecycle:KnowledgeLifecycle.remind_owners` |
-| `knowledge.index.azure_ai_search` | Knowledge index on Azure AI Search | فهرس المعرفة على Azure AI Search | stub | `py:kazmax.adapters.knowledge.search_engines:AzureAISearchIndex` |
-| `knowledge.index.elasticsearch` | Knowledge index on Elasticsearch | فهرس المعرفة على Elasticsearch | stub | `py:kazmax.adapters.knowledge.search_engines:ElasticsearchIndex` |
-| `knowledge.index.opensearch` | Knowledge index on OpenSearch | فهرس المعرفة على OpenSearch | stub | `py:kazmax.adapters.knowledge.search_engines:OpenSearchIndex` |
-| `knowledge.index.vector_store` | Knowledge index on the vector store | فهرس المعرفة على مخزن المتجهات | stub | `py:kazmax.adapters.knowledge.search_engines:VectorStoreIndex` |
-| `knowledge.ingest.malware_scan` | Malware scan before reading | فحص البرمجيات الخبيثة قبل القراءة | stub | `py:kazmax.services.knowledge.ingest:IngestService.scan` |
-| `knowledge.ingest.ocr` | Arabic OCR | التعرّف الضوئي على النص العربي | stub | `py:kazmax.services.knowledge.ingest:IngestService.recognise` |
-| `knowledge.ingest.parse` | Document parsing | قراءة المستندات | stub | `py:kazmax.services.knowledge.ingest:IngestService.parse` |
-| `knowledge.ingest.sitemap` | Sitemap crawl | الزحف عبر خريطة الموقع | stub | `py:kazmax.services.knowledge.ingest:IngestService.crawl_sitemap` |
-| `knowledge.ingest.sync` | Connector sync | مزامنة الموصلات | stub | `py:kazmax.services.knowledge.ingest:IngestService.sync_source` |
-| `knowledge.ingest.upload` | Document upload | رفع المستندات | stub | `py:kazmax.services.knowledge.ingest:IngestService.upload` |
-| `knowledge.ingest.web_page` | Web page import | استيراد صفحات الويب | stub | `py:kazmax.services.knowledge.ingest:IngestService.import_page` |
-| `knowledge.ocr.aws_textract` | Amazon Textract | خدمة Amazon Textract | stub | `py:kazmax.adapters.knowledge.ocr:AwsTextractOcr` |
-| `knowledge.ocr.azure` | Azure AI Document Intelligence Read | القراءة عبر Azure AI Document Intelligence | stub | `py:kazmax.adapters.knowledge.ocr:AzureReadOcr` |
-| `knowledge.ocr.easyocr` | EasyOCR | التعرّف الضوئي عبر EasyOCR | stub | `py:kazmax.adapters.knowledge.ocr:EasyOcr` |
-| `knowledge.ocr.google` | Google Cloud Vision OCR | التعرّف الضوئي عبر Google Cloud Vision | stub | `py:kazmax.adapters.knowledge.ocr:GoogleVisionOcr` |
-| `knowledge.ocr.mistral` | Mistral OCR | التعرّف الضوئي عبر Mistral OCR | stub | `py:kazmax.adapters.knowledge.ocr:MistralOcr` |
-| `knowledge.ocr.model` | Text recognition by a vision model | التعرّف على النص بنموذج رؤية | stub | `py:kazmax.adapters.knowledge.ocr:ModelOcr` |
-| `knowledge.ocr.paddle` | PaddleOCR | التعرّف الضوئي عبر PaddleOCR | stub | `py:kazmax.adapters.knowledge.ocr:PaddleOcr` |
-| `knowledge.ocr.tesseract` | Tesseract OCR | التعرّف الضوئي عبر Tesseract | stub | `py:kazmax.adapters.knowledge.ocr:TesseractOcr` |
-| `knowledge.parser.azure_document_intelligence` | Azure AI Document Intelligence layout | تحليل التخطيط عبر Azure AI Document Intelligence | stub | `py:kazmax.adapters.knowledge.parsers:AzureLayoutParser` |
-| `knowledge.parser.csv` | CSV reader | قارئ جداول CSV | stub | `py:kazmax.adapters.knowledge.parsers:CsvParser` |
-| `knowledge.parser.docling` | Docling | مكتبة Docling | stub | `py:kazmax.adapters.knowledge.parsers:DoclingParser` |
-| `knowledge.parser.docx` | Word reader | قارئ مستندات Word | stub | `py:kazmax.adapters.knowledge.parsers:DocxParser` |
-| `knowledge.parser.email` | Email reader | قارئ رسائل البريد الإلكتروني | stub | `py:kazmax.adapters.knowledge.parsers:EmailParser` |
-| `knowledge.parser.epub` | E-book reader | قارئ الكتب الإلكترونية | stub | `py:kazmax.adapters.knowledge.parsers:EpubParser` |
-| `knowledge.parser.google_document_ai` | Google Document AI layout | تحليل التخطيط عبر Google Document AI | stub | `py:kazmax.adapters.knowledge.parsers:GoogleDocumentAiParser` |
-| `knowledge.parser.html` | Web page reader | قارئ صفحات الويب | stub | `py:kazmax.adapters.knowledge.parsers:HtmlParser` |
-| `knowledge.parser.json` | JSON reader | قارئ ملفات JSON | stub | `py:kazmax.adapters.knowledge.parsers:JsonParser` |
-| `knowledge.parser.legacy_office` | Older Office files reader | قارئ ملفات Office القديمة | stub | `py:kazmax.adapters.knowledge.parsers:LegacyOfficeParser` |
-| `knowledge.parser.llamaparse` | LlamaParse | خدمة LlamaParse | stub | `py:kazmax.adapters.knowledge.parsers:LlamaParseParser` |
-| `knowledge.parser.markdown` | Markdown reader | قارئ نصوص Markdown | stub | `py:kazmax.adapters.knowledge.parsers:MarkdownParser` |
-| `knowledge.parser.opendocument` | OpenDocument reader | قارئ مستندات OpenDocument | stub | `py:kazmax.adapters.knowledge.parsers:OpenDocumentParser` |
-| `knowledge.parser.pdf` | PDF reader | قارئ ملفات PDF | stub | `py:kazmax.adapters.knowledge.parsers:PdfParser` |
-| `knowledge.parser.pptx` | PowerPoint reader | قارئ عروض PowerPoint | stub | `py:kazmax.adapters.knowledge.parsers:PptxParser` |
-| `knowledge.parser.rtf` | Rich text reader | قارئ النصوص المنسّقة RTF | stub | `py:kazmax.adapters.knowledge.parsers:RtfParser` |
-| `knowledge.parser.text` | Plain text reader | قارئ النصوص العادية | stub | `py:kazmax.adapters.knowledge.parsers:TextParser` |
-| `knowledge.parser.tika` | Apache Tika | خادم Apache Tika | stub | `py:kazmax.adapters.knowledge.parsers:TikaParser` |
-| `knowledge.parser.unstructured` | Unstructured | مكتبة Unstructured | stub | `py:kazmax.adapters.knowledge.parsers:UnstructuredParser` |
-| `knowledge.parser.xlsx` | Excel reader | قارئ مصنفات Excel | stub | `py:kazmax.adapters.knowledge.parsers:XlsxParser` |
-| `knowledge.reindex` | Reindexing | إعادة الفهرسة | stub | `py:kazmax.services.knowledge.ingest:IngestService.reindex` |
-| `knowledge.retention` | Knowledge retention | الاحتفاظ بالمعرفة | stub | `py:kazmax.services.knowledge.lifecycle:KnowledgeLifecycle.apply_retention` |
-| `knowledge.search` | Hybrid knowledge search | البحث المختلط في المعرفة | stub | `py:kazmax.services.knowledge.search:KnowledgeSearch.search` |
-| `knowledge.search.fenced_context` | Knowledge read as data | المعرفة المقروءة بوصفها بيانات | stub | `py:kazmax.services.knowledge.search:KnowledgeSearch.as_fenced` |
-| `knowledge.search.mode.full_text` | Search: Words | البحث: بالكلمات | stub | `py:kazmax.ports.knowledge:SearchMode.FULL_TEXT` |
-| `knowledge.search.mode.hybrid` | Search: Words and meaning | البحث: بالكلمات والمعنى | stub | `py:kazmax.ports.knowledge:SearchMode.HYBRID` |
-| `knowledge.search.mode.vector` | Search: Meaning | البحث: بالمعنى | stub | `py:kazmax.ports.knowledge:SearchMode.VECTOR` |
-| `knowledge.search.rerank` | Knowledge reranking | إعادة ترتيب نتائج المعرفة | stub | `py:kazmax.services.knowledge.search:KnowledgeSearch.rerank` |
-| `knowledge.store.in_memory` | Knowledge in the process | المعرفة داخل العملية | stub | `py:kazmax.adapters.knowledge.in_memory:InMemoryKnowledgeStore` |
-| `knowledge.store.postgres` | Knowledge in Postgres | المعرفة في Postgres | stub | `py:kazmax.adapters.knowledge.postgres:PostgresKnowledgeStore` |
-| `knowledge.versions` | Document versions | إصدارات المستندات | stub | `py:kazmax.services.knowledge.ingest:IngestService.new_version` |
-| `knowledge.versions.compare` | Version comparison | مقارنة الإصدارات | stub | `py:kazmax.services.knowledge.lifecycle:KnowledgeLifecycle.compare_versions` |
-| `knowledge.versions.restore` | Version restore | استعادة إصدار | stub | `py:kazmax.services.knowledge.lifecycle:KnowledgeLifecycle.restore_version` |
+| `knowledge.embeddings` | Knowledge embeddings | التمثيلات المتجهية للمعرفة | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.embed` |
+| `knowledge.expiry` | Knowledge expiry | انتهاء صلاحية المعرفة | stub | `py:kazmax.modules.knowledge.services.lifecycle:KnowledgeLifecycle.expire_due` |
+| `knowledge.expiry.reminders` | Expiry reminders | التذكير بانتهاء الصلاحية | stub | `py:kazmax.modules.knowledge.services.lifecycle:KnowledgeLifecycle.remind_owners` |
+| `knowledge.index.azure_ai_search` | Knowledge index on Azure AI Search | فهرس المعرفة على Azure AI Search | stub | `py:kazmax.modules.knowledge.adapters.search_engines:AzureAISearchIndex` |
+| `knowledge.index.elasticsearch` | Knowledge index on Elasticsearch | فهرس المعرفة على Elasticsearch | stub | `py:kazmax.modules.knowledge.adapters.search_engines:ElasticsearchIndex` |
+| `knowledge.index.opensearch` | Knowledge index on OpenSearch | فهرس المعرفة على OpenSearch | stub | `py:kazmax.modules.knowledge.adapters.search_engines:OpenSearchIndex` |
+| `knowledge.index.vector_store` | Knowledge index on the vector store | فهرس المعرفة على مخزن المتجهات | stub | `py:kazmax.modules.knowledge.adapters.search_engines:VectorStoreIndex` |
+| `knowledge.ingest.malware_scan` | Malware scan before reading | فحص البرمجيات الخبيثة قبل القراءة | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.scan` |
+| `knowledge.ingest.ocr` | Arabic OCR | التعرّف الضوئي على النص العربي | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.recognise` |
+| `knowledge.ingest.parse` | Document parsing | قراءة المستندات | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.parse` |
+| `knowledge.ingest.sitemap` | Sitemap crawl | الزحف عبر خريطة الموقع | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.crawl_sitemap` |
+| `knowledge.ingest.sync` | Connector sync | مزامنة الموصلات | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.sync_source` |
+| `knowledge.ingest.upload` | Document upload | رفع المستندات | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.upload` |
+| `knowledge.ingest.web_page` | Web page import | استيراد صفحات الويب | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.import_page` |
+| `knowledge.ocr.aws_textract` | Amazon Textract | خدمة Amazon Textract | stub | `py:kazmax.modules.knowledge.adapters.ocr:AwsTextractOcr` |
+| `knowledge.ocr.azure` | Azure AI Document Intelligence Read | القراءة عبر Azure AI Document Intelligence | stub | `py:kazmax.modules.knowledge.adapters.ocr:AzureReadOcr` |
+| `knowledge.ocr.easyocr` | EasyOCR | التعرّف الضوئي عبر EasyOCR | stub | `py:kazmax.modules.knowledge.adapters.ocr:EasyOcr` |
+| `knowledge.ocr.google` | Google Cloud Vision OCR | التعرّف الضوئي عبر Google Cloud Vision | stub | `py:kazmax.modules.knowledge.adapters.ocr:GoogleVisionOcr` |
+| `knowledge.ocr.mistral` | Mistral OCR | التعرّف الضوئي عبر Mistral OCR | stub | `py:kazmax.modules.knowledge.adapters.ocr:MistralOcr` |
+| `knowledge.ocr.model` | Text recognition by a vision model | التعرّف على النص بنموذج رؤية | stub | `py:kazmax.modules.knowledge.adapters.ocr:ModelOcr` |
+| `knowledge.ocr.paddle` | PaddleOCR | التعرّف الضوئي عبر PaddleOCR | stub | `py:kazmax.modules.knowledge.adapters.ocr:PaddleOcr` |
+| `knowledge.ocr.tesseract` | Tesseract OCR | التعرّف الضوئي عبر Tesseract | stub | `py:kazmax.modules.knowledge.adapters.ocr:TesseractOcr` |
+| `knowledge.parser.azure_document_intelligence` | Azure AI Document Intelligence layout | تحليل التخطيط عبر Azure AI Document Intelligence | stub | `py:kazmax.modules.knowledge.adapters.parsers:AzureLayoutParser` |
+| `knowledge.parser.csv` | CSV reader | قارئ جداول CSV | stub | `py:kazmax.modules.knowledge.adapters.parsers:CsvParser` |
+| `knowledge.parser.docling` | Docling | مكتبة Docling | stub | `py:kazmax.modules.knowledge.adapters.parsers:DoclingParser` |
+| `knowledge.parser.docx` | Word reader | قارئ مستندات Word | stub | `py:kazmax.modules.knowledge.adapters.parsers:DocxParser` |
+| `knowledge.parser.email` | Email reader | قارئ رسائل البريد الإلكتروني | stub | `py:kazmax.modules.knowledge.adapters.parsers:EmailParser` |
+| `knowledge.parser.epub` | E-book reader | قارئ الكتب الإلكترونية | stub | `py:kazmax.modules.knowledge.adapters.parsers:EpubParser` |
+| `knowledge.parser.google_document_ai` | Google Document AI layout | تحليل التخطيط عبر Google Document AI | stub | `py:kazmax.modules.knowledge.adapters.parsers:GoogleDocumentAiParser` |
+| `knowledge.parser.html` | Web page reader | قارئ صفحات الويب | stub | `py:kazmax.modules.knowledge.adapters.parsers:HtmlParser` |
+| `knowledge.parser.json` | JSON reader | قارئ ملفات JSON | stub | `py:kazmax.modules.knowledge.adapters.parsers:JsonParser` |
+| `knowledge.parser.legacy_office` | Older Office files reader | قارئ ملفات Office القديمة | stub | `py:kazmax.modules.knowledge.adapters.parsers:LegacyOfficeParser` |
+| `knowledge.parser.llamaparse` | LlamaParse | خدمة LlamaParse | stub | `py:kazmax.modules.knowledge.adapters.parsers:LlamaParseParser` |
+| `knowledge.parser.markdown` | Markdown reader | قارئ نصوص Markdown | stub | `py:kazmax.modules.knowledge.adapters.parsers:MarkdownParser` |
+| `knowledge.parser.opendocument` | OpenDocument reader | قارئ مستندات OpenDocument | stub | `py:kazmax.modules.knowledge.adapters.parsers:OpenDocumentParser` |
+| `knowledge.parser.pdf` | PDF reader | قارئ ملفات PDF | stub | `py:kazmax.modules.knowledge.adapters.parsers:PdfParser` |
+| `knowledge.parser.pptx` | PowerPoint reader | قارئ عروض PowerPoint | stub | `py:kazmax.modules.knowledge.adapters.parsers:PptxParser` |
+| `knowledge.parser.rtf` | Rich text reader | قارئ النصوص المنسّقة RTF | stub | `py:kazmax.modules.knowledge.adapters.parsers:RtfParser` |
+| `knowledge.parser.text` | Plain text reader | قارئ النصوص العادية | stub | `py:kazmax.modules.knowledge.adapters.parsers:TextParser` |
+| `knowledge.parser.tika` | Apache Tika | خادم Apache Tika | stub | `py:kazmax.modules.knowledge.adapters.parsers:TikaParser` |
+| `knowledge.parser.unstructured` | Unstructured | مكتبة Unstructured | stub | `py:kazmax.modules.knowledge.adapters.parsers:UnstructuredParser` |
+| `knowledge.parser.xlsx` | Excel reader | قارئ مصنفات Excel | stub | `py:kazmax.modules.knowledge.adapters.parsers:XlsxParser` |
+| `knowledge.reindex` | Reindexing | إعادة الفهرسة | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.reindex` |
+| `knowledge.retention` | Knowledge retention | الاحتفاظ بالمعرفة | stub | `py:kazmax.modules.knowledge.services.lifecycle:KnowledgeLifecycle.apply_retention` |
+| `knowledge.search` | Hybrid knowledge search | البحث المختلط في المعرفة | stub | `py:kazmax.modules.knowledge.services.search:KnowledgeSearch.search` |
+| `knowledge.search.fenced_context` | Knowledge read as data | المعرفة المقروءة بوصفها بيانات | stub | `py:kazmax.modules.knowledge.services.search:KnowledgeSearch.as_fenced` |
+| `knowledge.search.mode.full_text` | Search: Words | البحث: بالكلمات | stub | `py:kazmax.modules.knowledge.ports:SearchMode.FULL_TEXT` |
+| `knowledge.search.mode.hybrid` | Search: Words and meaning | البحث: بالكلمات والمعنى | stub | `py:kazmax.modules.knowledge.ports:SearchMode.HYBRID` |
+| `knowledge.search.mode.vector` | Search: Meaning | البحث: بالمعنى | stub | `py:kazmax.modules.knowledge.ports:SearchMode.VECTOR` |
+| `knowledge.search.rerank` | Knowledge reranking | إعادة ترتيب نتائج المعرفة | stub | `py:kazmax.modules.knowledge.services.search:KnowledgeSearch.rerank` |
+| `knowledge.store.in_memory` | Knowledge in the process | المعرفة داخل العملية | stub | `py:kazmax.modules.knowledge.adapters.in_memory:InMemoryKnowledgeStore` |
+| `knowledge.store.postgres` | Knowledge in Postgres | المعرفة في Postgres | stub | `py:kazmax.modules.knowledge.adapters.postgres:PostgresKnowledgeStore` |
+| `knowledge.versions` | Document versions | إصدارات المستندات | stub | `py:kazmax.modules.knowledge.services.ingest:IngestService.new_version` |
+| `knowledge.versions.compare` | Version comparison | مقارنة الإصدارات | stub | `py:kazmax.modules.knowledge.services.lifecycle:KnowledgeLifecycle.compare_versions` |
+| `knowledge.versions.restore` | Version restore | استعادة إصدار | stub | `py:kazmax.modules.knowledge.services.lifecycle:KnowledgeLifecycle.restore_version` |
 
 ## models
 

@@ -14,7 +14,7 @@ from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
 class KnowledgeSearchTool(Adapter, ToolPort):
     """Knowledge search. Stub: every method raises NotWired.
 
-    Wraps kazmax.services.knowledge.search (given by wiring); public and internal collections only,
+    Wraps kazmax.modules.knowledge.services.search (given by wiring); public and internal collections only,
     never restricted ones. Tier: safe.
     """
 

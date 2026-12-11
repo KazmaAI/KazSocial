@@ -8,8 +8,14 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import FencedText
-from kazmax.ports.knowledge import Citation, CollectionId, KnowledgeHit, KnowledgeIndexPort, SearchMode
+from kazmax.kernel.fence import FencedText
+from kazmax.modules.knowledge.ports import (
+    Citation,
+    CollectionId,
+    KnowledgeHit,
+    KnowledgeIndexPort,
+    SearchMode,
+)
 from kazmax.modules.models.ports import EmbeddingPort, RerankPort
 
 

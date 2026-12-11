@@ -13,7 +13,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.base import Adapter
-from kazmax.ports.knowledge import (
+from kazmax.modules.knowledge.ports import (
     AnswerState,
     ApprovedAnswer,
     ApprovedAnswerId,

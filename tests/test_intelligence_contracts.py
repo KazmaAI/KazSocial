@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import importlib
+import importlib.util
 import inspect
 from collections.abc import Iterable
 from types import ModuleType
@@ -36,9 +37,15 @@ BY_ID = {opt.id: opt for opt in OPTIONS}
 
 
 def _modules(prefix: str, names: Iterable[str]) -> list[ModuleType]:
+    """The legacy packages still present, then the same kind of package of every intelligence module."""
     out: list[ModuleType] = []
     for name in names:
-        out.extend(gates.import_all(f"{prefix}.{name}"))
+        if importlib.util.find_spec(f"{prefix}.{name}") is not None:
+            out.extend(gates.import_all(f"{prefix}.{name}"))
+    kind = prefix.rsplit(".", 1)[1]
+    for module in INTELLIGENCE_MODULES:
+        if importlib.util.find_spec(f"kazmax.modules.{module}.{kind}") is not None:
+            out.extend(gates.import_all(f"kazmax.modules.{module}.{kind}"))
     return out
 
 
@@ -49,9 +56,7 @@ def ports() -> list[type[Port]]:
 
 @pytest.fixture(scope="module")
 def adapters() -> list[type[Adapter]]:
-    moved = [m for m in gates.import_all("kazmax.modules") if any(
-        m.__name__.startswith(f"kazmax.modules.{i}.adapters") for i in INTELLIGENCE_MODULES)]
-    return gates.adapter_classes(_modules("kazmax.adapters", ADAPTER_PACKAGES) + moved)
+    return gates.adapter_classes(_modules("kazmax.adapters", ADAPTER_PACKAGES))
 
 
 @pytest.fixture(scope="module")

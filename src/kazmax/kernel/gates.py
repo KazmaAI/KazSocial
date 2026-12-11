@@ -388,9 +388,18 @@ def _split_columns(body: str) -> dict[str, str]:
     out = {}
     for part in parts:
         words = part.split()
-        if words and words[0].lower() not in _CONSTRAINT_WORDS:
+        if words and not _is_constraint(words):
             out[words[0].lower()] = part
     return out
+
+
+def _is_constraint(words: list[str]) -> bool:
+    """Whether a table entry is a constraint, not a column that happens to share a keyword's name."""
+    first = words[0].lower()
+    if first not in _CONSTRAINT_WORDS:
+        return False
+    following = words[1].lower() if len(words) > 1 else ""
+    return first == "constraint" or following.startswith("(") or following in ("key", "using")
 
 
 def _enum_of(hint: object) -> type[enum.Enum] | None:

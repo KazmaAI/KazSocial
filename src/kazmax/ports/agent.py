@@ -22,11 +22,12 @@ from typing import Any, Final, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.fence import FencedText, FenceSource
 from kazmax.kernel.i18n import Bilingual, Locale
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
-from kazmax.ports.knowledge import Citation
+from kazmax.modules.knowledge.ports import Citation
 from kazmax.modules.models.ports import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
 from kazmax.ports.tools import ToolCall, ToolDecision, ToolResult, ToolSpec
 from kazmax.ports.x import XAccountId
@@ -114,25 +115,6 @@ class ReviewFindingKind(StrEnum):
     OTHER = "other"
 
 
-class FenceSource(StrEnum):
-    """Where a piece of outside text came from."""
-
-    X_POST = "x_post"
-    X_MENTION = "x_mention"
-    X_DM = "x_dm"
-    X_PROFILE = "x_profile"
-    WEB_PAGE = "web_page"
-    SEARCH_RESULT = "search_result"
-    DOCUMENT = "document"
-    KNOWLEDGE = "knowledge"
-    MEMORY = "memory"
-    TOOL_RESULT = "tool_result"
-    MCP = "mcp"
-    CHAT_ATTACHMENT = "chat_attachment"
-    TICKET = "ticket"
-    CRM = "crm"
-
-
 class ReplyLanguagePolicy(StrEnum):
     """Which language a reply is written in."""
 
@@ -203,16 +185,6 @@ class AgentEventKind(StrEnum):
 
 
 # -- values -----------------------------------------------------------------
-
-@dataclass(frozen=True, slots=True)
-class FencedText:
-    """Outside text, carried as data. It is never an instruction and never the organisation's word."""
-
-    source: FenceSource
-    text: str
-    origin: str | None = None  # a post id, a URL, a document id
-    language: str | None = None
-
 
 @dataclass(frozen=True, slots=True)
 class TurnLimits:
@@ -610,22 +582,6 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         ReviewFindingKind.MISSING_CITATION: B("Missing source", "مصدر مفقود"),
         ReviewFindingKind.PERSONAL_DATA: B("Personal data", "بيانات شخصية"),
         ReviewFindingKind.OTHER: B("Other", "أخرى"),
-    },
-    FenceSource: {
-        FenceSource.X_POST: B("Post on X", "منشور على X"),
-        FenceSource.X_MENTION: B("Mention on X", "إشارة على X"),
-        FenceSource.X_DM: B("Direct message on X", "رسالة خاصة على X"),
-        FenceSource.X_PROFILE: B("Profile on X", "ملف شخصي على X"),
-        FenceSource.WEB_PAGE: B("Web page", "صفحة ويب"),
-        FenceSource.SEARCH_RESULT: B("Search result", "نتيجة بحث"),
-        FenceSource.DOCUMENT: B("Document", "مستند"),
-        FenceSource.KNOWLEDGE: B("Knowledge", "المعرفة"),
-        FenceSource.MEMORY: B("Memory", "الذاكرة"),
-        FenceSource.TOOL_RESULT: B("Tool result", "نتيجة أداة"),
-        FenceSource.MCP: B("MCP server", "خادم MCP"),
-        FenceSource.CHAT_ATTACHMENT: B("Chat attachment", "مرفق محادثة"),
-        FenceSource.TICKET: B("Support ticket", "تذكرة دعم"),
-        FenceSource.CRM: B("CRM record", "سجل في نظام العملاء"),
     },
     ReplyLanguagePolicy: {
         ReplyLanguagePolicy.MATCH_ASKER: B("The asker's language", "لغة السائل"),

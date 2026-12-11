@@ -1,0 +1,9 @@
+id = "knowledge"
+version = "0.1.0"
+title_en = "Knowledge"
+title_ar = "المعرفة"
+layer = 4
+kernel = ">=0.1,<1"
+requires = ["storage", "security", "tenancy", "privacy", "models"]
+prefixes = ["knowledge."]
+table_prefixes = ["kb_", "approved_"]

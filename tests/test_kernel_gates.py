@@ -307,6 +307,7 @@ class Good:
 
     id: UUID
     status: Status
+    exclude: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,7 +331,7 @@ RECORD_SQL = (
     "create table memory_facts (id uuid primary key, value text, person_id uuid, remark text,\n"
     "    owner_kind text, owner_hash bytea, origin_kind text,\n"
     "    status text not null check (status in ('current', 'ended')), kind text);\n"
-    "create table memory_good (id uuid primary key,\n"
+    "create table memory_good (id uuid primary key, exclude text[],\n"
     "    status text not null, check (status in ('current', 'ended', 'forgotten')));\n"
 )
 

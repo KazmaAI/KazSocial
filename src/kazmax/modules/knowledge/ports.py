@@ -21,10 +21,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Final, NewType
+from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.fence import FencedText
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId, WorkspaceId
@@ -160,6 +161,8 @@ class Citation:
 
 @dataclass(frozen=True, slots=True)
 class Collection:
+    """``kb_collections``: a collection of documents, with who may see it."""
+
     id: CollectionId
     name: str
     audience: KnowledgeAudience
@@ -174,6 +177,10 @@ class Collection:
 
 @dataclass(frozen=True, slots=True)
 class DocumentRef:
+    """``kb_documents``: one document of a collection."""
+
+    __columns__: ClassVar[dict[str, object]] = {"state": "status", "source_uri": "source_url"}
+
     id: DocumentId
     collection_id: CollectionId
     title: str
@@ -190,6 +197,10 @@ class DocumentRef:
 
 @dataclass(frozen=True, slots=True)
 class DocumentVersion:
+    """``kb_document_versions``: one version of a document."""
+
+    __columns__: ClassVar[dict[str, object]] = {"media": ("media_key", "mime_type"), "checksum": "sha256"}
+
     id: DocumentVersionId
     document_id: DocumentId
     version: int
@@ -238,6 +249,11 @@ class OcrResult:
 
 @dataclass(frozen=True, slots=True)
 class Chunk:
+    """``kb_chunks``: one passage of a document version."""
+
+    __columns__: ClassVar[dict[str, object]] = {
+        "version_id": "document_version_id", "ordinal": "seq", "text": "body", "tokens": "token_count"}
+
     id: ChunkId
     document_id: DocumentId
     version_id: DocumentVersionId
@@ -296,7 +312,10 @@ class KnowledgeHit:
 
 @dataclass(frozen=True, slots=True)
 class ApprovedAnswer:
-    """An answer a person signed off, in both languages."""
+    """``approved_answers``: an answer a person signed off, in both languages."""
+
+    __columns__: ClassVar[dict[str, object]] = {
+        "answer": ("answer_en", "answer_ar"), "expires_at": "valid_until"}
 
     id: ApprovedAnswerId
     questions: tuple[str, ...]  # the ways people ask it, in any language
@@ -312,7 +331,7 @@ class ApprovedAnswer:
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeSource:
-    """A place documents are imported or synced from."""
+    """``kb_sources``: a place documents are imported or synced from."""
 
     id: KnowledgeSourceId
     collection_id: CollectionId
@@ -592,3 +611,24 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         CitationKind.TOOL_RESULT: B("Tool result", "نتيجة أداة"),
     },
 }
+
+
+class KnowledgeSearchService(Protocol):
+    """The search other modules use: words and meaning, reranked, cited and fenced.
+
+    A module offers a service to other modules through a ``Protocol`` in its
+    ``ports.py`` (docs/08-modules.md); ``services.search.KnowledgeSearch`` meets it.
+    """
+
+    async def search(
+        self, ctx: Context, question: str, collection_ids: tuple[CollectionId, ...], mode: SearchMode,
+        language: str | None, limit: int,
+    ) -> tuple[KnowledgeHit, ...]: ...
+
+    async def rerank(
+        self, ctx: Context, question: str, hits: tuple[KnowledgeHit, ...],
+    ) -> tuple[KnowledgeHit, ...]: ...
+
+    async def cite(self, ctx: Context, hit: KnowledgeHit) -> Citation: ...
+
+    async def as_fenced(self, ctx: Context, hits: tuple[KnowledgeHit, ...]) -> tuple[FencedText, ...]: ...

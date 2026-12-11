@@ -6,7 +6,12 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.knowledge import DocumentId, DocumentVersionId, KnowledgeIndexPort, KnowledgeStorePort
+from kazmax.modules.knowledge.ports import (
+    DocumentId,
+    DocumentVersionId,
+    KnowledgeIndexPort,
+    KnowledgeStorePort,
+)
 
 
 class KnowledgeLifecycle:

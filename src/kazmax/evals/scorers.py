@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import DraftOutput
-from kazmax.ports.knowledge import Citation
+from kazmax.modules.knowledge.ports import Citation
 
 
 class Scorers:

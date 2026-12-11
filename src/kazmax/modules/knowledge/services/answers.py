@@ -6,7 +6,12 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import MemberId
-from kazmax.ports.knowledge import ApprovedAnswer, ApprovedAnswerId, KnowledgeIndexPort, KnowledgeStorePort
+from kazmax.modules.knowledge.ports import (
+    ApprovedAnswer,
+    ApprovedAnswerId,
+    KnowledgeIndexPort,
+    KnowledgeStorePort,
+)
 
 
 class ApprovedAnswerService:

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import LanguageDetectorPort
-from kazmax.ports.knowledge import (
+from kazmax.modules.knowledge.ports import (
     Chunk,
     ChunkingStrategy,
     CollectionId,

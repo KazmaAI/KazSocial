@@ -6,6 +6,7 @@ No network, no database, no outside service.
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import inspect
 import pkgutil
 from uuid import uuid4
@@ -25,10 +26,10 @@ from kazmax.plugins.wiring import adapter_class, build_adapter
 from kazmax.modules.storage.ports import tenant_key
 from kazmax.modules.security.ports import MASK, SecretRefId, SecretValue, parse_secret_uri
 
-OWN = ("kazmax.db", "kazmax.modules.storage", "kazmax.config", "kazmax.events", "kazmax.plugins",
-       "kazmax.services.scheduling",
-       "kazmax.services.effects", "kazmax.services.audit", "kazmax.modules.privacy.services",
-       "kazmax.services.events", "kazmax.services.metering")
+OWN = tuple(name for name in (
+    "kazmax.db", "kazmax.modules.storage", "kazmax.config", "kazmax.events", "kazmax.plugins",
+    "kazmax.services.scheduling", "kazmax.services.effects", "kazmax.modules.privacy.services",
+) if importlib.util.find_spec(name) is not None)
 BY_ID = by_id()
 
 

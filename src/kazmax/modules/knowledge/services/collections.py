@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.knowledge import Collection, CollectionId, KnowledgeAudience, KnowledgeStorePort
+from kazmax.modules.knowledge.ports import Collection, CollectionId, KnowledgeAudience, KnowledgeStorePort
 
 
 class CollectionService:
