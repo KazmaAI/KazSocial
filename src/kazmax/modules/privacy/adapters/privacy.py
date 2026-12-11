@@ -8,7 +8,7 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.privacy import (
+from kazmax.modules.privacy.ports import (
     BreachRecord,
     ConsentRecord,
     DataClass,

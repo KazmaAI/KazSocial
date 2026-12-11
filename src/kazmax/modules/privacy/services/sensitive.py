@@ -10,7 +10,7 @@ import logging
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.privacy import SENSITIVE_CATEGORIES
+from kazmax.modules.privacy.ports import SENSITIVE_CATEGORIES
 
 logger = logging.getLogger(__name__)
 

@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.privacy import DeletionReceipt, ErasurePort, PrivacyStorePort
+from kazmax.modules.privacy.ports import DeletionReceipt, ErasurePort, PrivacyStorePort
 
 logger = logging.getLogger(__name__)
 

@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import NewType
+from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -34,11 +34,11 @@ class DataClass(StrEnum):
     MEMBERS = "members"
     CREDENTIALS = "credentials"
     SESSIONS = "sessions"
-    X_ACCOUNTS = "x_accounts"
-    X_CONTENT_SEEN = "x_content_seen"
-    X_PUBLISHED = "x_published"
-    X_DIRECT_MESSAGES = "x_direct_messages"
-    X_METRICS = "x_metrics"
+    CONNECTED_ACCOUNTS = "connected_accounts"
+    NETWORK_CONTENT = "network_content"
+    PUBLISHED = "published"
+    PRIVATE_MESSAGES = "private_messages"
+    NETWORK_METRICS = "network_metrics"
     DRAFTS = "drafts"
     BEHAVIOUR = "behaviour"
     APPROVALS = "approvals"
@@ -132,6 +132,8 @@ class DataSubject:
 
 @dataclass(frozen=True, slots=True)
 class RetentionRule:
+    """``retention_policies``: how long one class of data is kept."""
+
     data_class: DataClass
     keep_days: int | None
     action: RetentionAction = RetentionAction.DELETE
@@ -141,6 +143,10 @@ class RetentionRule:
 
 @dataclass(frozen=True, slots=True)
 class LegalHoldRecord:
+    """``legal_holds``: a hold that stops deletion."""
+
+    __columns__: ClassVar[dict[str, object]] = {"subject": ("subject_kind", "subject_key_hash")}
+
     id: HoldId
     reason: str
     placed_at: datetime
@@ -152,6 +158,10 @@ class LegalHoldRecord:
 
 @dataclass(frozen=True, slots=True)
 class DsrRecord:
+    """``data_subject_requests``: a person's request about their data."""
+
+    __columns__: ClassVar[dict[str, object]] = {"subject": ("subject_kind", "subject_key")}
+
     id: DsrId
     kind: DsrKind
     subject: DataSubject
@@ -164,6 +174,10 @@ class DsrRecord:
 
 @dataclass(frozen=True, slots=True)
 class ConsentRecord:
+    """``consent_records``: one consent given or withdrawn."""
+
+    __columns__: ClassVar[dict[str, object]] = {"subject": ("subject_kind", "subject_key_hash")}
+
     subject: DataSubject
     purpose: str
     granted: bool
@@ -184,6 +198,8 @@ class ErasureReport:
 
 @dataclass(frozen=True, slots=True)
 class DeletionReceipt:
+    """``deletion_receipts``: proof that a deletion was done."""
+
     dsr_id: DsrId | None
     reports: tuple[ErasureReport, ...]
     completed_at: datetime
@@ -193,7 +209,7 @@ class DeletionReceipt:
 
 @dataclass(frozen=True, slots=True)
 class ProcessingActivity:
-    """One entry of the record of processing activities."""
+    """``processing_records``: one entry of the record of processing activities."""
 
     name: str
     purpose: str
@@ -209,7 +225,7 @@ class ProcessingActivity:
 
 @dataclass(frozen=True, slots=True)
 class BreachRecord:
-    """A personal data breach, as the law profiles require it to be recorded."""
+    """``breach_records``: a personal data breach, as the law profiles require it to be recorded."""
 
     id: UUID
     detected_at: datetime

@@ -2005,51 +2005,51 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `privacy.breach.notify` | Breach notification within the legal deadline | الإبلاغ عن الخرق ضمن المهلة القانونية | stub | `py:kazmax.services.privacy.breaches:BreachService.notify_authority` |
-| `privacy.breach.record` | Record a breach | تسجيل خرق للبيانات | stub | `py:kazmax.services.privacy.breaches:BreachService.record` |
+| `privacy.breach.notify` | Breach notification within the legal deadline | الإبلاغ عن الخرق ضمن المهلة القانونية | stub | `py:kazmax.modules.privacy.services.breaches:BreachService.notify_authority` |
+| `privacy.breach.record` | Record a breach | تسجيل خرق للبيانات | stub | `py:kazmax.modules.privacy.services.breaches:BreachService.record` |
 | `privacy.breach.register` | Breach register | سجل خروقات البيانات | stub | `table:breach_records` |
-| `privacy.consent.check` | Check consent before use | التحقق من الموافقة قبل الاستخدام | stub | `py:kazmax.services.privacy.consent:ConsentService.has_consent` |
-| `privacy.consent.grant` | Record consent | تسجيل الموافقة | stub | `py:kazmax.services.privacy.consent:ConsentService.grant` |
+| `privacy.consent.check` | Check consent before use | التحقق من الموافقة قبل الاستخدام | stub | `py:kazmax.modules.privacy.services.consent:ConsentService.has_consent` |
+| `privacy.consent.grant` | Record consent | تسجيل الموافقة | stub | `py:kazmax.modules.privacy.services.consent:ConsentService.grant` |
 | `privacy.consent.records` | Consent records | سجلات الموافقات | stub | `table:consent_records` |
-| `privacy.consent.withdraw` | Withdraw consent | سحب الموافقة | stub | `py:kazmax.services.privacy.consent:ConsentService.withdraw` |
+| `privacy.consent.withdraw` | Withdraw consent | سحب الموافقة | stub | `py:kazmax.modules.privacy.services.consent:ConsentService.withdraw` |
 | `privacy.deletion_receipts` | Deletion receipts | إيصالات الحذف | stub | `table:deletion_receipts` |
-| `privacy.dsr.access` | Right of access | حق الاطلاع | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.access` |
-| `privacy.dsr.deadlines` | Request deadlines per law | مهل الطلبات حسب القانون | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.due_date` |
-| `privacy.dsr.delete` | Right to erasure | حق المحو | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.erase` |
-| `privacy.dsr.export` | Data portability export | تصدير البيانات لنقلها | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.export` |
-| `privacy.dsr.object` | Right to object | حق الاعتراض | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.object_to_processing` |
-| `privacy.dsr.receive` | Receive a data subject request | استلام طلب صاحب البيانات | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.receive` |
+| `privacy.dsr.access` | Right of access | حق الاطلاع | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.access` |
+| `privacy.dsr.deadlines` | Request deadlines per law | مهل الطلبات حسب القانون | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.due_date` |
+| `privacy.dsr.delete` | Right to erasure | حق المحو | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.erase` |
+| `privacy.dsr.export` | Data portability export | تصدير البيانات لنقلها | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.export` |
+| `privacy.dsr.object` | Right to object | حق الاعتراض | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.object_to_processing` |
+| `privacy.dsr.receive` | Receive a data subject request | استلام طلب صاحب البيانات | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.receive` |
 | `privacy.dsr.records` | Data subject request records | سجلات طلبات أصحاب البيانات | stub | `table:data_subject_requests` |
-| `privacy.dsr.rectify` | Right to rectification | حق التصحيح | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.rectify` |
-| `privacy.dsr.restrict` | Right to restrict processing | حق تقييد المعالجة | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.restrict` |
-| `privacy.dsr.verify_identity` | Verify the requester | التحقق من هوية مقدّم الطلب | stub | `py:kazmax.services.privacy.subjects:DataSubjectService.verify_identity` |
-| `privacy.erasure.tables` | Register-driven erasure of Postgres tables | محو بيانات جداول بوستغريس وفق سجل الجداول | stub | `py:kazmax.adapters.storage.privacy:PostgresTableEraser` |
-| `privacy.law.ae_pdpl` | UAE Personal Data Protection Law | قانون حماية البيانات الشخصية في الإمارات | stub | `py:kazmax.services.privacy.law_profiles:UAE_PDPL` |
-| `privacy.law.bh_pdpl` | Bahrain Personal Data Protection Law | قانون حماية البيانات الشخصية في البحرين | stub | `py:kazmax.services.privacy.law_profiles:BAHRAIN_PDPL` |
-| `privacy.law.custom` | A custom law profile | ملف قانوني مخصّص | stub | `py:kazmax.services.privacy.law_profiles:LawProfile` |
-| `privacy.law.eg_pdpl` | Egypt Personal Data Protection Law | قانون حماية البيانات الشخصية في مصر | stub | `py:kazmax.services.privacy.law_profiles:EGYPT_PDPL` |
-| `privacy.law.gdpr` | EU General Data Protection Regulation | اللائحة العامة لحماية البيانات في الاتحاد الأوروبي | stub | `py:kazmax.services.privacy.law_profiles:GDPR` |
-| `privacy.law.jo_pdpl` | Jordan Personal Data Protection Law | قانون حماية البيانات الشخصية في الأردن | stub | `py:kazmax.services.privacy.law_profiles:JORDAN_PDPL` |
-| `privacy.law.kw_dppr` | Kuwait Data Privacy Protection Regulation | لائحة حماية خصوصية البيانات في الكويت | stub | `py:kazmax.services.privacy.law_profiles:KUWAIT_DPPR` |
-| `privacy.law.om_pdpl` | Oman Personal Data Protection Law | قانون حماية البيانات الشخصية في سلطنة عُمان | stub | `py:kazmax.services.privacy.law_profiles:OMAN_PDPL` |
-| `privacy.law.qa_pdppl` | Qatar Personal Data Privacy Protection Law | قانون حماية خصوصية البيانات الشخصية في قطر | stub | `py:kazmax.services.privacy.law_profiles:QATAR_PDPPL` |
-| `privacy.law.sa_pdpl` | Saudi Personal Data Protection Law | نظام حماية البيانات الشخصية في السعودية | stub | `py:kazmax.services.privacy.law_profiles:SAUDI_PDPL` |
+| `privacy.dsr.rectify` | Right to rectification | حق التصحيح | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.rectify` |
+| `privacy.dsr.restrict` | Right to restrict processing | حق تقييد المعالجة | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.restrict` |
+| `privacy.dsr.verify_identity` | Verify the requester | التحقق من هوية مقدّم الطلب | stub | `py:kazmax.modules.privacy.services.subjects:DataSubjectService.verify_identity` |
+| `privacy.erasure.tables` | Register-driven erasure of Postgres tables | محو بيانات جداول بوستغريس وفق سجل الجداول | stub | `py:kazmax.modules.privacy.adapters.privacy:PostgresTableEraser` |
+| `privacy.law.ae_pdpl` | UAE Personal Data Protection Law | قانون حماية البيانات الشخصية في الإمارات | stub | `py:kazmax.modules.privacy.services.law_profiles:UAE_PDPL` |
+| `privacy.law.bh_pdpl` | Bahrain Personal Data Protection Law | قانون حماية البيانات الشخصية في البحرين | stub | `py:kazmax.modules.privacy.services.law_profiles:BAHRAIN_PDPL` |
+| `privacy.law.custom` | A custom law profile | ملف قانوني مخصّص | stub | `py:kazmax.modules.privacy.services.law_profiles:LawProfile` |
+| `privacy.law.eg_pdpl` | Egypt Personal Data Protection Law | قانون حماية البيانات الشخصية في مصر | stub | `py:kazmax.modules.privacy.services.law_profiles:EGYPT_PDPL` |
+| `privacy.law.gdpr` | EU General Data Protection Regulation | اللائحة العامة لحماية البيانات في الاتحاد الأوروبي | stub | `py:kazmax.modules.privacy.services.law_profiles:GDPR` |
+| `privacy.law.jo_pdpl` | Jordan Personal Data Protection Law | قانون حماية البيانات الشخصية في الأردن | stub | `py:kazmax.modules.privacy.services.law_profiles:JORDAN_PDPL` |
+| `privacy.law.kw_dppr` | Kuwait Data Privacy Protection Regulation | لائحة حماية خصوصية البيانات في الكويت | stub | `py:kazmax.modules.privacy.services.law_profiles:KUWAIT_DPPR` |
+| `privacy.law.om_pdpl` | Oman Personal Data Protection Law | قانون حماية البيانات الشخصية في سلطنة عُمان | stub | `py:kazmax.modules.privacy.services.law_profiles:OMAN_PDPL` |
+| `privacy.law.qa_pdppl` | Qatar Personal Data Privacy Protection Law | قانون حماية خصوصية البيانات الشخصية في قطر | stub | `py:kazmax.modules.privacy.services.law_profiles:QATAR_PDPPL` |
+| `privacy.law.sa_pdpl` | Saudi Personal Data Protection Law | نظام حماية البيانات الشخصية في السعودية | stub | `py:kazmax.modules.privacy.services.law_profiles:SAUDI_PDPL` |
 | `privacy.legal_holds` | Legal hold records | سجلات الحفظ القانوني | stub | `table:legal_holds` |
-| `privacy.legal_holds.place` | Place a legal hold | فرض حفظ قانوني | stub | `py:kazmax.services.privacy.holds:LegalHoldService.place` |
-| `privacy.legal_holds.precedence` | Hold or deletion: which wins | الحفظ أم الحذف: أيهما يغلب | stub | `py:kazmax.services.privacy.holds:LegalHoldService.decide` |
-| `privacy.legal_holds.release` | Release a legal hold | رفع الحفظ القانوني | stub | `py:kazmax.services.privacy.holds:LegalHoldService.release` |
-| `privacy.no_sensitive_inference` | No inference of sensitive traits | منع استنتاج السمات الحساسة | stub | `py:kazmax.services.privacy.sensitive:SensitiveInferenceGuard.check` |
-| `privacy.offboarding.erase` | Erase an organisation's data | محو بيانات جهة | stub | `py:kazmax.services.privacy.offboarding:OffboardingService.erase_tenant` |
-| `privacy.offboarding.export` | Export everything when an organisation leaves | تصدير كل البيانات عند مغادرة الجهة | stub | `py:kazmax.services.privacy.offboarding:OffboardingService.export_all` |
-| `privacy.pseudonymise.hmac` | Keyed pseudonyms (HMAC-SHA256) | أسماء مستعارة بمفتاح (HMAC-SHA256) | stub | `py:kazmax.modules.security.adapters.pseudonym:HmacPseudonymiser` |
-| `privacy.residency.enforce` | Refuse transfers outside the region | رفض نقل البيانات خارج المنطقة | stub | `py:kazmax.services.privacy.residency:ResidencyService.check_destination` |
-| `privacy.residency.region` | Data residency per organisation | إقامة البيانات لكل جهة | stub | `py:kazmax.services.privacy.residency:ResidencyService.region_of` |
+| `privacy.legal_holds.place` | Place a legal hold | فرض حفظ قانوني | stub | `py:kazmax.modules.privacy.services.holds:LegalHoldService.place` |
+| `privacy.legal_holds.precedence` | Hold or deletion: which wins | الحفظ أم الحذف: أيهما يغلب | stub | `py:kazmax.modules.privacy.services.holds:LegalHoldService.decide` |
+| `privacy.legal_holds.release` | Release a legal hold | رفع الحفظ القانوني | stub | `py:kazmax.modules.privacy.services.holds:LegalHoldService.release` |
+| `privacy.no_sensitive_inference` | No inference of sensitive traits | منع استنتاج السمات الحساسة | stub | `py:kazmax.modules.privacy.services.sensitive:SensitiveInferenceGuard.check` |
+| `privacy.offboarding.erase` | Erase an organisation's data | محو بيانات جهة | stub | `py:kazmax.modules.privacy.services.offboarding:OffboardingService.erase_tenant` |
+| `privacy.offboarding.export` | Export everything when an organisation leaves | تصدير كل البيانات عند مغادرة الجهة | stub | `py:kazmax.modules.privacy.services.offboarding:OffboardingService.export_all` |
+| `privacy.pseudonymise.hmac` | Keyed pseudonyms (HMAC-SHA256) | أسماء مستعارة بمفتاح (HMAC-SHA256) | stub | `py:kazmax.modules.privacy.adapters.pseudonym:HmacPseudonymiser` |
+| `privacy.residency.enforce` | Refuse transfers outside the region | رفض نقل البيانات خارج المنطقة | stub | `py:kazmax.modules.privacy.services.residency:ResidencyService.check_destination` |
+| `privacy.residency.region` | Data residency per organisation | إقامة البيانات لكل جهة | stub | `py:kazmax.modules.privacy.services.residency:ResidencyService.region_of` |
 | `privacy.retention.rules` | Retention rules per data class | قواعد الاحتفاظ لكل فئة بيانات | stub | `table:retention_policies` |
-| `privacy.retention.set` | Set a retention rule | ضبط قاعدة احتفاظ | stub | `py:kazmax.services.privacy.retention:RetentionService.set_rule` |
-| `privacy.retention.sweep` | Apply retention | تطبيق قواعد الاحتفاظ | stub | `py:kazmax.services.privacy.retention:RetentionService.sweep` |
+| `privacy.retention.set` | Set a retention rule | ضبط قاعدة احتفاظ | stub | `py:kazmax.modules.privacy.services.retention:RetentionService.set_rule` |
+| `privacy.retention.sweep` | Apply retention | تطبيق قواعد الاحتفاظ | stub | `py:kazmax.modules.privacy.services.retention:RetentionService.sweep` |
 | `privacy.ropa` | Record of processing activities | سجل أنشطة المعالجة | stub | `table:processing_records` |
-| `privacy.ropa.export` | Export the record of processing | تصدير سجل أنشطة المعالجة | stub | `py:kazmax.services.privacy.ropa:ProcessingRecordService.export` |
-| `privacy.store.postgres` | Privacy records in Postgres | سجلات الخصوصية في بوستغريس | stub | `py:kazmax.adapters.storage.privacy:PostgresPrivacyStore` |
+| `privacy.ropa.export` | Export the record of processing | تصدير سجل أنشطة المعالجة | stub | `py:kazmax.modules.privacy.services.ropa:ProcessingRecordService.export` |
+| `privacy.store.postgres` | Privacy records in Postgres | سجلات الخصوصية في بوستغريس | stub | `py:kazmax.modules.privacy.adapters.privacy:PostgresPrivacyStore` |
 
 ## audit
 

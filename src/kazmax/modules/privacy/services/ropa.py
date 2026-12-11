@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.privacy import PrivacyStorePort, ProcessingActivity
+from kazmax.modules.privacy.ports import PrivacyStorePort, ProcessingActivity
 
 logger = logging.getLogger(__name__)
 

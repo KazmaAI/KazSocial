@@ -33,7 +33,7 @@ from kazmax.ports.memory import (
     MemoryLifecyclePort,
     NoteId,
 )
-from kazmax.ports.privacy import PrivacyStorePort
+from kazmax.modules.privacy.ports import PrivacyStorePort
 from kazmax.ports.x import XAccountId
 
 

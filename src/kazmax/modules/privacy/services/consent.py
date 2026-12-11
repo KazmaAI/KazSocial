@@ -6,7 +6,7 @@ import logging
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.privacy import ConsentRecord, DataSubject, PrivacyStorePort
+from kazmax.modules.privacy.ports import ConsentRecord, DataSubject, PrivacyStorePort
 
 logger = logging.getLogger(__name__)
 

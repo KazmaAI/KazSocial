@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.privacy import DataSubject, PseudonymiserPort
+from kazmax.modules.privacy.ports import DataSubject, PseudonymiserPort
 
 
 class HmacPseudonymiser(Adapter, PseudonymiserPort):

@@ -62,7 +62,7 @@ def test_title_check_catches_missing_titles() -> None:
 
 
 def test_sensitive_traits_cover_the_privacy_list() -> None:
-    privacy = importlib.import_module("kazmax.ports.privacy")
+    privacy = importlib.import_module("kazmax.modules.privacy.ports")
     names = {trait.value for trait in SensitiveTrait}
     assert sorted(set(privacy.SENSITIVE_CATEGORIES) - names) == []
 

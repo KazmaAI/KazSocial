@@ -1,0 +1,9 @@
+id = "privacy"
+version = "0.1.0"
+title_en = "Privacy"
+title_ar = "الخصوصية"
+layer = 2
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy", "audit", "jobs"]
+prefixes = ["privacy."]
+table_prefixes = ["retention_", "legal_", "data_", "consent_", "deletion_", "processing_", "breach_"]

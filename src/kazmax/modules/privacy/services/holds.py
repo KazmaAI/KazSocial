@@ -6,7 +6,7 @@ import logging
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.privacy import (
+from kazmax.modules.privacy.ports import (
     DataClass,
     DataSubject,
     HoldId,

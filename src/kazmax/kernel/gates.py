@@ -412,10 +412,16 @@ def _record_tables(cls: type) -> list[str]:
 def _record_field_problems(module: ModuleInfo, cls: type, table: str, body: str) -> list[str]:
     out = []
     columns = _split_columns(body)
-    renames: Mapping[str, str] = getattr(cls, "__columns__", {})
+    renames: Mapping[str, str | tuple[str, ...]] = getattr(cls, "__columns__", {})
     hints = typing.get_type_hints(cls)
     for field in dataclasses.fields(cls):
-        column = renames.get(field.name) or next(
+        spread = renames.get(field.name)
+        if isinstance(spread, tuple):  # one value kept in several columns, such as a kind and a hash
+            missing = [c for c in spread if c not in columns]
+            if missing:
+                out.append(f"{module.id}: {cls.__name__}.{field.name} has no column {missing[0]} in {table}")
+            continue
+        column = spread or next(
             (c for c in (field.name, field.name + "_id") if c in columns), None)
         if column is None or column not in columns:
             out.append(f"{module.id}: {cls.__name__}.{field.name} has no column in {table}")
@@ -441,7 +447,8 @@ def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
 
     A record is a dataclass in the module's ``ports.py`` whose docstring's first
     line names a table in double backquotes; ``__columns__`` maps a field to a
-    column of another name, and a field ``x`` may also be stored as ``x_id``.
+    column of another name, or to a tuple of columns that hold it together,
+    and a field ``x`` may also be stored as ``x_id``.
     """
     owners = table_owners(modules)
     out = []

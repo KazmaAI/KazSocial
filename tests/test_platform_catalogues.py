@@ -15,8 +15,8 @@ from kazmax.options.areas.platform import OPTIONS
 from kazmax.options.registry import all_options
 from kazmax.options.model import Area, Status
 from kazmax.modules.observability.ports import ALERT_CATALOGUE
-from kazmax.ports.privacy import SENSITIVE_CATEGORIES
-from kazmax.services.privacy.law_profiles import PROFILES, VERIFY
+from kazmax.modules.privacy.ports import SENSITIVE_CATEGORIES
+from kazmax.modules.privacy.services.law_profiles import PROFILES, VERIFY
 from kazmax.services.scheduling.holidays import PRESETS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,7 +98,7 @@ def test_law_profiles_must_be_verified_before_wiring() -> None:
     for profile in PROFILES.values():
         assert VERIFY in profile.notes and profile.verified is False
     law_options = [
-        opt for opt in OPTIONS if opt.id.startswith("privacy.law.") and opt.id != "privacy.law.custom"
+        opt for opt in all_options() if opt.id.startswith("privacy.law.") and opt.id != "privacy.law.custom"
     ]
     assert law_options and all(VERIFY in opt.notes for opt in law_options)
 

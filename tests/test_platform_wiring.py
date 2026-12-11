@@ -27,7 +27,7 @@ from kazmax.modules.security.ports import MASK, SecretRefId, SecretValue, parse_
 
 OWN = ("kazmax.db", "kazmax.modules.storage", "kazmax.config", "kazmax.events", "kazmax.plugins",
        "kazmax.services.scheduling",
-       "kazmax.services.effects", "kazmax.services.audit", "kazmax.services.privacy",
+       "kazmax.services.effects", "kazmax.services.audit", "kazmax.modules.privacy.services",
        "kazmax.services.events", "kazmax.services.metering")
 BY_ID = by_id()
 

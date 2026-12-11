@@ -1,7 +1,7 @@
 """Metrics: how the accounts and the team do.
 
 Roll-ups are built from the domain events and X's metrics, under the tenant.
-People appear only as pseudonyms (``kazmax.ports.privacy.PseudonymiserPort``).
+People appear only as pseudonyms (``kazmax.modules.privacy.ports.PseudonymiserPort``).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from kazmax.ports.analytics import (
     TopicCluster,
     TopicModelPort,
 )
-from kazmax.ports.privacy import PseudonymiserPort
+from kazmax.modules.privacy.ports import PseudonymiserPort
 from kazmax.ports.x import XAccountId
 
 

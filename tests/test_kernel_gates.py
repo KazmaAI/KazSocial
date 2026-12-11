@@ -287,11 +287,14 @@ class PersonRef:
 class Fact:
     """A fact about a person (``memory_facts``)."""
 
-    __columns__: ClassVar[dict[str, str]] = {"note": "remark"}
+    __columns__: ClassVar[dict[str, object]] = {"note": "remark", "owner": ("owner_kind", "owner_hash"),
+                                                "origin": ("origin_kind", "origin_hash")}
 
     id: UUID
     value: str
     person: PersonRef
+    owner: PersonRef
+    origin: PersonRef
     status: Status
     kind: Kind | None
     said_at: datetime
@@ -325,6 +328,7 @@ class NotARecord:
 
 RECORD_SQL = (
     "create table memory_facts (id uuid primary key, value text, person_id uuid, remark text,\n"
+    "    owner_kind text, owner_hash bytea, origin_kind text,\n"
     "    status text not null check (status in ('current', 'ended')), kind text);\n"
     "create table memory_good (id uuid primary key,\n"
     "    status text not null, check (status in ('current', 'ended', 'forgotten')));\n"
@@ -341,6 +345,7 @@ def test_record_checker_catches_fields_and_enums_that_differ(sample_tree: Sample
     found = gates.record_problems(sample_tree.modules())
     assert found == [
         "memory: Fact.kind is an enum, but memory_facts.kind has no check of its values",
+        "memory: Fact.origin has no column origin_hash in memory_facts",
         "memory: Fact.said_at has no column in memory_facts",
         "memory: Fact.status and memory_facts.status differ: only in Python ['forgotten'], only in SQL []",
         "memory: Foreign names agent_runs, which memory does not create",

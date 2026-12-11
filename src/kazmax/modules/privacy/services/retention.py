@@ -8,7 +8,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.privacy import ErasurePort, ErasureReport, PrivacyStorePort, RetentionRule
+from kazmax.modules.privacy.ports import ErasurePort, ErasureReport, PrivacyStorePort, RetentionRule
 
 logger = logging.getLogger(__name__)
 

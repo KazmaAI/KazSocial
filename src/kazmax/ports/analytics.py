@@ -5,7 +5,7 @@ performance, engagement, follower growth, response and approval times,
 sentiment in English and Arabic, topics, share of voice, campaigns and the
 best time to post. Reports are exported (CSV, XLSX, JSON, PDF), sent on a
 schedule, and published to BI tools. People in analytics are pseudonymised
-(``kazmax.ports.privacy.PseudonymiserPort``); no export carries an X user id.
+(``kazmax.modules.privacy.ports.PseudonymiserPort``); no export carries an X user id.
 
 Evaluation (the testing area, ``kazmax.evals``) measures the agent: reply
 quality in both languages, safety, memory, prompt regressions, golden sets,

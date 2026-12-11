@@ -122,7 +122,7 @@ class ChangeReason(StrEnum):
 class SensitiveTrait(StrEnum):
     """Special categories that are never inferred and never stored.
 
-    The values include every name in ``kazmax.ports.privacy.SENSITIVE_CATEGORIES``
+    The values include every name in ``kazmax.modules.privacy.ports.SENSITIVE_CATEGORIES``
     (``tests/test_intelligence_memory.py`` holds them together), plus the
     categories that are sensitive in the Gulf: sect, tribe or lineage, nationality.
     """
@@ -721,7 +721,7 @@ class ForgetLedgerPort(Port):
 class MemoryLifecyclePort(Port):
     """Forgets, export, retention and quality across every memory table.
 
-    A data subject request reaches memory through ``kazmax.ports.privacy.ErasurePort``,
+    A data subject request reaches memory through ``kazmax.modules.privacy.ports.ErasurePort``,
     which the memory store implements as well; it is written to the forget
     ledger first and applied by :meth:`apply_forget`.
     """

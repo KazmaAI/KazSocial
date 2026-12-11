@@ -55,7 +55,7 @@ from kazmax.ports.memory import (
     SummaryStorePort,
     TimeWindow,
 )
-from kazmax.ports.privacy import DataClass, DataSubject, ErasurePort, ErasureReport
+from kazmax.modules.privacy.ports import DataClass, DataSubject, ErasurePort, ErasureReport
 from kazmax.modules.tenancy.ports import PageOf, PageRequest
 from kazmax.ports.x import XAccountId
 
@@ -77,7 +77,7 @@ class PostgresMemoryStore(
     audience_people, audience_handles, audience_notes, memory_episodes, memory_facts,
     memory_fact_history, memory_entities, memory_entity_links, memory_vectors (pgvector),
     memory_summaries and forget_ledger, through the platform's DatabasePort; full-text on folded
-    text. Also the memory area's ErasurePort (kazmax.ports.privacy).
+    text. Also the memory area's ErasurePort (kazmax.modules.privacy.ports).
     """
 
     option_id = "memory.store.postgres"

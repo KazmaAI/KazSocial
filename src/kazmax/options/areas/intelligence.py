@@ -885,7 +885,7 @@ _MEMORY: tuple[Option, ...] = (
        notes=("audience_people, audience_handles, audience_notes, memory_episodes, memory_facts, "
               "memory_fact_history, memory_entities, memory_entity_links, memory_vectors (pgvector), "
               "memory_summaries and forget_ledger, through the platform's DatabasePort; full-text on "
-              "folded text. Also the memory area's ErasurePort (kazmax.ports.privacy).")),
+              "folded text. Also the memory area's ErasurePort (kazmax.modules.privacy.ports).")),
     _a("memory.store.in_memory", "memory.in_memory:InMemoryMemoryStore",
        "Audience memory in the process", "ذاكرة الجمهور داخل العملية",
        notes="Plain Python structures; never for production, never shared between tenants."),

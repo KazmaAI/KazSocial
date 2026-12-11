@@ -7,7 +7,7 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.privacy import BreachRecord, PrivacyStorePort
+from kazmax.modules.privacy.ports import BreachRecord, PrivacyStorePort
 
 logger = logging.getLogger(__name__)
 

@@ -34,7 +34,7 @@ from kazmax.ports.knowledge import (
     KnowledgeStorePort,
     SyncReport,
 )
-from kazmax.ports.privacy import DataClass, DataSubject, ErasurePort, ErasureReport
+from kazmax.modules.privacy.ports import DataClass, DataSubject, ErasurePort, ErasureReport
 from kazmax.modules.tenancy.ports import PageOf, PageRequest
 
 
