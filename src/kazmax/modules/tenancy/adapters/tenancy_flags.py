@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tenancy import FeatureFlag, FeatureFlagPort
+from kazmax.modules.tenancy.ports import FeatureFlag, FeatureFlagPort
 
 
 class BuiltinFeatureFlags(Adapter, FeatureFlagPort):

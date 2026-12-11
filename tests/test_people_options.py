@@ -19,19 +19,20 @@ import pytest
 import kazmax
 from kazmax.kernel.i18n import Bilingual
 from kazmax.options.anchors import problems
-from kazmax.modules.i18n.options import OPTIONS as I18N_OPTIONS
-from kazmax.options.areas.people import OPTIONS as PEOPLE_OPTIONS
+from conftest import PEOPLE_MODULES, people_options
+
 from kazmax.options.model import Area, Option
 
-#: The people options, with the language options that moved to the i18n module.
-OPTIONS = (*PEOPLE_OPTIONS, *I18N_OPTIONS)
+#: The people options, with those that moved into the people modules.
+OPTIONS = people_options()
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = Path(kazmax.__file__).resolve().parent
-PREFIX_AREAS: dict[str, frozenset[Area]] = {
+#: Areas by prefix; an option that moved into a module carries the module's id as its area.
+PREFIX_AREAS: dict[str, frozenset[str]] = {
     "tenancy.": frozenset({Area.TENANCY}),
     "identity.": frozenset({Area.IDENTITY}),
-    "authz.": frozenset({Area.AUTHZ}),
+    "authz.": frozenset({"tenancy"}),
     "approvals.": frozenset({Area.APPROVALS}),
     "channel.": frozenset({Area.CHANNELS}),
     "notify.": frozenset({Area.NOTIFICATIONS}),
@@ -49,11 +50,11 @@ def _doc_tables() -> frozenset[str]:
 
 
 def _my_files() -> list[Path]:
-    files = [PACKAGE / "ports" / f"{n}.py" for n in ("tenancy", "identity", "authz", "approvals", "channels",
-                                                     "notifications")]
-    for folder in ("adapters/identity", "adapters/channels", "adapters/notifications", "services/tenancy",
-                   "services/identity", "services/approvals", "services/channels", "authz", "api",
-                   "ui", "modules/i18n", "modules/i18n/services"):
+    files = [PACKAGE / "ports" / f"{n}.py" for n in ("identity", "approvals", "channels", "notifications")]
+    for module in PEOPLE_MODULES:
+        files += sorted((PACKAGE / "modules" / module).rglob("*.py"))
+    for folder in ("adapters/identity", "adapters/channels", "adapters/notifications",
+                   "services/identity", "services/approvals", "services/channels", "api", "ui"):
         files += sorted((PACKAGE / folder).glob("*.py"))
     files.append(PACKAGE / "options" / "areas" / "people.py")
     files += sorted((ROOT / "tests").glob("test_people_*.py"))
@@ -122,7 +123,7 @@ def _namespace_entries() -> list[tuple[str, str, Bilingual]]:
     """(option id, anchor, title) of every entry of the namespaces that carry their own option."""
     from kazmax.api.contract import Sdks
     from kazmax.api.groups import ApiGroups
-    from kazmax.authz.roles import BuiltinRoles
+    from kazmax.modules.tenancy.services.roles import BuiltinRoles
     from kazmax.modules.i18n.services.locales import FutureLocales
     from kazmax.services.channels.commands import Commands
     from kazmax.ui.accessibility import A11yRules

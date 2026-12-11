@@ -35,7 +35,7 @@ from kazmax.ports.knowledge import (
     SyncReport,
 )
 from kazmax.ports.privacy import DataClass, DataSubject, ErasurePort, ErasureReport
-from kazmax.ports.tenancy import PageOf, PageRequest
+from kazmax.modules.tenancy.ports import PageOf, PageRequest
 
 
 class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, ErasurePort):

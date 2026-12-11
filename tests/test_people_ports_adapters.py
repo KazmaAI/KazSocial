@@ -29,16 +29,22 @@ import kazmax
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
+from conftest import PEOPLE_MODULES, allowed_import
+
 from kazmax.options.areas.people import OPTIONS
+from kazmax.options.registry import by_id
 from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 PACKAGE = Path(kazmax.__file__).resolve().parent
-PORT_MODULES = tuple(
-    f"kazmax.ports.{name}"
-    for name in ("tenancy", "identity", "authz", "approvals", "channels", "notifications")
+#: The people part's modules (tenancy so far), then its areas not yet moved.
+PORT_MODULES = (
+    *(f"kazmax.modules.{m}.ports" for m in PEOPLE_MODULES),
+    *(f"kazmax.ports.{name}" for name in ("identity", "approvals", "channels", "notifications")),
 )
-ADAPTER_PACKAGES = ("kazmax.adapters.identity", "kazmax.adapters.channels", "kazmax.adapters.notifications")
-OPTIONS_BY_ID = {opt.id: opt for opt in OPTIONS}
+ADAPTER_PACKAGES = (*(f"kazmax.modules.{m}.adapters" for m in PEOPLE_MODULES
+                      if (Path(kazmax.__file__).parent / "modules" / m / "adapters").is_dir()),
+                    "kazmax.adapters.identity", "kazmax.adapters.channels", "kazmax.adapters.notifications")
+OPTIONS_BY_ID = by_id()
 CTX = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, uuid4()), "test-trace")
 
 
@@ -191,7 +197,8 @@ def test_every_port_has_an_adapter() -> None:
 @pytest.mark.parametrize("name", PORT_MODULES)
 def test_ports_import_only_core_and_ports(name: str) -> None:
     source = Path(importlib.import_module(name).__file__).read_text(encoding="utf-8")
-    assert import_problems(source, ("kazmax.kernel", "kazmax.ports")) == []
+    bad = import_problems(source, ("kazmax.kernel", "kazmax.ports"))
+    assert [b for b in bad if not allowed_import(b, name, ("kazmax.kernel", "kazmax.ports"))] == []
 
 
 # --- the adapters --------------------------------------------------------------------------------
@@ -233,7 +240,8 @@ def test_adapter_stub_bodies_are_only_not_wired(name: str) -> None:
 @pytest.mark.parametrize("name", _adapter_modules())
 def test_adapters_import_only_core_and_ports(name: str) -> None:
     source = Path(importlib.import_module(name).__file__).read_text(encoding="utf-8")
-    assert import_problems(source, ("kazmax.kernel", "kazmax.ports")) == []
+    bad = import_problems(source, ("kazmax.kernel", "kazmax.ports"))
+    assert [b for b in bad if not allowed_import(b, name, ("kazmax.kernel", "kazmax.ports"))] == []
 
 
 def test_structural_checks_negative_controls() -> None:

@@ -8,8 +8,8 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId
-from kazmax.ports.authz import RoleStore
-from kazmax.ports.tenancy import (
+from kazmax.modules.tenancy.ports import RoleStore
+from kazmax.modules.tenancy.ports import (
     FeatureFlagPort,
     MemberStore,
     OrgStore,

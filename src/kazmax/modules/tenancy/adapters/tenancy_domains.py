@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tenancy import DomainStatus, DomainVerifierPort, TenantDomain
+from kazmax.modules.tenancy.ports import DomainStatus, DomainVerifierPort, TenantDomain
 
 
 class DnsTxtDomainCheck(Adapter, DomainVerifierPort):

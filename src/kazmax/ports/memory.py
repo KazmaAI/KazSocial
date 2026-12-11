@@ -37,7 +37,7 @@ from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
-from kazmax.ports.tenancy import PageOf, PageRequest
+from kazmax.modules.tenancy.ports import PageOf, PageRequest
 from kazmax.ports.x import XAccountId
 
 AudiencePersonId = NewType("AudiencePersonId", UUID)

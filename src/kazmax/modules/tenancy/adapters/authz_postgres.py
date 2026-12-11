@@ -6,7 +6,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual
-from kazmax.ports.authz import (
+from kazmax.modules.tenancy.ports import (
     AccessGovernancePort,
     AccessReview,
     AccessReviewId,

@@ -12,9 +12,8 @@ calling it raises `NotWired`.
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
 | core | 19 | 16 | 3 |
-| tenancy | 94 | 0 | 94 |
+| tenancy | 139 | 14 | 125 |
 | identity | 146 | 0 | 146 |
-| authz | 45 | 14 | 31 |
 | x_accounts | 38 | 0 | 38 |
 | x_api | 304 | 0 | 304 |
 | x_workflows | 258 | 0 | 258 |
@@ -77,69 +76,114 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `tenancy.domain.admin_email` | Domain proof by email to its administrator | إثبات ملكية النطاق برسالة إلى مسؤوله | stub | `py:kazmax.adapters.identity.tenancy_domains:AdminEmailDomainCheck` |
-| `tenancy.domain.dns_txt` | Domain proof by DNS record | إثبات ملكية النطاق بسجل DNS | stub | `py:kazmax.adapters.identity.tenancy_domains:DnsTxtDomainCheck` |
-| `tenancy.domain.http_file` | Domain proof by a web file | إثبات ملكية النطاق بملف على الموقع | stub | `py:kazmax.adapters.identity.tenancy_domains:HttpFileDomainCheck` |
-| `tenancy.domains.add` | Add email domains | إضافة نطاقات البريد | stub | `py:kazmax.services.tenancy.domains:DomainService.add_domain` |
-| `tenancy.domains.auto_join` | Auto-join through a verified domain | الانضمام التلقائي عبر نطاق موثّق | stub | `py:kazmax.services.tenancy.members:MemberService.join_by_domain` |
-| `tenancy.domains.join_policy` | Who may join through a domain | من يمكنه الانضمام عبر النطاق | stub | `py:kazmax.services.tenancy.domains:DomainService.set_join_policy` |
-| `tenancy.domains.remove` | Remove domains | إزالة النطاقات | stub | `py:kazmax.services.tenancy.domains:DomainService.remove_domain` |
-| `tenancy.domains.reverify` | Re-check verified domains | إعادة فحص النطاقات الموثّقة | stub | `py:kazmax.services.tenancy.domains:DomainService.reverify_all` |
-| `tenancy.domains.verify` | Verify domain ownership | التحقق من ملكية النطاق | stub | `py:kazmax.services.tenancy.domains:DomainService.verify_domain` |
-| `tenancy.flags.builtin` | Built-in feature switches | مفاتيح الميزات المدمجة | stub | `py:kazmax.adapters.identity.tenancy_flags:BuiltinFeatureFlags` |
-| `tenancy.flags.check` | Check a feature switch | فحص مفتاح ميزة | stub | `py:kazmax.services.tenancy.settings:SettingsService.feature_enabled` |
-| `tenancy.flags.flagsmith` | Feature switches through Flagsmith | مفاتيح الميزات عبر Flagsmith | stub | `py:kazmax.adapters.identity.tenancy_flags:FlagsmithFlags` |
-| `tenancy.flags.growthbook` | Feature switches through GrowthBook | مفاتيح الميزات عبر GrowthBook | stub | `py:kazmax.adapters.identity.tenancy_flags:GrowthBookFlags` |
-| `tenancy.flags.launchdarkly` | Feature switches through LaunchDarkly | مفاتيح الميزات عبر LaunchDarkly | stub | `py:kazmax.adapters.identity.tenancy_flags:LaunchDarklyFlags` |
-| `tenancy.flags.openfeature` | Feature switches through OpenFeature | مفاتيح الميزات عبر OpenFeature | stub | `py:kazmax.adapters.identity.tenancy_flags:OpenFeatureFlags` |
-| `tenancy.flags.set` | Turn features on and off, with gradual roll-out | تشغيل الميزات وإيقافها مع إطلاق تدريجي | stub | `py:kazmax.services.tenancy.settings:SettingsService.set_feature` |
-| `tenancy.flags.unleash` | Feature switches through Unleash | مفاتيح الميزات عبر Unleash | stub | `py:kazmax.adapters.identity.tenancy_flags:UnleashFlags` |
-| `tenancy.hosting.multi_tenant` | Many organisations in one database | عدة جهات في قاعدة بيانات واحدة | stub | `py:kazmax.adapters.identity.tenancy_postgres:PostgresTenantStore` |
-| `tenancy.hosting.silo` | One database per organisation | قاعدة بيانات مستقلة لكل جهة | stub | `py:kazmax.adapters.identity.tenancy_silo:SiloTenantStore` |
-| `tenancy.hosting.single_tenant` | One organisation, self-hosted | جهة واحدة باستضافة ذاتية | stub | `py:kazmax.adapters.identity.tenancy_single:SingleTenantStore` |
-| `tenancy.invitations.accept` | Accept an invitation | قبول دعوة | stub | `py:kazmax.services.tenancy.members:MemberService.accept_invitation` |
-| `tenancy.invitations.bulk` | Invite many at once | دعوة عدة أشخاص معًا | stub | `py:kazmax.services.tenancy.members:MemberService.bulk_invite` |
-| `tenancy.invitations.email` | Invite by email | الدعوة عبر البريد الإلكتروني | stub | `py:kazmax.services.tenancy.members:MemberService.invite_by_email` |
-| `tenancy.invitations.link` | Invite by link | الدعوة عبر رابط | stub | `py:kazmax.services.tenancy.members:MemberService.create_invite_link` |
-| `tenancy.invitations.resend` | Resend invitations | إعادة إرسال الدعوات | stub | `py:kazmax.services.tenancy.members:MemberService.resend_invitation` |
-| `tenancy.invitations.revoke` | Revoke invitations | إلغاء الدعوات | stub | `py:kazmax.services.tenancy.members:MemberService.revoke_invitation` |
-| `tenancy.join_requests.create` | Ask to join | طلب الانضمام | stub | `py:kazmax.services.tenancy.members:MemberService.request_to_join` |
-| `tenancy.join_requests.decide` | Decide join requests | البتّ في طلبات الانضمام | stub | `py:kazmax.services.tenancy.members:MemberService.decide_join_request` |
-| `tenancy.kind.company` | Companies | الشركات | stub | `py:kazmax.ports.tenancy:TenantKind.COMPANY` |
-| `tenancy.kind.education` | Education | المؤسسات التعليمية | stub | `py:kazmax.ports.tenancy:TenantKind.EDUCATION` |
-| `tenancy.kind.government` | Government bodies | الجهات الحكومية | stub | `py:kazmax.ports.tenancy:TenantKind.GOVERNMENT` |
-| `tenancy.kind.individual` | Individuals | الأفراد | stub | `py:kazmax.ports.tenancy:TenantKind.INDIVIDUAL` |
-| `tenancy.kind.non_profit` | Non-profit organisations | المنظمات غير الربحية | stub | `py:kazmax.ports.tenancy:TenantKind.NON_PROFIT` |
-| `tenancy.member_kind.agency` | Agency partners | الوكالات الشريكة | stub | `py:kazmax.ports.tenancy:MemberKind.AGENCY_PARTNER` |
-| `tenancy.member_kind.guest` | Guest members (outside reviewers) | أعضاء ضيوف (مراجعون من الخارج) | stub | `py:kazmax.ports.tenancy:MemberKind.GUEST` |
-| `tenancy.members.offboard` | Offboard members and hand over their work | إنهاء عضوية الأعضاء وتسليم أعمالهم | stub | `py:kazmax.services.tenancy.members:MemberService.offboard` |
-| `tenancy.members.org_unit` | Place members in units | إلحاق الأعضاء بالوحدات | stub | `py:kazmax.services.tenancy.members:MemberService.set_unit` |
-| `tenancy.members.reactivate` | Reactivate members | إعادة تفعيل الأعضاء | stub | `py:kazmax.services.tenancy.members:MemberService.reactivate` |
-| `tenancy.members.suspend` | Suspend members | تعليق الأعضاء | stub | `py:kazmax.services.tenancy.members:MemberService.suspend` |
-| `tenancy.org_unit_kinds` | Unit kinds: ministry, authority, department, team | أنواع الوحدات: وزارة وهيئة وإدارة وفريق | stub | `py:kazmax.ports.tenancy:OrgUnitKind` |
-| `tenancy.org_units.create` | Add organisational units | إضافة وحدات تنظيمية | stub | `py:kazmax.services.tenancy.org:OrgService.add_unit` |
-| `tenancy.org_units.delete` | Remove organisational units | إزالة الوحدات التنظيمية | stub | `py:kazmax.services.tenancy.org:OrgService.remove_unit` |
-| `tenancy.org_units.import` | Import an organisation chart | استيراد الهيكل التنظيمي | stub | `py:kazmax.services.tenancy.org:OrgService.import_tree` |
-| `tenancy.org_units.move` | Move units within the tree | نقل الوحدات داخل الهيكل | stub | `py:kazmax.services.tenancy.org:OrgService.move_unit` |
-| `tenancy.org_units.tree` | Organisation tree (ministries, departments, teams) | الهيكل التنظيمي (وزارات وإدارات وفرق) | stub | `py:kazmax.services.tenancy.org:OrgService.tree` |
-| `tenancy.org_units.update` | Rename organisational units | إعادة تسمية الوحدات التنظيمية | stub | `py:kazmax.services.tenancy.org:OrgService.update_unit` |
-| `tenancy.preferences` | Member preferences | تفضيلات الأعضاء | stub | `py:kazmax.services.tenancy.settings:SettingsService.update_preferences` |
-| `tenancy.preferences.accessibility` | Text size, reduced motion and screen-reader hints | حجم النص وتقليل الحركة وتلميحات قارئ الشاشة | stub | `py:kazmax.ports.tenancy:MemberPreferences.text_scale` |
-| `tenancy.preferences.calendar` | Calendar per member (Gregorian or Hijri) | التقويم لكل عضو (ميلادي أو هجري) | stub | `py:kazmax.ports.tenancy:MemberPreferences.calendar` |
-| `tenancy.preferences.hour_cycle` | 12- or 24-hour clock per member | نظام ١٢ أو ٢٤ ساعة لكل عضو | stub | `py:kazmax.ports.tenancy:MemberPreferences.hour_cycle` |
-| `tenancy.preferences.language` | Language per member | اللغة لكل عضو | stub | `py:kazmax.ports.tenancy:MemberPreferences.locale` |
-| `tenancy.preferences.numerals` | Digits per member | نظام الأرقام لكل عضو | stub | `py:kazmax.ports.tenancy:MemberPreferences.numerals` |
-| `tenancy.preferences.theme` | Theme per member | السمة لكل عضو | stub | `py:kazmax.ports.tenancy:MemberPreferences.theme` |
-| `tenancy.preferences.time_zone` | Time zone per member | المنطقة الزمنية لكل عضو | stub | `py:kazmax.ports.tenancy:MemberPreferences.time_zone` |
-| `tenancy.preferences.week_start` | First day of the week per member | أول أيام الأسبوع لكل عضو | stub | `py:kazmax.ports.tenancy:MemberPreferences.first_day_of_week` |
-| `tenancy.resolve.host` | Organisation by its address (subdomain or own domain) | تحديد الجهة من عنوانها (نطاق فرعي أو نطاق خاص) | stub | `py:kazmax.ports.tenancy:TenantStore.resolve_host` |
-| `tenancy.settings.export` | Export settings | تصدير الإعدادات | stub | `py:kazmax.services.tenancy.settings:SettingsService.export_settings` |
-| `tenancy.settings.import` | Import settings | استيراد الإعدادات | stub | `py:kazmax.services.tenancy.settings:SettingsService.import_settings` |
-| `tenancy.settings.tenant` | Organisation settings | إعدادات الجهة | stub | `py:kazmax.services.tenancy.settings:SettingsService.update_tenant_settings` |
-| `tenancy.settings.workspace` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazmax.services.tenancy.settings:SettingsService.update_workspace_settings` |
-| `tenancy.store.members` | Members and invitations in Postgres | الأعضاء والدعوات في Postgres | stub | `py:kazmax.adapters.identity.tenancy_postgres:PostgresMemberStore` |
-| `tenancy.store.org` | Organisation tree and workspaces in Postgres | الهيكل التنظيمي ومساحات العمل في Postgres | stub | `py:kazmax.adapters.identity.tenancy_postgres:PostgresOrgStore` |
-| `tenancy.store.settings` | Settings and preferences in Postgres | الإعدادات والتفضيلات في Postgres | stub | `py:kazmax.adapters.identity.tenancy_postgres:PostgresSettingsStore` |
+| `authz.access_review` | Access reviews | مراجعات الصلاحيات | stub | `py:kazmax.services.identity.access:AuthzService.start_access_review` |
+| `authz.check` | Access decision | قرار الوصول | stub | `py:kazmax.services.identity.access:AuthzService.check` |
+| `authz.conditions.ip_range` | Grants limited to networks | صلاحيات مقيّدة بشبكات | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.IP_RANGE` |
+| `authz.conditions.risk` | Grants up to a risk level | صلاحيات حتى مستوى مخاطر محدد | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.RISK_AT_MOST` |
+| `authz.conditions.second_factor` | Grants that need a recent second step | صلاحيات تتطلب تحققًا حديثًا بخطوتين | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.SECOND_FACTOR_WITHIN` |
+| `authz.conditions.time_window` | Grants limited to days and hours | صلاحيات مقيّدة بأيام وساعات | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.TIME_WINDOW` |
+| `authz.conditions.trusted_device` | Grants for trusted devices only | صلاحيات للأجهزة الموثوقة فقط | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.TRUSTED_DEVICE` |
+| `authz.conditions.validity` | Grants with start and end dates | صلاحيات بتاريخ بدء وانتهاء | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.VALID_UNTIL` |
+| `authz.directory_groups` | Roles held by directory groups | أدوار تحملها مجموعات الدليل | stub | `py:kazmax.modules.tenancy.ports:PrincipalKind.DIRECTORY_GROUP` |
+| `authz.effective_permissions` | Effective permissions | الصلاحيات الفعلية | stub | `py:kazmax.services.identity.access:AuthzService.effective_permissions` |
+| `authz.elevation` | Just-in-time elevated access | صلاحيات أعلى مؤقتة عند الحاجة | stub | `py:kazmax.services.identity.access:AuthzService.request_elevation` |
+| `authz.engine.builtin` | Built-in role-based decisions | قرارات مدمجة قائمة على الأدوار | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:BuiltinRbacEngine` |
+| `authz.engine.cedar` | Decisions by Cedar policies | القرارات عبر سياسات Cedar | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:CedarEngine` |
+| `authz.engine.opa` | Decisions by Open Policy Agent | القرارات عبر محرك السياسات المفتوح (OPA) | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:OpaEngine` |
+| `authz.engine.openfga` | Decisions by OpenFGA relationships | القرارات عبر علاقات OpenFGA | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:OpenFgaEngine` |
+| `authz.engine.spicedb` | Decisions by SpiceDB relationships | القرارات عبر علاقات SpiceDB | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:SpiceDbEngine` |
+| `authz.explain` | Explain an access decision | شرح قرار الوصول | stub | `py:kazmax.services.identity.access:AuthzService.explain` |
+| `authz.four_eyes` | Four-eyes rules | قواعد العينين الأربع | stub | `py:kazmax.services.identity.access:AuthzService.four_eyes_needed` |
+| `authz.grants` | Role grants at a scope | منح الأدوار على نطاق محدد | stub | `py:kazmax.services.identity.access:AuthzService.grant_role` |
+| `authz.permissions` | Permission catalogue | فهرس الصلاحيات | wired | `py:kazmax.modules.tenancy.services.permissions:PERMISSIONS` |
+| `authz.role.admin` | Administrator | المسؤول | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.admin` |
+| `authz.role.analyst` | Analyst | المحلّل | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.analyst` |
+| `authz.role.auditor` | Auditor | المدقّق | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.auditor` |
+| `authz.role.crisis_manager` | Crisis manager | مدير الأزمات | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.crisis_manager` |
+| `authz.role.drafter` | Drafter | المحرّر | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.drafter` |
+| `authz.role.operator` | Install operator | مشغّل المنصّة | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.operator` |
+| `authz.role.owner` | Owner | المالك | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.owner` |
+| `authz.role.privacy_officer` | Privacy officer | مسؤول الخصوصية | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.privacy_officer` |
+| `authz.role.publisher` | Publisher | الناشر | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.publisher` |
+| `authz.role.reviewer` | Reviewer | المراجع | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.reviewer` |
+| `authz.role.security_officer` | Security officer | مسؤول الأمن | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.security_officer` |
+| `authz.role.viewer` | Viewer | المطّلع | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.viewer` |
+| `authz.roles.builtin` | Built-in roles | الأدوار المدمجة | wired | `py:kazmax.modules.tenancy.services.roles:BUILTIN_ROLES` |
+| `authz.roles.custom` | Custom roles | الأدوار المخصّصة | stub | `py:kazmax.services.identity.access:AuthzService.create_custom_role` |
+| `authz.scope.org_unit` | Roles for one unit and everything under it | أدوار لوحدة واحدة وما يتبعها | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.ORG_UNIT` |
+| `authz.scope.tenant` | Roles across the whole organisation | أدوار على مستوى الجهة كلها | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.TENANT` |
+| `authz.scope.workspace` | Roles per workspace | أدوار لكل مساحة عمل | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.WORKSPACE` |
+| `authz.scope.x_account` | Permissions per X account | صلاحيات لكل حساب إكس | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.X_ACCOUNT` |
+| `authz.separation_of_duties` | Separation of duties | الفصل بين المهام | stub | `py:kazmax.services.identity.access:AuthzService.check_separation` |
+| `authz.store.governance` | Access governance records in Postgres | سجلات حوكمة الوصول في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresAccessGovernance` |
+| `authz.store.roles` | Roles and grants in Postgres | الأدوار والصلاحيات الممنوحة في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresRoleStore` |
+| `authz.table.access_review_items` | Table: access review items | جدول: بنود مراجعات الصلاحيات | stub | `table:access_review_items` |
+| `authz.table.access_reviews` | Table: access reviews | جدول: مراجعات الصلاحيات | stub | `table:access_reviews` |
+| `authz.table.role_elevations` | Table: temporary elevations | جدول: الصلاحيات المرفوعة مؤقتًا | stub | `table:role_elevations` |
+| `authz.table.separation_rules` | Table: separation-of-duties rules | جدول: قواعد الفصل بين المهام | stub | `table:separation_rules` |
+| `tenancy.domain.admin_email` | Domain proof by email to its administrator | إثبات ملكية النطاق برسالة إلى مسؤوله | stub | `py:kazmax.modules.tenancy.adapters.tenancy_domains:AdminEmailDomainCheck` |
+| `tenancy.domain.dns_txt` | Domain proof by DNS record | إثبات ملكية النطاق بسجل DNS | stub | `py:kazmax.modules.tenancy.adapters.tenancy_domains:DnsTxtDomainCheck` |
+| `tenancy.domain.http_file` | Domain proof by a web file | إثبات ملكية النطاق بملف على الموقع | stub | `py:kazmax.modules.tenancy.adapters.tenancy_domains:HttpFileDomainCheck` |
+| `tenancy.domains.add` | Add email domains | إضافة نطاقات البريد | stub | `py:kazmax.modules.tenancy.services.domains:DomainService.add_domain` |
+| `tenancy.domains.auto_join` | Auto-join through a verified domain | الانضمام التلقائي عبر نطاق موثّق | stub | `py:kazmax.modules.tenancy.services.members:MemberService.join_by_domain` |
+| `tenancy.domains.join_policy` | Who may join through a domain | من يمكنه الانضمام عبر النطاق | stub | `py:kazmax.modules.tenancy.services.domains:DomainService.set_join_policy` |
+| `tenancy.domains.remove` | Remove domains | إزالة النطاقات | stub | `py:kazmax.modules.tenancy.services.domains:DomainService.remove_domain` |
+| `tenancy.domains.reverify` | Re-check verified domains | إعادة فحص النطاقات الموثّقة | stub | `py:kazmax.modules.tenancy.services.domains:DomainService.reverify_all` |
+| `tenancy.domains.verify` | Verify domain ownership | التحقق من ملكية النطاق | stub | `py:kazmax.modules.tenancy.services.domains:DomainService.verify_domain` |
+| `tenancy.flags.builtin` | Built-in feature switches | مفاتيح الميزات المدمجة | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:BuiltinFeatureFlags` |
+| `tenancy.flags.check` | Check a feature switch | فحص مفتاح ميزة | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.feature_enabled` |
+| `tenancy.flags.flagsmith` | Feature switches through Flagsmith | مفاتيح الميزات عبر Flagsmith | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:FlagsmithFlags` |
+| `tenancy.flags.growthbook` | Feature switches through GrowthBook | مفاتيح الميزات عبر GrowthBook | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:GrowthBookFlags` |
+| `tenancy.flags.launchdarkly` | Feature switches through LaunchDarkly | مفاتيح الميزات عبر LaunchDarkly | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:LaunchDarklyFlags` |
+| `tenancy.flags.openfeature` | Feature switches through OpenFeature | مفاتيح الميزات عبر OpenFeature | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:OpenFeatureFlags` |
+| `tenancy.flags.set` | Turn features on and off, with gradual roll-out | تشغيل الميزات وإيقافها مع إطلاق تدريجي | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.set_feature` |
+| `tenancy.flags.unleash` | Feature switches through Unleash | مفاتيح الميزات عبر Unleash | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:UnleashFlags` |
+| `tenancy.hosting.multi_tenant` | Many organisations in one database | عدة جهات في قاعدة بيانات واحدة | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresTenantStore` |
+| `tenancy.hosting.silo` | One database per organisation | قاعدة بيانات مستقلة لكل جهة | stub | `py:kazmax.modules.tenancy.adapters.tenancy_silo:SiloTenantStore` |
+| `tenancy.hosting.single_tenant` | One organisation, self-hosted | جهة واحدة باستضافة ذاتية | stub | `py:kazmax.modules.tenancy.adapters.tenancy_single:SingleTenantStore` |
+| `tenancy.invitations.accept` | Accept an invitation | قبول دعوة | stub | `py:kazmax.modules.tenancy.services.members:MemberService.accept_invitation` |
+| `tenancy.invitations.bulk` | Invite many at once | دعوة عدة أشخاص معًا | stub | `py:kazmax.modules.tenancy.services.members:MemberService.bulk_invite` |
+| `tenancy.invitations.email` | Invite by email | الدعوة عبر البريد الإلكتروني | stub | `py:kazmax.modules.tenancy.services.members:MemberService.invite_by_email` |
+| `tenancy.invitations.link` | Invite by link | الدعوة عبر رابط | stub | `py:kazmax.modules.tenancy.services.members:MemberService.create_invite_link` |
+| `tenancy.invitations.resend` | Resend invitations | إعادة إرسال الدعوات | stub | `py:kazmax.modules.tenancy.services.members:MemberService.resend_invitation` |
+| `tenancy.invitations.revoke` | Revoke invitations | إلغاء الدعوات | stub | `py:kazmax.modules.tenancy.services.members:MemberService.revoke_invitation` |
+| `tenancy.join_requests.create` | Ask to join | طلب الانضمام | stub | `py:kazmax.modules.tenancy.services.members:MemberService.request_to_join` |
+| `tenancy.join_requests.decide` | Decide join requests | البتّ في طلبات الانضمام | stub | `py:kazmax.modules.tenancy.services.members:MemberService.decide_join_request` |
+| `tenancy.kind.company` | Companies | الشركات | stub | `py:kazmax.modules.tenancy.ports:TenantKind.COMPANY` |
+| `tenancy.kind.education` | Education | المؤسسات التعليمية | stub | `py:kazmax.modules.tenancy.ports:TenantKind.EDUCATION` |
+| `tenancy.kind.government` | Government bodies | الجهات الحكومية | stub | `py:kazmax.modules.tenancy.ports:TenantKind.GOVERNMENT` |
+| `tenancy.kind.individual` | Individuals | الأفراد | stub | `py:kazmax.modules.tenancy.ports:TenantKind.INDIVIDUAL` |
+| `tenancy.kind.non_profit` | Non-profit organisations | المنظمات غير الربحية | stub | `py:kazmax.modules.tenancy.ports:TenantKind.NON_PROFIT` |
+| `tenancy.member_kind.agency` | Agency partners | الوكالات الشريكة | stub | `py:kazmax.modules.tenancy.ports:MemberKind.AGENCY_PARTNER` |
+| `tenancy.member_kind.guest` | Guest members (outside reviewers) | أعضاء ضيوف (مراجعون من الخارج) | stub | `py:kazmax.modules.tenancy.ports:MemberKind.GUEST` |
+| `tenancy.members.offboard` | Offboard members and hand over their work | إنهاء عضوية الأعضاء وتسليم أعمالهم | stub | `py:kazmax.modules.tenancy.services.members:MemberService.offboard` |
+| `tenancy.members.org_unit` | Place members in units | إلحاق الأعضاء بالوحدات | stub | `py:kazmax.modules.tenancy.services.members:MemberService.set_unit` |
+| `tenancy.members.reactivate` | Reactivate members | إعادة تفعيل الأعضاء | stub | `py:kazmax.modules.tenancy.services.members:MemberService.reactivate` |
+| `tenancy.members.suspend` | Suspend members | تعليق الأعضاء | stub | `py:kazmax.modules.tenancy.services.members:MemberService.suspend` |
+| `tenancy.org_unit_kinds` | Unit kinds: ministry, authority, department, team | أنواع الوحدات: وزارة وهيئة وإدارة وفريق | stub | `py:kazmax.modules.tenancy.ports:OrgUnitKind` |
+| `tenancy.org_units.create` | Add organisational units | إضافة وحدات تنظيمية | stub | `py:kazmax.modules.tenancy.services.org:OrgService.add_unit` |
+| `tenancy.org_units.delete` | Remove organisational units | إزالة الوحدات التنظيمية | stub | `py:kazmax.modules.tenancy.services.org:OrgService.remove_unit` |
+| `tenancy.org_units.import` | Import an organisation chart | استيراد الهيكل التنظيمي | stub | `py:kazmax.modules.tenancy.services.org:OrgService.import_tree` |
+| `tenancy.org_units.move` | Move units within the tree | نقل الوحدات داخل الهيكل | stub | `py:kazmax.modules.tenancy.services.org:OrgService.move_unit` |
+| `tenancy.org_units.tree` | Organisation tree (ministries, departments, teams) | الهيكل التنظيمي (وزارات وإدارات وفرق) | stub | `py:kazmax.modules.tenancy.services.org:OrgService.tree` |
+| `tenancy.org_units.update` | Rename organisational units | إعادة تسمية الوحدات التنظيمية | stub | `py:kazmax.modules.tenancy.services.org:OrgService.update_unit` |
+| `tenancy.preferences` | Member preferences | تفضيلات الأعضاء | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.update_preferences` |
+| `tenancy.preferences.accessibility` | Text size, reduced motion and screen-reader hints | حجم النص وتقليل الحركة وتلميحات قارئ الشاشة | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.text_scale` |
+| `tenancy.preferences.calendar` | Calendar per member (Gregorian or Hijri) | التقويم لكل عضو (ميلادي أو هجري) | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.calendar` |
+| `tenancy.preferences.hour_cycle` | 12- or 24-hour clock per member | نظام ١٢ أو ٢٤ ساعة لكل عضو | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.hour_cycle` |
+| `tenancy.preferences.language` | Language per member | اللغة لكل عضو | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.locale` |
+| `tenancy.preferences.numerals` | Digits per member | نظام الأرقام لكل عضو | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.numerals` |
+| `tenancy.preferences.theme` | Theme per member | السمة لكل عضو | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.theme` |
+| `tenancy.preferences.time_zone` | Time zone per member | المنطقة الزمنية لكل عضو | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.time_zone` |
+| `tenancy.preferences.week_start` | First day of the week per member | أول أيام الأسبوع لكل عضو | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.first_day_of_week` |
+| `tenancy.resolve.host` | Organisation by its address (subdomain or own domain) | تحديد الجهة من عنوانها (نطاق فرعي أو نطاق خاص) | stub | `py:kazmax.modules.tenancy.ports:TenantStore.resolve_host` |
+| `tenancy.settings.export` | Export settings | تصدير الإعدادات | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.export_settings` |
+| `tenancy.settings.import` | Import settings | استيراد الإعدادات | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.import_settings` |
+| `tenancy.settings.tenant` | Organisation settings | إعدادات الجهة | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.update_tenant_settings` |
+| `tenancy.settings.workspace` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.update_workspace_settings` |
+| `tenancy.store.members` | Members and invitations in Postgres | الأعضاء والدعوات في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresMemberStore` |
+| `tenancy.store.org` | Organisation tree and workspaces in Postgres | الهيكل التنظيمي ومساحات العمل في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresOrgStore` |
+| `tenancy.store.settings` | Settings and preferences in Postgres | الإعدادات والتفضيلات في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresSettingsStore` |
 | `tenancy.table.feature_flags` | Table: feature switches | جدول: مفاتيح الميزات | stub | `table:feature_flags` |
 | `tenancy.table.invitations` | Table: invitations and join requests | جدول: الدعوات وطلبات الانضمام | stub | `table:invitations` |
 | `tenancy.table.member_preferences` | Table: member preferences | جدول: تفضيلات الأعضاء | stub | `table:member_preferences` |
@@ -153,24 +197,24 @@ calling it raises `NotWired`.
 | `tenancy.table.tenants` | Table: organisations | جدول: الجهات | stub | `table:tenants` |
 | `tenancy.table.workspace_settings` | Table: workspace settings | جدول: إعدادات مساحات العمل | stub | `table:workspace_settings` |
 | `tenancy.table.workspaces` | Table: workspaces | جدول: مساحات العمل | stub | `table:workspaces` |
-| `tenancy.tenant.branding` | Logo and colours | الشعار والألوان | stub | `py:kazmax.services.tenancy.tenants:TenantService.set_branding` |
-| `tenancy.tenant.cancel_deletion` | Cancel a scheduled deletion | إلغاء حذف مجدول | stub | `py:kazmax.services.tenancy.tenants:TenantService.cancel_deletion` |
-| `tenancy.tenant.data_region` | Data residency region | منطقة حفظ البيانات | stub | `py:kazmax.services.tenancy.tenants:TenantService.set_data_region` |
-| `tenancy.tenant.delete` | Delete an organisation under retention | حذف جهة وفق قواعد الاحتفاظ | stub | `py:kazmax.services.tenancy.tenants:TenantService.schedule_deletion` |
-| `tenancy.tenant.export` | Export all of an organisation's data | تصدير جميع بيانات الجهة | stub | `py:kazmax.services.tenancy.tenants:TenantService.export_all` |
-| `tenancy.tenant.kind_defaults` | Defaults by kind of organisation | إعدادات افتراضية حسب نوع الجهة | stub | `py:kazmax.services.tenancy.tenants:TenantService.apply_kind_defaults` |
-| `tenancy.tenant.profile` | Organisation profile in both languages | ملف الجهة باللغتين | stub | `py:kazmax.services.tenancy.tenants:TenantService.update_profile` |
-| `tenancy.tenant.provision` | Create an organisation | إنشاء جهة | stub | `py:kazmax.services.tenancy.tenants:TenantService.provision` |
-| `tenancy.tenant.purge` | Purge a deleted organisation | الإزالة النهائية لبيانات جهة محذوفة | stub | `py:kazmax.services.tenancy.tenants:TenantService.purge_due` |
-| `tenancy.tenant.resume` | Resume an organisation | استئناف جهة | stub | `py:kazmax.services.tenancy.tenants:TenantService.resume` |
-| `tenancy.tenant.suspend` | Suspend an organisation | تعليق جهة | stub | `py:kazmax.services.tenancy.tenants:TenantService.suspend` |
-| `tenancy.tenant.transfer_ownership` | Transfer ownership | نقل الملكية | stub | `py:kazmax.services.tenancy.tenants:TenantService.transfer_ownership` |
-| `tenancy.tenant.trial` | Trials | الفترات التجريبية | stub | `py:kazmax.services.tenancy.tenants:TenantService.convert_trial` |
-| `tenancy.workspaces.archive` | Archive workspaces | أرشفة مساحات العمل | stub | `py:kazmax.services.tenancy.org:OrgService.archive_workspace` |
-| `tenancy.workspaces.clone` | Workspace templates | قوالب مساحات العمل | stub | `py:kazmax.services.tenancy.org:OrgService.clone_workspace` |
-| `tenancy.workspaces.create` | Create workspaces | إنشاء مساحات العمل | stub | `py:kazmax.services.tenancy.org:OrgService.create_workspace` |
-| `tenancy.workspaces.delete` | Delete workspaces | حذف مساحات العمل | stub | `py:kazmax.services.tenancy.org:OrgService.delete_workspace` |
-| `tenancy.workspaces.restore` | Restore archived workspaces | استعادة مساحات العمل المؤرشفة | stub | `py:kazmax.services.tenancy.org:OrgService.restore_workspace` |
+| `tenancy.tenant.branding` | Logo and colours | الشعار والألوان | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.set_branding` |
+| `tenancy.tenant.cancel_deletion` | Cancel a scheduled deletion | إلغاء حذف مجدول | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.cancel_deletion` |
+| `tenancy.tenant.data_region` | Data residency region | منطقة حفظ البيانات | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.set_data_region` |
+| `tenancy.tenant.delete` | Delete an organisation under retention | حذف جهة وفق قواعد الاحتفاظ | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.schedule_deletion` |
+| `tenancy.tenant.export` | Export all of an organisation's data | تصدير جميع بيانات الجهة | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.export_all` |
+| `tenancy.tenant.kind_defaults` | Defaults by kind of organisation | إعدادات افتراضية حسب نوع الجهة | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.apply_kind_defaults` |
+| `tenancy.tenant.profile` | Organisation profile in both languages | ملف الجهة باللغتين | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.update_profile` |
+| `tenancy.tenant.provision` | Create an organisation | إنشاء جهة | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.provision` |
+| `tenancy.tenant.purge` | Purge a deleted organisation | الإزالة النهائية لبيانات جهة محذوفة | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.purge_due` |
+| `tenancy.tenant.resume` | Resume an organisation | استئناف جهة | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.resume` |
+| `tenancy.tenant.suspend` | Suspend an organisation | تعليق جهة | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.suspend` |
+| `tenancy.tenant.transfer_ownership` | Transfer ownership | نقل الملكية | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.transfer_ownership` |
+| `tenancy.tenant.trial` | Trials | الفترات التجريبية | stub | `py:kazmax.modules.tenancy.services.tenants:TenantService.convert_trial` |
+| `tenancy.workspaces.archive` | Archive workspaces | أرشفة مساحات العمل | stub | `py:kazmax.modules.tenancy.services.org:OrgService.archive_workspace` |
+| `tenancy.workspaces.clone` | Workspace templates | قوالب مساحات العمل | stub | `py:kazmax.modules.tenancy.services.org:OrgService.clone_workspace` |
+| `tenancy.workspaces.create` | Create workspaces | إنشاء مساحات العمل | stub | `py:kazmax.modules.tenancy.services.org:OrgService.create_workspace` |
+| `tenancy.workspaces.delete` | Delete workspaces | حذف مساحات العمل | stub | `py:kazmax.modules.tenancy.services.org:OrgService.delete_workspace` |
+| `tenancy.workspaces.restore` | Restore archived workspaces | استعادة مساحات العمل المؤرشفة | stub | `py:kazmax.modules.tenancy.services.org:OrgService.restore_workspace` |
 
 ## identity
 
@@ -322,56 +366,6 @@ calling it raises `NotWired`.
 | `identity.tenant_switch` | Switch between organisations | التنقّل بين الجهات | stub | `py:kazmax.services.identity.sign_in:SignInService.switch_organisation` |
 | `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | stub | `py:kazmax.adapters.identity.tokens:BuiltinOneTimeTokens` |
 | `identity.workload_identity` | Workload identity, with no stored keys | هوية أعباء العمل دون مفاتيح مخزّنة | stub | `py:kazmax.services.identity.machine:MachineAccessService.add_workload_identity` |
-
-## authz
-
-| Id | English | العربية | Status | Anchor |
-|---|---|---|---|---|
-| `authz.access_review` | Access reviews | مراجعات الصلاحيات | stub | `py:kazmax.services.identity.access:AuthzService.start_access_review` |
-| `authz.check` | Access decision | قرار الوصول | stub | `py:kazmax.services.identity.access:AuthzService.check` |
-| `authz.conditions.ip_range` | Grants limited to networks | صلاحيات مقيّدة بشبكات | stub | `py:kazmax.ports.authz:ConditionKind.IP_RANGE` |
-| `authz.conditions.risk` | Grants up to a risk level | صلاحيات حتى مستوى مخاطر محدد | stub | `py:kazmax.ports.authz:ConditionKind.RISK_AT_MOST` |
-| `authz.conditions.second_factor` | Grants that need a recent second step | صلاحيات تتطلب تحققًا حديثًا بخطوتين | stub | `py:kazmax.ports.authz:ConditionKind.SECOND_FACTOR_WITHIN` |
-| `authz.conditions.time_window` | Grants limited to days and hours | صلاحيات مقيّدة بأيام وساعات | stub | `py:kazmax.ports.authz:ConditionKind.TIME_WINDOW` |
-| `authz.conditions.trusted_device` | Grants for trusted devices only | صلاحيات للأجهزة الموثوقة فقط | stub | `py:kazmax.ports.authz:ConditionKind.TRUSTED_DEVICE` |
-| `authz.conditions.validity` | Grants with start and end dates | صلاحيات بتاريخ بدء وانتهاء | stub | `py:kazmax.ports.authz:ConditionKind.VALID_UNTIL` |
-| `authz.directory_groups` | Roles held by directory groups | أدوار تحملها مجموعات الدليل | stub | `py:kazmax.ports.authz:PrincipalKind.DIRECTORY_GROUP` |
-| `authz.effective_permissions` | Effective permissions | الصلاحيات الفعلية | stub | `py:kazmax.services.identity.access:AuthzService.effective_permissions` |
-| `authz.elevation` | Just-in-time elevated access | صلاحيات أعلى مؤقتة عند الحاجة | stub | `py:kazmax.services.identity.access:AuthzService.request_elevation` |
-| `authz.engine.builtin` | Built-in role-based decisions | قرارات مدمجة قائمة على الأدوار | stub | `py:kazmax.adapters.identity.authz_engines:BuiltinRbacEngine` |
-| `authz.engine.cedar` | Decisions by Cedar policies | القرارات عبر سياسات Cedar | stub | `py:kazmax.adapters.identity.authz_engines:CedarEngine` |
-| `authz.engine.opa` | Decisions by Open Policy Agent | القرارات عبر محرك السياسات المفتوح (OPA) | stub | `py:kazmax.adapters.identity.authz_engines:OpaEngine` |
-| `authz.engine.openfga` | Decisions by OpenFGA relationships | القرارات عبر علاقات OpenFGA | stub | `py:kazmax.adapters.identity.authz_engines:OpenFgaEngine` |
-| `authz.engine.spicedb` | Decisions by SpiceDB relationships | القرارات عبر علاقات SpiceDB | stub | `py:kazmax.adapters.identity.authz_engines:SpiceDbEngine` |
-| `authz.explain` | Explain an access decision | شرح قرار الوصول | stub | `py:kazmax.services.identity.access:AuthzService.explain` |
-| `authz.four_eyes` | Four-eyes rules | قواعد العينين الأربع | stub | `py:kazmax.services.identity.access:AuthzService.four_eyes_needed` |
-| `authz.grants` | Role grants at a scope | منح الأدوار على نطاق محدد | stub | `py:kazmax.services.identity.access:AuthzService.grant_role` |
-| `authz.permissions` | Permission catalogue | فهرس الصلاحيات | wired | `py:kazmax.authz.permissions:PERMISSIONS` |
-| `authz.role.admin` | Administrator | المسؤول | wired | `py:kazmax.authz.roles:BuiltinRoles.admin` |
-| `authz.role.analyst` | Analyst | المحلّل | wired | `py:kazmax.authz.roles:BuiltinRoles.analyst` |
-| `authz.role.auditor` | Auditor | المدقّق | wired | `py:kazmax.authz.roles:BuiltinRoles.auditor` |
-| `authz.role.crisis_manager` | Crisis manager | مدير الأزمات | wired | `py:kazmax.authz.roles:BuiltinRoles.crisis_manager` |
-| `authz.role.drafter` | Drafter | المحرّر | wired | `py:kazmax.authz.roles:BuiltinRoles.drafter` |
-| `authz.role.operator` | Install operator | مشغّل المنصّة | wired | `py:kazmax.authz.roles:BuiltinRoles.operator` |
-| `authz.role.owner` | Owner | المالك | wired | `py:kazmax.authz.roles:BuiltinRoles.owner` |
-| `authz.role.privacy_officer` | Privacy officer | مسؤول الخصوصية | wired | `py:kazmax.authz.roles:BuiltinRoles.privacy_officer` |
-| `authz.role.publisher` | Publisher | الناشر | wired | `py:kazmax.authz.roles:BuiltinRoles.publisher` |
-| `authz.role.reviewer` | Reviewer | المراجع | wired | `py:kazmax.authz.roles:BuiltinRoles.reviewer` |
-| `authz.role.security_officer` | Security officer | مسؤول الأمن | wired | `py:kazmax.authz.roles:BuiltinRoles.security_officer` |
-| `authz.role.viewer` | Viewer | المطّلع | wired | `py:kazmax.authz.roles:BuiltinRoles.viewer` |
-| `authz.roles.builtin` | Built-in roles | الأدوار المدمجة | wired | `py:kazmax.authz.roles:BUILTIN_ROLES` |
-| `authz.roles.custom` | Custom roles | الأدوار المخصّصة | stub | `py:kazmax.services.identity.access:AuthzService.create_custom_role` |
-| `authz.scope.org_unit` | Roles for one unit and everything under it | أدوار لوحدة واحدة وما يتبعها | stub | `py:kazmax.ports.authz:ScopeKind.ORG_UNIT` |
-| `authz.scope.tenant` | Roles across the whole organisation | أدوار على مستوى الجهة كلها | stub | `py:kazmax.ports.authz:ScopeKind.TENANT` |
-| `authz.scope.workspace` | Roles per workspace | أدوار لكل مساحة عمل | stub | `py:kazmax.ports.authz:ScopeKind.WORKSPACE` |
-| `authz.scope.x_account` | Permissions per X account | صلاحيات لكل حساب إكس | stub | `py:kazmax.ports.authz:ScopeKind.X_ACCOUNT` |
-| `authz.separation_of_duties` | Separation of duties | الفصل بين المهام | stub | `py:kazmax.services.identity.access:AuthzService.check_separation` |
-| `authz.store.governance` | Access governance records in Postgres | سجلات حوكمة الوصول في Postgres | stub | `py:kazmax.adapters.identity.authz_postgres:PostgresAccessGovernance` |
-| `authz.store.roles` | Roles and grants in Postgres | الأدوار والصلاحيات الممنوحة في Postgres | stub | `py:kazmax.adapters.identity.authz_postgres:PostgresRoleStore` |
-| `authz.table.access_review_items` | Table: access review items | جدول: بنود مراجعات الصلاحيات | stub | `table:access_review_items` |
-| `authz.table.access_reviews` | Table: access reviews | جدول: مراجعات الصلاحيات | stub | `table:access_reviews` |
-| `authz.table.role_elevations` | Table: temporary elevations | جدول: الصلاحيات المرفوعة مؤقتًا | stub | `table:role_elevations` |
-| `authz.table.separation_rules` | Table: separation-of-duties rules | جدول: قواعد الفصل بين المهام | stub | `table:separation_rules` |
 
 ## x_accounts
 
@@ -2384,7 +2378,7 @@ calling it raises `NotWired`.
 | `i18n.bidi.strip_controls` | Hidden direction controls removed from outside text | إزالة محارف التحكم الخفية بالاتجاه من النصوص الخارجية | wired | `py:kazmax.modules.i18n.services.bidi:strip_controls` |
 | `i18n.calendar.announced` | Hijri dates as announced after moon sighting | التاريخ الهجري المعلن بعد رؤية الهلال | stub | `py:kazmax.kernel.i18n:CalendarSystem.HIJRI_ANNOUNCED` |
 | `i18n.calendar.civil` | Arithmetic Hijri calendar, civil epoch | التقويم الهجري الحسابي (الحقبة المدنية) | stub | `py:kazmax.kernel.i18n:CalendarSystem.HIJRI_CIVIL` |
-| `i18n.calendar.dual` | Two calendars side by side | تقويمان جنبًا إلى جنب | stub | `py:kazmax.ports.tenancy:MemberPreferences.second_calendar` |
+| `i18n.calendar.dual` | Two calendars side by side | تقويمان جنبًا إلى جنب | stub | `py:kazmax.modules.tenancy.ports:MemberPreferences.second_calendar` |
 | `i18n.calendar.hijri` | Hijri dates | التاريخ الهجري | stub | `py:kazmax.modules.i18n.services.calendars:to_hijri` |
 | `i18n.calendar.names` | Month and day names | أسماء الأشهر والأيام | wired | `py:kazmax.modules.i18n.services.calendars:HIJRI_MONTHS` |
 | `i18n.calendar.tabular` | Arithmetic Hijri calendar, astronomical epoch | التقويم الهجري الحسابي (الحقبة الفلكية) | stub | `py:kazmax.kernel.i18n:CalendarSystem.HIJRI_TABULAR` |

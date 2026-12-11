@@ -56,7 +56,7 @@ from kazmax.ports.memory import (
     TimeWindow,
 )
 from kazmax.ports.privacy import DataClass, DataSubject, ErasurePort, ErasureReport
-from kazmax.ports.tenancy import PageOf, PageRequest
+from kazmax.modules.tenancy.ports import PageOf, PageRequest
 from kazmax.ports.x import XAccountId
 
 

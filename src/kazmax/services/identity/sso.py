@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId
-from kazmax.ports.authz import RoleStore
+from kazmax.modules.tenancy.ports import RoleStore
 from kazmax.ports.identity import (
     AccessPolicyStore,
     DirectoryPort,
@@ -19,7 +19,7 @@ from kazmax.ports.identity import (
     SsoConnectionId,
     SyncReport,
 )
-from kazmax.ports.tenancy import MemberStore
+from kazmax.modules.tenancy.ports import MemberStore
 
 
 class SsoService:

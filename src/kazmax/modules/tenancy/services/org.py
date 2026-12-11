@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import OrgUnitId, WorkspaceId
-from kazmax.ports.tenancy import OrgStore, OrgUnit, OrgUnitKind, SettingsStore, Workspace
+from kazmax.modules.tenancy.ports import OrgStore, OrgUnit, OrgUnitKind, SettingsStore, Workspace
 
 
 class OrgService:

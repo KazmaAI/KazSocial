@@ -20,7 +20,7 @@ from kazmax.ports.memory import (
     PersonSummary,
     StaffNote,
 )
-from kazmax.ports.tenancy import PageOf, PageRequest
+from kazmax.modules.tenancy.ports import PageOf, PageRequest
 from kazmax.ports.x import XAccountId
 
 

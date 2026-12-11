@@ -23,7 +23,7 @@ from kazmax.ports.analytics import (
     SavedViewId,
 )
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tenancy import PageOf, PageRequest
+from kazmax.modules.tenancy.ports import PageOf, PageRequest
 
 
 class PostgresAnalyticsStore(Adapter, AnalyticsStorePort):

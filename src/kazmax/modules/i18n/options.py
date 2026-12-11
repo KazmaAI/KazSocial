@@ -120,7 +120,7 @@ OPTIONS: tuple[Option, ...] = (
         'i18n.calendar.dual',
         _M,
         B('Two calendars side by side', 'تقويمان جنبًا إلى جنب'),
-        'py:kazmax.ports.tenancy:MemberPreferences.second_calendar',
+        'py:kazmax.modules.tenancy.ports:MemberPreferences.second_calendar',
         requires=('i18n.calendar.hijri',),
     ),
     Option(

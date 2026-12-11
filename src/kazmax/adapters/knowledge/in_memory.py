@@ -33,7 +33,7 @@ from kazmax.ports.knowledge import (
     KnowledgeStorePort,
     SyncReport,
 )
-from kazmax.ports.tenancy import PageOf, PageRequest
+from kazmax.modules.tenancy.ports import PageOf, PageRequest
 
 
 class InMemoryKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort):

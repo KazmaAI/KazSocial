@@ -37,7 +37,7 @@ from kazmax.ports.identity import (
     TotpPort,
     UserStore,
 )
-from kazmax.ports.tenancy import MemberStore
+from kazmax.modules.tenancy.ports import MemberStore
 
 
 @dataclass(frozen=True, slots=True)

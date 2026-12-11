@@ -10,7 +10,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.ids import TenantId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tenancy import (
+from kazmax.modules.tenancy.ports import (
     DomainCheck,
     DomainId,
     DomainStatus,

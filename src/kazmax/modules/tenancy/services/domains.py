@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.tenancy import (
+from kazmax.modules.tenancy.ports import (
     DomainCheck,
     DomainId,
     DomainStatus,

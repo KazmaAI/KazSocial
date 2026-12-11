@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import WorkspaceId
-from kazmax.ports.authz import RoleStore
+from kazmax.modules.tenancy.ports import RoleStore
 from kazmax.ports.identity import (
     ApiKey,
     ApiKeyId,

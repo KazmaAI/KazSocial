@@ -57,6 +57,27 @@ class SampleTree:
         return find_builtin(self.root, self.package)
 
 
+#: The modules that hold what the people part used to own (docs/08-modules.md, step 3).
+PEOPLE_MODULES: tuple[str, ...] = ("tenancy", "i18n")
+
+
+def people_options() -> tuple[object, ...]:
+    """The people area's options, with those that moved into the people modules."""
+    from kazmax.options.areas.people import OPTIONS
+    from kazmax.options.registry import all_options
+    return (*OPTIONS, *(o for o in all_options() if o.area in PEOPLE_MODULES))
+
+
+def allowed_import(name: str, importer: str, legacy: tuple[str, ...]) -> bool:
+    """Whether *importer* may import *name*: a legacy prefix, any module's ports, or its own module."""
+    if any(name == p or name.startswith(p + ".") for p in legacy):
+        return True
+    if name.startswith("kazmax.modules.") and name.endswith(".ports"):
+        return True
+    own = ".".join(importer.split(".")[:3])
+    return importer.startswith("kazmax.modules.") and (name == own or name.startswith(own + "."))
+
+
 @pytest.fixture
 def sample_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SampleTree:
     """An empty package for sample modules, importable for this test only."""

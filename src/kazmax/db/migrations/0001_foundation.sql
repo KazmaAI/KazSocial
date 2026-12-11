@@ -1,26 +1,8 @@
--- 0001_foundation: the global user tables. Extensions, shared functions, tenants, applied
+-- 0001_foundation: the global sign-in tables (users moved to the tenancy module). Extensions, shared functions, tenants, applied
 -- migrations and tenant routes moved to the storage module (docs/08-modules.md).
 
 -insert into tenants (id, slug, name_en, name_ar, kind)
 values ('00000000-0000-7000-8000-000000000001', 'platform', 'Platform', 'المنصة', 'platform');
-
--- People who can sign in. A person joins organisations as members.
-create table users (
-    id uuid primary key,
-    email text not null,
-    email_folded text not null unique,
-    display_name text,
-    locale text not null default 'en' check (locale in ('en', 'ar')),
-    status text not null default 'active' check (status in ('active', 'locked', 'disabled', 'deleted')),
-    platform_operator boolean not null default false,
-    email_verified_at timestamptz,
-    last_sign_in_at timestamptz,
-    locked_until timestamptz,
-    deleted_at timestamptz,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
-create trigger users_touch before update on users for each row execute function kazmax_touch_updated_at();
 
 -- How a user is known to each identity provider.
 create table user_identities (

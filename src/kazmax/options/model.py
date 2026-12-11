@@ -15,7 +15,6 @@ class Area(StrEnum):
     CORE = "core"
     TENANCY = "tenancy"
     IDENTITY = "identity"
-    AUTHZ = "authz"
     X_ACCOUNTS = "x_accounts"
     X_API = "x_api"
     X_WORKFLOWS = "x_workflows"

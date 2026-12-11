@@ -12,7 +12,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual
-from kazmax.ports.authz import (
+from kazmax.modules.tenancy.ports import (
     AccessDecision,
     AccessGovernancePort,
     AccessReview,

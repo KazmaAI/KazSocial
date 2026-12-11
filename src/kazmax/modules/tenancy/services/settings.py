@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId, WorkspaceId
-from kazmax.ports.tenancy import FeatureFlag, FeatureFlagPort, MemberPreferences, SettingsStore
+from kazmax.modules.tenancy.ports import FeatureFlag, FeatureFlagPort, MemberPreferences, SettingsStore
 
 
 class SettingsService:

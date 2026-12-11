@@ -32,7 +32,7 @@ from kazmax.ports.approvals import (
     RequestQuery,
     RiskLevel,
 )
-from kazmax.ports.authz import PolicyEnginePort, RoleStore
+from kazmax.modules.tenancy.ports import PolicyEnginePort, RoleStore
 
 
 @dataclass(frozen=True, slots=True)

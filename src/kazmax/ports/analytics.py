@@ -30,7 +30,7 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
 from kazmax.ports.models import MediaRef, ProviderHealth
-from kazmax.ports.tenancy import PageOf, PageRequest
+from kazmax.modules.tenancy.ports import PageOf, PageRequest
 from kazmax.ports.x import XAccountId
 
 ReportId = NewType("ReportId", UUID)

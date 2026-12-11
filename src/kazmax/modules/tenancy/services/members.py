@@ -1,4 +1,10 @@
-"""Members: invitations, joining, suspension and offboarding."""
+"""Members: invitations, joining, suspension and offboarding.
+
+Suspending or removing a member writes an event (``member.removed`` and so on).
+The identity module reacts by ending sessions and revoking keys, and the
+channels module by unlinking chat identities: tenancy sits below both, so it
+tells them through events instead of calling them (docs/08-modules.md).
+"""
 
 from __future__ import annotations
 
@@ -7,10 +13,9 @@ from datetime import timedelta
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId, OrgUnitId, UserId, WorkspaceId
-from kazmax.ports.authz import RoleStore
-from kazmax.ports.channels import ChannelLinkStore
-from kazmax.ports.identity import MachineAccessStore, SessionStore
-from kazmax.ports.tenancy import (
+from kazmax.modules.tenancy.ports import RoleStore
+from kazmax.modules.events.ports import OutboxPort
+from kazmax.modules.tenancy.ports import (
     Invitation,
     InvitationId,
     InvitationRequest,
@@ -28,15 +33,11 @@ class MemberService:
         self,
         members: MemberStore,
         roles: RoleStore,
-        sessions: SessionStore,
-        machine: MachineAccessStore,
-        links: ChannelLinkStore,
+        outbox: OutboxPort,
     ) -> None:
         self.members = members
         self.roles = roles
-        self.sessions = sessions
-        self.machine = machine
-        self.links = links
+        self.outbox = outbox
 
     async def invite_by_email(
         self,
@@ -86,7 +87,7 @@ class MemberService:
         not_wired("tenancy.domains.auto_join")
 
     async def suspend(self, ctx: Context, member_id: MemberId, reason: str) -> Member:
-        """Suspend a member: their sessions end and their cards go to others."""
+        """Suspend a member: an event tells identity to end their sessions; their cards go to others."""
         not_wired("tenancy.members.suspend")
 
     async def reactivate(self, ctx: Context, member_id: MemberId) -> Member:
@@ -94,7 +95,7 @@ class MemberService:
         not_wired("tenancy.members.reactivate")
 
     async def offboard(self, ctx: Context, member_id: MemberId, hand_over_to: MemberId | None) -> None:
-        """Remove a member: end their sessions, revoke their keys and chat links, hand over their work."""
+        """Remove a member and hand over their work; an event tells identity and channels to cut them off."""
         not_wired("tenancy.members.offboard")
 
     async def set_unit(self, ctx: Context, member_id: MemberId, org_unit_id: OrgUnitId | None) -> Member:

@@ -19,27 +19,26 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from conftest import PEOPLE_MODULES, allowed_import, people_options
 
 import kazmax
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
 from kazmax.options.anchors import resolve_py
-from kazmax.modules.i18n.options import OPTIONS as I18N_OPTIONS
-from kazmax.options.areas.people import OPTIONS as PEOPLE_OPTIONS
 from kazmax.options.model import Status
 
-#: The people options, with the language options that moved to the i18n module.
-OPTIONS = (*PEOPLE_OPTIONS, *I18N_OPTIONS)
+#: The people options, with those that moved into the people modules.
+OPTIONS = people_options()
 
 PACKAGE = Path(kazmax.__file__).resolve().parent
 SERVICE_PACKAGES = (
-    "kazmax.services.tenancy",
+    "kazmax.modules.tenancy.services",
     "kazmax.services.identity",
     "kazmax.services.approvals",
     "kazmax.services.channels",
 )
-STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazmax.authz", "kazmax.api", "kazmax.ui", "kazmax.modules.i18n")
+STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazmax.api", "kazmax.ui", "kazmax.modules.i18n")
 OPTIONS_BY_ID = {opt.id: opt for opt in OPTIONS}
 CTX = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, uuid4()), "test-trace")
 #: Service methods that run before any organisation is known, so they take no context.
@@ -146,8 +145,9 @@ def _callable_stub_options() -> list[str]:
         if opt.status is not Status.STUB or not opt.anchor.startswith("py:"):
             continue
         module_name = opt.anchor[3:].partition(":")[0]
-        if not module_name.startswith(("kazmax.services.", "kazmax.authz.", "kazmax.api.",
-                                       "kazmax.modules.i18n.", "kazmax.ui.")):
+        modules = tuple(f"kazmax.modules.{m}." for m in PEOPLE_MODULES)
+        if module_name.endswith(".ports") or not module_name.startswith(
+                ("kazmax.services.", "kazmax.api.", "kazmax.ui.", *modules)):
             continue
         if inspect.isfunction(resolve_py(opt.anchor[3:])):
             out.append(opt.id)
@@ -215,6 +215,6 @@ def test_services_import_only_core_ports_and_services(name: str) -> None:
         top = module.split(".")[0]
         if top == "__future__" or (top in sys.stdlib_module_names and top != "kazmax"):
             continue
-        if not module.startswith(("kazmax.kernel", "kazmax.ports", "kazmax.services")):
+        if not allowed_import(module, name, ("kazmax.kernel", "kazmax.ports", "kazmax.services")):
             bad.append(module)
     assert bad == []
