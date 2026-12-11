@@ -1,0 +1,10 @@
+id = "behaviour"
+version = "0.1.0"
+title_en = "Behaviour"
+title_ar = "السلوك"
+layer = 4
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy", "jobs", "conversations", "governor", "models"]
+prefixes = ["behaviour."]
+table_prefixes = ["behaviour_"]
+table_names = ["personas", "brand_voices", "stances", "reply_styles", "response_templates"]

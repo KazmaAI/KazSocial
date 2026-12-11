@@ -8,7 +8,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.ports.behaviour import BehaviourStorePort
+from kazmax.modules.behaviour.ports import BehaviourStorePort
 from kazmax.modules.events.ports import OutboxPort
 from kazmax.ports.x import (
     XAccountId, XAccountRecordsPort, XApiPort, XContentRecordsPort, XConversation, XDraftId, XDraftRecord,

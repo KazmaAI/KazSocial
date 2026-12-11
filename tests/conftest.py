@@ -80,7 +80,9 @@ def allowed_import(name: str, importer: str, legacy: tuple[str, ...]) -> bool:
 
 #: The modules that hold what the intelligence part used to own (docs/08-modules.md, step 4).
 #: governor is in both parts: approvals came from people, the rules and tool tiers from intelligence.
-INTELLIGENCE_MODULES: tuple[str, ...] = ("models", "knowledge", "moderation", "memory", "governor")
+INTELLIGENCE_MODULES: tuple[str, ...] = (
+    "models", "knowledge", "moderation", "memory", "governor", "behaviour",
+)
 
 
 def contract_module(area: str) -> str:

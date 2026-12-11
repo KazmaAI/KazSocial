@@ -10,7 +10,7 @@ from datetime import date
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.behaviour import Occasion, OccasionSourcePort
+from kazmax.modules.behaviour.ports import Occasion, OccasionSourcePort
 
 
 class IslamicOccasions(Adapter, OccasionSourcePort):

@@ -10,14 +10,8 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import (
-    DetectedLanguage,
-    DialectPort,
-    DialectReading,
-    DialectReplyPolicy,
-    LanguageDetectorPort,
-    ReplyLanguagePolicy,
-)
+from kazmax.modules.behaviour.ports import DialectReplyPolicy, ReplyLanguagePolicy
+from kazmax.ports.agent import DetectedLanguage, DialectPort, DialectReading, LanguageDetectorPort
 from kazmax.ports.tools import TranslationPort
 
 

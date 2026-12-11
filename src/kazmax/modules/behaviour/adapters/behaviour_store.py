@@ -12,7 +12,8 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.base import Adapter
-from kazmax.ports.behaviour import (
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.behaviour.ports import (
     BehaviourProfile,
     BehaviourStorePort,
     BrandVoice,
@@ -27,7 +28,6 @@ from kazmax.ports.behaviour import (
     StanceId,
     TemplateKind,
 )
-from kazmax.ports.x import XAccountId
 
 
 class PostgresBehaviourStore(Adapter, BehaviourStorePort):
@@ -39,7 +39,7 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
 
     option_id = "behaviour.store.postgres"
 
-    async def profile(self, ctx: Context, x_account_id: XAccountId, at: datetime) -> BehaviourProfile:
+    async def profile(self, ctx: Context, account_id: ConnectedAccountId, at: datetime) -> BehaviourProfile:
         self._not_wired()
 
     async def personas(self, ctx: Context) -> tuple[Persona, ...]:

@@ -18,16 +18,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from enum import StrEnum
-from typing import Any, Final, NewType
+from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId, WorkspaceId
-from kazmax.ports.agent import DialectReplyPolicy, ReplyLanguagePolicy
 from kazmax.kernel.base import Port
-from kazmax.ports.x import XAccountId
+from kazmax.modules.conversations.ports import ConnectedAccountId
 
 PersonaId = NewType("PersonaId", UUID)
 BrandVoiceId = NewType("BrandVoiceId", UUID)
@@ -98,16 +97,70 @@ class OccasionKind(StrEnum):
     CUSTOM = "custom"
 
 
+# -- how drafts are judged and which language they use (moved from the agent) ----
+
+class DraftKind(StrEnum):
+    REPLY = "reply"
+    POST = "post"
+    THREAD = "thread"
+    QUOTE = "quote"
+    DM = "dm"
+    STAFF_ANSWER = "staff_answer"  # an answer to a member, never published
+
+
+class ReviewFindingKind(StrEnum):
+    OFF_BRAND = "off_brand"
+    UNGROUNDED_CLAIM = "ungrounded_claim"
+    INVENTED_OPINION = "invented_opinion"  # a view no stance declares
+    WRONG_LANGUAGE = "wrong_language"
+    TONE = "tone"
+    POLICY = "policy"
+    TOO_LONG = "too_long"
+    MISSING_CITATION = "missing_citation"
+    PERSONAL_DATA = "personal_data"
+    OTHER = "other"
+
+
+class ReplyLanguagePolicy(StrEnum):
+    """Which language a reply is written in."""
+
+    MATCH_ASKER = "match_asker"
+    ACCOUNT_DEFAULT = "account_default"
+    ENGLISH = "english"
+    ARABIC = "arabic"
+    BOTH = "both"
+
+
+class DialectReplyPolicy(StrEnum):
+    """How the agent writes Arabic when the asker writes in a dialect."""
+
+    ALWAYS_MSA = "always_msa"
+    LIGHT_GULF = "light_gulf"
+    MIRROR_ASKER = "mirror_asker"
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewFinding:
+    kind: ReviewFindingKind
+    message: str
+    severity: str = "medium"  # low, medium, high
+    span: tuple[int, int] | None = None
+
+
 # -- values -----------------------------------------------------------------
 
 @dataclass(frozen=True, slots=True)
 class Persona:
     """Who an account is (``personas``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {
+        "description": ("description_en", "description_ar"),
+        "automation_disclosure": ("automation_disclosure_en", "automation_disclosure_ar")}
+
     id: PersonaId
     name: str
     description: Bilingual
-    x_account_ids: tuple[XAccountId, ...] = ()
+    account_ids: tuple[ConnectedAccountId, ...] = ()
     brand_voice_id: BrandVoiceId | None = None
     default_language: str = "ar"
     reply_language: ReplyLanguagePolicy = ReplyLanguagePolicy.MATCH_ASKER
@@ -122,6 +175,8 @@ class Persona:
 @dataclass(frozen=True, slots=True)
 class BrandVoice:
     """How the organisation writes (``brand_voices``); a variant may hold for one occasion."""
+
+    __columns__: ClassVar[dict[str, object]] = {"guidelines": ("guidelines_en", "guidelines_ar")}
 
     id: BrandVoiceId
     name: str
@@ -143,6 +198,8 @@ class BrandVoice:
 class Stance:
     """A subject and the view the organisation declared on it (``stances``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {"view": ("view_en", "view_ar")}
+
     id: StanceId
     subject: str
     terms: tuple[str, ...]  # folded words in both languages that name the subject
@@ -158,6 +215,8 @@ class Stance:
 class ReplyStyle:
     """The shape of a reply (``reply_styles``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {"max_chars": "max_length"}
+
     id: ReplyStyleId
     name: str
     length: ReplyLength = ReplyLength.SHORT
@@ -171,6 +230,8 @@ class ReplyStyle:
 @dataclass(frozen=True, slots=True)
 class ResponseTemplate:
     """A ready text with blanks (``response_templates``); disclaimers are templates too."""
+
+    __columns__: ClassVar[dict[str, object]] = {"text": ("text_en", "text_ar")}
 
     id: ResponseTemplateId
     kind: TemplateKind
@@ -195,7 +256,7 @@ class Occasion:
 class BehaviourProfile:
     """Everything that applies to one account at one time, read in one go."""
 
-    x_account_id: XAccountId
+    account_id: ConnectedAccountId
     at: datetime
     persona: Persona | None
     voice: BrandVoice | None
@@ -216,8 +277,8 @@ class BehaviourStorePort(Port):
     """
 
     @abstractmethod
-    async def profile(self, ctx: Context, x_account_id: XAccountId, at: datetime) -> BehaviourProfile:
-        """Everything that applies to *x_account_id* at *at*."""
+    async def profile(self, ctx: Context, account_id: ConnectedAccountId, at: datetime) -> BehaviourProfile:
+        """Everything that applies to *account_id* at *at*."""
 
     @abstractmethod
     async def personas(self, ctx: Context) -> tuple[Persona, ...]:
@@ -278,6 +339,38 @@ class OccasionSourcePort(Port):
 
 #: Every enum of this port, with its titles in English and Arabic.
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
+    DraftKind: {
+        DraftKind.REPLY: B("Reply", "رد"),
+        DraftKind.POST: B("Post", "منشور"),
+        DraftKind.THREAD: B("Thread", "سلسلة"),
+        DraftKind.QUOTE: B("Quote", "اقتباس"),
+        DraftKind.DM: B("Direct message", "رسالة خاصة"),
+        DraftKind.STAFF_ANSWER: B("Answer to a member", "إجابة لأحد الأعضاء"),
+    },
+    ReviewFindingKind: {
+        ReviewFindingKind.OFF_BRAND: B("Off brand", "لا يناسب هوية الجهة"),
+        ReviewFindingKind.UNGROUNDED_CLAIM: B("Claim without a source", "ادعاء بلا مصدر"),
+        ReviewFindingKind.INVENTED_OPINION: B("Opinion no stance declares", "رأي لا يستند إلى موقف معلن"),
+        ReviewFindingKind.WRONG_LANGUAGE: B("Wrong language", "لغة غير مناسبة"),
+        ReviewFindingKind.TONE: B("Tone", "النبرة"),
+        ReviewFindingKind.POLICY: B("Against a policy", "مخالف لسياسة"),
+        ReviewFindingKind.TOO_LONG: B("Too long", "طويل جدًا"),
+        ReviewFindingKind.MISSING_CITATION: B("Missing source", "مصدر مفقود"),
+        ReviewFindingKind.PERSONAL_DATA: B("Personal data", "بيانات شخصية"),
+        ReviewFindingKind.OTHER: B("Other", "أخرى"),
+    },
+    ReplyLanguagePolicy: {
+        ReplyLanguagePolicy.MATCH_ASKER: B("The asker's language", "لغة السائل"),
+        ReplyLanguagePolicy.ACCOUNT_DEFAULT: B("The account's language", "لغة الحساب"),
+        ReplyLanguagePolicy.ENGLISH: B("English", "الإنجليزية"),
+        ReplyLanguagePolicy.ARABIC: B("Arabic", "العربية"),
+        ReplyLanguagePolicy.BOTH: B("Both languages", "اللغتان معًا"),
+    },
+    DialectReplyPolicy: {
+        DialectReplyPolicy.ALWAYS_MSA: B("Always Modern Standard", "الفصحى دائمًا"),
+        DialectReplyPolicy.LIGHT_GULF: B("Light Gulf", "خليجية خفيفة"),
+        DialectReplyPolicy.MIRROR_ASKER: B("Like the asker", "مثل السائل"),
+    },
     StanceDisclosure: {
         StanceDisclosure.STATE: B("May be said", "يجوز التصريح به"),
         StanceDisclosure.GUIDE_ONLY: B("Guides the tone only", "يوجّه النبرة فقط"),

@@ -30,6 +30,13 @@ from kazmax.kernel.base import Port
 from kazmax.modules.knowledge.ports import Citation
 from kazmax.modules.models.ports import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
 from kazmax.modules.governor.ports import ToolDecision
+from kazmax.modules.behaviour.ports import (
+    DialectReplyPolicy,
+    DraftKind,
+    ReplyLanguagePolicy,
+    ReviewFinding,
+    ReviewFindingKind,
+)
 from kazmax.ports.tools import ToolCall, ToolResult, ToolSpec
 from kazmax.ports.x import XAccountId
 
@@ -87,43 +94,11 @@ class LimitKind(StrEnum):
     TOOL_CALLS = "tool_calls"
 
 
-class DraftKind(StrEnum):
-    REPLY = "reply"
-    POST = "post"
-    THREAD = "thread"
-    QUOTE = "quote"
-    DM = "dm"
-    STAFF_ANSWER = "staff_answer"  # an answer to a member, never published
-
-
 class ReviewVerdict(StrEnum):
     APPROVE = "approve"
     REVISE = "revise"
     REJECT = "reject"
     ESCALATE = "escalate"
-
-
-class ReviewFindingKind(StrEnum):
-    OFF_BRAND = "off_brand"
-    UNGROUNDED_CLAIM = "ungrounded_claim"
-    INVENTED_OPINION = "invented_opinion"  # a view no stance declares
-    WRONG_LANGUAGE = "wrong_language"
-    TONE = "tone"
-    POLICY = "policy"
-    TOO_LONG = "too_long"
-    MISSING_CITATION = "missing_citation"
-    PERSONAL_DATA = "personal_data"
-    OTHER = "other"
-
-
-class ReplyLanguagePolicy(StrEnum):
-    """Which language a reply is written in."""
-
-    MATCH_ASKER = "match_asker"
-    ACCOUNT_DEFAULT = "account_default"
-    ENGLISH = "english"
-    ARABIC = "arabic"
-    BOTH = "both"
 
 
 class ArabicDialect(StrEnum):
@@ -142,14 +117,6 @@ class ArabicDialect(StrEnum):
     SUDANESE = "sudanese"
     MAGHREBI = "maghrebi"
     UNKNOWN = "unknown"
-
-
-class DialectReplyPolicy(StrEnum):
-    """How the agent writes Arabic when the asker writes in a dialect."""
-
-    ALWAYS_MSA = "always_msa"
-    LIGHT_GULF = "light_gulf"
-    MIRROR_ASKER = "mirror_asker"
 
 
 class PromptState(StrEnum):
@@ -255,14 +222,6 @@ class DraftOutput:
     thread_parts: tuple[str, ...] = ()
     alternatives: tuple[str, ...] = ()
     template_id: UUID | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ReviewFinding:
-    kind: ReviewFindingKind
-    message: str
-    severity: str = "medium"  # low, medium, high
-    span: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -558,38 +517,11 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         LimitKind.STEPS: B("Steps", "الخطوات"),
         LimitKind.TOOL_CALLS: B("Tool calls", "استدعاءات الأدوات"),
     },
-    DraftKind: {
-        DraftKind.REPLY: B("Reply", "رد"),
-        DraftKind.POST: B("Post", "منشور"),
-        DraftKind.THREAD: B("Thread", "سلسلة"),
-        DraftKind.QUOTE: B("Quote", "اقتباس"),
-        DraftKind.DM: B("Direct message", "رسالة خاصة"),
-        DraftKind.STAFF_ANSWER: B("Answer to a member", "إجابة لأحد الأعضاء"),
-    },
     ReviewVerdict: {
         ReviewVerdict.APPROVE: B("Good to go", "صالحة للنشر"),
         ReviewVerdict.REVISE: B("Needs changes", "تحتاج إلى تعديل"),
         ReviewVerdict.REJECT: B("Reject", "مرفوضة"),
         ReviewVerdict.ESCALATE: B("Hand to a person", "إحالة إلى شخص"),
-    },
-    ReviewFindingKind: {
-        ReviewFindingKind.OFF_BRAND: B("Off brand", "لا يناسب هوية الجهة"),
-        ReviewFindingKind.UNGROUNDED_CLAIM: B("Claim without a source", "ادعاء بلا مصدر"),
-        ReviewFindingKind.INVENTED_OPINION: B("Opinion no stance declares", "رأي لا يستند إلى موقف معلن"),
-        ReviewFindingKind.WRONG_LANGUAGE: B("Wrong language", "لغة غير مناسبة"),
-        ReviewFindingKind.TONE: B("Tone", "النبرة"),
-        ReviewFindingKind.POLICY: B("Against a policy", "مخالف لسياسة"),
-        ReviewFindingKind.TOO_LONG: B("Too long", "طويل جدًا"),
-        ReviewFindingKind.MISSING_CITATION: B("Missing source", "مصدر مفقود"),
-        ReviewFindingKind.PERSONAL_DATA: B("Personal data", "بيانات شخصية"),
-        ReviewFindingKind.OTHER: B("Other", "أخرى"),
-    },
-    ReplyLanguagePolicy: {
-        ReplyLanguagePolicy.MATCH_ASKER: B("The asker's language", "لغة السائل"),
-        ReplyLanguagePolicy.ACCOUNT_DEFAULT: B("The account's language", "لغة الحساب"),
-        ReplyLanguagePolicy.ENGLISH: B("English", "الإنجليزية"),
-        ReplyLanguagePolicy.ARABIC: B("Arabic", "العربية"),
-        ReplyLanguagePolicy.BOTH: B("Both languages", "اللغتان معًا"),
     },
     ArabicDialect: {
         ArabicDialect.MSA: B("Modern Standard Arabic", "العربية الفصحى المعاصرة"),
@@ -607,11 +539,6 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         ArabicDialect.SUDANESE: B("Sudanese", "اللهجة السودانية"),
         ArabicDialect.MAGHREBI: B("Maghrebi", "اللهجة المغاربية"),
         ArabicDialect.UNKNOWN: B("Unknown", "غير معروفة"),
-    },
-    DialectReplyPolicy: {
-        DialectReplyPolicy.ALWAYS_MSA: B("Always Modern Standard", "الفصحى دائمًا"),
-        DialectReplyPolicy.LIGHT_GULF: B("Light Gulf", "خليجية خفيفة"),
-        DialectReplyPolicy.MIRROR_ASKER: B("Like the asker", "مثل السائل"),
     },
     PromptState: {
         PromptState.DRAFT: B("Draft", "مسودة"),

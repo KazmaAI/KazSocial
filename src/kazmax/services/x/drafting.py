@@ -12,7 +12,7 @@ from kazmax.kernel.i18n import Locale
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.ports.agent import PromptRegistryPort
 from kazmax.modules.governor.ports import ApprovalStore
-from kazmax.ports.behaviour import BehaviourStorePort
+from kazmax.modules.behaviour.ports import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.modules.events.ports import OutboxPort
 from kazmax.modules.knowledge.ports import KnowledgeIndexPort

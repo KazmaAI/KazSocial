@@ -9,7 +9,14 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 
 from kazmax.kernel.context import Context
-from kazmax.ports.agent import AgentEnginePort, AgentEvent, AgentRequest, AgentResult, AgentRunId, ResumeInput
+from kazmax.ports.agent import (
+    AgentEnginePort,
+    AgentEvent,
+    AgentRequest,
+    AgentResult,
+    AgentRunId,
+    ResumeInput,
+)
 from kazmax.kernel.base import Adapter
 from kazmax.ports.tools import ToolSpec
 

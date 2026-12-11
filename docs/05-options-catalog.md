@@ -17,8 +17,8 @@ calling it raises `NotWired`.
 | x_accounts | 38 | 0 | 38 |
 | x_api | 304 | 0 | 304 |
 | x_workflows | 258 | 0 | 258 |
-| agent | 87 | 0 | 87 |
-| behaviour | 41 | 0 | 41 |
+| agent | 79 | 0 | 79 |
+| behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
 | models | 88 | 0 | 88 |
@@ -1000,9 +1000,6 @@ calling it raises `NotWired`.
 | `agent.dialect.gulf_lexicon` | Gulf dialect lexicon | معجم اللهجات الخليجية | stub | `py:kazmax.adapters.models.dialect:GulfLexiconDialect` |
 | `agent.dialect.model` | Dialect by a model | تحديد اللهجة بنموذج | stub | `py:kazmax.adapters.models.dialect:ModelDialect` |
 | `agent.dialect.read` | Arabic dialect reading | قراءة اللهجات العربية | stub | `py:kazmax.services.agent.language:LanguageService.read_dialect` |
-| `agent.dialect.reply.always_msa` | Arabic in replies: Always Modern Standard | العربية في الردود: الفصحى دائمًا | stub | `py:kazmax.ports.agent:DialectReplyPolicy.ALWAYS_MSA` |
-| `agent.dialect.reply.light_gulf` | Arabic in replies: Light Gulf | العربية في الردود: خليجية خفيفة | stub | `py:kazmax.ports.agent:DialectReplyPolicy.LIGHT_GULF` |
-| `agent.dialect.reply.mirror_asker` | Arabic in replies: Like the asker | العربية في الردود: مثل السائل | stub | `py:kazmax.ports.agent:DialectReplyPolicy.MIRROR_ASKER` |
 | `agent.dialect.reply_register` | Arabic register of replies | مستوى العربية في الردود | stub | `py:kazmax.services.agent.language:LanguageService.reply_register` |
 | `agent.dialect.standardise` | Dialect to Modern Standard for checks | تحويل اللهجة إلى الفصحى للفحص | stub | `py:kazmax.services.agent.language:LanguageService.standardise` |
 | `agent.draft.alternatives` | Alternative wordings | صيغ بديلة | stub | `py:kazmax.services.agent.drafting:DraftingService.alternatives` |
@@ -1032,11 +1029,6 @@ calling it raises `NotWired`.
 | `agent.language.fasttext` | fastText language identification | تحديد اللغة بنموذج fastText | stub | `py:kazmax.adapters.models.language:FastTextLanguageDetector` |
 | `agent.language.lingua` | Lingua language detection | تحديد اللغة بمكتبة Lingua | stub | `py:kazmax.adapters.models.language:LinguaLanguageDetector` |
 | `agent.language.model` | Language and dialect by a model | تحديد اللغة واللهجة بنموذج | stub | `py:kazmax.adapters.models.language:ModelLanguageDetector` |
-| `agent.language.reply.account_default` | Reply language: The account's language | لغة الرد: لغة الحساب | stub | `py:kazmax.ports.agent:ReplyLanguagePolicy.ACCOUNT_DEFAULT` |
-| `agent.language.reply.arabic` | Reply language: Arabic | لغة الرد: العربية | stub | `py:kazmax.ports.agent:ReplyLanguagePolicy.ARABIC` |
-| `agent.language.reply.both` | Reply language: Both languages | لغة الرد: اللغتان معًا | stub | `py:kazmax.ports.agent:ReplyLanguagePolicy.BOTH` |
-| `agent.language.reply.english` | Reply language: English | لغة الرد: الإنجليزية | stub | `py:kazmax.ports.agent:ReplyLanguagePolicy.ENGLISH` |
-| `agent.language.reply.match_asker` | Reply language: The asker's language | لغة الرد: لغة السائل | stub | `py:kazmax.ports.agent:ReplyLanguagePolicy.MATCH_ASKER` |
 | `agent.language.reply_in_asker_language` | Reply in the asker's language | الرد بلغة السائل | stub | `py:kazmax.services.agent.language:LanguageService.reply_language` |
 | `agent.language.script` | Language by script | تحديد اللغة من نوع الحروف | stub | `py:kazmax.adapters.models.language:ScriptLanguageDetector` |
 | `agent.language.translate` | Translation for reviewers | الترجمة للمراجعين | stub | `py:kazmax.services.agent.language:LanguageService.translate` |
@@ -1078,47 +1070,55 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `behaviour.archive` | Archive behaviour rules | أرشفة قواعد السلوك | stub | `py:kazmax.services.behaviour.profile:BehaviourService.archive` |
-| `behaviour.automation_disclosure` | Automated account notice | التنويه بأن الحساب آلي | stub | `py:kazmax.services.behaviour.profile:BehaviourService.automation_disclosure` |
-| `behaviour.brand_voice` | Brand voice | أسلوب الهوية | stub | `py:kazmax.services.behaviour.profile:BehaviourService.save_brand_voice` |
-| `behaviour.brand_voice.check` | Brand voice check | فحص أسلوب الهوية | stub | `py:kazmax.services.behaviour.style:StyleService.check_voice` |
+| `behaviour.archive` | Archive behaviour rules | أرشفة قواعد السلوك | stub | `py:kazmax.modules.behaviour.services.profile:BehaviourService.archive` |
+| `behaviour.automation_disclosure` | Automated account notice | التنويه بأن الحساب آلي | stub | `py:kazmax.modules.behaviour.services.profile:BehaviourService.automation_disclosure` |
+| `behaviour.brand_voice` | Brand voice | أسلوب الهوية | stub | `py:kazmax.modules.behaviour.services.profile:BehaviourService.save_brand_voice` |
+| `behaviour.brand_voice.check` | Brand voice check | فحص أسلوب الهوية | stub | `py:kazmax.modules.behaviour.services.style:StyleService.check_voice` |
 | `behaviour.data.brand_voices` | Brand voices | أساليب الهوية | stub | `table:brand_voices` |
 | `behaviour.data.personas` | Personas | الشخصيات | stub | `table:personas` |
 | `behaviour.data.reply_styles` | Reply styles | أنماط الردود | stub | `table:reply_styles` |
 | `behaviour.data.response_templates` | Response templates | قوالب الردود | stub | `table:response_templates` |
 | `behaviour.data.stances` | Stances | المواقف | stub | `table:stances` |
-| `behaviour.disclaimers` | Legal disclaimers | إخلاء المسؤولية القانونية | stub | `py:kazmax.services.behaviour.style:StyleService.add_disclaimer` |
-| `behaviour.occasion.custom` | Occasion: Other occasion | مناسبة: مناسبة أخرى | stub | `py:kazmax.ports.behaviour:OccasionKind.CUSTOM` |
-| `behaviour.occasion.day_of_arafah` | Occasion: Day of Arafah | مناسبة: يوم عرفة | stub | `py:kazmax.ports.behaviour:OccasionKind.DAY_OF_ARAFAH` |
-| `behaviour.occasion.eid_al_adha` | Occasion: Eid al-Adha | مناسبة: عيد الأضحى | stub | `py:kazmax.ports.behaviour:OccasionKind.EID_AL_ADHA` |
-| `behaviour.occasion.eid_al_fitr` | Occasion: Eid al-Fitr | مناسبة: عيد الفطر | stub | `py:kazmax.ports.behaviour:OccasionKind.EID_AL_FITR` |
-| `behaviour.occasion.election` | Occasion: Election | مناسبة: انتخابات | stub | `py:kazmax.ports.behaviour:OccasionKind.ELECTION` |
-| `behaviour.occasion.hijri_new_year` | Occasion: Hijri New Year | مناسبة: رأس السنة الهجرية | stub | `py:kazmax.ports.behaviour:OccasionKind.HIJRI_NEW_YEAR` |
-| `behaviour.occasion.mourning` | Occasion: Mourning | مناسبة: حداد | stub | `py:kazmax.ports.behaviour:OccasionKind.MOURNING` |
-| `behaviour.occasion.national_day` | Occasion: National Day | مناسبة: اليوم الوطني | stub | `py:kazmax.ports.behaviour:OccasionKind.NATIONAL_DAY` |
-| `behaviour.occasion.public_holiday` | Occasion: Public holiday | مناسبة: عطلة رسمية | stub | `py:kazmax.ports.behaviour:OccasionKind.PUBLIC_HOLIDAY` |
-| `behaviour.occasion.ramadan` | Occasion: Ramadan | مناسبة: شهر رمضان | stub | `py:kazmax.ports.behaviour:OccasionKind.RAMADAN` |
-| `behaviour.occasion_tone` | Ramadan and occasion tone | نبرة رمضان والمناسبات | stub | `py:kazmax.services.behaviour.style:StyleService.occasion_voice` |
-| `behaviour.occasions` | Occasions calendar | تقويم المناسبات | stub | `py:kazmax.services.behaviour.occasions:OccasionService.current` |
-| `behaviour.occasions.calendarific` | Public holidays: Calendarific | العطل الرسمية: Calendarific | stub | `py:kazmax.adapters.tools.occasions:CalendarificOccasions` |
-| `behaviour.occasions.calendars` | The organisation's calendars | تقويمات الجهة | stub | `py:kazmax.adapters.tools.occasions:CalendarTableOccasions` |
-| `behaviour.occasions.greeting` | Occasion greetings | التهاني بالمناسبات | stub | `py:kazmax.services.behaviour.occasions:OccasionService.greeting` |
-| `behaviour.occasions.islamic` | Islamic occasions | المناسبات الإسلامية | stub | `py:kazmax.adapters.tools.occasions:IslamicOccasions` |
-| `behaviour.occasions.nager_date` | Public holidays: Nager.Date | العطل الرسمية: Nager.Date | stub | `py:kazmax.adapters.tools.occasions:NagerDateOccasions` |
-| `behaviour.occasions.ramadan_hours` | Ramadan posting hours | ساعات النشر في رمضان | stub | `py:kazmax.services.behaviour.occasions:OccasionService.ramadan_hours` |
-| `behaviour.personas` | Personas | الشخصيات | stub | `py:kazmax.services.behaviour.profile:BehaviourService.save_persona` |
-| `behaviour.policy.emoji` | Emoji rule | قاعدة الرموز التعبيرية | stub | `py:kazmax.services.behaviour.style:StyleService.check_emoji` |
-| `behaviour.policy.hashtags` | Hashtag rule | قاعدة الوسوم | stub | `py:kazmax.services.behaviour.style:StyleService.check_hashtags` |
-| `behaviour.policy.links` | Link rule | قاعدة الروابط | stub | `py:kazmax.services.behaviour.style:StyleService.check_links` |
-| `behaviour.profile` | Behaviour profile per account | ملف السلوك لكل حساب | stub | `py:kazmax.services.behaviour.profile:BehaviourService.profile_for` |
-| `behaviour.reply_style` | Reply style choice | اختيار نمط الرد | stub | `py:kazmax.services.behaviour.style:StyleService.choose_style` |
-| `behaviour.reply_styles` | Reply styles | أنماط الردود | stub | `py:kazmax.services.behaviour.profile:BehaviourService.save_reply_style` |
-| `behaviour.response_templates` | Response templates | قوالب الردود | stub | `py:kazmax.services.behaviour.profile:BehaviourService.save_template` |
-| `behaviour.stances` | Declared stances: no invented opinions | المواقف المعلنة: لا آراء مختلقة | stub | `py:kazmax.services.behaviour.stances:StanceService.stance_for` |
-| `behaviour.stances.declare` | Declare a stance | إعلان موقف | stub | `py:kazmax.services.behaviour.stances:StanceService.declare` |
-| `behaviour.stances.no_opinion` | No-opinion reply | رد عدم إبداء الرأي | stub | `py:kazmax.services.behaviour.stances:StanceService.no_opinion_reply` |
-| `behaviour.store.postgres` | Behaviour rules in Postgres | قواعد السلوك في Postgres | stub | `py:kazmax.adapters.moderation.behaviour_store:PostgresBehaviourStore` |
-| `behaviour.templates.fill` | Template filling | تعبئة القوالب | stub | `py:kazmax.services.behaviour.style:StyleService.fill_template` |
+| `behaviour.dialect.reply.always_msa` | Arabic in replies: Always Modern Standard | العربية في الردود: الفصحى دائمًا | stub | `py:kazmax.modules.behaviour.ports:DialectReplyPolicy.ALWAYS_MSA` |
+| `behaviour.dialect.reply.light_gulf` | Arabic in replies: Light Gulf | العربية في الردود: خليجية خفيفة | stub | `py:kazmax.modules.behaviour.ports:DialectReplyPolicy.LIGHT_GULF` |
+| `behaviour.dialect.reply.mirror_asker` | Arabic in replies: Like the asker | العربية في الردود: مثل السائل | stub | `py:kazmax.modules.behaviour.ports:DialectReplyPolicy.MIRROR_ASKER` |
+| `behaviour.disclaimers` | Legal disclaimers | إخلاء المسؤولية القانونية | stub | `py:kazmax.modules.behaviour.services.style:StyleService.add_disclaimer` |
+| `behaviour.language.reply.account_default` | Reply language: The account's language | لغة الرد: لغة الحساب | stub | `py:kazmax.modules.behaviour.ports:ReplyLanguagePolicy.ACCOUNT_DEFAULT` |
+| `behaviour.language.reply.arabic` | Reply language: Arabic | لغة الرد: العربية | stub | `py:kazmax.modules.behaviour.ports:ReplyLanguagePolicy.ARABIC` |
+| `behaviour.language.reply.both` | Reply language: Both languages | لغة الرد: اللغتان معًا | stub | `py:kazmax.modules.behaviour.ports:ReplyLanguagePolicy.BOTH` |
+| `behaviour.language.reply.english` | Reply language: English | لغة الرد: الإنجليزية | stub | `py:kazmax.modules.behaviour.ports:ReplyLanguagePolicy.ENGLISH` |
+| `behaviour.language.reply.match_asker` | Reply language: The asker's language | لغة الرد: لغة السائل | stub | `py:kazmax.modules.behaviour.ports:ReplyLanguagePolicy.MATCH_ASKER` |
+| `behaviour.occasion.custom` | Occasion: Other occasion | مناسبة: مناسبة أخرى | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.CUSTOM` |
+| `behaviour.occasion.day_of_arafah` | Occasion: Day of Arafah | مناسبة: يوم عرفة | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.DAY_OF_ARAFAH` |
+| `behaviour.occasion.eid_al_adha` | Occasion: Eid al-Adha | مناسبة: عيد الأضحى | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.EID_AL_ADHA` |
+| `behaviour.occasion.eid_al_fitr` | Occasion: Eid al-Fitr | مناسبة: عيد الفطر | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.EID_AL_FITR` |
+| `behaviour.occasion.election` | Occasion: Election | مناسبة: انتخابات | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.ELECTION` |
+| `behaviour.occasion.hijri_new_year` | Occasion: Hijri New Year | مناسبة: رأس السنة الهجرية | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.HIJRI_NEW_YEAR` |
+| `behaviour.occasion.mourning` | Occasion: Mourning | مناسبة: حداد | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.MOURNING` |
+| `behaviour.occasion.national_day` | Occasion: National Day | مناسبة: اليوم الوطني | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.NATIONAL_DAY` |
+| `behaviour.occasion.public_holiday` | Occasion: Public holiday | مناسبة: عطلة رسمية | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.PUBLIC_HOLIDAY` |
+| `behaviour.occasion.ramadan` | Occasion: Ramadan | مناسبة: شهر رمضان | stub | `py:kazmax.modules.behaviour.ports:OccasionKind.RAMADAN` |
+| `behaviour.occasion_tone` | Ramadan and occasion tone | نبرة رمضان والمناسبات | stub | `py:kazmax.modules.behaviour.services.style:StyleService.occasion_voice` |
+| `behaviour.occasions` | Occasions calendar | تقويم المناسبات | stub | `py:kazmax.modules.behaviour.services.occasions:OccasionService.current` |
+| `behaviour.occasions.calendarific` | Public holidays: Calendarific | العطل الرسمية: Calendarific | stub | `py:kazmax.modules.behaviour.adapters.occasions:CalendarificOccasions` |
+| `behaviour.occasions.calendars` | The organisation's calendars | تقويمات الجهة | stub | `py:kazmax.modules.behaviour.adapters.occasions:CalendarTableOccasions` |
+| `behaviour.occasions.greeting` | Occasion greetings | التهاني بالمناسبات | stub | `py:kazmax.modules.behaviour.services.occasions:OccasionService.greeting` |
+| `behaviour.occasions.islamic` | Islamic occasions | المناسبات الإسلامية | stub | `py:kazmax.modules.behaviour.adapters.occasions:IslamicOccasions` |
+| `behaviour.occasions.nager_date` | Public holidays: Nager.Date | العطل الرسمية: Nager.Date | stub | `py:kazmax.modules.behaviour.adapters.occasions:NagerDateOccasions` |
+| `behaviour.occasions.ramadan_hours` | Ramadan posting hours | ساعات النشر في رمضان | stub | `py:kazmax.modules.behaviour.services.occasions:OccasionService.ramadan_hours` |
+| `behaviour.personas` | Personas | الشخصيات | stub | `py:kazmax.modules.behaviour.services.profile:BehaviourService.save_persona` |
+| `behaviour.policy.emoji` | Emoji rule | قاعدة الرموز التعبيرية | stub | `py:kazmax.modules.behaviour.services.style:StyleService.check_emoji` |
+| `behaviour.policy.hashtags` | Hashtag rule | قاعدة الوسوم | stub | `py:kazmax.modules.behaviour.services.style:StyleService.check_hashtags` |
+| `behaviour.policy.links` | Link rule | قاعدة الروابط | stub | `py:kazmax.modules.behaviour.services.style:StyleService.check_links` |
+| `behaviour.profile` | Behaviour profile per account | ملف السلوك لكل حساب | stub | `py:kazmax.modules.behaviour.services.profile:BehaviourService.profile_for` |
+| `behaviour.reply_style` | Reply style choice | اختيار نمط الرد | stub | `py:kazmax.modules.behaviour.services.style:StyleService.choose_style` |
+| `behaviour.reply_styles` | Reply styles | أنماط الردود | stub | `py:kazmax.modules.behaviour.services.profile:BehaviourService.save_reply_style` |
+| `behaviour.response_templates` | Response templates | قوالب الردود | stub | `py:kazmax.modules.behaviour.services.profile:BehaviourService.save_template` |
+| `behaviour.stances` | Declared stances: no invented opinions | المواقف المعلنة: لا آراء مختلقة | stub | `py:kazmax.modules.behaviour.services.stances:StanceService.stance_for` |
+| `behaviour.stances.declare` | Declare a stance | إعلان موقف | stub | `py:kazmax.modules.behaviour.services.stances:StanceService.declare` |
+| `behaviour.stances.no_opinion` | No-opinion reply | رد عدم إبداء الرأي | stub | `py:kazmax.modules.behaviour.services.stances:StanceService.no_opinion_reply` |
+| `behaviour.store.postgres` | Behaviour rules in Postgres | قواعد السلوك في Postgres | stub | `py:kazmax.modules.behaviour.adapters.behaviour_store:PostgresBehaviourStore` |
+| `behaviour.templates.fill` | Template filling | تعبئة القوالب | stub | `py:kazmax.modules.behaviour.services.style:StyleService.fill_template` |
 
 ## memory
 

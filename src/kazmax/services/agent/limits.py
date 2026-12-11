@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import AgentRun, DraftKind, LimitKind, RunTrigger, TurnLimits
+from kazmax.modules.behaviour.ports import DraftKind
+from kazmax.ports.agent import AgentRun, LimitKind, RunTrigger, TurnLimits
 
 
 class TurnLimiter:

@@ -8,7 +8,8 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual
-from kazmax.ports.behaviour import (
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.behaviour.ports import (
     BehaviourProfile,
     BehaviourStorePort,
     BrandVoice,
@@ -20,7 +21,6 @@ from kazmax.ports.behaviour import (
     ResponseTemplate,
     ResponseTemplateId,
 )
-from kazmax.ports.x import XAccountId
 
 
 class BehaviourService:
@@ -29,7 +29,9 @@ class BehaviourService:
     def __init__(self, store: BehaviourStorePort) -> None:
         self._store = store
 
-    async def profile_for(self, ctx: Context, x_account_id: XAccountId, at: datetime) -> BehaviourProfile:
+    async def profile_for(
+        self, ctx: Context, account_id: ConnectedAccountId, at: datetime
+    ) -> BehaviourProfile:
         """Everything that applies to an account at a time, with today's occasions."""
         not_wired("behaviour.profile")
 
@@ -53,6 +55,6 @@ class BehaviourService:
         """Archive a behaviour record; it stops applying at once."""
         not_wired("behaviour.archive")
 
-    async def automation_disclosure(self, ctx: Context, x_account_id: XAccountId) -> Bilingual | None:
+    async def automation_disclosure(self, ctx: Context, account_id: ConnectedAccountId) -> Bilingual | None:
         """The notice an automated account shows, as X's automation rules require."""
         not_wired("behaviour.automation_disclosure")

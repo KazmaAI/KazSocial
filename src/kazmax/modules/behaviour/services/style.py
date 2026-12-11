@@ -7,8 +7,8 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.agent import DraftKind, ReviewFinding
-from kazmax.ports.behaviour import (
+from kazmax.modules.behaviour.ports import DraftKind, ReviewFinding
+from kazmax.modules.behaviour.ports import (
     BehaviourProfile,
     BehaviourStorePort,
     BrandVoice,

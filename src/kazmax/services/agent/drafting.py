@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import AgentRequest, DraftKind, DraftOutput, ReviewFinding
+from kazmax.modules.behaviour.ports import DraftKind, ReviewFinding
+from kazmax.ports.agent import AgentRequest, DraftOutput
 from kazmax.modules.models.ports import ChatModelPort, ChatResponse
 from kazmax.services.agent.runtime import AgentRuntime
 

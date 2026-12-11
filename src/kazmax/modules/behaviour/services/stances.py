@@ -10,8 +10,8 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.behaviour import BehaviourStorePort, Stance, StanceId
-from kazmax.ports.x import XAccountId
+from kazmax.modules.conversations.ports import ConnectedAccountId
+from kazmax.modules.behaviour.ports import BehaviourStorePort, Stance, StanceId
 
 
 class StanceService:
@@ -20,7 +20,7 @@ class StanceService:
     def __init__(self, store: BehaviourStorePort) -> None:
         self._store = store
 
-    async def stance_for(self, ctx: Context, x_account_id: XAccountId, text: str) -> Stance | None:
+    async def stance_for(self, ctx: Context, account_id: ConnectedAccountId, text: str) -> Stance | None:
         """The stance whose subject *text* is about (folded words, both languages), or None."""
         not_wired("behaviour.stances")
 
@@ -28,6 +28,6 @@ class StanceService:
         """Declare or change a stance; the member who declared it is recorded."""
         not_wired("behaviour.stances.declare")
 
-    async def no_opinion_reply(self, ctx: Context, x_account_id: XAccountId, locale: Locale) -> str:
+    async def no_opinion_reply(self, ctx: Context, account_id: ConnectedAccountId, locale: Locale) -> str:
         """What the account says when it has no stance: a declining template, never a guess."""
         not_wired("behaviour.stances.no_opinion")

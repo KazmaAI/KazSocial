@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import AgentRequest, DraftOutput, DraftReview
-from kazmax.ports.behaviour import BehaviourProfile
+from kazmax.modules.behaviour.ports import BehaviourProfile
 from kazmax.modules.models.ports import ChatModelPort
 
 

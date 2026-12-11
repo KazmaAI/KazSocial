@@ -7,9 +7,9 @@ from datetime import date
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
+from kazmax.modules.conversations.ports import ConnectedAccountId
 from kazmax.modules.governor.ports import QuietHours
-from kazmax.ports.behaviour import BehaviourStorePort, Occasion, OccasionSourcePort
-from kazmax.ports.x import XAccountId
+from kazmax.modules.behaviour.ports import BehaviourStorePort, Occasion, OccasionSourcePort
 
 
 class OccasionService:
@@ -28,7 +28,7 @@ class OccasionService:
         not_wired("behaviour.occasions.greeting")
 
     async def ramadan_hours(
-        self, ctx: Context, x_account_id: XAccountId, year: int
+        self, ctx: Context, account_id: ConnectedAccountId, year: int
     ) -> tuple[QuietHours, ...]:
         """The account's posting hours during Ramadan (after iftar, before suhoor), as quiet-hours rules."""
         not_wired("behaviour.occasions.ramadan_hours")
