@@ -1,0 +1,10 @@
+id = "metering"
+version = "0.1.0"
+title_en = "Metering"
+title_ar = "القياس والفوترة"
+layer = 2
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy"]
+prefixes = ["metering."]
+table_prefixes = ["usage_"]
+table_names = ["plans", "invoices", "tenant_plans"]

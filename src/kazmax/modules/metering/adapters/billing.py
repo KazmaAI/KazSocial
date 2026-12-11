@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.metering import BillingEvent, BillingProviderPort, InvoiceRecord, UsageSnapshot
+from kazmax.modules.metering.ports import BillingEvent, BillingProviderPort, InvoiceRecord, UsageSnapshot
 
 
 class StripeBilling(Adapter, BillingProviderPort):

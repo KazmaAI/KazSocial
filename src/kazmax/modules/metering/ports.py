@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import NewType
+from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -39,7 +39,7 @@ class Metric(StrEnum):
     WEBHOOK_DELIVERIES = "webhook_deliveries"
     MEMBERS = "members"
     WORKSPACES = "workspaces"
-    X_ACCOUNTS = "x_accounts"
+    CONNECTED_ACCOUNTS = "connected_accounts"
     KB_DOCUMENTS = "kb_documents"
     AUDIENCE_PEOPLE = "audience_people"
 
@@ -74,6 +74,10 @@ class Limit:
 
 @dataclass(frozen=True, slots=True)
 class PlanSpec:
+    """``plans``: a plan: its limits, price and features."""
+
+    __columns__: ClassVar[dict[str, object]] = {"title": ("name_en", "name_ar")}
+
     code: str
     title: Bilingual
     limits: tuple[Limit, ...] = ()
@@ -86,6 +90,8 @@ class PlanSpec:
 
 @dataclass(frozen=True, slots=True)
 class UsageEvent:
+    """``usage_events``: one counted use of a metric."""
+
     metric: Metric
     quantity: int
     occurred_at: datetime
@@ -132,6 +138,8 @@ class InvoiceLine:
 
 @dataclass(frozen=True, slots=True)
 class InvoiceRecord:
+    """``invoices``: one invoice."""
+
     id: InvoiceId
     number: str
     status: InvoiceStatus

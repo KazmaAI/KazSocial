@@ -7,7 +7,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.metering import (
+from kazmax.modules.metering.ports import (
     InvoiceId,
     InvoiceRecord,
     Metric,

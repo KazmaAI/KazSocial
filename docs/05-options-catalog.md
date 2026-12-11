@@ -2632,36 +2632,36 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `metering.billing.manual` | Manual invoicing | الفوترة اليدوية | stub | `py:kazmax.adapters.metering.billing:ManualBilling` |
-| `metering.billing.moyasar` | Moyasar | بوابة الدفع ميسّر | stub | `py:kazmax.adapters.metering.billing:MoyasarBilling` |
-| `metering.billing.myfatoorah` | MyFatoorah | بوابة الدفع ماي فاتورة | stub | `py:kazmax.adapters.metering.billing:MyFatoorahBilling` |
-| `metering.billing.paddle` | Paddle | منصة الدفع Paddle | stub | `py:kazmax.adapters.metering.billing:PaddleBilling` |
-| `metering.billing.stripe` | Stripe | بوابة الدفع Stripe | stub | `py:kazmax.adapters.metering.billing:StripeBilling` |
-| `metering.billing.sync` | Sync usage to the billing provider | مزامنة الاستخدام مع مزوّد الفوترة | stub | `py:kazmax.services.metering.service:MeteringService.sync_billing` |
-| `metering.billing.tap` | Tap Payments | بوابة الدفع Tap | stub | `py:kazmax.adapters.metering.billing:TapBilling` |
-| `metering.billing.webhooks` | Billing provider webhooks | خطافات ويب مزوّد الفوترة | stub | `py:kazmax.services.metering.service:MeteringService.handle_billing_event` |
-| `metering.e_invoicing` | Government e-invoicing | الفوترة الإلكترونية الحكومية | stub | `py:kazmax.services.metering.service:MeteringService.submit_e_invoice` |
-| `metering.export` | Usage export | تصدير الاستخدام | stub | `py:kazmax.services.metering.service:MeteringService.export_usage` |
+| `metering.billing.manual` | Manual invoicing | الفوترة اليدوية | stub | `py:kazmax.modules.metering.adapters.billing:ManualBilling` |
+| `metering.billing.moyasar` | Moyasar | بوابة الدفع ميسّر | stub | `py:kazmax.modules.metering.adapters.billing:MoyasarBilling` |
+| `metering.billing.myfatoorah` | MyFatoorah | بوابة الدفع ماي فاتورة | stub | `py:kazmax.modules.metering.adapters.billing:MyFatoorahBilling` |
+| `metering.billing.paddle` | Paddle | منصة الدفع Paddle | stub | `py:kazmax.modules.metering.adapters.billing:PaddleBilling` |
+| `metering.billing.stripe` | Stripe | بوابة الدفع Stripe | stub | `py:kazmax.modules.metering.adapters.billing:StripeBilling` |
+| `metering.billing.sync` | Sync usage to the billing provider | مزامنة الاستخدام مع مزوّد الفوترة | stub | `py:kazmax.modules.metering.services.service:MeteringService.sync_billing` |
+| `metering.billing.tap` | Tap Payments | بوابة الدفع Tap | stub | `py:kazmax.modules.metering.adapters.billing:TapBilling` |
+| `metering.billing.webhooks` | Billing provider webhooks | خطافات ويب مزوّد الفوترة | stub | `py:kazmax.modules.metering.services.service:MeteringService.handle_billing_event` |
+| `metering.e_invoicing` | Government e-invoicing | الفوترة الإلكترونية الحكومية | stub | `py:kazmax.modules.metering.services.service:MeteringService.submit_e_invoice` |
+| `metering.export` | Usage export | تصدير الاستخدام | stub | `py:kazmax.modules.metering.services.service:MeteringService.export_usage` |
 | `metering.invoices` | Invoices | الفواتير | stub | `table:invoices` |
-| `metering.invoices.issue` | Issue invoices | إصدار الفواتير | stub | `py:kazmax.services.metering.service:MeteringService.issue_invoice` |
-| `metering.period_close` | Close a billing period | إقفال فترة الفوترة | stub | `py:kazmax.services.metering.service:MeteringService.close_period` |
+| `metering.invoices.issue` | Issue invoices | إصدار الفواتير | stub | `py:kazmax.modules.metering.services.service:MeteringService.issue_invoice` |
+| `metering.period_close` | Close a billing period | إقفال فترة الفوترة | stub | `py:kazmax.modules.metering.services.service:MeteringService.close_period` |
 | `metering.plans` | Plans | الباقات | stub | `table:plans` |
-| `metering.plans.assign` | Assign a plan | تعيين باقة | stub | `py:kazmax.services.metering.service:MeteringService.assign_plan` |
-| `metering.plans.change` | Change plan | تغيير الباقة | stub | `py:kazmax.services.metering.service:MeteringService.change_plan` |
-| `metering.plans.presets` | Preset plans | باقات جاهزة | stub | `py:kazmax.services.metering.plans:DEFAULT_PLANS` |
-| `metering.quota.check` | Check a quota | فحص الحصة | stub | `py:kazmax.services.metering.service:MeteringService.check_quota` |
-| `metering.quota.enforce` | Refuse over the hard limit | رفض ما يتجاوز الحد الأقصى | stub | `py:kazmax.services.metering.service:MeteringService.enforce` |
-| `metering.quota.near_limit` | Warn near a limit | التنبيه عند الاقتراب من الحد | stub | `py:kazmax.services.metering.service:MeteringService.warn_near_limit` |
-| `metering.quota.reserve` | Reserve before costly calls | الحجز قبل الاستدعاءات المكلفة | stub | `py:kazmax.services.metering.service:MeteringService.reserve` |
-| `metering.record` | Record usage | تسجيل الاستخدام | stub | `py:kazmax.services.metering.service:MeteringService.record` |
+| `metering.plans.assign` | Assign a plan | تعيين باقة | stub | `py:kazmax.modules.metering.services.service:MeteringService.assign_plan` |
+| `metering.plans.change` | Change plan | تغيير الباقة | stub | `py:kazmax.modules.metering.services.service:MeteringService.change_plan` |
+| `metering.plans.presets` | Preset plans | باقات جاهزة | stub | `py:kazmax.modules.metering.services.plans:DEFAULT_PLANS` |
+| `metering.quota.check` | Check a quota | فحص الحصة | stub | `py:kazmax.modules.metering.services.service:MeteringService.check_quota` |
+| `metering.quota.enforce` | Refuse over the hard limit | رفض ما يتجاوز الحد الأقصى | stub | `py:kazmax.modules.metering.services.service:MeteringService.enforce` |
+| `metering.quota.near_limit` | Warn near a limit | التنبيه عند الاقتراب من الحد | stub | `py:kazmax.modules.metering.services.service:MeteringService.warn_near_limit` |
+| `metering.quota.reserve` | Reserve before costly calls | الحجز قبل الاستدعاءات المكلفة | stub | `py:kazmax.modules.metering.services.service:MeteringService.reserve` |
+| `metering.record` | Record usage | تسجيل الاستخدام | stub | `py:kazmax.modules.metering.services.service:MeteringService.record` |
 | `metering.tenant_plans` | Organisation plans | باقات الجهات | stub | `table:tenant_plans` |
-| `metering.usage.api_calls` | Count API calls | عدّ طلبات الواجهة البرمجية | stub | `py:kazmax.services.metering.service:MeteringService.record_api_call` |
+| `metering.usage.api_calls` | Count API calls | عدّ طلبات الواجهة البرمجية | stub | `py:kazmax.modules.metering.services.service:MeteringService.record_api_call` |
 | `metering.usage.counters` | Usage counters | عدّادات الاستخدام | stub | `table:usage_counters` |
 | `metering.usage.events` | Usage events | أحداث الاستخدام | stub | `table:usage_events` |
-| `metering.usage.model_tokens` | Count model tokens | عدّ رموز النماذج | stub | `py:kazmax.services.metering.service:MeteringService.record_model_tokens` |
-| `metering.usage.postgres` | Usage meter in Postgres | عدّاد الاستخدام في بوستغريس | stub | `py:kazmax.adapters.metering.postgres:PostgresUsageMeter` |
-| `metering.usage.posts` | Count posts | عدّ المنشورات | stub | `py:kazmax.services.metering.service:MeteringService.record_post` |
-| `metering.usage.storage` | Measure storage | قياس التخزين | stub | `py:kazmax.services.metering.service:MeteringService.measure_storage` |
+| `metering.usage.model_tokens` | Count model tokens | عدّ رموز النماذج | stub | `py:kazmax.modules.metering.services.service:MeteringService.record_model_tokens` |
+| `metering.usage.postgres` | Usage meter in Postgres | عدّاد الاستخدام في بوستغريس | stub | `py:kazmax.modules.metering.adapters.postgres:PostgresUsageMeter` |
+| `metering.usage.posts` | Count posts | عدّ المنشورات | stub | `py:kazmax.modules.metering.services.service:MeteringService.record_post` |
+| `metering.usage.storage` | Measure storage | قياس التخزين | stub | `py:kazmax.modules.metering.services.service:MeteringService.measure_storage` |
 
 ## deployment
 
