@@ -527,7 +527,12 @@ Still before wiring anything:
    when no prefix fits, such as `jobs` and `leases`. The calendar, holiday
    and recurrence adapters stay with scheduling until step 4.
    3g, `audit` (done): the append-only, hash-chained log.
-   Next: `observability`, `i18n`, then `tenancy`, `identity`, `privacy` and
+   3h, `observability` (done): logs, metrics, traces, alerts, health and
+   SIEM forwarding; it requires `audit`, whose log the SIEM forwarder reads.
+   3i, `i18n` (done): it has no port of its own, so its `ports.py`
+   re-exports the public functions of its `services`; other modules may
+   import only that. **Layer 1 is complete.**
+   Next, layer 2: `tenancy` (with today's authz), `identity`, `privacy` and
    `metering`.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
