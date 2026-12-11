@@ -543,7 +543,12 @@ Still before wiring anything:
    files, and no people enum has English and Arabic titles yet (a gate should
    require them). References from layer 1 tables to members and workspaces
    stay dropped: layer 1 still sits below tenancy.
-   Next: `identity`, `privacy` and `metering`.
+   3k, `identity` (done): how people sign in. The ten national digital ID
+   services stay declared stubs, each marked: staff sign-in only, never used
+   to identify the people the agent talks to on X. An SSO connection keeps
+   its settings and secret references as open maps, so a new protocol needs
+   no new columns. The record gate found drift in eight of its tables.
+   Next: `privacy` and `metering`.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
 5. Build `governor` from the scattered parts, and `flows` from the mention
