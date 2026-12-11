@@ -484,7 +484,7 @@ Still before wiring anything:
    (step 5).
 3. Move the layer 1 and layer 2 modules, and fix their Python and SQL
    mismatches as each module's tables move.
-   **In progress.** 3a (done): `kazmax.core` became part of the kernel, and
+   **Done.** 3a (done): `kazmax.core` became part of the kernel, and
    `kazmax.ports.base` became `kazmax.kernel.base`. 3b, `storage` (done): its
    four legacy contracts merged into one `ports.py`; its adapters (databases,
    vectors, objects, caches), the migration runner, the tenant-bound
@@ -548,7 +548,17 @@ Still before wiring anything:
    to identify the people the agent talks to on X. An SSO connection keeps
    its settings and secret references as open maps, so a new protocol needs
    no new columns. The record gate found drift in eight of its tables.
-   Next: `privacy` and `metering`.
+   3l, `privacy` (done): the data classes became network-neutral
+   (`connected_accounts`, `network_content`, `published`,
+   `private_messages`, `network_metrics`), and a value kept in several
+   columns (a subject's kind and its key hash) can be mapped to a tuple of
+   columns, which the record gate checks.
+   3m, `metering` (done): plans, usage and invoices; the connected-accounts
+   metric is network-neutral too.
+   **Step 3 is complete.** The legacy migrations that still create tables
+   are those of steps 4 to 6: X, calendars, behaviour, models and the agent,
+   scheduling, approvals, memory, knowledge, moderation, channels and
+   notifications, analytics and evals, and plugins.
 4. Move the layer 4 and layer 5 modules, and turn their X types into
    `conversations` types.
 5. Build `governor` from the scattered parts, and `flows` from the mention
