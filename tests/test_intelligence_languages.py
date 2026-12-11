@@ -12,6 +12,7 @@ from enum import StrEnum
 from types import ModuleType
 
 import pytest
+from conftest import contract_module
 
 from kazmax.kernel.i18n import Bilingual
 from kazmax.ports.memory import MatchForm, SensitiveTrait
@@ -42,7 +43,7 @@ def title_problems(module: ModuleType) -> list[str]:
 
 @pytest.mark.parametrize("name", PORT_MODULES)
 def test_every_enum_is_titled_in_both_languages(name: str) -> None:
-    assert title_problems(importlib.import_module(f"kazmax.ports.{name}")) == []
+    assert title_problems(importlib.import_module(contract_module(name))) == []
 
 
 def test_title_check_catches_missing_titles() -> None:

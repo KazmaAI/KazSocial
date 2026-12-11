@@ -10,7 +10,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import FencedText
 from kazmax.ports.knowledge import Citation, CollectionId, KnowledgeHit, KnowledgeIndexPort, SearchMode
-from kazmax.ports.models import EmbeddingPort, RerankPort
+from kazmax.modules.models.ports import EmbeddingPort, RerankPort
 
 
 class KnowledgeSearch:

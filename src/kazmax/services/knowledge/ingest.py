@@ -33,7 +33,7 @@ from kazmax.ports.knowledge import (
     SourceKind,
     SyncReport,
 )
-from kazmax.ports.models import EmbeddingPort, MediaRef
+from kazmax.modules.models.ports import EmbeddingPort, MediaRef
 from kazmax.modules.storage.ports import MalwareScannerPort
 from kazmax.ports.tools import UrlReaderPort
 

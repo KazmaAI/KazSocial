@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.models import ProviderHealth
+from kazmax.modules.models.ports import ProviderHealth
 from kazmax.ports.tools import McpClientPort, McpPrompt, McpResource, McpServerConfig, McpTool, ToolResult
 
 

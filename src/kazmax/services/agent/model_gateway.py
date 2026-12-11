@@ -1,7 +1,7 @@
 """The model gateway: one door to every model, per tenant.
 
 It speaks the model ports itself, so anything that needs a model takes a
-:class:`~kazmax.ports.models.ChatModelPort` and gets the gateway. For each
+:class:`~kazmax.modules.models.ports.ChatModelPort` and gets the gateway. For each
 call it picks the route of the request's role (per tenant, or per workspace),
 checks the local-only and region rules, hides personal data from an outside
 model when the tenant asks, reserves the spend against the budgets, tries the
@@ -20,7 +20,7 @@ from datetime import datetime
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import WorkspaceId
-from kazmax.ports.models import (
+from kazmax.modules.models.ports import (
     ChatChunk,
     ChatModelPort,
     ChatRequest,

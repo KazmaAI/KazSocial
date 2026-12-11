@@ -6,7 +6,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import DraftOutput, GroundingReport
 from kazmax.ports.knowledge import KnowledgeHit
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 from kazmax.services.knowledge.search import KnowledgeSearch
 
 

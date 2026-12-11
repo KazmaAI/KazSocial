@@ -29,7 +29,7 @@ from kazmax.ports.memory import (
     RecallResult,
     TimeWindow,
 )
-from kazmax.ports.models import EmbeddingPort, RerankPort
+from kazmax.modules.models.ports import EmbeddingPort, RerankPort
 from kazmax.ports.x import XAccountId
 
 

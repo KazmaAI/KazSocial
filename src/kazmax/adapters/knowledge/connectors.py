@@ -9,7 +9,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.ports.knowledge import ConnectorPage, FetchedItem, KnowledgeConnectorPort, KnowledgeSource
-from kazmax.ports.models import ProviderHealth
+from kazmax.modules.models.ports import ProviderHealth
 
 
 class SharePointConnector(Adapter, KnowledgeConnectorPort):

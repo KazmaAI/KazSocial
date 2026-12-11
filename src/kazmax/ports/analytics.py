@@ -29,7 +29,7 @@ from kazmax.kernel.i18n import Bilingual, Locale
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
-from kazmax.ports.models import MediaRef, ProviderHealth
+from kazmax.modules.models.ports import MediaRef, ProviderHealth
 from kazmax.modules.tenancy.ports import PageOf, PageRequest
 from kazmax.ports.x import XAccountId
 

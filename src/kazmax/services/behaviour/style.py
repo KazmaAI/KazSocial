@@ -16,7 +16,7 @@ from kazmax.ports.behaviour import (
     ResponseTemplateId,
     TemplateKind,
 )
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 
 
 class StyleService:

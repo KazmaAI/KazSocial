@@ -19,17 +19,19 @@ from collections.abc import Iterable
 from types import ModuleType
 
 import pytest
+from conftest import INTELLIGENCE_MODULES, contract_module, intelligence_options
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import NotWired, not_wired
 from kazmax.options import gates
 from kazmax.options.anchors import resolve_py
-from kazmax.options.areas.intelligence import OPTIONS
 from kazmax.kernel.base import Adapter, Port
 
 PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics")
 ADAPTER_PACKAGES = ("models", "tools", "memory", "knowledge", "moderation", "analytics")
 SERVICE_PACKAGES = ("agent", "behaviour", "memory", "knowledge", "moderation", "analytics")
+#: The intelligence options, with those that moved into the intelligence modules.
+OPTIONS = intelligence_options()
 BY_ID = {opt.id: opt for opt in OPTIONS}
 
 
@@ -42,12 +44,14 @@ def _modules(prefix: str, names: Iterable[str]) -> list[ModuleType]:
 
 @pytest.fixture(scope="module")
 def ports() -> list[type[Port]]:
-    return gates.port_classes([importlib.import_module(f"kazmax.ports.{m}") for m in PORT_MODULES])
+    return gates.port_classes([importlib.import_module(contract_module(m)) for m in PORT_MODULES])
 
 
 @pytest.fixture(scope="module")
 def adapters() -> list[type[Adapter]]:
-    return gates.adapter_classes(_modules("kazmax.adapters", ADAPTER_PACKAGES))
+    moved = [m for m in gates.import_all("kazmax.modules") if any(
+        m.__name__.startswith(f"kazmax.modules.{i}.adapters") for i in INTELLIGENCE_MODULES)]
+    return gates.adapter_classes(_modules("kazmax.adapters", ADAPTER_PACKAGES) + moved)
 
 
 @pytest.fixture(scope="module")

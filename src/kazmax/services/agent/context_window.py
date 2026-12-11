@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import AgentRequest, ContextSectionKind
-from kazmax.ports.models import ChatMessage, ChatModelPort
+from kazmax.modules.models.ports import ChatMessage, ChatModelPort
 
 
 class ContextWindow:

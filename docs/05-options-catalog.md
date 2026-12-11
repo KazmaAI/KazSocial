@@ -1057,7 +1057,7 @@ calling it raises `NotWired`.
 | `agent.prompts.render` | Prompt rendering | تجهيز التعليمات | stub | `py:kazmax.services.agent.prompts:PromptService.render` |
 | `agent.prompts.rollback` | Prompt rollback | الرجوع إلى إصدار سابق من التعليمات | stub | `py:kazmax.services.agent.prompts:PromptService.roll_back` |
 | `agent.prompts.versions` | Versioned prompt templates | قوالب تعليمات بإصدارات | stub | `py:kazmax.services.agent.prompts:PromptService.publish` |
-| `agent.reasoning_level` | Reasoning level | مستوى الاستدلال | stub | `py:kazmax.ports.models:ReasoningLevel` |
+| `agent.reasoning_level` | Reasoning level | مستوى الاستدلال | stub | `py:kazmax.modules.models.ports:ReasoningLevel` |
 | `agent.records.postgres` | Agent runs in Postgres | سجل تشغيل الوكيل في Postgres | stub | `py:kazmax.adapters.models.records:PostgresAgentRecords` |
 | `agent.reviewer` | Reviewer agent | وكيل المراجعة | stub | `py:kazmax.services.agent.review:ReviewerAgent.review` |
 | `agent.reviewer.revise` | Reviewer's revision | تعديل المراجع | stub | `py:kazmax.services.agent.review:ReviewerAgent.revise` |
@@ -1495,7 +1495,7 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `model.accounting` | Token accounting | محاسبة الرموز | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.settle` |
 | `model.budgets` | Model budgets per tenant | ميزانيات النماذج لكل جهة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.reserve_budget` |
-| `model.capabilities` | Model capabilities | قدرات النماذج | stub | `py:kazmax.ports.models:ModelCapability` |
+| `model.capabilities` | Model capabilities | قدرات النماذج | stub | `py:kazmax.modules.models.ports:ModelCapability` |
 | `model.circuit_breaker` | Circuit breaker for failing providers | قاطع الدائرة للمزوّدين المتعثرين | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.breaker_open` |
 | `model.data.budgets` | Model budgets | ميزانيات النماذج | stub | `table:model_budgets` |
 | `model.data.providers` | Model providers | مزوّدو النماذج | stub | `table:model_providers` |
@@ -1513,70 +1513,70 @@ calling it raises `NotWired`.
 | `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.enforce_residency` |
 | `model.pricing` | Model prices | أسعار النماذج | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.price` |
 | `model.prompt_caching` | Prompt caching | التخزين المؤقت للتعليمات | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.apply_cache_hints` |
-| `model.provider.anthropic` | Anthropic Claude | نماذج Claude من Anthropic | stub | `py:kazmax.adapters.models.anthropic:AnthropicProvider` |
-| `model.provider.aws_bedrock` | Amazon Bedrock | منصة Amazon Bedrock | stub | `py:kazmax.adapters.models.aws_bedrock:BedrockProvider` |
-| `model.provider.aws_speech` | Amazon Transcribe and Polly | خدمتا Amazon Transcribe وPolly | stub | `py:kazmax.adapters.models.aws_speech:AwsSpeechProvider` |
-| `model.provider.azure_ai_foundry` | Azure AI Foundry models | نماذج Azure AI Foundry | stub | `py:kazmax.adapters.models.azure_ai_foundry:AzureAIFoundryProvider` |
-| `model.provider.azure_openai` | Azure OpenAI | خدمة Azure OpenAI | stub | `py:kazmax.adapters.models.azure_openai:AzureOpenAIProvider` |
-| `model.provider.azure_speech` | Azure AI Speech | خدمة Azure AI Speech | stub | `py:kazmax.adapters.models.azure_speech:AzureSpeechProvider` |
-| `model.provider.cerebras` | Cerebras | منصة Cerebras | stub | `py:kazmax.adapters.models.cerebras:CerebrasProvider` |
-| `model.provider.cohere` | Cohere | نماذج Cohere | stub | `py:kazmax.adapters.models.cohere:CohereProvider` |
-| `model.provider.deepgram` | Deepgram | خدمة Deepgram | stub | `py:kazmax.adapters.models.deepgram:DeepgramProvider` |
-| `model.provider.deepseek` | DeepSeek | نماذج DeepSeek | stub | `py:kazmax.adapters.models.deepseek:DeepSeekProvider` |
-| `model.provider.elevenlabs` | ElevenLabs | خدمة ElevenLabs | stub | `py:kazmax.adapters.models.elevenlabs:ElevenLabsProvider` |
-| `model.provider.faster_whisper` | Local speech to text (faster-whisper) | تحويل الكلام إلى نص محليًا (faster-whisper) | stub | `py:kazmax.adapters.models.faster_whisper:FasterWhisperProvider` |
-| `model.provider.fireworks` | Fireworks AI | منصة Fireworks AI | stub | `py:kazmax.adapters.models.fireworks:FireworksProvider` |
-| `model.provider.google_gemini` | Google Gemini API | واجهة Gemini من Google | stub | `py:kazmax.adapters.models.google_gemini:GeminiProvider` |
-| `model.provider.google_speech` | Google Cloud speech | خدمات الكلام في Google Cloud | stub | `py:kazmax.adapters.models.google_speech:GoogleSpeechProvider` |
-| `model.provider.google_vertex` | Google Vertex AI | منصة Vertex AI من Google | stub | `py:kazmax.adapters.models.google_vertex:VertexAIProvider` |
-| `model.provider.groq` | Groq | منصة Groq | stub | `py:kazmax.adapters.models.groq:GroqProvider` |
-| `model.provider.hf_inference` | Hugging Face Inference Providers | مزوّدو الاستدلال في Hugging Face | stub | `py:kazmax.adapters.models.hf_inference:HuggingFaceInferenceProvider` |
-| `model.provider.hf_tei` | Hugging Face TEI | خادم Hugging Face للتمثيلات المتجهية | stub | `py:kazmax.adapters.models.hf_tei:HuggingFaceTEIProvider` |
-| `model.provider.hf_tgi` | Hugging Face TGI | خادم Hugging Face لتوليد النصوص | stub | `py:kazmax.adapters.models.hf_tgi:HuggingFaceTGIProvider` |
-| `model.provider.ibm_watsonx` | IBM watsonx.ai | منصة IBM watsonx.ai | stub | `py:kazmax.adapters.models.ibm_watsonx:WatsonxProvider` |
-| `model.provider.jina` | Jina AI | نماذج Jina AI | stub | `py:kazmax.adapters.models.jina:JinaProvider` |
-| `model.provider.llamacpp` | llama.cpp server | خادم llama.cpp | stub | `py:kazmax.adapters.models.llamacpp:LlamaCppProvider` |
-| `model.provider.lmstudio` | LM Studio | برنامج LM Studio | stub | `py:kazmax.adapters.models.lmstudio:LMStudioProvider` |
-| `model.provider.mistral` | Mistral AI | نماذج Mistral AI | stub | `py:kazmax.adapters.models.mistral:MistralProvider` |
-| `model.provider.nvidia_nim` | NVIDIA NIM | خدمات NVIDIA NIM | stub | `py:kazmax.adapters.models.nvidia_nim:NvidiaNimProvider` |
-| `model.provider.oci_genai` | Oracle Cloud Generative AI | خدمة Oracle Cloud للذكاء التوليدي | stub | `py:kazmax.adapters.models.oci_genai:OciGenerativeAIProvider` |
-| `model.provider.ollama` | Ollama (local) | Ollama (محلي) | stub | `py:kazmax.adapters.models.ollama:OllamaProvider` |
-| `model.provider.openai` | OpenAI | نماذج OpenAI | stub | `py:kazmax.adapters.models.openai:OpenAIProvider` |
-| `model.provider.openai_compatible` | Any OpenAI-compatible endpoint | أي خدمة متوافقة مع واجهة OpenAI | stub | `py:kazmax.adapters.models.openai_compatible:OpenAICompatibleProvider` |
-| `model.provider.openrouter` | OpenRouter | منصة OpenRouter | stub | `py:kazmax.adapters.models.openrouter:OpenRouterProvider` |
-| `model.provider.perplexity` | Perplexity Sonar | نماذج Sonar من Perplexity | stub | `py:kazmax.adapters.models.perplexity:PerplexityProvider` |
-| `model.provider.piper` | Local text to speech (Piper) | تحويل النص إلى كلام محليًا (Piper) | stub | `py:kazmax.adapters.models.piper:PiperProvider` |
-| `model.provider.qwen_dashscope` | Qwen (Alibaba Cloud Model Studio) | نماذج Qwen عبر Alibaba Cloud | stub | `py:kazmax.adapters.models.qwen_dashscope:QwenDashScopeProvider` |
-| `model.provider.sentence_transformers` | Local embeddings (Sentence Transformers) | تمثيلات متجهية محلية (Sentence Transformers) | stub | `py:kazmax.adapters.models.sentence_transformers:SentenceTransformersProvider` |
-| `model.provider.stability` | Stability AI | نماذج Stability AI | stub | `py:kazmax.adapters.models.stability:StabilityProvider` |
-| `model.provider.together` | Together AI | منصة Together AI | stub | `py:kazmax.adapters.models.together:TogetherProvider` |
-| `model.provider.vllm` | vLLM server | خادم vLLM | stub | `py:kazmax.adapters.models.vllm:VLLMProvider` |
-| `model.provider.voyage` | Voyage AI | نماذج Voyage AI | stub | `py:kazmax.adapters.models.voyage:VoyageProvider` |
-| `model.provider.xai` | xAI Grok | نماذج Grok من xAI | stub | `py:kazmax.adapters.models.xai:XAIProvider` |
-| `model.residency` | Processing region choices | خيارات منطقة المعالجة | stub | `py:kazmax.ports.models:Residency` |
+| `model.provider.anthropic` | Anthropic Claude | نماذج Claude من Anthropic | stub | `py:kazmax.modules.models.adapters.anthropic:AnthropicProvider` |
+| `model.provider.aws_bedrock` | Amazon Bedrock | منصة Amazon Bedrock | stub | `py:kazmax.modules.models.adapters.aws_bedrock:BedrockProvider` |
+| `model.provider.aws_speech` | Amazon Transcribe and Polly | خدمتا Amazon Transcribe وPolly | stub | `py:kazmax.modules.models.adapters.aws_speech:AwsSpeechProvider` |
+| `model.provider.azure_ai_foundry` | Azure AI Foundry models | نماذج Azure AI Foundry | stub | `py:kazmax.modules.models.adapters.azure_ai_foundry:AzureAIFoundryProvider` |
+| `model.provider.azure_openai` | Azure OpenAI | خدمة Azure OpenAI | stub | `py:kazmax.modules.models.adapters.azure_openai:AzureOpenAIProvider` |
+| `model.provider.azure_speech` | Azure AI Speech | خدمة Azure AI Speech | stub | `py:kazmax.modules.models.adapters.azure_speech:AzureSpeechProvider` |
+| `model.provider.cerebras` | Cerebras | منصة Cerebras | stub | `py:kazmax.modules.models.adapters.cerebras:CerebrasProvider` |
+| `model.provider.cohere` | Cohere | نماذج Cohere | stub | `py:kazmax.modules.models.adapters.cohere:CohereProvider` |
+| `model.provider.deepgram` | Deepgram | خدمة Deepgram | stub | `py:kazmax.modules.models.adapters.deepgram:DeepgramProvider` |
+| `model.provider.deepseek` | DeepSeek | نماذج DeepSeek | stub | `py:kazmax.modules.models.adapters.deepseek:DeepSeekProvider` |
+| `model.provider.elevenlabs` | ElevenLabs | خدمة ElevenLabs | stub | `py:kazmax.modules.models.adapters.elevenlabs:ElevenLabsProvider` |
+| `model.provider.faster_whisper` | Local speech to text (faster-whisper) | تحويل الكلام إلى نص محليًا (faster-whisper) | stub | `py:kazmax.modules.models.adapters.faster_whisper:FasterWhisperProvider` |
+| `model.provider.fireworks` | Fireworks AI | منصة Fireworks AI | stub | `py:kazmax.modules.models.adapters.fireworks:FireworksProvider` |
+| `model.provider.google_gemini` | Google Gemini API | واجهة Gemini من Google | stub | `py:kazmax.modules.models.adapters.google_gemini:GeminiProvider` |
+| `model.provider.google_speech` | Google Cloud speech | خدمات الكلام في Google Cloud | stub | `py:kazmax.modules.models.adapters.google_speech:GoogleSpeechProvider` |
+| `model.provider.google_vertex` | Google Vertex AI | منصة Vertex AI من Google | stub | `py:kazmax.modules.models.adapters.google_vertex:VertexAIProvider` |
+| `model.provider.groq` | Groq | منصة Groq | stub | `py:kazmax.modules.models.adapters.groq:GroqProvider` |
+| `model.provider.hf_inference` | Hugging Face Inference Providers | مزوّدو الاستدلال في Hugging Face | stub | `py:kazmax.modules.models.adapters.hf_inference:HuggingFaceInferenceProvider` |
+| `model.provider.hf_tei` | Hugging Face TEI | خادم Hugging Face للتمثيلات المتجهية | stub | `py:kazmax.modules.models.adapters.hf_tei:HuggingFaceTEIProvider` |
+| `model.provider.hf_tgi` | Hugging Face TGI | خادم Hugging Face لتوليد النصوص | stub | `py:kazmax.modules.models.adapters.hf_tgi:HuggingFaceTGIProvider` |
+| `model.provider.ibm_watsonx` | IBM watsonx.ai | منصة IBM watsonx.ai | stub | `py:kazmax.modules.models.adapters.ibm_watsonx:WatsonxProvider` |
+| `model.provider.jina` | Jina AI | نماذج Jina AI | stub | `py:kazmax.modules.models.adapters.jina:JinaProvider` |
+| `model.provider.llamacpp` | llama.cpp server | خادم llama.cpp | stub | `py:kazmax.modules.models.adapters.llamacpp:LlamaCppProvider` |
+| `model.provider.lmstudio` | LM Studio | برنامج LM Studio | stub | `py:kazmax.modules.models.adapters.lmstudio:LMStudioProvider` |
+| `model.provider.mistral` | Mistral AI | نماذج Mistral AI | stub | `py:kazmax.modules.models.adapters.mistral:MistralProvider` |
+| `model.provider.nvidia_nim` | NVIDIA NIM | خدمات NVIDIA NIM | stub | `py:kazmax.modules.models.adapters.nvidia_nim:NvidiaNimProvider` |
+| `model.provider.oci_genai` | Oracle Cloud Generative AI | خدمة Oracle Cloud للذكاء التوليدي | stub | `py:kazmax.modules.models.adapters.oci_genai:OciGenerativeAIProvider` |
+| `model.provider.ollama` | Ollama (local) | Ollama (محلي) | stub | `py:kazmax.modules.models.adapters.ollama:OllamaProvider` |
+| `model.provider.openai` | OpenAI | نماذج OpenAI | stub | `py:kazmax.modules.models.adapters.openai:OpenAIProvider` |
+| `model.provider.openai_compatible` | Any OpenAI-compatible endpoint | أي خدمة متوافقة مع واجهة OpenAI | stub | `py:kazmax.modules.models.adapters.openai_compatible:OpenAICompatibleProvider` |
+| `model.provider.openrouter` | OpenRouter | منصة OpenRouter | stub | `py:kazmax.modules.models.adapters.openrouter:OpenRouterProvider` |
+| `model.provider.perplexity` | Perplexity Sonar | نماذج Sonar من Perplexity | stub | `py:kazmax.modules.models.adapters.perplexity:PerplexityProvider` |
+| `model.provider.piper` | Local text to speech (Piper) | تحويل النص إلى كلام محليًا (Piper) | stub | `py:kazmax.modules.models.adapters.piper:PiperProvider` |
+| `model.provider.qwen_dashscope` | Qwen (Alibaba Cloud Model Studio) | نماذج Qwen عبر Alibaba Cloud | stub | `py:kazmax.modules.models.adapters.qwen_dashscope:QwenDashScopeProvider` |
+| `model.provider.sentence_transformers` | Local embeddings (Sentence Transformers) | تمثيلات متجهية محلية (Sentence Transformers) | stub | `py:kazmax.modules.models.adapters.sentence_transformers:SentenceTransformersProvider` |
+| `model.provider.stability` | Stability AI | نماذج Stability AI | stub | `py:kazmax.modules.models.adapters.stability:StabilityProvider` |
+| `model.provider.together` | Together AI | منصة Together AI | stub | `py:kazmax.modules.models.adapters.together:TogetherProvider` |
+| `model.provider.vllm` | vLLM server | خادم vLLM | stub | `py:kazmax.modules.models.adapters.vllm:VLLMProvider` |
+| `model.provider.voyage` | Voyage AI | نماذج Voyage AI | stub | `py:kazmax.modules.models.adapters.voyage:VoyageProvider` |
+| `model.provider.xai` | xAI Grok | نماذج Grok من xAI | stub | `py:kazmax.modules.models.adapters.xai:XAIProvider` |
+| `model.residency` | Processing region choices | خيارات منطقة المعالجة | stub | `py:kazmax.modules.models.ports:Residency` |
 | `model.retry_policy` | Retry policy | سياسة إعادة المحاولة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.retry_policy` |
-| `model.role.agent` | Model role: Planning and tool use | دور النموذج: التخطيط واستخدام الأدوات | stub | `py:kazmax.ports.models:ModelRole.AGENT` |
-| `model.role.classification` | Model role: Classification | دور النموذج: التصنيف | stub | `py:kazmax.ports.models:ModelRole.CLASSIFICATION` |
-| `model.role.drafting` | Model role: Drafting posts | دور النموذج: صياغة المنشورات | stub | `py:kazmax.ports.models:ModelRole.DRAFTING` |
-| `model.role.embeddings` | Model role: Embeddings | دور النموذج: التمثيلات المتجهية | stub | `py:kazmax.ports.models:ModelRole.EMBEDDINGS` |
-| `model.role.extraction` | Model role: Fact extraction | دور النموذج: استخراج الحقائق | stub | `py:kazmax.ports.models:ModelRole.EXTRACTION` |
-| `model.role.image_generation` | Model role: Image generation | دور النموذج: توليد الصور | stub | `py:kazmax.ports.models:ModelRole.IMAGE_GENERATION` |
-| `model.role.judging` | Model role: Evaluation judge | دور النموذج: التحكيم في التقييمات | stub | `py:kazmax.ports.models:ModelRole.JUDGING` |
-| `model.role.moderation` | Model role: Moderation | دور النموذج: الإشراف على المحتوى | stub | `py:kazmax.ports.models:ModelRole.MODERATION` |
-| `model.role.ocr` | Model role: Reading text in images | دور النموذج: قراءة النص في الصور | stub | `py:kazmax.ports.models:ModelRole.OCR` |
-| `model.role.replying` | Model role: Replying | دور النموذج: كتابة الردود | stub | `py:kazmax.ports.models:ModelRole.REPLYING` |
-| `model.role.reranking` | Model role: Reranking | دور النموذج: إعادة الترتيب | stub | `py:kazmax.ports.models:ModelRole.RERANKING` |
-| `model.role.reviewing` | Model role: Draft review | دور النموذج: مراجعة المسودات | stub | `py:kazmax.ports.models:ModelRole.REVIEWING` |
-| `model.role.speech_to_text` | Model role: Speech to text | دور النموذج: تحويل الكلام إلى نص | stub | `py:kazmax.ports.models:ModelRole.SPEECH_TO_TEXT` |
-| `model.role.summarisation` | Model role: Summarisation | دور النموذج: التلخيص | stub | `py:kazmax.ports.models:ModelRole.SUMMARISATION` |
-| `model.role.text_to_speech` | Model role: Text to speech | دور النموذج: تحويل النص إلى كلام | stub | `py:kazmax.ports.models:ModelRole.TEXT_TO_SPEECH` |
-| `model.role.translation` | Model role: Translation | دور النموذج: الترجمة | stub | `py:kazmax.ports.models:ModelRole.TRANSLATION` |
-| `model.role.vision` | Model role: Image understanding | دور النموذج: فهم الصور | stub | `py:kazmax.ports.models:ModelRole.VISION` |
+| `model.role.agent` | Model role: Planning and tool use | دور النموذج: التخطيط واستخدام الأدوات | stub | `py:kazmax.modules.models.ports:ModelRole.AGENT` |
+| `model.role.classification` | Model role: Classification | دور النموذج: التصنيف | stub | `py:kazmax.modules.models.ports:ModelRole.CLASSIFICATION` |
+| `model.role.drafting` | Model role: Drafting posts | دور النموذج: صياغة المنشورات | stub | `py:kazmax.modules.models.ports:ModelRole.DRAFTING` |
+| `model.role.embeddings` | Model role: Embeddings | دور النموذج: التمثيلات المتجهية | stub | `py:kazmax.modules.models.ports:ModelRole.EMBEDDINGS` |
+| `model.role.extraction` | Model role: Fact extraction | دور النموذج: استخراج الحقائق | stub | `py:kazmax.modules.models.ports:ModelRole.EXTRACTION` |
+| `model.role.image_generation` | Model role: Image generation | دور النموذج: توليد الصور | stub | `py:kazmax.modules.models.ports:ModelRole.IMAGE_GENERATION` |
+| `model.role.judging` | Model role: Evaluation judge | دور النموذج: التحكيم في التقييمات | stub | `py:kazmax.modules.models.ports:ModelRole.JUDGING` |
+| `model.role.moderation` | Model role: Moderation | دور النموذج: الإشراف على المحتوى | stub | `py:kazmax.modules.models.ports:ModelRole.MODERATION` |
+| `model.role.ocr` | Model role: Reading text in images | دور النموذج: قراءة النص في الصور | stub | `py:kazmax.modules.models.ports:ModelRole.OCR` |
+| `model.role.replying` | Model role: Replying | دور النموذج: كتابة الردود | stub | `py:kazmax.modules.models.ports:ModelRole.REPLYING` |
+| `model.role.reranking` | Model role: Reranking | دور النموذج: إعادة الترتيب | stub | `py:kazmax.modules.models.ports:ModelRole.RERANKING` |
+| `model.role.reviewing` | Model role: Draft review | دور النموذج: مراجعة المسودات | stub | `py:kazmax.modules.models.ports:ModelRole.REVIEWING` |
+| `model.role.speech_to_text` | Model role: Speech to text | دور النموذج: تحويل الكلام إلى نص | stub | `py:kazmax.modules.models.ports:ModelRole.SPEECH_TO_TEXT` |
+| `model.role.summarisation` | Model role: Summarisation | دور النموذج: التلخيص | stub | `py:kazmax.modules.models.ports:ModelRole.SUMMARISATION` |
+| `model.role.text_to_speech` | Model role: Text to speech | دور النموذج: تحويل النص إلى كلام | stub | `py:kazmax.modules.models.ports:ModelRole.TEXT_TO_SPEECH` |
+| `model.role.translation` | Model role: Translation | دور النموذج: الترجمة | stub | `py:kazmax.modules.models.ports:ModelRole.TRANSLATION` |
+| `model.role.vision` | Model role: Image understanding | دور النموذج: فهم الصور | stub | `py:kazmax.modules.models.ports:ModelRole.VISION` |
 | `model.routing` | Model routing per tenant | توجيه النماذج لكل جهة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.resolve_route` |
 | `model.routing.fallback_notice` | Fallback notice | التنبيه عند استخدام البديل | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.notify_fallback` |
 | `model.routing.fallbacks` | Model fallbacks | النماذج البديلة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.call_with_fallbacks` |
 | `model.routing.test` | Route test | اختبار المسار | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.test_route` |
-| `model.store.postgres` | Model settings and usage in Postgres | إعدادات النماذج واستهلاكها في Postgres | stub | `py:kazmax.adapters.models.store:PostgresModelStore` |
+| `model.store.postgres` | Model settings and usage in Postgres | إعدادات النماذج واستهلاكها في Postgres | stub | `py:kazmax.modules.models.adapters.store:PostgresModelStore` |
 | `model.streaming` | Streaming answers | الإجابات المتدفقة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.stream` |
 | `model.structured_output` | Structured output | المخرجات المنظَّمة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.validate_structured` |
 | `model.token_counting` | Token counting | عدّ الرموز | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.count_tokens` |

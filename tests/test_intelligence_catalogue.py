@@ -7,10 +7,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from conftest import intelligence_options
+
 from kazmax.kernel.i18n import Bilingual
 from kazmax.options import anchors, gates
-from kazmax.options.areas.intelligence import OPTIONS
 from kazmax.options.model import Area, Option, Status
+
+#: The intelligence options, with those that moved into the intelligence modules.
+OPTIONS = intelligence_options()
 
 PREFIXES = ("agent.", "behaviour.", "memory.", "knowledge.", "model.", "tool.", "moderation.", "analytics.",
             "eval.")
@@ -127,7 +131,7 @@ def wrong_areas(options: Iterable[Option]) -> list[str]:
     expected = {"agent": Area.AGENT, "behaviour": Area.BEHAVIOUR, "memory": Area.MEMORY,
                 "knowledge": Area.KNOWLEDGE, "model": Area.MODELS, "tool": Area.TOOLS,
                 "moderation": Area.MODERATION, "analytics": Area.ANALYTICS, "eval": Area.TESTING}
-    return [opt.id for opt in options if expected.get(opt.id.split(".", 1)[0]) is not opt.area]
+    return [opt.id for opt in options if expected.get(opt.id.split(".", 1)[0]) != opt.area]
 
 
 def test_catalogue_has_no_problems_but_pending_tables() -> None:

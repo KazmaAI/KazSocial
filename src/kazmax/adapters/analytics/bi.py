@@ -11,7 +11,7 @@ from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.ids import MemberId
 from kazmax.ports.analytics import BiConnectorPort, ExportTable, SavedViewId
 from kazmax.kernel.base import Adapter
-from kazmax.ports.models import ProviderHealth
+from kazmax.modules.models.ports import ProviderHealth
 
 
 class PowerBiConnector(Adapter, BiConnectorPort):

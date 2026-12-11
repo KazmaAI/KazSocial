@@ -26,7 +26,7 @@ from kazmax.ports.memory import (
     IndexItem,
     MemoryIndexPort,
 )
-from kazmax.ports.models import EmbeddingPort
+from kazmax.modules.models.ports import EmbeddingPort
 from kazmax.ports.x import XAccountId
 from kazmax.services.memory.sensitive import SensitiveTraitGuard
 

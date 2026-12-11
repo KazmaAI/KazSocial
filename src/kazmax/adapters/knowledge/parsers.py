@@ -9,7 +9,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.ports.knowledge import DocumentFormat, DocumentParserPort, ParsedDocument
-from kazmax.ports.models import MediaRef
+from kazmax.modules.models.ports import MediaRef
 
 
 class PdfParser(Adapter, DocumentParserPort):

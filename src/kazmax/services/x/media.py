@@ -8,7 +8,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 from kazmax.modules.storage.ports import ObjectStorePort
 from kazmax.ports.x import (
     XAccountId, XApiPort, XContentRecordsPort, XMediaCategory, XMediaId, XMediaRecord, XPolicyDecision,

@@ -22,7 +22,7 @@ from kazmax.ports.analytics import (
     SavedView,
     SavedViewId,
 )
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 from kazmax.services.analytics.metrics import MetricsService
 
 

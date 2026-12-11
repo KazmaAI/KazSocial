@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.behaviour import BehaviourStorePort, SubjectLevel, SubjectPolicy, SubjectPolicyId
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 from kazmax.ports.x import XAccountId
 
 

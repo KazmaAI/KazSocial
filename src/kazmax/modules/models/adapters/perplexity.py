@@ -1,0 +1,48 @@
+"""Perplexity.
+
+Every class here is a stub until it is wired: each port method raises ``NotWired``
+with the class's option id.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Adapter
+from kazmax.modules.models.ports import (
+    ChatChunk,
+    ChatModelPort,
+    ChatRequest,
+    ChatResponse,
+    ModelInfo,
+    ModelProviderPort,
+    ProviderHealth,
+)
+
+
+class PerplexityProvider(Adapter, ModelProviderPort, ChatModelPort):
+    """Perplexity Sonar. Stub: every method raises NotWired.
+
+    The Perplexity Sonar API: answers grounded in web search, with their sources.
+    """
+
+    option_id = "model.provider.perplexity"
+
+    async def list_models(self, ctx: Context) -> tuple[ModelInfo, ...]:
+        self._not_wired()
+
+    async def model_info(self, ctx: Context, model: str) -> ModelInfo:
+        self._not_wired()
+
+    async def check_health(self, ctx: Context) -> ProviderHealth:
+        self._not_wired()
+
+    async def complete(self, ctx: Context, request: ChatRequest) -> ChatResponse:
+        self._not_wired()
+
+    async def stream(self, ctx: Context, request: ChatRequest) -> AsyncIterator[ChatChunk]:
+        self._not_wired()
+
+    async def count_tokens(self, ctx: Context, request: ChatRequest) -> int:
+        self._not_wired()

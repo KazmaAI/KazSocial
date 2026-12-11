@@ -36,7 +36,7 @@ from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.base import Port, tenantless
-from kazmax.ports.models import MediaRef, ProviderHealth
+from kazmax.modules.models.ports import MediaRef, ProviderHealth
 from kazmax.ports.scheduling import CalendarDate, CalendarSystem
 from kazmax.modules.security.ports import SecretRef
 from kazmax.ports.x import XAccountId

@@ -27,7 +27,7 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
 from kazmax.ports.knowledge import Citation
-from kazmax.ports.models import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
+from kazmax.modules.models.ports import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
 from kazmax.ports.tools import ToolCall, ToolDecision, ToolResult, ToolSpec
 from kazmax.ports.x import XAccountId
 

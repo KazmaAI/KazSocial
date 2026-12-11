@@ -1,0 +1,54 @@
+"""LM Studio.
+
+Every class here is a stub until it is wired: each port method raises ``NotWired``
+with the class's option id.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+from kazmax.kernel.context import Context
+from kazmax.kernel.base import Adapter
+from kazmax.modules.models.ports import (
+    ChatChunk,
+    ChatModelPort,
+    ChatRequest,
+    ChatResponse,
+    EmbeddingPort,
+    EmbeddingRequest,
+    EmbeddingResult,
+    ModelInfo,
+    ModelProviderPort,
+    ProviderHealth,
+)
+
+
+class LMStudioProvider(Adapter, ModelProviderPort, ChatModelPort, EmbeddingPort):
+    """LM Studio. Stub: every method raises NotWired.
+
+    LM Studio's local server (OpenAI-compatible and its REST API).
+    """
+
+    option_id = "model.provider.lmstudio"
+
+    async def list_models(self, ctx: Context) -> tuple[ModelInfo, ...]:
+        self._not_wired()
+
+    async def model_info(self, ctx: Context, model: str) -> ModelInfo:
+        self._not_wired()
+
+    async def check_health(self, ctx: Context) -> ProviderHealth:
+        self._not_wired()
+
+    async def complete(self, ctx: Context, request: ChatRequest) -> ChatResponse:
+        self._not_wired()
+
+    async def stream(self, ctx: Context, request: ChatRequest) -> AsyncIterator[ChatChunk]:
+        self._not_wired()
+
+    async def count_tokens(self, ctx: Context, request: ChatRequest) -> int:
+        self._not_wired()
+
+    async def embed(self, ctx: Context, request: EmbeddingRequest) -> EmbeddingResult:
+        self._not_wired()

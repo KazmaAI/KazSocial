@@ -1,0 +1,9 @@
+id = "models"
+version = "0.1.0"
+title_en = "Models"
+title_ar = "النماذج"
+layer = 4
+kernel = ">=0.1,<1"
+requires = ["storage", "security", "tenancy", "metering"]
+prefixes = ["model."]
+table_prefixes = ["model_"]

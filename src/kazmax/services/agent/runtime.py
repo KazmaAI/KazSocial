@@ -29,7 +29,7 @@ from kazmax.ports.agent import (
     AgentRunId,
     ResumeInput,
 )
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 from kazmax.services.agent.context_window import ContextWindow
 from kazmax.services.agent.limits import TurnLimiter
 from kazmax.services.agent.prompts import PromptService

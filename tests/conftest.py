@@ -78,6 +78,23 @@ def allowed_import(name: str, importer: str, legacy: tuple[str, ...]) -> bool:
     return importer.startswith("kazmax.modules.") and (name == own or name.startswith(own + "."))
 
 
+#: The modules that hold what the intelligence part used to own (docs/08-modules.md, step 4).
+INTELLIGENCE_MODULES: tuple[str, ...] = ("models",)
+
+
+def contract_module(area: str) -> str:
+    """Where an area's contract lives: its module's ``ports`` once moved, else ``kazmax.ports.<area>``."""
+    moved = (*INTELLIGENCE_MODULES, *PEOPLE_MODULES)
+    return f"kazmax.modules.{area}.ports" if area in moved else f"kazmax.ports.{area}"
+
+
+def intelligence_options() -> tuple[object, ...]:
+    """The intelligence area's options, with those that moved into the intelligence modules."""
+    from kazmax.options.areas.intelligence import OPTIONS
+    from kazmax.options.registry import all_options
+    return (*OPTIONS, *(o for o in all_options() if o.area in INTELLIGENCE_MODULES))
+
+
 @pytest.fixture
 def sample_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SampleTree:
     """An empty package for sample modules, importable for this test only."""

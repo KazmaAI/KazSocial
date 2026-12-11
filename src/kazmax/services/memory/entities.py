@@ -16,7 +16,7 @@ from kazmax.ports.memory import (
     MergeProposal,
     MergeProposalId,
 )
-from kazmax.ports.models import ChatModelPort, EmbeddingPort
+from kazmax.modules.models.ports import ChatModelPort, EmbeddingPort
 
 
 class EntityService:

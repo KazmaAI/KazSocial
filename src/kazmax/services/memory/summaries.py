@@ -11,7 +11,7 @@ from kazmax.ports.memory import (
     PersonSummary,
     SummaryStorePort,
 )
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 
 
 class SummaryService:

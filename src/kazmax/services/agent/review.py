@@ -6,7 +6,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.agent import AgentRequest, DraftOutput, DraftReview
 from kazmax.ports.behaviour import BehaviourProfile
-from kazmax.ports.models import ChatModelPort
+from kazmax.modules.models.ports import ChatModelPort
 
 
 class ReviewerAgent:

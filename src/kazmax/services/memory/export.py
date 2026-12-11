@@ -7,7 +7,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
 from kazmax.ports.analytics import ExportFormat
 from kazmax.ports.memory import AudiencePersonId, MemoryLifecyclePort, PersonExport
-from kazmax.ports.models import MediaRef
+from kazmax.modules.models.ports import MediaRef
 
 
 class MemoryExportService:
