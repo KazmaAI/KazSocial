@@ -10,14 +10,15 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.ports.analytics import EvalStorePort, EvalSuiteId
 from kazmax.modules.models.ports import MediaRef
-from kazmax.services.memory.forget import ForgetService
-from kazmax.services.memory.recall import RecallService
+from kazmax.modules.memory.ports import MemoryForgetService, MemoryRecallService
 
 
 class MemoryBenchmark:
     """Measures memory on its own suites."""
 
-    def __init__(self, recall: RecallService, forget: ForgetService, store: EvalStorePort) -> None:
+    def __init__(
+        self, recall: MemoryRecallService, forget: MemoryForgetService, store: EvalStorePort
+    ) -> None:
         self._recall = recall
         self._forget = forget
         self._store = store

@@ -18,8 +18,8 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
 from kazmax.ports.agent import FencedText
-from kazmax.ports.memory import (
-    AudiencePersonId,
+from kazmax.modules.conversations.ports import ConnectedAccountId, NetworkPersonId
+from kazmax.modules.memory.ports import (
     EntityGraphPort,
     Fact,
     FactStorePort,
@@ -30,7 +30,6 @@ from kazmax.ports.memory import (
     TimeWindow,
 )
 from kazmax.modules.models.ports import EmbeddingPort, RerankPort
-from kazmax.ports.x import XAccountId
 
 
 class RecallService:
@@ -53,8 +52,8 @@ class RecallService:
     async def recall(
         self,
         ctx: Context,
-        x_account_id: XAccountId,
-        person_id: AudiencePersonId | None,
+        account_id: ConnectedAccountId,
+        person_id: NetworkPersonId | None,
         question: str,
         now: datetime,
         time_zone: str,
@@ -88,7 +87,7 @@ class RecallService:
         """*hits* in the reranker's order, with those below the evidence bar dropped."""
         not_wired("memory.recall.rerank")
 
-    async def facts_as_of(self, ctx: Context, person_id: AudiencePersonId, at: datetime) -> tuple[Fact, ...]:
+    async def facts_as_of(self, ctx: Context, person_id: NetworkPersonId, at: datetime) -> tuple[Fact, ...]:
         """A person's facts as they stood at *at*."""
         not_wired("memory.recall.as_of")
 

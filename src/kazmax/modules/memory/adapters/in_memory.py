@@ -1,4 +1,4 @@
-"""Audience memory in Postgres: one store, one place to forget.
+"""Audience memory in the process, for tests, evaluations and the X simulator.
 
 Every class here is a stub until it is wired: each port method raises ``NotWired``
 with the class's option id.
@@ -12,10 +12,9 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.memory import (
-    AudiencePerson,
-    AudiencePersonId,
-    AudienceStorePort,
+from kazmax.modules.conversations.ports import ConnectedAccountId, NetworkPersonId
+from kazmax.modules.memory.ports import (
+    StaffNoteStorePort,
     Entity,
     EntityGraph,
     EntityGraphPort,
@@ -34,7 +33,6 @@ from kazmax.ports.memory import (
     ForgetKey,
     ForgetLedgerPort,
     FormMatch,
-    HandleRecord,
     HitKind,
     IndexItem,
     MemoryDataClass,
@@ -44,7 +42,6 @@ from kazmax.ports.memory import (
     MergeProposal,
     MergeProposalId,
     NoteId,
-    PeopleQuery,
     PersonExport,
     PersonSummary,
     QualityCheck,
@@ -56,13 +53,11 @@ from kazmax.ports.memory import (
     TimeWindow,
 )
 from kazmax.modules.privacy.ports import DataClass, DataSubject, ErasurePort, ErasureReport
-from kazmax.modules.tenancy.ports import PageOf, PageRequest
-from kazmax.ports.x import XAccountId
 
 
-class PostgresMemoryStore(
+class InMemoryMemoryStore(
     Adapter,
-    AudienceStorePort,
+    StaffNoteStorePort,
     EpisodeStorePort,
     FactStorePort,
     SummaryStorePort,
@@ -72,44 +67,23 @@ class PostgresMemoryStore(
     MemoryLifecyclePort,
     ErasurePort,
 ):
-    """Audience memory in Postgres. Stub: every method raises NotWired.
+    """Audience memory in the process. Stub: every method raises NotWired.
 
-    audience_people, audience_handles, audience_notes, memory_episodes, memory_facts,
-    memory_fact_history, memory_entities, memory_entity_links, memory_vectors (pgvector),
-    memory_summaries and forget_ledger, through the platform's DatabasePort; full-text on folded
-    text. Also the memory area's ErasurePort (kazmax.modules.privacy.ports).
+    Plain Python structures; never for production, never shared between tenants.
     """
 
-    option_id = "memory.store.postgres"
+    option_id = "memory.store.in_memory"
 
-    async def find_person(
-        self, ctx: Context, x_account_id: XAccountId, x_user_id: str
-    ) -> AudiencePerson | None:
-        self._not_wired()
 
-    async def get_person(self, ctx: Context, person_id: AudiencePersonId) -> AudiencePerson:
-        self._not_wired()
 
-    async def upsert_person(self, ctx: Context, person: AudiencePerson) -> AudiencePersonId:
-        self._not_wired()
 
-    async def find_people(
-        self, ctx: Context, x_account_id: XAccountId, query: PeopleQuery, page: PageRequest
-    ) -> PageOf[AudiencePerson]:
-        self._not_wired()
 
-    async def record_handle(
-        self, ctx: Context, person_id: AudiencePersonId, handle: str, seen_at: datetime
-    ) -> None:
-        self._not_wired()
 
-    async def handle_history(self, ctx: Context, person_id: AudiencePersonId) -> tuple[HandleRecord, ...]:
-        self._not_wired()
 
     async def add_note(self, ctx: Context, note: StaffNote) -> NoteId:
         self._not_wired()
 
-    async def notes(self, ctx: Context, person_id: AudiencePersonId) -> tuple[StaffNote, ...]:
+    async def notes(self, ctx: Context, person_id: NetworkPersonId) -> tuple[StaffNote, ...]:
         self._not_wired()
 
     async def add_episode(self, ctx: Context, episode: Episode) -> EpisodeId:
@@ -119,7 +93,7 @@ class PostgresMemoryStore(
         self._not_wired()
 
     async def episodes(
-        self, ctx: Context, person_id: AudiencePersonId, window: TimeWindow | None, limit: int
+        self, ctx: Context, person_id: NetworkPersonId, window: TimeWindow | None, limit: int
     ) -> tuple[Episode, ...]:
         self._not_wired()
 
@@ -136,7 +110,7 @@ class PostgresMemoryStore(
         self._not_wired()
 
     async def facts(
-        self, ctx: Context, person_id: AudiencePersonId, as_of: datetime | None, include_ended: bool
+        self, ctx: Context, person_id: NetworkPersonId, as_of: datetime | None, include_ended: bool
     ) -> tuple[Fact, ...]:
         self._not_wired()
 
@@ -146,10 +120,10 @@ class PostgresMemoryStore(
     async def save_summary(self, ctx: Context, summary: PersonSummary) -> SummaryId:
         self._not_wired()
 
-    async def get_summary(self, ctx: Context, person_id: AudiencePersonId) -> PersonSummary | None:
+    async def get_summary(self, ctx: Context, person_id: NetworkPersonId) -> PersonSummary | None:
         self._not_wired()
 
-    async def stale_summaries(self, ctx: Context, limit: int) -> tuple[AudiencePersonId, ...]:
+    async def stale_summaries(self, ctx: Context, limit: int) -> tuple[NetworkPersonId, ...]:
         self._not_wired()
 
     async def upsert_entity(self, ctx: Context, entity: Entity) -> EntityId:
@@ -200,7 +174,7 @@ class PostgresMemoryStore(
         self._not_wired()
 
     async def forget_entries(
-        self, ctx: Context, person_id: AudiencePersonId | None, since: datetime | None
+        self, ctx: Context, person_id: NetworkPersonId | None, since: datetime | None
     ) -> tuple[ForgetEntry, ...]:
         self._not_wired()
 
@@ -208,11 +182,11 @@ class PostgresMemoryStore(
         self._not_wired()
 
     async def preview_text_forget(
-        self, ctx: Context, text: str, x_account_id: XAccountId | None
+        self, ctx: Context, text: str, account_id: ConnectedAccountId | None
     ) -> tuple[FormMatch, ...]:
         self._not_wired()
 
-    async def export_person(self, ctx: Context, person_id: AudiencePersonId) -> PersonExport:
+    async def export_person(self, ctx: Context, person_id: NetworkPersonId) -> PersonExport:
         self._not_wired()
 
     async def expire_memory(self, ctx: Context, data_class: MemoryDataClass, before: datetime) -> int:

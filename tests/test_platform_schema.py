@@ -159,8 +159,8 @@ def test_memory_facts_carry_provenance_speaker_and_validity() -> None:
     for column in ("provenance text not null", "speaker_kind text not null", "valid_from timestamptz",
                    "valid_to timestamptz"):
         assert column in body
-    assert "provenance <> 'model_inference' or speaker_kind = 'model'" in body
-    sensitive = re.search(r"provenance = 'model_inference' and category in \(([^)]*)\)", body)
+    assert "provenance <> 'model_reading' or speaker_kind = 'the_model'" in body
+    sensitive = re.search(r"provenance = 'model_reading' and category in \(([^)]*)\)", body)
     assert sensitive and set(re.findall(r"'(\w+)'", sensitive.group(1))) == SENSITIVE_CATEGORIES
 
 

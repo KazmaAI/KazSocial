@@ -135,6 +135,11 @@ class NetworkPerson:
     language: str | None = None
     verified: bool = False
     suspected_bot: bool = False
+    followers: int | None = None
+    #: Groups the organisation put the person in (customers, press, officials), for the circuits.
+    tags: tuple[str, ...] = ()
+    #: The person asked that their data be kept but not used (a privacy right): nothing new is learned.
+    restricted: bool = False
     deleted_on_network_at: datetime | None = None
 
 

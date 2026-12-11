@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.memory import (
-    AudiencePersonId,
+from kazmax.modules.conversations.ports import NetworkPersonId
+from kazmax.modules.memory.ports import (
     EpisodeStorePort,
     FactStorePort,
     PersonSummary,
@@ -29,7 +29,7 @@ class SummaryService:
         self._episodes = episodes
         self._models = models
 
-    async def summarise(self, ctx: Context, person_id: AudiencePersonId) -> PersonSummary:
+    async def summarise(self, ctx: Context, person_id: NetworkPersonId) -> PersonSummary:
         """A new summary from the person's current facts and recent interactions; nothing forgotten."""
         not_wired("memory.summaries")
 

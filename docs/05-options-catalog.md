@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | agent | 90 | 0 | 90 |
 | behaviour | 91 | 0 | 91 |
 | approvals | 101 | 0 | 101 |
-| memory | 104 | 0 | 104 |
+| memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
 | models | 88 | 0 | 88 |
 | tools | 44 | 0 | 44 |
@@ -46,7 +46,7 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
 | conversations | 17 | 2 | 15 |
-| **all** | **2581** | **64** | **2517** |
+| **all** | **2579** | **64** | **2515** |
 
 ## core
 
@@ -1283,110 +1283,108 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `memory.attribution.own_words` | The person's own words | كلام الشخص نفسه | stub | `py:kazmax.services.memory.extract:FactExtractor.own_words` |
-| `memory.attribution.provenance` | Provenance of outside text | مصدر النصوص الخارجية | stub | `py:kazmax.services.memory.extract:FactExtractor.provenance_of` |
-| `memory.attribution.speaker` | Speaker attribution | نسبة القول إلى قائله | stub | `py:kazmax.services.memory.extract:FactExtractor.speaker_of` |
-| `memory.audience.card` | Person card | بطاقة الشخص | stub | `py:kazmax.services.memory.audience:AudienceService.card` |
-| `memory.audience.handles` | Handle history | سجل أسماء المستخدم | stub | `py:kazmax.services.memory.audience:AudienceService.handles` |
-| `memory.audience.list` | Audience list | قائمة الجمهور | stub | `py:kazmax.services.memory.audience:AudienceService.people` |
-| `memory.audience.see` | Audience memory keyed by X user id | ذاكرة الجمهور حسب معرّف مستخدم X | stub | `py:kazmax.services.memory.audience:AudienceService.see_person` |
-| `memory.changes` | Facts changing over time | تغيّر الحقائق مع الوقت | stub | `py:kazmax.services.memory.writer:MemoryWriter.apply_change` |
-| `memory.changes.end` | Facts that stopped being true | حقائق لم تعد صحيحة | stub | `py:kazmax.services.memory.writer:MemoryWriter.end_fact` |
+| `memory.attribution.own_words` | The person's own words | كلام الشخص نفسه | stub | `py:kazmax.modules.memory.services.extract:FactExtractor.own_words` |
+| `memory.attribution.provenance` | Provenance of outside text | مصدر النصوص الخارجية | stub | `py:kazmax.modules.memory.services.extract:FactExtractor.provenance_of` |
+| `memory.attribution.speaker` | Speaker attribution | نسبة القول إلى قائله | stub | `py:kazmax.modules.memory.services.extract:FactExtractor.speaker_of` |
+| `memory.audience.card` | Person card | بطاقة الشخص | stub | `py:kazmax.modules.memory.services.audience:AudienceService.card` |
+| `memory.audience.handles` | Handle history | سجل أسماء المستخدم | stub | `py:kazmax.modules.memory.services.audience:AudienceService.handles` |
+| `memory.audience.list` | Audience list | قائمة الجمهور | stub | `py:kazmax.modules.memory.services.audience:AudienceService.people` |
+| `memory.audience.see` | Audience memory keyed by network user id | ذاكرة الجمهور حسب معرّف المستخدم على المنصة | stub | `py:kazmax.modules.memory.services.audience:AudienceService.see_person` |
+| `memory.changes` | Facts changing over time | تغيّر الحقائق مع الوقت | stub | `py:kazmax.modules.memory.services.writer:MemoryWriter.apply_change` |
+| `memory.changes.end` | Facts that stopped being true | حقائق لم تعد صحيحة | stub | `py:kazmax.modules.memory.services.writer:MemoryWriter.end_fact` |
 | `memory.data.entities` | Entities | الكيانات | stub | `table:memory_entities` |
 | `memory.data.entity_links` | Entity links | روابط الكيانات | stub | `table:memory_entity_links` |
 | `memory.data.episodes` | Interactions | التفاعلات | stub | `table:memory_episodes` |
 | `memory.data.fact_history` | Fact history | سجل الحقائق | stub | `table:memory_fact_history` |
 | `memory.data.facts` | Facts | الحقائق | stub | `table:memory_facts` |
 | `memory.data.forget_ledger` | Forget ledger | سجل النسيان | stub | `table:forget_ledger` |
-| `memory.data.handles` | Handle history | سجل أسماء المستخدم | stub | `table:audience_handles` |
 | `memory.data.notes` | Staff notes | ملاحظات الموظفين | stub | `table:audience_notes` |
-| `memory.data.people` | Audience people | أفراد الجمهور | stub | `table:audience_people` |
 | `memory.data.summaries` | Person summaries | ملخصات الأشخاص | stub | `table:memory_summaries` |
 | `memory.data.vectors` | Memory vectors | متجهات الذاكرة | stub | `table:memory_vectors` |
-| `memory.data_classes` | Memory data classes | فئات بيانات الذاكرة | stub | `py:kazmax.ports.memory:MemoryDataClass` |
-| `memory.entities.graph` | Entity graph | مخطط الكيانات | stub | `py:kazmax.services.memory.entities:EntityService.graph` |
-| `memory.entities.link` | Entity links | روابط الكيانات | stub | `py:kazmax.services.memory.entities:EntityService.link` |
-| `memory.entities.merge_review` | Entity merge review | مراجعة دمج الكيانات | stub | `py:kazmax.services.memory.entities:EntityService.pending_merges` |
-| `memory.entities.resolve` | Entity resolution | تحديد الكيانات | stub | `py:kazmax.services.memory.entities:EntityService.resolve` |
-| `memory.export.access_report` | What we keep about a person | ما نحتفظ به عن الشخص | stub | `py:kazmax.services.memory.export:MemoryExportService.access_report` |
-| `memory.export.file` | Data subject access file | ملف طلب الوصول إلى البيانات | stub | `py:kazmax.services.memory.export:MemoryExportService.export_file` |
-| `memory.export.person` | Per-person export | تصدير بيانات الشخص | stub | `py:kazmax.services.memory.export:MemoryExportService.export_person` |
-| `memory.extract.deep` | Deep fact extraction | الاستخراج العميق للحقائق | stub | `py:kazmax.services.memory.extract:FactExtractor.deep_pass` |
-| `memory.extract.filler` | Filler detection | كشف الكلام العابر | stub | `py:kazmax.services.memory.extract:FactExtractor.is_filler` |
-| `memory.extract.quick` | Quick fact extraction | الاستخراج السريع للحقائق | stub | `py:kazmax.services.memory.extract:FactExtractor.quick_pass` |
-| `memory.forget.converge` | Forget convergence | استكمال النسيان | stub | `py:kazmax.services.memory.forget:ForgetService.converge` |
-| `memory.forget.episode` | Forget an interaction | نسيان تفاعل | stub | `py:kazmax.services.memory.forget:ForgetService.forget_episode` |
-| `memory.forget.fact` | Forget a fact | نسيان حقيقة | stub | `py:kazmax.services.memory.forget:ForgetService.forget_fact` |
-| `memory.forget.form.article` | Forget by text: With or without the article | النسيان حسب النص: مع أداة التعريف أو بدونها | stub | `py:kazmax.ports.memory:MatchForm.ARTICLE` |
-| `memory.forget.form.exact` | Forget by text: Exactly as written | النسيان حسب النص: كما كُتب تمامًا | stub | `py:kazmax.ports.memory:MatchForm.EXACT` |
-| `memory.forget.form.joined` | Forget by text: Joined or split | النسيان حسب النص: متصلًا أو منفصلًا | stub | `py:kazmax.ports.memory:MatchForm.JOINED` |
-| `memory.forget.form.prefixed` | Forget by text: With a prefix | النسيان حسب النص: مع سابقة | stub | `py:kazmax.ports.memory:MatchForm.PREFIXED` |
-| `memory.forget.form.spelling` | Forget by text: Another spelling | النسيان حسب النص: بتهجئة أخرى | stub | `py:kazmax.ports.memory:MatchForm.SPELLING` |
-| `memory.forget.keys` | Forget ledger keys | مفاتيح سجل النسيان | stub | `py:kazmax.services.memory.forget:ForgetService.keys_for` |
-| `memory.forget.ledger` | Forget ledger every writer checks | سجل النسيان الذي يراجعه كل كاتب | stub | `py:kazmax.services.memory.forget:ForgetService.ledger_refuses` |
-| `memory.forget.note` | Forget a staff note | نسيان ملاحظة موظف | stub | `py:kazmax.services.memory.forget:ForgetService.forget_note` |
-| `memory.forget.person` | Forget a person | نسيان شخص | stub | `py:kazmax.services.memory.forget:ForgetService.forget_person` |
-| `memory.forget.preview` | Forget preview by form | معاينة النسيان حسب الصيغة | stub | `py:kazmax.services.memory.forget:ForgetService.preview_text` |
-| `memory.forget.text` | Forget by text | النسيان حسب النص | stub | `py:kazmax.services.memory.forget:ForgetService.forget_text` |
-| `memory.forget.x_deletion_sync` | X deletion sync | مزامنة الحذف من X | stub | `py:kazmax.services.memory.forget:ForgetService.apply_x_deletions` |
-| `memory.graph.apache_age` | Entity graph with Apache AGE | مخطط الكيانات عبر Apache AGE | stub | `py:kazmax.adapters.memory.age_graph:ApacheAgeGraph` |
-| `memory.index` | Memory index | فهرس الذاكرة | stub | `py:kazmax.services.memory.writer:MemoryWriter.index` |
-| `memory.notes` | Staff notes | ملاحظات الموظفين | stub | `py:kazmax.services.memory.audience:AudienceService.add_note` |
-| `memory.provenance` | Memory provenance | مصدر الذاكرة | stub | `py:kazmax.ports.memory:Provenance` |
-| `memory.quality` | Memory quality checks | فحوص جودة الذاكرة | stub | `py:kazmax.services.memory.quality:MemoryQualityService.run_checks` |
-| `memory.quality.check.contradictions` | Memory check: Contradictions | فحص الذاكرة: تناقضات | stub | `py:kazmax.ports.memory:QualityCheck.CONTRADICTIONS` |
-| `memory.quality.check.duplicate_facts` | Memory check: Duplicate facts | فحص الذاكرة: حقائق مكررة | stub | `py:kazmax.ports.memory:QualityCheck.DUPLICATE_FACTS` |
-| `memory.quality.check.handle_keyed` | Memory check: Keyed by handle | فحص الذاكرة: مفهرسة باسم المستخدم | stub | `py:kazmax.ports.memory:QualityCheck.HANDLE_KEYED` |
-| `memory.quality.check.ledger_breach` | Memory check: Forgotten memory came back | فحص الذاكرة: عودة ذاكرة منسيّة | stub | `py:kazmax.ports.memory:QualityCheck.LEDGER_BREACH` |
-| `memory.quality.check.missing_provenance` | Memory check: Missing source | فحص الذاكرة: مصدر مفقود | stub | `py:kazmax.ports.memory:QualityCheck.MISSING_PROVENANCE` |
-| `memory.quality.check.orphan_vectors` | Memory check: Orphan vectors | فحص الذاكرة: متجهات يتيمة | stub | `py:kazmax.ports.memory:QualityCheck.ORPHAN_VECTORS` |
-| `memory.quality.check.sensitive_leak` | Memory check: Sensitive data stored | فحص الذاكرة: بيانات حساسة مخزنة | stub | `py:kazmax.ports.memory:QualityCheck.SENSITIVE_LEAK` |
-| `memory.quality.check.stale_summaries` | Memory check: Out-of-date summaries | فحص الذاكرة: ملخصات قديمة | stub | `py:kazmax.ports.memory:QualityCheck.STALE_SUMMARIES` |
-| `memory.quality.check.unsynced_x_deletions` | Memory check: X deletions not applied | فحص الذاكرة: عمليات حذف من X لم تُطبَّق | stub | `py:kazmax.ports.memory:QualityCheck.UNSYNCED_X_DELETIONS` |
-| `memory.quality.check.wrong_speaker` | Memory check: Wrong speaker | فحص الذاكرة: نسبة القول لغير قائله | stub | `py:kazmax.ports.memory:QualityCheck.WRONG_SPEAKER` |
-| `memory.quality.repair` | Memory repair | إصلاح الذاكرة | stub | `py:kazmax.services.memory.quality:MemoryQualityService.repair` |
-| `memory.recall` | Memory recall | استرجاع الذاكرة | stub | `py:kazmax.services.memory.recall:RecallService.recall` |
-| `memory.recall.as_of` | Facts at a point in time | الحقائق في وقت محدد | stub | `py:kazmax.services.memory.recall:RecallService.facts_as_of` |
-| `memory.recall.fenced_block` | Memory read back as data | الذاكرة المسترجعة بوصفها بيانات | stub | `py:kazmax.services.memory.recall:RecallService.as_fenced` |
-| `memory.recall.full_text` | Recall by words | الاسترجاع بالكلمات | stub | `py:kazmax.services.memory.recall:RecallService.word_hits` |
-| `memory.recall.graph` | Recall through links | الاسترجاع عبر الروابط | stub | `py:kazmax.services.memory.recall:RecallService.graph_hits` |
-| `memory.recall.query_terms` | Question words | كلمات السؤال | stub | `py:kazmax.services.memory.recall:RecallService.content_terms` |
-| `memory.recall.rerank` | Recall reranking | إعادة ترتيب نتائج الاسترجاع | stub | `py:kazmax.services.memory.recall:RecallService.rerank` |
-| `memory.recall.time_words` | Dates and time words | التواريخ وكلمات الزمن | stub | `py:kazmax.services.memory.recall:RecallService.read_time` |
-| `memory.recall.vector` | Recall by meaning | الاسترجاع بالمعنى | stub | `py:kazmax.services.memory.recall:RecallService.meaning_hits` |
-| `memory.retention` | Retention per data class | الاحتفاظ حسب فئة البيانات | stub | `py:kazmax.services.memory.retention:MemoryRetentionService.apply_retention` |
-| `memory.retention.legal_hold` | Legal hold and retention | الحجز القانوني والاحتفاظ | stub | `py:kazmax.services.memory.retention:MemoryRetentionService.held` |
-| `memory.sensitive.biometric` | Never stored: Biometric data | لا يُخزَّن أبدًا: البيانات الحيوية | stub | `py:kazmax.ports.memory:SensitiveTrait.BIOMETRIC` |
-| `memory.sensitive.children` | Never stored: Child | لا يُخزَّن أبدًا: قاصر | stub | `py:kazmax.ports.memory:SensitiveTrait.CHILDREN` |
-| `memory.sensitive.criminal_record` | Never stored: Criminal record | لا يُخزَّن أبدًا: السجل الجنائي | stub | `py:kazmax.ports.memory:SensitiveTrait.CRIMINAL_RECORD` |
-| `memory.sensitive.disability` | Never stored: Disability | لا يُخزَّن أبدًا: الإعاقة | stub | `py:kazmax.ports.memory:SensitiveTrait.DISABILITY` |
-| `memory.sensitive.ethnicity` | Never stored: Ethnicity | لا يُخزَّن أبدًا: الأصل العرقي | stub | `py:kazmax.ports.memory:SensitiveTrait.ETHNICITY` |
-| `memory.sensitive.financial_hardship` | Never stored: Financial hardship | لا يُخزَّن أبدًا: الضائقة المالية | stub | `py:kazmax.ports.memory:SensitiveTrait.FINANCIAL_HARDSHIP` |
-| `memory.sensitive.gender_identity` | Never stored: Gender identity | لا يُخزَّن أبدًا: الهوية الجندرية | stub | `py:kazmax.ports.memory:SensitiveTrait.GENDER_IDENTITY` |
-| `memory.sensitive.genetic` | Never stored: Genetic data | لا يُخزَّن أبدًا: البيانات الوراثية | stub | `py:kazmax.ports.memory:SensitiveTrait.GENETIC` |
-| `memory.sensitive.health` | Never stored: Health | لا يُخزَّن أبدًا: الصحة | stub | `py:kazmax.ports.memory:SensitiveTrait.HEALTH` |
-| `memory.sensitive.immigration_status` | Never stored: Residence or immigration status | لا يُخزَّن أبدًا: وضع الإقامة أو الهجرة | stub | `py:kazmax.ports.memory:SensitiveTrait.IMMIGRATION_STATUS` |
-| `memory.sensitive.nationality` | Never stored: Nationality | لا يُخزَّن أبدًا: الجنسية | stub | `py:kazmax.ports.memory:SensitiveTrait.NATIONALITY` |
-| `memory.sensitive.politics` | Never stored: Political opinion | لا يُخزَّن أبدًا: الرأي السياسي | stub | `py:kazmax.ports.memory:SensitiveTrait.POLITICS` |
-| `memory.sensitive.religion` | Never stored: Religion | لا يُخزَّن أبدًا: الدين | stub | `py:kazmax.ports.memory:SensitiveTrait.RELIGION` |
-| `memory.sensitive.sect` | Never stored: Sect | لا يُخزَّن أبدًا: المذهب | stub | `py:kazmax.ports.memory:SensitiveTrait.SECT` |
-| `memory.sensitive.sex_life` | Never stored: Sex life | لا يُخزَّن أبدًا: الحياة الجنسية | stub | `py:kazmax.ports.memory:SensitiveTrait.SEX_LIFE` |
-| `memory.sensitive.sexual_orientation` | Never stored: Sexual orientation | لا يُخزَّن أبدًا: الميول الجنسية | stub | `py:kazmax.ports.memory:SensitiveTrait.SEXUAL_ORIENTATION` |
-| `memory.sensitive.trade_union` | Never stored: Trade union membership | لا يُخزَّن أبدًا: العضوية النقابية | stub | `py:kazmax.ports.memory:SensitiveTrait.TRADE_UNION` |
-| `memory.sensitive.tribe_or_lineage` | Never stored: Tribe or lineage | لا يُخزَّن أبدًا: القبيلة أو النسب | stub | `py:kazmax.ports.memory:SensitiveTrait.TRIBE_OR_LINEAGE` |
-| `memory.sensitive_guard` | Sensitive-trait guard | حماية السمات الحساسة | stub | `py:kazmax.services.memory.sensitive:SensitiveTraitGuard.screen` |
-| `memory.sensitive_guard.facts` | No sensitive facts | لا حقائق حساسة | stub | `py:kazmax.services.memory.sensitive:SensitiveTraitGuard.allows_fact` |
-| `memory.sensitive_guard.lexicon` | Sensitive-trait word lists | قوائم كلمات السمات الحساسة | stub | `py:kazmax.adapters.memory.sensitive:LexiconSensitiveGuard` |
-| `memory.sensitive_guard.model` | Sensitive traits by a model | كشف السمات الحساسة بنموذج | stub | `py:kazmax.adapters.memory.sensitive:ModelSensitiveGuard` |
-| `memory.sensitive_guard.redact` | Sensitive spans removed | حذف المقاطع الحساسة | stub | `py:kazmax.services.memory.sensitive:SensitiveTraitGuard.without_sensitive` |
-| `memory.speakers` | Memory speakers | قائلو الأقوال في الذاكرة | stub | `py:kazmax.ports.memory:Speaker` |
-| `memory.store.in_memory` | Audience memory in the process | ذاكرة الجمهور داخل العملية | stub | `py:kazmax.adapters.memory.in_memory:InMemoryMemoryStore` |
-| `memory.store.postgres` | Audience memory in Postgres | ذاكرة الجمهور في Postgres | stub | `py:kazmax.adapters.memory.postgres:PostgresMemoryStore` |
-| `memory.summaries` | Per-person summaries | ملخص لكل شخص | stub | `py:kazmax.services.memory.summaries:SummaryService.summarise` |
-| `memory.summaries.refresh` | Summary refresh | تحديث الملخصات | stub | `py:kazmax.services.memory.summaries:SummaryService.refresh_stale` |
-| `memory.write.episode` | Interaction memory | ذاكرة التفاعلات | stub | `py:kazmax.services.memory.writer:MemoryWriter.record_episode` |
-| `memory.write.fact` | Facts with provenance and speaker | حقائق مع مصدرها وقائلها | stub | `py:kazmax.services.memory.writer:MemoryWriter.file_fact` |
-| `memory.write.org_post` | Our own posts as our statements | منشوراتنا بوصفها تصريحاتنا | stub | `py:kazmax.services.memory.writer:MemoryWriter.record_org_post` |
+| `memory.data_classes` | Memory data classes | فئات بيانات الذاكرة | stub | `py:kazmax.modules.memory.ports:MemoryDataClass` |
+| `memory.entities.graph` | Entity graph | مخطط الكيانات | stub | `py:kazmax.modules.memory.services.entities:EntityService.graph` |
+| `memory.entities.link` | Entity links | روابط الكيانات | stub | `py:kazmax.modules.memory.services.entities:EntityService.link` |
+| `memory.entities.merge_review` | Entity merge review | مراجعة دمج الكيانات | stub | `py:kazmax.modules.memory.services.entities:EntityService.pending_merges` |
+| `memory.entities.resolve` | Entity resolution | تحديد الكيانات | stub | `py:kazmax.modules.memory.services.entities:EntityService.resolve` |
+| `memory.export.access_report` | What we keep about a person | ما نحتفظ به عن الشخص | stub | `py:kazmax.modules.memory.services.export:MemoryExportService.access_report` |
+| `memory.export.file` | Data subject access file | ملف طلب الوصول إلى البيانات | stub | `py:kazmax.modules.memory.services.export:MemoryExportService.export_file` |
+| `memory.export.person` | Per-person export | تصدير بيانات الشخص | stub | `py:kazmax.modules.memory.services.export:MemoryExportService.export_person` |
+| `memory.extract.deep` | Deep fact extraction | الاستخراج العميق للحقائق | stub | `py:kazmax.modules.memory.services.extract:FactExtractor.deep_pass` |
+| `memory.extract.filler` | Filler detection | كشف الكلام العابر | stub | `py:kazmax.modules.memory.services.extract:FactExtractor.is_filler` |
+| `memory.extract.quick` | Quick fact extraction | الاستخراج السريع للحقائق | stub | `py:kazmax.modules.memory.services.extract:FactExtractor.quick_pass` |
+| `memory.forget.converge` | Forget convergence | استكمال النسيان | stub | `py:kazmax.modules.memory.services.forget:ForgetService.converge` |
+| `memory.forget.episode` | Forget an interaction | نسيان تفاعل | stub | `py:kazmax.modules.memory.services.forget:ForgetService.forget_episode` |
+| `memory.forget.fact` | Forget a fact | نسيان حقيقة | stub | `py:kazmax.modules.memory.services.forget:ForgetService.forget_fact` |
+| `memory.forget.form.article` | Forget by text: With or without the article | النسيان حسب النص: مع أداة التعريف أو بدونها | stub | `py:kazmax.modules.memory.ports:MatchForm.ARTICLE` |
+| `memory.forget.form.exact` | Forget by text: Exactly as written | النسيان حسب النص: كما كُتب تمامًا | stub | `py:kazmax.modules.memory.ports:MatchForm.EXACT` |
+| `memory.forget.form.joined` | Forget by text: Joined or split | النسيان حسب النص: متصلًا أو منفصلًا | stub | `py:kazmax.modules.memory.ports:MatchForm.JOINED` |
+| `memory.forget.form.prefixed` | Forget by text: With a prefix | النسيان حسب النص: مع سابقة | stub | `py:kazmax.modules.memory.ports:MatchForm.PREFIXED` |
+| `memory.forget.form.spelling` | Forget by text: Another spelling | النسيان حسب النص: بتهجئة أخرى | stub | `py:kazmax.modules.memory.ports:MatchForm.SPELLING` |
+| `memory.forget.keys` | Forget ledger keys | مفاتيح سجل النسيان | stub | `py:kazmax.modules.memory.services.forget:ForgetService.keys_for` |
+| `memory.forget.ledger` | Forget ledger every writer checks | سجل النسيان الذي يراجعه كل كاتب | stub | `py:kazmax.modules.memory.services.forget:ForgetService.ledger_refuses` |
+| `memory.forget.note` | Forget a staff note | نسيان ملاحظة موظف | stub | `py:kazmax.modules.memory.services.forget:ForgetService.forget_note` |
+| `memory.forget.person` | Forget a person | نسيان شخص | stub | `py:kazmax.modules.memory.services.forget:ForgetService.forget_person` |
+| `memory.forget.preview` | Forget preview by form | معاينة النسيان حسب الصيغة | stub | `py:kazmax.modules.memory.services.forget:ForgetService.preview_text` |
+| `memory.forget.text` | Forget by text | النسيان حسب النص | stub | `py:kazmax.modules.memory.services.forget:ForgetService.forget_text` |
+| `memory.forget.x_deletion_sync` | X deletion sync | مزامنة الحذف من X | stub | `py:kazmax.modules.memory.services.forget:ForgetService.apply_network_deletions` |
+| `memory.graph.apache_age` | Entity graph with Apache AGE | مخطط الكيانات عبر Apache AGE | stub | `py:kazmax.modules.memory.adapters.age_graph:ApacheAgeGraph` |
+| `memory.index` | Memory index | فهرس الذاكرة | stub | `py:kazmax.modules.memory.services.writer:MemoryWriter.index` |
+| `memory.notes` | Staff notes | ملاحظات الموظفين | stub | `py:kazmax.modules.memory.services.audience:AudienceService.add_note` |
+| `memory.provenance` | Memory provenance | مصدر الذاكرة | stub | `py:kazmax.modules.memory.ports:Provenance` |
+| `memory.quality` | Memory quality checks | فحوص جودة الذاكرة | stub | `py:kazmax.modules.memory.services.quality:MemoryQualityService.run_checks` |
+| `memory.quality.check.contradictions` | Memory check: Contradictions | فحص الذاكرة: تناقضات | stub | `py:kazmax.modules.memory.ports:QualityCheck.CONTRADICTIONS` |
+| `memory.quality.check.duplicate_facts` | Memory check: Duplicate facts | فحص الذاكرة: حقائق مكررة | stub | `py:kazmax.modules.memory.ports:QualityCheck.DUPLICATE_FACTS` |
+| `memory.quality.check.handle_keyed` | Memory check: Keyed by handle | فحص الذاكرة: مفهرسة باسم المستخدم | stub | `py:kazmax.modules.memory.ports:QualityCheck.HANDLE_KEYED` |
+| `memory.quality.check.ledger_breach` | Memory check: Forgotten memory came back | فحص الذاكرة: عودة ذاكرة منسيّة | stub | `py:kazmax.modules.memory.ports:QualityCheck.LEDGER_BREACH` |
+| `memory.quality.check.missing_provenance` | Memory check: Missing source | فحص الذاكرة: مصدر مفقود | stub | `py:kazmax.modules.memory.ports:QualityCheck.MISSING_PROVENANCE` |
+| `memory.quality.check.orphan_vectors` | Memory check: Orphan vectors | فحص الذاكرة: متجهات يتيمة | stub | `py:kazmax.modules.memory.ports:QualityCheck.ORPHAN_VECTORS` |
+| `memory.quality.check.sensitive_leak` | Memory check: Sensitive data stored | فحص الذاكرة: بيانات حساسة مخزنة | stub | `py:kazmax.modules.memory.ports:QualityCheck.SENSITIVE_LEAK` |
+| `memory.quality.check.stale_summaries` | Memory check: Out-of-date summaries | فحص الذاكرة: ملخصات قديمة | stub | `py:kazmax.modules.memory.ports:QualityCheck.STALE_SUMMARIES` |
+| `memory.quality.check.unsynced_x_deletions` | Memory check: X deletions not applied | فحص الذاكرة: عمليات حذف من X لم تُطبَّق | stub | `py:kazmax.modules.memory.ports:QualityCheck.UNSYNCED_NETWORK_DELETIONS` |
+| `memory.quality.check.wrong_speaker` | Memory check: Wrong speaker | فحص الذاكرة: نسبة القول لغير قائله | stub | `py:kazmax.modules.memory.ports:QualityCheck.WRONG_SPEAKER` |
+| `memory.quality.repair` | Memory repair | إصلاح الذاكرة | stub | `py:kazmax.modules.memory.services.quality:MemoryQualityService.repair` |
+| `memory.recall` | Memory recall | استرجاع الذاكرة | stub | `py:kazmax.modules.memory.services.recall:RecallService.recall` |
+| `memory.recall.as_of` | Facts at a point in time | الحقائق في وقت محدد | stub | `py:kazmax.modules.memory.services.recall:RecallService.facts_as_of` |
+| `memory.recall.fenced_block` | Memory read back as data | الذاكرة المسترجعة بوصفها بيانات | stub | `py:kazmax.modules.memory.services.recall:RecallService.as_fenced` |
+| `memory.recall.full_text` | Recall by words | الاسترجاع بالكلمات | stub | `py:kazmax.modules.memory.services.recall:RecallService.word_hits` |
+| `memory.recall.graph` | Recall through links | الاسترجاع عبر الروابط | stub | `py:kazmax.modules.memory.services.recall:RecallService.graph_hits` |
+| `memory.recall.query_terms` | Question words | كلمات السؤال | stub | `py:kazmax.modules.memory.services.recall:RecallService.content_terms` |
+| `memory.recall.rerank` | Recall reranking | إعادة ترتيب نتائج الاسترجاع | stub | `py:kazmax.modules.memory.services.recall:RecallService.rerank` |
+| `memory.recall.time_words` | Dates and time words | التواريخ وكلمات الزمن | stub | `py:kazmax.modules.memory.services.recall:RecallService.read_time` |
+| `memory.recall.vector` | Recall by meaning | الاسترجاع بالمعنى | stub | `py:kazmax.modules.memory.services.recall:RecallService.meaning_hits` |
+| `memory.retention` | Retention per data class | الاحتفاظ حسب فئة البيانات | stub | `py:kazmax.modules.memory.services.retention:MemoryRetentionService.apply_retention` |
+| `memory.retention.legal_hold` | Legal hold and retention | الحجز القانوني والاحتفاظ | stub | `py:kazmax.modules.memory.services.retention:MemoryRetentionService.held` |
+| `memory.sensitive.biometric` | Never stored: Biometric data | لا يُخزَّن أبدًا: البيانات الحيوية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.BIOMETRIC` |
+| `memory.sensitive.children` | Never stored: Child | لا يُخزَّن أبدًا: قاصر | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.CHILDREN` |
+| `memory.sensitive.criminal_record` | Never stored: Criminal record | لا يُخزَّن أبدًا: السجل الجنائي | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.CRIMINAL_RECORD` |
+| `memory.sensitive.disability` | Never stored: Disability | لا يُخزَّن أبدًا: الإعاقة | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.DISABILITY` |
+| `memory.sensitive.ethnicity` | Never stored: Ethnicity | لا يُخزَّن أبدًا: الأصل العرقي | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.ETHNICITY` |
+| `memory.sensitive.financial_hardship` | Never stored: Financial hardship | لا يُخزَّن أبدًا: الضائقة المالية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.FINANCIAL_HARDSHIP` |
+| `memory.sensitive.gender_identity` | Never stored: Gender identity | لا يُخزَّن أبدًا: الهوية الجندرية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.GENDER_IDENTITY` |
+| `memory.sensitive.genetic` | Never stored: Genetic data | لا يُخزَّن أبدًا: البيانات الوراثية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.GENETIC` |
+| `memory.sensitive.health` | Never stored: Health | لا يُخزَّن أبدًا: الصحة | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.HEALTH` |
+| `memory.sensitive.immigration_status` | Never stored: Residence or immigration status | لا يُخزَّن أبدًا: وضع الإقامة أو الهجرة | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.IMMIGRATION_STATUS` |
+| `memory.sensitive.nationality` | Never stored: Nationality | لا يُخزَّن أبدًا: الجنسية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.NATIONALITY` |
+| `memory.sensitive.politics` | Never stored: Political opinion | لا يُخزَّن أبدًا: الرأي السياسي | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.POLITICS` |
+| `memory.sensitive.religion` | Never stored: Religion | لا يُخزَّن أبدًا: الدين | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.RELIGION` |
+| `memory.sensitive.sect` | Never stored: Sect | لا يُخزَّن أبدًا: المذهب | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.SECT` |
+| `memory.sensitive.sex_life` | Never stored: Sex life | لا يُخزَّن أبدًا: الحياة الجنسية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.SEX_LIFE` |
+| `memory.sensitive.sexual_orientation` | Never stored: Sexual orientation | لا يُخزَّن أبدًا: الميول الجنسية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.SEXUAL_ORIENTATION` |
+| `memory.sensitive.trade_union` | Never stored: Trade union membership | لا يُخزَّن أبدًا: العضوية النقابية | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.TRADE_UNION` |
+| `memory.sensitive.tribe_or_lineage` | Never stored: Tribe or lineage | لا يُخزَّن أبدًا: القبيلة أو النسب | stub | `py:kazmax.modules.memory.ports:SensitiveTrait.TRIBE_OR_LINEAGE` |
+| `memory.sensitive_guard` | Sensitive-trait guard | حماية السمات الحساسة | stub | `py:kazmax.modules.memory.services.sensitive:SensitiveTraitGuard.screen` |
+| `memory.sensitive_guard.facts` | No sensitive facts | لا حقائق حساسة | stub | `py:kazmax.modules.memory.services.sensitive:SensitiveTraitGuard.allows_fact` |
+| `memory.sensitive_guard.lexicon` | Sensitive-trait word lists | قوائم كلمات السمات الحساسة | stub | `py:kazmax.modules.memory.adapters.sensitive:LexiconSensitiveGuard` |
+| `memory.sensitive_guard.model` | Sensitive traits by a model | كشف السمات الحساسة بنموذج | stub | `py:kazmax.modules.memory.adapters.sensitive:ModelSensitiveGuard` |
+| `memory.sensitive_guard.redact` | Sensitive spans removed | حذف المقاطع الحساسة | stub | `py:kazmax.modules.memory.services.sensitive:SensitiveTraitGuard.without_sensitive` |
+| `memory.speakers` | Memory speakers | قائلو الأقوال في الذاكرة | stub | `py:kazmax.modules.memory.ports:Speaker` |
+| `memory.store.in_memory` | Audience memory in the process | ذاكرة الجمهور داخل العملية | stub | `py:kazmax.modules.memory.adapters.in_memory:InMemoryMemoryStore` |
+| `memory.store.postgres` | Audience memory in Postgres | ذاكرة الجمهور في Postgres | stub | `py:kazmax.modules.memory.adapters.postgres:PostgresMemoryStore` |
+| `memory.summaries` | Per-person summaries | ملخص لكل شخص | stub | `py:kazmax.modules.memory.services.summaries:SummaryService.summarise` |
+| `memory.summaries.refresh` | Summary refresh | تحديث الملخصات | stub | `py:kazmax.modules.memory.services.summaries:SummaryService.refresh_stale` |
+| `memory.write.episode` | Interaction memory | ذاكرة التفاعلات | stub | `py:kazmax.modules.memory.services.writer:MemoryWriter.record_episode` |
+| `memory.write.fact` | Facts with provenance and speaker | حقائق مع مصدرها وقائلها | stub | `py:kazmax.modules.memory.services.writer:MemoryWriter.file_fact` |
+| `memory.write.org_post` | Our own posts as our statements | منشوراتنا بوصفها تصريحاتنا | stub | `py:kazmax.modules.memory.services.writer:MemoryWriter.record_org_post` |
 
 ## knowledge
 

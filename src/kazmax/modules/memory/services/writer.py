@@ -12,8 +12,8 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.memory import (
-    AudiencePersonId,
+from kazmax.modules.conversations.ports import ConnectedAccountId, NetworkPersonId
+from kazmax.modules.memory.ports import (
     ChangeReason,
     Episode,
     EpisodeId,
@@ -27,8 +27,7 @@ from kazmax.ports.memory import (
     MemoryIndexPort,
 )
 from kazmax.modules.models.ports import EmbeddingPort
-from kazmax.ports.x import XAccountId
-from kazmax.services.memory.sensitive import SensitiveTraitGuard
+from kazmax.modules.memory.services.sensitive import SensitiveTraitGuard
 
 
 class MemoryWriter:
@@ -55,13 +54,13 @@ class MemoryWriter:
         not_wired("memory.write.episode")
 
     async def record_org_post(
-        self, ctx: Context, x_account_id: XAccountId, x_post_id: str, text: str, at: datetime
+        self, ctx: Context, account_id: ConnectedAccountId, content_id: str, text: str, at: datetime
     ) -> EpisodeId | None:
         """Store one of the organisation's own posts: its own statement."""
         not_wired("memory.write.org_post")
 
     async def file_fact(
-        self, ctx: Context, candidate: FactCandidate, person_id: AudiencePersonId
+        self, ctx: Context, candidate: FactCandidate, person_id: NetworkPersonId
     ) -> FactId | None:
         """File a fact with its provenance and speaker; None when refused (ledger, sensitive, speaker)."""
         not_wired("memory.write.fact")

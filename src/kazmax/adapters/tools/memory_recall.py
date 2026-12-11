@@ -14,7 +14,7 @@ from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
 class MemoryRecallTool(Adapter, ToolPort):
     """Audience memory recall. Stub: every method raises NotWired.
 
-    Wraps kazmax.services.memory.recall (given by wiring) for the person in the conversation only;
+    Wraps memory's MemoryRecallService (given by wiring) for the person in the conversation only;
     results are fenced as memory. Tier: safe.
     """
 

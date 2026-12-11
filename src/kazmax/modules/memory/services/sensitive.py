@@ -2,7 +2,7 @@
 
 Nothing in these categories is inferred about a person or stored: a fact
 that reveals one is refused, and the span is removed from an interaction
-before it is kept. The categories are :class:`~kazmax.ports.memory.SensitiveTrait`.
+before it is kept. The categories are :class:`~kazmax.modules.memory.ports.SensitiveTrait`.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.memory import FactCandidate, SensitiveFinding, SensitiveTraitPort
+from kazmax.modules.memory.ports import FactCandidate, SensitiveFinding, SensitiveTraitPort
 
 
 class SensitiveTraitGuard:

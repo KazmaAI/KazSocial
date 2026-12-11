@@ -3,7 +3,7 @@
 The rules every writer and reader follows:
 
 * **A person is keyed by their X user id, never by their handle.** Handles
-  change; their history is kept (``audience_handles``).
+  change; their history is kept (the conversations module's ``conv_handles``).
 * **Every memory says where it came from and who said it.** A fact carries
   its provenance (an X post, a DM, a member's note) and its speaker. Outside
   text is never the organisation's own statement; the organisation's own
@@ -29,7 +29,7 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Final, NewType
+from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -37,10 +37,14 @@ from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.ids import MemberId
 from kazmax.kernel.base import Port
-from kazmax.modules.tenancy.ports import PageOf, PageRequest
-from kazmax.ports.x import XAccountId
+from kazmax.modules.conversations.ports import (
+    ConnectedAccountId,
+    ConversationId,
+    HandleRecord,
+    NetworkPerson,
+    NetworkPersonId,
+)
 
-AudiencePersonId = NewType("AudiencePersonId", UUID)
 EpisodeId = NewType("EpisodeId", UUID)
 FactId = NewType("FactId", UUID)
 EntityId = NewType("EntityId", UUID)
@@ -52,17 +56,18 @@ MergeProposalId = NewType("MergeProposalId", UUID)
 class Provenance(StrEnum):
     """Where a memory came from."""
 
-    X_POST = "x_post"  # a post by the person
-    X_REPLY = "x_reply"
-    X_MENTION = "x_mention"
-    X_QUOTE = "x_quote"
-    X_DM = "x_dm"
-    X_PROFILE = "x_profile"  # the person's name, bio or location on X
+    NETWORK_POST = "network_post"  # a post by the person
+    NETWORK_REPLY = "network_reply"
+    NETWORK_MENTION = "network_mention"
+    NETWORK_QUOTE = "network_quote"
+    PRIVATE_MESSAGE = "private_message"
+    NETWORK_PROFILE = "network_profile"  # the person's name, bio or location on a network
     ORG_POST = "org_post"  # the organisation's own post: its own statement
     MEMBER_NOTE = "member_note"  # a staff member's note: the member's statement
     TICKET = "ticket"
     CRM = "crm"
     IMPORT = "import"
+    DOCUMENT = "document"  # an organisation document
     MODEL_READING = "model_reading"  # a model's reading: never anyone's own words
 
 
@@ -86,6 +91,8 @@ class EpisodeKind(StrEnum):
     DM_OUT = "dm_out"
     ESCALATION = "escalation"
     TICKET = "ticket"
+    NOTE = "note"
+    IMPORT = "import"
 
 
 class FactTopic(StrEnum):
@@ -101,6 +108,14 @@ class FactTopic(StrEnum):
     ORGANISATION = "organisation"  # where the person works, when they said so
     LOCATION = "location"  # city level at most, only when the person said it
     OTHER = "other"
+
+
+class Polarity(StrEnum):
+    """How a person feels about what a fact names, as they said it themselves; never inferred."""
+
+    LIKES = "likes"
+    DISLIKES = "dislikes"
+    NEUTRAL = "neutral"
 
 
 class FactStatus(StrEnum):
@@ -155,6 +170,8 @@ class EntityKind(StrEnum):
     TOPIC = "topic"
     CAMPAIGN = "campaign"
     CASE = "case"
+    EVENT = "event"
+    OTHER = "other"
 
 
 class HitKind(StrEnum):
@@ -178,20 +195,22 @@ class ForgetScope(StrEnum):
     TEXT = "text"  # everything that mentions a text
     EPISODE = "episode"
     NOTE = "note"
-    X_POST = "x_post"  # a post deleted on X
-    X_USER = "x_user"  # an account deleted or suspended on X
+    NETWORK_CONTENT = "network_content"  # a post or message deleted on a network
+    NETWORK_PERSON = "network_person"  # an account deleted or suspended on a network
     ENTITY = "entity"
 
 
 class ForgetReason(StrEnum):
     PERSON_REQUEST = "person_request"  # a data subject request
     MEMBER_REQUEST = "member_request"
-    X_DELETION = "x_deletion"
-    X_COMPLIANCE = "x_compliance"
+    NETWORK_DELETION = "network_deletion"
+    NETWORK_COMPLIANCE = "network_compliance"
     RETENTION = "retention"
     LEGAL_ORDER = "legal_order"
     SENSITIVE_DATA = "sensitive_data"
     QUALITY = "quality"
+    CORRECTION = "correction"
+    OFFBOARDING = "offboarding"
 
 
 class MatchForm(StrEnum):
@@ -228,49 +247,19 @@ class QualityCheck(StrEnum):
     HANDLE_KEYED = "handle_keyed"  # memory keyed by a handle instead of an id
     ORPHAN_VECTORS = "orphan_vectors"
     STALE_SUMMARIES = "stale_summaries"
-    UNSYNCED_X_DELETIONS = "unsynced_x_deletions"
+    UNSYNCED_NETWORK_DELETIONS = "unsynced_network_deletions"
 
 
 # -- values -----------------------------------------------------------------
 
 @dataclass(frozen=True, slots=True)
-class AudiencePerson:
-    """One person on X, as one of the organisation's X accounts knows them (``audience_people``)."""
-
-    id: AudiencePersonId
-    x_account_id: XAccountId
-    x_user_id: str
-    handle: str
-    display_name: str = ""
-    first_seen: datetime | None = None
-    last_seen: datetime | None = None
-    language: str | None = None
-    verified: bool = False
-    followers: int | None = None
-    suspected_bot: bool = False
-    tags: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class HandleRecord:
-    handle: str
-    seen_from: datetime
-    seen_to: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class PeopleQuery:
-    text: str = ""
-    tag: str | None = None
-    seen_since: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class StaffNote:
     """A member's note about a person: the member's statement (``audience_notes``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {"author": "author_member_id", "text": "body"}
+
     id: NoteId
-    person_id: AudiencePersonId
+    person_id: NetworkPersonId
     author: MemberId
     text: str
     created_at: datetime
@@ -281,15 +270,18 @@ class StaffNote:
 class Episode:
     """One interaction, as it happened (``memory_episodes``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {
+        "text": "body", "said_at": "occurred_at", "speaker": "speaker_kind", "content_id": "source_id"}
+
     id: EpisodeId
-    person_id: AudiencePersonId
+    person_id: NetworkPersonId
     kind: EpisodeKind
     text: str
     provenance: Provenance
     speaker: Speaker
     said_at: datetime
-    x_post_id: str | None = None
-    conversation_id: str | None = None
+    content_id: str | None = None
+    conversation_id: ConversationId | None = None
     language: str | None = None
 
 
@@ -297,8 +289,11 @@ class Episode:
 class Fact:
     """A fact about a person, with where it came from and who said it (``memory_facts``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {
+        "value": "object", "recorded_at": "created_at", "speaker": "speaker_kind"}
+
     id: FactId
-    person_id: AudiencePersonId | None
+    person_id: NetworkPersonId | None
     topic: FactTopic
     subject: str
     predicate: str
@@ -312,6 +307,8 @@ class Fact:
     valid_from: datetime | None = None
     valid_to: datetime | None = None
     status: FactStatus = FactStatus.CURRENT
+    #: Likes or dislikes, only when the person said so, under consent, never for a sensitive trait.
+    polarity: Polarity | None = None
     language: str | None = None
 
 
@@ -334,6 +331,8 @@ class FactCandidate:
 class FactChange:
     """How a fact changed (``memory_fact_history``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {"by": "changed_by"}
+
     fact_id: FactId
     reason: ChangeReason
     changed_at: datetime
@@ -347,8 +346,10 @@ class FactChange:
 class PersonSummary:
     """A short account of a person (``memory_summaries``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {"text": "body", "covers_until": "period_end"}
+
     id: SummaryId
-    person_id: AudiencePersonId
+    person_id: NetworkPersonId
     text: str
     language: str
     covers_until: datetime
@@ -363,12 +364,14 @@ class Entity:
     kind: EntityKind
     name: str
     aliases: tuple[str, ...] = ()
-    x_user_id: str | None = None
+    person_id: NetworkPersonId | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class EntityLink:
     """A relation between two entities (``memory_entity_links``)."""
+
+    __columns__: ClassVar[dict[str, object]] = {"from_id": "from_entity_id", "to_id": "to_entity_id"}
 
     from_id: EntityId
     to_id: EntityId
@@ -407,9 +410,13 @@ class TimeWindow:
 class IndexItem:
     """A memory as the index holds it (``memory_vectors``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {
+        "kind": "owner_kind", "id": "owner_id", "text": "body", "folded": "body_folded",
+        "vector": "embedding", "embedding_model": "model"}
+
     kind: HitKind
     id: UUID
-    person_id: AudiencePersonId | None
+    person_id: NetworkPersonId | None
     text: str
     folded: str  # ``kazmax.kernel.text.fold`` of the text
     vector: tuple[float, ...] | None
@@ -420,8 +427,8 @@ class IndexItem:
 
 @dataclass(frozen=True, slots=True)
 class MemorySearch:
-    x_account_id: XAccountId
-    person_id: AudiencePersonId | None = None
+    account_id: ConnectedAccountId
+    person_id: NetworkPersonId | None = None
     terms: tuple[str, ...] = ()  # folded content words
     vector: tuple[float, ...] | None = None
     window: TimeWindow | None = None
@@ -441,7 +448,7 @@ class RecallHit:
     provenance: Provenance
     speaker: Speaker
     said_at: datetime | None = None
-    person_id: AudiencePersonId | None = None
+    person_id: NetworkPersonId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -465,6 +472,8 @@ class ForgetKey:
 class ForgetEntry:
     """One forget, in order (``forget_ledger``)."""
 
+    __columns__: ClassVar[dict[str, object]] = {"requested_at": "created_at"}
+
     seq: int
     scope: ForgetScope
     reason: ForgetReason
@@ -472,7 +481,7 @@ class ForgetEntry:
     forms: frozenset[MatchForm]
     requested_at: datetime
     requested_by: MemberId | None = None
-    person_id: AudiencePersonId | None = None
+    person_id: NetworkPersonId | None = None
     applied_at: datetime | None = None
 
 
@@ -503,7 +512,7 @@ class ErasureCounts:
 class PersonExport:
     """Everything kept about one person (data subject access)."""
 
-    person: AudiencePerson
+    person: NetworkPerson
     handles: tuple[HandleRecord, ...]
     episodes: tuple[Episode, ...]
     facts: tuple[Fact, ...]
@@ -531,47 +540,16 @@ class SensitiveFinding:
 
 # -- ports ------------------------------------------------------------------
 
-class AudienceStorePort(Port):
-    """People, their handle history and members' notes (``audience_people``, ``audience_handles``,
-    ``audience_notes``)."""
-
-    @abstractmethod
-    async def find_person(
-        self, ctx: Context, x_account_id: XAccountId, x_user_id: str
-    ) -> AudiencePerson | None:
-        """The person with *x_user_id*, as *x_account_id* knows them."""
-
-    @abstractmethod
-    async def get_person(self, ctx: Context, person_id: AudiencePersonId) -> AudiencePerson:
-        """One person."""
-
-    @abstractmethod
-    async def upsert_person(self, ctx: Context, person: AudiencePerson) -> AudiencePersonId:
-        """Add or update a person, by X user id."""
-
-    @abstractmethod
-    async def find_people(
-        self, ctx: Context, x_account_id: XAccountId, query: PeopleQuery, page: PageRequest
-    ) -> PageOf[AudiencePerson]:
-        """A page of the account's audience."""
-
-    @abstractmethod
-    async def record_handle(
-        self, ctx: Context, person_id: AudiencePersonId, handle: str, seen_at: datetime
-    ) -> None:
-        """Note the handle a person used at *seen_at*."""
-
-    @abstractmethod
-    async def handle_history(self, ctx: Context, person_id: AudiencePersonId) -> tuple[HandleRecord, ...]:
-        """Every handle a person used, newest first."""
+class StaffNoteStorePort(Port):
+    """Members' notes about a person (``audience_notes``). The people themselves live in conversations."""
 
     @abstractmethod
     async def add_note(self, ctx: Context, note: StaffNote) -> NoteId:
-        """Add a member's note."""
+        """Keep a member's note, under the member's name."""
 
     @abstractmethod
-    async def notes(self, ctx: Context, person_id: AudiencePersonId) -> tuple[StaffNote, ...]:
-        """Members' notes about a person."""
+    async def notes(self, ctx: Context, person_id: NetworkPersonId) -> tuple[StaffNote, ...]:
+        """Every note about a person, newest first."""
 
 
 class EpisodeStorePort(Port):
@@ -587,7 +565,7 @@ class EpisodeStorePort(Port):
 
     @abstractmethod
     async def episodes(
-        self, ctx: Context, person_id: AudiencePersonId, window: TimeWindow | None, limit: int
+        self, ctx: Context, person_id: NetworkPersonId, window: TimeWindow | None, limit: int
     ) -> tuple[Episode, ...]:
         """A person's interactions, newest first."""
 
@@ -613,7 +591,7 @@ class FactStorePort(Port):
 
     @abstractmethod
     async def facts(
-        self, ctx: Context, person_id: AudiencePersonId, as_of: datetime | None, include_ended: bool
+        self, ctx: Context, person_id: NetworkPersonId, as_of: datetime | None, include_ended: bool
     ) -> tuple[Fact, ...]:
         """A person's facts, as they stood at *as_of* (now when None)."""
 
@@ -630,11 +608,11 @@ class SummaryStorePort(Port):
         """Store a new version of a person's summary."""
 
     @abstractmethod
-    async def get_summary(self, ctx: Context, person_id: AudiencePersonId) -> PersonSummary | None:
+    async def get_summary(self, ctx: Context, person_id: NetworkPersonId) -> PersonSummary | None:
         """A person's latest summary."""
 
     @abstractmethod
-    async def stale_summaries(self, ctx: Context, limit: int) -> tuple[AudiencePersonId, ...]:
+    async def stale_summaries(self, ctx: Context, limit: int) -> tuple[NetworkPersonId, ...]:
         """People whose summary is older than their newest memory."""
 
 
@@ -713,7 +691,7 @@ class ForgetLedgerPort(Port):
 
     @abstractmethod
     async def forget_entries(
-        self, ctx: Context, person_id: AudiencePersonId | None, since: datetime | None
+        self, ctx: Context, person_id: NetworkPersonId | None, since: datetime | None
     ) -> tuple[ForgetEntry, ...]:
         """Entries for a person, or all, since *since*."""
 
@@ -732,12 +710,12 @@ class MemoryLifecyclePort(Port):
 
     @abstractmethod
     async def preview_text_forget(
-        self, ctx: Context, text: str, x_account_id: XAccountId | None
+        self, ctx: Context, text: str, account_id: ConnectedAccountId | None
     ) -> tuple[FormMatch, ...]:
         """What forgetting *text* would reach, form by form, read only."""
 
     @abstractmethod
-    async def export_person(self, ctx: Context, person_id: AudiencePersonId) -> PersonExport:
+    async def export_person(self, ctx: Context, person_id: NetworkPersonId) -> PersonExport:
         """Everything kept about a person."""
 
     @abstractmethod
@@ -762,17 +740,18 @@ class SensitiveTraitPort(Port):
 #: Every enum of this port, with its titles in English and Arabic.
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
     Provenance: {
-        Provenance.X_POST: B("Their post on X", "منشوره على X"),
-        Provenance.X_REPLY: B("Their reply on X", "رده على X"),
-        Provenance.X_MENTION: B("Their mention on X", "إشارته على X"),
-        Provenance.X_QUOTE: B("Their quote on X", "اقتباسه على X"),
-        Provenance.X_DM: B("Their direct message", "رسالته الخاصة"),
-        Provenance.X_PROFILE: B("Their profile on X", "ملفه الشخصي على X"),
+        Provenance.NETWORK_POST: B("Their post", "منشوره"),
+        Provenance.NETWORK_REPLY: B("Their reply", "رده"),
+        Provenance.NETWORK_MENTION: B("Their mention", "إشارته"),
+        Provenance.NETWORK_QUOTE: B("Their quote", "اقتباسه"),
+        Provenance.PRIVATE_MESSAGE: B("Their private message", "رسالته الخاصة"),
+        Provenance.NETWORK_PROFILE: B("Their profile", "ملفه الشخصي"),
         Provenance.ORG_POST: B("Our own post", "منشورنا"),
         Provenance.MEMBER_NOTE: B("A staff note", "ملاحظة موظف"),
         Provenance.TICKET: B("A support ticket", "تذكرة دعم"),
         Provenance.CRM: B("The customer system", "نظام العملاء"),
         Provenance.IMPORT: B("An import", "استيراد"),
+        Provenance.DOCUMENT: B("A document", "مستند"),
         Provenance.MODEL_READING: B("The model's reading", "استنتاج النموذج"),
     },
     Speaker: {
@@ -792,6 +771,8 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         EpisodeKind.DM_OUT: B("We sent a message", "أرسلنا إليه رسالة"),
         EpisodeKind.ESCALATION: B("Handed to a person", "أُحيل إلى شخص"),
         EpisodeKind.TICKET: B("Support ticket", "تذكرة دعم"),
+        EpisodeKind.NOTE: B("A member's note", "ملاحظة أحد الأعضاء"),
+        EpisodeKind.IMPORT: B("An import", "استيراد"),
     },
     FactTopic: {
         FactTopic.NAME: B("Name", "الاسم"),
@@ -804,6 +785,11 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         FactTopic.ORGANISATION: B("Organisation", "الجهة التي يعمل بها"),
         FactTopic.LOCATION: B("City", "المدينة"),
         FactTopic.OTHER: B("Other", "أخرى"),
+    },
+    Polarity: {
+        Polarity.LIKES: B("Likes", "يُفضّل"),
+        Polarity.DISLIKES: B("Dislikes", "لا يُفضّل"),
+        Polarity.NEUTRAL: B("Neutral", "محايد"),
     },
     FactStatus: {
         FactStatus.CURRENT: B("Current", "سارية"),
@@ -847,6 +833,8 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         EntityKind.TOPIC: B("Topic", "موضوع"),
         EntityKind.CAMPAIGN: B("Campaign", "حملة"),
         EntityKind.CASE: B("Case", "حالة"),
+        EntityKind.EVENT: B("Event", "حدث"),
+        EntityKind.OTHER: B("Other", "أخرى"),
     },
     HitKind: {
         HitKind.FACT: B("Fact", "حقيقة"),
@@ -867,19 +855,21 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         ForgetScope.TEXT: B("Everything that mentions a text", "كل ما يذكر نصًا معينًا"),
         ForgetScope.EPISODE: B("An interaction", "تفاعل"),
         ForgetScope.NOTE: B("A staff note", "ملاحظة موظف"),
-        ForgetScope.X_POST: B("A post deleted on X", "منشور حُذف من X"),
-        ForgetScope.X_USER: B("An account deleted on X", "حساب حُذف من X"),
+        ForgetScope.NETWORK_CONTENT: B("Content deleted on a network", "محتوى حُذف من منصة"),
+        ForgetScope.NETWORK_PERSON: B("An account deleted on a network", "حساب حُذف من منصة"),
         ForgetScope.ENTITY: B("An entity", "كيان"),
     },
     ForgetReason: {
         ForgetReason.PERSON_REQUEST: B("The person asked", "بطلب من الشخص"),
         ForgetReason.MEMBER_REQUEST: B("A staff member asked", "بطلب من موظف"),
-        ForgetReason.X_DELETION: B("Deleted on X", "حُذف من X"),
-        ForgetReason.X_COMPLIANCE: B("X compliance report", "تقرير الامتثال من X"),
+        ForgetReason.NETWORK_DELETION: B("Deleted on the network", "حُذف من المنصة"),
+        ForgetReason.NETWORK_COMPLIANCE: B("Network compliance report", "تقرير الامتثال من المنصة"),
         ForgetReason.RETENTION: B("Retention rule", "قاعدة الاحتفاظ"),
         ForgetReason.LEGAL_ORDER: B("Legal order", "أمر قانوني"),
         ForgetReason.SENSITIVE_DATA: B("Sensitive data", "بيانات حساسة"),
         ForgetReason.QUALITY: B("Quality fix", "تصحيح الجودة"),
+        ForgetReason.CORRECTION: B("A correction", "تصحيح"),
+        ForgetReason.OFFBOARDING: B("The organisation left", "مغادرة المؤسسة"),
     },
     MatchForm: {
         MatchForm.EXACT: B("Exactly as written", "كما كُتب تمامًا"),
@@ -909,6 +899,41 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         QualityCheck.HANDLE_KEYED: B("Keyed by handle", "مفهرسة باسم المستخدم"),
         QualityCheck.ORPHAN_VECTORS: B("Orphan vectors", "متجهات يتيمة"),
         QualityCheck.STALE_SUMMARIES: B("Out-of-date summaries", "ملخصات قديمة"),
-        QualityCheck.UNSYNCED_X_DELETIONS: B("X deletions not applied", "عمليات حذف من X لم تُطبَّق"),
+        QualityCheck.UNSYNCED_NETWORK_DELETIONS: B(
+            "Network deletions not applied", "عمليات حذف من المنصة لم تُطبَّق"
+        ),
     },
 }
+
+
+# -- services other modules may use ----------------------------------------------
+
+
+class MemoryRecallService(Protocol):
+    """Recall, as other modules (the agent's tools, the evaluations) may call it."""
+
+    async def recall(
+        self,
+        ctx: Context,
+        account_id: ConnectedAccountId,
+        person_id: NetworkPersonId | None,
+        question: str,
+        now: datetime,
+        time_zone: str,
+    ) -> RecallResult:
+        """The memories that answer *question*, best first, within a deadline."""
+        ...
+
+
+class MemoryForgetService(Protocol):
+    """Forgetting, as other modules (privacy requests, network deletion feeds, evaluations) may call it."""
+
+    async def forget_person(self, ctx: Context, person_id: NetworkPersonId, reason: ForgetReason) -> int:
+        """Forget everything about a person; the ledger sequence number."""
+        ...
+
+    async def apply_network_deletions(
+        self, ctx: Context, content_ids: tuple[str, ...], network_user_ids: tuple[str, ...]
+    ) -> int:
+        """Forget content and accounts a network reports deleted."""
+        ...

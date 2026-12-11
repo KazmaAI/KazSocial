@@ -1604,7 +1604,7 @@ RESOURCES: tuple[Resource, ...] = (
     # --- memory ----------------------------------------------------------------------------------
     R(
         "audience",
-        "audience_people",
+        "conv_people",
         "memory",
         "audience person",
         "audience",
@@ -1626,7 +1626,7 @@ RESOURCES: tuple[Resource, ...] = (
     ),
     R(
         "audience/{person_id}/handles",
-        "audience_handles",
+        "conv_handles",
         "memory",
         "handle record",
         "handle history",
@@ -2731,8 +2731,6 @@ INTERNAL_TABLES: dict[str, str] = {
     "leases": "Worker leases; internal to the job runner.",
     "idempotency_keys": "Kept by the API itself for the Idempotency-Key header.",
     "conv_accounts": _NOT_YET,
-    "conv_people": _NOT_YET,
-    "conv_handles": _NOT_YET,
     "conv_identity_links": _NOT_YET,
     "conv_threads": _NOT_YET,
     "conv_interactions": _NOT_YET,

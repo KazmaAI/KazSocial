@@ -173,8 +173,6 @@ TABLES: dict[str, TableInfo] = {
     "approval_decisions": _t("approvals", D.APPROVALS, True),
     "delegations": _t("approvals", D.APPROVALS),
     "kill_switches": _t("approvals", D.APPROVALS),
-    "audience_people": _t("memory", D.AUDIENCE_MEMORY, True),
-    "audience_handles": _t("memory", D.AUDIENCE_MEMORY, True),
     "audience_notes": _t("memory", D.AUDIENCE_MEMORY, True),
     "memory_entities": _t("memory", D.AUDIENCE_MEMORY, True),
     "memory_episodes": _t("memory", D.AUDIENCE_MEMORY, True),

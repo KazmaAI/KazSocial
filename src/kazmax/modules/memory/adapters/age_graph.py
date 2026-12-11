@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.memory import (
+from kazmax.modules.memory.ports import (
     Entity,
     EntityGraph,
     EntityGraphPort,

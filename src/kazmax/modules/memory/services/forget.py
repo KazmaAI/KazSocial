@@ -19,9 +19,9 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.memory import (
-    AudiencePersonId,
-    AudienceStorePort,
+from kazmax.modules.conversations.ports import ConnectedAccountId, NetworkPersonId
+from kazmax.modules.memory.ports import (
+    StaffNoteStorePort,
     EpisodeId,
     FactId,
     ForgetKey,
@@ -34,7 +34,6 @@ from kazmax.ports.memory import (
     NoteId,
 )
 from kazmax.modules.privacy.ports import PrivacyStorePort
-from kazmax.ports.x import XAccountId
 
 
 class ForgetService:
@@ -44,7 +43,7 @@ class ForgetService:
         self,
         ledger: ForgetLedgerPort,
         lifecycle: MemoryLifecyclePort,
-        audience: AudienceStorePort,
+        audience: StaffNoteStorePort,
         privacy: PrivacyStorePort,
     ) -> None:
         self._ledger = ledger
@@ -61,13 +60,13 @@ class ForgetService:
         not_wired("memory.forget.ledger")
 
     async def preview_text(
-        self, ctx: Context, text: str, x_account_id: XAccountId | None
+        self, ctx: Context, text: str, account_id: ConnectedAccountId | None
     ) -> tuple[FormMatch, ...]:
         """What forgetting *text* would reach, form by form, for the approval card."""
         not_wired("memory.forget.preview")
 
     async def forget_person(
-        self, ctx: Context, person_id: AudiencePersonId, reason: ForgetReason
+        self, ctx: Context, person_id: NetworkPersonId, reason: ForgetReason
     ) -> int:
         """Forget everything about a person; the ledger sequence number."""
         not_wired("memory.forget.person")
@@ -81,7 +80,7 @@ class ForgetService:
         ctx: Context,
         text: str,
         forms: frozenset[MatchForm],
-        x_account_id: XAccountId | None,
+        account_id: ConnectedAccountId | None,
         reason: ForgetReason,
     ) -> int:
         """Forget everything that mentions *text*, in the chosen forms only (exact by default)."""
@@ -95,10 +94,10 @@ class ForgetService:
         """Forget a member's note."""
         not_wired("memory.forget.note")
 
-    async def apply_x_deletions(
-        self, ctx: Context, x_post_ids: tuple[str, ...], x_user_ids: tuple[str, ...]
+    async def apply_network_deletions(
+        self, ctx: Context, content_ids: tuple[str, ...], network_user_ids: tuple[str, ...]
     ) -> int:
-        """Forget posts and accounts X reports deleted (compliance jobs, deletion events)."""
+        """Forget content and accounts a network reports deleted (compliance jobs, deletion events)."""
         not_wired("memory.forget.x_deletion_sync")
 
     async def converge(self, ctx: Context) -> int:

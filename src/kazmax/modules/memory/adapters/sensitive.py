@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.memory import SensitiveFinding, SensitiveTraitPort
+from kazmax.modules.memory.ports import SensitiveFinding, SensitiveTraitPort
 
 
 class LexiconSensitiveGuard(Adapter, SensitiveTraitPort):

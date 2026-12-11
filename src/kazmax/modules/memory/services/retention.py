@@ -10,7 +10,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.memory import ForgetLedgerPort, MemoryDataClass, MemoryLifecyclePort
+from kazmax.modules.memory.ports import ForgetLedgerPort, MemoryDataClass, MemoryLifecyclePort
 from kazmax.modules.privacy.ports import PrivacyStorePort
 
 
