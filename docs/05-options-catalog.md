@@ -17,11 +17,11 @@ calling it raises `NotWired`.
 | x_accounts | 38 | 0 | 38 |
 | x_api | 304 | 0 | 304 |
 | x_workflows | 258 | 0 | 258 |
-| agent | 79 | 0 | 79 |
+| agent | 74 | 0 | 74 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
-| models | 88 | 0 | 88 |
+| models | 93 | 0 | 93 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 0 | 80 |
 | channels | 100 | 1 | 99 |
@@ -29,7 +29,7 @@ calling it raises `NotWired`.
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 0 | 9 |
-| security | 57 | 2 | 55 |
+| security | 58 | 2 | 56 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
@@ -46,7 +46,7 @@ calling it raises `NotWired`.
 | testing | 58 | 0 | 58 |
 | conversations | 17 | 2 | 15 |
 | governor | 183 | 0 | 183 |
-| **all** | **2608** | **64** | **2544** |
+| **all** | **2609** | **64** | **2545** |
 
 ## core
 
@@ -1024,13 +1024,8 @@ calling it raises `NotWired`.
 | `agent.grounding.claims` | Claim finding | استخراج الادعاءات | stub | `py:kazmax.services.agent.grounding:GroundingChecker.claims` |
 | `agent.injection_screen` | Prompt-injection screening | فحص حقن التعليمات | stub | `py:kazmax.services.agent.injection:InjectionScreen.screen` |
 | `agent.injection_screen.hidden_text` | Hidden character removal | إزالة الأحرف المخفية | stub | `py:kazmax.services.agent.injection:InjectionScreen.strip_hidden` |
-| `agent.language.cld3` | CLD3 language detection | تحديد اللغة بمكتبة CLD3 | stub | `py:kazmax.adapters.models.language:Cld3LanguageDetector` |
 | `agent.language.detect` | Language detection | تحديد اللغة | stub | `py:kazmax.services.agent.language:LanguageService.detect` |
-| `agent.language.fasttext` | fastText language identification | تحديد اللغة بنموذج fastText | stub | `py:kazmax.adapters.models.language:FastTextLanguageDetector` |
-| `agent.language.lingua` | Lingua language detection | تحديد اللغة بمكتبة Lingua | stub | `py:kazmax.adapters.models.language:LinguaLanguageDetector` |
-| `agent.language.model` | Language and dialect by a model | تحديد اللغة واللهجة بنموذج | stub | `py:kazmax.adapters.models.language:ModelLanguageDetector` |
 | `agent.language.reply_in_asker_language` | Reply in the asker's language | الرد بلغة السائل | stub | `py:kazmax.services.agent.language:LanguageService.reply_language` |
-| `agent.language.script` | Language by script | تحديد اللغة من نوع الحروف | stub | `py:kazmax.adapters.models.language:ScriptLanguageDetector` |
 | `agent.language.translate` | Translation for reviewers | الترجمة للمراجعين | stub | `py:kazmax.services.agent.language:LanguageService.translate` |
 | `agent.limits` | Turn limits per kind of run | حدود التشغيل حسب نوعه | stub | `py:kazmax.services.agent.limits:TurnLimiter.limits_for` |
 | `agent.limits.check` | Stop at the first limit | التوقف عند أول حدّ | stub | `py:kazmax.services.agent.limits:TurnLimiter.reached` |
@@ -1347,6 +1342,11 @@ calling it raises `NotWired`.
 | `model.gateway.speech` | Routed text to speech | تحويل النص إلى كلام الموجَّه | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.synthesise` |
 | `model.gateway.transcribe` | Routed speech to text | تحويل الكلام إلى نص الموجَّه | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.transcribe` |
 | `model.health` | Provider health | حالة المزوّدين | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.provider_health` |
+| `model.language.cld3` | CLD3 language detection | تحديد اللغة بمكتبة CLD3 | stub | `py:kazmax.modules.models.adapters.language:Cld3LanguageDetector` |
+| `model.language.fasttext` | fastText language identification | تحديد اللغة بنموذج fastText | stub | `py:kazmax.modules.models.adapters.language:FastTextLanguageDetector` |
+| `model.language.lingua` | Lingua language detection | تحديد اللغة بمكتبة Lingua | stub | `py:kazmax.modules.models.adapters.language:LinguaLanguageDetector` |
+| `model.language.model` | Language and dialect by a model | تحديد اللغة واللهجة بنموذج | stub | `py:kazmax.modules.models.adapters.language:ModelLanguageDetector` |
+| `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | stub | `py:kazmax.modules.models.adapters.language:ScriptLanguageDetector` |
 | `model.policy.local_only` | Local-only mode | وضع النماذج المحلية فقط | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.local_only` |
 | `model.policy.pii_redaction` | Personal data hidden from outside models | إخفاء البيانات الشخصية عن النماذج الخارجية | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.redact_for_outside` |
 | `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazmax.services.agent.model_gateway:ModelGateway.enforce_residency` |
@@ -1826,6 +1826,7 @@ calling it raises `NotWired`.
 | `security.rate_limit.memory` | In-process rate limiter | محدِّد معدل داخل العملية | stub | `py:kazmax.modules.security.adapters.rate_limit:InProcessRateLimiter` |
 | `security.rate_limit.redis` | Rate limiter on Redis or Valkey | محدِّد معدل على Redis أو Valkey | stub | `py:kazmax.modules.security.adapters.rate_limit:RedisRateLimiter` |
 | `security.rate_limit.sign_in` | Sign-in rate limits | حدود معدل تسجيل الدخول | stub | `py:kazmax.config.security:SignInRateLimits` |
+| `security.read_url.pinned` | Read a web page through the pinned fetch | قراءة صفحة ويب عبر الجلب المثبّت | stub | `py:kazmax.modules.security.adapters.http:PinnedPageReader` |
 | `security.sbom` | Software bill of materials (SBOM) | قائمة مكونات البرمجيات (SBOM) | stub | `py:kazmax.plugins.supply_chain:generate_sbom` |
 | `security.secret_scan.builtin` | Built-in secret scanner | ماسح الأسرار المدمج | stub | `py:kazmax.modules.security.adapters.secret_scan:BuiltinSecretScanner` |
 | `security.secret_scan.gitleaks` | Gitleaks secret scanner | ماسح الأسرار Gitleaks | stub | `py:kazmax.modules.security.adapters.secret_scan:GitleaksScanner` |

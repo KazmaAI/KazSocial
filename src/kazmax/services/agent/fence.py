@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import FencedText
+from kazmax.kernel.fence import FencedText
 
 
 class DataFence:

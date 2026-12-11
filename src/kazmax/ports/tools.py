@@ -39,7 +39,7 @@ from kazmax.kernel.base import Port, tenantless
 from kazmax.modules.models.ports import MediaRef, ProviderHealth
 from kazmax.modules.jobs.ports import CalendarDate, CalendarSystem
 from kazmax.modules.governor.ports import ToolDecision, ToolTier
-from kazmax.modules.security.ports import SecretRef
+from kazmax.modules.security.ports import FetchedPage, SecretRef, UrlReaderPort
 
 ToolCallId = NewType("ToolCallId", UUID)
 McpServerId = NewType("McpServerId", UUID)
@@ -176,19 +176,6 @@ class WebHit:
     snippet: str
     source: str
     published_at: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class FetchedPage:
-    url: str
-    final_url: str
-    status: int
-    mime_type: str
-    title: str
-    text: str
-    fetched_at: datetime
-    language: str | None = None
-    truncated: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,14 +327,6 @@ class WebSearchPort(Port):
     @abstractmethod
     async def search_web(self, ctx: Context, query: WebSearchQuery) -> tuple[WebHit, ...]:
         """Results for *query*."""
-
-
-class UrlReaderPort(Port):
-    """Reading one web page, only through a fetch pinned to a checked address (no SSRF)."""
-
-    @abstractmethod
-    async def read_url(self, ctx: Context, url: str, max_chars: int) -> FetchedPage:
-        """The page's main text."""
 
 
 class TranslationPort(Port):

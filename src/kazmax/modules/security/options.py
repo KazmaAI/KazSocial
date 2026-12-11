@@ -283,4 +283,11 @@ OPTIONS: tuple[Option, ...] = (
         "security.web_guard.builtin", _M, B("Built-in request guard", "حارس الطلبات المدمج"),
         "py:kazmax.modules.security.adapters.web_guard:BuiltinWebGuard",
     ),
+    Option(
+        "security.read_url.pinned",
+        _M,
+        B("Read a web page through the pinned fetch", "قراءة صفحة ويب عبر الجلب المثبّت"),
+        "py:kazmax.modules.security.adapters.http:PinnedPageReader",
+        notes="Knowledge ingestion reads pages with it; no address is fetched before it is checked.",
+    ),
 )

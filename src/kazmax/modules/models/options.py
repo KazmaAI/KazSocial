@@ -584,4 +584,42 @@ OPTIONS: tuple[Option, ...] = (
     Option('model.data.routes', _M, B('Model routes', 'مسارات النماذج'), 'table:model_routes'),
     Option('model.data.usage', _M, B('Model usage', 'استهلاك النماذج'), 'table:model_usage'),
     Option('model.data.budgets', _M, B('Model budgets', 'ميزانيات النماذج'), 'table:model_budgets'),
+    # --- language detection (moved from the agent) ---
+    # --- language detection (moved from the agent) ---
+    Option(
+        'model.language.script',
+        _M,
+        B('Language by script', 'تحديد اللغة من نوع الحروف'),
+        'py:kazmax.modules.models.adapters.language:ScriptLanguageDetector',
+        notes=('No model: counts Arabic and Latin letters (kazmax.kernel.text.direction_of_text) and '
+               'reads mixed text; the fallback that always works offline.'),
+    ),
+    Option(
+        'model.language.fasttext',
+        _M,
+        B('fastText language identification', 'تحديد اللغة بنموذج fastText'),
+        'py:kazmax.modules.models.adapters.language:FastTextLanguageDetector',
+        notes="fastText's lid.176 model in process (fasttext); shipped in offline images.",
+    ),
+    Option(
+        'model.language.lingua',
+        _M,
+        B('Lingua language detection', 'تحديد اللغة بمكتبة Lingua'),
+        'py:kazmax.modules.models.adapters.language:LinguaLanguageDetector',
+        notes='The lingua-language-detector library in process; strong on short texts.',
+    ),
+    Option(
+        'model.language.cld3',
+        _M,
+        B('CLD3 language detection', 'تحديد اللغة بمكتبة CLD3'),
+        'py:kazmax.modules.models.adapters.language:Cld3LanguageDetector',
+        notes="Google's Compact Language Detector 3 (gcld3) in process.",
+    ),
+    Option(
+        'model.language.model',
+        _M,
+        B('Language and dialect by a model', 'تحديد اللغة واللهجة بنموذج'),
+        'py:kazmax.modules.models.adapters.language:ModelLanguageDetector',
+        notes="The tenant's classification route (a ChatModelPort given by wiring), with structured output.",
+    ),
 )

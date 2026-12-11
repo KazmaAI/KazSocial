@@ -581,3 +581,29 @@ class SecretScannerPort(Port):
     @abstractmethod
     async def rules_version(self) -> str:
         """The version of the rules in use."""
+
+
+# -- reading a web page safely (moved from tools: knowledge and tools both use it) -------
+
+
+@dataclass(frozen=True, slots=True)
+class FetchedPage:
+    """One web page, read through the pinned fetch."""
+
+    url: str
+    final_url: str
+    status: int
+    mime_type: str
+    title: str
+    text: str
+    fetched_at: datetime
+    language: str | None = None
+    truncated: bool = False
+
+
+class UrlReaderPort(Port):
+    """Reading one web page, only through a fetch pinned to a checked address (no SSRF)."""
+
+    @abstractmethod
+    async def read_url(self, ctx: Context, url: str, max_chars: int) -> FetchedPage:
+        """The page's main text."""

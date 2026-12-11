@@ -30,6 +30,7 @@ from kazmax.kernel.base import Port
 from kazmax.modules.knowledge.ports import Citation
 from kazmax.modules.models.ports import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
 from kazmax.modules.governor.ports import ToolDecision
+from kazmax.modules.models.ports import ArabicDialect, DetectedLanguage, LanguageDetectorPort
 from kazmax.modules.behaviour.ports import (
     DialectReplyPolicy,
     DraftKind,
@@ -101,24 +102,6 @@ class ReviewVerdict(StrEnum):
     ESCALATE = "escalate"
 
 
-class ArabicDialect(StrEnum):
-    MSA = "msa"
-    GULF = "gulf"
-    KUWAITI = "kuwaiti"
-    SAUDI = "saudi"
-    EMIRATI = "emirati"
-    QATARI = "qatari"
-    BAHRAINI = "bahraini"
-    OMANI = "omani"
-    IRAQI = "iraqi"
-    YEMENI = "yemeni"
-    LEVANTINE = "levantine"
-    EGYPTIAN = "egyptian"
-    SUDANESE = "sudanese"
-    MAGHREBI = "maghrebi"
-    UNKNOWN = "unknown"
-
-
 class PromptState(StrEnum):
     DRAFT = "draft"
     ACTIVE = "active"
@@ -164,15 +147,6 @@ class TurnLimits:
     max_cost_micros: int | None = None
     max_steps: int = 12
     max_tool_calls: int = 8
-
-
-@dataclass(frozen=True, slots=True)
-class DetectedLanguage:
-    code: str  # BCP 47, such as "ar" or "en"
-    confidence: float
-    script: str = ""  # ISO 15924, such as "Arab" or "Latn"
-    dialect: ArabicDialect | None = None
-    mixed: bool = False  # more than one language in the text
 
 
 @dataclass(frozen=True, slots=True)
@@ -452,14 +426,6 @@ class PromptRegistryPort(Port):
         """Activate, retire, or start an experiment with a share of the traffic."""
 
 
-class LanguageDetectorPort(Port):
-    """Which language a text is written in."""
-
-    @abstractmethod
-    async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
-        """The language of *text*, with the Arabic dialect when it reads one."""
-
-
 class DialectPort(Port):
     """Reading Arabic dialects, the Gulf's first."""
 
@@ -522,23 +488,6 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         ReviewVerdict.REVISE: B("Needs changes", "تحتاج إلى تعديل"),
         ReviewVerdict.REJECT: B("Reject", "مرفوضة"),
         ReviewVerdict.ESCALATE: B("Hand to a person", "إحالة إلى شخص"),
-    },
-    ArabicDialect: {
-        ArabicDialect.MSA: B("Modern Standard Arabic", "العربية الفصحى المعاصرة"),
-        ArabicDialect.GULF: B("Gulf Arabic", "اللهجة الخليجية"),
-        ArabicDialect.KUWAITI: B("Kuwaiti", "اللهجة الكويتية"),
-        ArabicDialect.SAUDI: B("Saudi", "اللهجة السعودية"),
-        ArabicDialect.EMIRATI: B("Emirati", "اللهجة الإماراتية"),
-        ArabicDialect.QATARI: B("Qatari", "اللهجة القطرية"),
-        ArabicDialect.BAHRAINI: B("Bahraini", "اللهجة البحرينية"),
-        ArabicDialect.OMANI: B("Omani", "اللهجة العُمانية"),
-        ArabicDialect.IRAQI: B("Iraqi", "اللهجة العراقية"),
-        ArabicDialect.YEMENI: B("Yemeni", "اللهجة اليمنية"),
-        ArabicDialect.LEVANTINE: B("Levantine", "اللهجة الشامية"),
-        ArabicDialect.EGYPTIAN: B("Egyptian", "اللهجة المصرية"),
-        ArabicDialect.SUDANESE: B("Sudanese", "اللهجة السودانية"),
-        ArabicDialect.MAGHREBI: B("Maghrebi", "اللهجة المغاربية"),
-        ArabicDialect.UNKNOWN: B("Unknown", "غير معروفة"),
     },
     PromptState: {
         PromptState.DRAFT: B("Draft", "مسودة"),

@@ -11,7 +11,8 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.behaviour.ports import DialectReplyPolicy, ReplyLanguagePolicy
-from kazmax.ports.agent import DetectedLanguage, DialectPort, DialectReading, LanguageDetectorPort
+from kazmax.modules.models.ports import DetectedLanguage, LanguageDetectorPort
+from kazmax.ports.agent import DialectPort, DialectReading
 from kazmax.ports.tools import TranslationPort
 
 

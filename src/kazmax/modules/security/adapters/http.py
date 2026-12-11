@@ -6,7 +6,14 @@ from collections.abc import AsyncIterator
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.modules.security.ports import AddressVerdict, HttpClientPort, OutboundRequest, OutboundResponse
+from kazmax.modules.security.ports import (
+    AddressVerdict,
+    FetchedPage,
+    HttpClientPort,
+    OutboundRequest,
+    OutboundResponse,
+    UrlReaderPort,
+)
 
 
 class PinnedHttpClient(Adapter, HttpClientPort):
@@ -50,4 +57,16 @@ class EgressProxyHttpClient(Adapter, HttpClientPort):
         self._not_wired()
 
     async def check_address(self, url: str, *, allow_private: bool = False) -> AddressVerdict:
+        self._not_wired()
+
+
+class PinnedPageReader(Adapter, UrlReaderPort):
+    """One web page's main text, read through the pinned HTTP client. Stub: raises NotWired.
+
+    What knowledge ingestion uses; the tools that read a page for the agent wrap a reader too.
+    """
+
+    option_id = "security.read_url.pinned"
+
+    async def read_url(self, ctx: Context, url: str, max_chars: int) -> FetchedPage:
         self._not_wired()

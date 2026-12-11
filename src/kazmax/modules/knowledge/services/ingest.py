@@ -12,7 +12,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.agent import LanguageDetectorPort
+from kazmax.modules.models.ports import LanguageDetectorPort
 from kazmax.modules.knowledge.ports import (
     Chunk,
     ChunkingStrategy,
@@ -35,7 +35,7 @@ from kazmax.modules.knowledge.ports import (
 )
 from kazmax.modules.models.ports import EmbeddingPort, MediaRef
 from kazmax.modules.storage.ports import MalwareScannerPort
-from kazmax.ports.tools import UrlReaderPort
+from kazmax.modules.security.ports import UrlReaderPort
 
 
 class IngestService:

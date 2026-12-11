@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import FetchedPage, ToolCall, ToolPort, ToolResult, ToolSpec, UrlReaderPort
+from kazmax.modules.security.ports import FetchedPage, UrlReaderPort
+from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
 
 
 class PinnedUrlReader(Adapter, ToolPort, UrlReaderPort):

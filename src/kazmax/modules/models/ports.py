@@ -722,7 +722,63 @@ class ModelStorePort(Port):
 
 
 #: Every enum of this port, with its titles in English and Arabic.
+
+
+# -- language detection (moved from the agent: knowledge and the agent both use it) ------
+
+class ArabicDialect(StrEnum):
+    MSA = "msa"
+    GULF = "gulf"
+    KUWAITI = "kuwaiti"
+    SAUDI = "saudi"
+    EMIRATI = "emirati"
+    QATARI = "qatari"
+    BAHRAINI = "bahraini"
+    OMANI = "omani"
+    IRAQI = "iraqi"
+    YEMENI = "yemeni"
+    LEVANTINE = "levantine"
+    EGYPTIAN = "egyptian"
+    SUDANESE = "sudanese"
+    MAGHREBI = "maghrebi"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True, slots=True)
+class DetectedLanguage:
+    code: str  # BCP 47, such as "ar" or "en"
+    confidence: float
+    script: str = ""  # ISO 15924, such as "Arab" or "Latn"
+    dialect: ArabicDialect | None = None
+    mixed: bool = False  # more than one language in the text
+
+
+class LanguageDetectorPort(Port):
+    """Which language a text is written in."""
+
+    @abstractmethod
+    async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
+        """The language of *text*, with the Arabic dialect when it reads one."""
+
+
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
+    ArabicDialect: {
+        ArabicDialect.MSA: B("Modern Standard Arabic", "العربية الفصحى المعاصرة"),
+        ArabicDialect.GULF: B("Gulf Arabic", "اللهجة الخليجية"),
+        ArabicDialect.KUWAITI: B("Kuwaiti", "اللهجة الكويتية"),
+        ArabicDialect.SAUDI: B("Saudi", "اللهجة السعودية"),
+        ArabicDialect.EMIRATI: B("Emirati", "اللهجة الإماراتية"),
+        ArabicDialect.QATARI: B("Qatari", "اللهجة القطرية"),
+        ArabicDialect.BAHRAINI: B("Bahraini", "اللهجة البحرينية"),
+        ArabicDialect.OMANI: B("Omani", "اللهجة العُمانية"),
+        ArabicDialect.IRAQI: B("Iraqi", "اللهجة العراقية"),
+        ArabicDialect.YEMENI: B("Yemeni", "اللهجة اليمنية"),
+        ArabicDialect.LEVANTINE: B("Levantine", "اللهجة الشامية"),
+        ArabicDialect.EGYPTIAN: B("Egyptian", "اللهجة المصرية"),
+        ArabicDialect.SUDANESE: B("Sudanese", "اللهجة السودانية"),
+        ArabicDialect.MAGHREBI: B("Maghrebi", "اللهجة المغاربية"),
+        ArabicDialect.UNKNOWN: B("Unknown", "غير معروفة"),
+    },
     ModelRole: {
         ModelRole.DRAFTING: B("Drafting posts", "صياغة المنشورات"),
         ModelRole.REPLYING: B("Replying", "كتابة الردود"),

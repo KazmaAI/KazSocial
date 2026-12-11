@@ -17,7 +17,7 @@ from datetime import datetime
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.agent import FencedText
+from kazmax.kernel.fence import FencedText
 from kazmax.modules.conversations.ports import ConnectedAccountId, NetworkPersonId
 from kazmax.modules.memory.ports import (
     EntityGraphPort,

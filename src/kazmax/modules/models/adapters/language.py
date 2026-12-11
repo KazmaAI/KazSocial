@@ -7,7 +7,7 @@ with the class's option id.
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
-from kazmax.ports.agent import DetectedLanguage, LanguageDetectorPort
+from kazmax.modules.models.ports import DetectedLanguage, LanguageDetectorPort
 from kazmax.kernel.base import Adapter
 
 
@@ -18,7 +18,7 @@ class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
     text; the fallback that always works offline.
     """
 
-    option_id = "agent.language.script"
+    option_id = "model.language.script"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
         self._not_wired()
@@ -30,7 +30,7 @@ class FastTextLanguageDetector(Adapter, LanguageDetectorPort):
     fastText's lid.176 model in process (fasttext); shipped in offline images.
     """
 
-    option_id = "agent.language.fasttext"
+    option_id = "model.language.fasttext"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
         self._not_wired()
@@ -42,7 +42,7 @@ class LinguaLanguageDetector(Adapter, LanguageDetectorPort):
     The lingua-language-detector library in process; strong on short texts.
     """
 
-    option_id = "agent.language.lingua"
+    option_id = "model.language.lingua"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
         self._not_wired()
@@ -54,7 +54,7 @@ class Cld3LanguageDetector(Adapter, LanguageDetectorPort):
     Google's Compact Language Detector 3 (gcld3) in process.
     """
 
-    option_id = "agent.language.cld3"
+    option_id = "model.language.cld3"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
         self._not_wired()
@@ -66,7 +66,7 @@ class ModelLanguageDetector(Adapter, LanguageDetectorPort):
     The tenant's classification route (a ChatModelPort given by wiring), with structured output.
     """
 
-    option_id = "agent.language.model"
+    option_id = "model.language.model"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
         self._not_wired()
