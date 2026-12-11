@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import (
+from kazmax.modules.tools.ports import (
     Ticket,
     TicketDraft,
     TicketEvent,

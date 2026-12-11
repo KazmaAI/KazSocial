@@ -1,4 +1,4 @@
-"""The approved answers tool.
+"""Arithmetic.
 
 Every class here is a stub until it is wired: each port method raises ``NotWired``
 with the class's option id.
@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
+from kazmax.modules.tools.ports import ToolCall, ToolPort, ToolResult, ToolSpec
 
 
-class ApprovedAnswersTool(Adapter, ToolPort):
-    """Approved answers. Stub: every method raises NotWired.
+class CalculatorTool(Adapter, ToolPort):
+    """Calculator. Stub: every method raises NotWired.
 
-    Finds the approved answer for a question in the asker's language. Tier: safe.
+    Safe arithmetic on numbers and dates (an expression parser, never eval). Tier: safe.
     """
 
-    option_id = "tool.approved_answers"
+    option_id = "tool.calculator"
 
     async def describe(self, ctx: Context) -> ToolSpec:
         self._not_wired()

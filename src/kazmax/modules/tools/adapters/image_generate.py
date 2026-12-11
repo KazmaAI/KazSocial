@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
+from kazmax.modules.tools.ports import ToolCall, ToolPort, ToolResult, ToolSpec
 
 
 class ImageGenerateTool(Adapter, ToolPort):

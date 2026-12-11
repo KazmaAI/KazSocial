@@ -10,7 +10,7 @@ from kazmax.kernel.context import Context
 from kazmax.ports.agent import AgentRecordPort, AgentRun, AgentRunId, AgentStep, AgentStepId, RunQuery
 from kazmax.kernel.base import Adapter
 from kazmax.modules.governor.ports import ToolDecision
-from kazmax.ports.tools import ToolCall, ToolResult
+from kazmax.modules.tools.ports import ToolCall, ToolResult
 
 
 class PostgresAgentRecords(Adapter, AgentRecordPort):

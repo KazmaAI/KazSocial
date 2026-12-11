@@ -7,7 +7,7 @@ directly. MCP servers are reached through :class:`McpClientPort`, and each
 of their tools is registered like a built-in one.
 
 Which tools a tenant may use, and when a person must approve a call, is
-decided in one place, the tool registry (``kazmax.services.agent.tools``):
+decided in one place, the agent's tool registry:
 
 * a tool with no policy is denied (default deny);
 * a ``safe`` tool runs;
@@ -124,6 +124,8 @@ class ToolResult:
 
 @dataclass(frozen=True, slots=True)
 class McpServerConfig:
+    """``mcp_servers``: an MCP server a tenant connected; its credential stays in the vault."""
+
     id: McpServerId
     name: str
     transport: McpTransport

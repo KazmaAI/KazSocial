@@ -13,7 +13,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.modules.behaviour.ports import DialectReplyPolicy, ReplyLanguagePolicy
 from kazmax.modules.models.ports import DetectedLanguage, LanguageDetectorPort
 from kazmax.ports.agent import DialectPort, DialectReading
-from kazmax.ports.tools import TranslationPort
+from kazmax.modules.tools.ports import TranslationPort
 
 
 class LanguageService:

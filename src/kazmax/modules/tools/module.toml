@@ -1,0 +1,10 @@
+id = "tools"
+version = "0.1.0"
+title_en = "Tools"
+title_ar = "الأدوات"
+layer = 4
+kernel = ">=0.1,<1"
+requires = ["storage", "security", "tenancy", "jobs", "conversations", "governor", "models", "knowledge", "memory"]
+prefixes = ["tool."]
+table_prefixes = ["tool_", "mcp_"]
+table_names = ["mcp_servers"]

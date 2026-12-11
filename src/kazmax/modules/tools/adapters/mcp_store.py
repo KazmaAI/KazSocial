@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import McpServerConfig, McpServerId, McpServerStorePort
+from kazmax.modules.tools.ports import McpServerConfig, McpServerId, McpServerStorePort
 
 
 class PostgresMcpServerStore(Adapter, McpServerStorePort):

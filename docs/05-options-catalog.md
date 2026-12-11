@@ -1425,49 +1425,49 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `tool.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `py:kazmax.adapters.tools.approved_answers:ApprovedAnswersTool` |
-| `tool.calculator` | Calculator | الآلة الحاسبة | stub | `py:kazmax.adapters.tools.calculator:CalculatorTool` |
-| `tool.crm.dynamics365` | CRM: Microsoft Dynamics 365 | إدارة العملاء: Microsoft Dynamics 365 | stub | `py:kazmax.adapters.tools.crm:Dynamics365Crm` |
-| `tool.crm.hubspot` | CRM: HubSpot | إدارة العملاء: HubSpot | stub | `py:kazmax.adapters.tools.crm:HubSpotCrm` |
-| `tool.crm.salesforce` | CRM: Salesforce | إدارة العملاء: Salesforce | stub | `py:kazmax.adapters.tools.crm:SalesforceCrm` |
-| `tool.crm.zoho` | CRM: Zoho | إدارة العملاء: Zoho | stub | `py:kazmax.adapters.tools.crm:ZohoCrm` |
-| `tool.dates.hijri` | Hijri and Gregorian dates | التاريخ الهجري والميلادي | stub | `py:kazmax.adapters.tools.dates:HijriDateTool` |
-| `tool.escalate` | Hand to a person | الإحالة إلى شخص | stub | `py:kazmax.adapters.tools.escalate:EscalateTool` |
-| `tool.image_describe.aws` | Describe a picture: Amazon Rekognition | وصف صورة: Amazon Rekognition | stub | `py:kazmax.adapters.tools.image_describe:RekognitionDescriber` |
-| `tool.image_describe.azure` | Describe a picture: Azure AI Vision | وصف صورة: Azure AI Vision | stub | `py:kazmax.adapters.tools.image_describe:AzureVisionDescriber` |
-| `tool.image_describe.google` | Describe a picture: Google Cloud Vision | وصف صورة: Google Cloud Vision | stub | `py:kazmax.adapters.tools.image_describe:GoogleVisionDescriber` |
-| `tool.image_describe.model` | Describe a picture with a vision model | وصف صورة بنموذج رؤية | stub | `py:kazmax.adapters.tools.image_describe:ModelImageDescriber` |
-| `tool.image_generate` | Make a picture | إنشاء صورة | stub | `py:kazmax.adapters.tools.image_generate:ImageGenerateTool` |
-| `tool.image_text` | Read the text in a picture | قراءة النص في صورة | stub | `py:kazmax.adapters.tools.image_text:ImageTextTool` |
-| `tool.knowledge_search` | Knowledge search | البحث في المعرفة | stub | `py:kazmax.adapters.tools.knowledge_search:KnowledgeSearchTool` |
-| `tool.mcp.http` | MCP server over HTTP | خادم MCP عبر HTTP | stub | `py:kazmax.adapters.tools.mcp:McpHttpClient` |
-| `tool.mcp.sse` | MCP server over SSE (older) | خادم MCP عبر SSE (قديم) | stub | `py:kazmax.adapters.tools.mcp:McpSseClient` |
-| `tool.mcp.stdio` | Local MCP server | خادم MCP محلي | stub | `py:kazmax.adapters.tools.mcp:McpStdioClient` |
-| `tool.mcp_store.postgres` | MCP servers in Postgres | خوادم MCP في Postgres | stub | `py:kazmax.adapters.tools.mcp_store:PostgresMcpServerStore` |
-| `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | stub | `py:kazmax.adapters.tools.memory_recall:MemoryRecallTool` |
-| `tool.read_url.browser` | Read a web page in a browser | قراءة صفحة ويب في متصفح | stub | `py:kazmax.adapters.tools.read_url:BrowserUrlReader` |
-| `tool.read_url.firecrawl` | Read a web page with Firecrawl | قراءة صفحة ويب عبر Firecrawl | stub | `py:kazmax.adapters.tools.read_url:FirecrawlUrlReader` |
-| `tool.read_url.pinned` | Read a web page | قراءة صفحة ويب | stub | `py:kazmax.adapters.tools.read_url:PinnedUrlReader` |
-| `tool.ticketing.freshdesk` | Tickets: Freshdesk | التذاكر: Freshdesk | stub | `py:kazmax.adapters.tools.ticketing:FreshdeskTicketing` |
-| `tool.ticketing.jira_service_management` | Tickets: Jira Service Management | التذاكر: Jira Service Management | stub | `py:kazmax.adapters.tools.ticketing:JiraServiceManagementTicketing` |
-| `tool.ticketing.servicenow` | Tickets: ServiceNow | التذاكر: ServiceNow | stub | `py:kazmax.adapters.tools.ticketing:ServiceNowTicketing` |
-| `tool.ticketing.zendesk` | Tickets: Zendesk | التذاكر: Zendesk | stub | `py:kazmax.adapters.tools.ticketing:ZendeskTicketing` |
-| `tool.translate.aws` | Translation: Amazon Translate | الترجمة: Amazon Translate | stub | `py:kazmax.adapters.tools.translate:AwsTranslator` |
-| `tool.translate.azure` | Translation: Azure AI Translator | الترجمة: Azure AI Translator | stub | `py:kazmax.adapters.tools.translate:AzureTranslator` |
-| `tool.translate.deepl` | Translation: DeepL | الترجمة: DeepL | stub | `py:kazmax.adapters.tools.translate:DeepLTranslator` |
-| `tool.translate.google` | Translation: Google Cloud | الترجمة: Google Cloud | stub | `py:kazmax.adapters.tools.translate:GoogleTranslator` |
-| `tool.translate.libretranslate` | Translation: LibreTranslate (local) | الترجمة: LibreTranslate (محلي) | stub | `py:kazmax.adapters.tools.translate:LibreTranslator` |
-| `tool.translate.model` | Translation by a model | الترجمة بنموذج | stub | `py:kazmax.adapters.tools.translate:ModelTranslator` |
-| `tool.web_search.bing` | Web search: Bing | البحث في الويب: Bing | stub | `py:kazmax.adapters.tools.web_search:BingSearch` |
-| `tool.web_search.brave` | Web search: Brave | البحث في الويب: Brave | stub | `py:kazmax.adapters.tools.web_search:BraveSearch` |
-| `tool.web_search.exa` | Web search: Exa | البحث في الويب: Exa | stub | `py:kazmax.adapters.tools.web_search:ExaSearch` |
-| `tool.web_search.google_pse` | Web search: Google Programmable Search | البحث في الويب: بحث Google القابل للبرمجة | stub | `py:kazmax.adapters.tools.web_search:GooglePseSearch` |
-| `tool.web_search.searxng` | Web search: SearXNG | البحث في الويب: SearXNG | stub | `py:kazmax.adapters.tools.web_search:SearxngSearch` |
-| `tool.web_search.tavily` | Web search: Tavily | البحث في الويب: Tavily | stub | `py:kazmax.adapters.tools.web_search:TavilySearch` |
-| `tool.x.conversation` | Read a conversation on X | قراءة محادثة على X | stub | `py:kazmax.adapters.tools.x_lookup:XConversationTool` |
-| `tool.x.post_lookup` | Look up a post on X | البحث عن منشور على X | stub | `py:kazmax.adapters.tools.x_lookup:XPostLookupTool` |
-| `tool.x.search` | Search posts on X | البحث في منشورات X | stub | `py:kazmax.adapters.tools.x_lookup:XSearchTool` |
-| `tool.x.user_lookup` | Look up an X account | البحث عن حساب على X | stub | `py:kazmax.adapters.tools.x_lookup:XUserLookupTool` |
+| `tool.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `py:kazmax.modules.tools.adapters.approved_answers:ApprovedAnswersTool` |
+| `tool.calculator` | Calculator | الآلة الحاسبة | stub | `py:kazmax.modules.tools.adapters.calculator:CalculatorTool` |
+| `tool.crm.dynamics365` | CRM: Microsoft Dynamics 365 | إدارة العملاء: Microsoft Dynamics 365 | stub | `py:kazmax.modules.tools.adapters.crm:Dynamics365Crm` |
+| `tool.crm.hubspot` | CRM: HubSpot | إدارة العملاء: HubSpot | stub | `py:kazmax.modules.tools.adapters.crm:HubSpotCrm` |
+| `tool.crm.salesforce` | CRM: Salesforce | إدارة العملاء: Salesforce | stub | `py:kazmax.modules.tools.adapters.crm:SalesforceCrm` |
+| `tool.crm.zoho` | CRM: Zoho | إدارة العملاء: Zoho | stub | `py:kazmax.modules.tools.adapters.crm:ZohoCrm` |
+| `tool.dates.hijri` | Hijri and Gregorian dates | التاريخ الهجري والميلادي | stub | `py:kazmax.modules.tools.adapters.dates:HijriDateTool` |
+| `tool.escalate` | Hand to a person | الإحالة إلى شخص | stub | `py:kazmax.modules.tools.adapters.escalate:EscalateTool` |
+| `tool.image_describe.aws` | Describe a picture: Amazon Rekognition | وصف صورة: Amazon Rekognition | stub | `py:kazmax.modules.tools.adapters.image_describe:RekognitionDescriber` |
+| `tool.image_describe.azure` | Describe a picture: Azure AI Vision | وصف صورة: Azure AI Vision | stub | `py:kazmax.modules.tools.adapters.image_describe:AzureVisionDescriber` |
+| `tool.image_describe.google` | Describe a picture: Google Cloud Vision | وصف صورة: Google Cloud Vision | stub | `py:kazmax.modules.tools.adapters.image_describe:GoogleVisionDescriber` |
+| `tool.image_describe.model` | Describe a picture with a vision model | وصف صورة بنموذج رؤية | stub | `py:kazmax.modules.tools.adapters.image_describe:ModelImageDescriber` |
+| `tool.image_generate` | Make a picture | إنشاء صورة | stub | `py:kazmax.modules.tools.adapters.image_generate:ImageGenerateTool` |
+| `tool.image_text` | Read the text in a picture | قراءة النص في صورة | stub | `py:kazmax.modules.tools.adapters.image_text:ImageTextTool` |
+| `tool.knowledge_search` | Knowledge search | البحث في المعرفة | stub | `py:kazmax.modules.tools.adapters.knowledge_search:KnowledgeSearchTool` |
+| `tool.mcp.http` | MCP server over HTTP | خادم MCP عبر HTTP | stub | `py:kazmax.modules.tools.adapters.mcp:McpHttpClient` |
+| `tool.mcp.sse` | MCP server over SSE (older) | خادم MCP عبر SSE (قديم) | stub | `py:kazmax.modules.tools.adapters.mcp:McpSseClient` |
+| `tool.mcp.stdio` | Local MCP server | خادم MCP محلي | stub | `py:kazmax.modules.tools.adapters.mcp:McpStdioClient` |
+| `tool.mcp_store.postgres` | MCP servers in Postgres | خوادم MCP في Postgres | stub | `py:kazmax.modules.tools.adapters.mcp_store:PostgresMcpServerStore` |
+| `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | stub | `py:kazmax.modules.tools.adapters.memory_recall:MemoryRecallTool` |
+| `tool.read_url.browser` | Read a web page in a browser | قراءة صفحة ويب في متصفح | stub | `py:kazmax.modules.tools.adapters.read_url:BrowserUrlReader` |
+| `tool.read_url.firecrawl` | Read a web page with Firecrawl | قراءة صفحة ويب عبر Firecrawl | stub | `py:kazmax.modules.tools.adapters.read_url:FirecrawlUrlReader` |
+| `tool.read_url.pinned` | Read a web page | قراءة صفحة ويب | stub | `py:kazmax.modules.tools.adapters.read_url:PinnedUrlReader` |
+| `tool.ticketing.freshdesk` | Tickets: Freshdesk | التذاكر: Freshdesk | stub | `py:kazmax.modules.tools.adapters.ticketing:FreshdeskTicketing` |
+| `tool.ticketing.jira_service_management` | Tickets: Jira Service Management | التذاكر: Jira Service Management | stub | `py:kazmax.modules.tools.adapters.ticketing:JiraServiceManagementTicketing` |
+| `tool.ticketing.servicenow` | Tickets: ServiceNow | التذاكر: ServiceNow | stub | `py:kazmax.modules.tools.adapters.ticketing:ServiceNowTicketing` |
+| `tool.ticketing.zendesk` | Tickets: Zendesk | التذاكر: Zendesk | stub | `py:kazmax.modules.tools.adapters.ticketing:ZendeskTicketing` |
+| `tool.translate.aws` | Translation: Amazon Translate | الترجمة: Amazon Translate | stub | `py:kazmax.modules.tools.adapters.translate:AwsTranslator` |
+| `tool.translate.azure` | Translation: Azure AI Translator | الترجمة: Azure AI Translator | stub | `py:kazmax.modules.tools.adapters.translate:AzureTranslator` |
+| `tool.translate.deepl` | Translation: DeepL | الترجمة: DeepL | stub | `py:kazmax.modules.tools.adapters.translate:DeepLTranslator` |
+| `tool.translate.google` | Translation: Google Cloud | الترجمة: Google Cloud | stub | `py:kazmax.modules.tools.adapters.translate:GoogleTranslator` |
+| `tool.translate.libretranslate` | Translation: LibreTranslate (local) | الترجمة: LibreTranslate (محلي) | stub | `py:kazmax.modules.tools.adapters.translate:LibreTranslator` |
+| `tool.translate.model` | Translation by a model | الترجمة بنموذج | stub | `py:kazmax.modules.tools.adapters.translate:ModelTranslator` |
+| `tool.web_search.bing` | Web search: Bing | البحث في الويب: Bing | stub | `py:kazmax.modules.tools.adapters.web_search:BingSearch` |
+| `tool.web_search.brave` | Web search: Brave | البحث في الويب: Brave | stub | `py:kazmax.modules.tools.adapters.web_search:BraveSearch` |
+| `tool.web_search.exa` | Web search: Exa | البحث في الويب: Exa | stub | `py:kazmax.modules.tools.adapters.web_search:ExaSearch` |
+| `tool.web_search.google_pse` | Web search: Google Programmable Search | البحث في الويب: بحث Google القابل للبرمجة | stub | `py:kazmax.modules.tools.adapters.web_search:GooglePseSearch` |
+| `tool.web_search.searxng` | Web search: SearXNG | البحث في الويب: SearXNG | stub | `py:kazmax.modules.tools.adapters.web_search:SearxngSearch` |
+| `tool.web_search.tavily` | Web search: Tavily | البحث في الويب: Tavily | stub | `py:kazmax.modules.tools.adapters.web_search:TavilySearch` |
+| `tool.x.conversation` | Read a conversation on X | قراءة محادثة على X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XConversationTool` |
+| `tool.x.post_lookup` | Look up a post on X | البحث عن منشور على X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XPostLookupTool` |
+| `tool.x.search` | Search posts on X | البحث في منشورات X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XSearchTool` |
+| `tool.x.user_lookup` | Look up an X account | البحث عن حساب على X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XUserLookupTool` |
 
 ## moderation
 

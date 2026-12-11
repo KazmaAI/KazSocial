@@ -1,4 +1,4 @@
-"""Arithmetic.
+"""The knowledge search tool.
 
 Every class here is a stub until it is wired: each port method raises ``NotWired``
 with the class's option id.
@@ -8,16 +8,17 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
+from kazmax.modules.tools.ports import ToolCall, ToolPort, ToolResult, ToolSpec
 
 
-class CalculatorTool(Adapter, ToolPort):
-    """Calculator. Stub: every method raises NotWired.
+class KnowledgeSearchTool(Adapter, ToolPort):
+    """Knowledge search. Stub: every method raises NotWired.
 
-    Safe arithmetic on numbers and dates (an expression parser, never eval). Tier: safe.
+    Wraps kazmax.modules.knowledge.services.search (given by wiring); public and internal collections only,
+    never restricted ones. Tier: safe.
     """
 
-    option_id = "tool.calculator"
+    option_id = "tool.knowledge_search"
 
     async def describe(self, ctx: Context) -> ToolSpec:
         self._not_wired()

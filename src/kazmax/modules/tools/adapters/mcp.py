@@ -11,7 +11,14 @@ from collections.abc import Mapping
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.modules.models.ports import ProviderHealth
-from kazmax.ports.tools import McpClientPort, McpPrompt, McpResource, McpServerConfig, McpTool, ToolResult
+from kazmax.modules.tools.ports import (
+    McpClientPort,
+    McpPrompt,
+    McpResource,
+    McpServerConfig,
+    McpTool,
+    ToolResult,
+)
 
 
 class McpHttpClient(Adapter, McpClientPort):

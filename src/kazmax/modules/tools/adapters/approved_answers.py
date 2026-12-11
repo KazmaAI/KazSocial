@@ -1,4 +1,4 @@
-"""Handing a conversation to a person.
+"""The approved answers tool.
 
 Every class here is a stub until it is wired: each port method raises ``NotWired``
 with the class's option id.
@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
+from kazmax.modules.tools.ports import ToolCall, ToolPort, ToolResult, ToolSpec
 
 
-class EscalateTool(Adapter, ToolPort):
-    """Hand to a person. Stub: every method raises NotWired.
+class ApprovedAnswersTool(Adapter, ToolPort):
+    """Approved answers. Stub: every method raises NotWired.
 
-    Raises an escalation through kazmax.modules.governor.services.escalation (given by wiring). Tier: safe.
+    Finds the approved answer for a question in the asker's language. Tier: safe.
     """
 
-    option_id = "tool.escalate"
+    option_id = "tool.approved_answers"
 
     async def describe(self, ctx: Context) -> ToolSpec:
         self._not_wired()

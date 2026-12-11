@@ -18,7 +18,7 @@ from kazmax.ports.agent import (
     ResumeInput,
 )
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolSpec
+from kazmax.modules.tools.ports import ToolSpec
 
 
 class LangGraphEngine(Adapter, AgentEnginePort):

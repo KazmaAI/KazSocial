@@ -1,4 +1,4 @@
-"""The knowledge search tool.
+"""The audience memory tool.
 
 Every class here is a stub until it is wired: each port method raises ``NotWired``
 with the class's option id.
@@ -8,17 +8,17 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
+from kazmax.modules.tools.ports import ToolCall, ToolPort, ToolResult, ToolSpec
 
 
-class KnowledgeSearchTool(Adapter, ToolPort):
-    """Knowledge search. Stub: every method raises NotWired.
+class MemoryRecallTool(Adapter, ToolPort):
+    """Audience memory recall. Stub: every method raises NotWired.
 
-    Wraps kazmax.modules.knowledge.services.search (given by wiring); public and internal collections only,
-    never restricted ones. Tier: safe.
+    Wraps memory's MemoryRecallService (given by wiring) for the person in the conversation only;
+    results are fenced as memory. Tier: safe.
     """
 
-    option_id = "tool.knowledge_search"
+    option_id = "tool.memory_recall"
 
     async def describe(self, ctx: Context) -> ToolSpec:
         self._not_wired()

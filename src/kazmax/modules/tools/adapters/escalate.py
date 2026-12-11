@@ -1,4 +1,4 @@
-"""Reading the text in a picture.
+"""Handing a conversation to a person.
 
 Every class here is a stub until it is wired: each port method raises ``NotWired``
 with the class's option id.
@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.tools import ToolCall, ToolPort, ToolResult, ToolSpec
+from kazmax.modules.tools.ports import ToolCall, ToolPort, ToolResult, ToolSpec
 
 
-class ImageTextTool(Adapter, ToolPort):
-    """Read the text in a picture. Stub: every method raises NotWired.
+class EscalateTool(Adapter, ToolPort):
+    """Hand to a person. Stub: every method raises NotWired.
 
-    The knowledge area's OcrPort (given by wiring), Arabic first. Tier: safe.
+    Raises an escalation through kazmax.modules.governor.services.escalation (given by wiring). Tier: safe.
     """
 
-    option_id = "tool.image_text"
+    option_id = "tool.escalate"
 
     async def describe(self, ctx: Context) -> ToolSpec:
         self._not_wired()

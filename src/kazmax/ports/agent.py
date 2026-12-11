@@ -38,7 +38,7 @@ from kazmax.modules.behaviour.ports import (
     ReviewFinding,
     ReviewFindingKind,
 )
-from kazmax.ports.tools import ToolCall, ToolResult, ToolSpec
+from kazmax.modules.tools.ports import ToolCall, ToolResult, ToolSpec
 from kazmax.ports.x import XAccountId
 
 AgentRunId = NewType("AgentRunId", UUID)
