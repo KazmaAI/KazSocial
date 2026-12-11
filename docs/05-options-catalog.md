@@ -76,8 +76,8 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `authz.access_review` | Access reviews | مراجعات الصلاحيات | stub | `py:kazmax.services.identity.access:AuthzService.start_access_review` |
-| `authz.check` | Access decision | قرار الوصول | stub | `py:kazmax.services.identity.access:AuthzService.check` |
+| `authz.access_review` | Access reviews | مراجعات الصلاحيات | stub | `py:kazmax.modules.identity.services.access:AuthzService.start_access_review` |
+| `authz.check` | Access decision | قرار الوصول | stub | `py:kazmax.modules.identity.services.access:AuthzService.check` |
 | `authz.conditions.ip_range` | Grants limited to networks | صلاحيات مقيّدة بشبكات | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.IP_RANGE` |
 | `authz.conditions.risk` | Grants up to a risk level | صلاحيات حتى مستوى مخاطر محدد | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.RISK_AT_MOST` |
 | `authz.conditions.second_factor` | Grants that need a recent second step | صلاحيات تتطلب تحققًا حديثًا بخطوتين | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.SECOND_FACTOR_WITHIN` |
@@ -85,16 +85,16 @@ calling it raises `NotWired`.
 | `authz.conditions.trusted_device` | Grants for trusted devices only | صلاحيات للأجهزة الموثوقة فقط | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.TRUSTED_DEVICE` |
 | `authz.conditions.validity` | Grants with start and end dates | صلاحيات بتاريخ بدء وانتهاء | stub | `py:kazmax.modules.tenancy.ports:ConditionKind.VALID_UNTIL` |
 | `authz.directory_groups` | Roles held by directory groups | أدوار تحملها مجموعات الدليل | stub | `py:kazmax.modules.tenancy.ports:PrincipalKind.DIRECTORY_GROUP` |
-| `authz.effective_permissions` | Effective permissions | الصلاحيات الفعلية | stub | `py:kazmax.services.identity.access:AuthzService.effective_permissions` |
-| `authz.elevation` | Just-in-time elevated access | صلاحيات أعلى مؤقتة عند الحاجة | stub | `py:kazmax.services.identity.access:AuthzService.request_elevation` |
+| `authz.effective_permissions` | Effective permissions | الصلاحيات الفعلية | stub | `py:kazmax.modules.identity.services.access:AuthzService.effective_permissions` |
+| `authz.elevation` | Just-in-time elevated access | صلاحيات أعلى مؤقتة عند الحاجة | stub | `py:kazmax.modules.identity.services.access:AuthzService.request_elevation` |
 | `authz.engine.builtin` | Built-in role-based decisions | قرارات مدمجة قائمة على الأدوار | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:BuiltinRbacEngine` |
 | `authz.engine.cedar` | Decisions by Cedar policies | القرارات عبر سياسات Cedar | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:CedarEngine` |
 | `authz.engine.opa` | Decisions by Open Policy Agent | القرارات عبر محرك السياسات المفتوح (OPA) | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:OpaEngine` |
 | `authz.engine.openfga` | Decisions by OpenFGA relationships | القرارات عبر علاقات OpenFGA | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:OpenFgaEngine` |
 | `authz.engine.spicedb` | Decisions by SpiceDB relationships | القرارات عبر علاقات SpiceDB | stub | `py:kazmax.modules.tenancy.adapters.authz_engines:SpiceDbEngine` |
-| `authz.explain` | Explain an access decision | شرح قرار الوصول | stub | `py:kazmax.services.identity.access:AuthzService.explain` |
-| `authz.four_eyes` | Four-eyes rules | قواعد العينين الأربع | stub | `py:kazmax.services.identity.access:AuthzService.four_eyes_needed` |
-| `authz.grants` | Role grants at a scope | منح الأدوار على نطاق محدد | stub | `py:kazmax.services.identity.access:AuthzService.grant_role` |
+| `authz.explain` | Explain an access decision | شرح قرار الوصول | stub | `py:kazmax.modules.identity.services.access:AuthzService.explain` |
+| `authz.four_eyes` | Four-eyes rules | قواعد العينين الأربع | stub | `py:kazmax.modules.identity.services.access:AuthzService.four_eyes_needed` |
+| `authz.grants` | Role grants at a scope | منح الأدوار على نطاق محدد | stub | `py:kazmax.modules.identity.services.access:AuthzService.grant_role` |
 | `authz.permissions` | Permission catalogue | فهرس الصلاحيات | wired | `py:kazmax.modules.tenancy.services.permissions:PERMISSIONS` |
 | `authz.role.admin` | Administrator | المسؤول | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.admin` |
 | `authz.role.analyst` | Analyst | المحلّل | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.analyst` |
@@ -109,12 +109,12 @@ calling it raises `NotWired`.
 | `authz.role.security_officer` | Security officer | مسؤول الأمن | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.security_officer` |
 | `authz.role.viewer` | Viewer | المطّلع | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.viewer` |
 | `authz.roles.builtin` | Built-in roles | الأدوار المدمجة | wired | `py:kazmax.modules.tenancy.services.roles:BUILTIN_ROLES` |
-| `authz.roles.custom` | Custom roles | الأدوار المخصّصة | stub | `py:kazmax.services.identity.access:AuthzService.create_custom_role` |
+| `authz.roles.custom` | Custom roles | الأدوار المخصّصة | stub | `py:kazmax.modules.identity.services.access:AuthzService.create_custom_role` |
 | `authz.scope.org_unit` | Roles for one unit and everything under it | أدوار لوحدة واحدة وما يتبعها | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.ORG_UNIT` |
 | `authz.scope.tenant` | Roles across the whole organisation | أدوار على مستوى الجهة كلها | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.TENANT` |
 | `authz.scope.workspace` | Roles per workspace | أدوار لكل مساحة عمل | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.WORKSPACE` |
 | `authz.scope.x_account` | Permissions per X account | صلاحيات لكل حساب إكس | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.X_ACCOUNT` |
-| `authz.separation_of_duties` | Separation of duties | الفصل بين المهام | stub | `py:kazmax.services.identity.access:AuthzService.check_separation` |
+| `authz.separation_of_duties` | Separation of duties | الفصل بين المهام | stub | `py:kazmax.modules.identity.services.access:AuthzService.check_separation` |
 | `authz.store.governance` | Access governance records in Postgres | سجلات حوكمة الوصول في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresAccessGovernance` |
 | `authz.store.roles` | Roles and grants in Postgres | الأدوار والصلاحيات الممنوحة في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresRoleStore` |
 | `authz.table.access_review_items` | Table: access review items | جدول: بنود مراجعات الصلاحيات | stub | `table:access_review_items` |
@@ -220,136 +220,136 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `identity.account.delete` | Delete your own account | حذف حسابك | stub | `py:kazmax.services.identity.accounts:AccountService.delete_my_account` |
-| `identity.account.email` | Change your email address | تغيير البريد الإلكتروني | stub | `py:kazmax.services.identity.accounts:AccountService.change_email` |
-| `identity.account.export` | Export your own data | تصدير بياناتك | stub | `py:kazmax.services.identity.accounts:AccountService.export_my_data` |
-| `identity.account.linked_identities` | Linked sign-ins | حسابات الدخول المرتبطة | stub | `py:kazmax.services.identity.accounts:AccountService.linked_identities` |
-| `identity.account.passkeys` | Manage your passkeys | إدارة مفاتيح المرور | stub | `py:kazmax.services.identity.accounts:AccountService.add_passkey` |
-| `identity.account.password` | Change your password | تغيير كلمة المرور | stub | `py:kazmax.services.identity.accounts:AccountService.change_password` |
-| `identity.account.profile` | Edit your own profile | تعديل ملفك الشخصي | stub | `py:kazmax.services.identity.accounts:AccountService.update_profile` |
-| `identity.account.recovery_codes` | Make new recovery codes | إنشاء رموز استرداد جديدة | stub | `py:kazmax.services.identity.accounts:AccountService.new_recovery_codes` |
-| `identity.account.totp` | Add an authenticator app | إضافة تطبيق مصادقة | stub | `py:kazmax.services.identity.accounts:AccountService.enrol_totp` |
-| `identity.api_keys` | API keys with scopes | مفاتيح الواجهة البرمجية مع النطاقات | stub | `py:kazmax.services.identity.machine:MachineAccessService.create_api_key` |
-| `identity.api_keys.expiry` | API key expiry | انتهاء صلاحية مفاتيح الواجهة البرمجية | stub | `py:kazmax.services.identity.machine:MachineAccessService.expire_due_keys` |
-| `identity.api_keys.personal` | Personal API keys | مفاتيح واجهة برمجية شخصية | stub | `py:kazmax.services.identity.machine:MachineAccessService.create_personal_key` |
-| `identity.api_keys.revoke` | Revoke API keys | إلغاء مفاتيح الواجهة البرمجية | stub | `py:kazmax.services.identity.machine:MachineAccessService.revoke_api_key` |
-| `identity.api_keys.rotate` | Rotate API keys | تدوير مفاتيح الواجهة البرمجية | stub | `py:kazmax.services.identity.machine:MachineAccessService.rotate_api_key` |
-| `identity.break_glass` | Emergency (break-glass) access, audited | الوصول الطارئ مع التدقيق | stub | `py:kazmax.services.identity.admin_access:AdminAccessService.open_break_glass` |
-| `identity.break_glass.setup` | Prepare emergency access | تهيئة الوصول الطارئ | stub | `py:kazmax.services.identity.admin_access:AdminAccessService.prepare_break_glass` |
-| `identity.code.email` | One-time codes by email | رموز لمرة واحدة عبر البريد | stub | `py:kazmax.ports.identity:CodeDelivery.EMAIL` |
-| `identity.code.sms` | One-time codes by SMS | رموز لمرة واحدة عبر الرسائل النصية | stub | `py:kazmax.ports.identity:CodeDelivery.SMS` |
-| `identity.code.voice` | One-time codes by voice call | رموز لمرة واحدة عبر مكالمة صوتية | stub | `py:kazmax.ports.identity:CodeDelivery.VOICE` |
-| `identity.code.whatsapp` | One-time codes by WhatsApp | رموز لمرة واحدة عبر واتساب | stub | `py:kazmax.ports.identity:CodeDelivery.WHATSAPP` |
-| `identity.devices` | Device management | إدارة الأجهزة | stub | `py:kazmax.services.identity.sessions:SessionService.devices` |
-| `identity.directory.entra_graph` | Microsoft Entra directory sync | مزامنة دليل مايكروسوفت إنترا | stub | `py:kazmax.adapters.identity.directory_entra:EntraDirectory` |
-| `identity.directory.google` | Google Workspace directory sync | مزامنة دليل جوجل ورك سبيس | stub | `py:kazmax.adapters.identity.directory_google:GoogleDirectory` |
-| `identity.directory.sync` | Directory sync | مزامنة الدليل | stub | `py:kazmax.services.identity.sso:SsoService.sync_directory` |
-| `identity.email_verification` | Email verification | التحقق من البريد الإلكتروني | stub | `py:kazmax.services.identity.sign_in:SignInService.verify_email` |
-| `identity.home_realm_discovery` | Find the sign-in method from the email address | تحديد طريقة الدخول من البريد الإلكتروني | stub | `py:kazmax.services.identity.sign_in:SignInService.discover` |
-| `identity.human_check.altcha` | Human check (ALTCHA, self-hosted) | التحقق البشري (ALTCHA باستضافة ذاتية) | stub | `py:kazmax.adapters.identity.human_altcha:AltchaHumanCheck` |
-| `identity.human_check.hcaptcha` | Human check (hCaptcha) | التحقق البشري (hCaptcha) | stub | `py:kazmax.adapters.identity.human_hcaptcha:HCaptchaHumanCheck` |
-| `identity.human_check.recaptcha` | Human check (reCAPTCHA) | التحقق البشري (reCAPTCHA) | stub | `py:kazmax.adapters.identity.human_recaptcha:RecaptchaHumanCheck` |
-| `identity.human_check.turnstile` | Human check (Cloudflare Turnstile) | التحقق البشري (Cloudflare Turnstile) | stub | `py:kazmax.adapters.identity.human_turnstile:TurnstileHumanCheck` |
-| `identity.impersonation` | Act as a member with their consent, audited | التصرّف بصفة عضو بموافقته مع التدقيق | stub | `py:kazmax.services.identity.admin_access:AdminAccessService.impersonate` |
-| `identity.ldap.active_directory` | Active Directory | أكتيف دايركتوري | stub | `py:kazmax.adapters.identity.active_directory:ActiveDirectory` |
-| `identity.ldap.generic` | LDAP directory | دليل LDAP | stub | `py:kazmax.adapters.identity.ldap:LdapDirectory` |
-| `identity.lockout` | Lockout after repeated failures | القفل بعد محاولات فاشلة متكررة | stub | `py:kazmax.services.identity.sign_in:SignInService.check_lockout` |
-| `identity.magic_link` | Sign in with an emailed link | الدخول برابط عبر البريد | stub | `py:kazmax.services.identity.sign_in:SignInService.send_magic_link` |
-| `identity.mfa.challenge` | Two-step sign-in | التحقق بخطوتين | stub | `py:kazmax.services.identity.sign_in:SignInService.second_factor` |
-| `identity.mfa.phishing_resistant` | Phishing-resistant factors only | عوامل مقاومة للتصيّد فقط | stub | `py:kazmax.ports.identity:MfaPolicy.phishing_resistant_only` |
-| `identity.mfa.recovery_codes` | Recovery codes | رموز الاسترداد | stub | `py:kazmax.adapters.identity.recovery_codes:BuiltinRecoveryCodes` |
-| `identity.mfa.remember_device` | Remember trusted devices | تذكّر الأجهزة الموثوقة | stub | `py:kazmax.ports.identity:MfaPolicy.remember_device_days` |
-| `identity.mfa.step_up` | Step-up before sensitive actions | تأكيد إضافي قبل الإجراءات الحساسة | stub | `py:kazmax.services.identity.sessions:SessionService.step_up` |
-| `identity.mfa.totp` | Authenticator app codes (TOTP) | رموز تطبيق المصادقة (TOTP) | stub | `py:kazmax.adapters.identity.totp:BuiltinTotp` |
-| `identity.national.ae_uae_pass` | UAE PASS | الهوية الرقمية الإماراتية (UAE PASS) | stub | `py:kazmax.adapters.identity.national_ae_uae_pass:UaePass` |
-| `identity.national.bh_ekey` | Bahrain eKey | المفتاح الإلكتروني (البحرين) | stub | `py:kazmax.adapters.identity.national_bh_ekey:BahrainEKey` |
-| `identity.national.eu_eidas` | EU eIDAS and EUDI Wallet | الهوية الأوروبية eIDAS ومحفظة الهوية الرقمية | stub | `py:kazmax.adapters.identity.national_eu_eidas:EidasIdentity` |
-| `identity.national.kw_mobile_id` | Kuwait Mobile ID | الهوية المدنية عبر الجوال (الكويت) | stub | `py:kazmax.adapters.identity.national_kw_mobile_id:KuwaitMobileId` |
-| `identity.national.om_eid` | Oman eID | الهوية الإلكترونية (سلطنة عُمان) | stub | `py:kazmax.adapters.identity.national_om_eid:OmanEid` |
-| `identity.national.qa_nas` | Qatar national authentication | نظام التوثيق الوطني (قطر) | stub | `py:kazmax.adapters.identity.national_qa_nas:QatarNationalAuth` |
-| `identity.national.sa_nafath` | Nafath (Saudi Arabia) | نفاذ (المملكة العربية السعودية) | stub | `py:kazmax.adapters.identity.national_sa_nafath:Nafath` |
-| `identity.national.sg_singpass` | Singpass (Singapore) | سينغباس (سنغافورة) | stub | `py:kazmax.adapters.identity.national_sg_singpass:Singpass` |
-| `identity.national.uk_one_login` | GOV.UK One Login | الدخول الموحّد للحكومة البريطانية (GOV.UK One Login) | stub | `py:kazmax.adapters.identity.national_uk_one_login:GovUkOneLogin` |
-| `identity.national.us_login_gov` | Login.gov (United States) | Login.gov (الولايات المتحدة) | stub | `py:kazmax.adapters.identity.national_us_login_gov:LoginGov` |
-| `identity.network.surfaces` | Allowlists for web, API, SCIM and chat webhooks | قوائم مسموحة للويب والواجهة البرمجية وSCIM وخطافات المحادثة | stub | `py:kazmax.ports.identity:NetworkSurface` |
-| `identity.new_device_alert` | New-device sign-in alerts | تنبيهات الدخول من جهاز جديد | stub | `py:kazmax.services.identity.sessions:SessionService.alert_new_device` |
-| `identity.oauth.apps` | Register third-party apps | تسجيل التطبيقات الخارجية | stub | `py:kazmax.services.identity.oauth_apps:OAuthAppService.register_app` |
-| `identity.oauth.consent` | Member consent to apps | موافقة الأعضاء على التطبيقات | stub | `py:kazmax.services.identity.oauth_apps:OAuthAppService.consent` |
-| `identity.oauth.device` | Device sign-in for the command line | تسجيل دخول الأجهزة لسطر الأوامر | stub | `py:kazmax.services.identity.oauth_apps:OAuthAppService.approve_device` |
-| `identity.oauth.dynamic_registration` | Dynamic app registration | التسجيل التلقائي للتطبيقات | stub | `py:kazmax.services.identity.oauth_apps:OAuthAppService.allow_dynamic_registration` |
-| `identity.oauth.grants` | Take back an app's access | سحب صلاحية تطبيق | stub | `py:kazmax.services.identity.oauth_apps:OAuthAppService.revoke_app_access` |
-| `identity.oauth.pkce` | PKCE required for every app | اشتراط PKCE لكل تطبيق | stub | `py:kazmax.ports.identity:OAuthClient.pkce_required` |
-| `identity.oauth.server` | OAuth 2.0 server for third-party apps | خادم OAuth 2.0 للتطبيقات الخارجية | stub | `py:kazmax.adapters.identity.oauth_server:BuiltinOAuthServer` |
-| `identity.oidc.auth0` | Auth0 | أوث زيرو | stub | `py:kazmax.adapters.identity.oidc_auth0:Auth0Oidc` |
-| `identity.oidc.authentik` | authentik | أوثنتيك | stub | `py:kazmax.adapters.identity.oidc_authentik:AuthentikOidc` |
-| `identity.oidc.entra_id` | Microsoft Entra ID | مايكروسوفت إنترا آي دي | stub | `py:kazmax.adapters.identity.oidc_entra_id:EntraIdOidc` |
-| `identity.oidc.generic` | OpenID Connect (any provider) | OpenID Connect (أي مزوّد) | stub | `py:kazmax.adapters.identity.oidc_generic:GenericOidc` |
-| `identity.oidc.google_workspace` | Google Workspace | جوجل ورك سبيس | stub | `py:kazmax.adapters.identity.oidc_google:GoogleWorkspaceOidc` |
-| `identity.oidc.jumpcloud` | JumpCloud | جمب كلاود | stub | `py:kazmax.adapters.identity.oidc_jumpcloud:JumpCloudOidc` |
-| `identity.oidc.keycloak` | Keycloak | كيكلوك | stub | `py:kazmax.adapters.identity.oidc_keycloak:KeycloakOidc` |
-| `identity.oidc.okta` | Okta | أوكتا | stub | `py:kazmax.adapters.identity.oidc_okta:OktaOidc` |
-| `identity.oidc.onelogin` | OneLogin | ون لوجين | stub | `py:kazmax.adapters.identity.oidc_onelogin:OneLoginOidc` |
-| `identity.oidc.ping` | Ping Identity | بينغ آيدنتيتي | stub | `py:kazmax.adapters.identity.oidc_ping:PingOidc` |
-| `identity.oidc.zitadel` | ZITADEL | زيتادل | stub | `py:kazmax.adapters.identity.oidc_zitadel:ZitadelOidc` |
-| `identity.passkeys` | Passkeys and security keys | مفاتيح المرور ومفاتيح الأمان | stub | `py:kazmax.adapters.identity.passkeys:WebAuthnPasskeys` |
-| `identity.password.argon2` | Passwords hashed with Argon2id | كلمات مرور محفوظة بتجزئة Argon2id | stub | `py:kazmax.adapters.identity.password_argon2:Argon2Passwords` |
-| `identity.password.breach.hibp` | Breached-password check (Have I Been Pwned) | فحص كلمات المرور المسرّبة (Have I Been Pwned) | stub | `py:kazmax.adapters.identity.breach_hibp:HibpBreachCheck` |
-| `identity.password.breach.offline` | Breached-password check (offline list) | فحص كلمات المرور المسرّبة (قائمة محلية) | stub | `py:kazmax.adapters.identity.breach_offline:OfflineBreachList` |
-| `identity.password.expiry` | Password expiry | انتهاء صلاحية كلمة المرور | stub | `py:kazmax.ports.identity:PasswordPolicy.max_age_days` |
-| `identity.password.history` | No reuse of recent passwords | منع إعادة استخدام كلمات المرور الأخيرة | stub | `py:kazmax.ports.identity:PasswordPolicy.history` |
-| `identity.password.length` | Minimum password length | الحد الأدنى لطول كلمة المرور | stub | `py:kazmax.ports.identity:PasswordPolicy.min_length` |
-| `identity.password.pbkdf2` | Passwords hashed with PBKDF2 (FIPS) | كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS) | stub | `py:kazmax.adapters.identity.password_pbkdf2:Pbkdf2Passwords` |
-| `identity.password_reset` | Password reset | إعادة تعيين كلمة المرور | stub | `py:kazmax.services.identity.sign_in:SignInService.forgot_password` |
-| `identity.policy.ip_allowlist` | IP allowlists | قوائم عناوين IP المسموحة | stub | `py:kazmax.services.identity.policies:AccessPolicyService.save_ip_allowlist` |
-| `identity.policy.methods` | Allowed sign-in methods | طرق الدخول المسموحة | stub | `py:kazmax.services.identity.policies:AccessPolicyService.set_allowed_methods` |
-| `identity.policy.mfa` | Two-step sign-in policy | سياسة التحقق بخطوتين | stub | `py:kazmax.services.identity.policies:AccessPolicyService.set_mfa_policy` |
-| `identity.policy.network_check` | Network check on every request | فحص الشبكة في كل طلب | stub | `py:kazmax.services.identity.policies:AccessPolicyService.check_network` |
-| `identity.policy.password` | Password policy | سياسة كلمات المرور | stub | `py:kazmax.services.identity.policies:AccessPolicyService.set_password_policy` |
-| `identity.policy.self_sign_up` | Self sign-up into an organisation | التسجيل الذاتي في الجهة | stub | `py:kazmax.services.identity.policies:AccessPolicyService.set_self_sign_up` |
-| `identity.policy.session` | Session timeout policy | سياسة مهلة الجلسات | stub | `py:kazmax.services.identity.policies:AccessPolicyService.set_session_policy` |
-| `identity.saml.adfs` | Active Directory Federation Services | خدمات اتحاد Active Directory | stub | `py:kazmax.adapters.identity.saml_adfs:AdfsSaml` |
-| `identity.saml.generic` | SAML 2.0 (any provider) | SAML 2.0 (أي مزوّد) | stub | `py:kazmax.adapters.identity.saml_generic:Saml2` |
-| `identity.saml.shibboleth` | Shibboleth and research federations | شيبوليث واتحادات البحث العلمي | stub | `py:kazmax.adapters.identity.saml_shibboleth:ShibbolethSaml` |
-| `identity.scim` | SCIM 2.0 provisioning | تزويد المستخدمين عبر SCIM 2.0 | stub | `py:kazmax.adapters.identity.scim:Scim2Provisioning` |
-| `identity.scim.tokens` | SCIM tokens | رموز SCIM | stub | `py:kazmax.services.identity.sso:SsoService.issue_scim_token` |
-| `identity.service_accounts` | Service accounts | حسابات الخدمة | stub | `py:kazmax.services.identity.machine:MachineAccessService.create_service_account` |
-| `identity.service_accounts.disable` | Disable service accounts | تعطيل حسابات الخدمة | stub | `py:kazmax.services.identity.machine:MachineAccessService.disable_service_account` |
-| `identity.session.absolute_timeout` | Absolute session timeout | المهلة القصوى للجلسة | stub | `py:kazmax.ports.identity:SessionPolicy.absolute_hours` |
-| `identity.session.idle_timeout` | Idle session timeout | مهلة الجلسة عند الخمول | stub | `py:kazmax.ports.identity:SessionPolicy.idle_minutes` |
-| `identity.session.ip_binding` | Sessions bound to their network | ربط الجلسات بشبكتها | stub | `py:kazmax.ports.identity:SessionPolicy.bind_to_ip` |
-| `identity.session.limit` | Session limit per person | حد الجلسات لكل شخص | stub | `py:kazmax.ports.identity:SessionPolicy.max_sessions` |
-| `identity.sessions.list` | See your sessions | عرض جلساتك | stub | `py:kazmax.services.identity.sessions:SessionService.my_sessions` |
-| `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | stub | `py:kazmax.adapters.identity.sessions_postgres:PostgresSessionStore` |
-| `identity.sessions.redis` | Sessions in Redis | الجلسات في Redis | stub | `py:kazmax.adapters.identity.sessions_redis:RedisSessionStore` |
-| `identity.sessions.revoke` | End a session | إنهاء جلسة | stub | `py:kazmax.services.identity.sessions:SessionService.revoke_session` |
-| `identity.sessions.revoke_all` | Sign a member out everywhere | إخراج عضو من جميع الجلسات | stub | `py:kazmax.services.identity.sessions:SessionService.revoke_member_sessions` |
-| `identity.sessions.timeout` | Idle and absolute session timeouts | مهلة الخمول والمهلة القصوى للجلسات | stub | `py:kazmax.services.identity.sessions:SessionService.enforce_policy` |
-| `identity.sign_in.code` | Sign in with a one-time code | الدخول برمز لمرة واحدة | stub | `py:kazmax.services.identity.sign_in:SignInService.send_sign_in_code` |
-| `identity.sign_in.directory` | Sign in with a directory account | الدخول بحساب الدليل | stub | `py:kazmax.services.identity.sign_in:SignInService.sign_in_directory` |
-| `identity.sign_in.federated` | Sign in through an identity provider | الدخول عبر مزوّد هوية | stub | `py:kazmax.services.identity.sign_in:SignInService.begin_federated` |
-| `identity.sign_in.passkey` | Passwordless sign-in with passkeys | الدخول دون كلمة مرور بمفاتيح المرور | stub | `py:kazmax.services.identity.sign_in:SignInService.sign_in_passkey` |
-| `identity.sign_in.password` | Sign in with a password | الدخول بكلمة المرور | stub | `py:kazmax.services.identity.sign_in:SignInService.sign_in_password` |
-| `identity.sign_in.push_approval` | Sign in by approving in an identity app | الدخول بالموافقة في تطبيق الهوية | stub | `py:kazmax.services.identity.sign_in:SignInService.poll_federated` |
-| `identity.sign_in_events` | Sign-in events | أحداث تسجيل الدخول | stub | `py:kazmax.services.identity.sessions:SessionService.sign_in_events` |
-| `identity.sign_out` | Sign out | تسجيل الخروج | stub | `py:kazmax.services.identity.sign_in:SignInService.sign_out` |
-| `identity.sign_out.federated` | Single logout with the identity provider | الخروج الموحّد مع مزوّد الهوية | stub | `py:kazmax.services.identity.sign_in:SignInService.handle_provider_logout` |
-| `identity.sign_up` | Sign up | إنشاء حساب | stub | `py:kazmax.services.identity.sign_in:SignInService.sign_up` |
-| `identity.social.apple` | Sign in with Apple | الدخول بحساب آبل | stub | `py:kazmax.adapters.identity.social_apple:AppleSignIn` |
-| `identity.social.github` | Sign in with GitHub | الدخول بحساب جت هب | stub | `py:kazmax.adapters.identity.social_github:GitHubSignIn` |
-| `identity.social.google` | Sign in with Google | الدخول بحساب جوجل | stub | `py:kazmax.adapters.identity.social_google:GoogleSignIn` |
-| `identity.social.linkedin` | Sign in with LinkedIn | الدخول بحساب لينكدإن | stub | `py:kazmax.adapters.identity.social_linkedin:LinkedInSignIn` |
-| `identity.social.microsoft` | Sign in with Microsoft | الدخول بحساب مايكروسوفت | stub | `py:kazmax.adapters.identity.social_microsoft:MicrosoftAccountSignIn` |
-| `identity.social.x` | Sign in with X | الدخول بحساب إكس | stub | `py:kazmax.adapters.identity.social_x:XSignIn` |
-| `identity.sso.connections` | Single sign-on connections | اتصالات الدخول الموحّد | stub | `py:kazmax.services.identity.sso:SsoService.add_connection` |
-| `identity.sso.enforcement` | Require single sign-on | فرض الدخول الموحّد | stub | `py:kazmax.services.identity.policies:AccessPolicyService.enforce_sso` |
-| `identity.sso.group_mapping` | Directory groups to roles | ربط مجموعات الدليل بالأدوار | stub | `py:kazmax.services.identity.sso:SsoService.map_groups` |
-| `identity.sso.jit` | Member created at first sign-in | إنشاء العضو عند أول دخول | stub | `py:kazmax.services.identity.sso:SsoService.provision_just_in_time` |
-| `identity.sso.key_rotation` | Provider key rotation | تدوير مفاتيح المزوّد | stub | `py:kazmax.services.identity.sso:SsoService.rotate_provider_keys` |
-| `identity.sso.metadata` | Service provider metadata | البيانات الوصفية لمزوّد الخدمة | stub | `py:kazmax.services.identity.sso:SsoService.provider_metadata` |
-| `identity.sso.test` | Test a sign-in connection | اختبار اتصال الدخول | stub | `py:kazmax.services.identity.sso:SsoService.test_connection` |
-| `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | stub | `py:kazmax.adapters.identity.policies_postgres:PostgresAccessPolicies` |
-| `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | stub | `py:kazmax.adapters.identity.machine_postgres:PostgresMachineAccess` |
-| `identity.store.users` | Users and linked identities in Postgres | المستخدمون والهويات المرتبطة في Postgres | stub | `py:kazmax.adapters.identity.users_postgres:PostgresUserStore` |
+| `identity.account.delete` | Delete your own account | حذف حسابك | stub | `py:kazmax.modules.identity.services.accounts:AccountService.delete_my_account` |
+| `identity.account.email` | Change your email address | تغيير البريد الإلكتروني | stub | `py:kazmax.modules.identity.services.accounts:AccountService.change_email` |
+| `identity.account.export` | Export your own data | تصدير بياناتك | stub | `py:kazmax.modules.identity.services.accounts:AccountService.export_my_data` |
+| `identity.account.linked_identities` | Linked sign-ins | حسابات الدخول المرتبطة | stub | `py:kazmax.modules.identity.services.accounts:AccountService.linked_identities` |
+| `identity.account.passkeys` | Manage your passkeys | إدارة مفاتيح المرور | stub | `py:kazmax.modules.identity.services.accounts:AccountService.add_passkey` |
+| `identity.account.password` | Change your password | تغيير كلمة المرور | stub | `py:kazmax.modules.identity.services.accounts:AccountService.change_password` |
+| `identity.account.profile` | Edit your own profile | تعديل ملفك الشخصي | stub | `py:kazmax.modules.identity.services.accounts:AccountService.update_profile` |
+| `identity.account.recovery_codes` | Make new recovery codes | إنشاء رموز استرداد جديدة | stub | `py:kazmax.modules.identity.services.accounts:AccountService.new_recovery_codes` |
+| `identity.account.totp` | Add an authenticator app | إضافة تطبيق مصادقة | stub | `py:kazmax.modules.identity.services.accounts:AccountService.enrol_totp` |
+| `identity.api_keys` | API keys with scopes | مفاتيح الواجهة البرمجية مع النطاقات | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.create_api_key` |
+| `identity.api_keys.expiry` | API key expiry | انتهاء صلاحية مفاتيح الواجهة البرمجية | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.expire_due_keys` |
+| `identity.api_keys.personal` | Personal API keys | مفاتيح واجهة برمجية شخصية | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.create_personal_key` |
+| `identity.api_keys.revoke` | Revoke API keys | إلغاء مفاتيح الواجهة البرمجية | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.revoke_api_key` |
+| `identity.api_keys.rotate` | Rotate API keys | تدوير مفاتيح الواجهة البرمجية | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.rotate_api_key` |
+| `identity.break_glass` | Emergency (break-glass) access, audited | الوصول الطارئ مع التدقيق | stub | `py:kazmax.modules.identity.services.admin_access:AdminAccessService.open_break_glass` |
+| `identity.break_glass.setup` | Prepare emergency access | تهيئة الوصول الطارئ | stub | `py:kazmax.modules.identity.services.admin_access:AdminAccessService.prepare_break_glass` |
+| `identity.code.email` | One-time codes by email | رموز لمرة واحدة عبر البريد | stub | `py:kazmax.modules.identity.ports:CodeDelivery.EMAIL` |
+| `identity.code.sms` | One-time codes by SMS | رموز لمرة واحدة عبر الرسائل النصية | stub | `py:kazmax.modules.identity.ports:CodeDelivery.SMS` |
+| `identity.code.voice` | One-time codes by voice call | رموز لمرة واحدة عبر مكالمة صوتية | stub | `py:kazmax.modules.identity.ports:CodeDelivery.VOICE` |
+| `identity.code.whatsapp` | One-time codes by WhatsApp | رموز لمرة واحدة عبر واتساب | stub | `py:kazmax.modules.identity.ports:CodeDelivery.WHATSAPP` |
+| `identity.devices` | Device management | إدارة الأجهزة | stub | `py:kazmax.modules.identity.services.sessions:SessionService.devices` |
+| `identity.directory.entra_graph` | Microsoft Entra directory sync | مزامنة دليل مايكروسوفت إنترا | stub | `py:kazmax.modules.identity.adapters.directory_entra:EntraDirectory` |
+| `identity.directory.google` | Google Workspace directory sync | مزامنة دليل جوجل ورك سبيس | stub | `py:kazmax.modules.identity.adapters.directory_google:GoogleDirectory` |
+| `identity.directory.sync` | Directory sync | مزامنة الدليل | stub | `py:kazmax.modules.identity.services.sso:SsoService.sync_directory` |
+| `identity.email_verification` | Email verification | التحقق من البريد الإلكتروني | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.verify_email` |
+| `identity.home_realm_discovery` | Find the sign-in method from the email address | تحديد طريقة الدخول من البريد الإلكتروني | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.discover` |
+| `identity.human_check.altcha` | Human check (ALTCHA, self-hosted) | التحقق البشري (ALTCHA باستضافة ذاتية) | stub | `py:kazmax.modules.identity.adapters.human_altcha:AltchaHumanCheck` |
+| `identity.human_check.hcaptcha` | Human check (hCaptcha) | التحقق البشري (hCaptcha) | stub | `py:kazmax.modules.identity.adapters.human_hcaptcha:HCaptchaHumanCheck` |
+| `identity.human_check.recaptcha` | Human check (reCAPTCHA) | التحقق البشري (reCAPTCHA) | stub | `py:kazmax.modules.identity.adapters.human_recaptcha:RecaptchaHumanCheck` |
+| `identity.human_check.turnstile` | Human check (Cloudflare Turnstile) | التحقق البشري (Cloudflare Turnstile) | stub | `py:kazmax.modules.identity.adapters.human_turnstile:TurnstileHumanCheck` |
+| `identity.impersonation` | Act as a member with their consent, audited | التصرّف بصفة عضو بموافقته مع التدقيق | stub | `py:kazmax.modules.identity.services.admin_access:AdminAccessService.impersonate` |
+| `identity.ldap.active_directory` | Active Directory | أكتيف دايركتوري | stub | `py:kazmax.modules.identity.adapters.active_directory:ActiveDirectory` |
+| `identity.ldap.generic` | LDAP directory | دليل LDAP | stub | `py:kazmax.modules.identity.adapters.ldap:LdapDirectory` |
+| `identity.lockout` | Lockout after repeated failures | القفل بعد محاولات فاشلة متكررة | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.check_lockout` |
+| `identity.magic_link` | Sign in with an emailed link | الدخول برابط عبر البريد | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.send_magic_link` |
+| `identity.mfa.challenge` | Two-step sign-in | التحقق بخطوتين | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.second_factor` |
+| `identity.mfa.phishing_resistant` | Phishing-resistant factors only | عوامل مقاومة للتصيّد فقط | stub | `py:kazmax.modules.identity.ports:MfaPolicy.phishing_resistant_only` |
+| `identity.mfa.recovery_codes` | Recovery codes | رموز الاسترداد | stub | `py:kazmax.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes` |
+| `identity.mfa.remember_device` | Remember trusted devices | تذكّر الأجهزة الموثوقة | stub | `py:kazmax.modules.identity.ports:MfaPolicy.remember_device_days` |
+| `identity.mfa.step_up` | Step-up before sensitive actions | تأكيد إضافي قبل الإجراءات الحساسة | stub | `py:kazmax.modules.identity.services.sessions:SessionService.step_up` |
+| `identity.mfa.totp` | Authenticator app codes (TOTP) | رموز تطبيق المصادقة (TOTP) | stub | `py:kazmax.modules.identity.adapters.totp:BuiltinTotp` |
+| `identity.national.ae_uae_pass` | UAE PASS | الهوية الرقمية الإماراتية (UAE PASS) | stub | `py:kazmax.modules.identity.adapters.national_ae_uae_pass:UaePass` |
+| `identity.national.bh_ekey` | Bahrain eKey | المفتاح الإلكتروني (البحرين) | stub | `py:kazmax.modules.identity.adapters.national_bh_ekey:BahrainEKey` |
+| `identity.national.eu_eidas` | EU eIDAS and EUDI Wallet | الهوية الأوروبية eIDAS ومحفظة الهوية الرقمية | stub | `py:kazmax.modules.identity.adapters.national_eu_eidas:EidasIdentity` |
+| `identity.national.kw_mobile_id` | Kuwait Mobile ID | الهوية المدنية عبر الجوال (الكويت) | stub | `py:kazmax.modules.identity.adapters.national_kw_mobile_id:KuwaitMobileId` |
+| `identity.national.om_eid` | Oman eID | الهوية الإلكترونية (سلطنة عُمان) | stub | `py:kazmax.modules.identity.adapters.national_om_eid:OmanEid` |
+| `identity.national.qa_nas` | Qatar national authentication | نظام التوثيق الوطني (قطر) | stub | `py:kazmax.modules.identity.adapters.national_qa_nas:QatarNationalAuth` |
+| `identity.national.sa_nafath` | Nafath (Saudi Arabia) | نفاذ (المملكة العربية السعودية) | stub | `py:kazmax.modules.identity.adapters.national_sa_nafath:Nafath` |
+| `identity.national.sg_singpass` | Singpass (Singapore) | سينغباس (سنغافورة) | stub | `py:kazmax.modules.identity.adapters.national_sg_singpass:Singpass` |
+| `identity.national.uk_one_login` | GOV.UK One Login | الدخول الموحّد للحكومة البريطانية (GOV.UK One Login) | stub | `py:kazmax.modules.identity.adapters.national_uk_one_login:GovUkOneLogin` |
+| `identity.national.us_login_gov` | Login.gov (United States) | Login.gov (الولايات المتحدة) | stub | `py:kazmax.modules.identity.adapters.national_us_login_gov:LoginGov` |
+| `identity.network.surfaces` | Allowlists for web, API, SCIM and chat webhooks | قوائم مسموحة للويب والواجهة البرمجية وSCIM وخطافات المحادثة | stub | `py:kazmax.modules.identity.ports:NetworkSurface` |
+| `identity.new_device_alert` | New-device sign-in alerts | تنبيهات الدخول من جهاز جديد | stub | `py:kazmax.modules.identity.services.sessions:SessionService.alert_new_device` |
+| `identity.oauth.apps` | Register third-party apps | تسجيل التطبيقات الخارجية | stub | `py:kazmax.modules.identity.services.oauth_apps:OAuthAppService.register_app` |
+| `identity.oauth.consent` | Member consent to apps | موافقة الأعضاء على التطبيقات | stub | `py:kazmax.modules.identity.services.oauth_apps:OAuthAppService.consent` |
+| `identity.oauth.device` | Device sign-in for the command line | تسجيل دخول الأجهزة لسطر الأوامر | stub | `py:kazmax.modules.identity.services.oauth_apps:OAuthAppService.approve_device` |
+| `identity.oauth.dynamic_registration` | Dynamic app registration | التسجيل التلقائي للتطبيقات | stub | `py:kazmax.modules.identity.services.oauth_apps:OAuthAppService.allow_dynamic_registration` |
+| `identity.oauth.grants` | Take back an app's access | سحب صلاحية تطبيق | stub | `py:kazmax.modules.identity.services.oauth_apps:OAuthAppService.revoke_app_access` |
+| `identity.oauth.pkce` | PKCE required for every app | اشتراط PKCE لكل تطبيق | stub | `py:kazmax.modules.identity.ports:OAuthClient.pkce_required` |
+| `identity.oauth.server` | OAuth 2.0 server for third-party apps | خادم OAuth 2.0 للتطبيقات الخارجية | stub | `py:kazmax.modules.identity.adapters.oauth_server:BuiltinOAuthServer` |
+| `identity.oidc.auth0` | Auth0 | أوث زيرو | stub | `py:kazmax.modules.identity.adapters.oidc_auth0:Auth0Oidc` |
+| `identity.oidc.authentik` | authentik | أوثنتيك | stub | `py:kazmax.modules.identity.adapters.oidc_authentik:AuthentikOidc` |
+| `identity.oidc.entra_id` | Microsoft Entra ID | مايكروسوفت إنترا آي دي | stub | `py:kazmax.modules.identity.adapters.oidc_entra_id:EntraIdOidc` |
+| `identity.oidc.generic` | OpenID Connect (any provider) | OpenID Connect (أي مزوّد) | stub | `py:kazmax.modules.identity.adapters.oidc_generic:GenericOidc` |
+| `identity.oidc.google_workspace` | Google Workspace | جوجل ورك سبيس | stub | `py:kazmax.modules.identity.adapters.oidc_google:GoogleWorkspaceOidc` |
+| `identity.oidc.jumpcloud` | JumpCloud | جمب كلاود | stub | `py:kazmax.modules.identity.adapters.oidc_jumpcloud:JumpCloudOidc` |
+| `identity.oidc.keycloak` | Keycloak | كيكلوك | stub | `py:kazmax.modules.identity.adapters.oidc_keycloak:KeycloakOidc` |
+| `identity.oidc.okta` | Okta | أوكتا | stub | `py:kazmax.modules.identity.adapters.oidc_okta:OktaOidc` |
+| `identity.oidc.onelogin` | OneLogin | ون لوجين | stub | `py:kazmax.modules.identity.adapters.oidc_onelogin:OneLoginOidc` |
+| `identity.oidc.ping` | Ping Identity | بينغ آيدنتيتي | stub | `py:kazmax.modules.identity.adapters.oidc_ping:PingOidc` |
+| `identity.oidc.zitadel` | ZITADEL | زيتادل | stub | `py:kazmax.modules.identity.adapters.oidc_zitadel:ZitadelOidc` |
+| `identity.passkeys` | Passkeys and security keys | مفاتيح المرور ومفاتيح الأمان | stub | `py:kazmax.modules.identity.adapters.passkeys:WebAuthnPasskeys` |
+| `identity.password.argon2` | Passwords hashed with Argon2id | كلمات مرور محفوظة بتجزئة Argon2id | stub | `py:kazmax.modules.identity.adapters.password_argon2:Argon2Passwords` |
+| `identity.password.breach.hibp` | Breached-password check (Have I Been Pwned) | فحص كلمات المرور المسرّبة (Have I Been Pwned) | stub | `py:kazmax.modules.identity.adapters.breach_hibp:HibpBreachCheck` |
+| `identity.password.breach.offline` | Breached-password check (offline list) | فحص كلمات المرور المسرّبة (قائمة محلية) | stub | `py:kazmax.modules.identity.adapters.breach_offline:OfflineBreachList` |
+| `identity.password.expiry` | Password expiry | انتهاء صلاحية كلمة المرور | stub | `py:kazmax.modules.identity.ports:PasswordPolicy.max_age_days` |
+| `identity.password.history` | No reuse of recent passwords | منع إعادة استخدام كلمات المرور الأخيرة | stub | `py:kazmax.modules.identity.ports:PasswordPolicy.history` |
+| `identity.password.length` | Minimum password length | الحد الأدنى لطول كلمة المرور | stub | `py:kazmax.modules.identity.ports:PasswordPolicy.min_length` |
+| `identity.password.pbkdf2` | Passwords hashed with PBKDF2 (FIPS) | كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS) | stub | `py:kazmax.modules.identity.adapters.password_pbkdf2:Pbkdf2Passwords` |
+| `identity.password_reset` | Password reset | إعادة تعيين كلمة المرور | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.forgot_password` |
+| `identity.policy.ip_allowlist` | IP allowlists | قوائم عناوين IP المسموحة | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.save_ip_allowlist` |
+| `identity.policy.methods` | Allowed sign-in methods | طرق الدخول المسموحة | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.set_allowed_methods` |
+| `identity.policy.mfa` | Two-step sign-in policy | سياسة التحقق بخطوتين | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.set_mfa_policy` |
+| `identity.policy.network_check` | Network check on every request | فحص الشبكة في كل طلب | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.check_network` |
+| `identity.policy.password` | Password policy | سياسة كلمات المرور | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.set_password_policy` |
+| `identity.policy.self_sign_up` | Self sign-up into an organisation | التسجيل الذاتي في الجهة | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.set_self_sign_up` |
+| `identity.policy.session` | Session timeout policy | سياسة مهلة الجلسات | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.set_session_policy` |
+| `identity.saml.adfs` | Active Directory Federation Services | خدمات اتحاد Active Directory | stub | `py:kazmax.modules.identity.adapters.saml_adfs:AdfsSaml` |
+| `identity.saml.generic` | SAML 2.0 (any provider) | SAML 2.0 (أي مزوّد) | stub | `py:kazmax.modules.identity.adapters.saml_generic:Saml2` |
+| `identity.saml.shibboleth` | Shibboleth and research federations | شيبوليث واتحادات البحث العلمي | stub | `py:kazmax.modules.identity.adapters.saml_shibboleth:ShibbolethSaml` |
+| `identity.scim` | SCIM 2.0 provisioning | تزويد المستخدمين عبر SCIM 2.0 | stub | `py:kazmax.modules.identity.adapters.scim:Scim2Provisioning` |
+| `identity.scim.tokens` | SCIM tokens | رموز SCIM | stub | `py:kazmax.modules.identity.services.sso:SsoService.issue_scim_token` |
+| `identity.service_accounts` | Service accounts | حسابات الخدمة | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.create_service_account` |
+| `identity.service_accounts.disable` | Disable service accounts | تعطيل حسابات الخدمة | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.disable_service_account` |
+| `identity.session.absolute_timeout` | Absolute session timeout | المهلة القصوى للجلسة | stub | `py:kazmax.modules.identity.ports:SessionPolicy.absolute_hours` |
+| `identity.session.idle_timeout` | Idle session timeout | مهلة الجلسة عند الخمول | stub | `py:kazmax.modules.identity.ports:SessionPolicy.idle_minutes` |
+| `identity.session.ip_binding` | Sessions bound to their network | ربط الجلسات بشبكتها | stub | `py:kazmax.modules.identity.ports:SessionPolicy.bind_to_ip` |
+| `identity.session.limit` | Session limit per person | حد الجلسات لكل شخص | stub | `py:kazmax.modules.identity.ports:SessionPolicy.max_sessions` |
+| `identity.sessions.list` | See your sessions | عرض جلساتك | stub | `py:kazmax.modules.identity.services.sessions:SessionService.my_sessions` |
+| `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | stub | `py:kazmax.modules.identity.adapters.sessions_postgres:PostgresSessionStore` |
+| `identity.sessions.redis` | Sessions in Redis | الجلسات في Redis | stub | `py:kazmax.modules.identity.adapters.sessions_redis:RedisSessionStore` |
+| `identity.sessions.revoke` | End a session | إنهاء جلسة | stub | `py:kazmax.modules.identity.services.sessions:SessionService.revoke_session` |
+| `identity.sessions.revoke_all` | Sign a member out everywhere | إخراج عضو من جميع الجلسات | stub | `py:kazmax.modules.identity.services.sessions:SessionService.revoke_member_sessions` |
+| `identity.sessions.timeout` | Idle and absolute session timeouts | مهلة الخمول والمهلة القصوى للجلسات | stub | `py:kazmax.modules.identity.services.sessions:SessionService.enforce_policy` |
+| `identity.sign_in.code` | Sign in with a one-time code | الدخول برمز لمرة واحدة | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.send_sign_in_code` |
+| `identity.sign_in.directory` | Sign in with a directory account | الدخول بحساب الدليل | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.sign_in_directory` |
+| `identity.sign_in.federated` | Sign in through an identity provider | الدخول عبر مزوّد هوية | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.begin_federated` |
+| `identity.sign_in.passkey` | Passwordless sign-in with passkeys | الدخول دون كلمة مرور بمفاتيح المرور | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.sign_in_passkey` |
+| `identity.sign_in.password` | Sign in with a password | الدخول بكلمة المرور | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.sign_in_password` |
+| `identity.sign_in.push_approval` | Sign in by approving in an identity app | الدخول بالموافقة في تطبيق الهوية | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.poll_federated` |
+| `identity.sign_in_events` | Sign-in events | أحداث تسجيل الدخول | stub | `py:kazmax.modules.identity.services.sessions:SessionService.sign_in_events` |
+| `identity.sign_out` | Sign out | تسجيل الخروج | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.sign_out` |
+| `identity.sign_out.federated` | Single logout with the identity provider | الخروج الموحّد مع مزوّد الهوية | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.handle_provider_logout` |
+| `identity.sign_up` | Sign up | إنشاء حساب | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.sign_up` |
+| `identity.social.apple` | Sign in with Apple | الدخول بحساب آبل | stub | `py:kazmax.modules.identity.adapters.social_apple:AppleSignIn` |
+| `identity.social.github` | Sign in with GitHub | الدخول بحساب جت هب | stub | `py:kazmax.modules.identity.adapters.social_github:GitHubSignIn` |
+| `identity.social.google` | Sign in with Google | الدخول بحساب جوجل | stub | `py:kazmax.modules.identity.adapters.social_google:GoogleSignIn` |
+| `identity.social.linkedin` | Sign in with LinkedIn | الدخول بحساب لينكدإن | stub | `py:kazmax.modules.identity.adapters.social_linkedin:LinkedInSignIn` |
+| `identity.social.microsoft` | Sign in with Microsoft | الدخول بحساب مايكروسوفت | stub | `py:kazmax.modules.identity.adapters.social_microsoft:MicrosoftAccountSignIn` |
+| `identity.social.x` | Sign in with X | الدخول بحساب إكس | stub | `py:kazmax.modules.identity.adapters.social_x:XSignIn` |
+| `identity.sso.connections` | Single sign-on connections | اتصالات الدخول الموحّد | stub | `py:kazmax.modules.identity.services.sso:SsoService.add_connection` |
+| `identity.sso.enforcement` | Require single sign-on | فرض الدخول الموحّد | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.enforce_sso` |
+| `identity.sso.group_mapping` | Directory groups to roles | ربط مجموعات الدليل بالأدوار | stub | `py:kazmax.modules.identity.services.sso:SsoService.map_groups` |
+| `identity.sso.jit` | Member created at first sign-in | إنشاء العضو عند أول دخول | stub | `py:kazmax.modules.identity.services.sso:SsoService.provision_just_in_time` |
+| `identity.sso.key_rotation` | Provider key rotation | تدوير مفاتيح المزوّد | stub | `py:kazmax.modules.identity.services.sso:SsoService.rotate_provider_keys` |
+| `identity.sso.metadata` | Service provider metadata | البيانات الوصفية لمزوّد الخدمة | stub | `py:kazmax.modules.identity.services.sso:SsoService.provider_metadata` |
+| `identity.sso.test` | Test a sign-in connection | اختبار اتصال الدخول | stub | `py:kazmax.modules.identity.services.sso:SsoService.test_connection` |
+| `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | stub | `py:kazmax.modules.identity.adapters.policies_postgres:PostgresAccessPolicies` |
+| `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | stub | `py:kazmax.modules.identity.adapters.machine_postgres:PostgresMachineAccess` |
+| `identity.store.users` | Users and linked identities in Postgres | المستخدمون والهويات المرتبطة في Postgres | stub | `py:kazmax.modules.identity.adapters.users_postgres:PostgresUserStore` |
 | `identity.table.api_keys` | Table: API keys | جدول: مفاتيح الواجهة البرمجية | stub | `table:api_keys` |
 | `identity.table.ip_allowlists` | Table: IP allowlists | جدول: قوائم العناوين المسموحة | stub | `table:ip_allowlists` |
 | `identity.table.mfa_policies` | Table: two-step sign-in policies | جدول: سياسات التحقق بخطوتين | stub | `table:mfa_policies` |
@@ -363,9 +363,9 @@ calling it raises `NotWired`.
 | `identity.table.user_sessions` | Table: sessions and devices | جدول: الجلسات والأجهزة | stub | `table:user_sessions` |
 | `identity.table.users` | Table: users (global) | جدول: المستخدمون (عامة) | stub | `table:users` |
 | `identity.table.workload_identities` | Table: workload identities | جدول: هويات أعباء العمل | stub | `table:workload_identities` |
-| `identity.tenant_switch` | Switch between organisations | التنقّل بين الجهات | stub | `py:kazmax.services.identity.sign_in:SignInService.switch_organisation` |
-| `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | stub | `py:kazmax.adapters.identity.tokens:BuiltinOneTimeTokens` |
-| `identity.workload_identity` | Workload identity, with no stored keys | هوية أعباء العمل دون مفاتيح مخزّنة | stub | `py:kazmax.services.identity.machine:MachineAccessService.add_workload_identity` |
+| `identity.tenant_switch` | Switch between organisations | التنقّل بين الجهات | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.switch_organisation` |
+| `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | stub | `py:kazmax.modules.identity.adapters.tokens:BuiltinOneTimeTokens` |
+| `identity.workload_identity` | Workload identity, with no stored keys | هوية أعباء العمل دون مفاتيح مخزّنة | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.add_workload_identity` |
 
 ## x_accounts
 

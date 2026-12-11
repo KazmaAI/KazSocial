@@ -1,0 +1,10 @@
+id = "identity"
+version = "0.1.0"
+title_en = "Identity"
+title_ar = "الهوية وتسجيل الدخول"
+layer = 2
+kernel = ">=0.1,<1"
+requires = ["storage", "security", "tenancy"]
+prefixes = ["identity."]
+table_prefixes = ["user_", "service_", "workload_", "sso_", "scim_", "api_", "access_", "role_", "separation_", "ip_", "mfa_", "oauth_"]
+global_tables = ["user_identities", "user_credentials", "user_sessions"]

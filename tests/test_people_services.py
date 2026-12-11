@@ -34,7 +34,7 @@ OPTIONS = people_options()
 PACKAGE = Path(kazmax.__file__).resolve().parent
 SERVICE_PACKAGES = (
     "kazmax.modules.tenancy.services",
-    "kazmax.services.identity",
+    "kazmax.modules.identity.services",
     "kazmax.services.approvals",
     "kazmax.services.channels",
 )

@@ -58,7 +58,7 @@ class SampleTree:
 
 
 #: The modules that hold what the people part used to own (docs/08-modules.md, step 3).
-PEOPLE_MODULES: tuple[str, ...] = ("tenancy", "i18n")
+PEOPLE_MODULES: tuple[str, ...] = ("tenancy", "identity", "i18n")
 
 
 def people_options() -> tuple[object, ...]:

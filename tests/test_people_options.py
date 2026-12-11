@@ -50,11 +50,11 @@ def _doc_tables() -> frozenset[str]:
 
 
 def _my_files() -> list[Path]:
-    files = [PACKAGE / "ports" / f"{n}.py" for n in ("identity", "approvals", "channels", "notifications")]
+    files = [PACKAGE / "ports" / f"{n}.py" for n in ("approvals", "channels", "notifications")]
     for module in PEOPLE_MODULES:
         files += sorted((PACKAGE / "modules" / module).rglob("*.py"))
     for folder in ("adapters/identity", "adapters/channels", "adapters/notifications",
-                   "services/identity", "services/approvals", "services/channels", "api", "ui"):
+                   "services/approvals", "services/channels", "api", "ui"):
         files += sorted((PACKAGE / folder).glob("*.py"))
     files.append(PACKAGE / "options" / "areas" / "people.py")
     files += sorted((ROOT / "tests").glob("test_people_*.py"))

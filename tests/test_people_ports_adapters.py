@@ -39,7 +39,7 @@ PACKAGE = Path(kazmax.__file__).resolve().parent
 #: The people part's modules (tenancy so far), then its areas not yet moved.
 PORT_MODULES = (
     *(f"kazmax.modules.{m}.ports" for m in PEOPLE_MODULES),
-    *(f"kazmax.ports.{name}" for name in ("identity", "approvals", "channels", "notifications")),
+    *(f"kazmax.ports.{name}" for name in ("approvals", "channels", "notifications")),
 )
 ADAPTER_PACKAGES = (*(f"kazmax.modules.{m}.adapters" for m in PEOPLE_MODULES
                       if (Path(kazmax.__file__).parent / "modules" / m / "adapters").is_dir()),

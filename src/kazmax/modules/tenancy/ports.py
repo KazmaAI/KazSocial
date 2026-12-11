@@ -3,7 +3,7 @@
 The organisation (the tenant) is the boundary of everything KazmaX keeps:
 every row carries it and every call names it through
 :class:`~kazmax.kernel.context.Context`. Roles and grants are in
-:mod:`kazmax.modules.tenancy.ports`; sign-in is in :mod:`kazmax.ports.identity`.
+:mod:`kazmax.modules.tenancy.ports`; sign-in is in :mod:`kazmax.modules.identity.ports`.
 
 The listing types (:class:`~kazmax.kernel.paging.PageRequest`,
 :class:`~kazmax.kernel.paging.PageOf`) and the numeral and calendar systems
@@ -646,7 +646,7 @@ class DomainVerifierPort(Port):
 # 
 # There is one answer per decision (docs/03-lessons.md, lesson 9): every
 # surface asks :class:`PolicyEnginePort` through
-# :class:`kazmax.services.identity.access.AuthzService`, never a copy of the rule.
+# :class:`kazmax.modules.identity.services.access.AuthzService`, never a copy of the rule.
 # ============================================================================
 
 RoleId = NewType("RoleId", UUID)
