@@ -28,7 +28,8 @@ from kazmax.options import gates
 from kazmax.options.anchors import resolve_py
 from kazmax.kernel.base import Adapter, Port
 
-PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics")
+PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics",
+                "evals")
 ADAPTER_PACKAGES = ("models", "tools", "memory", "knowledge", "moderation", "analytics")
 SERVICE_PACKAGES = ("agent", "behaviour", "memory", "knowledge", "moderation", "analytics")
 #: The intelligence options, with those that moved into the intelligence modules.
@@ -61,7 +62,7 @@ def adapters() -> list[type[Adapter]]:
 
 @pytest.fixture(scope="module")
 def service_modules() -> list[ModuleType]:
-    return _modules("kazmax.services", SERVICE_PACKAGES) + gates.import_all("kazmax.evals")
+    return _modules("kazmax.services", SERVICE_PACKAGES)
 
 
 # -- ports and adapters ------------------------------------------------------
@@ -156,7 +157,7 @@ def test_options_anchored_to_methods_raise_their_own_id(service_modules) -> None
     _problems, raised = service_problems(service_classes(service_modules), BY_ID)
     for opt in OPTIONS:
         target = opt.anchor.removeprefix("py:")
-        if target.startswith(("kazmax.services.", "kazmax.evals.")):
+        if target.startswith(("kazmax.services.", "kazmax.evals.")) or ".services." in target:
             assert callable(resolve_py(target)), opt.id
             assert raised.get(target) == opt.id, f"{opt.id} is anchored to {target}"
 

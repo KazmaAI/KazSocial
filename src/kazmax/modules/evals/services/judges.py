@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.analytics import (
+from kazmax.modules.evals.ports import (
     EvalCase,
     EvalCaseId,
     EvalRunId,

@@ -7,7 +7,7 @@ with the class's option id.
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
-from kazmax.ports.analytics import (
+from kazmax.modules.evals.ports import (
     EvalCase,
     EvalKind,
     EvalResult,

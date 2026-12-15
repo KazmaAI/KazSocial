@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.analytics import EvalStorePort, EvalSuite
+from kazmax.modules.evals.ports import EvalStorePort, EvalSuite
 
 
 class BuiltinSuites:

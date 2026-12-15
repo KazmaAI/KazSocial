@@ -596,8 +596,8 @@ Still before wiring anything:
    **Flows done 16 Dec 2026.** The contract, tables, registries and stub
    loop are in `kazmax.modules.flows`. Nothing is wired.
    **Analytics done 16 Dec 2026.** `kazmax.modules.analytics`. Shared metrics
-   are the `METRICS` registry. `x_quota_used` is not one of them. Left for
-   this step: moving `evals`.
+   are the `METRICS` registry. `x_quota_used` is not one of them.
+   **Evals done 16 Dec 2026.** `kazmax.modules.evals`. Nothing in step 5 is wired.
 6. Move X into `networks.x`, with XDK only and its floors.
 7. The profiles.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),

@@ -1,0 +1,9 @@
+id = "evals"
+version = "0.1.0"
+title_en = "Evaluation"
+title_ar = "التقييم"
+layer = 5
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy", "models", "memory", "privacy", "knowledge", "agent"]
+prefixes = ["eval."]
+table_prefixes = ["eval_"]

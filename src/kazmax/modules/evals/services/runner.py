@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.agent.ports import AgentService
-from kazmax.evals.judges import DualJudge
-from kazmax.ports.analytics import EvalCase, EvalResult, EvalRun, EvalRunId, EvalStorePort, EvalSuiteId
+from kazmax.modules.evals.services.judges import DualJudge
+from kazmax.modules.evals.ports import EvalCase, EvalResult, EvalRun, EvalRunId, EvalStorePort, EvalSuiteId
 
 
 @dataclass(frozen=True, slots=True)

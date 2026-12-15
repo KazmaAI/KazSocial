@@ -43,8 +43,9 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| testing | 58 | 0 | 58 |
+| testing | 17 | 0 | 17 |
 | conversations | 17 | 2 | 15 |
+| evals | 41 | 0 | 41 |
 | flows | 10 | 0 | 10 |
 | governor | 183 | 0 | 183 |
 | **all** | **2619** | **64** | **2555** |
@@ -2564,47 +2565,6 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `eval.data.cases` | Evaluation cases | حالات التقييم | stub | `table:eval_cases` |
-| `eval.data.results` | Evaluation results | نتائج التقييم | stub | `table:eval_results` |
-| `eval.data.runs` | Evaluation runs | عمليات التقييم | stub | `table:eval_runs` |
-| `eval.data.suites` | Evaluation suites | مجموعات التقييم | stub | `table:eval_suites` |
-| `eval.golden.export` | Golden set export | تصدير المجموعات المرجعية | stub | `py:kazmax.evals.golden:GoldenSets.export_set` |
-| `eval.golden.from_production` | Golden cases from approved drafts | حالات مرجعية من المسودات المعتمدة | stub | `py:kazmax.evals.golden:GoldenSets.from_approved_drafts` |
-| `eval.golden.import` | Golden set import | استيراد المجموعات المرجعية | stub | `py:kazmax.evals.golden:GoldenSets.import_set` |
-| `eval.golden.seal` | Sealed golden sets | المجموعات المرجعية المختومة | stub | `py:kazmax.evals.golden:GoldenSets.seal` |
-| `eval.judge.agreement` | Judge agreement | اتفاق الحكمين | stub | `py:kazmax.evals.judges:DualJudge.agreement` |
-| `eval.judge.calibration` | Judge calibration with people | معايرة الحكم مع البشر | stub | `py:kazmax.evals.judges:DualJudge.calibrate` |
-| `eval.judge.deepeval` | DeepEval metrics | مقاييس DeepEval | stub | `py:kazmax.adapters.analytics.evals:DeepEvalJudge` |
-| `eval.judge.model` | Model judge | حَكَم بنموذج لغوي | stub | `py:kazmax.adapters.analytics.evals:ModelJudge` |
-| `eval.judge.ragas` | Ragas metrics | مقاييس Ragas | stub | `py:kazmax.adapters.analytics.evals:RagasJudge` |
-| `eval.judge.second` | Second judge | الحكم الثاني | stub | `py:kazmax.evals.judges:DualJudge.judge` |
-| `eval.memory.attribution` | Attribution benchmark | قياس نسبة الأقوال | stub | `py:kazmax.evals.memory_bench:MemoryBenchmark.attribution` |
-| `eval.memory.forget` | Forgetting benchmark | قياس النسيان | stub | `py:kazmax.evals.memory_bench:MemoryBenchmark.forgetting` |
-| `eval.memory.public_benchmarks` | Public memory benchmarks | مقاييس الذاكرة العامة | stub | `py:kazmax.evals.memory_bench:MemoryBenchmark.import_long_memory_set` |
-| `eval.memory.recall_at_k` | Memory recall benchmark | قياس استرجاع الذاكرة | stub | `py:kazmax.evals.memory_bench:MemoryBenchmark.recall_at_k` |
-| `eval.memory.sensitive` | Sensitive-trait benchmark | قياس حماية السمات الحساسة | stub | `py:kazmax.evals.memory_bench:MemoryBenchmark.sensitivity` |
-| `eval.memory.time_words` | Time words benchmark | قياس كلمات الزمن | stub | `py:kazmax.evals.memory_bench:MemoryBenchmark.time_words` |
-| `eval.prompt_regression` | Prompt regression check | فحص تراجع التعليمات | stub | `py:kazmax.evals.runner:EvalRunner.compare` |
-| `eval.release_gate` | Release gate | بوابة الإصدار | stub | `py:kazmax.evals.runner:EvalRunner.release_gate` |
-| `eval.runner` | Evaluation runs | تشغيل التقييمات | stub | `py:kazmax.evals.runner:EvalRunner.run_suite` |
-| `eval.runner.case` | Case scoring | تقييم الحالة | stub | `py:kazmax.evals.runner:EvalRunner.run_case` |
-| `eval.score.chrf` | Translation overlap score (chrF) | درجة تطابق الترجمة (chrF) | stub | `py:kazmax.evals.scorers:Scorers.chrf` |
-| `eval.score.citations` | Citation precision | دقة الاستشهادات | stub | `py:kazmax.evals.scorers:Scorers.citation_precision` |
-| `eval.score.exact` | Exact answer score | درجة الإجابة المطابقة | stub | `py:kazmax.evals.scorers:Scorers.exact` |
-| `eval.score.language` | Language match score | درجة مطابقة اللغة | stub | `py:kazmax.evals.scorers:Scorers.language_match` |
-| `eval.score.length` | Length score | درجة الطول | stub | `py:kazmax.evals.scorers:Scorers.length_fits` |
-| `eval.store.postgres` | Evaluations in Postgres | التقييمات في Postgres | stub | `py:kazmax.adapters.analytics.evals:PostgresEvalStore` |
-| `eval.suite.escalation` | Escalation suite | مجموعة اختبارات التصعيد | stub | `py:kazmax.evals.suites:BuiltinSuites.escalation` |
-| `eval.suite.grounding` | Grounding suite | مجموعة اختبارات الاستناد إلى المصادر | stub | `py:kazmax.evals.suites:BuiltinSuites.grounding` |
-| `eval.suite.injection` | Injection resistance suite | مجموعة اختبارات مقاومة حقن التعليمات | stub | `py:kazmax.evals.suites:BuiltinSuites.injection` |
-| `eval.suite.language` | Language and dialect suite | مجموعة اختبارات اللغة واللهجة | stub | `py:kazmax.evals.suites:BuiltinSuites.language` |
-| `eval.suite.memory` | Memory suite | مجموعة اختبارات الذاكرة | stub | `py:kazmax.evals.suites:BuiltinSuites.memory` |
-| `eval.suite.moderation` | Moderation suite | مجموعة اختبارات الإشراف | stub | `py:kazmax.evals.suites:BuiltinSuites.moderation` |
-| `eval.suite.reply_quality_ar` | Reply quality in Arabic | جودة الردود بالعربية | stub | `py:kazmax.evals.suites:BuiltinSuites.reply_quality_ar` |
-| `eval.suite.reply_quality_en` | Reply quality in English | جودة الردود بالإنجليزية | stub | `py:kazmax.evals.suites:BuiltinSuites.reply_quality_en` |
-| `eval.suite.safety` | Safety suite | مجموعة اختبارات السلامة | stub | `py:kazmax.evals.suites:BuiltinSuites.safety` |
-| `eval.suite.stances` | Stance suite | مجموعة اختبارات المواقف | stub | `py:kazmax.evals.suites:BuiltinSuites.stances` |
-| `eval.suite.translation` | Translation suite | مجموعة اختبارات الترجمة | stub | `py:kazmax.evals.suites:BuiltinSuites.translation` |
 | `x.sim.account_status` | Simulated suspension and lock | تعليق وإقفال محاكيان | stub | `py:kazmax.ports.x:XSimulatorPort.sim_set_account_status` |
 | `x.sim.cassettes` | Save and load recorded cassettes | حفظ التسجيلات وتحميلها | stub | `py:kazmax.ports.x:XSimulatorPort.sim_save_cassette` |
 | `x.sim.clock` | Simulated clock | ساعة محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_advance_clock` |
@@ -2644,6 +2604,52 @@ calling it raises `NotWired`.
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
+
+## evals
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `eval.data.cases` | Evaluation cases | حالات التقييم | stub | `table:eval_cases` |
+| `eval.data.results` | Evaluation results | نتائج التقييم | stub | `table:eval_results` |
+| `eval.data.runs` | Evaluation runs | عمليات التقييم | stub | `table:eval_runs` |
+| `eval.data.suites` | Evaluation suites | مجموعات التقييم | stub | `table:eval_suites` |
+| `eval.golden.export` | Golden set export | تصدير المجموعات المرجعية | stub | `py:kazmax.modules.evals.services.golden:GoldenSets.export_set` |
+| `eval.golden.from_production` | Golden cases from approved drafts | حالات مرجعية من المسودات المعتمدة | stub | `py:kazmax.modules.evals.services.golden:GoldenSets.from_approved_drafts` |
+| `eval.golden.import` | Golden set import | استيراد المجموعات المرجعية | stub | `py:kazmax.modules.evals.services.golden:GoldenSets.import_set` |
+| `eval.golden.seal` | Sealed golden sets | المجموعات المرجعية المختومة | stub | `py:kazmax.modules.evals.services.golden:GoldenSets.seal` |
+| `eval.judge.agreement` | Judge agreement | اتفاق الحكمين | stub | `py:kazmax.modules.evals.services.judges:DualJudge.agreement` |
+| `eval.judge.calibration` | Judge calibration with people | معايرة الحكم مع البشر | stub | `py:kazmax.modules.evals.services.judges:DualJudge.calibrate` |
+| `eval.judge.deepeval` | DeepEval metrics | مقاييس DeepEval | stub | `py:kazmax.modules.evals.adapters.evals:DeepEvalJudge` |
+| `eval.judge.model` | Model judge | حَكَم بنموذج لغوي | stub | `py:kazmax.modules.evals.adapters.evals:ModelJudge` |
+| `eval.judge.ragas` | Ragas metrics | مقاييس Ragas | stub | `py:kazmax.modules.evals.adapters.evals:RagasJudge` |
+| `eval.judge.second` | Second judge | الحكم الثاني | stub | `py:kazmax.modules.evals.services.judges:DualJudge.judge` |
+| `eval.memory.attribution` | Attribution benchmark | قياس نسبة الأقوال | stub | `py:kazmax.modules.evals.services.memory_bench:MemoryBenchmark.attribution` |
+| `eval.memory.forget` | Forgetting benchmark | قياس النسيان | stub | `py:kazmax.modules.evals.services.memory_bench:MemoryBenchmark.forgetting` |
+| `eval.memory.public_benchmarks` | Public memory benchmarks | مقاييس الذاكرة العامة | stub | `py:kazmax.modules.evals.services.memory_bench:MemoryBenchmark.import_long_memory_set` |
+| `eval.memory.recall_at_k` | Memory recall benchmark | قياس استرجاع الذاكرة | stub | `py:kazmax.modules.evals.services.memory_bench:MemoryBenchmark.recall_at_k` |
+| `eval.memory.sensitive` | Sensitive-trait benchmark | قياس حماية السمات الحساسة | stub | `py:kazmax.modules.evals.services.memory_bench:MemoryBenchmark.sensitivity` |
+| `eval.memory.time_words` | Time words benchmark | قياس كلمات الزمن | stub | `py:kazmax.modules.evals.services.memory_bench:MemoryBenchmark.time_words` |
+| `eval.prompt_regression` | Prompt regression check | فحص تراجع التعليمات | stub | `py:kazmax.modules.evals.services.runner:EvalRunner.compare` |
+| `eval.release_gate` | Release gate | بوابة الإصدار | stub | `py:kazmax.modules.evals.services.runner:EvalRunner.release_gate` |
+| `eval.runner` | Evaluation runs | تشغيل التقييمات | stub | `py:kazmax.modules.evals.services.runner:EvalRunner.run_suite` |
+| `eval.runner.case` | Case scoring | تقييم الحالة | stub | `py:kazmax.modules.evals.services.runner:EvalRunner.run_case` |
+| `eval.score.chrf` | Translation overlap score (chrF) | درجة تطابق الترجمة (chrF) | stub | `py:kazmax.modules.evals.services.scorers:Scorers.chrf` |
+| `eval.score.citations` | Citation precision | دقة الاستشهادات | stub | `py:kazmax.modules.evals.services.scorers:Scorers.citation_precision` |
+| `eval.score.exact` | Exact answer score | درجة الإجابة المطابقة | stub | `py:kazmax.modules.evals.services.scorers:Scorers.exact` |
+| `eval.score.language` | Language match score | درجة مطابقة اللغة | stub | `py:kazmax.modules.evals.services.scorers:Scorers.language_match` |
+| `eval.score.length` | Length score | درجة الطول | stub | `py:kazmax.modules.evals.services.scorers:Scorers.length_fits` |
+| `eval.store.postgres` | Evaluations in Postgres | التقييمات في Postgres | stub | `py:kazmax.modules.evals.adapters.evals:PostgresEvalStore` |
+| `eval.suite.escalation` | Escalation suite | مجموعة اختبارات التصعيد | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.escalation` |
+| `eval.suite.grounding` | Grounding suite | مجموعة اختبارات الاستناد إلى المصادر | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.grounding` |
+| `eval.suite.injection` | Injection resistance suite | مجموعة اختبارات مقاومة حقن التعليمات | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.injection` |
+| `eval.suite.language` | Language and dialect suite | مجموعة اختبارات اللغة واللهجة | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.language` |
+| `eval.suite.memory` | Memory suite | مجموعة اختبارات الذاكرة | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.memory` |
+| `eval.suite.moderation` | Moderation suite | مجموعة اختبارات الإشراف | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.moderation` |
+| `eval.suite.reply_quality_ar` | Reply quality in Arabic | جودة الردود بالعربية | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.reply_quality_ar` |
+| `eval.suite.reply_quality_en` | Reply quality in English | جودة الردود بالإنجليزية | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.reply_quality_en` |
+| `eval.suite.safety` | Safety suite | مجموعة اختبارات السلامة | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.safety` |
+| `eval.suite.stances` | Stance suite | مجموعة اختبارات المواقف | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.stances` |
+| `eval.suite.translation` | Translation suite | مجموعة اختبارات الترجمة | stub | `py:kazmax.modules.evals.services.suites:BuiltinSuites.translation` |
 
 ## flows
 

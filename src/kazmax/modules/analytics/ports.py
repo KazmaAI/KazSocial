@@ -3,7 +3,7 @@
 Roll-ups are built from domain events and the network's shared metrics.
 A metric that belongs to one platform is that platform's registered id.
 People are pseudonymised. No export carries a network user id.
-Evaluation lives in ``kazmax.ports.analytics`` until the evals module.
+Evaluation lives in ``kazmax.modules.evals``.
 """
 
 from __future__ import annotations

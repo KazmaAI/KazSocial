@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.analytics import EvalStorePort, EvalSuiteId
+from kazmax.modules.evals.ports import EvalStorePort, EvalSuiteId
 from kazmax.modules.models.ports import MediaRef
 from kazmax.modules.memory.ports import MemoryForgetService, MemoryRecallService
 

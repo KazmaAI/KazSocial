@@ -17,7 +17,8 @@ from conftest import contract_module
 from kazmax.kernel.i18n import Bilingual
 from kazmax.modules.memory.ports import MatchForm, SensitiveTrait
 
-PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics")
+PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics",
+                "evals")
 
 
 def title_problems(module: ModuleType) -> list[str]:

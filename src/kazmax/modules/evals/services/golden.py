@@ -6,7 +6,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.analytics import EvalKind, EvalStorePort, EvalSuiteId
+from kazmax.modules.evals.ports import EvalKind, EvalStorePort, EvalSuiteId
 from kazmax.modules.models.ports import MediaRef
 from kazmax.modules.privacy.ports import PseudonymiserPort
 

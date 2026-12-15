@@ -10,16 +10,17 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (from `modules-step-1`, not pushed). Preparation, flows and analytics are in. Evals are not moved yet. Nothing is wired.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (from `modules-step-1`, not pushed). Step 5 is complete: flows, analytics and evals. Nothing is wired. Stopped here. Steps 6 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,757 pass (`.venv\Scripts\python.exe -m pytest`). The
-  catalogue is current (`scripts\gen_catalog.py --check`).
-- **Modules:** 25, in `src/kazmax/modules/`, with 2,619 options in the
+- **Tests:** 1,758 pass (`.venv\Scripts\python.exe -m pytest`). The
+  catalogue is current (`scripts\gen_catalog.py --check`). The extra test is
+  the evals module in the bilingual-enum check.
+- **Modules:** 26, in `src/kazmax/modules/`, with 2,619 options in the
   catalogue.
 
 | Layer | Modules | State |
@@ -29,14 +30,14 @@ order". This file says how far along that plan the code is.
 | 2 | tenancy, identity, privacy, metering | done (step 3) |
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
-| 5 | flows, analytics, evals | flows and analytics done; evals next |
+| 5 | flows, analytics, evals | done (unwired) |
 | 6 | networks.x, future networks, channels | step 6 |
 | 7 | api, ui | step 8 (the UI stack is not decided yet) |
 
-Still legacy, outside `modules/`: `kazmax/ports/{analytics,channels,notifications,plugins,x}.py`,
-`kazmax/services/{analytics,channels,effects,x}`, `kazmax/adapters/{analytics,channels,notifications,storage,x}`,
-`kazmax/evals`, the legacy migrations in `kazmax/db/migrations` that still
-create tables (X, channels and notifications, analytics and evals, plugins),
+Still legacy, outside `modules/`: `kazmax/ports/{channels,notifications,plugins,x}.py`,
+`kazmax/services/{channels,effects,x}`, `kazmax/adapters/{channels,notifications,storage,x}`,
+the legacy migrations in `kazmax/db/migrations` that still
+create tables (X, channels and notifications, plugins),
 and `kazmax/api`, `kazmax/ui`.
 
 ## What step 4 built
@@ -91,7 +92,7 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: the rest of step 5
+## Where to pick up: step 6, only after a separate GO
 
 1. **`flows`** is in `kazmax.modules.flows` (layer 5). Unwired. One answer per
    interaction is a unique index on `flow_runs`, and it includes status
@@ -100,13 +101,18 @@ trigger id. The agent does not import flows.
    approval does not skip the governor. Runs store ids, not message text.
    Both tables are data class `flows`, personal, and the Postgres adapter
    implements `ErasurePort`.
-2. **`analytics`** is in `kazmax.modules.analytics`. Account ids are
-   `ConnectedAccountId`. Shared metrics are the `METRICS` registry.
-   `analytics.metric.x_quota_used` points at `kinds.X_QUOTA_USED` and moves to
-   `x.quota_used` in step 6. **`evals`** is still `kazmax.evals` and
-   `kazmax.ports.analytics` plus `kazmax.adapters.analytics.evals`. Move it
-   the same way. Turn any remaining X types into conversations types.
-3. Then **step 6**: move X into `networks.x` with XDK only (AGENTS.md, "The X
+2. **Step 5 is done.** Analytics is `kazmax.modules.analytics`. Evals is
+   `kazmax.modules.evals`. `analytics.metric.x_quota_used` points at
+   `kinds.X_QUOTA_USED` and moves to `x.quota_used` in step 6.
+3. **Before that GO, the platform terms read on 16 Dec 2026** are in the
+   session report. Short form: WhatsApp Business does not forbid a business
+   agent that serves that business's own customers. It has no official Python
+   SDK. Meta documents the Cloud API as HTTP and says third-party Python
+   wrappers are not endorsed. Instagram and Messenger allow automated replies
+   through the official API after the person messages first, with a disclosure
+   where the law requires it and a way to reach a person. They also have no
+   separate official Python messaging SDK. Do not pick an unofficial one.
+4. **Step 6**, only after a separate GO: move X into `networks.x` with XDK only (AGENTS.md, "The X
    API client") and its floors. The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
@@ -187,6 +193,8 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, evals. Moved into `kazmax.modules.evals`. Step 5 is complete.
+  Nothing is wired. Stopped. Next, only after a separate GO: step 6.
 - **16 Dec 2026**, analytics. Moved into `kazmax.modules.analytics`. Account ids
   are connected accounts. Shared metrics are registered. `x_quota_used` waits
   for step 6. Records for the four tables are declared. Nothing wired. Next: evals.

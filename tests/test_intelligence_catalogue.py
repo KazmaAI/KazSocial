@@ -19,7 +19,7 @@ OPTIONS = intelligence_options()
 PREFIXES = ("agent.", "behaviour.", "memory.", "knowledge.", "model.", "tool.", "moderation.", "analytics.",
             "eval.", "governor.", "approvals.")
 AREAS = {Area.AGENT, Area.BEHAVIOUR, Area.MEMORY, Area.KNOWLEDGE, Area.MODELS, Area.TOOLS, Area.MODERATION,
-         Area.ANALYTICS, Area.TESTING}
+         Area.ANALYTICS}
 
 #: What the brief asks the intelligence part to declare from day 0. A removal fails here.
 REQUIRED = frozenset((
@@ -130,7 +130,7 @@ def wrong_areas(options: Iterable[Option]) -> list[str]:
     """Options whose area is not the one their prefix names."""
     expected = {"agent": Area.AGENT, "behaviour": Area.BEHAVIOUR, "memory": Area.MEMORY,
                 "knowledge": Area.KNOWLEDGE, "model": Area.MODELS, "tool": Area.TOOLS,
-                "moderation": Area.MODERATION, "analytics": Area.ANALYTICS, "eval": Area.TESTING,
+                "moderation": Area.MODERATION, "analytics": Area.ANALYTICS, "eval": "evals",
                 "governor": "governor", "approvals": "governor"}
     return [opt.id for opt in options if expected.get(opt.id.split(".", 1)[0]) != opt.area]
 

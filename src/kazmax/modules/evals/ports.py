@@ -1,7 +1,6 @@
-"""Evaluation contracts, until they move into the evals module.
+"""Evaluation: how well the agent works, measured the same way every time.
 
-Analytics lives in kazmax.modules.analytics. These types stay here so the
-evaluation package still has a contract to import.
+A sealed suite is never shown to a model. A run never posts.
 """
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Final, NewType
+from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
 
 from kazmax.kernel.base import Port
@@ -51,28 +50,37 @@ class JudgeLabel(StrEnum):
 
 
 
+@dataclass(frozen=True, slots=True)
 class EvalSuite:
-    """A set of evaluation cases (``eval_suites``). A sealed suite is never shown to a model."""
+    """``eval_suites``: a set of cases. A sealed suite is never shown to a model."""
+
+    __columns__: ClassVar[dict[str, object]] = {
+        "key": "name",
+        "locale": "language",
+        "title": ("title_en", "title_ar"),
+    }
 
     id: EvalSuiteId
     key: str
     kind: EvalKind
     title: Bilingual
     version: int = 1
-    locale: Locale | None = None  # None: both languages
+    locale: str = "both"
     sealed: bool = False
     pass_threshold: float = 0.8
 
 
 @dataclass(frozen=True, slots=True)
 class EvalCase:
-    """One case (``eval_cases``)."""
+    """``eval_cases``: one case."""
+
+    __columns__: ClassVar[dict[str, str]] = {"locale": "language"}
 
     id: EvalCaseId
     suite_id: EvalSuiteId
     input: Mapping[str, object]
     expected: Mapping[str, object]
-    locale: Locale | None = None
+    locale: str = "en"
     tags: tuple[str, ...] = ()
 
 
@@ -94,7 +102,13 @@ class JudgeVerdict:
 
 @dataclass(frozen=True, slots=True)
 class EvalRun:
-    """One run of a suite (``eval_runs``)."""
+    """``eval_runs``: one run of a suite."""
+
+    __columns__: ClassVar[dict[str, str]] = {
+        "state": "status",
+        "passed": "cases_passed",
+        "failed": "cases_failed",
+    }
 
     id: EvalRunId
     suite_id: EvalSuiteId
@@ -110,7 +124,7 @@ class EvalRun:
 
 @dataclass(frozen=True, slots=True)
 class EvalResult:
-    """One case's result in one run (``eval_results``)."""
+    """``eval_results``: one case's result in one run."""
 
     run_id: EvalRunId
     case_id: EvalCaseId
