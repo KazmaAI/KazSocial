@@ -10,15 +10,15 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 11 Dec 2026, at the end of step 4 (layer 4).*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (from `modules-step-1`, not pushed). Step 5 preparation is in. Flows, analytics and evals are not moved yet. Nothing is wired.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
-- **Branch:** `modules-step-1`, not pushed. One commit per step or sub-step,
-  each with the test count in its message.
-- **Tests:** 1,749 pass (`.venv\Scripts\python.exe -m pytest`). The
-  catalogue is current (`scripts\gen_catalog.py --check`).
+- **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
+  each with the test count in its message. `.cursor/` is never committed.
+- **Tests:** 1,750 pass (`.venv\Scripts\python.exe -m pytest`). The
+  catalogue is current (`scripts\gen_catalog.py --check`). One new test covers the metrics registry.
 - **Modules:** 23, in `src/kazmax/modules/`, with 2,609 options in the
   catalogue.
 
@@ -62,6 +62,15 @@ docs/08, step 4.
 - The record gate now checks every declared record against its table. A
   column named like a SQL keyword (`exclude`) is no longer mistaken for a
   constraint.
+
+## Step 5 preparation (16 Dec 2026)
+
+Done before flows, analytics and evals. Nothing was wired.
+
+- **`ExportFormat` moved down.** `memory.services.export` imported it from `kazmax.ports.analytics`, which will sit above memory once analytics is a module. The file-export enum (csv, xlsx, json, pdf) now lives in `kazmax.modules.memory.ports`. The audit log keeps its own `ExportFormat`. The legacy analytics port imports the memory enum so existing anchors still resolve.
+- **Metrics registry.** The kernel registry has a `METRICS` kind (`kinds.py`, tuple `METRICS`), with a test. Shared metrics stay in analytics when that module moves. `X_QUOTA_USED` and any other metric that belongs to one platform become a registered id of that platform module in step 6 (`x.quota_used`), not a shared analytics metric.
+- **Scheduling no longer stands in for the governor.** `scheduling` requires `governor`. `blocked_by` and `next_allowed_time` take a `ConnectedAccountId`. Holidays and weekends stay scheduling's. Blackouts, quiet hours and the stop switch stay the governor's. Both methods still raise `NotWired`.
+- **Network id format, for step 6.** A network id is a dotted registered id under that module's prefix: `x.network`, later `instagram.network`, `whatsapp.network`, `messenger.network`. A bare `x` is not an id. `networks.x` will declare the prefix `x.` so `x.network` and `x.summon` fit. `NetworkPort` stays in `conversations.ports`. A network module implements it in `adapters/`, not in its own `ports.py`.
 
 ## Where to pick up: step 5
 
@@ -109,8 +118,8 @@ These are left for the steps named; none of them blocks step 5.
 - **Closed lists that should be registries** (docs/08, "Closed lists become
   registries"): the governor's `ActionType` still lists X-shaped actions, and
   event types are still in the legacy central catalogue. Step 5 or 6.
-- **scheduling** should require `governor` for blackouts and quiet hours. Its
-  `SchedulingService.blocked_by` still stands in for that.
+- **scheduling and the governor:** settled in the step 5 preparation. Scheduling
+  requires the governor. It does not decide blackouts, quiet hours or the stop switch.
 - **tools** still holds the X lookup tools (`tool.x.*`). They go to
   `networks.x` in step 6.
 - **Legacy channels:** `approval_request_id` in `0018_channels_notifications`
@@ -156,6 +165,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 5 preparation. Moved `ExportFormat` into memory, added the
+  `METRICS` registry, and made scheduling require the governor. Recorded the
+  dotted network-id format and that `NetworkPort` is implemented in a network
+  module's `adapters/`. Nothing wired. Next: the `flows` module.
 - **11 Dec 2026**, steps 1 to 4. Step 1 built the kernel and gates. Step 2
   built `conversations`. Step 3 built layers 1 and 2. Step 4 built layer 4,
   including `governor`'s decision contract. Stopped at the end of layer 4,

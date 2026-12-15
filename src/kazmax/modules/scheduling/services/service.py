@@ -1,8 +1,9 @@
 """The scheduler: schedules that fire jobs under their tenant, slots, and the times posting is allowed.
 
-Times are stored in UTC and shown in the member's time zone and calendar. Before a schedule fires a
-post it checks blackouts, quiet hours, holidays and weekends; the post then takes the same path as any
-other (approval policy, stop-all switch, effect journal). The install-wide tick runs on the leader only.
+Times are stored in UTC and shown in the member's time zone and calendar. Holidays and weekends are
+this module's. Blackouts, quiet hours and the stop switch are the governor's: this module requires the
+governor and does not decide them. A post then takes the same path as any other (the governor's permit,
+the effect journal). The install-wide tick runs on the leader only.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual, Locale
+from kazmax.modules.conversations.ports import ConnectedAccountId
 from kazmax.modules.jobs.ports import JobQueuePort, LeasePort
 from kazmax.modules.jobs.ports import (
     CalendarSystem,
@@ -87,15 +89,22 @@ class SchedulingService:
         not_wired("schedule.tick")
 
     async def blocked_by(
-        self, ctx: Context, at: datetime, *, x_account_id: UUID | None = None
+        self, ctx: Context, at: datetime, *, account_id: ConnectedAccountId | None = None
     ) -> list[BlockReason]:
-        """Why posting at *at* is not allowed: blackout, quiet hours, holiday, weekend or stop switch."""
+        """Why posting at *at* is not allowed.
+
+        Holidays and weekends come from this module. Blackout, quiet hours and the stop switch come
+        from the governor for *account_id*. This method does not decide those three.
+        """
         not_wired("schedule.blackouts")
 
     async def next_allowed_time(
-        self, ctx: Context, after: datetime, *, x_account_id: UUID | None = None
+        self, ctx: Context, after: datetime, *, account_id: ConnectedAccountId | None = None
     ) -> datetime:
-        """The first time after *after* when posting is allowed."""
+        """The first time after *after* when posting is allowed.
+
+        Blackouts, quiet hours and the stop switch come from the governor.
+        """
         not_wired("schedule.next_allowed")
 
     async def local_time(self, ctx: Context, at: datetime, timezone: str) -> datetime:

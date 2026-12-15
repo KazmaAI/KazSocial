@@ -5,9 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.analytics import ExportFormat
-from kazmax.modules.conversations.ports import NetworkPersonId
-from kazmax.modules.memory.ports import NetworkPersonId, MemoryLifecyclePort, PersonExport
+from kazmax.modules.memory.ports import ExportFormat, MemoryLifecyclePort, NetworkPersonId, PersonExport
 from kazmax.modules.models.ports import MediaRef
 
 

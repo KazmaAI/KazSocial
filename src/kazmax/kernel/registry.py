@@ -4,7 +4,7 @@ A module declares what it adds in its own files (docs/08-modules.md, "The
 kernel"): options in ``options.py``, event types in ``events.py``, permissions
 in ``permissions.py``, settings in ``settings.py``, API routes in ``api.py``,
 pages in ``ui.py``, profiles in ``profiles.py``, and tools, flow triggers and
-actions, action kinds, interaction kinds and networks in ``kinds.py``. Each
+actions, action kinds, interaction kinds, networks and metrics in ``kinds.py``. Each
 is a tuple of objects with a text ``id`` and a :class:`Bilingual` ``title``;
 :class:`Declaration` is the plain one. Tables are read from the module's
 migrations.
@@ -40,6 +40,7 @@ class RegistryKind(StrEnum):
     ACTION_KINDS = "action_kinds"
     INTERACTION_KINDS = "interaction_kinds"
     NETWORKS = "networks"
+    METRICS = "metrics"
     PROFILES = "profiles"
 
 
@@ -58,6 +59,7 @@ SOURCES: Final[dict[RegistryKind, tuple[str, str]]] = {
     RegistryKind.ACTION_KINDS: ("kinds", "ACTION_KINDS"),
     RegistryKind.INTERACTION_KINDS: ("kinds", "INTERACTION_KINDS"),
     RegistryKind.NETWORKS: ("kinds", "NETWORKS"),
+    RegistryKind.METRICS: ("kinds", "METRICS"),
 }
 
 REGISTERED_ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")

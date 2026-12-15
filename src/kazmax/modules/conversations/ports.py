@@ -578,7 +578,11 @@ class ConversationStorePort(Port):
 
 
 class NetworkPort(Port):
-    """One network, such as X: what every network module implements.
+    """The contract every public network implements.
+
+    The class lives here. A network module implements it in ``adapters/``, not
+    by declaring another ``NetworkPort`` in its own ``ports.py``. Its
+    ``ports.py`` holds only what that network alone has.
 
     Every method that acts on the network takes a :class:`Permit`; the network
     module checks it covers the action, and records the action in the effect

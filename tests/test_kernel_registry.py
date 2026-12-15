@@ -45,6 +45,24 @@ def test_declarations_are_collected_by_kind_with_their_module(sample_tree: Sampl
     assert reg.ids(RegistryKind.PERMISSIONS) == ()
 
 
+def test_metrics_are_collected_as_their_own_kind(sample_tree: SampleTree) -> None:
+    body = '''"""Kinds."""
+
+from __future__ import annotations
+
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.registry import Declaration
+
+METRICS = (Declaration("analytics.impressions", B("Impressions", "مرات الظهور")),)
+'''
+    sample_tree.add("analytics", layer=5, files={"kinds.py": body})
+    reg = build_registries(sample_tree.modules())
+    metric = reg.get(RegistryKind.METRICS, "analytics.impressions")
+    assert metric.module == "analytics"
+    assert metric.value.title.ar == "مرات الظهور"
+    assert reg.ids(RegistryKind.FLOW_TRIGGERS) == ()
+
+
 def test_a_module_with_no_declaration_files_declares_nothing(sample_tree: SampleTree) -> None:
     sample_tree.add("memory")
     reg = build_registries(sample_tree.modules())

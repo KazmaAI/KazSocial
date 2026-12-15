@@ -4,7 +4,7 @@ title_en = "Scheduling"
 title_ar = "الجدولة"
 layer = 4
 kernel = ">=0.1,<1"
-requires = ["storage", "tenancy", "events", "jobs", "conversations"]
+requires = ["storage", "tenancy", "events", "jobs", "conversations", "governor"]
 prefixes = ["schedule."]
 table_prefixes = ["schedule_", "campaign_"]
 table_names = ["schedules", "campaigns"]

@@ -110,6 +110,20 @@ class FactTopic(StrEnum):
     OTHER = "other"
 
 
+class ExportFormat(StrEnum):
+    """The file format of an export of a person or a report.
+
+    CSV, Excel, JSON and PDF. The audit log has its own formats
+    (``kazmax.modules.audit.ports.ExportFormat``). This enum lives here, below
+    analytics, so memory does not import the analytics port.
+    """
+
+    CSV = "csv"
+    XLSX = "xlsx"
+    JSON = "json"
+    PDF = "pdf"
+
+
 class Polarity(StrEnum):
     """How a person feels about what a fact names, as they said it themselves; never inferred."""
 
@@ -739,6 +753,12 @@ class SensitiveTraitPort(Port):
 
 #: Every enum of this port, with its titles in English and Arabic.
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
+    ExportFormat: {
+        ExportFormat.CSV: B("CSV", "ملف CSV"),
+        ExportFormat.XLSX: B("Excel", "ملف Excel"),
+        ExportFormat.JSON: B("JSON", "ملف JSON"),
+        ExportFormat.PDF: B("PDF", "ملف PDF"),
+    },
     Provenance: {
         Provenance.NETWORK_POST: B("Their post", "منشوره"),
         Provenance.NETWORK_REPLY: B("Their reply", "رده"),

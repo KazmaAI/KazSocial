@@ -95,14 +95,14 @@ modules/memory/
   events.py       the event types it writes (EVENTS)
   permissions.py  settings.py  api.py  ui.py  profiles.py
   kinds.py        tools, flow triggers and actions, action kinds,
-                  interaction kinds and networks
+                  interaction kinds, networks and metrics
   tests/
 ```
 
 Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 `EVENTS`, `PERMISSIONS`, `SETTINGS`, `ROUTES`, `PAGES`, `PROFILES`, and in
 `kinds.py` `TOOLS`, `FLOW_TRIGGERS`, `FLOW_ACTIONS`, `ACTION_KINDS`,
-`INTERACTION_KINDS`, `NETWORKS`). Each entry has a text `id` and a
+`INTERACTION_KINDS`, `NETWORKS`, `METRICS`). Each entry has a text `id` and a
 `Bilingual` `title`; `kazmax.kernel.registry.Declaration` is the plain form.
 
 `module.toml`:
@@ -146,7 +146,7 @@ the product:
 - the **registries** that modules fill: modules, options, events,
   permissions, settings, tables and migrations, API routes, UI pages, tools,
   flow triggers, flow actions, action kinds, interaction kinds, networks,
-  profiles;
+  metrics, profiles;
 - settings loading in layers (shipped defaults, file, environment,
   organisation, workspace);
 - the gates.
@@ -283,7 +283,7 @@ governor, the agent, flows, the inbox and analytics never name a network:
 
 | Idea | Shape |
 |---|---|
-| Network | A registered id: `x`, later `instagram`, `whatsapp`, `facebook`, `linkedin`, … |
+| Network | A registered dotted id owned by that network module: `x.network`, later `instagram.network`, `whatsapp.network`, `messenger.network`. A bare word such as `x` is not an id. The module `networks.x` declares the prefix `x.` for these ids (`x.network`, `x.summon`) |
 | Connected account | network + that network's account id, with its status. Tokens stay in the network module, in the vault |
 | Person on a network | network + that network's user id, per connected account, with handle history. Memory is keyed by this, never by a handle |
 | Identity link | The same human on two networks. Made only with the person's explicit consent (below) |
@@ -292,8 +292,10 @@ governor, the agent, flows, the inbox and analytics never name a network:
 | Draft, publication | One shape for every network, plus a slot for fields only one network has. A publication records which post the account owns |
 | Inbox item, escalation | The unified inbox across every network |
 
-**The network contract** (`NetworkPort`, a first sketch). Every network
-module implements it:
+**The network contract** (`NetworkPort`, in `conversations.ports`). A network
+module implements it in `adapters/`. It does not declare a second
+`NetworkPort` in its own `ports.py`. That file holds only what the one
+network has. The contract:
 
 - `capabilities`: what the network and the account's plan allow: public
   replies, private messages, edits, polls, length limits, media types;
@@ -370,6 +372,7 @@ Arabic title, never renamed once published.
 | `Area` in `options/model.py` | the module registry | each module's `module.toml` |
 | `EVENT_TYPES` in `events/catalog.py` | the event registry | each module's `events.py` |
 | `RunTrigger` in `ports/agent.py` | flow triggers | any module (`networks.x` adds `x.summon`, `x.community_note` and so on) |
+| `Metric` in `ports/analytics.py` | the metrics registry (`METRICS` in `kinds.py`) | `analytics` for shared metrics; a platform module for a metric only it has (`x.quota_used` moves in step 6) |
 | `Provenance`, `EpisodeKind` in `ports/memory.py` | network + interaction kind | `conversations` and the network modules |
 | `ForgetScope.X_POST`, `ForgetScope.X_USER` | content on a network, person on a network | `conversations` |
 | `ApprovalAction` in `ports/approvals.py` | action kinds | any module |
