@@ -249,6 +249,44 @@ def test_deleting_a_flow_keeps_the_answer_record(loaded_schema: None) -> None:
     assert result == "kept"
 
 
+def test_a_run_accepts_a_registered_trigger(loaded_schema: None) -> None:
+    """agent_runs.trigger is not a closed list. flows.interaction is registered."""
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.kernel.registry import RegistryKind, build_registries
+    from kazmax.modules.agent.services.limits import unregistered_trigger
+
+    assert loaded_schema is None
+    registered = frozenset(build_registries(find_builtin()).ids(RegistryKind.FLOW_TRIGGERS))
+    assert unregistered_trigger("flows.interaction", registered) is None
+    assert unregistered_trigger("not.a.trigger", registered) == "not.a.trigger"
+    result = _script(_FIXTURE + """
+        insert into agent_runs (id, tenant_id, trigger)
+            values ('00000000-0000-7000-8000-000000000071',
+                    '00000000-0000-7000-8000-000000000010', 'flows.interaction');
+        select trigger from agent_runs where id = '00000000-0000-7000-8000-000000000071';
+    """)
+    assert result == "flows.interaction"
+
+
+def test_a_platform_metric_is_stored_beside_a_shared_one(loaded_schema: None) -> None:
+    """The rollup column is open. Shared ids match the metrics registry."""
+    from kazmax.modules.analytics.kinds import METRICS
+    from kazmax.modules.analytics.ports import Metric
+
+    assert loaded_schema is None
+    assert {item.id for item in METRICS} == {member.value for member in Metric}
+    result = _script(_FIXTURE + """
+        insert into analytics_rollups (id, tenant_id, metric, granularity, bucket_start, value)
+            values
+            ('00000000-0000-7000-8000-000000000081',
+             '00000000-0000-7000-8000-000000000010', 'analytics.likes', 'day', now(), 1),
+            ('00000000-0000-7000-8000-000000000082',
+             '00000000-0000-7000-8000-000000000010', 'x.quota_used', 'day', now(), 2);
+        select string_agg(metric, ',' order by metric) from analytics_rollups;
+    """)
+    assert result == "analytics.likes,x.quota_used"
+
+
 def test_a_policy_flow_requires_a_policy(loaded_schema: None) -> None:
     """approval = policy with no policy is refused by the database."""
     assert loaded_schema is None

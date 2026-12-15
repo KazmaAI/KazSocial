@@ -10,14 +10,14 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. The schema loads on Postgres. The flows repair is in. Nothing is wired. Steps 6 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete and the review repairs are in. Nothing is wired. Stopped. Steps 6 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,764 pass, including the schema load when
+- **Tests:** 1,766 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. Without a
   database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
@@ -203,6 +203,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, repair C. `agent_runs.trigger` and `analytics_rollups.metric` are
+  open. A trigger is checked against the flow-trigger registry. Shared metric
+  ids are `analytics.likes` and the same ids in `METRICS`. `x.quota_used` can
+  be stored without an analytics change. Nothing wired. Repair stops here.
 - **16 Dec 2026**, repair B. Deleting a person, circuit or approval policy archives the
   flow instead of opening it to anyone. Forgetting the person still deletes
   the row. Only a reply takes the one-answer slot, and that run keeps its

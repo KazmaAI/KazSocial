@@ -60,7 +60,7 @@ create table agent_runs (
     tenant_id uuid not null references tenants (id),
     workspace_id uuid,
     account_id uuid,
-    trigger text not null check (trigger in ('mention', 'dm', 'schedule', 'manual', 'monitor', 'chat', 'api', 'eval')),
+    trigger text not null,
     trigger_ref text,
     persona_id uuid,
     status text not null default 'running' check (status in ('running', 'succeeded', 'failed', 'refused', 'cancelled', 'timed_out')),

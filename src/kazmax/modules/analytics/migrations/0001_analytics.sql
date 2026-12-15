@@ -8,7 +8,7 @@ create table analytics_rollups (
     tenant_id uuid not null references tenants (id),
     workspace_id uuid,
     account_id uuid,
-    metric text not null check (metric in ('impressions', 'engagements', 'engagement_rate', 'likes', 'replies', 'reposts', 'quotes', 'bookmarks', 'profile_visits', 'link_clicks', 'video_views', 'followers', 'follower_growth', 'mentions', 'response_time', 'response_rate', 'approval_time', 'sentiment_score', 'share_of_voice', 'drafts_created', 'drafts_approved', 'drafts_edited', 'drafts_rejected', 'escalations', 'moderation_flags', 'model_cost')),
+    metric text not null,
     granularity text not null check (granularity in ('hour', 'day', 'week', 'month', 'quarter', 'year')),
     bucket_start timestamptz not null,
     dimensions jsonb not null default '{}',

@@ -372,8 +372,8 @@ Arabic title, never renamed once published.
 |---|---|---|
 | `Area` in `options/model.py` | the module registry | each module's `module.toml` |
 | `EVENT_TYPES` in `events/catalog.py` | the event registry | each module's `events.py` |
-| `RunTrigger` in `ports/agent.py` | flow triggers | any module (`networks.x` adds `x.summon`, `x.community_note` and so on) |
-| `Metric` in `ports/analytics.py` | the metrics registry (`METRICS` in `kinds.py`) | `analytics` for shared metrics; a platform module for a metric only it has (`x.quota_used` moves in step 6) |
+| `RunTrigger` (removed) | flow triggers | any module. `agent_runs.trigger` has no closed check; the agent asks the registry |
+| `Metric` | `METRICS`, ids such as `analytics.likes` | `analytics` for shared metrics. `analytics_rollups.metric` has no closed check, so `x.quota_used` can be stored before step 6 moves that id |
 | `Provenance`, `EpisodeKind` in `ports/memory.py` | network + interaction kind | `conversations` and the network modules |
 | `ForgetScope.X_POST`, `ForgetScope.X_USER` | content on a network, person on a network | `conversations` |
 | `ApprovalAction` in `ports/approvals.py` | action kinds | any module |

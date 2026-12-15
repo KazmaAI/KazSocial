@@ -8,6 +8,13 @@ from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.agent.ports import AgentRun, LimitKind, TurnLimits
 
 
+def unregistered_trigger(trigger: str, registered: frozenset[str]) -> str | None:
+    """The trigger id when it is not in the flow-trigger registry, else None."""
+    if trigger not in registered:
+        return trigger
+    return None
+
+
 class TurnLimiter:
     """Says which limits a turn has, and whether it has reached one."""
 

@@ -33,32 +33,34 @@ SavedViewId = NewType("SavedViewId", UUID)
 
 
 class Metric(StrEnum):
-    IMPRESSIONS = "impressions"
-    ENGAGEMENTS = "engagements"
-    ENGAGEMENT_RATE = "engagement_rate"
-    LIKES = "likes"
-    REPLIES = "replies"
-    REPOSTS = "reposts"
-    QUOTES = "quotes"
-    BOOKMARKS = "bookmarks"
-    PROFILE_VISITS = "profile_visits"
-    LINK_CLICKS = "link_clicks"
-    VIDEO_VIEWS = "video_views"
-    FOLLOWERS = "followers"
-    FOLLOWER_GROWTH = "follower_growth"
-    MENTIONS = "mentions"
-    RESPONSE_TIME = "response_time"
-    RESPONSE_RATE = "response_rate"
-    APPROVAL_TIME = "approval_time"
-    SENTIMENT_SCORE = "sentiment_score"
-    SHARE_OF_VOICE = "share_of_voice"
-    DRAFTS_CREATED = "drafts_created"
-    DRAFTS_APPROVED = "drafts_approved"
-    DRAFTS_EDITED = "drafts_edited"
-    DRAFTS_REJECTED = "drafts_rejected"
-    ESCALATIONS = "escalations"
-    MODERATION_FLAGS = "moderation_flags"
-    MODEL_COST = "model_cost"
+    """Shared metric ids. The same ids are in ``METRICS``. A platform adds its own."""
+
+    IMPRESSIONS = "analytics.impressions"
+    ENGAGEMENTS = "analytics.engagements"
+    ENGAGEMENT_RATE = "analytics.engagement_rate"
+    LIKES = "analytics.likes"
+    REPLIES = "analytics.replies"
+    REPOSTS = "analytics.reposts"
+    QUOTES = "analytics.quotes"
+    BOOKMARKS = "analytics.bookmarks"
+    PROFILE_VISITS = "analytics.profile_visits"
+    LINK_CLICKS = "analytics.link_clicks"
+    VIDEO_VIEWS = "analytics.video_views"
+    FOLLOWERS = "analytics.followers"
+    FOLLOWER_GROWTH = "analytics.follower_growth"
+    MENTIONS = "analytics.mentions"
+    RESPONSE_TIME = "analytics.response_time"
+    RESPONSE_RATE = "analytics.response_rate"
+    APPROVAL_TIME = "analytics.approval_time"
+    SENTIMENT_SCORE = "analytics.sentiment_score"
+    SHARE_OF_VOICE = "analytics.share_of_voice"
+    DRAFTS_CREATED = "analytics.drafts_created"
+    DRAFTS_APPROVED = "analytics.drafts_approved"
+    DRAFTS_EDITED = "analytics.drafts_edited"
+    DRAFTS_REJECTED = "analytics.drafts_rejected"
+    ESCALATIONS = "analytics.escalations"
+    MODERATION_FLAGS = "analytics.moderation_flags"
+    MODEL_COST = "analytics.model_cost"
 
 
 class Granularity(StrEnum):
@@ -135,7 +137,7 @@ class Rollup:
 
     __columns__: ClassVar[dict[str, str]] = {"dims": "dimensions"}
 
-    metric: Metric
+    metric: str
     granularity: Granularity
     bucket_start: datetime
     value: float
