@@ -122,5 +122,10 @@ The rules, and what each means for the code, are in
 .venv\Scripts\python.exe scripts\gen_catalog.py --write
 ```
 
+Before every commit, also apply the migrations to a disposable Postgres with
+pgvector. Set `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` and run
+`tests/test_schema_postgres.py`. The test skips when neither is set. Report
+whether it loaded. The schema must load.
+
 Stage new files before you run the gates. The gates read the tree as it is on
 disk.

@@ -10,16 +10,17 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (from `modules-step-1`, not pushed). Step 5 is complete: flows, analytics and evals. Nothing is wired. Stopped here. Steps 6 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. A repair is in progress: the schema loads on a real Postgres. Nothing is wired. Steps 6 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,758 pass (`.venv\Scripts\python.exe -m pytest`). The
-  catalogue is current (`scripts\gen_catalog.py --check`). The extra test is
-  the evals module in the bilingual-enum check.
+- **Tests:** 1,761 pass, including the schema load when
+  `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. Without a
+  database that test skips. The catalogue is current
+  (`scripts\gen_catalog.py --check`).
 - **Modules:** 26, in `src/kazmax/modules/`, with 2,619 options in the
   catalogue.
 
@@ -146,6 +147,10 @@ These are left for the steps named; none of them blocks step 5.
 - **Closed lists that should be registries** (docs/08, "Closed lists become
   registries"): the governor's `ActionType` still lists X-shaped actions, and
   event types are still in the legacy central catalogue. Step 5 or 6.
+- **X draft foreign keys:** `x_drafts.persona_id`, `x_drafts.agent_run_id` and
+  `x_draft_versions.agent_run_id` are columns without foreign keys. The keys
+  pointed at `personas` and `agent_runs`, which are created after the legacy
+  migrations. Step 6 puts the keys back.
 - **scheduling and the governor:** settled in the step 5 preparation. Scheduling
   requires the governor. It does not decide blackouts, quiet hours or the stop switch.
 - **tools** still holds the X lookup tools (`tool.x.*`). They go to
@@ -184,6 +189,11 @@ So the next agent can repeat them:
 6. Run the suite, `scripts\gen_catalog.py --write`, and a per-file
    comparison of collected test counts against the last commit, so a test
    that silently stopped running is caught. Then commit.
+7. Apply every migration, in `discover()` order, to a disposable Postgres
+   with pgvector (`tests/test_schema_postgres.py`). Set
+   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE`. The test skips when
+   neither is set; an agent still runs it before the commit and reports the
+   result. The schema must load.
 
 Two things to know about the tools:
 
@@ -193,6 +203,9 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, repair A. The migrations apply on Postgres with pgvector.
+  A gate refuses a legacy reference to a table of layer 3 or above. The X
+  draft keys to personas and agent_runs are a step 6 debt. Nothing wired.
 - **16 Dec 2026**, evals. Moved into `kazmax.modules.evals`. Step 5 is complete.
   Nothing is wired. Stopped. Next, only after a separate GO: step 6.
 - **16 Dec 2026**, analytics. Moved into `kazmax.modules.analytics`. Account ids

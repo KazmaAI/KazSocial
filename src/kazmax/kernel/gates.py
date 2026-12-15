@@ -291,6 +291,28 @@ def _migration_name_problems(module: ModuleInfo) -> list[str]:
     return out
 
 
+def legacy_upward_reference_problems(files: Sequence[tuple[str, str]],
+                                     modules: Sequence[ModuleInfo]) -> list[str]:
+    """A legacy migration must not reference a table of a module in layer 3 or above.
+
+    Legacy files run before those modules, so the table does not exist yet.
+    *files* is ``(label, sql)`` for each legacy migration.
+    """
+    late: dict[str, str] = {}
+    for module in modules:
+        if module.manifest.layer < 3:
+            continue
+        for table in table_bodies(module_sql(module.path)):
+            late.setdefault(table, module.id)
+    out = []
+    for label, sql in files:
+        for target in {name.lower() for name in _REFERENCES.findall(sql)}:
+            owner = late.get(target)
+            if owner is not None:
+                out.append(f"{label} references {target}, a table of {owner} (layer 3 or above)")
+    return sorted(out)
+
+
 def table_problems(modules: Sequence[ModuleInfo], legacy_tables: frozenset[str]) -> list[str]:
     """Each module's tables carry its prefix and row security, and reference only downwards."""
     by_id = {m.id: m for m in modules}

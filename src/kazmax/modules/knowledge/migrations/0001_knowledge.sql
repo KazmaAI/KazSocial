@@ -224,7 +224,8 @@ create table approved_answers (
     foreign key (tenant_id, source_document_id) references kb_documents (tenant_id, id) on delete set null (source_document_id)
 );
 create index approved_answers_tenant_idx on approved_answers (tenant_id, created_at);
-create index approved_answers_question_folded_idx on approved_answers (tenant_id, question_folded);
+create index approved_answers_questions_idx on approved_answers using gin (questions);
+create index approved_answers_questions_folded_idx on approved_answers using gin (questions_folded);
 create trigger approved_answers_touch before update on approved_answers
     for each row execute function kazmax_touch_updated_at();
 alter table approved_answers enable row level security;

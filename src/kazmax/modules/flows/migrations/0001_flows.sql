@@ -55,7 +55,7 @@ create table flow_runs (
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     foreign key (tenant_id, flow_id) references flows (tenant_id, id) on delete cascade,
-    foreign key (tenant_id, interaction_id) references conv_interactions (tenant_id, id) on delete cascade (interaction_id),
+    foreign key (tenant_id, interaction_id) references conv_interactions (tenant_id, id) on delete cascade,
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete set null (account_id),
     foreign key (tenant_id, person_id) references conv_people (tenant_id, id) on delete set null (person_id),
     foreign key (tenant_id, draft_id) references conv_drafts (tenant_id, id) on delete set null (draft_id),

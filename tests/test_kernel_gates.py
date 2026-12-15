@@ -174,6 +174,22 @@ def test_module_tables_are_owned_secured_and_linked_downwards(real_modules) -> N
     assert gates.table_problems(real_modules, legacy_tables=legacy_tables()) == []
 
 
+def test_legacy_migrations_do_not_reference_later_modules(real_modules) -> None:
+    folder = SRC / "db" / "migrations"
+    files = [(path.name, path.read_text(encoding="utf-8")) for path in sorted(folder.glob("*.sql"))]
+    assert gates.legacy_upward_reference_problems(files, real_modules) == []
+
+
+def test_a_legacy_reference_to_a_later_module_is_caught(sample_tree: SampleTree) -> None:
+    sample_tree.add("agent", layer=4, files={"migrations/0001_agent.sql": _secured("agent_runs")})
+    sample_tree.add("storage", layer=1, files={"migrations/0001_s.sql": _secured("tenants")})
+    sql = ("references agent_runs (tenant_id, id);\n"
+           "references tenants (id);\n")
+    assert gates.legacy_upward_reference_problems([("0012_x.sql", sql)], sample_tree.modules()) == [
+        "0012_x.sql references agent_runs, a table of agent (layer 3 or above)",
+    ]
+
+
 def test_table_checker_catches_bad_tables(sample_tree: SampleTree) -> None:
     sample_tree.add("agent", files={"migrations/0001_agent.sql": _secured("agent_runs")})
     sample_tree.add("conversations", layer=3, files={

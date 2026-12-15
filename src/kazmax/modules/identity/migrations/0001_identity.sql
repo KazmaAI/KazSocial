@@ -133,7 +133,7 @@ create table sso_connections (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, name),
-    unique (tenant_id, id),
+    unique (tenant_id, id)
 );
 create index sso_connections_tenant_idx on sso_connections (tenant_id, created_at);
 create trigger sso_connections_touch before update on sso_connections
@@ -351,7 +351,8 @@ create table ip_allowlists (
     foreign key (tenant_id, created_by) references members (tenant_id, id) on delete set null (created_by)
 );
 create index ip_allowlists_tenant_idx on ip_allowlists (tenant_id, created_at);
-create index ip_allowlists_scope_surface_idx on ip_allowlists (tenant_id, scope, surface);
+create index ip_allowlists_scope_idx on ip_allowlists (tenant_id, scope);
+create index ip_allowlists_surfaces_idx on ip_allowlists using gin (surfaces);
 create trigger ip_allowlists_touch before update on ip_allowlists
     for each row execute function kazmax_touch_updated_at();
 alter table ip_allowlists enable row level security;

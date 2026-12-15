@@ -587,9 +587,11 @@ Still before wiring anything:
      language detection in models; page reading in security.
    * **Moderation names checks, and the governor maps them to escalation
      triggers,** because moderation sits below the governor.
-   * **A legacy table may not reference a module table of layer 3 or
-     above,** because legacy migrations run first: legacy channels'
-     `approval_request_id` keeps no foreign key until step 6.
+   * **A legacy migration may not reference a table of a module in layer 3 or
+     above,** because legacy migrations run first. A gate checks this
+     (`legacy_upward_reference_problems`). Legacy channels'
+     `approval_request_id` keeps no foreign key until step 6. The same debt
+     holds for `persona_id` and `agent_run_id` on the X draft tables.
 5. Build `governor` from the scattered parts, and `flows` from the mention
    and DM pipelines.
    The governor's contract is built (4f, 4g); its wiring is step 9.

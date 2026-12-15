@@ -90,6 +90,8 @@ alter table x_threads force row level security;
 create policy x_threads_tenant on x_threads using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- Drafts of posts, replies, quotes and DMs.
+-- persona_id and agent_run_id are columns only. Their foreign keys pointed at personas and
+-- agent_runs, which a later module creates. Step 6 puts those keys back (docs/09-progress.md).
 create table x_drafts (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -117,8 +119,6 @@ create table x_drafts (
     foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, thread_id) references x_threads (tenant_id, id) on delete set null (thread_id),
     foreign key (tenant_id, mention_id) references x_mentions (tenant_id, id) on delete set null (mention_id),
-    foreign key (tenant_id, persona_id) references personas (tenant_id, id) on delete set null (persona_id),
-    foreign key (tenant_id, agent_run_id) references agent_runs (tenant_id, id) on delete set null (agent_run_id),
     foreign key (tenant_id, author_member_id) references members (tenant_id, id) on delete set null (author_member_id)
 );
 create index x_drafts_tenant_idx on x_drafts (tenant_id, created_at);
@@ -131,6 +131,7 @@ alter table x_drafts force row level security;
 create policy x_drafts_tenant on x_drafts using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- Every version of a draft, and who wrote it.
+-- agent_run_id is a column only. Its foreign key pointed at agent_runs. Step 6 puts it back.
 create table x_draft_versions (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -150,8 +151,7 @@ create table x_draft_versions (
     unique (tenant_id, draft_id, version),
     unique (tenant_id, id),
     foreign key (tenant_id, draft_id) references x_drafts (tenant_id, id) on delete cascade,
-    foreign key (tenant_id, author_member_id) references members (tenant_id, id) on delete set null (author_member_id),
-    foreign key (tenant_id, agent_run_id) references agent_runs (tenant_id, id) on delete set null (agent_run_id)
+    foreign key (tenant_id, author_member_id) references members (tenant_id, id) on delete set null (author_member_id)
 );
 create index x_draft_versions_tenant_idx on x_draft_versions (tenant_id, created_at);
 create trigger x_draft_versions_touch before update on x_draft_versions

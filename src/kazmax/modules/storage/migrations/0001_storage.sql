@@ -27,7 +27,7 @@ begin
 end;
 $$;
 
-- Organisations. The platform tenant (below) owns install-wide rows: platform alerts and health checks,
+-- Organisations. The platform tenant (below) owns install-wide rows: platform alerts and health checks,
 -- install-level secrets (such as the TOTP seeds of global users), backup records and the plan catalogue.
 create table tenants (
     id uuid primary key,
