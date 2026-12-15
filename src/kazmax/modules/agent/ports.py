@@ -47,19 +47,6 @@ PromptId = NewType("PromptId", UUID)
 PromptVersionId = NewType("PromptVersionId", UUID)
 
 
-class RunTrigger(StrEnum):
-    """What started a run."""
-
-    MENTION = "mention"
-    DM = "dm"
-    SCHEDULED_POST = "scheduled_post"
-    CAMPAIGN = "campaign"
-    MEMBER_REQUEST = "member_request"  # a member asked in a chat app or the admin app
-    API = "api"
-    EVALUATION = "evaluation"
-    REPLAY = "replay"
-
-
 class RunStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
@@ -165,7 +152,8 @@ class AgentRequest:
     campaign) and are trusted. Everything in ``outside`` is data.
     """
 
-    trigger: RunTrigger
+    #: A registered flow-trigger id, such as ``flows.interaction``. This module does not import flows.
+    trigger: str
     kind: DraftKind
     instructions: str = ""
     outside: tuple[FencedText, ...] = ()
@@ -225,7 +213,8 @@ class GroundingReport:
 @dataclass(frozen=True, slots=True)
 class AgentRun:
     id: AgentRunId
-    trigger: RunTrigger
+    #: A registered flow-trigger id. This module does not import flows.
+    trigger: str
     kind: DraftKind
     status: RunStatus
     started_at: datetime
@@ -255,7 +244,8 @@ class AgentStep:
 @dataclass(frozen=True, slots=True)
 class RunQuery:
     status: RunStatus | None = None
-    trigger: RunTrigger | None = None
+    #: A registered flow-trigger id, when the query is limited to one.
+    trigger: str | None = None
     account_id: ConnectedAccountId | None = None
     since: datetime | None = None
     limit: int = 50
@@ -447,16 +437,6 @@ class DialectPort(Port):
 
 #: Every enum of this port, with its titles in English and Arabic.
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
-    RunTrigger: {
-        RunTrigger.MENTION: B("A mention", "إشارة"),
-        RunTrigger.DM: B("A direct message", "رسالة خاصة"),
-        RunTrigger.SCHEDULED_POST: B("A scheduled post", "منشور مجدول"),
-        RunTrigger.CAMPAIGN: B("A campaign", "حملة"),
-        RunTrigger.MEMBER_REQUEST: B("A member's request", "طلب من أحد الأعضاء"),
-        RunTrigger.API: B("The API", "واجهة البرمجة"),
-        RunTrigger.EVALUATION: B("An evaluation", "تقييم"),
-        RunTrigger.REPLAY: B("A replay", "إعادة تشغيل"),
-    },
     RunStatus: {
         RunStatus.QUEUED: B("Queued", "في الانتظار"),
         RunStatus.RUNNING: B("Running", "قيد التنفيذ"),

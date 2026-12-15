@@ -46,6 +46,7 @@ class DataClass(StrEnum):
     PROMPTS = "prompts"
     AUDIENCE_MEMORY = "audience_memory"
     FORGET_LEDGER = "forget_ledger"
+    FLOWS = "flows"
     KNOWLEDGE = "knowledge"
     MODEL_USAGE = "model_usage"
     MODERATION = "moderation"

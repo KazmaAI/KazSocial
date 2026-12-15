@@ -10,16 +10,16 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (from `modules-step-1`, not pushed). Step 5 preparation is in. Flows, analytics and evals are not moved yet. Nothing is wired.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (from `modules-step-1`, not pushed). Preparation and the flows module are in. Analytics and evals are not moved yet. Nothing is wired.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,750 pass (`.venv\Scripts\python.exe -m pytest`). The
-  catalogue is current (`scripts\gen_catalog.py --check`). One new test covers the metrics registry.
-- **Modules:** 23, in `src/kazmax/modules/`, with 2,609 options in the
+- **Tests:** 1,757 pass (`.venv\Scripts\python.exe -m pytest`). The
+  catalogue is current (`scripts\gen_catalog.py --check`).
+- **Modules:** 24, in `src/kazmax/modules/`, with 2,619 options in the
   catalogue.
 
 | Layer | Modules | State |
@@ -29,7 +29,7 @@ order". This file says how far along that plan the code is.
 | 2 | tenancy, identity, privacy, metering | done (step 3) |
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
-| 5 | flows, analytics, evals | **next** (step 5) |
+| 5 | flows, analytics, evals | flows done; analytics and evals next |
 | 6 | networks.x, future networks, channels | step 6 |
 | 7 | api, ui | step 8 (the UI stack is not decided yet) |
 
@@ -72,14 +72,34 @@ Done before flows, analytics and evals. Nothing was wired.
 - **Scheduling no longer stands in for the governor.** `scheduling` requires `governor`. `blocked_by` and `next_allowed_time` take a `ConnectedAccountId`. Holidays and weekends stay scheduling's. Blackouts, quiet hours and the stop switch stay the governor's. Both methods still raise `NotWired`.
 - **Network id format, for step 6.** A network id is a dotted registered id under that module's prefix: `x.network`, later `instagram.network`, `whatsapp.network`, `messenger.network`. A bare `x` is not an id. `networks.x` will declare the prefix `x.` so `x.network` and `x.summon` fit. `NetworkPort` stays in `conversations.ports`. A network module implements it in `adapters/`, not in its own `ports.py`.
 
-## Where to pick up: step 5
+## What the flows module took from the mention and DM pipelines
 
-1. **`flows`** (layer 5, a new module). A flow is data: trigger, conditions,
-   action, approval (docs/08, "Governor and flows"). Write its contract
-   (`ports.py`: flow records, the trigger and action registries, a
-   `FlowStorePort`, the run loop as a service stub), its tables, options and
-   stub adapters. It requires agent, governor, memory, behaviour, knowledge,
-   scheduling and conversations.
+`kazmax.services.x.mentions` and `kazmax.services.x.messages` stay where they
+are until step 6. The loop they describe is now the flows contract. The X
+transport stays for `networks.x`.
+
+| Becomes flows | Stays for `networks.x` |
+|---|---|
+| triage (quiet hours, blocks, limits) — the governor, asked by the run | poll, backfill, stream, webhook, cursor |
+| summon, mention and DM as conditions on `flows.interaction` | ingest, and the X-shaped records of a mention or a DM event |
+| skip — a refused run | the list of mentions |
+| draft a reply — `flows.draft` (a task) or the draft step of `flows.answer` | reading the X thread (`conversation`) |
+| publish the reply — `flows.answer`, after a permit | `reply` as the X call that carries the permit |
+| draft and send a private reply — `flows.send_private`, only after the person wrote first | `send`, `start_group`, `delete`, `download_media`, `block_sender` as X calls |
+| | `opt_out`: the opt-out words and the X call. The never-reply list stays the governor's |
+
+The agent's closed `RunTrigger` list is gone. A run stores a registered
+trigger id. The agent does not import flows.
+
+## Where to pick up: the rest of step 5
+
+1. **`flows`** is in `kazmax.modules.flows` (layer 5). Unwired. One answer per
+   interaction is a unique index on `flow_runs`, and it includes status
+   `unknown`. `flows.tag` needs consent and refuses a sensitive trait.
+   `flows.send_private` requires that the person wrote first. Automatic
+   approval does not skip the governor. Runs store ids, not message text.
+   Both tables are data class `flows`, personal, and the Postgres adapter
+   implements `ErasurePort`.
 2. **`analytics`** and **`evals`** (layer 5): move them from `kazmax/ports/analytics.py`,
    `kazmax/services/analytics`, `kazmax/adapters/analytics` and `kazmax/evals`,
    in the same way as the layer 4 moves. Turn their X types into
@@ -165,6 +185,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, flows. New module `kazmax.modules.flows`: contract, tables,
+  registries, stub loop. One answer per interaction is a unique index.
+  `RunTrigger` is now registered trigger ids. The agent does not import flows.
+  Nothing wired. Next: move analytics.
 - **16 Dec 2026**, step 5 preparation. Moved `ExportFormat` into memory, added the
   `METRICS` registry, and made scheduling require the governor. Recorded the
   dotted network-id format and that `NetworkPort` is implemented in a network

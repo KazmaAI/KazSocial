@@ -45,8 +45,9 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | testing | 58 | 0 | 58 |
 | conversations | 17 | 2 | 15 |
+| flows | 10 | 0 | 10 |
 | governor | 183 | 0 | 183 |
-| **all** | **2609** | **64** | **2545** |
+| **all** | **2619** | **64** | **2555** |
 
 ## core
 
@@ -2643,6 +2644,21 @@ calling it raises `NotWired`.
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
+
+## flows
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `flows.archive` | Archive a flow | أرشفة تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.archive` |
+| `flows.create` | Create a flow | إنشاء تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.create` |
+| `flows.match` | Match flows to an interaction | مطابقة التدفقات لتفاعل | stub | `py:kazmax.modules.flows.services.loop:FlowService.match` |
+| `flows.pause` | Pause a flow | إيقاف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.pause` |
+| `flows.resume` | Resume a flow | استئناف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.resume` |
+| `flows.run` | Run the matching flows | تشغيل التدفقات المطابقة | stub | `py:kazmax.modules.flows.services.loop:FlowService.run` |
+| `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | stub | `py:kazmax.modules.flows.adapters.postgres:PostgresFlowStore` |
+| `flows.table.flows` | Table: flows | جدول: التدفقات | stub | `table:flows` |
+| `flows.table.runs` | Table: flow runs | جدول: تشغيل التدفقات | stub | `table:flow_runs` |
+| `flows.update` | Update a flow | تحديث تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.update` |
 
 ## governor
 

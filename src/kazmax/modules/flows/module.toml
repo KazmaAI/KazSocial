@@ -1,0 +1,10 @@
+id = "flows"
+version = "0.1.0"
+title_en = "Flows"
+title_ar = "التدفقات"
+layer = 5
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy", "privacy", "conversations", "governor", "memory", "behaviour", "knowledge", "scheduling", "agent"]
+prefixes = ["flows."]
+table_prefixes = ["flow_"]
+table_names = ["flows"]

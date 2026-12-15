@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.behaviour.ports import DraftKind
-from kazmax.modules.agent.ports import AgentRun, LimitKind, RunTrigger, TurnLimits
+from kazmax.modules.agent.ports import AgentRun, LimitKind, TurnLimits
 
 
 class TurnLimiter:
@@ -14,8 +14,8 @@ class TurnLimiter:
     def __init__(self) -> None:
         self._defaults = TurnLimits()
 
-    async def limits_for(self, ctx: Context, trigger: RunTrigger, kind: DraftKind) -> TurnLimits:
-        """The tenant's limits for this kind of turn."""
+    async def limits_for(self, ctx: Context, trigger: str, kind: DraftKind) -> TurnLimits:
+        """The tenant's limits for this kind of turn. *trigger* is a registered flow-trigger id."""
         not_wired("agent.limits")
 
     async def reached(

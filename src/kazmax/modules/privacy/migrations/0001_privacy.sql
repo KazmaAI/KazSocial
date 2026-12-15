@@ -7,7 +7,7 @@
 create table retention_policies (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
-    data_class text not null check (data_class in ('system', 'organisation', 'members', 'credentials', 'sessions', 'connected_accounts', 'network_content', 'published', 'private_messages', 'network_metrics', 'drafts', 'behaviour', 'approvals', 'agent_traces', 'prompts', 'audience_memory', 'forget_ledger', 'knowledge', 'model_usage', 'moderation', 'chat_messages', 'notifications', 'scheduling', 'jobs', 'effects', 'audit', 'privacy_records', 'security', 'events', 'observability', 'metering', 'analytics', 'media', 'plugins', 'evals', 'backups')),
+    data_class text not null check (data_class in ('system', 'organisation', 'members', 'credentials', 'sessions', 'connected_accounts', 'network_content', 'published', 'private_messages', 'network_metrics', 'drafts', 'behaviour', 'approvals', 'agent_traces', 'prompts', 'audience_memory', 'forget_ledger', 'flows', 'knowledge', 'model_usage', 'moderation', 'chat_messages', 'notifications', 'scheduling', 'jobs', 'effects', 'audit', 'privacy_records', 'security', 'events', 'observability', 'metering', 'analytics', 'media', 'plugins', 'evals', 'backups')),
     keep_days integer check (keep_days is null or keep_days >= 0),
     action text not null default 'delete' check (action in ('delete', 'anonymise', 'archive', 'keep')),
     precedence text not null default 'hold_wins' check (precedence in ('hold_wins', 'deletion_wins')),

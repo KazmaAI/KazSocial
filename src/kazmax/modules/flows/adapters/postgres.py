@@ -1,0 +1,74 @@
+"""Flows and runs in Postgres, and this module's part of the forget path.
+
+Stub: every method raises NotWired. Erasure reaches ``flows`` and ``flow_runs``
+after the forget ledger records the request. Retention is the privacy rule for
+the data class ``flows``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Mapping
+from datetime import datetime
+
+from kazmax.kernel.base import Adapter
+from kazmax.kernel.context import Context
+from kazmax.modules.conversations.ports import InteractionId
+from kazmax.modules.flows.ports import (
+    Flow,
+    FlowId,
+    FlowRun,
+    FlowRunId,
+    FlowStatus,
+    FlowStorePort,
+)
+from kazmax.modules.privacy.ports import DataClass, DataSubject, ErasurePort, ErasureReport
+
+
+class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
+    """Flows in Postgres. Stub: every method raises NotWired."""
+
+    option_id = "flows.store.postgres"
+
+    async def create_flow(self, ctx: Context, flow: Flow) -> FlowId:
+        self._not_wired()
+
+    async def get_flow(self, ctx: Context, flow_id: FlowId) -> Flow | None:
+        self._not_wired()
+
+    async def list_flows(self, ctx: Context, *, status: FlowStatus | None = None) -> list[Flow]:
+        self._not_wired()
+
+    async def set_status(self, ctx: Context, flow_id: FlowId, status: FlowStatus) -> None:
+        self._not_wired()
+
+    async def start_run(self, ctx: Context, run: FlowRun) -> FlowRunId:
+        self._not_wired()
+
+    async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:
+        self._not_wired()
+
+    async def runs_for_interaction(self, ctx: Context, interaction_id: InteractionId) -> list[FlowRun]:
+        self._not_wired()
+
+    async def count(self, ctx: Context, subject: DataSubject) -> list[ErasureReport]:
+        self._not_wired()
+
+    async def export(self, ctx: Context, subject: DataSubject) -> AsyncIterator[bytes]:
+        self._not_wired()
+
+    async def erase(
+        self, ctx: Context, subject: DataSubject, *, held: frozenset[DataClass] = frozenset()
+    ) -> list[ErasureReport]:
+        self._not_wired()
+
+    async def rectify(self, ctx: Context, subject: DataSubject, changes: Mapping[str, object]) -> int:
+        self._not_wired()
+
+    async def restrict(self, ctx: Context, subject: DataSubject, *, restricted: bool) -> int:
+        self._not_wired()
+
+    async def expire(self, ctx: Context, data_class: DataClass, before: datetime) -> ErasureReport:
+        self._not_wired()
+
+    async def covered_tables(self, ctx: Context) -> list[str]:
+        self._not_wired()

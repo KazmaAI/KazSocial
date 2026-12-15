@@ -1,0 +1,135 @@
+"""Flows: one loop for every network. A flow is data.
+
+What starts a run is a registered trigger id (``kinds.py``), not a closed list
+on the agent. The agent stores that id and does not import this module.
+
+A flow never stores message text. A run stores ids. The same interaction is
+answered at most once, across every flow: ``flow_runs`` has a unique index for
+that, including an unknown outcome, which is never retried.
+
+``flows.tag`` needs a consent record and refuses a sensitive trait.
+``flows.send_private`` runs only after the person wrote first. Every outward
+action needs the governor's permit. Approval ``automatic`` does not skip the
+governor.
+"""
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import NewType
+from uuid import UUID
+
+from kazmax.kernel.base import Port
+from kazmax.kernel.context import Context
+from kazmax.kernel.ids import WorkspaceId
+from kazmax.modules.conversations.ports import (
+    ConnectedAccountId,
+    DraftId,
+    InteractionId,
+    NetworkPersonId,
+)
+from kazmax.modules.governor.ports import ApprovalPolicyId, CircuitId, DecisionId
+
+FlowId = NewType("FlowId", UUID)
+FlowRunId = NewType("FlowRunId", UUID)
+
+
+class FlowStatus(StrEnum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    ARCHIVED = "archived"
+
+
+class FlowApproval(StrEnum):
+    """Who approves the action. Neither value skips the governor."""
+
+    AUTOMATIC = "automatic"
+    POLICY = "policy"
+
+
+class AskKind(StrEnum):
+    """What an interaction asks for, decided when the run starts."""
+
+    QUESTION = "question"  # action flows.answer
+    TASK = "task"  # action flows.draft, then approval
+    UNKNOWN = "unknown"
+
+
+class FlowRunStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    WAITING_FOR_APPROVAL = "waiting_for_approval"
+    DONE = "done"
+    REFUSED = "refused"  # refused before anything was sent
+    FAILED = "failed"  # stopped before an outward action
+    UNKNOWN = "unknown"  # may have been sent; never retried
+
+
+@dataclass(frozen=True, slots=True)
+class Flow:
+    """``flows``: one flow. It names a network only by a registered id."""
+
+    id: FlowId
+    name: str
+    status: FlowStatus
+    trigger_id: str
+    action_id: str
+    approval: FlowApproval
+    network_id: str = ""  # empty: any network
+    interaction_kind: str = ""  # empty: any registered interaction kind
+    circuit_id: CircuitId | None = None
+    person_id: NetworkPersonId | None = None
+    group_ref: str = ""
+    subject: str = ""  # a subject-policy name, not a message
+    language: str = ""  # empty: any language
+    approval_policy_id: ApprovalPolicyId | None = None
+    workspace_id: WorkspaceId | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FlowRun:
+    """``flow_runs``: one pass of one flow. Ids only, never message text."""
+
+    id: FlowRunId
+    flow_id: FlowId
+    status: FlowRunStatus
+    ask_kind: AskKind
+    interaction_id: InteractionId | None = None
+    account_id: ConnectedAccountId | None = None
+    person_id: NetworkPersonId | None = None
+    draft_id: DraftId | None = None
+    decision_id: DecisionId | None = None
+
+
+class FlowStorePort(Port):
+    """Flows and their runs. The one-answer rule is a unique index, not a check here."""
+
+    @abstractmethod
+    async def create_flow(self, ctx: Context, flow: Flow) -> FlowId:
+        """Store a flow."""
+
+    @abstractmethod
+    async def get_flow(self, ctx: Context, flow_id: FlowId) -> Flow | None:
+        """One flow."""
+
+    @abstractmethod
+    async def list_flows(self, ctx: Context, *, status: FlowStatus | None = None) -> list[Flow]:
+        """The tenant's flows."""
+
+    @abstractmethod
+    async def set_status(self, ctx: Context, flow_id: FlowId, status: FlowStatus) -> None:
+        """Pause, resume or archive a flow."""
+
+    @abstractmethod
+    async def start_run(self, ctx: Context, run: FlowRun) -> FlowRunId:
+        """Record a run. The database rejects a second answer to the same interaction."""
+
+    @abstractmethod
+    async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:
+        """One run."""
+
+    @abstractmethod
+    async def runs_for_interaction(self, ctx: Context, interaction_id: InteractionId) -> list[FlowRun]:
+        """Every run that names this interaction, across every flow."""

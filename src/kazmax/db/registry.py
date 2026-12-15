@@ -226,6 +226,8 @@ TABLES: dict[str, TableInfo] = {
     "eval_cases": _t("testing", D.EVALS),
     "eval_runs": _t("testing", D.EVALS),
     "eval_results": _t("testing", D.EVALS),
+    "flows": _t("flows", D.FLOWS, True),
+    "flow_runs": _t("flows", D.FLOWS, True),
     "plugin_installations": _t("plugins", D.PLUGINS),
     "backup_runs": _t("operations", D.BACKUPS),
 }

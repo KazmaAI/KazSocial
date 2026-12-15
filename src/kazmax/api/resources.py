@@ -2762,4 +2762,6 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_draft_versions": _NOT_YET,
     "conv_publications": _NOT_YET,
     "conv_inbox_items": _NOT_YET,
+    "flows": "Not in the API yet: the flows module's routes come with the api module.",
+    "flow_runs": "Not in the API yet: the flows module's routes come with the api module.",
 }

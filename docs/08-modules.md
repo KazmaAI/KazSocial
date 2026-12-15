@@ -592,9 +592,10 @@ Still before wiring anything:
      `approval_request_id` keeps no foreign key until step 6.
 5. Build `governor` from the scattered parts, and `flows` from the mention
    and DM pipelines.
-   The governor's contract is built (4f, 4g); its wiring is step 9. Left
-   for this step: the `flows` contract (layer 5), and moving `analytics` and
-   `evals` into modules.
+   The governor's contract is built (4f, 4g); its wiring is step 9.
+   **Flows done 16 Dec 2026.** The contract, tables, registries and stub
+   loop are in `kazmax.modules.flows`. Nothing is wired. Left for this step:
+   moving `analytics` and `evals` into modules.
 6. Move X into `networks.x`, with XDK only and its floors.
 7. The profiles.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
