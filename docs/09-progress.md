@@ -10,7 +10,7 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules below are in, and the X move has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, and the X terms were read again on 16 Dec 2026. The X move has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
@@ -121,8 +121,8 @@ trigger id. The agent does not import flows.
    through the official API after the person messages first, with a disclosure
    where the law requires it and a way to reach a person. They also have no
    separate official Python messaging SDK. Do not pick an unofficial one.
-4. **Step 6a has a GO.** The flow rules above are in. Next: read the current
-   terms on docs.x.com and record the date, then move X into `networks.x`
+4. **Step 6a has a GO.** The flow rules above are in. The X terms were read
+   again on 16 Dec 2026 (docs/08, "X's rules as floors"). Next: move X into `networks.x`
    with XDK only (AGENTS.md, "The X API client") and its floors. **Step 6b
    needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
@@ -214,6 +214,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, the terms. Read the Developer Guidelines, the
+  restricted use cases, the Developer Policy and the Developer Agreement on
+  docs.x.com. The agreement still says 27 April 2026. Likes stay
+  user-initiated, posts are not shown in an iframe, a location stays with its
+  post, and sign-in never takes an X password. Nothing wired. Next: move X.
 - **16 Dec 2026**, step 6a, before the move. An active policy flow keeps
   approval `policy` and requires a policy. An active flow's scope and its id
   agree. Deleting a workspace stops the flow. `flow_answers` survives
