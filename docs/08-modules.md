@@ -346,7 +346,8 @@ stop-all switch → network floors → circuit → is the feature on? → quota 
 
 ```
 trigger      an event, such as an interaction of kind "summon" on network x
-conditions   who (circuit, group, person), subject, language, time
+conditions   who (circuit, group, person), subject, language, time of day
+             (`active_from`, `active_until`; empty means any time)
 action       answer, draft for a person, send privately, tag the person, hand to a person, notify
 approval     automatic, or by an approval policy
 ```

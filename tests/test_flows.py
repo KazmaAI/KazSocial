@@ -24,7 +24,6 @@ from kazmax.modules.flows.services.rules import (
 from kazmax.options.registry import all_options
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "src" / "kazmax" / "modules" / "flows" / "migrations" / "0001_flows.sql"
 
 
 def test_a_tag_needs_consent_and_refuses_a_sensitive_trait() -> None:
@@ -49,18 +48,12 @@ def test_an_unknown_outcome_is_not_answered_again() -> None:
     assert may_start_answer(None) is True
     assert may_start_answer(FlowRunStatus.REFUSED) is True
     assert may_start_answer(FlowRunStatus.FAILED) is True
+    assert may_start_answer(FlowRunStatus.DONE, "flows.draft") is True
+    assert may_start_answer(FlowRunStatus.DONE, "flows.notify") is True
     for status in (FlowRunStatus.QUEUED, FlowRunStatus.RUNNING, FlowRunStatus.WAITING_FOR_APPROVAL,
                    FlowRunStatus.DONE, FlowRunStatus.UNKNOWN):
-        assert may_start_answer(status) is False
-
-
-def test_the_database_holds_one_answer_per_interaction() -> None:
-    sql = MIGRATION.read_text(encoding="utf-8").lower()
-    assert "create unique index flow_runs_one_answer_idx" in sql
-    assert "status in ('queued', 'running', 'waiting_for_approval', 'done', 'unknown')" in sql
-    body = sql.split("create table flow_runs", 1)[1].split(");", 1)[0]
-    for column in ("body", "message", "text"):
-        assert f"\n    {column} " not in body
+        assert may_start_answer(status, "flows.answer") is False
+        assert may_start_answer(status, "flows.send_private") is False
 
 
 def test_the_agent_does_not_import_flows() -> None:

@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from kazmax.modules.flows.ports import FlowRunStatus
 
+#: Actions that reply to the person. Only these take the one-answer slot.
+REPLY_ACTIONS: frozenset[str] = frozenset({"flows.answer", "flows.send_private"})
+
 #: Statuses that already hold the interaction. A new answer cannot start.
 HELD: frozenset[FlowRunStatus] = frozenset({
     FlowRunStatus.QUEUED,
@@ -34,6 +37,13 @@ def outward_is_allowed(*, governor_allows: bool, has_permit: bool, approval_auto
     return governor_allows and has_permit
 
 
-def may_start_answer(status: FlowRunStatus | None) -> bool:
-    """Whether a new answer may start. None means no earlier run. Unknown is never retried."""
+def holds_answer_slot(action_id: str, status: FlowRunStatus) -> bool:
+    """Whether this run is the reply to the person. A draft, tag, handoff or notice is not."""
+    return action_id in REPLY_ACTIONS and status in HELD
+
+
+def may_start_answer(status: FlowRunStatus | None, action_id: str = "flows.answer") -> bool:
+    """Whether a new reply may start. None means no earlier run. Unknown is never retried."""
+    if action_id not in REPLY_ACTIONS:
+        return True
     return status not in HELD

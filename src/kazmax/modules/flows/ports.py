@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
+from datetime import time
 from enum import StrEnum
 from typing import NewType
 from uuid import UUID
@@ -49,6 +50,13 @@ class FlowApproval(StrEnum):
     POLICY = "policy"
 
 
+class LimitScope(StrEnum):
+    """Whether a condition names one row, or anyone."""
+
+    ANY = "any"
+    ONE = "one"
+
+
 class AskKind(StrEnum):
     """What an interaction asks for, decided when the run starts."""
 
@@ -79,12 +87,17 @@ class Flow:
     approval: FlowApproval
     network_id: str = ""  # empty: any network
     interaction_kind: str = ""  # empty: any registered interaction kind
+    circuit_scope: LimitScope = LimitScope.ANY
     circuit_id: CircuitId | None = None
+    person_scope: LimitScope = LimitScope.ANY
     person_id: NetworkPersonId | None = None
     group_ref: str = ""
     subject: str = ""  # a subject-policy name, not a message
     language: str = ""  # empty: any language
+    active_from: time | None = None  # empty: any time of day
+    active_until: time | None = None
     approval_policy_id: ApprovalPolicyId | None = None
+    stopped: str = ""  # set when a limit is deleted; an active flow cannot carry it
     workspace_id: WorkspaceId | None = None
 
 
@@ -93,7 +106,8 @@ class FlowRun:
     """``flow_runs``: one pass of one flow. Ids only, never message text."""
 
     id: FlowRunId
-    flow_id: FlowId
+    flow_id: FlowId | None
+    action_id: str
     status: FlowRunStatus
     ask_kind: AskKind
     interaction_id: InteractionId | None = None

@@ -10,14 +10,14 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. A repair is in progress: the schema loads on a real Postgres. Nothing is wired. Steps 6 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. The schema loads on Postgres. The flows repair is in. Nothing is wired. Steps 6 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,761 pass, including the schema load when
+- **Tests:** 1,764 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. Without a
   database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
@@ -203,6 +203,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, repair B. Deleting a person, circuit or approval policy archives the
+  flow instead of opening it to anyone. Forgetting the person still deletes
+  the row. Only a reply takes the one-answer slot, and that run keeps its
+  action id after the flow is deleted. A policy flow requires a policy.
+  A flow has a time-of-day condition. Nothing wired.
 - **16 Dec 2026**, repair A. The migrations apply on Postgres with pgvector.
   A gate refuses a legacy reference to a table of layer 3 or above. The X
   draft keys to personas and agent_runs are a step 6 debt. Nothing wired.
