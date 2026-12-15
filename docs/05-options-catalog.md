@@ -2294,92 +2294,92 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `analytics.approval_times` | Approval times | أزمنة الاعتماد | stub | `py:kazmax.services.analytics.metrics:MetricsService.approval_times` |
-| `analytics.best_time_to_post` | Best time to post | أفضل وقت للنشر | stub | `py:kazmax.services.analytics.metrics:MetricsService.best_time_to_post` |
-| `analytics.bi.embed` | Embedded BI views | عروض ذكاء الأعمال المضمّنة | stub | `py:kazmax.services.analytics.bi:BiService.embed` |
-| `analytics.bi.looker` | Looker | منصة Looker | stub | `py:kazmax.adapters.analytics.bi:LookerConnector` |
-| `analytics.bi.metabase` | Metabase | منصة Metabase | stub | `py:kazmax.adapters.analytics.bi:MetabaseConnector` |
-| `analytics.bi.power_bi` | Power BI | منصة Power BI | stub | `py:kazmax.adapters.analytics.bi:PowerBiConnector` |
-| `analytics.bi.publish` | Publish to BI tools | النشر إلى أدوات ذكاء الأعمال | stub | `py:kazmax.services.analytics.bi:BiService.publish` |
-| `analytics.bi.refresh` | BI refresh | تحديث بيانات ذكاء الأعمال | stub | `py:kazmax.services.analytics.bi:BiService.refresh` |
-| `analytics.bi.sql_views` | Read-only SQL views | عروض SQL للقراءة فقط | stub | `py:kazmax.adapters.analytics.bi:SqlViewsConnector` |
-| `analytics.bi.superset` | Apache Superset | منصة Apache Superset | stub | `py:kazmax.adapters.analytics.bi:SupersetConnector` |
-| `analytics.bi.tableau` | Tableau | منصة Tableau | stub | `py:kazmax.adapters.analytics.bi:TableauConnector` |
-| `analytics.campaigns` | Campaign results | نتائج الحملات | stub | `py:kazmax.services.analytics.metrics:MetricsService.campaign_results` |
+| `analytics.approval_times` | Approval times | أزمنة الاعتماد | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.approval_times` |
+| `analytics.best_time_to_post` | Best time to post | أفضل وقت للنشر | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.best_time_to_post` |
+| `analytics.bi.embed` | Embedded BI views | عروض ذكاء الأعمال المضمّنة | stub | `py:kazmax.modules.analytics.services.bi:BiService.embed` |
+| `analytics.bi.looker` | Looker | منصة Looker | stub | `py:kazmax.modules.analytics.adapters.bi:LookerConnector` |
+| `analytics.bi.metabase` | Metabase | منصة Metabase | stub | `py:kazmax.modules.analytics.adapters.bi:MetabaseConnector` |
+| `analytics.bi.power_bi` | Power BI | منصة Power BI | stub | `py:kazmax.modules.analytics.adapters.bi:PowerBiConnector` |
+| `analytics.bi.publish` | Publish to BI tools | النشر إلى أدوات ذكاء الأعمال | stub | `py:kazmax.modules.analytics.services.bi:BiService.publish` |
+| `analytics.bi.refresh` | BI refresh | تحديث بيانات ذكاء الأعمال | stub | `py:kazmax.modules.analytics.services.bi:BiService.refresh` |
+| `analytics.bi.sql_views` | Read-only SQL views | عروض SQL للقراءة فقط | stub | `py:kazmax.modules.analytics.adapters.bi:SqlViewsConnector` |
+| `analytics.bi.superset` | Apache Superset | منصة Apache Superset | stub | `py:kazmax.modules.analytics.adapters.bi:SupersetConnector` |
+| `analytics.bi.tableau` | Tableau | منصة Tableau | stub | `py:kazmax.modules.analytics.adapters.bi:TableauConnector` |
+| `analytics.campaigns` | Campaign results | نتائج الحملات | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.campaign_results` |
 | `analytics.data.report_schedules` | Report schedules | جداول التقارير | stub | `table:report_schedules` |
 | `analytics.data.reports` | Reports | التقارير | stub | `table:reports` |
 | `analytics.data.rollups` | Analytics roll-ups | تجميعات التحليلات | stub | `table:analytics_rollups` |
 | `analytics.data.saved_views` | Saved views | العروض المحفوظة | stub | `table:saved_views` |
-| `analytics.engagement` | Engagement | التفاعل | stub | `py:kazmax.services.analytics.metrics:MetricsService.engagement` |
-| `analytics.executive_summary` | Executive summary | الملخص التنفيذي | stub | `py:kazmax.services.analytics.reports:ReportService.executive_summary` |
-| `analytics.export` | CSV and Excel export | التصدير إلى CSV وExcel | stub | `py:kazmax.services.analytics.reports:ReportService.export` |
-| `analytics.export.csv` | CSV export | تصدير CSV | stub | `py:kazmax.adapters.analytics.exports:CsvExport` |
-| `analytics.export.json` | JSON export | تصدير JSON | stub | `py:kazmax.adapters.analytics.exports:JsonExport` |
-| `analytics.export.pdf` | PDF export | تصدير PDF | stub | `py:kazmax.adapters.analytics.exports:PdfExport` |
-| `analytics.export.xlsx` | Excel export | تصدير Excel | stub | `py:kazmax.adapters.analytics.exports:XlsxExport` |
-| `analytics.follower_growth` | Follower growth | نمو المتابعين | stub | `py:kazmax.services.analytics.metrics:MetricsService.follower_growth` |
-| `analytics.metric.approval_time` | Metric: Approval time | مقياس: زمن الاعتماد | stub | `py:kazmax.ports.analytics:Metric.APPROVAL_TIME` |
-| `analytics.metric.bookmarks` | Metric: Bookmarks | مقياس: الإشارات المرجعية | stub | `py:kazmax.ports.analytics:Metric.BOOKMARKS` |
-| `analytics.metric.drafts_approved` | Metric: Drafts approved | مقياس: المسودات المعتمدة | stub | `py:kazmax.ports.analytics:Metric.DRAFTS_APPROVED` |
-| `analytics.metric.drafts_created` | Metric: Drafts written | مقياس: المسودات المكتوبة | stub | `py:kazmax.ports.analytics:Metric.DRAFTS_CREATED` |
-| `analytics.metric.drafts_edited` | Metric: Drafts edited | مقياس: المسودات المعدّلة | stub | `py:kazmax.ports.analytics:Metric.DRAFTS_EDITED` |
-| `analytics.metric.drafts_rejected` | Metric: Drafts rejected | مقياس: المسودات المرفوضة | stub | `py:kazmax.ports.analytics:Metric.DRAFTS_REJECTED` |
-| `analytics.metric.engagement_rate` | Metric: Engagement rate | مقياس: معدل التفاعل | stub | `py:kazmax.ports.analytics:Metric.ENGAGEMENT_RATE` |
-| `analytics.metric.engagements` | Metric: Engagements | مقياس: التفاعلات | stub | `py:kazmax.ports.analytics:Metric.ENGAGEMENTS` |
-| `analytics.metric.escalations` | Metric: Escalations | مقياس: حالات التصعيد | stub | `py:kazmax.ports.analytics:Metric.ESCALATIONS` |
-| `analytics.metric.follower_growth` | Metric: Follower growth | مقياس: نمو المتابعين | stub | `py:kazmax.ports.analytics:Metric.FOLLOWER_GROWTH` |
-| `analytics.metric.followers` | Metric: Followers | مقياس: المتابعون | stub | `py:kazmax.ports.analytics:Metric.FOLLOWERS` |
-| `analytics.metric.impressions` | Metric: Impressions | مقياس: مرات الظهور | stub | `py:kazmax.ports.analytics:Metric.IMPRESSIONS` |
-| `analytics.metric.likes` | Metric: Likes | مقياس: الإعجابات | stub | `py:kazmax.ports.analytics:Metric.LIKES` |
-| `analytics.metric.link_clicks` | Metric: Link clicks | مقياس: النقرات على الروابط | stub | `py:kazmax.ports.analytics:Metric.LINK_CLICKS` |
-| `analytics.metric.mentions` | Metric: Mentions | مقياس: الإشارات | stub | `py:kazmax.ports.analytics:Metric.MENTIONS` |
-| `analytics.metric.model_cost` | Metric: Model cost | مقياس: تكلفة النماذج | stub | `py:kazmax.ports.analytics:Metric.MODEL_COST` |
-| `analytics.metric.moderation_flags` | Metric: Moderation flags | مقياس: تنبيهات الإشراف | stub | `py:kazmax.ports.analytics:Metric.MODERATION_FLAGS` |
-| `analytics.metric.profile_visits` | Metric: Profile visits | مقياس: زيارات الملف الشخصي | stub | `py:kazmax.ports.analytics:Metric.PROFILE_VISITS` |
-| `analytics.metric.quotes` | Metric: Quotes | مقياس: الاقتباسات | stub | `py:kazmax.ports.analytics:Metric.QUOTES` |
-| `analytics.metric.replies` | Metric: Replies | مقياس: الردود | stub | `py:kazmax.ports.analytics:Metric.REPLIES` |
-| `analytics.metric.reposts` | Metric: Reposts | مقياس: إعادات النشر | stub | `py:kazmax.ports.analytics:Metric.REPOSTS` |
-| `analytics.metric.response_rate` | Metric: Response rate | مقياس: معدل الاستجابة | stub | `py:kazmax.ports.analytics:Metric.RESPONSE_RATE` |
-| `analytics.metric.response_time` | Metric: Response time | مقياس: زمن الاستجابة | stub | `py:kazmax.ports.analytics:Metric.RESPONSE_TIME` |
-| `analytics.metric.sentiment_score` | Metric: Sentiment | مقياس: المشاعر العامة | stub | `py:kazmax.ports.analytics:Metric.SENTIMENT_SCORE` |
-| `analytics.metric.share_of_voice` | Metric: Share of voice | مقياس: حصة الحضور | stub | `py:kazmax.ports.analytics:Metric.SHARE_OF_VOICE` |
-| `analytics.metric.video_views` | Metric: Video views | مقياس: مشاهدات الفيديو | stub | `py:kazmax.ports.analytics:Metric.VIDEO_VIEWS` |
-| `analytics.metric.x_quota_used` | Metric: X quota used | مقياس: المستهلك من حصة X | stub | `py:kazmax.ports.analytics:Metric.X_QUOTA_USED` |
-| `analytics.model_spend` | Model spending | الإنفاق على النماذج | stub | `py:kazmax.services.analytics.metrics:MetricsService.model_spend` |
-| `analytics.moderation` | Moderation statistics | إحصاءات الإشراف | stub | `py:kazmax.services.analytics.metrics:MetricsService.moderation_stats` |
-| `analytics.post_performance` | Post performance | أداء المنشورات | stub | `py:kazmax.services.analytics.metrics:MetricsService.post_performance` |
-| `analytics.report.approval_times` | Report: Approval times | تقرير: أزمنة الاعتماد | stub | `py:kazmax.ports.analytics:ReportKind.APPROVAL_TIMES` |
-| `analytics.report.best_time_to_post` | Report: Best time to post | تقرير: أفضل وقت للنشر | stub | `py:kazmax.ports.analytics:ReportKind.BEST_TIME_TO_POST` |
-| `analytics.report.campaign` | Report: Campaign results | تقرير: نتائج الحملة | stub | `py:kazmax.ports.analytics:ReportKind.CAMPAIGN` |
-| `analytics.report.engagement` | Report: Engagement | تقرير: التفاعل | stub | `py:kazmax.ports.analytics:ReportKind.ENGAGEMENT` |
-| `analytics.report.escalations` | Report: Escalations | تقرير: حالات التصعيد | stub | `py:kazmax.ports.analytics:ReportKind.ESCALATIONS` |
-| `analytics.report.executive_summary` | Report: Executive summary | تقرير: ملخص تنفيذي | stub | `py:kazmax.ports.analytics:ReportKind.EXECUTIVE_SUMMARY` |
-| `analytics.report.follower_growth` | Report: Follower growth | تقرير: نمو المتابعين | stub | `py:kazmax.ports.analytics:ReportKind.FOLLOWER_GROWTH` |
-| `analytics.report.model_spend` | Report: Model spending | تقرير: الإنفاق على النماذج | stub | `py:kazmax.ports.analytics:ReportKind.MODEL_SPEND` |
-| `analytics.report.moderation` | Report: Moderation | تقرير: الإشراف على المحتوى | stub | `py:kazmax.ports.analytics:ReportKind.MODERATION` |
-| `analytics.report.post_performance` | Report: Post performance | تقرير: أداء المنشورات | stub | `py:kazmax.ports.analytics:ReportKind.POST_PERFORMANCE` |
-| `analytics.report.response_times` | Report: Response times | تقرير: أزمنة الاستجابة | stub | `py:kazmax.ports.analytics:ReportKind.RESPONSE_TIMES` |
-| `analytics.report.sentiment` | Report: Sentiment trends | تقرير: اتجاهات المشاعر | stub | `py:kazmax.ports.analytics:ReportKind.SENTIMENT` |
-| `analytics.report.share_of_voice` | Report: Share of voice | تقرير: حصة الحضور | stub | `py:kazmax.ports.analytics:ReportKind.SHARE_OF_VOICE` |
-| `analytics.report.topics` | Report: Topics | تقرير: الموضوعات | stub | `py:kazmax.ports.analytics:ReportKind.TOPICS` |
-| `analytics.reports` | Reports | التقارير | stub | `py:kazmax.services.analytics.reports:ReportService.build` |
-| `analytics.reports.run_due` | Sending due reports | إرسال التقارير المستحقة | stub | `py:kazmax.services.analytics.reports:ReportService.run_due` |
-| `analytics.reports.schedule` | Scheduled reports | التقارير المجدولة | stub | `py:kazmax.services.analytics.reports:ReportService.schedule` |
-| `analytics.response_times` | Response times | أزمنة الاستجابة | stub | `py:kazmax.services.analytics.metrics:MetricsService.response_times` |
-| `analytics.rollups` | Analytics roll-ups | تجميع التحليلات | stub | `py:kazmax.services.analytics.metrics:MetricsService.roll_up` |
-| `analytics.saved_views` | Saved views | العروض المحفوظة | stub | `py:kazmax.services.analytics.reports:ReportService.save_view` |
-| `analytics.sentiment.aws` | Amazon Comprehend sentiment | تحليل المشاعر عبر Amazon Comprehend | stub | `py:kazmax.adapters.analytics.sentiment:AwsComprehendSentiment` |
-| `analytics.sentiment.azure` | Azure AI Language sentiment | تحليل المشاعر عبر Azure AI Language | stub | `py:kazmax.adapters.analytics.sentiment:AzureLanguageSentiment` |
-| `analytics.sentiment.google` | Google Natural Language sentiment | تحليل المشاعر عبر Google Natural Language | stub | `py:kazmax.adapters.analytics.sentiment:GoogleNaturalLanguageSentiment` |
-| `analytics.sentiment.local` | Local sentiment model | نموذج مشاعر محلي | stub | `py:kazmax.adapters.analytics.sentiment:LocalSentiment` |
-| `analytics.sentiment.model` | Sentiment by a model | تحليل المشاعر بنموذج | stub | `py:kazmax.adapters.analytics.sentiment:ModelSentiment` |
-| `analytics.sentiment_trends` | Sentiment trends in English and Arabic | اتجاهات المشاعر بالعربية والإنجليزية | stub | `py:kazmax.services.analytics.metrics:MetricsService.sentiment_trend` |
-| `analytics.share_of_voice` | Share of voice | حصة الحضور | stub | `py:kazmax.services.analytics.metrics:MetricsService.share_of_voice` |
-| `analytics.store.clickhouse` | Analytics in ClickHouse | التحليلات في ClickHouse | stub | `py:kazmax.adapters.analytics.store:ClickHouseAnalyticsStore` |
-| `analytics.store.postgres` | Analytics in Postgres | التحليلات في Postgres | stub | `py:kazmax.adapters.analytics.store:PostgresAnalyticsStore` |
-| `analytics.topics` | Topic clustering | تجميع الموضوعات | stub | `py:kazmax.services.analytics.metrics:MetricsService.topics` |
-| `analytics.topics.bertopic` | BERTopic clustering | تجميع الموضوعات عبر BERTopic | stub | `py:kazmax.adapters.analytics.topics:BertopicTopics` |
-| `analytics.topics.model` | Topics by a model | استخراج الموضوعات بنموذج | stub | `py:kazmax.adapters.analytics.topics:ModelTopics` |
+| `analytics.engagement` | Engagement | التفاعل | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.engagement` |
+| `analytics.executive_summary` | Executive summary | الملخص التنفيذي | stub | `py:kazmax.modules.analytics.services.reports:ReportService.executive_summary` |
+| `analytics.export` | CSV and Excel export | التصدير إلى CSV وExcel | stub | `py:kazmax.modules.analytics.services.reports:ReportService.export` |
+| `analytics.export.csv` | CSV export | تصدير CSV | stub | `py:kazmax.modules.analytics.adapters.exports:CsvExport` |
+| `analytics.export.json` | JSON export | تصدير JSON | stub | `py:kazmax.modules.analytics.adapters.exports:JsonExport` |
+| `analytics.export.pdf` | PDF export | تصدير PDF | stub | `py:kazmax.modules.analytics.adapters.exports:PdfExport` |
+| `analytics.export.xlsx` | Excel export | تصدير Excel | stub | `py:kazmax.modules.analytics.adapters.exports:XlsxExport` |
+| `analytics.follower_growth` | Follower growth | نمو المتابعين | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.follower_growth` |
+| `analytics.metric.approval_time` | Metric: Approval time | مقياس: زمن الاعتماد | stub | `py:kazmax.modules.analytics.ports:Metric.APPROVAL_TIME` |
+| `analytics.metric.bookmarks` | Metric: Bookmarks | مقياس: الإشارات المرجعية | stub | `py:kazmax.modules.analytics.ports:Metric.BOOKMARKS` |
+| `analytics.metric.drafts_approved` | Metric: Drafts approved | مقياس: المسودات المعتمدة | stub | `py:kazmax.modules.analytics.ports:Metric.DRAFTS_APPROVED` |
+| `analytics.metric.drafts_created` | Metric: Drafts written | مقياس: المسودات المكتوبة | stub | `py:kazmax.modules.analytics.ports:Metric.DRAFTS_CREATED` |
+| `analytics.metric.drafts_edited` | Metric: Drafts edited | مقياس: المسودات المعدّلة | stub | `py:kazmax.modules.analytics.ports:Metric.DRAFTS_EDITED` |
+| `analytics.metric.drafts_rejected` | Metric: Drafts rejected | مقياس: المسودات المرفوضة | stub | `py:kazmax.modules.analytics.ports:Metric.DRAFTS_REJECTED` |
+| `analytics.metric.engagement_rate` | Metric: Engagement rate | مقياس: معدل التفاعل | stub | `py:kazmax.modules.analytics.ports:Metric.ENGAGEMENT_RATE` |
+| `analytics.metric.engagements` | Metric: Engagements | مقياس: التفاعلات | stub | `py:kazmax.modules.analytics.ports:Metric.ENGAGEMENTS` |
+| `analytics.metric.escalations` | Metric: Escalations | مقياس: حالات التصعيد | stub | `py:kazmax.modules.analytics.ports:Metric.ESCALATIONS` |
+| `analytics.metric.follower_growth` | Metric: Follower growth | مقياس: نمو المتابعين | stub | `py:kazmax.modules.analytics.ports:Metric.FOLLOWER_GROWTH` |
+| `analytics.metric.followers` | Metric: Followers | مقياس: المتابعون | stub | `py:kazmax.modules.analytics.ports:Metric.FOLLOWERS` |
+| `analytics.metric.impressions` | Metric: Impressions | مقياس: مرات الظهور | stub | `py:kazmax.modules.analytics.ports:Metric.IMPRESSIONS` |
+| `analytics.metric.likes` | Metric: Likes | مقياس: الإعجابات | stub | `py:kazmax.modules.analytics.ports:Metric.LIKES` |
+| `analytics.metric.link_clicks` | Metric: Link clicks | مقياس: النقرات على الروابط | stub | `py:kazmax.modules.analytics.ports:Metric.LINK_CLICKS` |
+| `analytics.metric.mentions` | Metric: Mentions | مقياس: الإشارات | stub | `py:kazmax.modules.analytics.ports:Metric.MENTIONS` |
+| `analytics.metric.model_cost` | Metric: Model cost | مقياس: تكلفة النماذج | stub | `py:kazmax.modules.analytics.ports:Metric.MODEL_COST` |
+| `analytics.metric.moderation_flags` | Metric: Moderation flags | مقياس: تنبيهات الإشراف | stub | `py:kazmax.modules.analytics.ports:Metric.MODERATION_FLAGS` |
+| `analytics.metric.profile_visits` | Metric: Profile visits | مقياس: زيارات الملف الشخصي | stub | `py:kazmax.modules.analytics.ports:Metric.PROFILE_VISITS` |
+| `analytics.metric.quotes` | Metric: Quotes | مقياس: الاقتباسات | stub | `py:kazmax.modules.analytics.ports:Metric.QUOTES` |
+| `analytics.metric.replies` | Metric: Replies | مقياس: الردود | stub | `py:kazmax.modules.analytics.ports:Metric.REPLIES` |
+| `analytics.metric.reposts` | Metric: Reposts | مقياس: إعادات النشر | stub | `py:kazmax.modules.analytics.ports:Metric.REPOSTS` |
+| `analytics.metric.response_rate` | Metric: Response rate | مقياس: معدل الاستجابة | stub | `py:kazmax.modules.analytics.ports:Metric.RESPONSE_RATE` |
+| `analytics.metric.response_time` | Metric: Response time | مقياس: زمن الاستجابة | stub | `py:kazmax.modules.analytics.ports:Metric.RESPONSE_TIME` |
+| `analytics.metric.sentiment_score` | Metric: Sentiment | مقياس: المشاعر العامة | stub | `py:kazmax.modules.analytics.ports:Metric.SENTIMENT_SCORE` |
+| `analytics.metric.share_of_voice` | Metric: Share of voice | مقياس: حصة الحضور | stub | `py:kazmax.modules.analytics.ports:Metric.SHARE_OF_VOICE` |
+| `analytics.metric.video_views` | Metric: Video views | مقياس: مشاهدات الفيديو | stub | `py:kazmax.modules.analytics.ports:Metric.VIDEO_VIEWS` |
+| `analytics.metric.x_quota_used` | Metric: X quota used | مقياس: المستهلك من حصة X | stub | `py:kazmax.modules.analytics.kinds:X_QUOTA_USED` |
+| `analytics.model_spend` | Model spending | الإنفاق على النماذج | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.model_spend` |
+| `analytics.moderation` | Moderation statistics | إحصاءات الإشراف | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.moderation_stats` |
+| `analytics.post_performance` | Post performance | أداء المنشورات | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.post_performance` |
+| `analytics.report.approval_times` | Report: Approval times | تقرير: أزمنة الاعتماد | stub | `py:kazmax.modules.analytics.ports:ReportKind.APPROVAL_TIMES` |
+| `analytics.report.best_time_to_post` | Report: Best time to post | تقرير: أفضل وقت للنشر | stub | `py:kazmax.modules.analytics.ports:ReportKind.BEST_TIME_TO_POST` |
+| `analytics.report.campaign` | Report: Campaign results | تقرير: نتائج الحملة | stub | `py:kazmax.modules.analytics.ports:ReportKind.CAMPAIGN` |
+| `analytics.report.engagement` | Report: Engagement | تقرير: التفاعل | stub | `py:kazmax.modules.analytics.ports:ReportKind.ENGAGEMENT` |
+| `analytics.report.escalations` | Report: Escalations | تقرير: حالات التصعيد | stub | `py:kazmax.modules.analytics.ports:ReportKind.ESCALATIONS` |
+| `analytics.report.executive_summary` | Report: Executive summary | تقرير: ملخص تنفيذي | stub | `py:kazmax.modules.analytics.ports:ReportKind.EXECUTIVE_SUMMARY` |
+| `analytics.report.follower_growth` | Report: Follower growth | تقرير: نمو المتابعين | stub | `py:kazmax.modules.analytics.ports:ReportKind.FOLLOWER_GROWTH` |
+| `analytics.report.model_spend` | Report: Model spending | تقرير: الإنفاق على النماذج | stub | `py:kazmax.modules.analytics.ports:ReportKind.MODEL_SPEND` |
+| `analytics.report.moderation` | Report: Moderation | تقرير: الإشراف على المحتوى | stub | `py:kazmax.modules.analytics.ports:ReportKind.MODERATION` |
+| `analytics.report.post_performance` | Report: Post performance | تقرير: أداء المنشورات | stub | `py:kazmax.modules.analytics.ports:ReportKind.POST_PERFORMANCE` |
+| `analytics.report.response_times` | Report: Response times | تقرير: أزمنة الاستجابة | stub | `py:kazmax.modules.analytics.ports:ReportKind.RESPONSE_TIMES` |
+| `analytics.report.sentiment` | Report: Sentiment trends | تقرير: اتجاهات المشاعر | stub | `py:kazmax.modules.analytics.ports:ReportKind.SENTIMENT` |
+| `analytics.report.share_of_voice` | Report: Share of voice | تقرير: حصة الحضور | stub | `py:kazmax.modules.analytics.ports:ReportKind.SHARE_OF_VOICE` |
+| `analytics.report.topics` | Report: Topics | تقرير: الموضوعات | stub | `py:kazmax.modules.analytics.ports:ReportKind.TOPICS` |
+| `analytics.reports` | Reports | التقارير | stub | `py:kazmax.modules.analytics.services.reports:ReportService.build` |
+| `analytics.reports.run_due` | Sending due reports | إرسال التقارير المستحقة | stub | `py:kazmax.modules.analytics.services.reports:ReportService.run_due` |
+| `analytics.reports.schedule` | Scheduled reports | التقارير المجدولة | stub | `py:kazmax.modules.analytics.services.reports:ReportService.schedule` |
+| `analytics.response_times` | Response times | أزمنة الاستجابة | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.response_times` |
+| `analytics.rollups` | Analytics roll-ups | تجميع التحليلات | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.roll_up` |
+| `analytics.saved_views` | Saved views | العروض المحفوظة | stub | `py:kazmax.modules.analytics.services.reports:ReportService.save_view` |
+| `analytics.sentiment.aws` | Amazon Comprehend sentiment | تحليل المشاعر عبر Amazon Comprehend | stub | `py:kazmax.modules.analytics.adapters.sentiment:AwsComprehendSentiment` |
+| `analytics.sentiment.azure` | Azure AI Language sentiment | تحليل المشاعر عبر Azure AI Language | stub | `py:kazmax.modules.analytics.adapters.sentiment:AzureLanguageSentiment` |
+| `analytics.sentiment.google` | Google Natural Language sentiment | تحليل المشاعر عبر Google Natural Language | stub | `py:kazmax.modules.analytics.adapters.sentiment:GoogleNaturalLanguageSentiment` |
+| `analytics.sentiment.local` | Local sentiment model | نموذج مشاعر محلي | stub | `py:kazmax.modules.analytics.adapters.sentiment:LocalSentiment` |
+| `analytics.sentiment.model` | Sentiment by a model | تحليل المشاعر بنموذج | stub | `py:kazmax.modules.analytics.adapters.sentiment:ModelSentiment` |
+| `analytics.sentiment_trends` | Sentiment trends in English and Arabic | اتجاهات المشاعر بالعربية والإنجليزية | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.sentiment_trend` |
+| `analytics.share_of_voice` | Share of voice | حصة الحضور | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.share_of_voice` |
+| `analytics.store.clickhouse` | Analytics in ClickHouse | التحليلات في ClickHouse | stub | `py:kazmax.modules.analytics.adapters.store:ClickHouseAnalyticsStore` |
+| `analytics.store.postgres` | Analytics in Postgres | التحليلات في Postgres | stub | `py:kazmax.modules.analytics.adapters.store:PostgresAnalyticsStore` |
+| `analytics.topics` | Topic clustering | تجميع الموضوعات | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.topics` |
+| `analytics.topics.bertopic` | BERTopic clustering | تجميع الموضوعات عبر BERTopic | stub | `py:kazmax.modules.analytics.adapters.topics:BertopicTopics` |
+| `analytics.topics.model` | Topics by a model | استخراج الموضوعات بنموذج | stub | `py:kazmax.modules.analytics.adapters.topics:ModelTopics` |
 
 ## storage
 

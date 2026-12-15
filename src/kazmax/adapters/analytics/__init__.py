@@ -1,3 +1,3 @@
-"""Analytics stores, sentiment, topics, exports, BI tools, and evaluation stores and judges."""
+"""Evaluation adapters, until the evals module takes them."""
 
 from __future__ import annotations

@@ -10,7 +10,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.ids import MemberId
-from kazmax.ports.analytics import (
+from kazmax.modules.analytics.ports import (
     AnalyticsStorePort,
     MetricQuery,
     MetricSeries,

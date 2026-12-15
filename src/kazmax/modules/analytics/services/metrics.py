@@ -11,7 +11,7 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.analytics import (
+from kazmax.modules.analytics.ports import (
     AnalyticsStorePort,
     MetricQuery,
     MetricSeries,
@@ -21,8 +21,8 @@ from kazmax.ports.analytics import (
     TopicCluster,
     TopicModelPort,
 )
+from kazmax.modules.conversations.ports import ConnectedAccountId
 from kazmax.modules.privacy.ports import PseudonymiserPort
-from kazmax.ports.x import XAccountId
 
 
 class MetricsService:
@@ -82,7 +82,9 @@ class MetricsService:
         """A campaign's posts and what they achieved."""
         not_wired("analytics.campaigns")
 
-    async def best_time_to_post(self, ctx: Context, x_account_id: XAccountId) -> tuple[PostingSlot, ...]:
+    async def best_time_to_post(
+        self, ctx: Context, account_id: ConnectedAccountId
+    ) -> tuple[PostingSlot, ...]:
         """The hours the account's audience engages most, within its quiet hours."""
         not_wired("analytics.best_time_to_post")
 

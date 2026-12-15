@@ -594,8 +594,10 @@ Still before wiring anything:
    and DM pipelines.
    The governor's contract is built (4f, 4g); its wiring is step 9.
    **Flows done 16 Dec 2026.** The contract, tables, registries and stub
-   loop are in `kazmax.modules.flows`. Nothing is wired. Left for this step:
-   moving `analytics` and `evals` into modules.
+   loop are in `kazmax.modules.flows`. Nothing is wired.
+   **Analytics done 16 Dec 2026.** `kazmax.modules.analytics`. Shared metrics
+   are the `METRICS` registry. `x_quota_used` is not one of them. Left for
+   this step: moving `evals`.
 6. Move X into `networks.x`, with XDK only and its floors.
 7. The profiles.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),

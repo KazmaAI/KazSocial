@@ -7,7 +7,7 @@ with the class's option id.
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
-from kazmax.ports.analytics import ExportedFile, ExportFormat, ExportTable, ExportWriterPort
+from kazmax.modules.analytics.ports import ExportedFile, ExportFormat, ExportTable, ExportWriterPort
 from kazmax.kernel.base import Adapter
 
 

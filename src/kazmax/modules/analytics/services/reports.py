@@ -8,7 +8,7 @@ from datetime import datetime
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
-from kazmax.ports.analytics import (
+from kazmax.modules.analytics.ports import (
     AnalyticsStorePort,
     ExportedFile,
     ExportFormat,
@@ -22,8 +22,8 @@ from kazmax.ports.analytics import (
     SavedView,
     SavedViewId,
 )
+from kazmax.modules.analytics.services.metrics import MetricsService
 from kazmax.modules.models.ports import ChatModelPort
-from kazmax.services.analytics.metrics import MetricsService
 
 
 class ReportService:

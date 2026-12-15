@@ -8,7 +8,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import MemberId
-from kazmax.ports.analytics import AnalyticsStorePort, BiConnectorPort, SavedViewId
+from kazmax.modules.analytics.ports import AnalyticsStorePort, BiConnectorPort, SavedViewId
 
 
 class BiService:

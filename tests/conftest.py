@@ -82,6 +82,7 @@ def allowed_import(name: str, importer: str, legacy: tuple[str, ...]) -> bool:
 #: governor is in both parts: approvals came from people, the rules and tool tiers from intelligence.
 INTELLIGENCE_MODULES: tuple[str, ...] = (
     "models", "knowledge", "moderation", "memory", "governor", "behaviour", "tools", "agent",
+    "analytics",
 )
 
 

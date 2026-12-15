@@ -9,7 +9,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.ids import MemberId
-from kazmax.ports.analytics import BiConnectorPort, ExportTable, SavedViewId
+from kazmax.modules.analytics.ports import BiConnectorPort, ExportTable, SavedViewId
 from kazmax.kernel.base import Adapter
 from kazmax.modules.models.ports import ProviderHealth
 
