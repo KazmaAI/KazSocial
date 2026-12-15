@@ -346,10 +346,11 @@ stop-all switch → network floors → circuit → is the feature on? → quota 
 
 ```
 trigger      an event, such as an interaction of kind "summon" on network x
-conditions   who (circuit, group, person), subject, language, time of day
-             (`active_from`, `active_until`; empty means any time)
+conditions   who (circuit, group, person, workspace), subject, language, time of day
+             (`active_from`, `active_until`, `active_timezone`; empty times mean any time)
 action       answer, draft for a person, send privately, tag the person, hand to a person, notify
-approval     automatic, or by an approval policy
+approval     automatic, or by an approval policy. An active policy flow requires a policy.
+             Deleting the policy archives the flow and leaves approval as policy.
 ```
 
 Asking a summon to explain a post, answering a DM, a support agent quoting
@@ -602,6 +603,12 @@ Still before wiring anything:
    are the `METRICS` registry. `x_quota_used` is not one of them.
    **Evals done 16 Dec 2026.** `kazmax.modules.evals`. Nothing in step 5 is wired.
 6. Move X into `networks.x`, with XDK only and its floors.
+   Before the move, on 16 Dec 2026: an active flow's scope and its id agree
+   (person, circuit, workspace). Deleting a workspace stops the flow, as
+   deleting a person or a circuit does. Deleting who created the flow does
+   not. `flow_answers` keeps the answer slot after the interaction is removed:
+   the account and a keyed digest of the post id, no text. The schema test
+   refuses to drop a database whose name does not contain `test`.
 7. The profiles.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)

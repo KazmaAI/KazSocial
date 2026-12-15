@@ -4,6 +4,9 @@ The test skips when no disposable database is named. Set
 ``KAZMAX_TEST_PG_CONTAINER`` to a Postgres container (the ``pgvector`` image)
 or ``KAZMAX_TEST_PSQL`` to a ``psql`` command that connects to one. Agents run
 this before every commit (docs/09-progress.md).
+
+The runner drops the public schema. It refuses unless ``current_database()``
+contains ``test``. The container database is ``kazmax_test``, never ``kazmax``.
 """
 
 from __future__ import annotations
@@ -17,6 +20,20 @@ import pytest
 from kazmax.modules.storage.services.migrations import discover
 
 _RESET = "drop schema if exists public cascade; create schema public;\n"
+_TEST_DATABASE = "kazmax_test"
+
+
+def is_test_database(name: str) -> bool:
+    """True when *name* is marked as a disposable test database."""
+    return "test" in name.lower()
+
+
+def require_test_database(name: str) -> None:
+    """Refuse to reset a database whose name is not marked as a test database."""
+    if not is_test_database(name):
+        raise AssertionError(
+            f"refusing to drop the public schema of {name!r}: the database name must contain 'test'"
+        )
 
 
 def _runner() -> list[str] | None:
@@ -24,7 +41,7 @@ def _runner() -> list[str] | None:
     container = os.environ.get("KAZMAX_TEST_PG_CONTAINER")
     if container:
         return ["docker", "exec", "-i", container, "psql", "-v", "ON_ERROR_STOP=1",
-                "-U", "postgres", "-d", "kazmax", "-q", "-t", "-A"]
+                "-U", "postgres", "-d", _TEST_DATABASE, "-q", "-t", "-A"]
     psql = os.environ.get("KAZMAX_TEST_PSQL")
     if psql:
         return psql.split()
@@ -47,7 +64,9 @@ def apply_sql(sql: str) -> str:
 
 
 def fresh_schema() -> None:
-    """An empty public schema on the disposable database."""
+    """An empty public schema on the disposable test database."""
+    name = apply_sql("select current_database();").strip()
+    require_test_database(name)
     apply_sql(_RESET)
 
 
@@ -60,6 +79,14 @@ def loaded_schema() -> None:
             apply_sql(migration.path.read_text(encoding="utf-8"))
         except AssertionError as exc:
             raise AssertionError(f"{migration.label} failed to apply:\n{exc}") from None
+
+
+def test_a_database_name_must_mark_a_test_database() -> None:
+    """The reset refuses a database whose name does not contain test."""
+    require_test_database("kazmax_test")
+    require_test_database("Kazmax_TEST")
+    with pytest.raises(AssertionError, match="kazmax"):
+        require_test_database("kazmax")
 
 
 def test_every_migration_applies_in_discover_order(loaded_schema: None) -> None:
@@ -140,17 +167,35 @@ def test_deleting_a_limit_stops_the_flow_and_forgetting_a_person_works(loaded_sc
             if got is distinct from
                'circuit:archived:circuit_deleted:automatic'
                '|person:archived:person_deleted:automatic'
-               '|policy:archived:policy_deleted:automatic'
+               '|policy:archived:policy_deleted:policy'
             then
                 raise exception 'flows after delete: %', got;
             end if;
             if exists (select 1 from conv_people where id = '00000000-0000-7000-8000-000000000013') then
                 raise exception 'the person row is still there';
             end if;
+            if (select person_scope || ':' || coalesce(person_id::text, '')
+                from flows where name = 'person') is distinct from 'one:' then
+                raise exception 'the person limit was cleared';
+            end if;
+            if (select circuit_scope || ':' || coalesce(circuit_id::text, '')
+                from flows where name = 'circuit') is distinct from 'one:' then
+                raise exception 'the circuit limit was cleared';
+            end if;
+            if exists (select 1 from flows where name = 'policy' and approval_policy_id is not null) then
+                raise exception 'the policy id was kept';
+            end if;
             begin
                 update flows set status = 'active', stopped = ''
                     where id = '00000000-0000-7000-8000-000000000021';
                 raise exception 'the person flow became active for anyone';
+            exception when check_violation then
+                null;
+            end;
+            begin
+                update flows set status = 'active', stopped = ''
+                    where id = '00000000-0000-7000-8000-000000000023';
+                raise exception 'a policy flow resumed with no policy';
             exception when check_violation then
                 null;
             end;
@@ -307,8 +352,242 @@ def test_a_policy_flow_requires_a_policy(loaded_schema: None) -> None:
                         '00000000-0000-7000-8000-000000000010', 'closed-policy',
                         'flows.interaction', 'flows.answer', 'policy',
                         '00000000-0000-7000-8000-000000000015');
+            insert into flows (id, tenant_id, name, status, trigger_id, action_id, approval)
+                values ('00000000-0000-7000-8000-000000000063',
+                        '00000000-0000-7000-8000-000000000010', 'archived-policy', 'archived',
+                        'flows.interaction', 'flows.answer', 'policy');
+            begin
+                update flows set status = 'active'
+                    where id = '00000000-0000-7000-8000-000000000063';
+                raise exception 'an archived policy flow became active with no policy';
+            exception when check_violation then
+                null;
+            end;
         end $$;
         select count(*)::text from flows where name = 'closed-policy';
     """)
     assert result == "1"
+
+
+def test_an_active_flow_agrees_its_scope_with_its_id(loaded_schema: None) -> None:
+    """An active flow is 'any' exactly when the id is null. The same for a circuit."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        do $$
+        begin
+            begin
+                insert into flows (id, tenant_id, name, trigger_id, action_id, approval,
+                                   person_scope, person_id)
+                    values ('00000000-0000-7000-8000-000000000091',
+                            '00000000-0000-7000-8000-000000000010', 'wide-person',
+                            'flows.interaction', 'flows.answer', 'automatic',
+                            'any', '00000000-0000-7000-8000-000000000013');
+                raise exception 'an active flow named one person and said anyone';
+            exception when check_violation then
+                null;
+            end;
+            begin
+                insert into flows (id, tenant_id, name, trigger_id, action_id, approval, person_scope)
+                    values ('00000000-0000-7000-8000-000000000092',
+                            '00000000-0000-7000-8000-000000000010', 'empty-person',
+                            'flows.interaction', 'flows.answer', 'automatic', 'one');
+                raise exception 'an active flow said one person and named none';
+            exception when check_violation then
+                null;
+            end;
+            begin
+                insert into flows (id, tenant_id, name, trigger_id, action_id, approval,
+                                   circuit_scope, circuit_id)
+                    values ('00000000-0000-7000-8000-000000000093',
+                            '00000000-0000-7000-8000-000000000010', 'wide-circuit',
+                            'flows.interaction', 'flows.answer', 'automatic',
+                            'any', '00000000-0000-7000-8000-000000000014');
+                raise exception 'an active flow named one circuit and said anyone';
+            exception when check_violation then
+                null;
+            end;
+            insert into flows (id, tenant_id, name, trigger_id, action_id, approval,
+                               person_scope, person_id)
+                values ('00000000-0000-7000-8000-000000000094',
+                        '00000000-0000-7000-8000-000000000010', 'one-person',
+                        'flows.interaction', 'flows.answer', 'automatic',
+                        'one', '00000000-0000-7000-8000-000000000013');
+            delete from conv_people where id = '00000000-0000-7000-8000-000000000013';
+            begin
+                update flows set status = 'active', stopped = ''
+                    where id = '00000000-0000-7000-8000-000000000094';
+                raise exception 'the flow resumed for anyone';
+            exception when check_violation then
+                null;
+            end;
+            update flows set status = 'active', stopped = '', person_scope = 'any'
+                where id = '00000000-0000-7000-8000-000000000094';
+        end $$;
+        select status || ':' || person_scope || ':' || coalesce(person_id::text, '')
+            from flows where id = '00000000-0000-7000-8000-000000000094';
+    """)
+    assert result == "active:any:"
+
+
+def test_deleting_a_workspace_stops_its_flows(loaded_schema: None) -> None:
+    """A deleted workspace stops its flows. Deleting the maker does not."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into workspaces (id, tenant_id, slug, name_en, name_ar)
+            values ('00000000-0000-7000-8000-000000000017',
+                    '00000000-0000-7000-8000-000000000010', 'desk', 'Desk', 'Desk');
+        insert into users (id, email, email_folded)
+            values ('00000000-0000-7000-8000-000000000018', 'maker@repair.test', 'maker@repair.test');
+        insert into members (id, tenant_id, user_id)
+            values ('00000000-0000-7000-8000-000000000019',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000018');
+        insert into flows (id, tenant_id, name, trigger_id, action_id, approval,
+                           workspace_scope, workspace_id, network_id, created_by)
+            values ('00000000-0000-7000-8000-000000000095',
+                    '00000000-0000-7000-8000-000000000010', 'desk-flow',
+                    'flows.interaction', 'flows.answer', 'automatic',
+                    'one', '00000000-0000-7000-8000-000000000017', 'x.network',
+                    '00000000-0000-7000-8000-000000000019');
+        insert into flows (id, tenant_id, name, trigger_id, action_id, approval, created_by)
+            values ('00000000-0000-7000-8000-000000000096',
+                    '00000000-0000-7000-8000-000000000010', 'maker-flow',
+                    'flows.interaction', 'flows.answer', 'automatic',
+                    '00000000-0000-7000-8000-000000000019');
+        delete from workspaces where id = '00000000-0000-7000-8000-000000000017';
+        delete from members where id = '00000000-0000-7000-8000-000000000019';
+        do $$
+        declare desk text; maker text; keys text;
+        begin
+            select status || ':' || stopped || ':' || workspace_scope || ':'
+                   || coalesce(workspace_id::text, '') || ':' || network_id
+                into desk from flows where name = 'desk-flow';
+            if desk is distinct from 'archived:workspace_deleted:one::x.network' then
+                raise exception 'workspace flow: %', desk;
+            end if;
+            begin
+                update flows set status = 'active', stopped = ''
+                    where name = 'desk-flow';
+                raise exception 'the workspace flow resumed for the whole organisation';
+            exception when check_violation then
+                null;
+            end;
+            select status || ':' || coalesce(created_by::text, '')
+                into maker from flows where name = 'maker-flow';
+            if maker is distinct from 'active:' then
+                raise exception 'maker flow: %', maker;
+            end if;
+            select string_agg(column_name, ',' order by column_name) into keys
+                from information_schema.key_column_usage kcu
+                join information_schema.table_constraints tc
+                  on tc.constraint_name = kcu.constraint_name
+                 and tc.table_schema = kcu.table_schema
+                where tc.constraint_type = 'FOREIGN KEY'
+                  and kcu.table_schema = 'public' and kcu.table_name = 'flows'
+                  and kcu.column_name <> 'tenant_id';
+            if keys is distinct from
+               'approval_policy_id,circuit_id,created_by,person_id,workspace_id'
+            then
+                raise exception 'flow foreign keys: %', keys;
+            end if;
+        end $$;
+        select 'ok';
+    """)
+    assert result == "ok"
+
+
+def test_an_answer_survives_retention_as_a_keyed_hash(loaded_schema: None) -> None:
+    """Retention of the interaction keeps the slot. The slot holds no post id and no text."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into flows (id, tenant_id, name, trigger_id, action_id, approval)
+            values ('00000000-0000-7000-8000-000000000097',
+                    '00000000-0000-7000-8000-000000000010', 'answer-flow',
+                    'flows.interaction', 'flows.answer', 'automatic');
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, account_id)
+            values ('00000000-0000-7000-8000-000000000098',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000097', 'flows.answer', 'done', 'question',
+                    '00000000-0000-7000-8000-000000000016',
+                    '00000000-0000-7000-8000-000000000012');
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-000000000099',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('ab', 32));
+        delete from conv_interactions where id = '00000000-0000-7000-8000-000000000016';
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at)
+            values ('00000000-0000-7000-8000-00000000009a',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012',
+                    'x.network', 'conversations.mention', 'post-1', 'public', now(), now());
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
+            values ('00000000-0000-7000-8000-00000000009b',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000097', 'flows.answer', 'done', 'question',
+                    '00000000-0000-7000-8000-00000000009a');
+        do $$
+        declare cols text;
+        begin
+            if exists (select 1 from flow_runs where id = '00000000-0000-7000-8000-000000000098') then
+                raise exception 'the run survived the interaction';
+            end if;
+            if (select post_key from flow_answers
+                where id = '00000000-0000-7000-8000-000000000099') = 'post-1' then
+                raise exception 'the slot stored the post id';
+            end if;
+            select string_agg(column_name, ',' order by ordinal_position) into cols
+                from information_schema.columns
+                where table_schema = 'public' and table_name = 'flow_answers';
+            if cols is distinct from 'id,tenant_id,account_id,post_key,created_at,updated_at' then
+                raise exception 'answer columns: %', cols;
+            end if;
+            begin
+                insert into flow_answers (id, tenant_id, account_id, post_key)
+                    values ('00000000-0000-7000-8000-00000000009c',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-000000000012', repeat('ab', 32));
+                raise exception 'the same post was answered again';
+            exception when unique_violation then
+                null;
+            end;
+            delete from flow_answers where post_key = repeat('ab', 32);
+            if exists (select 1 from flow_answers) then
+                raise exception 'deleting the content left the slot';
+            end if;
+            insert into conv_accounts (id, tenant_id, workspace_id, network, external_id,
+                                       handle, connected_at)
+                values ('00000000-0000-7000-8000-00000000001a',
+                        '00000000-0000-7000-8000-000000000010',
+                        '00000000-0000-7000-8000-000000000011',
+                        'x.network', 'acct-2', 'other', now());
+            insert into flow_answers (id, tenant_id, account_id, post_key)
+                values ('00000000-0000-7000-8000-00000000009d',
+                        '00000000-0000-7000-8000-000000000010',
+                        '00000000-0000-7000-8000-00000000001a', repeat('cd', 32));
+            delete from conv_accounts where id = '00000000-0000-7000-8000-00000000001a';
+            if exists (select 1 from flow_answers) then
+                raise exception 'deleting the account left the slot';
+            end if;
+        end $$;
+        select 'ok';
+    """)
+    assert result == "ok"
+
+
+def test_a_flow_stores_the_time_zone_of_its_window(loaded_schema: None) -> None:
+    """active_from and active_until are read in an IANA time zone."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into flows (id, tenant_id, name, trigger_id, action_id, approval,
+                           active_from, active_until, active_timezone)
+            values ('00000000-0000-7000-8000-00000000009e',
+                    '00000000-0000-7000-8000-000000000010', 'hours',
+                    'flows.interaction', 'flows.answer', 'automatic',
+                    '09:00', '17:00', 'Asia/Riyadh');
+        select active_from::text || '|' || active_until::text || '|' || active_timezone
+            from flows where id = '00000000-0000-7000-8000-00000000009e';
+    """)
+    assert result == "09:00:00|17:00:00|Asia/Riyadh"
 

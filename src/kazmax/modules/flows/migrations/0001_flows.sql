@@ -1,13 +1,18 @@
 -- 0001_flows: Flows and their runs. A flow is data. A run stores ids, never message text.
--- Retention is the privacy data class 'flows'. Both tables are on the forget path.
+-- Retention is the privacy data class 'flows'. The tables are on the forget path.
 -- One interaction is answered at most once, across every flow, and only by a reply
 -- (flows.answer or flows.send_private). An unknown outcome holds that slot and is never retried.
--- Deleting the person, circuit or approval policy stops the flow. It does not clear the limit
--- and leave the flow open. Deleting the flow keeps the run that holds the slot.
+-- Deleting the flow keeps the run that holds the slot.
+--
+-- Limits that name a row: person, circuit, workspace, approval policy.
+-- Deleting that row archives the flow and sets stopped. The scope stays 'one'
+-- and the foreign key nulls the id, so the flow cannot become active until
+-- the scope and the id agree again. Approval stays 'policy' when its policy goes.
+-- created_by names who created the flow. Deleting the member nulls it and
+-- leaves the flow as it was. network_id, interaction_kind, group_ref, subject
+-- and language are text. Nothing deletes them, so a delete cannot widen them.
 
 -- Stop a flow when the row it is limited to goes away. The foreign key then nulls the id.
--- person_scope or circuit_scope stays 'one', and stopped is set, so the flow cannot become
--- active for anyone.
 create function kazmax_stop_flow_for_person() returns trigger
 language plpgsql as $$
 begin
@@ -32,9 +37,18 @@ create function kazmax_stop_flow_for_policy() returns trigger
 language plpgsql as $$
 begin
     update flows
-        set status = 'archived', stopped = 'policy_deleted',
-            approval = 'automatic', approval_policy_id = null
+        set status = 'archived', stopped = 'policy_deleted'
         where tenant_id = old.tenant_id and approval_policy_id = old.id;
+    return old;
+end;
+$$;
+
+create function kazmax_stop_flow_for_workspace() returns trigger
+language plpgsql as $$
+begin
+    update flows
+        set status = 'archived', stopped = 'workspace_deleted'
+        where tenant_id = old.tenant_id and workspace_id = old.id;
     return old;
 end;
 $$;
@@ -45,13 +59,17 @@ create trigger governor_circuits_stop_flows before delete on governor_circuits
     for each row execute function kazmax_stop_flow_for_circuit();
 create trigger approval_policies_stop_flows before delete on approval_policies
     for each row execute function kazmax_stop_flow_for_policy();
+create trigger workspaces_stop_flows before delete on workspaces
+    for each row execute function kazmax_stop_flow_for_workspace();
 
 -- One flow: trigger, conditions, action, approval. network_id empty means any network.
--- active_from and active_until empty means any time of day.
+-- active_from and active_until empty means any time of day. active_timezone is the
+-- IANA name those times are read in.
 create table flows (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
     workspace_id uuid,
+    workspace_scope text not null default 'any' check (workspace_scope in ('any', 'one')),
     name text not null,
     status text not null default 'active' check (status in ('active', 'paused', 'archived')),
     trigger_id text not null,
@@ -68,16 +86,18 @@ create table flows (
     language text not null default '',
     active_from time,
     active_until time,
+    active_timezone text not null default 'UTC',
     approval_policy_id uuid,
     stopped text not null default '',
     created_by uuid,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    check (approval <> 'policy' or approval_policy_id is not null),
+    check (status <> 'active' or approval <> 'policy' or approval_policy_id is not null),
     check (status <> 'active' or stopped = ''),
-    check (status <> 'active' or person_scope = 'any' or person_id is not null),
-    check (status <> 'active' or circuit_scope = 'any' or circuit_id is not null),
+    check (status <> 'active' or (person_scope = 'any') = (person_id is null)),
+    check (status <> 'active' or (circuit_scope = 'any') = (circuit_id is null)),
+    check (status <> 'active' or (workspace_scope = 'any') = (workspace_id is null)),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete set null (workspace_id),
     foreign key (tenant_id, circuit_id) references governor_circuits (tenant_id, id) on delete set null (circuit_id),
     foreign key (tenant_id, person_id) references conv_people (tenant_id, id) on delete set null (person_id),
@@ -94,6 +114,7 @@ create policy flows_tenant on flows using (tenant_id = current_setting('kazmax.t
 
 -- One pass of one flow. No message text. action_id is the action this run took,
 -- kept after the flow itself changes or is deleted.
+-- Deleting the interaction removes the run. The slot that survives that is flow_answers.
 create table flow_runs (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -127,3 +148,25 @@ create trigger flow_runs_touch before update on flow_runs
 alter table flow_runs enable row level security;
 alter table flow_runs force row level security;
 create policy flow_runs_tenant on flow_runs using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- The answer slot that outlives retention of the interaction.
+-- post_key is a keyed digest of the network post id. No message text, no raw post id.
+-- Deleting conv_interactions does not delete this row. Deleting the account does.
+-- A forget, or a deletion of the content on the network, deletes it by post_key.
+create table flow_answers (
+    id uuid primary key,
+    tenant_id uuid not null references tenants (id),
+    account_id uuid not null,
+    post_key text not null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (tenant_id, id),
+    unique (tenant_id, account_id, post_key),
+    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete cascade
+);
+create index flow_answers_tenant_idx on flow_answers (tenant_id, created_at);
+create trigger flow_answers_touch before update on flow_answers
+    for each row execute function kazmax_touch_updated_at();
+alter table flow_answers enable row level security;
+alter table flow_answers force row level security;
+create policy flow_answers_tenant on flow_answers using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);

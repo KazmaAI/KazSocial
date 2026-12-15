@@ -16,7 +16,7 @@ def _table(option_id: str, table: str, en: str, ar: str) -> Option:
 OPTIONS: tuple[Option, ...] = (
     Option("flows.store.postgres", _M, B("Flows in Postgres", "التدفقات في Postgres"),
            f"{_P}.adapters.postgres:PostgresFlowStore",
-           notes="flows and flow_runs. One answer per interaction is a unique index."),
+           notes="flows, flow_runs and flow_answers. One answer per interaction."),
     Option("flows.create", _M, B("Create a flow", "إنشاء تدفق"),
            f"{_P}.services.loop:FlowService.create"),
     Option("flows.update", _M, B("Update a flow", "تحديث تدفق"),
@@ -35,4 +35,5 @@ OPTIONS: tuple[Option, ...] = (
            notes="Asks the governor. Automatic approval does not skip it."),
     _table("flows.table.flows", "flows", "flows", "التدفقات"),
     _table("flows.table.runs", "flow_runs", "flow runs", "تشغيل التدفقات"),
+    _table("flows.table.answers", "flow_answers", "answer slots", "خانات الإجابة"),
 )

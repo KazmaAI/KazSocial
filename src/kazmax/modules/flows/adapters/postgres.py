@@ -1,8 +1,10 @@
 """Flows and runs in Postgres, and this module's part of the forget path.
 
-Stub: every method raises NotWired. Erasure reaches ``flows`` and ``flow_runs``
-after the forget ledger records the request. Retention is the privacy rule for
-the data class ``flows``.
+Stub: every method raises NotWired. Erasure reaches ``flows``, ``flow_runs``
+and ``flow_answers`` after the forget ledger records the request. Retention of
+an interaction does not remove ``flow_answers``. A forget, or a deletion of
+the content on the network, does, by the keyed digest. Retention of the data
+class ``flows`` is the privacy rule for these tables.
 """
 
 from __future__ import annotations

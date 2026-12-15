@@ -5,7 +5,10 @@ on the agent. The agent stores that id and does not import this module.
 
 A flow never stores message text. A run stores ids. The same interaction is
 answered at most once, across every flow: ``flow_runs`` has a unique index for
-that, including an unknown outcome, which is never retried.
+that, including an unknown outcome, which is never retried. Retention of the
+interaction removes the run. ``flow_answers`` keeps the slot: the account and
+a keyed digest of the network post id, never the post id and never any text.
+A forget or a deletion of that content removes the slot.
 
 ``flows.tag`` needs a consent record and refuses a sensitive trait.
 ``flows.send_private`` runs only after the person wrote first. Every outward
@@ -35,6 +38,7 @@ from kazmax.modules.governor.ports import ApprovalPolicyId, CircuitId, DecisionI
 
 FlowId = NewType("FlowId", UUID)
 FlowRunId = NewType("FlowRunId", UUID)
+FlowAnswerId = NewType("FlowAnswerId", UUID)
 
 
 class FlowStatus(StrEnum):
@@ -96,8 +100,10 @@ class Flow:
     language: str = ""  # empty: any language
     active_from: time | None = None  # empty: any time of day
     active_until: time | None = None
+    active_timezone: str = "UTC"  # IANA name; the window is empty when both times are
     approval_policy_id: ApprovalPolicyId | None = None
     stopped: str = ""  # set when a limit is deleted; an active flow cannot carry it
+    workspace_scope: LimitScope = LimitScope.ANY
     workspace_id: WorkspaceId | None = None
 
 
@@ -115,6 +121,15 @@ class FlowRun:
     person_id: NetworkPersonId | None = None
     draft_id: DraftId | None = None
     decision_id: DecisionId | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FlowAnswer:
+    """``flow_answers``: the answer slot that survives retention of the interaction."""
+
+    id: FlowAnswerId
+    account_id: ConnectedAccountId
+    post_key: str  # keyed digest of the network post id; never the id, never text
 
 
 class FlowStorePort(Port):

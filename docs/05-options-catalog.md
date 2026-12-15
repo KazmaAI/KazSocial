@@ -46,9 +46,9 @@ calling it raises `NotWired`.
 | testing | 17 | 0 | 17 |
 | conversations | 17 | 2 | 15 |
 | evals | 41 | 0 | 41 |
-| flows | 10 | 0 | 10 |
+| flows | 11 | 0 | 11 |
 | governor | 183 | 0 | 183 |
-| **all** | **2619** | **64** | **2555** |
+| **all** | **2620** | **64** | **2556** |
 
 ## core
 
@@ -2662,6 +2662,7 @@ calling it raises `NotWired`.
 | `flows.resume` | Resume a flow | استئناف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.resume` |
 | `flows.run` | Run the matching flows | تشغيل التدفقات المطابقة | stub | `py:kazmax.modules.flows.services.loop:FlowService.run` |
 | `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | stub | `py:kazmax.modules.flows.adapters.postgres:PostgresFlowStore` |
+| `flows.table.answers` | Table: answer slots | جدول: خانات الإجابة | stub | `table:flow_answers` |
 | `flows.table.flows` | Table: flows | جدول: التدفقات | stub | `table:flows` |
 | `flows.table.runs` | Table: flow runs | جدول: تشغيل التدفقات | stub | `table:flow_runs` |
 | `flows.update` | Update a flow | تحديث تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.update` |

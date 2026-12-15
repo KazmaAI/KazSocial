@@ -10,18 +10,19 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete and the review repairs are in. Nothing is wired. Stopped. Steps 6 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules below are in, and the X move has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,766 pass, including the schema load when
-  `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. Without a
-  database that test skips. The catalogue is current
+- **Tests:** 1,771 pass, including the schema load when
+  `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
+  name must contain `test` (the container database is `kazmax_test`). Without
+  a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 26, in `src/kazmax/modules/`, with 2,619 options in the
+- **Modules:** 26, in `src/kazmax/modules/`, with 2,620 options in the
   catalogue.
 
 | Layer | Modules | State |
@@ -93,15 +94,22 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 6, only after a separate GO
+## Where to pick up: step 6a, the X move
 
 1. **`flows`** is in `kazmax.modules.flows` (layer 5). Unwired. One answer per
    interaction is a unique index on `flow_runs`, and it includes status
-   `unknown`. `flows.tag` needs consent and refuses a sensitive trait.
+   `unknown`. Retention of the interaction removes that run. `flow_answers`
+   keeps the slot: the account and a keyed digest of the post id, no text.
+   An active flow's scope and its id agree, for the person, the circuit and
+   the workspace. Deleting one of those archives the flow. Deleting an
+   approval policy leaves approval as `policy`. `created_by` is who created
+   the flow: deleting the member nulls it and leaves the flow. `network_id`,
+   `interaction_kind`, `group_ref`, `subject` and `language` are text, so a
+   delete cannot widen them. `flows.tag` needs consent and refuses a sensitive trait.
    `flows.send_private` requires that the person wrote first. Automatic
    approval does not skip the governor. Runs store ids, not message text.
-   Both tables are data class `flows`, personal, and the Postgres adapter
-   implements `ErasurePort`.
+   `flows`, `flow_runs` and `flow_answers` are data class `flows`, personal,
+   and the Postgres adapter implements `ErasurePort`.
 2. **Step 5 is done.** Analytics is `kazmax.modules.analytics`. Evals is
    `kazmax.modules.evals`. `analytics.metric.x_quota_used` points at
    `kinds.X_QUOTA_USED` and moves to `x.quota_used` in step 6.
@@ -113,8 +121,10 @@ trigger id. The agent does not import flows.
    through the official API after the person messages first, with a disclosure
    where the law requires it and a way to reach a person. They also have no
    separate official Python messaging SDK. Do not pick an unofficial one.
-4. **Step 6**, only after a separate GO: move X into `networks.x` with XDK only (AGENTS.md, "The X
-   API client") and its floors. The owner asked that the other networks
+4. **Step 6a has a GO.** The flow rules above are in. Next: read the current
+   terms on docs.x.com and record the date, then move X into `networks.x`
+   with XDK only (AGENTS.md, "The X API client") and its floors. **Step 6b
+   needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
    **ready**: declare each as a stub module, or a stub adapter of the
@@ -191,9 +201,10 @@ So the next agent can repeat them:
    that silently stopped running is caught. Then commit.
 7. Apply every migration, in `discover()` order, to a disposable Postgres
    with pgvector (`tests/test_schema_postgres.py`). Set
-   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE`. The test skips when
-   neither is set; an agent still runs it before the commit and reports the
-   result. The schema must load.
+   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE`. The database name
+   must contain `test` (the container database is `kazmax_test`). The test
+   skips when neither is set; an agent still runs it before the commit and
+   reports the result. The schema must load.
 
 Two things to know about the tools:
 
@@ -203,6 +214,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, before the move. An active policy flow keeps
+  approval `policy` and requires a policy. An active flow's scope and its id
+  agree. Deleting a workspace stops the flow. `flow_answers` survives
+  retention of the interaction. The time window has an IANA time zone. The
+  schema test refuses a database whose name does not contain `test`.
+  1,771 tests. Nothing wired. Next: read the current X terms, then move X.
 - **16 Dec 2026**, repair C. `agent_runs.trigger` and `analytics_rollups.metric` are
   open. A trigger is checked against the flow-trigger registry. Shared metric
   ids are `analytics.likes` and the same ids in `METRICS`. `x.quota_used` can
