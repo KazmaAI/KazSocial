@@ -441,9 +441,9 @@ is Grok through the xAI API, xAI's own terms apply as well.
 
 | X's rule | What it means for the modules |
 |---|---|
-| Reply automatically only to people who engaged first, at most one reply per interaction | `networks.x` floors; summons and mentions qualify |
-| No automatic replies to random users, and no uninvited mentions | A flow that watches an account never replies on its own; at most it drafts for a person |
-| DMs only after the person wrote first, with an easy opt-out | `networks.x` floors; the opt-out words stop all further messages at once |
+| Reply automatically only to people who engaged first, at most one reply per interaction | `x.floor.engaged_first`, `x.floor.one_reply`. Summons and mentions qualify |
+| No automatic replies to random users, and no uninvited mentions | `x.floor.engaged_first`, `x.floor.no_uninvited_mention`. A watch never replies on its own |
+| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once |
 | Storing DM content needs the person's express, informed consent | `memory` keeps DM content only with a consent record in `privacy` |
 | No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". Watches of named people stay off until X answers the open question below |
 | Never infer or store health, negative financial status, political or religious views, ethnicity, sex life or orientation, trade union membership or criminal activity | Memory's sensitive-trait guard covers stated preferences too; nothing is inferred from likes or posts |
@@ -452,14 +452,14 @@ is Grok through the xAI API, xAI's own terms apply as well.
 | No training or fine-tuning of models on X content (only Grok is excepted) | `models` refuses fine-tuning jobs on content from a network module; evaluations may use it, training may not |
 | Do not redistribute X content beyond the limits, nor make it public | No real X content in the repository, not even in tests; the simulator uses made-up posts |
 | Government use needs the Enterprise tier, and X may refuse it | The Government profile says so before install |
-| Label the account as automated, say in the bio who runs it, and link it to a person's account | Already options (`behaviour.automation_disclosure`, `XConnectionPolicy.require_automated_label`); the Personal setup checks them |
-| Likes, follows and list changes happen only when the signed-in person does them. No auto-like, bulk like, or sold engagement | A flow does not like, follow or change a list on its own |
+| Label the account as automated, say in the bio who runs it, and link it to a person's account | `x.floor.automated_label`. Also `behaviour.automation_disclosure` and `XConnectionPolicy.require_automated_label` |
+| Likes, follows and list changes happen only when the signed-in person does them. No auto-like, bulk like, or sold engagement | `x.floor.user_initiated_like`, `x.floor.user_initiated_follow`, `x.floor.user_initiated_list` |
 | Do not display X content in an iframe | The UI renders a post, or uses X's own embed, and does not put the post in an iframe |
 | Do not store a location on its own. Keep it only with the post it belongs to | A network module does not split a geotag out of a post |
 | Do not ask for or store an X password | Sign-in is OAuth. The vault holds tokens, never a password |
-| Show the person the exact text, and any location, before it is published | The draft and the approval show the text that will be sent |
-| An AI reply needs no separate written approval from X when it follows these rules, and it does not impersonate a person | The same floors. The automated label still applies |
-| A message to a new follower who did not write first is an unsolicited direct message | Not a flow |
+| Show the person the exact text, and any location, before it is published | `x.floor.show_before_send`. The draft and the approval show the text that will be sent |
+| An AI reply needs no separate written approval from X when it follows these rules, and it does not impersonate a person | `x.floor.no_impersonation`. The same floors apply, and `x.floor.automated_label` still applies |
+| A message to a new follower who did not write first is an unsolicited direct message | `x.floor.private_after_contact`. Not a flow |
 
 ## Where the review's findings land
 

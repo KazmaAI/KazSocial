@@ -167,11 +167,14 @@ class FlowStorePort(Port):
 
     @abstractmethod
     async def release_answer(self, ctx: Context, account_id: ConnectedAccountId, post_key: str) -> None:
-        """Drop the slot after the reply run is refused or failed."""
+        """Drop the slot of a refused or failed reply. The run stays.
+
+        A done or unknown run keeps its slot. The database raises if one still holds it.
+        """
 
     @abstractmethod
     async def forget_answer(self, ctx: Context, post_key: str) -> int:
-        """Remove every slot for this keyed digest. The forget path and a network deletion."""
+        """Remove the slot and its reply run. Either may be deleted first."""
 
     @abstractmethod
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:

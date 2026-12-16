@@ -19,7 +19,9 @@ from kazmax.modules.networks.x.options import OPTIONS
 from kazmax.kernel.base import Port, is_tenantless
 
 ARCHITECTURE = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
-PREFIXES = ("x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.")
+PREFIXES = (
+    "x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.network", "x.quota_used",
+)
 #: Port methods that run before any organisation is known. A new one is a decision.
 TENANTLESS = {
     "XApiPort.openapi_spec", "XAuthPort.parse_callback", "XAuthPort.attempt_tenant",
@@ -180,9 +182,49 @@ def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None
     assert reg.get(RegistryKind.FLOW_TRIGGERS, "x.summon").module == "networks.x"
     assert reg.get(RegistryKind.METRICS, "x.quota_used").module == "networks.x"
     assert reg.ids(RegistryKind.FLOORS) == (
+        "x.floor.automated_label",
         "x.floor.engaged_first",
+        "x.floor.no_impersonation",
         "x.floor.no_uninvited_mention",
         "x.floor.one_reply",
         "x.floor.private_after_contact",
+        "x.floor.show_before_send",
+        "x.floor.user_initiated_follow",
         "x.floor.user_initiated_like",
+        "x.floor.user_initiated_list",
     )
+
+
+#: Each rule in docs/08 that limits an outward action, and the floor that enforces it.
+_ACTION_FLOORS = (
+    ("Reply automatically only to people who engaged first", "x.floor.engaged_first"),
+    ("at most one reply per interaction", "x.floor.one_reply"),
+    ("No automatic replies to random users", "x.floor.engaged_first"),
+    ("no uninvited mentions", "x.floor.no_uninvited_mention"),
+    ("DMs only after the person wrote first", "x.floor.private_after_contact"),
+    ("Label the account as automated", "x.floor.automated_label"),
+    ("Likes, follows and list changes", "x.floor.user_initiated_like"),
+    ("Likes, follows and list changes", "x.floor.user_initiated_follow"),
+    ("Likes, follows and list changes", "x.floor.user_initiated_list"),
+    ("Show the person the exact text", "x.floor.show_before_send"),
+    ("does not impersonate a person", "x.floor.no_impersonation"),
+    ("A message to a new follower who did not write first", "x.floor.private_after_contact"),
+)
+
+
+def test_every_outward_x_rule_has_a_floor() -> None:
+    """Every action-limiting rule in docs/08 names a registered floor."""
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.kernel.registry import RegistryKind, build_registries
+
+    doc = Path(__file__).resolve().parents[1] / "docs" / "08-modules.md"
+    section = doc.read_text(encoding="utf-8").split("### X's rules as floors", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    rows = [line for line in section.splitlines() if line.startswith("| ") and "---" not in line]
+    rows = rows[1:]
+    for rule, floor in _ACTION_FLOORS:
+        match = [row for row in rows if rule in row]
+        assert match, rule
+        assert floor in match[0], rule
+    registered = set(build_registries(find_builtin()).ids(RegistryKind.FLOORS))
+    assert registered == {floor for _, floor in _ACTION_FLOORS}

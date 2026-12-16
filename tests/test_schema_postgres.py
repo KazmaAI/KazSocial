@@ -620,3 +620,130 @@ def test_a_flow_stores_the_time_zone_of_its_window(loaded_schema: None) -> None:
     """)
     assert result == "09:00:00|17:00:00|Asia/Riyadh"
 
+
+def test_forgetting_a_slot_removes_its_run_and_release_keeps_a_refused_one(loaded_schema: None) -> None:
+    """Forget removes the run in either order. Release refuses a finished reply."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into flows (id, tenant_id, name, trigger_id, action_id, approval)
+            values ('00000000-0000-7000-8000-0000000000c0',
+                    '00000000-0000-7000-8000-000000000010', 'slot',
+                    'flows.interaction', 'flows.answer', 'automatic');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at)
+            values ('00000000-0000-7000-8000-0000000000c5',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012',
+                    'x.network', 'conversations.mention', 'post-2', 'public', now(), now());
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-0000000000c1',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('b1', 32));
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, answer_id)
+            values ('00000000-0000-7000-8000-0000000000c2',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000c0', 'flows.answer', 'done', 'question',
+                    '00000000-0000-7000-8000-000000000016',
+                    '00000000-0000-7000-8000-0000000000c1');
+        delete from flow_answers where id = '00000000-0000-7000-8000-0000000000c1';
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-0000000000c3',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('b3', 32));
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, answer_id)
+            values ('00000000-0000-7000-8000-0000000000c4',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000c0', 'flows.answer', 'done', 'question',
+                    '00000000-0000-7000-8000-0000000000c5',
+                    '00000000-0000-7000-8000-0000000000c3');
+        delete from flow_runs where id = '00000000-0000-7000-8000-0000000000c4';
+        delete from flow_answers where id = '00000000-0000-7000-8000-0000000000c3';
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-0000000000c6',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('b6', 32));
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, answer_id)
+            values ('00000000-0000-7000-8000-0000000000c7',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000c0', 'flows.answer', 'done', 'question',
+                    '00000000-0000-7000-8000-000000000016',
+                    '00000000-0000-7000-8000-0000000000c6');
+        do $$
+        begin
+            if exists (select 1 from flow_runs where id = '00000000-0000-7000-8000-0000000000c2') then
+                raise exception 'forgetting the slot left the run';
+            end if;
+            if exists (select 1 from flow_runs where id = '00000000-0000-7000-8000-0000000000c4')
+               or exists (select 1 from flow_answers where id = '00000000-0000-7000-8000-0000000000c3')
+            then
+                raise exception 'deleting the run first left a row';
+            end if;
+            begin
+                insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                                       interaction_id, answer_id)
+                    values ('00000000-0000-7000-8000-0000000000c8',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-0000000000c0', 'flows.answer', 'done', 'question',
+                            '00000000-0000-7000-8000-0000000000c5',
+                            '00000000-0000-7000-8000-0000000000c6');
+                raise exception 'two replies shared one slot';
+            exception when unique_violation then
+                null;
+            end;
+            insert into flow_answers (id, tenant_id, account_id, post_key)
+                values ('00000000-0000-7000-8000-0000000000cb',
+                        '00000000-0000-7000-8000-000000000010',
+                        '00000000-0000-7000-8000-000000000012', repeat('bb', 32));
+            begin
+                insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, answer_id)
+                    values ('00000000-0000-7000-8000-0000000000c8',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-0000000000c0', 'flows.answer', 'done', 'question',
+                            '00000000-0000-7000-8000-0000000000cb');
+                raise exception 'a reply was stored with no interaction';
+            exception when check_violation then
+                null;
+            end;
+            begin
+                perform kazmax_release_flow_answer(
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('b6', 32));
+                raise exception 'a finished reply lost its slot';
+            exception when check_violation then
+                null;
+            end;
+            if not exists (select 1 from flow_runs where id = '00000000-0000-7000-8000-0000000000c7')
+               or not exists (select 1 from flow_answers where id = '00000000-0000-7000-8000-0000000000c6')
+            then
+                raise exception 'the failed release removed a row';
+            end if;
+        end $$;
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-0000000000c9',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('b9', 32));
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, answer_id)
+            values ('00000000-0000-7000-8000-0000000000ca',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000c0', 'flows.answer', 'refused', 'question',
+                    '00000000-0000-7000-8000-0000000000c5',
+                    '00000000-0000-7000-8000-0000000000c9');
+        select kazmax_release_flow_answer(
+            '00000000-0000-7000-8000-000000000010',
+            '00000000-0000-7000-8000-000000000012', repeat('b9', 32));
+        select case
+            when exists (select 1 from flow_answers where id = '00000000-0000-7000-8000-0000000000c9')
+                then 'slot-kept'
+            when (select answer_id::text from flow_runs
+                  where id = '00000000-0000-7000-8000-0000000000ca') is not null
+                then 'run-still-linked'
+            when not exists (select 1 from flow_runs where id = '00000000-0000-7000-8000-0000000000ca')
+                then 'run-deleted'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

@@ -132,6 +132,8 @@ create table flow_runs (
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     check (action_id not in ('flows.answer', 'flows.send_private')
+        or interaction_id is not null),
+    check (action_id not in ('flows.answer', 'flows.send_private')
         or status in ('refused', 'failed')
         or answer_id is not null),
     foreign key (tenant_id, flow_id) references flows (tenant_id, id) on delete set null (flow_id),
@@ -143,6 +145,8 @@ create table flow_runs (
 );
 create index flow_runs_tenant_idx on flow_runs (tenant_id, created_at);
 create index flow_runs_flow_idx on flow_runs (tenant_id, flow_id);
+create unique index flow_runs_answer_idx on flow_runs (answer_id)
+    where answer_id is not null;
 create unique index flow_runs_one_answer_idx on flow_runs (tenant_id, interaction_id)
     where interaction_id is not null
       and action_id in ('flows.answer', 'flows.send_private')
@@ -157,6 +161,10 @@ create policy flow_runs_tenant on flow_runs using (tenant_id = current_setting('
 -- post_key is a keyed digest of the network post id. No message text, no raw post id.
 -- Deleting conv_interactions does not delete this row. Deleting the account does.
 -- A forget, or a deletion of the content on the network, deletes it by post_key.
+-- That also deletes the reply run, so the two can go in either order.
+-- release_answer nulls the link only when every run on the slot is refused or failed,
+-- and then deletes the slot. It never deletes the run, and it never touches a
+-- run that is done or unknown.
 create table flow_answers (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -175,4 +183,27 @@ alter table flow_answers enable row level security;
 alter table flow_answers force row level security;
 create policy flow_answers_tenant on flow_answers using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 alter table flow_runs
-    add foreign key (tenant_id, answer_id) references flow_answers (tenant_id, id) on delete set null (answer_id);
+    add foreign key (tenant_id, answer_id) references flow_answers (tenant_id, id) on delete cascade;
+
+-- Drop the slot of a refused or failed reply. A done or unknown run keeps its slot.
+create function kazmax_release_flow_answer(p_tenant uuid, p_account uuid, p_post_key text)
+    returns void
+    language plpgsql as $$
+declare
+    ans uuid;
+begin
+    select id into ans from flow_answers
+        where tenant_id = p_tenant and account_id = p_account and post_key = p_post_key;
+    if ans is null then
+        return;
+    end if;
+    if exists (
+        select 1 from flow_runs
+            where answer_id = ans and status not in ('refused', 'failed')
+    ) then
+        raise exception 'a finished reply still holds this slot' using errcode = 'check_violation';
+    end if;
+    update flow_runs set answer_id = null where answer_id = ans;
+    delete from flow_answers where id = ans;
+end;
+$$;

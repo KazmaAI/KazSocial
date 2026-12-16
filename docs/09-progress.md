@@ -17,7 +17,7 @@ order". This file says how far along that plan the code is.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,772 pass, including the schema load when
+- **Tests:** 1,774 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -223,6 +223,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, answer-slot repairs. Forgetting a slot deletes its
+  reply run, in either order. `answer_id` is unique and a reply names an
+  interaction. Release refuses a done or unknown run and keeps a refused run.
+  Floor ids cover every outward X rule, including follows, lists and the
+  automated label. The option-prefix check names `x.network` and `x.quota_used`.
+  Next: the table-by-table plan.
 - **16 Dec 2026**, step 6a, the network. `XNetwork` implements `NetworkPort`
   and is unwired. `x.network`, `x.summon`, the five floors and `x.quota_used`
   are registered. A permit names `x.network`, not a bare `x`. 1,772 tests.

@@ -23,7 +23,9 @@ _X_ADAPTERS = Path(__file__).resolve().parent / "adapters"
 _OPERATIONS = _X_ADAPTERS / "operations.json"
 _ARABIC_TITLES = _X_ADAPTERS / "operations_ar.json"
 
-_AREAS: tuple[str, ...] = ("x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.")
+_AREAS: tuple[str, ...] = (
+    "x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.network", "x.quota_used",
+)
 
 #: The sign-in an operation needs when X accepts only one kind for it.
 _AUTH_OPTION: dict[str, str] = {
