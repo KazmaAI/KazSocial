@@ -40,12 +40,12 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 30 | 2 | 28 |
+| conversations | 45 | 2 | 43 |
 | evals | 41 | 0 | 41 |
-| flows | 13 | 0 | 13 |
+| flows | 17 | 0 | 17 |
 | governor | 183 | 0 | 183 |
-| networks.x | 606 | 0 | 606 |
-| **all** | **2624** | **64** | **2560** |
+| networks.x | 588 | 0 | 588 |
+| **all** | **2625** | **64** | **2561** |
 
 ## core
 
@@ -1947,6 +1947,19 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `conversations.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.create` |
+| `conversations.draft.delete` | Delete a draft | حذف مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.delete` |
+| `conversations.draft.edit` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.edit` |
+| `conversations.draft.get` | Show a draft | عرض مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.get` |
+| `conversations.draft.list` | List drafts | عرض المسودات | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.list` |
+| `conversations.draft.publish` | Publish an approved draft | نشر مسودة معتمدة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publish` |
+| `conversations.draft.restore` | Restore an earlier version | استعادة نسخة سابقة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.restore` |
+| `conversations.draft.schedule` | Schedule a draft | جدولة مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.schedule` |
+| `conversations.draft.state` | Move a draft's state | تغيير حالة مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.set_state` |
+| `conversations.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.submit` |
+| `conversations.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.unschedule` |
+| `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.versions` |
+| `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.withdraw` |
 | `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.confirm_link` |
 | `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.add` |
 | `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.assign` |
@@ -1963,6 +1976,8 @@ calling it raises `NotWired`.
 | `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazmax.modules.conversations.adapters.simulated:SimulatedNetwork` |
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
 | `conversations.person_counts` | How often a person interacted, by kind | عدد تفاعلات الشخص حسب النوع | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.person_interactions` |
+| `conversations.publication.get` | Show a publication | عرض سجل نشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publication` |
+| `conversations.publication.list` | List publications | عرض سجلات النشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publications` |
 | `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazmax.modules.conversations.adapters.in_memory:InMemoryConversationStore` |
 | `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | stub | `py:kazmax.modules.conversations.adapters.postgres:PostgresConversationStore` |
 | `conversations.store_contract` | The shared store of every network's conversations | المخزن المشترك لمحادثات كل المنصات | wired | `py:kazmax.modules.conversations.ports:ConversationStorePort` |
@@ -2030,6 +2045,9 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `flows.archive` | Archive a flow | أرشفة تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.archive` |
 | `flows.create` | Create a flow | إنشاء تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.create` |
+| `flows.draft_from_brief` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_from_brief` |
+| `flows.draft_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_thread` |
+| `flows.draft_variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_variants` |
 | `flows.match` | Match flows to an interaction | مطابقة التدفقات لتفاعل | stub | `py:kazmax.modules.flows.services.loop:FlowService.match` |
 | `flows.pause` | Pause a flow | إيقاف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.pause` |
 | `flows.quote_now` | Quote now with an approved template | الاقتباس الآن بقالب معتمد | stub | `py:kazmax.modules.flows.services.loop:FlowService.quote_now` |
@@ -2040,6 +2058,7 @@ calling it raises `NotWired`.
 | `flows.table.answers` | Table: answer slots | جدول: خانات الإجابة | stub | `table:flow_answers` |
 | `flows.table.flows` | Table: flows | جدول: التدفقات | stub | `table:flows` |
 | `flows.table.runs` | Table: flow runs | جدول: تشغيل التدفقات | stub | `table:flow_runs` |
+| `flows.translate_draft` | Translate a draft between English and Arabic | ترجمة مسودة بين العربية والإنجليزية | stub | `py:kazmax.modules.flows.services.loop:FlowService.translate_draft` |
 | `flows.update` | Update a flow | تحديث تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.update` |
 
 ## governor
@@ -2631,22 +2650,9 @@ calling it raises `NotWired`.
 | `x.workflow.dm.poll` | Fetch new direct messages | جلب الرسائل المباشرة الجديدة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.poll` |
 | `x.workflow.dm.reply` | Reply in a DM conversation | الرد في محادثة رسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.reply` |
 | `x.workflow.dm.send` | Send a direct message | إرسال رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.send` |
-| `x.workflow.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.create` |
-| `x.workflow.draft.discard` | Discard a draft | إلغاء مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.discard` |
-| `x.workflow.draft.generate` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.generate` |
-| `x.workflow.draft.generate_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.generate_thread` |
-| `x.workflow.draft.get` | Show a draft | عرض مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.draft` |
-| `x.workflow.draft.list` | List drafts | عرض المسودات | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.drafts` |
+| `x.workflow.draft.from_link` | Draft from one post opened by its link | صياغة مسودة من منشور يُفتح برابطه | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.from_link` |
 | `x.workflow.draft.native_import` | Import drafts kept on X | استيراد المسودات المحفوظة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.import_native_drafts` |
 | `x.workflow.draft.native_save` | Save a draft on X | حفظ مسودة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.save_to_x` |
-| `x.workflow.draft.restore` | Restore an earlier version | استعادة نسخة سابقة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.restore_version` |
-| `x.workflow.draft.revise` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.revise` |
-| `x.workflow.draft.schedule` | Schedule a draft | جدولة مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.schedule` |
-| `x.workflow.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.submit_for_approval` |
-| `x.workflow.draft.translate` | Translate a draft between English and Arabic | ترجمة مسودة بين العربية والإنجليزية | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.translate` |
-| `x.workflow.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.unschedule` |
-| `x.workflow.draft.variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.generate_variants` |
-| `x.workflow.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.versions` |
 | `x.workflow.engage.block` | Block an account | حظر حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.block` |
 | `x.workflow.engage.bookmark` | Bookmark a post | حفظ منشور في الإشارات المرجعية | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.bookmark` |
 | `x.workflow.engage.follow` | Follow an account | متابعة حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.follow` |
@@ -2762,10 +2768,8 @@ calling it raises `NotWired`.
 | `x.workflow.publish.duplicate_guard` | Duplicate guard | منع التكرار | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_duplicate` |
 | `x.workflow.publish.edit` | Edit a published post | تعديل منشور بعد نشره | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.edit_post` |
 | `x.workflow.publish.effect_journal` | Record the post in the effect journal before sending | تسجيل المنشور في سجل الآثار قبل إرساله | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.record_intent` |
-| `x.workflow.publish.get` | Show a publication | عرض سجل نشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publication` |
 | `x.workflow.publish.kill_switch_check` | Stop-all switch check | فحص مفتاح الإيقاف الشامل | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_kill_switch` |
 | `x.workflow.publish.length_check` | Weighted length check | فحص الطول الموزون | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_length` |
-| `x.workflow.publish.list` | List publications | عرض سجلات النشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publications` |
 | `x.workflow.publish.long_posts` | Long posts beyond 280 characters | منشورات طويلة تتجاوز 280 حرفًا | stub | `py:kazmax.modules.networks.x.ports:XCapabilityPort.max_post_length` |
 | `x.workflow.publish.media_check` | Media check: alt text required | فحص الوسائط: النص البديل إلزامي | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_media` |
 | `x.workflow.publish.ownership` | Act only on posts the agent published | التصرف فقط في المنشورات التي نشرها الوكيل | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_ownership` |
@@ -2800,8 +2804,6 @@ calling it raises `NotWired`.
 | `x.workflow.table.community_notes` | Table: Community Notes | جدول: ملاحظات المجتمع | stub | `table:x_community_notes` |
 | `x.workflow.table.dm_conversations` | Table: DM conversations | جدول: محادثات الرسائل المباشرة | stub | `table:x_dm_conversations` |
 | `x.workflow.table.dm_events` | Table: DM events | جدول: أحداث الرسائل المباشرة | stub | `table:x_dm_events` |
-| `x.workflow.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:x_draft_versions` |
-| `x.workflow.table.drafts` | Table: drafts | جدول: المسودات | stub | `table:x_drafts` |
 | `x.workflow.table.follow_snapshots` | Table: follower snapshots | جدول: لقطات المتابعين | stub | `table:x_follow_snapshots` |
 | `x.workflow.table.likes` | Table: likes given | جدول: الإعجابات الممنوحة | stub | `table:x_likes` |
 | `x.workflow.table.list_members` | Table: list members | جدول: أعضاء القوائم | stub | `table:x_list_members` |
@@ -2812,7 +2814,6 @@ calling it raises `NotWired`.
 | `x.workflow.table.polls` | Table: polls | جدول: استطلاعات الرأي | stub | `table:x_polls` |
 | `x.workflow.table.post_metrics` | Table: post metrics | جدول: مقاييس المنشورات | stub | `table:x_post_metrics` |
 | `x.workflow.table.posts` | Table: quoted posts and thread posts | جدول: المنشورات المقتبسة ومنشورات السلاسل | stub | `table:x_posts` |
-| `x.workflow.table.publications` | Table: published posts and their ownership | جدول: المنشورات المنشورة وملكيتها | stub | `table:x_publications` |
 | `x.workflow.table.spaces` | Table: Spaces | جدول: المساحات | stub | `table:x_spaces` |
 | `x.workflow.table.thread_items` | Table: thread items | جدول: عناصر السلاسل | stub | `table:x_thread_items` |
 | `x.workflow.table.threads` | Table: threads | جدول: سلاسل المنشورات | stub | `table:x_threads` |

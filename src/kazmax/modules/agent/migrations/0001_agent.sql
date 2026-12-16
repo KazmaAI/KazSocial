@@ -72,13 +72,15 @@ create table agent_runs (
     error_code text,
     trace_id text,
     initiated_by uuid,
+    draft_id uuid,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete set null (workspace_id),
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete set null (account_id),
     foreign key (tenant_id, persona_id) references personas (tenant_id, id) on delete set null (persona_id),
-    foreign key (tenant_id, initiated_by) references members (tenant_id, id) on delete set null (initiated_by)
+    foreign key (tenant_id, initiated_by) references members (tenant_id, id) on delete set null (initiated_by),
+    foreign key (tenant_id, draft_id) references conv_drafts (tenant_id, id) on delete set null (draft_id)
 );
 create index agent_runs_tenant_idx on agent_runs (tenant_id, created_at);
 create index agent_runs_status_started_at_idx on agent_runs (tenant_id, status, started_at);

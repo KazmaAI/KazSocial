@@ -57,77 +57,8 @@ alter table x_threads enable row level security;
 alter table x_threads force row level security;
 create policy x_threads_tenant on x_threads using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- Drafts of posts, replies, quotes and DMs.
--- persona_id and agent_run_id are columns only. Their foreign keys pointed at personas and
--- agent_runs, which a later module creates. Step 6 puts those keys back (docs/09-progress.md).
--- mention_id is the interaction the draft replies to, until drafts become conv_drafts.
-create table x_drafts (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    workspace_id uuid not null,
-    x_account_id uuid not null,
-    kind text not null default 'post' check (kind in ('post', 'reply', 'quote', 'thread', 'dm', 'repost')),
-    status text not null default 'draft' check (status in ('draft', 'in_review', 'approved', 'rejected', 'scheduled', 'publishing', 'published', 'failed', 'outcome_unknown', 'withdrawn')),
-    reply_to_x_post_id text,
-    quote_x_post_id text,
-    thread_id uuid,
-    mention_id uuid,
-    persona_id uuid,
-    agent_run_id uuid,
-    author_kind text not null check (author_kind in ('member', 'agent')),
-    author_member_id uuid,
-    current_version integer not null default 1,
-    scheduled_for timestamptz,
-    language text,
-    sensitive boolean not null default false,
-    campaign_id uuid,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, id),
-    foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, thread_id) references x_threads (tenant_id, id) on delete set null (thread_id),
-    foreign key (tenant_id, mention_id) references conv_interactions (tenant_id, id) on delete set null (mention_id),
-    foreign key (tenant_id, author_member_id) references members (tenant_id, id) on delete set null (author_member_id)
-);
-create index x_drafts_tenant_idx on x_drafts (tenant_id, created_at);
-create index x_drafts_status_created_at_idx on x_drafts (tenant_id, status, created_at);
-create index x_drafts_x_account_id_status_idx on x_drafts (tenant_id, x_account_id, status);
-create trigger x_drafts_touch before update on x_drafts
-    for each row execute function kazmax_touch_updated_at();
-alter table x_drafts enable row level security;
-alter table x_drafts force row level security;
-create policy x_drafts_tenant on x_drafts using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- Every version of a draft, and who wrote it.
--- agent_run_id is a column only. Its foreign key pointed at agent_runs. Step 6 puts it back.
-create table x_draft_versions (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    draft_id uuid not null,
-    version integer not null,
-    body text not null,
-    body_folded text,
-    media_ids uuid[] not null default '{}',
-    author_kind text not null check (author_kind in ('member', 'agent')),
-    author_member_id uuid,
-    agent_run_id uuid,
-    weighted_length integer,
-    moderation_result_id uuid,
-    change_note text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, draft_id, version),
-    unique (tenant_id, id),
-    foreign key (tenant_id, draft_id) references x_drafts (tenant_id, id) on delete cascade,
-    foreign key (tenant_id, author_member_id) references members (tenant_id, id) on delete set null (author_member_id)
-);
-create index x_draft_versions_tenant_idx on x_draft_versions (tenant_id, created_at);
-create trigger x_draft_versions_touch before update on x_draft_versions
-    for each row execute function kazmax_touch_updated_at();
-alter table x_draft_versions enable row level security;
-alter table x_draft_versions force row level security;
-create policy x_draft_versions_tenant on x_draft_versions using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+-- Drafts, versions and publications are conv_drafts, conv_draft_versions and conv_publications.
+-- A thread item names the draft. Media and polls name the draft version.
 
 -- The posts of a thread, in order.
 create table x_thread_items (
@@ -143,7 +74,7 @@ create table x_thread_items (
     unique (tenant_id, thread_id, position),
     unique (tenant_id, id),
     foreign key (tenant_id, thread_id) references x_threads (tenant_id, id) on delete cascade,
-    foreign key (tenant_id, draft_id) references x_drafts (tenant_id, id) on delete set null (draft_id)
+    foreign key (tenant_id, draft_id) references conv_drafts (tenant_id, id) on delete set null (draft_id)
 );
 create index x_thread_items_tenant_idx on x_thread_items (tenant_id, created_at);
 create trigger x_thread_items_touch before update on x_thread_items
@@ -174,7 +105,7 @@ create table x_media (
     unique (tenant_id, id),
     foreign key (tenant_id, media_object_id) references media_objects (tenant_id, id) on delete set null (media_object_id),
     foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id),
-    foreign key (tenant_id, draft_version_id) references x_draft_versions (tenant_id, id) on delete set null (draft_version_id)
+    foreign key (tenant_id, draft_version_id) references conv_draft_versions (tenant_id, id) on delete set null (draft_version_id)
 );
 create index x_media_tenant_idx on x_media (tenant_id, created_at);
 create index x_media_x_media_key_idx on x_media (tenant_id, x_media_key);
@@ -198,7 +129,7 @@ create table x_polls (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    foreign key (tenant_id, draft_version_id) references x_draft_versions (tenant_id, id) on delete set null (draft_version_id)
+    foreign key (tenant_id, draft_version_id) references conv_draft_versions (tenant_id, id) on delete set null (draft_version_id)
 );
 create index x_polls_tenant_idx on x_polls (tenant_id, created_at);
 create trigger x_polls_touch before update on x_polls
@@ -206,40 +137,6 @@ create trigger x_polls_touch before update on x_polls
 alter table x_polls enable row level security;
 alter table x_polls force row level security;
 create policy x_polls_tenant on x_polls using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- Posts KazmaX published, so it knows which it owns and may delete.
-create table x_publications (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    x_account_id uuid not null,
-    x_post_id text not null,
-    draft_id uuid,
-    thread_id uuid,
-    effect_id uuid,
-    kind text not null default 'post' check (kind in ('post', 'reply', 'quote', 'thread_item', 'repost', 'dm')),
-    published_at timestamptz not null,
-    published_by_kind text not null check (published_by_kind in ('member', 'agent', 'schedule')),
-    approval_request_id uuid,
-    owned boolean not null default true,
-    deleted_at timestamptz,
-    deleted_by uuid,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, x_post_id),
-    unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, draft_id) references x_drafts (tenant_id, id) on delete set null (draft_id),
-    foreign key (tenant_id, thread_id) references x_threads (tenant_id, id) on delete set null (thread_id),
-    foreign key (tenant_id, effect_id) references effect_journal (tenant_id, id) on delete set null (effect_id),
-    foreign key (tenant_id, deleted_by) references members (tenant_id, id) on delete set null (deleted_by)
-);
-create index x_publications_tenant_idx on x_publications (tenant_id, created_at);
-create index x_publications_x_account_id_published_at_idx on x_publications (tenant_id, x_account_id, published_at);
-create trigger x_publications_touch before update on x_publications
-    for each row execute function kazmax_touch_updated_at();
-alter table x_publications enable row level security;
-alter table x_publications force row level security;
-create policy x_publications_tenant on x_publications using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- Direct-message conversations of each account.
 create table x_dm_conversations (

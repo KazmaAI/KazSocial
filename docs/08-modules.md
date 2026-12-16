@@ -738,6 +738,46 @@ X-only account fields.
 | `x_inbox_items` | `handled_at` | Dropped. The flow run has the time. |
 | `x_inbox_items` | `handled_by` | `conv_inbox_items.assignee_id`. |
 
+### Where the draft and publication features go
+
+`x_drafts`, `x_draft_versions` and `x_publications` are `conv_drafts`,
+`conv_draft_versions` and `conv_publications`. Reply and quote targets that
+are not interactions are `reply_to_x_post_id` and `quote_x_post_id` in
+`conv_draft_versions.extras`. The allowed keys are `XDraftExtra` in
+`networks.x`. What every network needs lives in conversations. What only X
+has stays in `networks.x`. Writing with the agent lives in flows, because
+flows can ask the agent and conversations cannot.
+
+| Old home | New home |
+|---|---|
+| `x.workflow.table.drafts` | `conversations.table.drafts` |
+| `x.workflow.table.draft_versions` | `conversations.table.draft_versions` |
+| `x.workflow.table.publications` | `conversations.table.publications` |
+| `x.workflow.draft.list`, API `GET /v1/drafts` | `conversations.draft.list` |
+| `x.workflow.draft.get`, API `GET /v1/drafts/{id}` | `conversations.draft.get` |
+| `x.workflow.draft.create`, API create | `conversations.draft.create` |
+| `x.workflow.draft.revise`, API update | `conversations.draft.edit` |
+| `x.workflow.draft.versions`, API `drafts/{id}/versions` | `conversations.draft.versions` (this is the history) |
+| `x.workflow.draft.restore`, API action `restore` | `conversations.draft.restore` |
+| `x.workflow.draft.submit`, API action `submit` | `conversations.draft.submit` |
+| `x.workflow.draft.schedule`, API action `schedule` | `conversations.draft.schedule` |
+| `x.workflow.draft.unschedule`, API action `unschedule` | `conversations.draft.unschedule` |
+| `x.workflow.draft.discard` | `conversations.draft.withdraw` |
+| API `DELETE /v1/drafts/{id}` | `conversations.draft.delete`. The publication and the agent run stay. |
+| `x.workflow.publish.draft`, API action `publish` | `conversations.draft.publish` records it. `x.workflow.publish.post` still sends on X. |
+| `x.workflow.publish.get`, `x.workflow.publish.list`, API `publications` | `conversations.publication.get` and `conversations.publication.list` |
+| API actions `delete-on-x`, `edit-on-x`, `check-outcome` | Stay. `x.workflow.publish.delete`, `x.workflow.publish.edit`, `x.workflow.publish.reconcile`. |
+| API action `preview`, `x.workflow.publish.preview` | Stays. It is how the post will look on X. |
+| API action `check` | Stays as the X checks (`x.workflow.publish.length_check` and the other checks). |
+| API action `redraft`, `x.workflow.draft.generate` | `flows.draft_from_brief` |
+| `x.workflow.draft.generate_thread` | `flows.draft_thread` |
+| `x.workflow.draft.variants` | `flows.draft_variants` |
+| `x.workflow.draft.translate` | `flows.translate_draft` |
+| `x.workflow.draft.native_import`, `x.workflow.draft.native_save` | Stay. They are X's own drafts. |
+| `x.workflow.draft.from_link` | New. Off in every profile until X answers. |
+| Port `save_draft`, `draft`, `drafts`, `save_draft_version`, `draft_versions` | `ConversationStorePort` create, get, versions. |
+| Port `save_publication`, `publication`, `publications`, `set_publication_state` | `ConversationStorePort.record_publication` and `set_publication_state`. |
+
 ## Where the review's findings land
 
 | Finding (11 December 2026) | Where it is fixed |

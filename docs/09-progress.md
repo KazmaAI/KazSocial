@@ -10,19 +10,19 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. The 10c repair is in: the inbox and the interaction list live in conversations, sending a reply or a quote lives in flows, and `x_posts` is one row per account. Mismatch count 33. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Drafts and publications are `conv_` tables. Threads, media and polls name those tables and their records match. Mismatch count 26. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,786 pass, including the schema load when
+- **Tests:** 1,787 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,624 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,625 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -141,7 +141,7 @@ trigger id. The agent does not import flows.
    `conv_intake_cursors` holds one cursor per account and stream, and the
    cursor moves only with the interactions that read covered.
    `x_drafts.mention_id` points at `conv_interactions`. Mismatch count 33.
-   Next: drafts, messages, the remaining tables, the tools, the foreign keys
+   Next: messages, the remaining tables, the tools, the foreign keys
    and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
@@ -175,10 +175,8 @@ These are left for the steps named; none of them blocks step 5.
 - **Closed lists that should be registries** (docs/08, "Closed lists become
   registries"): the governor's `ActionType` still lists X-shaped actions, and
   event types are still in the legacy central catalogue. Step 5 or 6.
-- **X draft foreign keys:** `x_drafts.persona_id`, `x_drafts.agent_run_id` and
-  `x_draft_versions.agent_run_id` are columns without foreign keys. The keys
-  pointed at `personas` and `agent_runs`, which are created after the legacy
-  migrations. Step 6 puts the keys back.
+- **The draft's agent:** `agent_runs.draft_id` points at `conv_drafts` and
+  is set null when the draft is deleted. The persona stays `agent_runs.persona_id`.
 - **scheduling and the governor:** settled in the step 5 preparation. Scheduling
   requires the governor. It does not decide blackouts, quiet hours or the stop switch.
 - **tools** still holds the X lookup tools (`tool.x.*`). They go to
@@ -233,6 +231,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, drafts and publications. `x_drafts`,
+  `x_draft_versions` and `x_publications` are the `conv_` tables. Reply and
+  quote targets that are not interactions are keys of `XDraftExtra`.
+  `agent_runs.draft_id` is set null when the draft is deleted. Threads,
+  media and polls point at the conversations tables and their records match.
+  Mismatch count 26. 1,787 tests. Nothing wired. Next: messages.
 - **17 Dec 2026**, step 6a, repair of posts and the inbox. The inbox service
   and the `inbox` and `mentions` resources are in conversations. A reply
   that sends, and a quote that sends, are `flows.reply_now` and

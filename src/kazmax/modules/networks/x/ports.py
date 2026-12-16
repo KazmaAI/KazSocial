@@ -43,7 +43,7 @@ from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Port, tenantless
-from kazmax.modules.conversations.ports import InteractionId
+from kazmax.modules.conversations.ports import DraftId, InteractionId
 from kazmax.modules.effects.ports import EffectId
 
 # --------------------------------------------------------------------------
@@ -1535,59 +1535,107 @@ class XDraftBrief:
     knowledge_collection_ids: tuple[UUID, ...] = ()
 
 
+class XThreadStatus(StrEnum):
+    DRAFT = "draft"
+    SCHEDULED = "scheduled"
+    PUBLISHING = "publishing"
+    PUBLISHED = "published"
+    PARTIALLY_PUBLISHED = "partially_published"
+    FAILED = "failed"
+
+
+class XThreadItemStatus(StrEnum):
+    PENDING = "pending"
+    PUBLISHED = "published"
+    FAILED = "failed"
+    OUTCOME_UNKNOWN = "outcome_unknown"
+
+
+class XMediaKind(StrEnum):
+    PHOTO = "photo"
+    ANIMATED_GIF = "animated_gif"
+    VIDEO = "video"
+
+
+class XMediaUpload(StrEnum):
+    PENDING = "pending"
+    UPLOADING = "uploading"
+    PROCESSING = "processing"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    EXPIRED = "expired"
+
+
+class XDraftExtra(StrEnum):
+    """Keys allowed in ``conv_draft_versions.extras`` for an X draft.
+
+    A reply or a quote whose target is an interaction uses ``conv_drafts.in_reply_to_id``.
+    These keys are only for a target that is not an interaction, and for the X fields
+    a version keeps beside its text.
+    """
+
+    REPLY_TO_X_POST_ID = "reply_to_x_post_id"
+    QUOTE_X_POST_ID = "quote_x_post_id"
+    SENSITIVE = "sensitive"
+    WEIGHTED_LENGTH = "weighted_length"
+    MODERATION_RESULT_ID = "moderation_result_id"
+
+
 @dataclass(frozen=True, slots=True)
 class XThreadRecord:
-    """A thread, published item by item."""
+    """``x_threads``: the order of an X thread the account publishes."""
 
     id: XThreadId
-    account_id: XAccountId
-    state: XPublicationState
-    item_count: int
-    draft_id: XDraftId | None = None
-    first_post: XPostRef | None = None
+    workspace_id: WorkspaceId
+    x_account_id: XAccountId
+    status: XThreadStatus
+    title: str | None = None
+    first_x_post_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class XThreadItemRecord:
-    """One post of a thread."""
+    """``x_thread_items``: one position in an X thread. The wording is the draft."""
 
     id: XThreadItemId
     thread_id: XThreadId
     position: int
-    text: str
-    media: tuple[XMediaId, ...] = ()
-    publication_id: XPublicationId | None = None
-    post: XPostRef | None = None
+    status: XThreadItemStatus
+    draft_id: DraftId | None = None
+    x_post_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class XMediaRecord:
-    """A picture, GIF or video, its alt text and its upload to X."""
+    """``x_media``: X upload state for one file. The file itself is a media object."""
 
     id: XMediaId
-    account_id: XAccountId
-    category: XMediaCategory
-    mime_type: str
-    size_bytes: int
-    object_id: UUID | None = None  # the file in ``media_objects``
-    alt_text: str = ""
-    sensitive: frozenset[XSensitiveKind] = frozenset()
-    state: XUploadState = XUploadState.PENDING
-    x_media: XMediaRef | None = None
-    x_media_key: XMediaKey | None = None
-    expires_at: datetime | None = None
+    kind: XMediaKind
+    upload_status: XMediaUpload = XMediaUpload.PENDING
+    media_object_id: UUID | None = None
+    x_account_id: XAccountId | None = None
+    draft_version_id: UUID | None = None
+    x_media_key: str | None = None
+    x_media_id: str | None = None
+    alt_text: str | None = None
+    processing_state: str | None = None
+    x_expires_at: datetime | None = None
+    width: int | None = None
+    height: int | None = None
+    duration_ms: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class XPollRecord:
-    """A poll KazmaX published, and its results when read back."""
+    """``x_polls``: options, duration and the results X reports."""
 
     id: XPollId
-    spec: XPollSpec
-    publication_id: XPublicationId | None = None
-    draft_id: XDraftId | None = None
+    options: tuple[str, ...]
+    duration_minutes: int
+    draft_version_id: UUID | None = None
+    x_post_id: str | None = None
+    voting_status: str | None = None
     ends_at: datetime | None = None
-    results: XPollInfo | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -3517,59 +3565,7 @@ class XContentRecordsPort(Port):
     async def post_record(self, ctx: Context, account_id: XAccountId, post: XPostRef) -> XPostRecord | None:
         """A post seen earlier."""
 
-    @abstractmethod
-    async def save_publication(self, ctx: Context, publication: XPublicationRecord) -> None:
-        """Insert or update a publication (``x_publications``)."""
-
-    @abstractmethod
-    async def publication(self, ctx: Context, publication_id: XPublicationId) -> XPublicationRecord | None:
-        """One publication."""
-
-    @abstractmethod
-    async def publication_by_post(
-        self, ctx: Context, account_id: XAccountId, post: XPostRef,
-    ) -> XPublicationRecord | None:
-        """The publication behind an X post, which proves KazmaX owns it."""
-
-    @abstractmethod
-    async def publications(
-        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
-        states: frozenset[XPublicationState] = frozenset(),
-        kinds: frozenset[XPublicationKind] = frozenset(),
-    ) -> PageOf[XPublicationRecord]:
-        """Publications, newest first."""
-
-    @abstractmethod
-    async def set_publication_state(
-        self, ctx: Context, publication_id: XPublicationId, state: XPublicationState, *,
-        post: XPostRef | None = None, detail: str = "",
-    ) -> None:
-        """Move a publication to *state*."""
-
-    # -- drafts and threads -------------------------------------------------
-
-    @abstractmethod
-    async def save_draft(self, ctx: Context, draft: XDraftRecord) -> None:
-        """Insert or update a draft (``x_drafts``)."""
-
-    @abstractmethod
-    async def draft(self, ctx: Context, draft_id: XDraftId) -> XDraftRecord | None:
-        """One draft."""
-
-    @abstractmethod
-    async def drafts(
-        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
-        states: frozenset[XDraftState] = frozenset(),
-    ) -> PageOf[XDraftRecord]:
-        """Drafts, newest first."""
-
-    @abstractmethod
-    async def save_draft_version(self, ctx: Context, version: XDraftVersionRecord) -> None:
-        """Add a version (``x_draft_versions``). Versions are never rewritten."""
-
-    @abstractmethod
-    async def draft_versions(self, ctx: Context, draft_id: XDraftId) -> tuple[XDraftVersionRecord, ...]:
-        """Every version of a draft, oldest first."""
+    # -- threads ------------------------------------------------------------
 
     @abstractmethod
     async def save_thread(self, ctx: Context, thread: XThreadRecord) -> None:

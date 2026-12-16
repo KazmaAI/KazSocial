@@ -8,7 +8,6 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
-from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.modules.governor.ports import ApprovalStore, KillSwitchPort
 from kazmax.modules.behaviour.ports import BehaviourStorePort
 from kazmax.modules.effects.ports import EffectId, EffectJournalPort
@@ -193,13 +192,4 @@ class XPublishingService:
         """How the post will look, with its length and warnings."""
         not_wired("x.workflow.publish.preview")
 
-    async def publication(self, ctx: Context, publication_id: XPublicationId) -> XPublicationRecord:
-        """One publication."""
-        not_wired("x.workflow.publish.get")
 
-    async def publications(
-        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
-        states: frozenset[XPublicationState] = frozenset(),
-    ) -> PageOf[XPublicationRecord]:
-        """Publications, newest first."""
-        not_wired("x.workflow.publish.list")

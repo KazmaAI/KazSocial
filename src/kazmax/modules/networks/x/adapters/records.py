@@ -13,12 +13,11 @@ from kazmax.modules.networks.x.ports import (
     XAppId, XAppRecord, XAuthAttemptId, XAuthAttemptRecord, XAuthAttemptStatus, XAuthKind, XBookmarkRecord,
     XChatConversationId, XChatConversationRecord, XChatMessageRecord, XCommunityNoteRecord, XCommunityRecord,
     XComplianceJobRecord, XContentRecordsPort, XDmConversationId, XDmConversationRecord, XDmEventRecord,
-    XDraftId, XDraftRecord, XDraftState, XDraftVersionRecord, XFollowDirection, XFollowSnapshotRecord,
+    XFollowDirection, XFollowSnapshotRecord,
     XIntegrationRecordsPort, XLikeRecord, XListId,
     XListMemberRecord, XListRecord, XMediaId, XMediaRecord,
     XMonitorId, XMonitorMatchRecord, XMonitorRecord, XPollId, XPollRecord, XPostMetricsRecord,
-    XPostRecord, XPostRef, XPublicationId, XPublicationKind, XPublicationRecord,
-    XPublicationState, XSpaceRecord, XStreamRuleId, XStreamRuleRecord, XThreadId,
+    XPostRecord, XPostRef, XSpaceRecord, XStreamRuleId, XStreamRuleRecord, XThreadId,
     XThreadItemRecord, XThreadRecord, XTokenRecord, XTrendsSnapshotRecord, XUsageSnapshotRecord,
     XUserMetricsRecord, XUserRef, XWebhookSubscriptionRecord, XWoeid,
 )
@@ -107,7 +106,7 @@ class PostgresXAccountRecords(Adapter, XAccountRecordsPort):
 class PostgresXContentRecords(Adapter, XContentRecordsPort):
     """X content and observations in Postgres. Stub: every method raises NotWired.
 
-    Quotes and thread posts, publications, drafts, threads, media, polls, DMs, X Chat,
+    Quotes and thread posts, threads, media, polls, DMs, X Chat,
     lists, Spaces, Communities, bookmarks, likes, monitors, metrics and notes.
     """
 
@@ -119,48 +118,6 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
         self._not_wired()
 
     async def post_record(self, ctx: Context, account_id: XAccountId, post: XPostRef) -> XPostRecord | None:
-        self._not_wired()
-
-    async def save_publication(self, ctx: Context, publication: XPublicationRecord) -> None:
-        self._not_wired()
-
-    async def publication(self, ctx: Context, publication_id: XPublicationId) -> XPublicationRecord | None:
-        self._not_wired()
-
-    async def publication_by_post(
-        self, ctx: Context, account_id: XAccountId, post: XPostRef,
-    ) -> XPublicationRecord | None:
-        self._not_wired()
-
-    async def publications(
-        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
-        states: frozenset[XPublicationState] = frozenset(),
-        kinds: frozenset[XPublicationKind] = frozenset(),
-    ) -> PageOf[XPublicationRecord]:
-        self._not_wired()
-
-    async def set_publication_state(
-        self, ctx: Context, publication_id: XPublicationId, state: XPublicationState, *,
-        post: XPostRef | None = None, detail: str = "",
-    ) -> None:
-        self._not_wired()
-
-    async def save_draft(self, ctx: Context, draft: XDraftRecord) -> None:
-        self._not_wired()
-
-    async def draft(self, ctx: Context, draft_id: XDraftId) -> XDraftRecord | None:
-        self._not_wired()
-
-    async def drafts(
-        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
-        states: frozenset[XDraftState] = frozenset(),
-    ) -> PageOf[XDraftRecord]:
-        self._not_wired()
-
-    async def save_draft_version(self, ctx: Context, version: XDraftVersionRecord) -> None:
-        self._not_wired()
-
-    async def draft_versions(self, ctx: Context, draft_id: XDraftId) -> tuple[XDraftVersionRecord, ...]:
         self._not_wired()
 
     async def save_thread(self, ctx: Context, thread: XThreadRecord) -> None:

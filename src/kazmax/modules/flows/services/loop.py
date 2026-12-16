@@ -64,6 +64,22 @@ class FlowService:
         """
         not_wired("flows.reply_now")
 
+    async def draft_from_brief(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """The agent drafts from a brief. Flows can ask the agent. Any network."""
+        not_wired("flows.draft_from_brief")
+
+    async def draft_thread(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """The agent drafts a thread from a brief."""
+        not_wired("flows.draft_thread")
+
+    async def draft_variants(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """The agent suggests other wordings."""
+        not_wired("flows.draft_variants")
+
+    async def translate_draft(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """The agent writes the draft in the other language."""
+        not_wired("flows.translate_draft")
+
     async def quote_now(self, ctx: Context, interaction_id: InteractionId) -> None:
         """Send the approved quote of this interaction. Same path as a reply."""
         not_wired("flows.quote_now")

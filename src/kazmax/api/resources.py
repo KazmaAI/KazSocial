@@ -893,8 +893,8 @@ RESOURCES: tuple[Resource, ...] = (
     ),
     R(
         "publications",
-        "x_publications",
-        "x",
+        "conv_publications",
+        "conversations",
         "publication",
         "publications",
         "منشور صادر",
@@ -916,8 +916,8 @@ RESOURCES: tuple[Resource, ...] = (
     ),
     R(
         "drafts",
-        "x_drafts",
-        "x",
+        "conv_drafts",
+        "conversations",
         "draft",
         "drafts",
         "مسودة",
@@ -944,8 +944,8 @@ RESOURCES: tuple[Resource, ...] = (
     ),
     R(
         "drafts/{draft_id}/versions",
-        "x_draft_versions",
-        "x",
+        "conv_draft_versions",
+        "conversations",
         "draft version",
         "draft versions",
         "نسخة مسودة",
@@ -2758,9 +2758,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_accounts": _NOT_YET,
     "conv_identity_links": _NOT_YET,
     "conv_threads": _NOT_YET,
-    "conv_drafts": _NOT_YET,
-    "conv_draft_versions": _NOT_YET,
-    "conv_publications": _NOT_YET,
+
     "conv_intake_cursors": _NOT_YET,
     "flows": "Not in the API yet: the flows module's routes come with the api module.",
     "flow_runs": "Not in the API yet: the flows module's routes come with the api module.",

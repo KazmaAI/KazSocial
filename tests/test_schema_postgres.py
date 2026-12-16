@@ -1251,3 +1251,59 @@ def test_two_accounts_can_keep_the_same_post_and_removing_one_leaves_the_other(
     """)
     assert result == "ok"
 
+
+def test_two_drafts_can_quote_one_post_and_deleting_a_draft_keeps_the_run(
+    loaded_schema: None,
+) -> None:
+    """A quote id lives in extras. Deleting the draft keeps the publication and the run."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into conv_drafts (id, tenant_id, account_id, action)
+            values ('00000000-0000-7000-8000-000000000111',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', 'conversations.reply'),
+                   ('00000000-0000-7000-8000-000000000112',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', 'conversations.reply');
+        insert into conv_draft_versions (id, tenant_id, draft_id, number, text, language,
+                                         written_at, extras)
+            values ('00000000-0000-7000-8000-000000000113',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000111', 1, 'one', 'en', now(),
+                    '{"quote_x_post_id": "post-q"}'),
+                   ('00000000-0000-7000-8000-000000000114',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000112', 1, 'two', 'en', now(),
+                    '{"quote_x_post_id": "post-q", "reply_to_x_post_id": "post-r"}');
+        insert into conv_publications (id, tenant_id, account_id, action, draft_id)
+            values ('00000000-0000-7000-8000-000000000115',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', 'conversations.publish',
+                    '00000000-0000-7000-8000-000000000111');
+        insert into agent_runs (id, tenant_id, trigger, draft_id)
+            values ('00000000-0000-7000-8000-000000000116',
+                    '00000000-0000-7000-8000-000000000010', 'flows.draft',
+                    '00000000-0000-7000-8000-000000000111');
+        delete from conv_drafts where id = '00000000-0000-7000-8000-000000000111';
+        select case
+            when (select count(*) from conv_draft_versions
+                  where extras->>'quote_x_post_id' = 'post-q') <> 1
+                then 'the-quotes-collapsed'
+            when (select extras->>'reply_to_x_post_id' from conv_draft_versions
+                  where id = '00000000-0000-7000-8000-000000000114') <> 'post-r'
+                then 'the-reply-target-went'
+            when (select in_reply_to_id from conv_drafts
+                  where id = '00000000-0000-7000-8000-000000000112') is not null
+                then 'the-reply-was-an-interaction'
+            when not exists (select 1 from conv_publications
+                             where id = '00000000-0000-7000-8000-000000000115'
+                               and draft_id is null)
+                then 'the-publication-went'
+            when not exists (select 1 from agent_runs
+                             where id = '00000000-0000-7000-8000-000000000116'
+                               and draft_id is null)
+                then 'the-run-went'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

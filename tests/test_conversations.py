@@ -18,7 +18,7 @@ def test_conversations_catalogue_counts() -> None:
     """The X floor stays on X. Conversations has its own count."""
     py = sum(1 for opt in OPTIONS if opt.anchor.startswith("py:"))
     tables = sum(1 for opt in OPTIONS if opt.anchor.startswith("table:"))
-    assert py == 19
+    assert py == 34
     assert tables == 11
 
 
