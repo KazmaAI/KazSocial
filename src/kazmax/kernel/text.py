@@ -20,6 +20,9 @@ from kazmax.kernel.i18n import Direction
 
 # Harakat, Quranic marks and tatweel. Letter forms are mapped after NFKC.
 _MARKS = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
+# Invisible format characters (Unicode category Cf): zero-width space and joiner,
+# ZWNJ (U+200C), bidi marks (U+200E, U+200F), BOM (U+FEFF), soft hyphen (U+00AD).
+# U+200C is dropped with the rest. It is not kept as a joiner.
 _LETTERS = str.maketrans({
     "\u0622": "\u0627",  # آ
     "\u0623": "\u0627",  # أ
@@ -32,8 +35,13 @@ _SPACE = re.compile(r"\s+")
 
 
 def fold(text: str) -> str:
-    """*text* as it is compared: case, spaces, Arabic letter forms, marks and digits folded."""
+    """*text* as it is compared: case, spaces, Arabic letter forms, marks and digits folded.
+
+    Format characters are dropped, including U+200C (ZWNJ). An Arabic phone
+    often puts U+200F before the first letter. That mark does not hide a word.
+    """
     folded = unicodedata.normalize("NFKC", text).casefold()
+    folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Cf")
     folded = _MARKS.sub("", folded).translate(_LETTERS)
     return _SPACE.sub(" ", folded).strip()
 

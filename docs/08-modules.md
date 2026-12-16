@@ -443,7 +443,7 @@ is Grok through the xAI API, xAI's own terms apply as well.
 |---|---|
 | Reply automatically only to people who engaged first, at most one reply per interaction | `x.floor.engaged_first`, `x.floor.one_reply`. Summons and mentions qualify |
 | No automatic replies to random users, and no uninvited mentions | `x.floor.engaged_first`, `x.floor.no_uninvited_mention`. A watch never replies on its own |
-| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, unsubscribe, cancel, الغاء, إلغاء, توقف, إيقاف and ايقاف. They are compared after `kazmax.kernel.text.fold`, and only when the message is the word or starts with it. A sentence that contains the word does not opt the person out. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
+| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, unsubscribe, cancel, الغاء, إلغاء, توقف, إيقاف and ايقاف. They are compared after `kazmax.kernel.text.fold`, and only when the message is the word or starts with it. A sentence that contains the word does not opt the person out. Fold drops invisible format characters, including zero-width characters, the bidi marks U+200E and U+200F, the BOM and the soft hyphen. U+200C (ZWNJ) is dropped with them and is not kept as a joiner, so a phone that prefixes Arabic with U+200F still matches. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
 | Storing DM content needs the person's express, informed consent | The text is `conv_interactions.text`. It is kept only with consent that is granted, not withdrawn, for `store_private_text`, and for that same person, or with an expiry a conversations job clears. A foreign key alone is not consent. `memory` keeps a copy only with the same consent |
 | No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". An account watch is active only while its consent is granted, not withdrawn, for `account_watch`, and for that same person. Whether a public company account may be watched without consent is an open question |
 | Do not track, alert on or monitor a protest, rally or community organising meeting | `x.floor.no_sensitive_event`. It applies to every monitor, stream rule, trend watch and spike alert |
@@ -593,8 +593,9 @@ or monitoring of a protest, a rally or a community organising meeting.
    The setting `conversations.private_text.max_days` on `tenant_settings`
    may set a shorter cap. A larger number still means 30 days. A value
    that cannot be read means 30 days, and it does not raise.
-   Visibility cannot change from private to public, on the interaction or
-   on the thread. A kind in `conv_private_kinds` requires private
+   An interaction's visibility cannot change from private to public. A
+   thread's visibility cannot change while it has interactions. A private
+   thread cannot become public even when it has none. A kind in `conv_private_kinds` requires private
    visibility. A network registers another kind by inserting it. An
    interaction has the visibility of its thread. When
    `deleted_on_network_at` is set, the text is cleared, public or private.
@@ -618,8 +619,9 @@ or monitoring of a protest, a rally or a community organising meeting.
    gone, the guard clears the text and lets the update through. It raises
    only when the update itself writes text without a right to keep it.
    `conversations.job.clear_expired_private_text` clears only expired rows.
-   `ConversationStorePort.release_interaction_text` clears one interaction
-   unless consent is valid. An expiry alone does not keep it. Flows ask
+   `ConversationStorePort.release_interaction_text` clears one private
+   interaction unless consent is valid. It does not touch a public row.
+   An expiry alone does not keep the private text. Flows ask
    for that release when a reply is handled or refused. A dismissal asks
    for it too.
 2. **Outbound direct messages and outbound X Chat messages** are not
@@ -891,14 +893,23 @@ publishes for building a query. `named_accounts` in
 `kazmax.modules.networks.x.ports` folds the text with
 `kazmax.kernel.text.fold` first, then reads these operators. Grouping,
 quotes, negation and any letter case still count, because fold and the
-match run on the whole value.
+match run on the whole value. A plain keyword that is only a person's
+name is not an operator, so the function cannot see it. The page that
+creates a monitor says that watching a named person needs that person's
+consent, and the member confirms it. `x_monitors.confirmed_by` and
+`confirmed_at` hold who confirmed and when. The monitor cannot be active
+without both. A changed or removed digest is checked at commit, so key
+rotation in one transaction keeps the watch, and a watch that is still
+invalid at commit is stopped with its matches and the posts only it stored.
+An update that does not itself turn the watch on does not raise when
+consent is already gone. It leaves the stop to that commit check.
 
 | Operator on that page | Names a person | What the function returns |
 |---|---|---|
-| `from:`, `to:`, `retweets_of:` | Yes. Each example is a user. | The value, without a leading `@`. |
+| `from:`, `to:`, `retweets_of:` | Yes. Each example is a user. A space after the colon still counts (`from: alice`). | The value, without a leading `@`. |
 | `@` | Yes. A mention of a username. | The handle. |
 | `list:` | The members of a list. The page's example is `list:123`, a list id, not a handle. | The owner when the value is `user/slug`. Otherwise the whole value. A list id is not an account, so the service refuses it. |
-| `url:` | Only when the value is a profile on `x.com` or `twitter.com`, or `/i/user/<id>`. | That handle or id. A status URL is not a profile. `url:"https://developer.x.com"` is not a profile. |
+| `url:` | When the host is `x.com` or `twitter.com`, including another subdomain such as `mobile.x.com` or `m.twitter.com`, and the path starts with a handle. | That handle. `x.com/alice/status/1` still names alice. `x.com/i/status/1` names nobody, because the handle part is absent. A bare `developer.x.com` names nobody. |
 | `conversation_id:` | No. The page's example is a post id. | Nothing. `in_reply_to_tweet_id` and `retweets_of_tweet_id` are post ids too. |
 
 ### Where the remaining x_ features go

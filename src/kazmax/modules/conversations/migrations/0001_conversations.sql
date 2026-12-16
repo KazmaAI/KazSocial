@@ -439,8 +439,16 @@ create function kazmax_guard_thread_visibility()
     language plpgsql
     as $$
 begin
-    if TG_OP = 'UPDATE' and OLD.visibility = 'private' and NEW.visibility is distinct from 'private' then
-        raise exception 'private thread visibility cannot become public';
+    if TG_OP = 'UPDATE' and NEW.visibility is distinct from OLD.visibility then
+        if exists (
+            select 1 from conv_interactions
+            where tenant_id = NEW.tenant_id and conversation_id = NEW.id
+        ) then
+            raise exception 'thread visibility cannot change while it has interactions';
+        end if;
+        if OLD.visibility = 'private' and NEW.visibility is distinct from 'private' then
+            raise exception 'private thread visibility cannot become public';
+        end if;
     end if;
     return NEW;
 end;
@@ -552,6 +560,7 @@ begin
         set text = ''
         where i.tenant_id = p_tenant
           and i.id = p_interaction
+          and i.visibility = 'private'
           and not kazmax_private_text_consented(
               i.tenant_id, i.consent_record_id, kazmax_person_digest(i.tenant_id, i.person_id));
 end;

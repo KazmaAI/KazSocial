@@ -148,6 +148,8 @@ create table x_monitors (
     query text not null,
     person_id uuid,
     consent_record_id uuid,
+    confirmed_by uuid,
+    confirmed_at timestamptz,
     language text,
     active boolean not null default true,
     poll_interval_s integer not null default 300 check (poll_interval_s >= 15),
@@ -163,7 +165,8 @@ create table x_monitors (
     foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id),
     foreign key (tenant_id, created_by) references members (tenant_id, id) on delete set null (created_by),
     foreign key (tenant_id, person_id) references conv_people (tenant_id, id) on delete set null (person_id),
-    foreign key (tenant_id, consent_record_id) references consent_records (tenant_id, id) on delete set null (consent_record_id)
+    foreign key (tenant_id, consent_record_id) references consent_records (tenant_id, id) on delete set null (consent_record_id),
+    foreign key (tenant_id, confirmed_by) references members (tenant_id, id) on delete set null (confirmed_by)
 );
 create index x_monitors_tenant_idx on x_monitors (tenant_id, created_at);
 create index x_monitors_active_last_polled_at_idx on x_monitors (tenant_id, active, last_polled_at);
@@ -181,6 +184,7 @@ create function kazmax_guard_x_monitor()
     as $$
 declare
     ok boolean;
+    activating boolean;
 begin
     if NEW.fetch_via = 'timeline' and NEW.kind is distinct from 'account' then
         raise exception 'timeline is only for an account watch';
@@ -188,7 +192,14 @@ begin
     if NEW.kind is distinct from 'account' and (NEW.person_id is not null or NEW.consent_record_id is not null) then
         raise exception 'only an account watch names a person';
     end if;
-    if NEW.kind = 'account' and NEW.active then
+    if NEW.active and (NEW.confirmed_by is null or NEW.confirmed_at is null) then
+        raise exception 'a monitor needs confirmation';
+    end if;
+    activating := TG_OP = 'INSERT';
+    if TG_OP = 'UPDATE' then
+        activating := OLD.active is distinct from true;
+    end if;
+    if NEW.kind = 'account' and NEW.active and activating then
         ok := kazmax_private_text_consented(
             NEW.tenant_id, NEW.consent_record_id,
             kazmax_person_digest(NEW.tenant_id, NEW.person_id),

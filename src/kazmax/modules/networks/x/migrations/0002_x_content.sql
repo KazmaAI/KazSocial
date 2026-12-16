@@ -522,9 +522,10 @@ begin
 end;
 $$;
 
-create trigger consent_records_stop_account_watch
+create constraint trigger consent_records_stop_account_watch
     after update of granted, withdrawn_at, purpose, subject_kind, subject_key_hash
     on consent_records
+    deferrable initially deferred
     for each row execute function kazmax_x_consent_stops_watch();
 
 create trigger consent_records_delete_account_watch
@@ -544,3 +545,54 @@ $$;
 create trigger conv_people_stop_account_watch
     before delete on conv_people
     for each row execute function kazmax_x_person_stops_watch();
+
+-- At commit, a watch that is still active without consent is stopped.
+-- Key rotation can change the digest and the consent hash before that check.
+create function kazmax_x_recheck_person_watches()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    bad uuid[];
+begin
+    select array_agg(m.id) into bad
+    from x_monitors m
+    where m.tenant_id = NEW.tenant_id
+      and m.person_id = NEW.id
+      and m.kind = 'account'
+      and m.active
+      and not coalesce(kazmax_private_text_consented(
+          NEW.tenant_id, m.consent_record_id,
+          kazmax_person_digest(NEW.tenant_id, m.person_id),
+          'account_watch'), false);
+    if bad is not null then
+        perform kazmax_x_stop_account_watches(NEW.tenant_id, null, null, bad);
+    end if;
+    return null;
+end;
+$$;
+
+create constraint trigger conv_people_digest_recheck_watch
+    after update of subject_key_hash on conv_people
+    deferrable initially deferred
+    for each row execute function kazmax_x_recheck_person_watches();
+
+create function kazmax_x_recheck_monitor()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    if NEW.kind = 'account' and NEW.active and not coalesce(kazmax_private_text_consented(
+        NEW.tenant_id, NEW.consent_record_id,
+        kazmax_person_digest(NEW.tenant_id, NEW.person_id),
+        'account_watch'), false) then
+        perform kazmax_x_stop_account_watches(NEW.tenant_id, null, null, array[NEW.id]);
+    end if;
+    return null;
+end;
+$$;
+
+create constraint trigger x_monitors_recheck
+    after insert or update on x_monitors
+    deferrable initially deferred
+    for each row execute function kazmax_x_recheck_monitor();

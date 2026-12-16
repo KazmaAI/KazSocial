@@ -1853,15 +1853,38 @@ def _x_details(app: str) -> str:
     """
 
 
+_MEMBER = "00000000-0000-7000-8000-0000000000c4"
+
+
+def _confirmer() -> str:
+    return f"""
+        insert into users (id, email, email_folded)
+            values ('00000000-0000-7000-8000-0000000000c3',
+                    'confirm@repair.test', 'confirm@repair.test')
+            on conflict do nothing;
+        insert into members (id, tenant_id, user_id)
+            values ('{_MEMBER}', '{_TENANT}',
+                    '00000000-0000-7000-8000-0000000000c3')
+            on conflict do nothing;
+    """
+
+
 def _watch(monitor: str, *, consent: str = "null", active: str = "true",
            kind: str = "account", via: str = "search_recent", person: str = _PERSON) -> str:
     consent_sql = "null" if consent == "null" else f"'{consent}'"
     person_sql = "null" if person == "null" else f"'{person}'"
-    return f"""
+    extra = ""
+    cols = ""
+    vals = ""
+    if active == "true":
+        extra = _confirmer()
+        cols = ", confirmed_by, confirmed_at"
+        vals = f", '{_MEMBER}', now()"
+    return extra + f"""
         insert into x_monitors (id, tenant_id, workspace_id, kind, fetch_via, name, query,
-                                person_id, consent_record_id, active)
+                                person_id, consent_record_id, active{cols})
             values ('{monitor}', '{_TENANT}', '{_WORKSPACE}', '{kind}', '{via}', 'watch',
-                    'from:someone', {person_sql}, {consent_sql}, {active});
+                    'from:someone', {person_sql}, {consent_sql}, {active}{vals});
     """
 
 
@@ -1928,8 +1951,11 @@ def test_withdrawing_account_watch_consent_deletes_only_its_posts(loaded_schema:
         {_x_details(app)}
         {_consent(consent, _DIGEST, purpose="account_watch")}
         {_watch(watch, consent=consent)}
-        insert into x_monitors (id, tenant_id, workspace_id, kind, name, query)
-            values ('{other}', '{_TENANT}', '{_WORKSPACE}', 'keyword', 'brand', 'kazmax');
+        {_confirmer()}
+        insert into x_monitors (id, tenant_id, workspace_id, kind, name, query,
+                                confirmed_by, confirmed_at)
+            values ('{other}', '{_TENANT}', '{_WORKSPACE}', 'keyword', 'brand', 'kazmax',
+                    '{_MEMBER}', now());
         insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
             values ('{exclusive}', '{_TENANT}', '{_ACCOUNT}', 'p1', 'acct', 'one'),
                    ('{shared}', '{_TENANT}', '{_ACCOUNT}', 'p2', 'acct', 'two');
@@ -1941,6 +1967,7 @@ def test_withdrawing_account_watch_consent_deletes_only_its_posts(loaded_schema:
                    ('00000000-0000-7000-8000-00000000024e', '{_TENANT}', '{other}',
                     '{shared}', 'p2');
         update consent_records set withdrawn_at = now() where id = '{consent}';
+        set constraints all immediate;
         select case
             when (select active from x_monitors where id = '{watch}') then 'watch-stayed-active'
             when exists (select 1 from x_monitor_matches where monitor_id = '{watch}')
@@ -1966,6 +1993,7 @@ def test_a_changed_consent_hash_stops_only_the_watch_it_no_longer_matches(loaded
         {_consent(consent, _DIGEST, purpose="account_watch")}
         {_watch(watch, consent=consent)}
         update consent_records set subject_key_hash = {_OTHER} where id = '{consent}';
+        set constraints all immediate;
         select case when (select active from x_monitors where id = '{watch}')
             then 'watch-stayed-active' else 'ok' end;
     """)
@@ -2038,5 +2066,108 @@ def test_user_metrics_of_another_user_are_refused(loaded_schema: None) -> None:
         "metrics of another user") + """
         select 'ok';
     """)
+    assert result == "ok"
+
+
+def test_release_touches_private_rows_only(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    public = "00000000-0000-7000-8000-000000000260"
+    private = "00000000-0000-7000-8000-000000000261"
+    result = _script(_FIXTURE + f"""
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('{public}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'pub-260', 'public', now(), now(), 'hello');
+        {_private_row(private, expires="now() + interval '1 day'")}
+        select kazmax_release_interaction_text('{_TENANT}', '{public}');
+        select kazmax_release_interaction_text('{_TENANT}', '{private}');
+        select case
+            when (select text from conv_interactions where id = '{public}') <> 'hello'
+                then 'public-was-cleared'
+            when (select text from conv_interactions where id = '{private}') <> ''
+                then 'private-was-kept'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_thread_with_interactions_cannot_change_visibility(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    thread = "00000000-0000-7000-8000-000000000262"
+    item = "00000000-0000-7000-8000-000000000263"
+    result = _script(_FIXTURE + f"""
+        insert into conv_threads (id, tenant_id, account_id, network, external_id, visibility,
+                                  started_at, last_activity_at)
+            values ('{thread}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'stay-public', 'public',
+                    now(), now());
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, conversation_id, text)
+            values ('{item}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'conversations.mention',
+                    'in-public', 'public', now(), now(), '{thread}', 'hello');
+    """ + _fail(
+        f"update conv_threads set visibility = 'private' where id = '{thread}'",
+        "thread visibility cannot change while it has interactions") + f"""
+        update conv_interactions set language = 'en' where id = '{item}';
+        select case when (select text from conv_interactions where id = '{item}') = 'hello'
+            then 'ok' else 'text-changed' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_digest_change_stops_the_watch_only_at_commit(loaded_schema: None) -> None:
+    """Rotation in one transaction keeps the watch. A digest left invalid stops it."""
+    assert loaded_schema is None
+    app = "00000000-0000-7000-8000-000000000264"
+    consent = "00000000-0000-7000-8000-000000000265"
+    watch = "00000000-0000-7000-8000-000000000266"
+    post = "00000000-0000-7000-8000-000000000267"
+    rotated = "decode('0a0b0c0d', 'hex')"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_x_details(app)}
+        {_consent(consent, _DIGEST, purpose="account_watch")}
+        {_watch(watch, consent=consent)}
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{post}', '{_TENANT}', '{_ACCOUNT}', 'p-rot', 'acct', 'kept');
+        insert into x_monitor_matches (id, tenant_id, monitor_id, post_id, x_post_id)
+            values ('00000000-0000-7000-8000-000000000268', '{_TENANT}', '{watch}',
+                    '{post}', 'p-rot');
+        update conv_people set subject_key_hash = {rotated} where id = '{_PERSON}';
+        update consent_records set subject_key_hash = {rotated} where id = '{consent}';
+        set constraints all immediate;
+        select case when (select active from x_monitors where id = '{watch}')
+            then 'ok' else 'rotation-stopped-the-watch' end;
+    """)
+    assert result == "ok"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_x_details(app)}
+        {_consent(consent, _DIGEST, purpose="account_watch")}
+        {_watch(watch, consent=consent)}
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{post}', '{_TENANT}', '{_ACCOUNT}', 'p-gone', 'acct', 'gone');
+        insert into x_monitor_matches (id, tenant_id, monitor_id, post_id, x_post_id)
+            values ('00000000-0000-7000-8000-000000000269', '{_TENANT}', '{watch}',
+                    '{post}', 'p-gone');
+        update conv_people set subject_key_hash = null where id = '{_PERSON}';
+        update x_monitors set last_polled_at = now() where id = '{watch}';
+        set constraints all immediate;
+        select case
+            when (select active from x_monitors where id = '{watch}') then 'watch-stayed-active'
+            when exists (select 1 from x_monitor_matches where monitor_id = '{watch}')
+                then 'matches-stayed'
+            when exists (select 1 from x_posts where id = '{post}') then 'post-stayed'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_an_active_monitor_needs_confirmation(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    result = _script(_FIXTURE + _fail(
+        f"""insert into x_monitors (id, tenant_id, workspace_id, kind, name, query)
+            values ('00000000-0000-7000-8000-00000000026a', '{_TENANT}', '{_WORKSPACE}',
+                    'keyword', 'brand', 'kazmax');""",
+        "a monitor needs confirmation") + " select 'ok';")
     assert result == "ok"
 

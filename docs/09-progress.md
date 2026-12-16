@@ -17,7 +17,7 @@ order". This file says how far along that plan the code is.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,827 pass, including the schema load when
+- **Tests:** 1,832 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -234,6 +234,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, private-text and watch repair. Release clears
+  private rows only. A thread with interactions cannot change visibility.
+  A digest change stops an account watch at commit, so key rotation in one
+  transaction keeps it. Fold drops format characters, including U+200C.
+  1,832 tests. 2,624 options. Next: the tools and `ActionType`.
 - **17 Dec 2026**, step 6a, the remaining `x_` tables. `x_list_members` and
   `x_follow_snapshots` are gone. An account watch is active only with
   `account_watch` consent. A query that names another person is refused.

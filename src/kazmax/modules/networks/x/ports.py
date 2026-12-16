@@ -471,14 +471,11 @@ class XSkipReason(StrEnum):
 # conversation_id names a post. A longer operator name is matched first.
 _NAMED_ACCOUNT = re.compile(
     r"(?<![a-z0-9_])(?P<op>retweets_of|from|to|list|url):"
-    r"[\"']*@?(?P<value>[^\s\"')]+)",
+    r"\s*[\"']*\s*@?\s*(?P<value>[^\s\"')]+)",
 )
 _MENTION = re.compile(r"(?<![a-z0-9_])@(?P<name>[^\s\"'(),.;:!?]+)")
-_PROFILE = re.compile(
-    r"^(?:https?://)?(?:www\.)?(?:x|twitter)\.com/([a-z0-9_]{1,15})$",
-)
-_PROFILE_ID = re.compile(
-    r"^(?:https?://)?(?:www\.)?(?:x|twitter)\.com/i/user/([0-9]+)$",
+_PROFILE_HOST = re.compile(
+    r"^(?:https?://)?(?:[a-z0-9-]+\.)*(?:x|twitter)\.com(?P<path>/[^?#]*)?$",
 )
 _NOT_A_PROFILE = frozenset({
     "i", "intent", "share", "search", "hashtag", "home", "explore",
@@ -520,14 +517,19 @@ def _add_account(found: list[str], name: str) -> None:
 
 
 def _profile_account(value: str) -> str | None:
-    raw = value.split("?")[0].split("#")[0].rstrip("/.,;:!?\"'")
-    user = _PROFILE_ID.fullmatch(raw)
-    if user:
-        return user.group(1)
-    profile = _PROFILE.fullmatch(raw)
-    if profile is None or profile.group(1) in _NOT_A_PROFILE:
+    """The handle or user id in a profile URL, including one that continues to a status."""
+    raw = value.split("?")[0].split("#")[0].rstrip(".,;:!?\"'")
+    host = _PROFILE_HOST.fullmatch(raw.rstrip("/"))
+    if host is None:
         return None
-    return profile.group(1)
+    parts = [part for part in (host.group("path") or "").split("/") if part]
+    if not parts:
+        return None
+    if parts[0] == "i" and len(parts) >= 3 and parts[1] == "user":
+        return parts[2]
+    if parts[0] in _NOT_A_PROFILE:
+        return None
+    return parts[0]
 
 
 class XMonitorKind(StrEnum):
@@ -3491,6 +3493,8 @@ class XMonitorRow:
     active: bool
     person_id: UUID | None = None
     consent_record_id: UUID | None = None
+    confirmed_by: UUID | None = None
+    confirmed_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -517,7 +517,8 @@ _DECLARED: tuple[Option, ...] = (
 
     # -- XMonitorService (kazmax.modules.networks.x.services.monitors) ---------------------------------------
     _svc("x.workflow.monitor.create", "Watch a keyword, search or account", "مراقبة كلمة أو بحث أو حساب",
-         "monitors:XMonitorService.create", requires=("x.workflow.monitor.validate_query",)),
+         "monitors:XMonitorService.create", requires=("x.workflow.monitor.validate_query",),
+         notes="The member confirms a named person needs consent before it is active."),
     _svc("x.workflow.monitor.update", "Change a monitor", "تعديل مراقبة", "monitors:XMonitorService.update"),
     _svc("x.workflow.monitor.delete", "Stop and remove a monitor", "إيقاف مراقبة وحذفها",
          "monitors:XMonitorService.delete"),
