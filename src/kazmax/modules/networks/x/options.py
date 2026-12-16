@@ -254,7 +254,8 @@ _DECLARED: tuple[Option, ...] = (
     _table("x.account.table.tokens", "x_tokens", "Table: token references", "جدول: مراجع رموز الوصول"),
     _table("x.account.table.auth_attempts", "x_auth_attempts", "Table: sign-in attempts with X",
            "جدول: محاولات تسجيل الدخول عبر X"),
-    _table("x.workflow.table.posts", "x_posts", "Table: posts seen on X", "جدول: المنشورات المرصودة على X"),
+    _table("x.workflow.table.posts", "x_posts", "Table: quoted posts and thread posts",
+           "جدول: المنشورات المقتبسة ومنشورات السلاسل"),
     _table("x.workflow.table.publications", "x_publications", "Table: published posts and their ownership",
            "جدول: المنشورات المنشورة وملكيتها"),
     _table("x.workflow.table.drafts", "x_drafts", "Table: drafts", "جدول: المسودات"),
@@ -264,7 +265,6 @@ _DECLARED: tuple[Option, ...] = (
     _table("x.workflow.table.thread_items", "x_thread_items", "Table: thread items", "جدول: عناصر السلاسل"),
     _table("x.workflow.table.media", "x_media", "Table: media and alt text", "جدول: الوسائط ونصوصها البديلة"),
     _table("x.workflow.table.polls", "x_polls", "Table: polls", "جدول: استطلاعات الرأي"),
-    _table("x.workflow.table.mentions", "x_mentions", "Table: mentions", "جدول: الإشارات"),
     _table("x.workflow.table.dm_conversations", "x_dm_conversations", "Table: DM conversations",
            "جدول: محادثات الرسائل المباشرة"),
     _table("x.workflow.table.dm_events", "x_dm_events", "Table: DM events", "جدول: أحداث الرسائل المباشرة"),
@@ -283,8 +283,6 @@ _DECLARED: tuple[Option, ...] = (
     _table("x.workflow.table.monitors", "x_monitors", "Table: monitors", "جدول: المراقبات"),
     _table("x.workflow.table.monitor_matches", "x_monitor_matches", "Table: posts monitors found",
            "جدول: المنشورات التي عثرت عليها المراقبات"),
-    _table("x.workflow.table.inbox_items", "x_inbox_items", "Table: unified inbox items",
-           "جدول: عناصر صندوق الوارد الموحّد"),
     _table("x.api.table.stream_rules", "x_stream_rules", "Table: stream rules", "جدول: قواعد التدفق"),
     _table("x.api.table.webhook_subscriptions", "x_webhook_subscriptions", "Table: webhook subscriptions",
            "جدول: اشتراكات خطافات الويب"),
@@ -514,8 +512,6 @@ _DECLARED: tuple[Option, ...] = (
     _svc("x.workflow.mentions.reply", "Reply to a mention once approved", "الرد على إشارة بعد الموافقة",
          "mentions:XMentionService.reply", requires=("x.workflow.publish.reply",)),
     _svc("x.workflow.mentions.list", "List mentions", "عرض الإشارات", "mentions:XMentionService.mentions"),
-    _svc("x.workflow.mentions.reset_cursor", "Restart mention reading from a point",
-         "إعادة قراءة الإشارات من نقطة محددة", "mentions:XMentionService.reset_cursor"),
 
     # -- XDirectMessageService (kazmax.modules.networks.x.services.messages) ---------------------------------
     _svc("x.workflow.dm.poll", "Fetch new direct messages", "جلب الرسائل المباشرة الجديدة",
@@ -566,22 +562,6 @@ _DECLARED: tuple[Option, ...] = (
          "chat:XChatService.settings"),
     _svc("x.workflow.chat.settings_update", "Change who may write in X Chat",
          "تغيير من يمكنه المراسلة في دردشة X", "chat:XChatService.update_settings"),
-
-    # -- XInboxService (kazmax.modules.networks.x.services.inbox) --------------------------------------------
-    _svc("x.workflow.inbox.list", "Unified inbox", "صندوق الوارد الموحّد", "inbox:XInboxService.items"),
-    _svc("x.workflow.inbox.get", "Open an inbox item", "فتح عنصر في صندوق الوارد",
-         "inbox:XInboxService.item"),
-    _svc("x.workflow.inbox.add", "Add to the inbox", "إضافة إلى صندوق الوارد", "inbox:XInboxService.add"),
-    _svc("x.workflow.inbox.assign", "Assign to a team member", "إسناد إلى عضو في الفريق",
-         "inbox:XInboxService.assign"),
-    _svc("x.workflow.inbox.status", "Mark handled, ignored or open", "تعليم كمعالَج أو متجاهَل أو مفتوح",
-         "inbox:XInboxService.set_status"),
-    _svc("x.workflow.inbox.snooze", "Snooze until later", "تأجيل إلى وقت لاحق", "inbox:XInboxService.snooze"),
-    _svc("x.workflow.inbox.label", "Label inbox items", "وسم عناصر صندوق الوارد",
-         "inbox:XInboxService.label"),
-    _svc("x.workflow.inbox.escalate", "Escalate to a supervisor", "تصعيد إلى مشرف",
-         "inbox:XInboxService.escalate"),
-    _svc("x.workflow.inbox.counts", "Inbox counts", "أعداد صندوق الوارد", "inbox:XInboxService.counts"),
 
     # -- XMonitorService (kazmax.modules.networks.x.services.monitors) ---------------------------------------
     _svc("x.workflow.monitor.create", "Watch a keyword, search or account", "مراقبة كلمة أو بحث أو حساب",

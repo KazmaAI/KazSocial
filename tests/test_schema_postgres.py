@@ -1061,3 +1061,126 @@ def test_an_x_row_requires_an_x_account_and_an_unknown_label(loaded_schema: None
     """)
     assert result == "present"
 
+
+def test_an_intake_cursor_is_unique_per_account_and_stream_and_goes_with_the_account(
+    loaded_schema: None,
+) -> None:
+    """One cursor per account and stream. Deleting the account deletes it."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id,
+                                   handle, connected_at)
+            values ('00000000-0000-7000-8000-0000000000f1',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000011',
+                    'x.network', 'acct-f', 'cursor', now()),
+                   ('00000000-0000-7000-8000-0000000000f2',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000011',
+                    'x.network', 'acct-g', 'other', now());
+        insert into conv_intake_cursors (id, tenant_id, account_id, stream, receive_via)
+            values ('00000000-0000-7000-8000-0000000000f3',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000f1', 'mentions', 'polling');
+        do $$
+        begin
+            begin
+                insert into conv_intake_cursors (id, tenant_id, account_id, stream, receive_via)
+                    values ('00000000-0000-7000-8000-0000000000f4',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-0000000000f1', 'mentions', 'stream');
+                raise exception 'a second mentions cursor was stored';
+            exception when unique_violation then
+                null;
+            end;
+            begin
+                insert into conv_intake_cursors (id, tenant_id, account_id, stream, receive_via)
+                    values ('00000000-0000-7000-8000-0000000000f5',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-0000000000f1', 'private_messages', 'carrier');
+                raise exception 'an unknown receive mode was stored';
+            exception when check_violation then
+                null;
+            end;
+        end $$;
+        insert into conv_intake_cursors (id, tenant_id, account_id, stream, receive_via)
+            values ('00000000-0000-7000-8000-0000000000f6',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000f1', 'private_messages', 'webhook'),
+                   ('00000000-0000-7000-8000-0000000000f7',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000f2', 'mentions', 'polling');
+        delete from conv_accounts where id = '00000000-0000-7000-8000-0000000000f1';
+        select case
+            when exists (select 1 from conv_intake_cursors
+                         where account_id = '00000000-0000-7000-8000-0000000000f1')
+                then 'cursor-kept'
+            when not exists (select 1 from conv_intake_cursors
+                             where id = '00000000-0000-7000-8000-0000000000f7')
+                then 'the-other-account-went'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_deleting_an_interaction_removes_its_inbox_item_and_a_second_item_is_refused(
+    loaded_schema: None,
+) -> None:
+    """One inbox item per interaction. Deleting the interaction deletes the item."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into conv_inbox_items (id, tenant_id, account_id, interaction_id, received_at)
+            values ('00000000-0000-7000-8000-0000000000f8',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012',
+                    '00000000-0000-7000-8000-000000000016', now());
+        do $$
+        begin
+            begin
+                insert into conv_inbox_items (id, tenant_id, account_id, interaction_id, received_at)
+                    values ('00000000-0000-7000-8000-0000000000f9',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-000000000012',
+                            '00000000-0000-7000-8000-000000000016', now());
+                raise exception 'a second inbox item was stored';
+            exception when unique_violation then
+                null;
+            end;
+        end $$;
+        delete from conv_interactions where id = '00000000-0000-7000-8000-000000000016';
+        select case
+            when exists (select 1 from conv_inbox_items
+                         where id = '00000000-0000-7000-8000-0000000000f8')
+                then 'inbox-item-kept'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_x_posts_has_no_author_index(loaded_schema: None) -> None:
+    """A quote keeps its author. Nothing indexes posts by that author."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into x_posts (id, tenant_id, x_post_id, author_x_user_id, author_handle, body)
+            values ('00000000-0000-7000-8000-0000000000fa',
+                    '00000000-0000-7000-8000-000000000010',
+                    'quote-1', 'user-1', 'someone', 'a quoted post');
+        select case
+            when exists (
+                select 1 from pg_indexes
+                where schemaname = 'public' and tablename = 'x_posts'
+                  and indexdef ilike '%author_x_user_id%')
+                then 'author-index'
+            when exists (
+                select 1 from information_schema.columns
+                where table_schema = 'public' and table_name = 'x_posts'
+                  and column_name in ('raw', 'body_folded', 'entities', 'referenced',
+                                      'source', 'possibly_sensitive'))
+                then 'dropped-column'
+            when (select author_handle from x_posts
+                  where id = '00000000-0000-7000-8000-0000000000fa') <> 'someone'
+                then 'author-missing'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

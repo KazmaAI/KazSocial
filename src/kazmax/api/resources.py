@@ -1025,37 +1025,6 @@ RESOURCES: tuple[Resource, ...] = (
         delete="draft.delete",
     ),
     R(
-        "mentions",
-        "x_mentions",
-        "x",
-        "mention",
-        "mentions",
-        "إشارة",
-        "الإشارات",
-        "mention.view",
-        None,
-        "LG",
-        actions=(
-            _a(POST, "assign", "mention.manage", "Assign to a member", "إسناد إلى عضو"),
-            _a(POST, "dismiss", "mention.manage", "Dismiss", "تجاهل"),
-            _a(POST, "reply", "draft.create", "Draft a reply", "صياغة رد"),
-            _a(
-                POST,
-                "reply-now",
-                "reply.publish",
-                "Reply now with an approved template",
-                "الرد الآن بقالب معتمد",
-            ),
-            _a(
-                POST,
-                "quote-now",
-                "quote.publish",
-                "Quote now with an approved template",
-                "الاقتباس الآن بقالب معتمد",
-            ),
-        ),
-    ),
-    R(
         "dm-conversations",
         "x_dm_conversations",
         "x",
@@ -2636,14 +2605,7 @@ RESOURCES: tuple[Resource, ...] = (
         None,
         "LG",
     ),
-    # --- the unified inbox, monitors' matches, escalations and crisis modes ----------------------
-    R("inbox", "x_inbox_items", "x", "inbox item", "inbox items", "عنصر وارد", "عناصر الوارد",
-      "mention.view", "mention.manage", "LGU", actions=(
-          _a(POST, "assign", "mention.manage", "Assign to a member", "إسناد إلى عضو"),
-          _a(POST, "snooze", "mention.manage", "Snooze until later", "التأجيل إلى وقت لاحق"),
-          _a(POST, "close", "mention.manage", "Close an item", "إغلاق عنصر"),
-          _a(PUT, "labels", "mention.manage", "Set labels", "تعيين التصنيفات"),
-      )),
+    # --- monitors' matches, escalations and crisis modes -----------------------------------------
     R("monitors/{monitor_id}/matches", "x_monitor_matches", "x", "monitor match", "monitor matches",
       "نتيجة رصد", "نتائج الرصد", "monitor.view", None, "LG", actions=(
           _a(POST, "dismiss", "monitor.manage", "Dismiss a match", "تجاهل نتيجة"),
@@ -2762,6 +2724,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_draft_versions": _NOT_YET,
     "conv_publications": _NOT_YET,
     "conv_inbox_items": _NOT_YET,
+    "conv_intake_cursors": _NOT_YET,
     "flows": "Not in the API yet: the flows module's routes come with the api module.",
     "flow_runs": "Not in the API yet: the flows module's routes come with the api module.",
     "flow_answers": "Not in the API yet: the flows module's routes come with the api module.",

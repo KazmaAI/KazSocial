@@ -95,6 +95,14 @@ class InboxStatus(StrEnum):
     IGNORED = "ignored"
 
 
+class IntakeReceive(StrEnum):
+    """How a connected account receives one stream."""
+
+    POLLING = "polling"
+    STREAM = "stream"
+    WEBHOOK = "webhook"
+
+
 class DeletionKind(StrEnum):
     CONTENT = "content"  # a post or message was deleted, hidden or withheld
     PERSON = "person"  # an account was deleted, suspended or made private
@@ -263,6 +271,19 @@ class Publication:
 
 
 @dataclass(frozen=True, slots=True)
+class IntakeCursor:
+    """``conv_intake_cursors``: the last place one connected account read one stream."""
+
+    id: UUID
+    account_id: ConnectedAccountId
+    stream: str
+    receive_via: IntakeReceive
+    cursor: str | None = None
+    last_polled_at: datetime | None = None
+    last_error_code: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class InboxItem:
     """``conv_inbox_items``: an interaction waiting for the team, in one inbox for every network."""
 
@@ -412,7 +433,7 @@ class ConversationStorePort(Port):
     Tables: ``conv_accounts``, ``conv_people``, ``conv_handles``,
     ``conv_identity_links``, ``conv_interactions``, ``conv_threads``,
     ``conv_drafts``, ``conv_draft_versions``, ``conv_publications``,
-    ``conv_inbox_items``.
+    ``conv_inbox_items``, ``conv_intake_cursors``.
     """
 
     @abstractmethod
@@ -575,6 +596,24 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def inbox_counts(self, ctx: Context, query: InboxFilter) -> Mapping[InboxStatus, int]:
         """How many items are in each status."""
+
+    @abstractmethod
+    async def intake_cursor(
+        self, ctx: Context, account_id: ConnectedAccountId, stream: str,
+    ) -> IntakeCursor | None:
+        """The cursor for one account and one stream, or none before the first read."""
+
+    @abstractmethod
+    async def advance_intake(
+        self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
+    ) -> IntakeCursor:
+        """Store *interactions* and move *cursor* in the same transaction.
+
+        The cursor never moves in a transaction that does not store the
+        interactions that read covered. An empty batch is allowed: a read
+        that found nothing still covered that range. A repeat interaction
+        is kept once. The row is deleted with the account.
+        """
 
 
 class NetworkPort(Port):

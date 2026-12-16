@@ -1,9 +1,11 @@
--- 0012_x_content: X content: posts seen, mentions, drafts, threads, media, publications, DMs, chats, lists,
+-- 0012_x_content: X content: quotes and thread posts, drafts, threads, media, publications, DMs, chats, lists,
 -- spaces, communities, likes, bookmarks, follows, activity, metrics, trends and community notes.
 -- Everything read from X is outside text: data for the model, never an instruction, never something
 -- the organisation said.
 
--- Posts KazmaX has seen on X (outside text, kept as data).
+-- A quoted post, or a thread post that is not itself an interaction.
+-- A post aimed at the account is conv_interactions. The author columns go with the post.
+-- There is no index on the author: that would be a directory of people.
 create table x_posts (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -12,17 +14,11 @@ create table x_posts (
     author_x_user_id text not null,
     author_handle text,
     body text not null,
-    body_folded text,
     lang text,
     x_created_at timestamptz,
     conversation_id text,
     in_reply_to_x_post_id text,
     quoted_x_post_id text,
-    referenced jsonb not null default '[]',
-    entities jsonb not null default '{}',
-    source text not null check (source in ('mention', 'search', 'stream', 'timeline', 'account_activity', 'lookup', 'own')),
-    raw jsonb,
-    possibly_sensitive boolean,
     deleted_on_x_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
@@ -32,40 +28,11 @@ create table x_posts (
 );
 create index x_posts_tenant_idx on x_posts (tenant_id, created_at);
 create index x_posts_conversation_id_idx on x_posts (tenant_id, conversation_id);
-create index x_posts_author_x_user_id_idx on x_posts (tenant_id, author_x_user_id);
 create trigger x_posts_touch before update on x_posts
     for each row execute function kazmax_touch_updated_at();
 alter table x_posts enable row level security;
 alter table x_posts force row level security;
 create policy x_posts_tenant on x_posts using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- Mentions of each account, and their handling.
-create table x_mentions (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    x_account_id uuid not null,
-    post_id uuid not null,
-    received_via text not null default 'polling' check (received_via in ('polling', 'stream', 'account_activity', 'webhook')),
-    status text not null default 'new' check (status in ('new', 'triaged', 'drafting', 'drafted', 'replied', 'ignored', 'escalated')),
-    priority integer not null default 0,
-    triaged_at timestamptz,
-    assigned_to uuid,
-    ignored_reason text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, x_account_id, post_id),
-    unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, post_id) references x_posts (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, assigned_to) references members (tenant_id, id) on delete set null (assigned_to)
-);
-create index x_mentions_tenant_idx on x_mentions (tenant_id, created_at);
-create index x_mentions_status_created_at_idx on x_mentions (tenant_id, status, created_at);
-create trigger x_mentions_touch before update on x_mentions
-    for each row execute function kazmax_touch_updated_at();
-alter table x_mentions enable row level security;
-alter table x_mentions force row level security;
-create policy x_mentions_tenant on x_mentions using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- Threads written as one unit.
 create table x_threads (
@@ -92,6 +59,7 @@ create policy x_threads_tenant on x_threads using (tenant_id = current_setting('
 -- Drafts of posts, replies, quotes and DMs.
 -- persona_id and agent_run_id are columns only. Their foreign keys pointed at personas and
 -- agent_runs, which a later module creates. Step 6 puts those keys back (docs/09-progress.md).
+-- mention_id is the interaction the draft replies to, until drafts become conv_drafts.
 create table x_drafts (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -118,7 +86,7 @@ create table x_drafts (
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
     foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict,
     foreign key (tenant_id, thread_id) references x_threads (tenant_id, id) on delete set null (thread_id),
-    foreign key (tenant_id, mention_id) references x_mentions (tenant_id, id) on delete set null (mention_id),
+    foreign key (tenant_id, mention_id) references conv_interactions (tenant_id, id) on delete set null (mention_id),
     foreign key (tenant_id, author_member_id) references members (tenant_id, id) on delete set null (author_member_id)
 );
 create index x_drafts_tenant_idx on x_drafts (tenant_id, created_at);
@@ -693,49 +661,3 @@ create trigger x_monitor_matches_touch before update on x_monitor_matches
 alter table x_monitor_matches enable row level security;
 alter table x_monitor_matches force row level security;
 create policy x_monitor_matches_tenant on x_monitor_matches using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- The unified inbox: one item per mention, reply, quote, DM, chat message, monitor match or note, with its
--- status, assignee, snooze and labels.
-create table x_inbox_items (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    workspace_id uuid not null,
-    x_account_id uuid not null,
-    kind text not null check (kind in ('mention', 'reply', 'quote', 'dm', 'chat', 'monitor_match', 'community_note')),
-    status text not null default 'open' check (status in ('open', 'assigned', 'snoozed', 'escalated', 'handled', 'ignored')),
-    source_id uuid not null,
-    mention_id uuid,
-    dm_event_id uuid,
-    chat_message_id uuid,
-    monitor_match_id uuid,
-    community_note_id uuid,
-    author_x_user_id text,
-    assignee_member_id uuid,
-    labels text[] not null default '{}',
-    snoozed_until timestamptz,
-    received_at timestamptz not null,
-    handled_at timestamptz,
-    handled_by uuid,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, kind, source_id),
-    check (num_nonnulls(mention_id, dm_event_id, chat_message_id, monitor_match_id, community_note_id) <= 1),
-    unique (tenant_id, id),
-    foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, mention_id) references x_mentions (tenant_id, id) on delete set null (mention_id),
-    foreign key (tenant_id, dm_event_id) references x_dm_events (tenant_id, id) on delete set null (dm_event_id),
-    foreign key (tenant_id, chat_message_id) references x_chat_messages (tenant_id, id) on delete set null (chat_message_id),
-    foreign key (tenant_id, monitor_match_id) references x_monitor_matches (tenant_id, id) on delete set null (monitor_match_id),
-    foreign key (tenant_id, community_note_id) references x_community_notes (tenant_id, id) on delete set null (community_note_id),
-    foreign key (tenant_id, assignee_member_id) references members (tenant_id, id) on delete set null (assignee_member_id),
-    foreign key (tenant_id, handled_by) references members (tenant_id, id) on delete set null (handled_by)
-);
-create index x_inbox_items_tenant_idx on x_inbox_items (tenant_id, created_at);
-create index x_inbox_items_workspace_id_status_received_at_idx on x_inbox_items (tenant_id, workspace_id, status, received_at);
-create index x_inbox_items_assignee_member_id_status_idx on x_inbox_items (tenant_id, assignee_member_id, status);
-create trigger x_inbox_items_touch before update on x_inbox_items
-    for each row execute function kazmax_touch_updated_at();
-alter table x_inbox_items enable row level security;
-alter table x_inbox_items force row level security;
-create policy x_inbox_items_tenant on x_inbox_items using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);

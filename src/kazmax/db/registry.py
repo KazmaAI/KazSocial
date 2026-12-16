@@ -126,7 +126,6 @@ TABLES: dict[str, TableInfo] = {
     "model_budgets": _t("models", D.MODEL_USAGE),
     "model_spend_reservations": _t("models", D.MODEL_USAGE),
     "x_posts": _t("x", D.NETWORK_CONTENT, True),
-    "x_mentions": _t("x", D.NETWORK_CONTENT, True),
     "x_threads": _t("x", D.DRAFTS),
     "x_drafts": _t("x", D.DRAFTS),
     "x_draft_versions": _t("x", D.DRAFTS),
@@ -151,7 +150,6 @@ TABLES: dict[str, TableInfo] = {
     "x_trends_snapshots": _t("x", D.NETWORK_CONTENT),
     "x_community_notes": _t("x", D.NETWORK_CONTENT),
     "x_monitor_matches": _t("x", D.NETWORK_CONTENT),
-    "x_inbox_items": _t("x", D.NETWORK_CONTENT, True),
     # The conversations module (docs/08-modules.md).
     "conv_accounts": _t("conversations", D.CONNECTED_ACCOUNTS),
     "conv_people": _t("conversations", D.AUDIENCE_MEMORY, True),
@@ -163,6 +161,7 @@ TABLES: dict[str, TableInfo] = {
     "conv_draft_versions": _t("conversations", D.DRAFTS),
     "conv_publications": _t("conversations", D.PUBLISHED),
     "conv_inbox_items": _t("conversations", D.NETWORK_CONTENT, True),
+    "conv_intake_cursors": _t("conversations", D.CONNECTED_ACCOUNTS),
     "schedules": _t("scheduling", D.SCHEDULING),
     "schedule_slots": _t("scheduling", D.SCHEDULING),
     "campaigns": _t("scheduling", D.SCHEDULING),

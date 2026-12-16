@@ -10,19 +10,19 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Accounts are repaired: an X row requires `x_account_details` on `x.network`, and that record matches its table. The other `x_*` records do not name their tables yet (mismatch count 36). Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Accounts, posts, mentions and the inbox are repaired. `XAccountRecord` matches `x_account_details`. `XPostRecord` matches `x_posts`. Mentions and the inbox are `conv_interactions` and `conv_inbox_items`. The intake cursor is `conv_intake_cursors`. Mismatch count 33. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,780 pass, including the schema load when
+- **Tests:** 1,782 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,620 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,610 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -130,14 +130,19 @@ trigger id. The agent does not import flows.
    options. `client_v2` is gone. XDK is the only client and it is not wired.
    `XNetwork` implements `NetworkPort` and is unwired. `x.network`, `x.summon`,
    the floors and `x.quota_used` are registered.
-   The X record classes do not name the `x_*` tables yet, because the columns
-   disagree. The run, its interaction and its slot now share one account.
+   The run, its interaction and its slot now share one account.
+   `XAccountRecord` and `XPostRecord` name their tables. The other `x_*`
+   records do not, because the columns still disagree.
    The table plan in docs/08 is final. Accounts are repaired: only
    `x_account_details` references `conv_accounts`, on
    `(tenant_id, id, network)`. `XAccountRecord` matches that table.
-   Mismatch count 36. Next: posts,
-   mentions and the inbox. Then drafts, messages, the remaining tables, the
-   tools, the foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
+   `XPostRecord` matches `x_posts`. `x_mentions` and `x_inbox_items` are gone.
+   A mention is `conv_interactions`. The inbox is `conv_inbox_items`.
+   `conv_intake_cursors` holds one cursor per account and stream, and the
+   cursor moves only with the interactions that read covered.
+   `x_drafts.mention_id` points at `conv_interactions`. Mismatch count 33.
+   Next: drafts, messages, the remaining tables, the tools, the foreign keys
+   and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
    **ready**: declare each as a stub module, or a stub adapter of the
@@ -228,6 +233,14 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, posts, mentions and the inbox. `conv_intake_cursors`
+  is one row per account and stream. The cursor moves only with the
+  interactions that read covered. `x_mentions` and `x_inbox_items` are gone.
+  `x_posts` keeps a quote or a thread post, without the author index.
+  `XPostRecord` matches it. `save_post` is the only writer, and a stored
+  quote that arrives as an interaction loses its `x_posts` row.
+  `x_drafts.mention_id` points at `conv_interactions`. Mismatch count 33.
+  1,782 tests. 2,610 options. Nothing wired. Next: drafts.
 - **17 Dec 2026**, step 6a, account repair. `x_account_details.network` is only
   `x.network` and must be the account's network. Every other `x_account_id`
   points at `x_account_details`. The label is `unknown` until checked, and

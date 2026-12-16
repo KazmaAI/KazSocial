@@ -43,6 +43,7 @@ from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Port, tenantless
+from kazmax.modules.conversations.ports import InteractionId
 from kazmax.modules.effects.ports import EffectId
 
 # --------------------------------------------------------------------------
@@ -61,7 +62,6 @@ XThreadId = NewType("XThreadId", UUID)
 XThreadItemId = NewType("XThreadItemId", UUID)
 XMediaId = NewType("XMediaId", UUID)
 XPollId = NewType("XPollId", UUID)
-XMentionId = NewType("XMentionId", UUID)
 XDmConversationId = NewType("XDmConversationId", UUID)
 XDmEventId = NewType("XDmEventId", UUID)
 XChatConversationId = NewType("XChatConversationId", UUID)
@@ -84,7 +84,6 @@ XPostMetricsId = NewType("XPostMetricsId", UUID)
 XUserMetricsId = NewType("XUserMetricsId", UUID)
 XTrendsSnapshotId = NewType("XTrendsSnapshotId", UUID)
 XCommunityNoteId = NewType("XCommunityNoteId", UUID)
-XInboxItemId = NewType("XInboxItemId", UUID)
 XMonitorMatchId = NewType("XMonitorMatchId", UUID)
 
 # --------------------------------------------------------------------------
@@ -293,21 +292,6 @@ class XIntakeMode(StrEnum):
     STREAM_WEBHOOK = "stream_webhook"  # filtered stream delivered to a webhook
 
 
-class XPostSource(StrEnum):
-    """Where KazmaX saw a post. Every post is outside text, whatever its source."""
-
-    MENTION = "mention"
-    SEARCH = "search"
-    STREAM = "stream"
-    WEBHOOK = "webhook"
-    TIMELINE = "timeline"
-    LIST = "list"
-    CONVERSATION = "conversation"
-    LOOKUP = "lookup"
-    COMMUNITY = "community"
-    SPACE = "space"
-
-
 class XStreamKind(StrEnum):
     FILTERED = "filtered"
     SAMPLE = "sample"
@@ -467,16 +451,6 @@ class XEngagementKind(StrEnum):
     UNBLOCK_DMS = "unblock_dms"
 
 
-class XMentionStatus(StrEnum):
-    NEW = "new"
-    SKIPPED = "skipped"
-    DRAFTING = "drafting"
-    AWAITING_APPROVAL = "awaiting_approval"
-    REPLIED = "replied"
-    FAILED = "failed"
-    IGNORED = "ignored"  # a person chose not to answer
-
-
 class XSkipReason(StrEnum):
     OWN_POST = "own_post"
     ALREADY_SEEN = "already_seen"
@@ -506,25 +480,6 @@ class XMonitorKind(StrEnum):
     BRAND = "brand"  # the organisation's own names, in every spelling
     TREND = "trend"  # a subject that may start trending
     NEWS = "news"  # X news stories on a subject
-
-
-class XInboxKind(StrEnum):
-    MENTION = "mention"
-    REPLY = "reply"
-    QUOTE = "quote"
-    DM = "dm"
-    CHAT = "chat"
-    MONITOR_MATCH = "monitor_match"
-    COMMUNITY_NOTE = "community_note"
-
-
-class XInboxStatus(StrEnum):
-    OPEN = "open"
-    ASSIGNED = "assigned"
-    SNOOZED = "snoozed"
-    ESCALATED = "escalated"
-    HANDLED = "handled"
-    IGNORED = "ignored"
 
 
 class XTrendScope(StrEnum):
@@ -1476,13 +1431,19 @@ class XAuthAttemptRecord:
 
 @dataclass(frozen=True, slots=True)
 class XPostRecord:
-    """A post KazmaX has seen. Outside text, labelled with its source."""
+    """``x_posts``: a quoted post or a thread post that is not itself an interaction."""
 
     id: XPostRecordId
-    account_id: XAccountId
-    post: XPost
-    source: XPostSource
-    first_seen_at: datetime
+    x_post_id: str
+    author_x_user_id: str
+    body: str
+    x_account_id: XAccountId | None = None
+    author_handle: str | None = None
+    lang: str | None = None
+    x_created_at: datetime | None = None
+    conversation_id: str | None = None
+    in_reply_to_x_post_id: str | None = None
+    quoted_x_post_id: str | None = None
     deleted_on_x_at: datetime | None = None
 
 
@@ -1524,7 +1485,7 @@ class XDraftRecord:
     source: XDraftSource
     current_version: int = 1
     created_by: MemberId | None = None
-    mention_id: XMentionId | None = None
+    mention_id: InteractionId | None = None
     thread_id: XThreadId | None = None
     scheduled_for: datetime | None = None
     approval_id: UUID | None = None
@@ -1627,24 +1588,6 @@ class XPollRecord:
     draft_id: XDraftId | None = None
     ends_at: datetime | None = None
     results: XPollInfo | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class XMentionRecord:
-    """A post that mentions a connected account."""
-
-    id: XMentionId
-    account_id: XAccountId
-    post: XPostRef
-    author: XUserRef
-    received_via: XIntakeMode
-    status: XMentionStatus
-    received_at: datetime
-    post_record_id: XPostRecordId | None = None
-    skip_reason: XSkipReason | None = None
-    draft_id: XDraftId | None = None
-    publication_id: XPublicationId | None = None
-    is_summon: bool = False  # the account was tagged into someone else's thread
 
 
 @dataclass(frozen=True, slots=True)
@@ -1980,33 +1923,6 @@ class XConversation:
     posts: tuple[XPost, ...]
     users: tuple[XUser, ...] = ()
     truncated: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class XInboxFilter:
-    kinds: frozenset[XInboxKind] = frozenset()
-    statuses: frozenset[XInboxStatus] = frozenset()
-    account_ids: frozenset[XAccountId] = frozenset()
-    assignee: MemberId | None = None
-    labels: frozenset[str] = frozenset()
-
-
-@dataclass(frozen=True, slots=True)
-class XInboxItem:
-    """One thing in a workspace's unified inbox."""
-
-    id: XInboxItemId
-    kind: XInboxKind
-    workspace_id: WorkspaceId
-    account_id: XAccountId
-    status: XInboxStatus
-    received_at: datetime
-    source_id: UUID  # the mention, DM event, chat message, monitor match or note
-    author: XUserRef | None = None
-    assignee: MemberId | None = None
-    labels: frozenset[str] = frozenset()
-    snoozed_until: datetime | None = None
-    handled_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -3562,10 +3478,6 @@ class XAccountRecordsPort(Port):
         """
 
     @abstractmethod
-    async def set_mentions_cursor(self, ctx: Context, account_id: XAccountId, since: XPostRef) -> None:
-        """Remember the newest mention on that account's monitor (``x_monitors.since_id``)."""
-
-    @abstractmethod
     async def delete_account(self, ctx: Context, account_id: XAccountId) -> None:
         """Remove a disconnected account and its token references."""
 
@@ -3594,10 +3506,12 @@ class XContentRecordsPort(Port):
     # -- posts seen and publications ----------------------------------------
 
     @abstractmethod
-    async def save_post(
-        self, ctx: Context, account_id: XAccountId, post: XPost, source: XPostSource,
-    ) -> XPostRecord:
-        """Keep a post seen on X (``x_posts``), labelled with its source."""
+    async def save_post(self, ctx: Context, post: XPostRecord) -> None:
+        """Store a quoted post or a thread post that is not an interaction (``x_posts``).
+
+        This is the only writer of ``x_posts``. It refuses a post that is already
+        an interaction for the same account. It does not query by author.
+        """
 
     @abstractmethod
     async def post_record(self, ctx: Context, account_id: XAccountId, post: XPostRef) -> XPostRecord | None:
@@ -3691,30 +3605,7 @@ class XContentRecordsPort(Port):
     async def poll(self, ctx: Context, poll_id: XPollId) -> XPollRecord | None:
         """One poll."""
 
-    # -- mentions, DMs and X Chat -------------------------------------------
-
-    @abstractmethod
-    async def save_mention(self, ctx: Context, mention: XMentionRecord) -> bool:
-        """Insert a mention (``x_mentions``); False when it was already there."""
-
-    @abstractmethod
-    async def mention(self, ctx: Context, mention_id: XMentionId) -> XMentionRecord | None:
-        """One mention."""
-
-    @abstractmethod
-    async def mentions(
-        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
-        statuses: frozenset[XMentionStatus] = frozenset(),
-    ) -> PageOf[XMentionRecord]:
-        """Mentions, newest first."""
-
-    @abstractmethod
-    async def set_mention_status(
-        self, ctx: Context, mention_id: XMentionId, status: XMentionStatus, *,
-        skip_reason: XSkipReason | None = None, draft_id: XDraftId | None = None,
-        publication_id: XPublicationId | None = None,
-    ) -> None:
-        """Move a mention along the reply pipeline."""
+    # -- DMs and X Chat -----------------------------------------------------
 
     @abstractmethod
     async def save_dm_conversation(self, ctx: Context, conversation: XDmConversationRecord) -> None:
@@ -3885,26 +3776,6 @@ class XContentRecordsPort(Port):
         self, ctx: Context, account_id: XAccountId, *, on_own_posts: bool | None = None,
     ) -> tuple[XCommunityNoteRecord, ...]:
         """Notes kept for an account."""
-
-    # -- the unified inbox (``x_inbox_items``) -----------------------------
-
-    @abstractmethod
-    async def save_inbox_item(self, ctx: Context, item: XInboxItem) -> None:
-        """Insert or update an inbox item."""
-
-    @abstractmethod
-    async def inbox_item(self, ctx: Context, item_id: XInboxItemId) -> XInboxItem | None:
-        """One inbox item."""
-
-    @abstractmethod
-    async def inbox_items(
-        self, ctx: Context, workspace_id: WorkspaceId, filters: XInboxFilter, page: PageRequest,
-    ) -> PageOf[XInboxItem]:
-        """Inbox items of a workspace, newest first."""
-
-    @abstractmethod
-    async def inbox_counts(self, ctx: Context, workspace_id: WorkspaceId) -> Mapping[XInboxStatus, int]:
-        """How many items are in each status."""
 
     # -- what X says is gone ------------------------------------------------
 

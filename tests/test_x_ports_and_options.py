@@ -129,7 +129,7 @@ def test_only_table_anchors_wait_for_the_migrations() -> None:
 def test_table_options_are_exactly_the_x_tables_of_the_data_model() -> None:
     tables = {opt.anchor.partition(":")[2] for opt in OPTIONS if opt.anchor.startswith("table:")}
     assert tables == _architecture_x_tables()
-    assert len(tables) == 37
+    assert len(tables) == 35
 
 
 def test_table_anchors_resolve_against_the_data_model() -> None:
@@ -167,8 +167,8 @@ def _count(kind: str) -> int:
 def test_catalogue_counts() -> None:
     counts: dict[str, Any] = {"xop": _count("xop:"), "table": _count("table:"), "py": _count("py:")}
     assert counts["xop"] == 276
-    assert counts["table"] == 37
-    assert counts["py"] >= 300
+    assert counts["table"] == 35
+    assert counts["py"] >= 295
 
 
 def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None:
@@ -259,8 +259,8 @@ def test_only_x_account_details_references_conv_accounts() -> None:
     assert sql.lower().count("references conv_accounts") == 1
 
 
-def test_one_x_record_matches_its_table_and_the_mismatch_count_is_36() -> None:
-    """Naming a table that matches lowers the count. The rest stay unmatched."""
+def test_two_x_records_match_their_tables_and_the_mismatch_count_is_33() -> None:
+    """x_account_details and x_posts match. The other x_ tables stay unmatched."""
     import dataclasses
 
     from kazmax.kernel import gates
@@ -279,5 +279,5 @@ def test_one_x_record_matches_its_table_and_the_mismatch_count_is_36() -> None:
     problems = gates.record_problems(modules)
     matched = {table for table, cls_name in named.items()
                if table in tables and not any(cls_name in item for item in problems)}
-    assert matched == {"x_account_details"}
-    assert len(tables - matched) == 36
+    assert matched == {"x_account_details", "x_posts"}
+    assert len(tables - matched) == 33

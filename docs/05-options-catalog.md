@@ -40,12 +40,12 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 17 | 2 | 15 |
+| conversations | 19 | 2 | 17 |
 | evals | 41 | 0 | 41 |
 | flows | 11 | 0 | 11 |
 | governor | 183 | 0 | 183 |
-| networks.x | 618 | 0 | 618 |
-| **all** | **2620** | **64** | **2556** |
+| networks.x | 606 | 0 | 606 |
+| **all** | **2610** | **64** | **2546** |
 
 ## core
 
@@ -1947,6 +1947,7 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.confirm_link` |
+| `conversations.intake.advance` | Advance an intake cursor with the interactions it covers | تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.advance_intake` |
 | `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazmax.modules.conversations.adapters.simulated:SimulatedNetwork` |
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
 | `conversations.person_counts` | How often a person interacted, by kind | عدد تفاعلات الشخص حسب النوع | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.person_interactions` |
@@ -1959,6 +1960,7 @@ calling it raises `NotWired`.
 | `conversations.table.handles` | Table: handle history | جدول: سجل المعرّفات | stub | `table:conv_handles` |
 | `conversations.table.identity_links` | Table: identity links | جدول: روابط الهوية | stub | `table:conv_identity_links` |
 | `conversations.table.inbox_items` | Table: inbox items | جدول: عناصر صندوق الوارد | stub | `table:conv_inbox_items` |
+| `conversations.table.intake_cursors` | Table: intake cursors | جدول: مؤشرات الاستقبال | stub | `table:conv_intake_cursors` |
 | `conversations.table.interactions` | Table: interactions | جدول: التفاعلات | stub | `table:conv_interactions` |
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
@@ -2646,15 +2648,6 @@ calling it raises `NotWired`.
 | `x.workflow.engage.unlike` | Remove a like | إلغاء الإعجاب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.unlike` |
 | `x.workflow.engage.unmute` | Unmute an account | إلغاء كتم حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.unmute` |
 | `x.workflow.engage.unrepost` | Undo a repost | التراجع عن إعادة النشر | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.undo_repost` |
-| `x.workflow.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.add` |
-| `x.workflow.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.assign` |
-| `x.workflow.inbox.counts` | Inbox counts | أعداد صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.counts` |
-| `x.workflow.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.escalate` |
-| `x.workflow.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.item` |
-| `x.workflow.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.label` |
-| `x.workflow.inbox.list` | Unified inbox | صندوق الوارد الموحّد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.items` |
-| `x.workflow.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.snooze` |
-| `x.workflow.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.set_status` |
 | `x.workflow.intake.activity_subscribe` | Subscribe to X Activity events | الاشتراك في أحداث نشاط X | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.activity_subscribe` |
 | `x.workflow.intake.health` | Intake health | سلامة الاستقبال | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.health` |
 | `x.workflow.intake.mode` | Choose how mentions and messages arrive | اختيار طريقة وصول الإشارات والرسائل | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.set_mode` |
@@ -2702,7 +2695,6 @@ calling it raises `NotWired`.
 | `x.workflow.mentions.list` | List mentions | عرض الإشارات | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.mentions` |
 | `x.workflow.mentions.poll` | Fetch new mentions on a timer | جلب الإشارات الجديدة دوريًا | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.poll` |
 | `x.workflow.mentions.reply` | Reply to a mention once approved | الرد على إشارة بعد الموافقة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.reply` |
-| `x.workflow.mentions.reset_cursor` | Restart mention reading from a point | إعادة قراءة الإشارات من نقطة محددة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.reset_cursor` |
 | `x.workflow.mentions.skip` | Skip a mention, with the reason | تخطي إشارة مع ذكر السبب | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.skip` |
 | `x.workflow.mentions.summon_detection` | Notice when the account is called into a thread | ملاحظة استدعاء الحساب إلى سلسلة محادثة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.is_summon` |
 | `x.workflow.mentions.triage` | Decide whether to answer a mention | تحديد ما إذا كان يُرد على الإشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.triage` |
@@ -2797,17 +2789,15 @@ calling it raises `NotWired`.
 | `x.workflow.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:x_draft_versions` |
 | `x.workflow.table.drafts` | Table: drafts | جدول: المسودات | stub | `table:x_drafts` |
 | `x.workflow.table.follow_snapshots` | Table: follower snapshots | جدول: لقطات المتابعين | stub | `table:x_follow_snapshots` |
-| `x.workflow.table.inbox_items` | Table: unified inbox items | جدول: عناصر صندوق الوارد الموحّد | stub | `table:x_inbox_items` |
 | `x.workflow.table.likes` | Table: likes given | جدول: الإعجابات الممنوحة | stub | `table:x_likes` |
 | `x.workflow.table.list_members` | Table: list members | جدول: أعضاء القوائم | stub | `table:x_list_members` |
 | `x.workflow.table.lists` | Table: lists | جدول: القوائم | stub | `table:x_lists` |
 | `x.workflow.table.media` | Table: media and alt text | جدول: الوسائط ونصوصها البديلة | stub | `table:x_media` |
-| `x.workflow.table.mentions` | Table: mentions | جدول: الإشارات | stub | `table:x_mentions` |
 | `x.workflow.table.monitor_matches` | Table: posts monitors found | جدول: المنشورات التي عثرت عليها المراقبات | stub | `table:x_monitor_matches` |
 | `x.workflow.table.monitors` | Table: monitors | جدول: المراقبات | stub | `table:x_monitors` |
 | `x.workflow.table.polls` | Table: polls | جدول: استطلاعات الرأي | stub | `table:x_polls` |
 | `x.workflow.table.post_metrics` | Table: post metrics | جدول: مقاييس المنشورات | stub | `table:x_post_metrics` |
-| `x.workflow.table.posts` | Table: posts seen on X | جدول: المنشورات المرصودة على X | stub | `table:x_posts` |
+| `x.workflow.table.posts` | Table: quoted posts and thread posts | جدول: المنشورات المقتبسة ومنشورات السلاسل | stub | `table:x_posts` |
 | `x.workflow.table.publications` | Table: published posts and their ownership | جدول: المنشورات المنشورة وملكيتها | stub | `table:x_publications` |
 | `x.workflow.table.spaces` | Table: Spaces | جدول: المساحات | stub | `table:x_spaces` |
 | `x.workflow.table.thread_items` | Table: thread items | جدول: عناصر السلاسل | stub | `table:x_thread_items` |

@@ -51,4 +51,10 @@ OPTIONS: tuple[Option, ...] = (
     _table("conversations.table.draft_versions", "conv_draft_versions", "draft versions", "نسخ المسودات"),
     _table("conversations.table.publications", "conv_publications", "publications", "المنشورات"),
     _table("conversations.table.inbox_items", "conv_inbox_items", "inbox items", "عناصر صندوق الوارد"),
+    _table("conversations.table.intake_cursors", "conv_intake_cursors", "intake cursors", "مؤشرات الاستقبال"),
+    Option("conversations.intake.advance", _M,
+           B("Advance an intake cursor with the interactions it covers",
+             "تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها"),
+           f"{_P}.ports:ConversationStorePort.advance_intake",
+           notes="The cursor moves only in the same transaction that stores those interactions."),
 )

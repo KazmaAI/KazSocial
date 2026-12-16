@@ -378,7 +378,7 @@ Arabic title, never renamed once published.
 | `Provenance`, `EpisodeKind` in `ports/memory.py` | network + interaction kind | `conversations` and the network modules |
 | `ForgetScope.X_POST`, `ForgetScope.X_USER` | content on a network, person on a network | `conversations` |
 | `ApprovalAction` in `ports/approvals.py` | action kinds | any module |
-| `XInboxKind` | interaction kinds | `conversations` and the network modules |
+| `XInboxKind` (removed in 10c with `x_inbox_items`) | interaction kinds | `conversations` |
 | permissions, settings, tools, routes, pages | registries | each module |
 
 Lists that are rules of the framework itself stay closed, for example the
@@ -467,7 +467,14 @@ is Grok through the xAI API, xAI's own terms apply as well.
 Decided 16 Dec 2026, and corrected the same day before any merge. Where this
 section and the owner's corrections differ, the corrections win. A post or a
 person that reached the account is a conversations row. An `x_` table remains
-only for what X alone has. The same post is never stored in both.
+only for what X alone has. The same post is never stored in both
+for one account. `XContentRecordsPort.save_post` is the only writer of
+`x_posts`. It stores a quoted post or a thread post that is not itself an
+interaction, and it refuses a post that is already an interaction for that
+account. When a stored quote later arrives as an interaction, the service
+that stores the interaction deletes the `x_posts` row in the same
+transaction. For a mention, that service is `XMentionService.ingest`.
+Nothing queries `x_posts` by author.
 `x_account_id` on every other `x_` table points at `x_account_details`.
 Only that table references `conv_accounts`, on `(tenant_id, id, network)`,
 and `network` can only be `x.network`. Conversations
@@ -536,7 +543,7 @@ Fields that are not columns of this table:
 | `intake_mode` | Not one column. Arrival is `x_monitors.fetch_via`, `x_stream_rules` and `x_webhook_subscriptions`. |
 | `is_default` | Not stored. An action names its account. |
 | `checked_at` | `label_checked_at` is when the automated label was checked. Capability checks stay on `x_apps.capabilities_checked_at`. |
-| `mentions_cursor` | `x_monitors.since_id` of that account's mention monitor. |
+| `mentions_cursor` | Not a column of the account, and not `x_monitors.since_id`. `x_monitors` has no kind for mentions. Every polled stream uses `conv_intake_cursors`: one row per connected account and per stream (`mentions`, `private_messages`, and each other network's streams). The row holds the opaque cursor text, `last_polled_at`, `last_error_code` and `receive_via` (`polling`, `stream` or `webhook`). Unique on `(tenant_id, account_id, stream)`. The cursor moves only in `ConversationStorePort.advance_intake`, in the same transaction that stores the interactions that read covered. An empty batch may advance it, because a read that found nothing still covered that range. Deleting the account deletes the row. |
 | `auth_kinds` | One `auth_kind`: `oauth2_pkce` or `oauth1a`. Signing a request stays `XAuthKind`. |
 | `XAccountStatus` | Not a column. It was the shared status and the X-only status in one list. |
 
@@ -560,7 +567,7 @@ or monitoring of a protest, a rally or a community organising meeting.
 | `x_list_members` | The list-change floor allows the signed-in person to change a list. It does not allow a stored list of those people. | Would name other people. | Removed. `x.workflow.lists.members` reads them live and stores nothing. `x.workflow.lists.sync` is removed in 10f because it would store them. The live read stays declared and off in every profile until X answers. |
 | `x_likes` | A like is allowed when the signed-in person does it. Another person's like is monitoring. | The kept row is the account's own action and stores a post id, not a person. | `direction` and `x_user_id` are dropped. The like count of a published post stays on `x_post_metrics`. |
 | `x_user_metrics` | The account's own counts are not a profile of someone else. | No other person is stored. | `x_user_id` must be the connected account's own id. Any other user id is refused. |
-| `x_posts.author_x_user_id` and `author_handle` | The author of a quote is a person. Storing them so the quote can be shown with the reply is not a watch. An index on the author is a directory of people. | No consent record. The columns are deleted with the post, and nothing queries by author. | Kept on a quote or a thread post that is not an interaction. The index `x_posts_author_x_user_id_idx` is dropped in 10c. |
+| `x_posts.author_x_user_id` and `author_handle` | The author of a quote is a person. Storing them so the quote can be shown with the reply is not a watch. An index on the author is a directory of people. | No consent record. The columns are deleted with the post, and nothing queries by author. | Kept on a quote or a thread post that is not an interaction. The index `x_posts_author_x_user_id_idx` is dropped. |
 | `x_spaces.host_x_user_ids` | The hosts are people. A stored list of them is monitoring. | Would name other people. | Dropped in 10f. Hosts are read live and not stored. That read is the same open question as list members, and it stays off in every profile. |
 | One post opened by its link | The member asks for a draft of one post. That is not a monitor and not a history of the author. | Nothing about the author is stored. | No table. 10d declares `x.workflow.draft.from_link`. It stays off in every profile until X answers. |
 

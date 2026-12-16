@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime
 
 from kazmax.kernel.context import Context
@@ -15,11 +14,11 @@ from kazmax.modules.networks.x.ports import (
     XChatConversationId, XChatConversationRecord, XChatMessageRecord, XCommunityNoteRecord, XCommunityRecord,
     XComplianceJobRecord, XContentRecordsPort, XDmConversationId, XDmConversationRecord, XDmEventRecord,
     XDraftId, XDraftRecord, XDraftState, XDraftVersionRecord, XFollowDirection, XFollowSnapshotRecord,
-    XInboxFilter, XInboxItem, XInboxItemId, XInboxStatus, XIntegrationRecordsPort, XLikeRecord, XListId,
-    XListMemberRecord, XListRecord, XMediaId, XMediaRecord, XMentionId, XMentionRecord, XMentionStatus,
-    XMonitorId, XMonitorMatchRecord, XMonitorRecord, XPollId, XPollRecord, XPost, XPostMetricsRecord,
-    XPostRecord, XPostRef, XPostSource, XPublicationId, XPublicationKind, XPublicationRecord,
-    XPublicationState, XSkipReason, XSpaceRecord, XStreamRuleId, XStreamRuleRecord, XThreadId,
+    XIntegrationRecordsPort, XLikeRecord, XListId,
+    XListMemberRecord, XListRecord, XMediaId, XMediaRecord,
+    XMonitorId, XMonitorMatchRecord, XMonitorRecord, XPollId, XPollRecord, XPostMetricsRecord,
+    XPostRecord, XPostRef, XPublicationId, XPublicationKind, XPublicationRecord,
+    XPublicationState, XSpaceRecord, XStreamRuleId, XStreamRuleRecord, XThreadId,
     XThreadItemRecord, XThreadRecord, XTokenRecord, XTrendsSnapshotRecord, XUsageSnapshotRecord,
     XUserMetricsRecord, XUserRef, XWebhookSubscriptionRecord, XWoeid,
 )
@@ -87,9 +86,6 @@ class PostgresXAccountRecords(Adapter, XAccountRecordsPort):
     ) -> None:
         self._not_wired()
 
-    async def set_mentions_cursor(self, ctx: Context, account_id: XAccountId, since: XPostRef) -> None:
-        self._not_wired()
-
     async def delete_account(self, ctx: Context, account_id: XAccountId) -> None:
         self._not_wired()
 
@@ -111,7 +107,7 @@ class PostgresXAccountRecords(Adapter, XAccountRecordsPort):
 class PostgresXContentRecords(Adapter, XContentRecordsPort):
     """X content and observations in Postgres. Stub: every method raises NotWired.
 
-    Posts seen, publications, drafts, threads, media, polls, mentions, DMs, X Chat,
+    Quotes and thread posts, publications, drafts, threads, media, polls, DMs, X Chat,
     lists, Spaces, Communities, bookmarks, likes, monitors, metrics and notes.
     """
 
@@ -119,9 +115,7 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
 
     # -- XContentRecordsPort -----------------------------------------------
 
-    async def save_post(
-        self, ctx: Context, account_id: XAccountId, post: XPost, source: XPostSource,
-    ) -> XPostRecord:
+    async def save_post(self, ctx: Context, post: XPostRecord) -> None:
         self._not_wired()
 
     async def post_record(self, ctx: Context, account_id: XAccountId, post: XPostRef) -> XPostRecord | None:
@@ -191,25 +185,6 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
         self._not_wired()
 
     async def poll(self, ctx: Context, poll_id: XPollId) -> XPollRecord | None:
-        self._not_wired()
-
-    async def save_mention(self, ctx: Context, mention: XMentionRecord) -> bool:
-        self._not_wired()
-
-    async def mention(self, ctx: Context, mention_id: XMentionId) -> XMentionRecord | None:
-        self._not_wired()
-
-    async def mentions(
-        self, ctx: Context, account_id: XAccountId, page: PageRequest, *,
-        statuses: frozenset[XMentionStatus] = frozenset(),
-    ) -> PageOf[XMentionRecord]:
-        self._not_wired()
-
-    async def set_mention_status(
-        self, ctx: Context, mention_id: XMentionId, status: XMentionStatus, *,
-        skip_reason: XSkipReason | None = None, draft_id: XDraftId | None = None,
-        publication_id: XPublicationId | None = None,
-    ) -> None:
         self._not_wired()
 
     async def save_dm_conversation(self, ctx: Context, conversation: XDmConversationRecord) -> None:
@@ -340,20 +315,6 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
     async def community_notes(
         self, ctx: Context, account_id: XAccountId, *, on_own_posts: bool | None = None,
     ) -> tuple[XCommunityNoteRecord, ...]:
-        self._not_wired()
-
-    async def save_inbox_item(self, ctx: Context, item: XInboxItem) -> None:
-        self._not_wired()
-
-    async def inbox_item(self, ctx: Context, item_id: XInboxItemId) -> XInboxItem | None:
-        self._not_wired()
-
-    async def inbox_items(
-        self, ctx: Context, workspace_id: WorkspaceId, filters: XInboxFilter, page: PageRequest,
-    ) -> PageOf[XInboxItem]:
-        self._not_wired()
-
-    async def inbox_counts(self, ctx: Context, workspace_id: WorkspaceId) -> Mapping[XInboxStatus, int]:
         self._not_wired()
 
     async def erase_post_everywhere(self, ctx: Context, post: XPostRef) -> int:

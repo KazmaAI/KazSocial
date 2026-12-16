@@ -288,3 +288,27 @@ create trigger conv_inbox_items_touch before update on conv_inbox_items
 alter table conv_inbox_items enable row level security;
 alter table conv_inbox_items force row level security;
 create policy conv_inbox_items_tenant on conv_inbox_items using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- Where a connected account last read one stream. The cursor moves only in the
+-- same transaction that stores the interactions that read covered. Deleted with the account.
+create table conv_intake_cursors (
+    id uuid primary key,
+    tenant_id uuid not null references tenants (id),
+    account_id uuid not null,
+    stream text not null,
+    cursor text,
+    last_polled_at timestamptz,
+    last_error_code text not null default '',
+    receive_via text not null check (receive_via in ('polling', 'stream', 'webhook')),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (tenant_id, account_id, stream),
+    unique (tenant_id, id),
+    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete cascade
+);
+create index conv_intake_cursors_tenant_idx on conv_intake_cursors (tenant_id, created_at);
+create trigger conv_intake_cursors_touch before update on conv_intake_cursors
+    for each row execute function kazmax_touch_updated_at();
+alter table conv_intake_cursors enable row level security;
+alter table conv_intake_cursors force row level security;
+create policy conv_intake_cursors_tenant on conv_intake_cursors using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
