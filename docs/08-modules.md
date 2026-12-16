@@ -468,13 +468,18 @@ Decided 16 Dec 2026, and corrected the same day before any merge. Where this
 section and the owner's corrections differ, the corrections win. A post or a
 person that reached the account is a conversations row. An `x_` table remains
 only for what X alone has. The same post is never stored in both
-for one account. `XContentRecordsPort.save_post` is the only writer of
-`x_posts`. It stores a quoted post or a thread post that is not itself an
-interaction, and it refuses a post that is already an interaction for that
-account. When a stored quote later arrives as an interaction, the service
-that stores the interaction deletes the `x_posts` row in the same
-transaction. For a mention, that service is `XMentionService.ingest`.
-Nothing queries `x_posts` by author.
+for one account. `x_posts` is unique on `(tenant_id, x_account_id, x_post_id)`,
+`x_account_id` is required, and deleting the account deletes the row.
+`XContentRecordsPort.save_post` is the only writer of `x_posts`. It stores a
+quoted post or a thread post that is not itself an interaction, and it
+refuses a post that is already an interaction for that account. When a stored
+quote later arrives as an interaction, the service that stores the
+interaction deletes the `x_posts` row in the same transaction. For a mention,
+that service is `XMentionService.ingest`. Nothing queries `x_posts` by author.
+The inbox and the interaction list are `conversations`: `InboxService` and
+the resources `inbox` and `mentions`. Sending a reply or a quote is
+`flows.reply_now` and `flows.quote_now`, because flows can ask the governor
+and can read the draft. Conversations cannot ask the governor.
 `x_account_id` on every other `x_` table points at `x_account_details`.
 Only that table references `conv_accounts`, on `(tenant_id, id, network)`,
 and `network` can only be `x.network`. Conversations

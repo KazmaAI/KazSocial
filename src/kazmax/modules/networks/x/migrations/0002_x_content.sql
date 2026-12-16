@@ -4,12 +4,13 @@
 -- the organisation said.
 
 -- A quoted post, or a thread post that is not itself an interaction.
+-- One row per account. Deleting the account deletes the row.
 -- A post aimed at the account is conv_interactions. The author columns go with the post.
 -- There is no index on the author: that would be a directory of people.
 create table x_posts (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
-    x_account_id uuid,
+    x_account_id uuid not null,
     x_post_id text not null,
     author_x_user_id text not null,
     author_handle text,
@@ -22,9 +23,9 @@ create table x_posts (
     deleted_on_x_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
-    unique (tenant_id, x_post_id),
+    unique (tenant_id, x_account_id, x_post_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete cascade
 );
 create index x_posts_tenant_idx on x_posts (tenant_id, created_at);
 create index x_posts_conversation_id_idx on x_posts (tenant_id, conversation_id);

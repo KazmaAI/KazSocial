@@ -1161,9 +1161,18 @@ def test_x_posts_has_no_author_index(loaded_schema: None) -> None:
     """A quote keeps its author. Nothing indexes posts by that author."""
     assert loaded_schema is None
     result = _script(_FIXTURE + """
-        insert into x_posts (id, tenant_id, x_post_id, author_x_user_id, author_handle, body)
+        insert into x_apps (id, tenant_id, name)
+            values ('00000000-0000-7000-8000-0000000000fb',
+                    '00000000-0000-7000-8000-000000000010', 'posts-app');
+        insert into x_account_details (id, tenant_id, x_app_id)
+            values ('00000000-0000-7000-8000-000000000012',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000fb');
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id,
+                             author_handle, body)
             values ('00000000-0000-7000-8000-0000000000fa',
                     '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012',
                     'quote-1', 'user-1', 'someone', 'a quoted post');
         select case
             when exists (
@@ -1180,6 +1189,64 @@ def test_x_posts_has_no_author_index(loaded_schema: None) -> None:
             when (select author_handle from x_posts
                   where id = '00000000-0000-7000-8000-0000000000fa') <> 'someone'
                 then 'author-missing'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_two_accounts_can_keep_the_same_post_and_removing_one_leaves_the_other(
+    loaded_schema: None,
+) -> None:
+    """A quoted post belongs to one account. The same post id may be kept twice."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id,
+                                   handle, connected_at)
+            values ('00000000-0000-7000-8000-000000000101',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000011',
+                    'x.network', 'acct-p1', 'one', now()),
+                   ('00000000-0000-7000-8000-000000000102',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000011',
+                    'x.network', 'acct-p2', 'two', now());
+        insert into x_apps (id, tenant_id, name)
+            values ('00000000-0000-7000-8000-000000000103',
+                    '00000000-0000-7000-8000-000000000010', 'two-app');
+        insert into x_account_details (id, tenant_id, x_app_id)
+            values ('00000000-0000-7000-8000-000000000101',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000103'),
+                   ('00000000-0000-7000-8000-000000000102',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000103');
+        do $$
+        begin
+            begin
+                insert into x_posts (id, tenant_id, x_post_id, author_x_user_id, body)
+                    values ('00000000-0000-7000-8000-000000000104',
+                            '00000000-0000-7000-8000-000000000010',
+                            'shared-post', 'user-1', 'no account');
+                raise exception 'a post was stored with no account';
+            exception when not_null_violation then
+                null;
+            end;
+        end $$;
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('00000000-0000-7000-8000-000000000105',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000101',
+                    'shared-post', 'user-1', 'kept by one'),
+                   ('00000000-0000-7000-8000-000000000106',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000102',
+                    'shared-post', 'user-1', 'kept by two');
+        delete from conv_accounts where id = '00000000-0000-7000-8000-000000000101';
+        select case
+            when exists (select 1 from x_posts where id = '00000000-0000-7000-8000-000000000105')
+                then 'the-first-post-stayed'
+            when not exists (select 1 from x_posts where id = '00000000-0000-7000-8000-000000000106')
+                then 'the-second-post-went'
             else 'ok' end;
     """)
     assert result == "ok"

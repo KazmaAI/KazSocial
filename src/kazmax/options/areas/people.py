@@ -840,6 +840,12 @@ _FROM_CODE: tuple[Option, ...] = (
         "py:kazmax.api.groups:ApiGroups.x",
     ),
     _o(
+        "api.v1.conversations",
+        API,
+        B("Inbox and interactions on every network", "صندوق الوارد والتفاعلات على كل المنصات"),
+        "py:kazmax.api.groups:ApiGroups.conversations",
+    ),
+    _o(
         "api.v1.behaviour",
         API,
         B("Personas, voice and rules", "الشخصيات والنبرة والقواعد"),

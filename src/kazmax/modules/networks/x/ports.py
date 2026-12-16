@@ -1434,10 +1434,10 @@ class XPostRecord:
     """``x_posts``: a quoted post or a thread post that is not itself an interaction."""
 
     id: XPostRecordId
+    x_account_id: XAccountId
     x_post_id: str
     author_x_user_id: str
     body: str
-    x_account_id: XAccountId | None = None
     author_handle: str | None = None
     lang: str | None = None
     x_created_at: datetime | None = None

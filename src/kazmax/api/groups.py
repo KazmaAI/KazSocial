@@ -30,6 +30,10 @@ class ApiGroups:
     oauth = ApiGroup("oauth", B("OAuth 2.0 for third-party apps", "بروتوكول OAuth 2.0 للتطبيقات الخارجية"))
     scim = ApiGroup("scim", B("SCIM 2.0 provisioning", "تزويد المستخدمين عبر SCIM 2.0"))
     x = ApiGroup("x", B("X accounts, posts and conversations", "حسابات إكس ومنشوراتها ومحادثاتها"))
+    conversations = ApiGroup(
+        "conversations",
+        B("Inbox and interactions on every network", "صندوق الوارد والتفاعلات على كل المنصات"),
+    )
     behaviour = ApiGroup("behaviour", B("Personas, voice and rules", "الشخصيات والنبرة والقواعد"))
     approvals = ApiGroup(
         "approvals", B("Approvals and the stop-all switch", "الاعتمادات ومفتاح الإيقاف الشامل")

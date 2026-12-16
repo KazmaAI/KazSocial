@@ -54,3 +54,16 @@ class FlowService:
         release it. Unknown keeps it. The database rejects a reply with no slot.
         """
         not_wired("flows.run")
+
+    async def reply_now(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """Send the approved reply for this interaction.
+
+        Flows can ask the governor and can read the draft. A network sends
+        through ``NetworkPort`` after the permit. Conversations cannot ask
+        the governor: the governor sits above it.
+        """
+        not_wired("flows.reply_now")
+
+    async def quote_now(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """Send the approved quote of this interaction. Same path as a reply."""
+        not_wired("flows.quote_now")

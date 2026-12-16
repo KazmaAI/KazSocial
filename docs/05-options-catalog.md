@@ -30,7 +30,7 @@ calling it raises `NotWired`.
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
-| api | 62 | 1 | 61 |
+| api | 63 | 1 | 62 |
 | ui | 191 | 0 | 191 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
@@ -40,12 +40,12 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 19 | 2 | 17 |
+| conversations | 30 | 2 | 28 |
 | evals | 41 | 0 | 41 |
-| flows | 11 | 0 | 11 |
+| flows | 13 | 0 | 13 |
 | governor | 183 | 0 | 183 |
 | networks.x | 606 | 0 | 606 |
-| **all** | **2610** | **64** | **2546** |
+| **all** | **2624** | **64** | **2560** |
 
 ## core
 
@@ -1369,6 +1369,7 @@ calling it raises `NotWired`.
 | `api.v1.behaviour` | Personas, voice and rules | الشخصيات والنبرة والقواعد | stub | `py:kazmax.api.groups:ApiGroups.behaviour` |
 | `api.v1.bulk` | Bulk import and export | الاستيراد والتصدير دفعةً واحدة | stub | `py:kazmax.api.groups:ApiGroups.bulk` |
 | `api.v1.channels` | Chat apps | تطبيقات المحادثة | stub | `py:kazmax.api.groups:ApiGroups.channels` |
+| `api.v1.conversations` | Inbox and interactions on every network | صندوق الوارد والتفاعلات على كل المنصات | stub | `py:kazmax.api.groups:ApiGroups.conversations` |
 | `api.v1.effects` | Outward actions | الإجراءات الخارجية | stub | `py:kazmax.api.groups:ApiGroups.effects` |
 | `api.v1.events` | Events and webhooks | الأحداث وخطافات الويب | stub | `py:kazmax.api.groups:ApiGroups.events` |
 | `api.v1.hooks` | Incoming webhooks from chat apps, X and other services | خطافات الويب الواردة من تطبيقات المحادثة وإكس والخدمات الأخرى | stub | `py:kazmax.api.groups:ApiGroups.hooks` |
@@ -1947,6 +1948,17 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.confirm_link` |
+| `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.add` |
+| `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.assign` |
+| `conversations.inbox.counts` | Inbox counts | أعداد صندوق الوارد | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.counts` |
+| `conversations.inbox.dismiss` | Dismiss | تجاهل | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.dismiss` |
+| `conversations.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.escalate` |
+| `conversations.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.item` |
+| `conversations.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.label` |
+| `conversations.inbox.list` | Unified inbox | صندوق الوارد الموحّد | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.items` |
+| `conversations.inbox.reply` | Draft a reply | صياغة رد | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.draft_reply` |
+| `conversations.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.snooze` |
+| `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.set_status` |
 | `conversations.intake.advance` | Advance an intake cursor with the interactions it covers | تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.advance_intake` |
 | `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazmax.modules.conversations.adapters.simulated:SimulatedNetwork` |
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
@@ -2020,6 +2032,8 @@ calling it raises `NotWired`.
 | `flows.create` | Create a flow | إنشاء تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.create` |
 | `flows.match` | Match flows to an interaction | مطابقة التدفقات لتفاعل | stub | `py:kazmax.modules.flows.services.loop:FlowService.match` |
 | `flows.pause` | Pause a flow | إيقاف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.pause` |
+| `flows.quote_now` | Quote now with an approved template | الاقتباس الآن بقالب معتمد | stub | `py:kazmax.modules.flows.services.loop:FlowService.quote_now` |
+| `flows.reply_now` | Reply now with an approved template | الرد الآن بقالب معتمد | stub | `py:kazmax.modules.flows.services.loop:FlowService.reply_now` |
 | `flows.resume` | Resume a flow | استئناف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.resume` |
 | `flows.run` | Run the matching flows | تشغيل التدفقات المطابقة | stub | `py:kazmax.modules.flows.services.loop:FlowService.run` |
 | `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | stub | `py:kazmax.modules.flows.adapters.postgres:PostgresFlowStore` |

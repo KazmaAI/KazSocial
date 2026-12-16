@@ -10,19 +10,19 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Accounts, posts, mentions and the inbox are repaired. `XAccountRecord` matches `x_account_details`. `XPostRecord` matches `x_posts`. Mentions and the inbox are `conv_interactions` and `conv_inbox_items`. The intake cursor is `conv_intake_cursors`. Mismatch count 33. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. The 10c repair is in: the inbox and the interaction list live in conversations, sending a reply or a quote lives in flows, and `x_posts` is one row per account. Mismatch count 33. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,782 pass, including the schema load when
+- **Tests:** 1,786 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,610 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,624 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -233,6 +233,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, repair of posts and the inbox. The inbox service
+  and the `inbox` and `mentions` resources are in conversations. A reply
+  that sends, and a quote that sends, are `flows.reply_now` and
+  `flows.quote_now`. `x_posts` is unique per account and goes with that
+  account. 1,786 tests. 2,624 options. Nothing wired. Next: drafts.
 - **17 Dec 2026**, step 6a, posts, mentions and the inbox. `conv_intake_cursors`
   is one row per account and stream. The cursor moves only with the
   interactions that read covered. `x_mentions` and `x_inbox_items` are gone.
