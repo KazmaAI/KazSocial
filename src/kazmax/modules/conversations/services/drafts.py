@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
@@ -16,6 +17,7 @@ from kazmax.modules.conversations.ports import (
     DraftVersion,
     Publication,
     PublicationId,
+    PublicationState,
 )
 
 
@@ -26,20 +28,25 @@ class DraftService:
         self._store = store
 
     async def list(
-        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
+        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, *,
+        states: frozenset[DraftState] = frozenset(),
     ) -> PageOf[Draft]:
-        """Drafts, newest first."""
+        """Drafts, newest first. Every state when *states* is empty."""
         not_wired("conversations.draft.list")
 
     async def get(self, ctx: Context, draft_id: DraftId) -> Draft:
         """One draft."""
         not_wired("conversations.draft.get")
 
-    async def create(self, ctx: Context, draft: Draft, first: DraftVersion) -> DraftId:
-        """A new draft and its first version."""
+    async def create(self, ctx: Context, draft: Draft, first: DraftVersion) -> Draft:
+        """A new draft and its first version.
+
+        The account, the action and the author are on *draft*. The wording is
+        *first*. Fields only one network has are ``extras``.
+        """
         not_wired("conversations.draft.create")
 
-    async def edit(self, ctx: Context, version: DraftVersion) -> int:
+    async def edit(self, ctx: Context, version: DraftVersion) -> DraftVersion:
         """A new version. Versions are not rewritten."""
         not_wired("conversations.draft.edit")
 
@@ -47,12 +54,12 @@ class DraftService:
         """Every version, oldest first. This is the draft's history."""
         not_wired("conversations.draft.versions")
 
-    async def restore(self, ctx: Context, draft_id: DraftId, number: int) -> int:
+    async def restore(self, ctx: Context, draft_id: DraftId, number: int) -> DraftVersion:
         """Copy an earlier version in as the newest version."""
         not_wired("conversations.draft.restore")
 
-    async def submit(self, ctx: Context, draft_id: DraftId) -> None:
-        """Send the draft for approval. The governor decides."""
+    async def submit(self, ctx: Context, draft_id: DraftId) -> UUID:
+        """Send the draft for approval. The result is the approval request id."""
         not_wired("conversations.draft.submit")
 
     async def schedule(self, ctx: Context, draft_id: DraftId, at: datetime) -> None:
@@ -84,7 +91,8 @@ class DraftService:
         not_wired("conversations.publication.get")
 
     async def publications(
-        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
+        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, *,
+        states: frozenset[PublicationState] = frozenset(),
     ) -> PageOf[Publication]:
-        """Publications, newest first."""
+        """Publications, newest first. Every state when *states* is empty."""
         not_wired("conversations.publication.list")

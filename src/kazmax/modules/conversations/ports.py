@@ -32,6 +32,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.permit import Permit
@@ -212,6 +213,21 @@ class Conversation:
     visibility: Visibility
     started_at: datetime
     last_activity_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DraftBrief:
+    """What a person asks the agent to write. Any network.
+
+    A thread is ``FlowService.draft_thread``, so the brief has no thread flag.
+    """
+
+    topic: str
+    language: Locale = Locale.EN
+    points: tuple[str, ...] = ()
+    links: tuple[str, ...] = ()
+    persona_id: UUID | None = None
+    knowledge_collection_ids: tuple[UUID, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

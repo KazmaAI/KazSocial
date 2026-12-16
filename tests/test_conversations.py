@@ -9,7 +9,9 @@ import pytest
 
 from kazmax.kernel.errors import NotWired
 from kazmax.modules.conversations.options import OPTIONS
+from kazmax.modules.conversations.services.drafts import DraftService
 from kazmax.modules.conversations.services.inbox import InboxService
+from kazmax.modules.flows.services.loop import FlowService
 from kazmax.options.registry import all_options
 from kazmax.ui.pages import Pages
 
@@ -47,6 +49,62 @@ def test_the_inbox_service_is_not_wired() -> None:
             asyncio.run(method(*args))
         assert caught.value.option_id == expected[name]
         assert caught.value.option_id in declared
+
+
+def _each_method_raises_its_option(service: object, cls: type, expected: dict[str, str]) -> None:
+    declared = {opt.id for opt in all_options()}
+    seen = []
+    for name, func in vars(cls).items():
+        if name.startswith("_") or not inspect.iscoroutinefunction(func):
+            continue
+        seen.append(name)
+        method = getattr(service, name)
+        positional = [
+            p for p in inspect.signature(method).parameters.values()
+            if p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+        ]
+        args = [None] * len(positional)
+        with pytest.raises(NotWired) as caught:
+            asyncio.run(method(*args))
+        assert caught.value.option_id == expected[name]
+        assert caught.value.option_id in declared
+    assert sorted(seen) == sorted(expected)
+
+
+def test_every_draft_and_flow_method_raises_not_wired() -> None:
+    """A stub's signature is the product. Each method still names its option."""
+    _each_method_raises_its_option(DraftService(None), DraftService, {  # type: ignore[arg-type]
+        "list": "conversations.draft.list",
+        "get": "conversations.draft.get",
+        "create": "conversations.draft.create",
+        "edit": "conversations.draft.edit",
+        "versions": "conversations.draft.versions",
+        "restore": "conversations.draft.restore",
+        "submit": "conversations.draft.submit",
+        "schedule": "conversations.draft.schedule",
+        "unschedule": "conversations.draft.unschedule",
+        "withdraw": "conversations.draft.withdraw",
+        "delete": "conversations.draft.delete",
+        "publish": "conversations.draft.publish",
+        "set_state": "conversations.draft.state",
+        "publication": "conversations.publication.get",
+        "publications": "conversations.publication.list",
+    })
+    _each_method_raises_its_option(FlowService(None), FlowService, {  # type: ignore[arg-type]
+        "create": "flows.create",
+        "update": "flows.update",
+        "pause": "flows.pause",
+        "resume": "flows.resume",
+        "archive": "flows.archive",
+        "match": "flows.match",
+        "run": "flows.run",
+        "reply_now": "flows.reply_now",
+        "draft_from_brief": "flows.draft_from_brief",
+        "draft_thread": "flows.draft_thread",
+        "draft_variants": "flows.draft_variants",
+        "translate_draft": "flows.translate_draft",
+        "quote_now": "flows.quote_now",
+    })
 
 
 def test_the_inbox_and_conversation_pages_keep_their_names() -> None:

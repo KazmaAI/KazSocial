@@ -17,7 +17,7 @@ order". This file says how far along that plan the code is.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,787 pass, including the schema load when
+- **Tests:** 1,788 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -231,6 +231,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, signatures of the moved methods. A stub's
+  signature is the product. Agent drafts take a brief and return draft ids
+  or versions. A reply or a quote that sends names the draft and returns
+  `EffectResult`. Submit returns the approval request id. 1,788 tests.
+  Nothing wired. Next: direct messages and X Chat.
 - **17 Dec 2026**, step 6a, drafts and publications. `x_drafts`,
   `x_draft_versions` and `x_publications` are the `conv_` tables. Reply and
   quote targets that are not interactions are keys of `XDraftExtra`.

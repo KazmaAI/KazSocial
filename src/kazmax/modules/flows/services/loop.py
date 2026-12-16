@@ -8,8 +8,12 @@ is required for every outward action. The store records ids, not message text.
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
-from kazmax.modules.conversations.ports import InteractionId
+from kazmax.kernel.i18n import Locale
+from kazmax.modules.conversations.ports import (
+    ConnectedAccountId, DraftBrief, DraftId, DraftVersion, InteractionId,
+)
 from kazmax.modules.flows.ports import Flow, FlowId, FlowRunId, FlowStorePort
 
 
@@ -55,31 +59,42 @@ class FlowService:
         """
         not_wired("flows.run")
 
-    async def reply_now(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """Send the approved reply for this interaction.
+    async def reply_now(
+        self, ctx: Context, interaction_id: InteractionId, draft_id: DraftId,
+    ) -> EffectResult:
+        """Send *draft_id* as the reply to this interaction.
 
-        Flows can ask the governor and can read the draft. A network sends
-        through ``NetworkPort`` after the permit. Conversations cannot ask
-        the governor: the governor sits above it.
+        An approved template is copied into the draft before this call, so the
+        method names the draft. The result is what the network did.
         """
         not_wired("flows.reply_now")
 
-    async def draft_from_brief(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """The agent drafts from a brief. Flows can ask the agent. Any network."""
+    async def draft_from_brief(
+        self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
+    ) -> DraftId:
+        """The agent writes one draft from *brief*. The stored draft is ``conversations.draft.get``."""
         not_wired("flows.draft_from_brief")
 
-    async def draft_thread(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """The agent drafts a thread from a brief."""
+    async def draft_thread(
+        self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
+    ) -> tuple[DraftId, ...]:
+        """The agent writes one draft per post of a thread."""
         not_wired("flows.draft_thread")
 
-    async def draft_variants(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """The agent suggests other wordings."""
+    async def draft_variants(
+        self, ctx: Context, draft_id: DraftId, count: int = 3,
+    ) -> tuple[DraftVersion, ...]:
+        """Alternative versions for a person to choose from."""
         not_wired("flows.draft_variants")
 
-    async def translate_draft(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """The agent writes the draft in the other language."""
+    async def translate_draft(
+        self, ctx: Context, draft_id: DraftId, language: Locale,
+    ) -> DraftVersion:
+        """A new version in *language*."""
         not_wired("flows.translate_draft")
 
-    async def quote_now(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """Send the approved quote of this interaction. Same path as a reply."""
+    async def quote_now(
+        self, ctx: Context, interaction_id: InteractionId, draft_id: DraftId,
+    ) -> EffectResult:
+        """Send *draft_id* as a quote of this interaction. Same result as a reply."""
         not_wired("flows.quote_now")

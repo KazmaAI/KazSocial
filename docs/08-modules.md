@@ -778,6 +778,26 @@ flows can ask the agent and conversations cannot.
 | Port `save_draft`, `draft`, `drafts`, `save_draft_version`, `draft_versions` | `ConversationStorePort` create, get, versions. |
 | Port `save_publication`, `publication`, `publications`, `set_publication_state` | `ConversationStorePort.record_publication` and `set_publication_state`. |
 
+The signatures keep every parameter and every result of the method they
+replaced. A full draft record is `Draft`, loaded again with
+`conversations.draft.get`. A version is `DraftVersion`.
+
+| Method | What changed, and why |
+|---|---|
+| `flows.draft_from_brief` | `ConnectedAccountId` and `DraftBrief` (topic, language, points, links, persona, knowledge). Returns `DraftId`. The old `as_thread` flag is `flows.draft_thread`. |
+| `flows.draft_thread` | Same brief. Returns one `DraftId` per post. The old method returned one X thread record. |
+| `flows.draft_variants` | `draft_id` and `count` (default 3). Returns the new versions. |
+| `flows.translate_draft` | `draft_id` and `language`. Returns the new version. |
+| `flows.reply_now`, `flows.quote_now` | The interaction and the `draft_id` of the approved wording. A template is copied into that draft first. Returns `EffectResult`. |
+| `conversations.draft.submit` | Returns the approval request id. |
+| `conversations.draft.create` | Returns the `Draft`. Account, action and author are on it. Network-only fields are `extras`. |
+| `conversations.draft.edit`, `restore` | Return the `DraftVersion`. |
+| `conversations.draft.list` | Keeps the state filter. |
+| `conversations.publication.list` | Keeps the state filter. |
+| `conversations.draft.publish` | Returns `PublicationId`. The send result stays on the method that sends. |
+| `conversations.inbox.list`, `counts` | Keep `workspace_id`. The inbox table has no workspace column, so the service uses that workspace's accounts. |
+| `conversations.inbox.add` | Returns the `InboxItem`. Kind, source and author are the interaction. |
+
 ## Where the review's findings land
 
 | Finding (11 December 2026) | Where it is fixed |

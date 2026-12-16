@@ -7,7 +7,7 @@ from datetime import datetime
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
-from kazmax.kernel.ids import MemberId
+from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.modules.conversations.ports import (
     ConversationStorePort,
@@ -27,17 +27,24 @@ class InboxService:
         self._store = store
 
     async def items(
-        self, ctx: Context, query: InboxFilter, page: PageRequest,
+        self, ctx: Context, workspace_id: WorkspaceId, query: InboxFilter, page: PageRequest,
     ) -> PageOf[InboxItem]:
-        """Inbox items, newest first."""
+        """Inbox items of one workspace, newest first.
+
+        The table has no workspace column. The service uses the accounts of
+        *workspace_id*.
+        """
         not_wired("conversations.inbox.list")
 
     async def item(self, ctx: Context, item_id: InboxItemId) -> InboxItem:
         """One inbox item."""
         not_wired("conversations.inbox.get")
 
-    async def add(self, ctx: Context, item: InboxItem) -> InboxItemId:
-        """Put one interaction in the inbox."""
+    async def add(self, ctx: Context, item: InboxItem) -> InboxItem:
+        """Put one interaction in the inbox.
+
+        The kind, the source and the author are the interaction.
+        """
         not_wired("conversations.inbox.add")
 
     async def assign(self, ctx: Context, item_id: InboxItemId, member_id: MemberId | None) -> None:
@@ -60,8 +67,10 @@ class InboxService:
         """Raise the item. The reason is recorded with the escalation."""
         not_wired("conversations.inbox.escalate")
 
-    async def counts(self, ctx: Context, query: InboxFilter) -> Mapping[InboxStatus, int]:
-        """How many items are in each status."""
+    async def counts(
+        self, ctx: Context, workspace_id: WorkspaceId, query: InboxFilter,
+    ) -> Mapping[InboxStatus, int]:
+        """How many items of one workspace are in each status."""
         not_wired("conversations.inbox.counts")
 
     async def dismiss(self, ctx: Context, interaction_id: InteractionId) -> None:
