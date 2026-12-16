@@ -156,6 +156,7 @@ TABLES: dict[str, TableInfo] = {
     "conv_publications": _t("conversations", D.PUBLISHED),
     "conv_inbox_items": _t("conversations", D.NETWORK_CONTENT, True),
     "conv_intake_cursors": _t("conversations", D.CONNECTED_ACCOUNTS),
+    "conv_private_kinds": _g("conversations", D.SYSTEM),
     "schedules": _t("scheduling", D.SCHEDULING),
     "schedule_slots": _t("scheduling", D.SCHEDULING),
     "campaigns": _t("scheduling", D.SCHEDULING),

@@ -60,6 +60,8 @@ class FlowService:
         Automatic approval does not skip the governor. A reply claims
         ``flow_answers`` in the same transaction as the run. Refused and failed
         release it. Unknown keeps it. The database rejects a reply with no slot.
+        A refused or dismissed reply asks
+        ``ConversationStorePort.release_interaction_text``.
         """
         not_wired("flows.run")
 
@@ -70,7 +72,8 @@ class FlowService:
 
         An approved template is copied into the draft before this call, so the
         method names the draft. The result is what the network did. A handled
-        reply asks ``ConversationStorePort.clear_expired_private_text``.
+        reply asks ``ConversationStorePort.release_interaction_text``. The job
+        ``clear_expired_private_text`` still clears rows whose expiry passed.
         """
         not_wired("flows.reply_now")
 
@@ -103,7 +106,7 @@ class FlowService:
     ) -> EffectResult:
         """Send *draft_id* as a quote of this interaction. Same result as a reply.
 
-        A handled quote asks ``ConversationStorePort.clear_expired_private_text``.
+        A handled quote asks ``ConversationStorePort.release_interaction_text``.
         """
         not_wired("flows.quote_now")
 
@@ -113,7 +116,8 @@ class FlowService:
         """Send *draft_id* in this private conversation, after a permit.
 
         The wording is the draft. The result is what the network did. A handled
-        reply asks ``ConversationStorePort.clear_expired_private_text``.
+        reply asks ``ConversationStorePort.release_interaction_text`` for the
+        interaction the draft answers.
         """
         not_wired("flows.reply_private")
 
@@ -123,7 +127,7 @@ class FlowService:
     ) -> EffectResult:
         """Send *draft_id* to this person, after a permit, only if they wrote first.
 
-        The wording is the draft. The result is what the network did. A handled
-        send asks ``ConversationStorePort.clear_expired_private_text``.
+        The wording is the draft. The result is what the network did. Expired
+        private text stays the job ``clear_expired_private_text``.
         """
         not_wired("flows.send_private")

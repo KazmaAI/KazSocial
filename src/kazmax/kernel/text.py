@@ -12,13 +12,30 @@ forgetting a name in every form without the prefix trap,
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Direction
+
+# Harakat, Quranic marks and tatweel. Letter forms are mapped after NFKC.
+_MARKS = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
+_LETTERS = str.maketrans({
+    "\u0622": "\u0627",  # آ
+    "\u0623": "\u0627",  # أ
+    "\u0625": "\u0627",  # إ
+    "\u0671": "\u0627",  # ٱ
+    "\u0649": "\u064a",  # ى
+    "\u0629": "\u0647",  # ة
+})
+_SPACE = re.compile(r"\s+")
 
 
 def fold(text: str) -> str:
     """*text* as it is compared: case, spaces, Arabic letter forms, marks and digits folded."""
-    not_wired("core.text.fold")
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    folded = _MARKS.sub("", folded).translate(_LETTERS)
+    return _SPACE.sub(" ", folded).strip()
 
 
 def same_name(name: str, text: str) -> bool:

@@ -1459,9 +1459,8 @@ def test_a_person_with_no_digest_has_no_valid_consent(loaded_schema: None) -> No
     assert result == "ok"
 
 
-def test_withdrawing_consent_clears_private_text_that_has_no_unexpired_expiry(
-    loaded_schema: None,
-) -> None:
+def test_withdrawing_consent_clears_every_text_that_cites_it(loaded_schema: None) -> None:
+    """A withdrawal clears the text even when an unexpired expiry remains."""
     assert loaded_schema is None
     consent = "00000000-0000-7000-8000-000000000210"
     kept = "00000000-0000-7000-8000-000000000211"
@@ -1475,8 +1474,8 @@ def test_withdrawing_consent_clears_private_text_that_has_no_unexpired_expiry(
         select case
             when (select text from conv_interactions where id = '{cleared}') <> ''
                 then 'the-text-stayed'
-            when (select text from conv_interactions where id = '{kept}') <> 'kept'
-                then 'the-unexpired-text-was-cleared'
+            when (select text from conv_interactions where id = '{kept}') <> ''
+                then 'the-unexpired-text-stayed'
             else 'ok' end;
     """)
     assert result == "ok"
@@ -1652,6 +1651,192 @@ def test_x_chat_state_is_keyed_by_the_thread_and_the_old_tables_are_gone(
             when (select encrypted from x_chat_state where thread_id = '{thread}') is not true
                 then 'the-flag-was-lost'
             else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_received_at_cannot_be_in_the_future_and_the_cap_counts_from_now(
+    loaded_schema: None,
+) -> None:
+    """A far received_at must not push the expiry cap out. Five minutes of clock skew is allowed."""
+    assert loaded_schema is None
+    far = "00000000-0000-7000-8000-000000000230"
+    skew = "00000000-0000-7000-8000-000000000231"
+    over = "00000000-0000-7000-8000-000000000232"
+    result = _script(_FIXTURE + _fail(
+        _private_row(far, expires="now() + interval '10 years'").replace(
+            "now(), now()", "now() + interval '10 years', now() + interval '10 years'", 1),
+        "received_at cannot be in the future") + f"""
+        {_private_row(skew, expires="now() + interval '1 day'").replace(
+            "now(), now()", "now() + interval '4 minutes', now() + interval '4 minutes'", 1)}
+    """ + _fail(
+        _private_row(over, expires="now() + interval '30 days' + interval '4 minutes'").replace(
+            "now(), now()", "now() + interval '4 minutes', now() + interval '4 minutes'", 1),
+        "private text expiry is past 30 days") + " select 'ok';")
+    assert result == "ok"
+
+
+def test_a_private_kind_requires_private_visibility(loaded_schema: None) -> None:
+    """Any registered private kind, not one hardcoded name."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + _fail(
+        """insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                    visibility, occurred_at, received_at, text)
+            values ('00000000-0000-7000-8000-000000000233', '{tenant}', '{account}', 'x.network',
+                    'conversations.private_message', 'pub-kind', 'public', now(), now(), 'hello');
+        """.format(tenant=_TENANT, account=_ACCOUNT),
+        "a private kind requires private visibility") + """
+        insert into conv_private_kinds (id, kind)
+            values ('00000000-0000-7000-8000-0000000000c2', 'networks.example.whisper');
+    """ + _fail(
+        f"""insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                    visibility, occurred_at, received_at, text)
+            values ('00000000-0000-7000-8000-000000000234', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'networks.example.whisper', 'whisper-pub', 'public', now(), now(), 'hello');""",
+        "a private kind requires private visibility") + f"""
+        {_private_row("00000000-0000-7000-8000-000000000235",
+                      expires="now() + interval '1 day'").replace(
+            "conversations.private_message", "networks.example.whisper")}
+        select 'ok';
+    """)
+    assert result == "ok"
+
+
+def test_an_interaction_has_the_visibility_of_its_thread(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    thread = "00000000-0000-7000-8000-000000000236"
+    result = _script(_FIXTURE + f"""
+        insert into conv_threads (id, tenant_id, account_id, network, external_id, visibility,
+                                  started_at, last_activity_at)
+            values ('{thread}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'priv-thread', 'private',
+                    now(), now());
+    """ + _fail(
+        f"""insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                    visibility, occurred_at, received_at, conversation_id, text)
+            values ('00000000-0000-7000-8000-000000000237', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'in-private', 'public', now(), now(), '{thread}', 'hi');""",
+        "an interaction must have its thread visibility") + " select 'ok';")
+    assert result == "ok"
+
+
+def test_a_private_thread_cannot_become_public(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    thread = "00000000-0000-7000-8000-000000000238"
+    result = _script(_FIXTURE + f"""
+        insert into conv_threads (id, tenant_id, account_id, network, external_id, visibility,
+                                  started_at, last_activity_at)
+            values ('{thread}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'stay-private', 'private',
+                    now(), now());
+    """ + _fail(
+        f"""update conv_threads set visibility = 'public' where id = '{thread}';""",
+        "private thread visibility cannot become public"))
+    assert result == "ok"
+
+
+def test_an_update_clears_private_text_when_the_right_to_keep_it_is_gone(
+    loaded_schema: None,
+) -> None:
+    """A passed expiry no longer blocks marking the row or deleting its thread."""
+    assert loaded_schema is None
+    thread = "00000000-0000-7000-8000-000000000239"
+    row = "00000000-0000-7000-8000-00000000023a"
+    other = "00000000-0000-7000-8000-00000000023b"
+    result = _script(_FIXTURE + f"""
+        insert into conv_threads (id, tenant_id, account_id, network, external_id, visibility,
+                                  started_at, last_activity_at)
+            values ('{thread}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'exp-thread', 'private',
+                    now(), now());
+        {_private_row(row, expires="now() + interval '1 day'")}
+        {_private_row(other, expires="now() + interval '1 day'")}
+        update conv_interactions set conversation_id = '{thread}' where id = '{other}';
+        alter table conv_interactions disable trigger conv_interactions_private_text;
+        update conv_interactions
+            set text_expires_at = now() - interval '1 minute'
+            where id in ('{row}', '{other}');
+        alter table conv_interactions enable trigger conv_interactions_private_text;
+        update conv_interactions set language = 'ar' where id = '{row}';
+        delete from conv_threads where id = '{thread}';
+    """ + _fail(
+        f"""update conv_interactions set text = 'rewritten' where id = '{row}';""",
+        "private text needs consent or expiry") + f"""
+        select case
+            when (select text from conv_interactions where id = '{row}') <> ''
+                then 'the-expired-text-stayed'
+            when (select language from conv_interactions where id = '{row}') <> 'ar'
+                then 'the-update-was-lost'
+            when (select text from conv_interactions where id = '{other}') <> ''
+                then 'deleting-the-thread-left-the-text'
+            when (select conversation_id from conv_interactions where id = '{other}') is not null
+                then 'the-thread-was-not-deleted'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_deleted_on_the_network_clears_the_text(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    public = "00000000-0000-7000-8000-00000000023c"
+    private = "00000000-0000-7000-8000-00000000023d"
+    consent = "00000000-0000-7000-8000-00000000023e"
+    result = _script(_FIXTURE + f"""
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('{public}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'gone-public', 'public', now(), now(), 'hello');
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(private, consent=consent)}
+        update conv_interactions set deleted_on_network_at = now()
+            where id in ('{public}', '{private}');
+        select case
+            when (select text from conv_interactions where id = '{public}') <> ''
+                then 'the-public-text-stayed'
+            when (select text from conv_interactions where id = '{private}') <> ''
+                then 'the-private-text-stayed'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_release_clears_text_unless_consent_is_valid(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    expiry_only = "00000000-0000-7000-8000-00000000023f"
+    consented = "00000000-0000-7000-8000-000000000240"
+    consent = "00000000-0000-7000-8000-000000000241"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(expiry_only, expires="now() + interval '10 days'")}
+        {_private_row(consented, consent=consent)}
+        select kazmax_release_interaction_text('{_TENANT}', '{expiry_only}');
+        select kazmax_release_interaction_text('{_TENANT}', '{consented}');
+        select case
+            when (select text from conv_interactions where id = '{expiry_only}') <> ''
+                then 'expiry-alone-kept-the-text'
+            when (select text from conv_interactions where id = '{consented}') <> 'secret'
+                then 'valid-consent-was-cleared'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_an_unreadable_private_text_setting_means_30_days(loaded_schema: None) -> None:
+    """A number bigger than an integer, or not a number, is the default. It does not raise."""
+    assert loaded_schema is None
+    setting = "00000000-0000-7000-8000-000000000242"
+    huge = "00000000-0000-7000-8000-000000000243"
+    result = _script(_FIXTURE + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{setting}', '{_TENANT}', 'conversations.private_text.max_days',
+                    '100000000000000000000'::jsonb);
+        {_private_row(huge, expires="now() + interval '1 day'")}
+    """ + _fail(
+        _private_row("00000000-0000-7000-8000-000000000244",
+                     expires="now() + interval '31 days'"),
+        "private text expiry is past 30 days") + f"""
+        update tenant_settings set value = '{{"days": 7}}'::jsonb where id = '{setting}';
+        {_private_row("00000000-0000-7000-8000-000000000245", expires="now() + interval '1 day'")}
+        select 'ok';
     """)
     assert result == "ok"
 

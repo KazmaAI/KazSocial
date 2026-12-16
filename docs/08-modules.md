@@ -443,7 +443,7 @@ is Grok through the xAI API, xAI's own terms apply as well.
 |---|---|
 | Reply automatically only to people who engaged first, at most one reply per interaction | `x.floor.engaged_first`, `x.floor.one_reply`. Summons and mentions qualify |
 | No automatic replies to random users, and no uninvited mentions | `x.floor.engaged_first`, `x.floor.no_uninvited_mention`. A watch never replies on its own |
-| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, الغاء, إلغاء and توقف. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
+| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, unsubscribe, cancel, الغاء, إلغاء, توقف, إيقاف and ايقاف. They are compared after `kazmax.kernel.text.fold`, and only when the message is the word or starts with it. A sentence that contains the word does not opt the person out. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
 | Storing DM content needs the person's express, informed consent | The text is `conv_interactions.text`. It is kept only with consent that is granted, not withdrawn, for `store_private_text`, and for that same person, or with an expiry a conversations job clears. A foreign key alone is not consent. `memory` keeps a copy only with the same consent |
 | No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". An account watch is active only while its consent is granted, not withdrawn, for `account_watch`, and for that same person. Whether a public company account may be watched without consent is an open question |
 | Do not track, alert on or monitor a protest, rally or community organising meeting | `x.floor.no_sensitive_event`. It applies to every monitor, stream rule, trend watch and spike alert |
@@ -587,12 +587,17 @@ or monitoring of a protest, a rally or a community organising meeting.
    `audience_person`, and `subject_key_hash` equal to that person's digest.
    A foreign key alone does not prove it. A refused record, a withdrawn
    record, another person, another purpose, or a person with no digest is
-   refused. `text_expires_at` may not be later than `received_at` plus 30
-   days, on insert and on update. The setting
-   `conversations.private_text.max_days` on `tenant_settings` may set a
-   shorter cap. A larger number still means 30 days.
-   `received_at` of a private row cannot be moved, and visibility cannot
-   change from private to public.
+   refused. The cap is 30 days from the earlier of `received_at` and
+   `now()`, on insert and on update. `received_at` may not be later than
+   `now()` plus 5 minutes. A private row's `received_at` cannot be moved.
+   The setting `conversations.private_text.max_days` on `tenant_settings`
+   may set a shorter cap. A larger number still means 30 days. A value
+   that cannot be read means 30 days, and it does not raise.
+   Visibility cannot change from private to public, on the interaction or
+   on the thread. A kind in `conv_private_kinds` requires private
+   visibility. A network registers another kind by inserting it. An
+   interaction has the visibility of its thread. When
+   `deleted_on_network_at` is set, the text is cleared, public or private.
    `conv_people.subject_key_hash` is a keyed HMAC of the network and
    `external_user_id` together. The account id is not an input, so the same
    person on two connected accounts of one tenant has the same digest. The
@@ -607,12 +612,16 @@ or monitoring of a protest, a rally or a community organising meeting.
    before a digest is removed. Changing a digest, or moving a row to another
    person, clears text that would otherwise be left without valid consent.
    Withdrawing consent (`withdrawn_at` set, or `granted` set to false) or
-   deleting the record clears the text that has no unexpired expiry. Text
-   with an unexpired expiry stays.
-   `conversations.job.clear_expired_private_text` is a stub. Conversations
-   owns the clearing. The same method is on `ConversationStorePort`. Flows
-   asks that port when a reply, a quote or a private send is handled. It
-   does not delete the text itself.
+   deleting the record clears every text that cites it, including text
+   that still has an unexpired expiry. A withdrawal is the person saying
+   stop. On a later update, when the expiry has passed or the consent is
+   gone, the guard clears the text and lets the update through. It raises
+   only when the update itself writes text without a right to keep it.
+   `conversations.job.clear_expired_private_text` clears only expired rows.
+   `ConversationStorePort.release_interaction_text` clears one interaction
+   unless consent is valid. An expiry alone does not keep it. Flows ask
+   for that release when a reply is handled or refused. A dismissal asks
+   for it too.
 2. **Outbound direct messages and outbound X Chat messages** are not
    interactions. They are `conv_publications` of the draft that was sent.
    The text is `conv_draft_versions.text`, which the organisation wrote.

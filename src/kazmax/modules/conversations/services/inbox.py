@@ -74,7 +74,10 @@ class InboxService:
         not_wired("conversations.inbox.counts")
 
     async def dismiss(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """Dismiss the interaction. Its inbox item becomes ignored."""
+        """Dismiss the interaction. Its inbox item becomes ignored.
+
+        A dismissal asks ``ConversationStorePort.release_interaction_text``.
+        """
         not_wired("conversations.inbox.dismiss")
 
     async def draft_reply(self, ctx: Context, interaction_id: InteractionId) -> DraftId:

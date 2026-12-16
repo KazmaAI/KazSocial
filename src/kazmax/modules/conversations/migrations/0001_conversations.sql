@@ -320,8 +320,22 @@ alter table conv_intake_cursors enable row level security;
 alter table conv_intake_cursors force row level security;
 create policy conv_intake_cursors_tenant on conv_intake_cursors using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
+-- Kinds that carry private text. A network registers another by inserting its kind.
+-- The rule does not name one kind.
+create table conv_private_kinds (
+    id uuid primary key,
+    kind text not null unique,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+create trigger conv_private_kinds_touch before update on conv_private_kinds
+    for each row execute function kazmax_touch_updated_at();
+insert into conv_private_kinds (id, kind)
+    values ('00000000-0000-7000-8000-0000000000c1', 'conversations.private_message');
+
 -- An organisation may shorten the 30-day cap. A larger setting still means 30 days.
 -- The number comes from tenancy. This function does not select tenant_settings.
+-- The cap is measured from the earlier of received_at and now().
 create function kazmax_private_text_max_age(p_tenant uuid)
     returns interval
     language sql
@@ -348,7 +362,15 @@ create function kazmax_guard_private_text()
     as $$
 declare
     cap interval;
+    base timestamptz;
+    thread_visibility text;
+    writing_text boolean;
+    expiry_changed boolean;
+    has_right boolean;
 begin
+    if NEW.deleted_on_network_at is not null then
+        NEW.text := '';
+    end if;
     if TG_OP = 'UPDATE' and OLD.visibility = 'private' and NEW.visibility is distinct from 'private' then
         raise exception 'private visibility cannot become public';
     end if;
@@ -356,29 +378,53 @@ begin
        and NEW.received_at is distinct from OLD.received_at then
         raise exception 'received_at of a private row cannot move';
     end if;
-    if NEW.visibility = 'private' and NEW.text <> '' and NEW.text_expires_at is not null then
-        cap := kazmax_private_text_max_age(NEW.tenant_id);
-        if NEW.text_expires_at > NEW.received_at + interval '30 days' then
-            raise exception 'private text expiry is past 30 days';
-        end if;
-        if NEW.text_expires_at > NEW.received_at + cap then
-            raise exception 'private text expiry exceeds the organisation setting';
+    if TG_OP = 'INSERT' and NEW.received_at > now() + interval '5 minutes' then
+        raise exception 'received_at cannot be in the future';
+    end if;
+    if TG_OP = 'UPDATE' and NEW.received_at is distinct from OLD.received_at
+       and NEW.received_at > now() + interval '5 minutes' then
+        raise exception 'received_at cannot be in the future';
+    end if;
+    if NEW.conversation_id is not null then
+        select visibility into thread_visibility
+        from conv_threads
+        where tenant_id = NEW.tenant_id and id = NEW.conversation_id;
+        if thread_visibility is not null and NEW.visibility is distinct from thread_visibility then
+            raise exception 'an interaction must have its thread visibility';
         end if;
     end if;
+    if NEW.visibility is distinct from 'private'
+       and exists (select 1 from conv_private_kinds where kind = NEW.kind) then
+        raise exception 'a private kind requires private visibility';
+    end if;
     if NEW.visibility = 'private' and NEW.text <> '' then
-        if NEW.text_expires_at is not null and NEW.text_expires_at > now() then
-            return NEW;
+        base := least(NEW.received_at, now());
+        cap := kazmax_private_text_max_age(NEW.tenant_id);
+        writing_text := TG_OP = 'INSERT';
+        expiry_changed := TG_OP = 'INSERT';
+        if TG_OP = 'UPDATE' then
+            writing_text := NEW.text is distinct from OLD.text;
+            expiry_changed := NEW.text_expires_at is distinct from OLD.text_expires_at;
         end if;
-        if kazmax_private_text_consented(
-            NEW.tenant_id, NEW.consent_record_id, kazmax_person_digest(NEW.tenant_id, NEW.person_id)
-        ) then
-            return NEW;
+        if NEW.text_expires_at is not null and (writing_text or expiry_changed) then
+            if NEW.text_expires_at > base + interval '30 days' then
+                raise exception 'private text expiry is past 30 days';
+            end if;
+            if NEW.text_expires_at > base + cap then
+                raise exception 'private text expiry exceeds the organisation setting';
+            end if;
         end if;
-        if TG_OP = 'UPDATE' and NEW.person_id is distinct from OLD.person_id then
+        has_right := (NEW.text_expires_at is not null and NEW.text_expires_at > now()
+                      and NEW.text_expires_at <= base + interval '30 days'
+                      and NEW.text_expires_at <= base + cap)
+            or kazmax_private_text_consented(
+                NEW.tenant_id, NEW.consent_record_id, kazmax_person_digest(NEW.tenant_id, NEW.person_id));
+        if not has_right then
+            if writing_text then
+                raise exception 'private text needs consent or expiry';
+            end if;
             NEW.text := '';
-            return NEW;
         end if;
-        raise exception 'private text needs consent or expiry';
     end if;
     return NEW;
 end;
@@ -388,7 +434,23 @@ create trigger conv_interactions_private_text
     before insert or update on conv_interactions
     for each row execute function kazmax_guard_private_text();
 
--- Text with an unexpired expiry stays. Everything else that cited this consent is cleared.
+create function kazmax_guard_thread_visibility()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    if TG_OP = 'UPDATE' and OLD.visibility = 'private' and NEW.visibility is distinct from 'private' then
+        raise exception 'private thread visibility cannot become public';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_threads_visibility
+    before update on conv_threads
+    for each row execute function kazmax_guard_thread_visibility();
+
+-- A withdrawal or a refusal clears every text that cites the record, expiry or not.
 create function kazmax_consent_update_clears_private_text()
     returns trigger
     language plpgsql
@@ -398,9 +460,7 @@ begin
         set text = ''
         where i.tenant_id = NEW.tenant_id
           and i.consent_record_id = NEW.id
-          and i.visibility = 'private'
           and i.text <> ''
-          and (i.text_expires_at is null or i.text_expires_at <= now())
           and not kazmax_private_text_consented(
               i.tenant_id, i.consent_record_id, kazmax_person_digest(i.tenant_id, i.person_id));
     return NEW;
@@ -421,9 +481,7 @@ begin
         set text = ''
         where tenant_id = OLD.tenant_id
           and consent_record_id = OLD.id
-          and visibility = 'private'
-          and text <> ''
-          and (text_expires_at is null or text_expires_at <= now());
+          and text <> '';
     return OLD;
 end;
 $$;
@@ -474,3 +532,18 @@ $$;
 create trigger conv_people_forget_private_text
     before delete on conv_people
     for each row execute function kazmax_forget_person_private_text();
+
+-- After a reply is handled, refused or dismissed. An expiry alone does not keep the text.
+create function kazmax_release_interaction_text(p_tenant uuid, p_interaction uuid)
+    returns void
+    language plpgsql
+    as $$
+begin
+    update conv_interactions i
+        set text = ''
+        where i.tenant_id = p_tenant
+          and i.id = p_interaction
+          and not kazmax_private_text_consented(
+              i.tenant_id, i.consent_record_id, kazmax_person_digest(i.tenant_id, i.person_id));
+end;
+$$;

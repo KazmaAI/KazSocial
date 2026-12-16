@@ -260,7 +260,9 @@ create function kazmax_tenant_setting_int(p_tenant uuid, p_key text)
     stable
     as $$
     select case
-        when jsonb_typeof(value) = 'number' and (value #>> '{}') ~ '^[0-9]+$'
+        when jsonb_typeof(value) = 'number'
+         and (value #>> '{}') ~ '^[0-9]+$'
+         and (value #>> '{}')::numeric <= 2147483647
             then (value #>> '{}')::int
         else null
     end

@@ -10,19 +10,19 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Direct messages and X Chat are conversations. `x_chat_state` keeps the encryption flag. Mismatch count 22. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Private-text holes are closed. Mismatch count 22. `core.text.fold` is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,806 pass, including the schema load when
+- **Tests:** 1,816 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,626 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,628 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -234,6 +234,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, private-text repair. The expiry cap counts from
+  the earlier of `received_at` and `now()`, and `received_at` cannot be in
+  the future. A private kind requires private visibility. A withdrawal
+  clears every text that cites it. A handled reply releases one interaction
+  unless consent is valid. 1,816 tests. Nothing else is wired. Next: the
+  remaining `x_` tables.
 - **17 Dec 2026**, step 6a, direct messages and X Chat. The four tables are
   gone. A conversation is `conv_threads`. Inbound text is an interaction
   under consent or a 30-day expiry. Outbound text is the organisation's

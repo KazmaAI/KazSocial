@@ -71,7 +71,9 @@ class ThreadStatus(StrEnum):
 
 #: Words that stop every further private message. An organisation may add words.
 #: It cannot remove these. They apply to every network that has private messages.
-PRIVATE_OPT_OUT_WORDS: Final[frozenset[str]] = frozenset({"stop", "الغاء", "إلغاء", "توقف"})
+PRIVATE_OPT_OUT_WORDS: Final[frozenset[str]] = frozenset({
+    "stop", "unsubscribe", "cancel", "الغاء", "إلغاء", "توقف", "إيقاف", "ايقاف",
+})
 
 
 class LinkState(StrEnum):
@@ -656,7 +658,16 @@ class ConversationStorePort(Port):
     async def clear_expired_private_text(self, ctx: Context) -> int:
         """Clear private text whose expiry has passed. How many rows changed.
 
-        Flows asks for this when a reply is handled. A scheduled job asks too.
+        The scheduled job asks for this. A handled reply asks
+        :meth:`release_interaction_text` for that one interaction.
+        """
+
+    @abstractmethod
+    async def release_interaction_text(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """Clear one interaction's text unless consent to keep it is valid.
+
+        An expiry alone does not keep the text. Flows ask for this when a
+        reply is handled or refused, and a dismissal asks for it too.
         """
 
     @abstractmethod

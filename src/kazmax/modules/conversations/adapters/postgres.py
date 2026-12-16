@@ -180,6 +180,9 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def clear_expired_private_text(self, ctx: Context) -> int:
         self._not_wired()
 
+    async def release_interaction_text(self, ctx: Context, interaction_id: InteractionId) -> None:
+        self._not_wired()
+
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     ) -> IntakeCursor:

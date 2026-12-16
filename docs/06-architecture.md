@@ -87,7 +87,8 @@ secrets are never stored in these tables: a column holds a reference into
 the vault (`secret_refs`).
 
 **Global tables** (no `tenant_id`): `tenants`, `users`, `user_identities`,
-`user_credentials`, `user_sessions`, `schema_migrations`, `tenant_routes`.
+`user_credentials`, `user_sessions`, `schema_migrations`, `tenant_routes`,
+`conv_private_kinds` (interaction kinds that require private visibility).
 
 `tenant_routes` is the only global table that names a tenant. It maps an
 outside key to its organisation for the work that arrives before any

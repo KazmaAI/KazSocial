@@ -52,6 +52,8 @@ OPTIONS: tuple[Option, ...] = (
     _table("conversations.table.publications", "conv_publications", "publications", "المنشورات"),
     _table("conversations.table.inbox_items", "conv_inbox_items", "inbox items", "عناصر صندوق الوارد"),
     _table("conversations.table.intake_cursors", "conv_intake_cursors", "intake cursors", "مؤشرات الاستقبال"),
+    _table("conversations.table.private_kinds", "conv_private_kinds", "private interaction kinds",
+           "أنواع التفاعل الخاص"),
     Option("conversations.intake.advance", _M,
            B("Advance an intake cursor with the interactions it covers",
              "تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها"),
@@ -148,5 +150,10 @@ OPTIONS: tuple[Option, ...] = (
     Option("conversations.job.clear_expired_private_text", _M,
            B("Clear expired private text", "مسح النص الخاص المنتهي"),
            f"{_P}.services.private:PrivateTextService.clear_expired_private_text",
-           notes="Conversations owns the clearing. Flows asks the store port when a reply is handled."),
+           notes="The job only. A handled reply releases that one interaction."),
+    Option("conversations.private.release_text", _M,
+           B("Release one interaction's private text", "تحرير نص تفاعل واحد"),
+           f"{_P}.ports:ConversationStorePort.release_interaction_text",
+           notes="Clears the text unless consent is valid. "
+                 "Flows call it when a reply is handled or refused."),
 )
