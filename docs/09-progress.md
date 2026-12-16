@@ -10,19 +10,19 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Private-text holes are closed. Mismatch count 22. `core.text.fold` is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. The remaining `x_` tables are limited. Mismatch count 0. `core.text.fold` is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,816 pass, including the schema load when
+- **Tests:** 1,827 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,628 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,624 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -234,6 +234,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, the remaining `x_` tables. `x_list_members` and
+  `x_follow_snapshots` are gone. An account watch is active only with
+  `account_watch` consent. A query that names another person is refused.
+  `x_user_metrics` holds only the connected account. Every `x_` record
+  matches its table. Mismatch count 0. 1,827 tests. 2,624 options.
+  Nothing else is wired. Next: the tools, the foreign keys, `ActionType`,
+  then the deletion event. Step 6b still needs its own GO.
 - **17 Dec 2026**, step 6a, private-text repair. The expiry cap counts from
   the earlier of `received_at` and `now()`, and `received_at` cannot be in
   the future. A private kind requires private visibility. A withdrawal

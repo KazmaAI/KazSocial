@@ -124,7 +124,9 @@ create policy consent_records_tenant on consent_records using (tenant_id = curre
 
 -- Whether one consent record may hold private text for a digest.
 -- The caller passes the digest. This function does not read another module.
-create function kazmax_private_text_consented(p_tenant uuid, p_consent uuid, p_digest bytea)
+create function kazmax_private_text_consented(
+    p_tenant uuid, p_consent uuid, p_digest bytea,
+    p_purpose text default 'store_private_text')
     returns boolean
     language sql
     stable
@@ -136,7 +138,7 @@ create function kazmax_private_text_consented(p_tenant uuid, p_consent uuid, p_d
           and c.id = p_consent
           and c.granted
           and c.withdrawn_at is null
-          and c.purpose = 'store_private_text'
+          and c.purpose = p_purpose
           and c.subject_kind = 'audience_person'
           and c.subject_key_hash = p_digest
     );

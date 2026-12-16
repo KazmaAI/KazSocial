@@ -166,7 +166,6 @@ create table x_lists (
     name text not null,
     description text,
     private boolean not null default false,
-    owner_x_user_id text,
     member_count integer,
     synced_at timestamptz,
     created_at timestamptz not null default now(),
@@ -182,29 +181,7 @@ alter table x_lists enable row level security;
 alter table x_lists force row level security;
 create policy x_lists_tenant on x_lists using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- Members of each list, by X user id.
-create table x_list_members (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    list_id uuid not null,
-    x_user_id text not null,
-    added_at timestamptz,
-    removed_at timestamptz,
-    added_by_kazmax boolean not null default false,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, list_id, x_user_id),
-    unique (tenant_id, id),
-    foreign key (tenant_id, list_id) references x_lists (tenant_id, id) on delete cascade
-);
-create index x_list_members_tenant_idx on x_list_members (tenant_id, created_at);
-create trigger x_list_members_touch before update on x_list_members
-    for each row execute function kazmax_touch_updated_at();
-alter table x_list_members enable row level security;
-alter table x_list_members force row level security;
-create policy x_list_members_tenant on x_list_members using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- Spaces (live audio) hosted or followed.
+-- Spaces (live audio) hosted or followed. Hosts are read live and not stored.
 create table x_spaces (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -215,7 +192,6 @@ create table x_spaces (
     scheduled_start timestamptz,
     started_at timestamptz,
     ended_at timestamptz,
-    host_x_user_ids text[] not null default '{}',
     participant_count integer,
     lang text,
     created_at timestamptz not null default now(),
@@ -276,14 +252,12 @@ alter table x_bookmarks enable row level security;
 alter table x_bookmarks force row level security;
 create policy x_bookmarks_tenant on x_bookmarks using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- Likes given by each account, and likes it received.
+-- Likes the connected account gave. Another user's like is not stored.
 create table x_likes (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
     x_account_id uuid not null,
     x_post_id text not null,
-    direction text not null check (direction in ('given', 'received')),
-    x_user_id text,
     liked_at timestamptz,
     removed_at timestamptz,
     created_at timestamptz not null default now(),
@@ -298,31 +272,6 @@ create trigger x_likes_touch before update on x_likes
 alter table x_likes enable row level security;
 alter table x_likes force row level security;
 create policy x_likes_tenant on x_likes using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- Follower and following snapshots; the id list is a stored file.
-create table x_follow_snapshots (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    x_account_id uuid not null,
-    kind text not null check (kind in ('followers', 'following')),
-    taken_at timestamptz not null,
-    total integer,
-    media_object_id uuid,
-    added_count integer,
-    removed_count integer,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, media_object_id) references media_objects (tenant_id, id) on delete set null (media_object_id)
-);
-create index x_follow_snapshots_tenant_idx on x_follow_snapshots (tenant_id, created_at);
-create index x_follow_snapshots_x_account_id_kind_taken_at_idx on x_follow_snapshots (tenant_id, x_account_id, kind, taken_at);
-create trigger x_follow_snapshots_touch before update on x_follow_snapshots
-    for each row execute function kazmax_touch_updated_at();
-alter table x_follow_snapshots enable row level security;
-alter table x_follow_snapshots force row level security;
-create policy x_follow_snapshots_tenant on x_follow_snapshots using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- Raw Account Activity events, de-duplicated (outside text, read behind the data fence).
 create table x_account_activity_events (
@@ -477,3 +426,121 @@ create trigger x_monitor_matches_touch before update on x_monitor_matches
 alter table x_monitor_matches enable row level security;
 alter table x_monitor_matches force row level security;
 create policy x_monitor_matches_tenant on x_monitor_matches using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- x_user_id must be the connected account. The id is read through conversations.
+create function kazmax_guard_x_user_metrics()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    own text;
+begin
+    own := kazmax_account_external_id(NEW.tenant_id, NEW.x_account_id);
+    if own is null or NEW.x_user_id is distinct from own then
+        raise exception 'metrics of another user';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger x_user_metrics_own_account
+    before insert or update on x_user_metrics
+    for each row execute function kazmax_guard_x_user_metrics();
+
+-- Stop these watches and delete the posts only they stored.
+-- p_only limits the stop to those ids. Otherwise every watch of the consent or the person stops.
+create function kazmax_x_stop_account_watches(
+    p_tenant uuid, p_consent uuid, p_person uuid, p_only uuid[] default null)
+    returns void
+    language plpgsql
+    as $$
+declare
+    ids uuid[];
+    posts uuid[];
+begin
+    if p_only is not null then
+        ids := p_only;
+    else
+        select array_agg(id) into ids
+        from x_monitors
+        where tenant_id = p_tenant
+          and ((p_consent is not null and consent_record_id = p_consent)
+            or (p_person is not null and person_id = p_person));
+    end if;
+    if ids is null then
+        return;
+    end if;
+    if cardinality(ids) = 0 then
+        return;
+    end if;
+    select array_agg(distinct post_id) into posts
+    from x_monitor_matches
+    where tenant_id = p_tenant and monitor_id = any (ids) and post_id is not null;
+    delete from x_monitor_matches
+    where tenant_id = p_tenant and monitor_id = any (ids);
+    update x_monitors set active = false
+    where tenant_id = p_tenant and id = any (ids);
+    if posts is not null then
+        delete from x_posts p
+        where p.tenant_id = p_tenant
+          and p.id = any (posts)
+          and not exists (
+              select 1 from x_monitor_matches m
+              where m.tenant_id = p.tenant_id and m.post_id = p.id);
+    end if;
+end;
+$$;
+
+-- The digest is the watched person's, not the consent row's own hash.
+create function kazmax_x_consent_stops_watch()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    bad uuid[];
+begin
+    if TG_OP = 'DELETE' then
+        if OLD.purpose = 'account_watch' then
+            perform kazmax_x_stop_account_watches(OLD.tenant_id, OLD.id, null);
+        end if;
+        return OLD;
+    end if;
+    if OLD.purpose = 'account_watch' then
+        select array_agg(m.id) into bad
+        from x_monitors m
+        where m.tenant_id = NEW.tenant_id
+          and m.consent_record_id = NEW.id
+          and not coalesce(kazmax_private_text_consented(
+              NEW.tenant_id, NEW.id,
+              kazmax_person_digest(NEW.tenant_id, m.person_id),
+              'account_watch'), false);
+        if bad is not null then
+            perform kazmax_x_stop_account_watches(NEW.tenant_id, null, null, bad);
+        end if;
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger consent_records_stop_account_watch
+    after update of granted, withdrawn_at, purpose, subject_kind, subject_key_hash
+    on consent_records
+    for each row execute function kazmax_x_consent_stops_watch();
+
+create trigger consent_records_delete_account_watch
+    before delete on consent_records
+    for each row execute function kazmax_x_consent_stops_watch();
+
+create function kazmax_x_person_stops_watch()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    perform kazmax_x_stop_account_watches(OLD.tenant_id, null, OLD.id);
+    return OLD;
+end;
+$$;
+
+create trigger conv_people_stop_account_watch
+    before delete on conv_people
+    for each row execute function kazmax_x_person_stops_watch();

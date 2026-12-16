@@ -44,8 +44,8 @@ calling it raises `NotWired`.
 | evals | 41 | 0 | 41 |
 | flows | 19 | 0 | 19 |
 | governor | 183 | 0 | 183 |
-| networks.x | 578 | 0 | 578 |
-| **all** | **2628** | **65** | **2563** |
+| networks.x | 574 | 0 | 574 |
+| **all** | **2624** | **65** | **2559** |
 
 ## core
 
@@ -2694,7 +2694,6 @@ calling it raises `NotWired`.
 | `x.workflow.lists.members` | A list's members | أعضاء القائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.members` |
 | `x.workflow.lists.pin` | Pin or unpin a list | تثبيت قائمة أو إلغاء تثبيتها | stub | `py:kazmax.modules.networks.x.services.lists:XListService.pin` |
 | `x.workflow.lists.remove_member` | Remove someone from a list | إزالة شخص من قائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.remove_member` |
-| `x.workflow.lists.sync` | Bring a list's members in step | مزامنة أعضاء القائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.sync_members` |
 | `x.workflow.lists.timeline` | Read a list's posts | قراءة منشورات القائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.timeline` |
 | `x.workflow.lists.update` | Rename or describe a list | إعادة تسمية قائمة أو وصفها | stub | `py:kazmax.modules.networks.x.services.lists:XListService.update` |
 | `x.workflow.live.chat` | Write in a broadcast's chat | الكتابة في دردشة البث | stub | `py:kazmax.modules.networks.x.services.live:XLiveService.chat` |
@@ -2726,14 +2725,13 @@ calling it raises `NotWired`.
 | `x.workflow.mentions.triage` | Decide whether to answer a mention | تحديد ما إذا كان يُرد على الإشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.triage` |
 | `x.workflow.metrics.analytics` | Post analytics | تحليلات المنشورات | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.post_analytics` |
 | `x.workflow.metrics.collect_due` | Collect metrics on schedule after posting | جمع المقاييس وفق جدول بعد النشر | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.collect_due` |
-| `x.workflow.metrics.follower_changes` | Who followed and unfollowed | من تابع ومن ألغى المتابعة | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.follower_changes` |
-| `x.workflow.metrics.follower_snapshot` | Snapshot followers | لقطة للمتابعين | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.follower_snapshot` |
+| `x.workflow.metrics.follower_changes` | Change in the follower total | تغير مجموع المتابعين | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.follower_changes` |
+| `x.workflow.metrics.follower_snapshot` | Read the follower total | قراءة مجموع المتابعين | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.follower_snapshot` |
 | `x.workflow.metrics.media` | Media analytics | تحليلات الوسائط | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.media_analytics` |
 | `x.workflow.metrics.poll_results` | Read a poll's results | قراءة نتائج استطلاع الرأي | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.poll_results` |
 | `x.workflow.metrics.posts` | Collect post metrics | جمع مقاييس المنشورات | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.collect_posts` |
 | `x.workflow.metrics.top_posts` | Best-performing posts | المنشورات الأفضل أداءً | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.top_posts` |
 | `x.workflow.metrics.users` | Collect account metrics | جمع مقاييس الحساب | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.collect_account` |
-| `x.workflow.monitor.competitor` | Competitor snapshot | لقطة عن المنافس | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.competitor_snapshot` |
 | `x.workflow.monitor.create` | Watch a keyword, search or account | مراقبة كلمة أو بحث أو حساب | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.create` |
 | `x.workflow.monitor.delete` | Stop and remove a monitor | إيقاف مراقبة وحذفها | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.delete` |
 | `x.workflow.monitor.from_stream` | Monitor matches from the stream | مطابقات المراقبة من التدفق | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.on_stream_event` |
@@ -2807,9 +2805,7 @@ calling it raises `NotWired`.
 | `x.workflow.table.chat_state` | Table: X Chat encryption | جدول: تشفير دردشة X | stub | `table:x_chat_state` |
 | `x.workflow.table.communities` | Table: Communities | جدول: المجتمعات | stub | `table:x_communities` |
 | `x.workflow.table.community_notes` | Table: Community Notes | جدول: ملاحظات المجتمع | stub | `table:x_community_notes` |
-| `x.workflow.table.follow_snapshots` | Table: follower snapshots | جدول: لقطات المتابعين | stub | `table:x_follow_snapshots` |
 | `x.workflow.table.likes` | Table: likes given | جدول: الإعجابات الممنوحة | stub | `table:x_likes` |
-| `x.workflow.table.list_members` | Table: list members | جدول: أعضاء القوائم | stub | `table:x_list_members` |
 | `x.workflow.table.lists` | Table: lists | جدول: القوائم | stub | `table:x_lists` |
 | `x.workflow.table.media` | Table: media and alt text | جدول: الوسائط ونصوصها البديلة | stub | `table:x_media` |
 | `x.workflow.table.monitor_matches` | Table: posts monitors found | جدول: المنشورات التي عثرت عليها المراقبات | stub | `table:x_monitor_matches` |

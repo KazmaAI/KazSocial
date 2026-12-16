@@ -129,7 +129,8 @@ def test_only_table_anchors_wait_for_the_migrations() -> None:
 def test_table_options_are_exactly_the_x_tables_of_the_data_model() -> None:
     tables = {opt.anchor.partition(":")[2] for opt in OPTIONS if opt.anchor.startswith("table:")}
     assert tables == _architecture_x_tables()
-    assert len(tables) == 29
+    # x_list_members and x_follow_snapshots are gone.
+    assert len(tables) == 27
 
 
 def test_table_anchors_resolve_against_the_data_model() -> None:
@@ -167,10 +168,11 @@ def _count(kind: str) -> int:
 def test_catalogue_counts() -> None:
     counts: dict[str, Any] = {"xop": _count("xop:"), "table": _count("table:"), "py": _count("py:")}
     assert counts["xop"] == 276
-    assert counts["table"] == 29
-    # 7 Python options left X: read, draft, reply, send and opt-out of a DM,
-    # and reply and send of X Chat. They live on conversations and flows.
-    assert counts["py"] >= 273
+    # x_list_members and x_follow_snapshots are gone.
+    assert counts["table"] == 27
+    # 7 Python options left X for conversations and flows. Two more left in 10f:
+    # competitor_snapshot and lists.sync. The floor is the old floor minus those two.
+    assert counts["py"] >= 271
 
 
 def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None:
@@ -263,8 +265,8 @@ def test_only_x_account_details_references_conv_accounts() -> None:
     assert sql.lower().count("references conv_accounts") == 1
 
 
-def test_seven_x_records_match_their_tables_and_the_mismatch_count_is_22() -> None:
-    """Accounts, posts, threads, media, polls and chat state match. The rest stay unmatched."""
+def test_every_x_table_has_a_matching_record() -> None:
+    """Every x_ table has a record that names it and matches its columns."""
     import dataclasses
 
     from kazmax.kernel import gates
@@ -280,11 +282,26 @@ def test_seven_x_records_match_their_tables_and_the_mismatch_count_is_22() -> No
         if isinstance(cls, type) and dataclasses.is_dataclass(cls) and cls.__module__ == ports.__name__:
             for table in gates._record_tables(cls):
                 named[table] = cls.__name__
-    problems = gates.record_problems(modules)
-    matched = {table for table, cls_name in named.items()
-               if table in tables and not any(cls_name in item for item in problems)}
-    assert matched == {
-        "x_account_details", "x_chat_state", "x_media", "x_polls", "x_posts",
-        "x_thread_items", "x_threads",
-    }
-    assert len(tables - matched) == 22
+    problems = [item for item in gates.record_problems(modules) if item.startswith("networks.x:")]
+    x_named = {name for name in named if name.startswith("x_")}
+    assert problems == []
+    assert sorted(tables - x_named) == []
+    assert sorted(x_named - tables) == []
+
+
+def test_monitor_stream_trend_and_spike_options_require_the_floor() -> None:
+    """Those options say they require x.floor.no_sensitive_event."""
+    note = "Requires x.floor.no_sensitive_event."
+    named = {opt.id for opt in OPTIONS if note in opt.notes}
+    monitors = {opt.id for opt in OPTIONS if opt.id.startswith("x.workflow.monitor.")}
+    assert monitors <= named
+    for required in (
+        "x.workflow.table.monitors",
+        "x.api.table.stream_rules",
+        "x.workflow.table.trends_snapshots",
+        "x.workflow.trends.snapshot",
+        "x.workflow.trends.watch",
+        "x.workflow.news.watch",
+        "x.workflow.monitor.spike_alert",
+    ):
+        assert required in named, required

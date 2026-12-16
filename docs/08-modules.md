@@ -563,17 +563,17 @@ or monitoring of a protest, a rally or a community organising meeting.
 | Table | X rule | Consent | What happens |
 |---|---|---|---|
 | `x_monitors` kind `account` | Watching a named person is monitoring. It is allowed only with that person's consent. | The row references `conv_people` and `consent_records`. A foreign key is not enough: the record must be granted, not withdrawn, for purpose `account_watch`, and its subject must be that same person. The database refuses any other record. | Kept. It alerts and drafts. A person sends. It never replies on its own. It can be active only while that consent is valid. Withdrawing consent stops the watch and deletes its matches and the posts only it stored. |
-| `x_monitors` kind `competitor` | A competitor is a named account compared with one's own. That is monitoring without consent. | No consent model is kept for it. | Removed, with `XMonitorSpec.competitor` and `x.workflow.monitor.competitor`, in 10f. |
-| `x_monitors` kind `list` and `fetch_via` `list` | A list watch follows the members. The members are people. | No stored member list is allowed. | Removed in 10f. `fetch_via` `timeline` remains only for kind `account`. |
+| `x_monitors` kind `competitor` | A competitor is a named account compared with one's own. That is monitoring without consent. | No consent model is kept for it. | Removed, with `XMonitorSpec.competitor` and `x.workflow.monitor.competitor`. |
+| `x_monitors` kind `list` and `fetch_via` `list` | A list watch follows the members. The members are people. | No stored member list is allowed. | Removed. `fetch_via` `timeline` remains only for kind `account`. |
 | `x_monitors` query and `x_stream_rules.value` | `from:`, `to:`, `@name`, `list:` and the same operators name a person. | Allowed only when the named person is the connected account, or a person with the same consent record as an account watch. | Any other value is refused. Brand, keyword, hashtag, cashtag, domain, trend and news queries that do not name a person stay. |
 | Volume and share of voice | A brand or keyword total is not a profile of a person. | No person is stored, so no consent record. | Kept for brand and keyword monitors, as totals. No user id, no handle and no post id on those totals. `x_monitors.matched_count` is the volume. Share of voice compares two volumes. |
 | `x_monitor_matches` | A brand-mention match stores a post id, not a user id. | No consent record, because no person is stored. Joining the match to an author is not allowed. | Kept for a monitor of a remaining kind. An account watch's matches are deleted when its consent is withdrawn. |
-| `x_follow_snapshots` | No rule allows a list of who followed or unfollowed. The account's own total is already `x_user_metrics.followers`. | No other person is stored. | The table is removed in 10f. `x.workflow.metrics.follower_snapshot` and `x.workflow.metrics.follower_changes` read `x_user_metrics` for the connected account. The change is the later `followers` total minus the earlier one. The changes option is retitled in 10f, and it no longer returns who. |
-| `x_list_members` | The list-change floor allows the signed-in person to change a list. It does not allow a stored list of those people. | Would name other people. | Removed. `x.workflow.lists.members` reads them live and stores nothing. `x.workflow.lists.sync` is removed in 10f because it would store them. The live read stays declared and off in every profile until X answers. |
+| `x_follow_snapshots` | No rule allows a list of who followed or unfollowed. The account's own total is already `x_user_metrics.followers`. | No other person is stored. | The table is removed. `x.workflow.metrics.follower_snapshot` and `x.workflow.metrics.follower_changes` read `x_user_metrics` for the connected account. The change is the later `followers` total minus the earlier one. The changes option is retitled, and it no longer returns who. |
+| `x_list_members` | The list-change floor allows the signed-in person to change a list. It does not allow a stored list of those people. | Would name other people. | Removed. `x.workflow.lists.members` reads them live and stores nothing. `x.workflow.lists.sync` is removed because it would store them. The live read stays declared and off in every profile until X answers. |
 | `x_likes` | A like is allowed when the signed-in person does it. Another person's like is monitoring. | The kept row is the account's own action and stores a post id, not a person. | `direction` and `x_user_id` are dropped. The like count of a published post stays on `x_post_metrics`. |
 | `x_user_metrics` | The account's own counts are not a profile of someone else. | No other person is stored. | `x_user_id` must be the connected account's own id. Any other user id is refused. |
 | `x_posts.author_x_user_id` and `author_handle` | The author of a quote is a person. Storing them so the quote can be shown with the reply is not a watch. An index on the author is a directory of people. | No consent record. The columns are deleted with the post, and nothing queries by author. | Kept on a quote or a thread post that is not an interaction. The index `x_posts_author_x_user_id_idx` is dropped. |
-| `x_spaces.host_x_user_ids` | The hosts are people. A stored list of them is monitoring. | Would name other people. | Dropped in 10f. Hosts are read live and not stored. That read is the same open question as list members, and it stays off in every profile. |
+| `x_spaces.host_x_user_ids` | The hosts are people. A stored list of them is monitoring. | Would name other people. | Dropped. Hosts are read live and not stored. That read is the same open question as list members, and it stays off in every profile. |
 | One post opened by its link | The member asks for a draft of one post. That is not a monitor and not a history of the author. | Nothing about the author is stored. | No table. 10d declares `x.workflow.draft.from_link`. It stays off in every profile until X answers. |
 
 ### Where a row goes when it is not an `x_` table
@@ -882,6 +882,95 @@ is not stored. Join and leave events are not stored.
 | `conversations.job.clear_expired_private_text` | `(ctx) -> int` | New. The store port has the same method. Flows asks the port. |
 | `conversations.people.subject_digest` | `(ctx, network, external_user_id) -> bytes` | New. The vault holds the key. |
 
+### Operator list read on 17 Dec 2026
+
+The person-naming operators were taken from
+[Search operators](https://docs.x.com/x-api/posts/search/integrate/operators)
+on 17 Dec 2026. The same page is the filtered-stream operator list X
+publishes for building a query. `named_accounts` in
+`kazmax.modules.networks.x.ports` folds the text with
+`kazmax.kernel.text.fold` first, then reads these operators. Grouping,
+quotes, negation and any letter case still count, because fold and the
+match run on the whole value.
+
+| Operator on that page | Names a person | What the function returns |
+|---|---|---|
+| `from:`, `to:`, `retweets_of:` | Yes. Each example is a user. | The value, without a leading `@`. |
+| `@` | Yes. A mention of a username. | The handle. |
+| `list:` | The members of a list. The page's example is `list:123`, a list id, not a handle. | The owner when the value is `user/slug`. Otherwise the whole value. A list id is not an account, so the service refuses it. |
+| `url:` | Only when the value is a profile on `x.com` or `twitter.com`, or `/i/user/<id>`. | That handle or id. A status URL is not a profile. `url:"https://developer.x.com"` is not a profile. |
+| `conversation_id:` | No. The page's example is a post id. | Nothing. `in_reply_to_tweet_id` and `retweets_of_tweet_id` are post ids too. |
+
+### Where the remaining x_ features go
+
+`x_list_members` and `x_follow_snapshots` are gone. `x_lists.owner_x_user_id`,
+`x_spaces.host_x_user_ids`, and `x_likes.direction` and `x_likes.x_user_id`
+are gone. Kind `competitor`, kind `list` and `fetch_via` `list` are gone.
+The consent check is the one function `kazmax_private_text_consented`,
+now `(p_tenant, p_consent, p_digest, p_purpose default 'store_private_text')`.
+An account watch passes purpose `account_watch`. The digest is the watched
+person's digest. A withdrawal, a refusal, a purpose or subject change, a
+hash that no longer matches that person, or deleting the record or the
+person, stops that watch and deletes its matches and the posts only it
+stored. `x_user_metrics.x_user_id` must be the connected account's
+`external_id`. The database reads that id through
+`kazmax_account_external_id`. Any other value raises `metrics of another user`.
+
+| Old home | Signature | New home, or the rule that forbids it |
+|---|---|---|
+| `x.workflow.table.list_members` | the table | Removed. Members are not stored. |
+| `x.workflow.table.follow_snapshots` | the table | Removed. The total is `x_user_metrics.followers`. |
+| API `x-lists/{list_id}/members` | list, create, delete | Removed with `x_list_members`. The live read is `x.workflow.lists.members`. |
+| API `follow-snapshots` | list, get | Removed with `x_follow_snapshots`. |
+| Port `save_list_member` | `(ctx, member: XListMemberRecord) -> None` | Removed with the table. |
+| Port `list_member_records` | `(ctx, list_id) -> tuple[XListMemberRecord, ...]` | Removed with the table. |
+| Port `save_follow_snapshot` | `(ctx, snapshot: XFollowSnapshotRecord) -> None` | Removed with the table. |
+| Port `follow_snapshots` | `(ctx, account_id, direction, page) -> PageOf[XFollowSnapshotRecord]` | Removed with the table. |
+| `x.workflow.lists.sync` | `(ctx, list_id) -> int` | Removed. It would store members. |
+| `x.workflow.lists.members` | `(ctx, list_id) -> tuple[XUserRef, ...]` | Stays. Read live. Nothing is stored. Off in every profile until X answers. |
+| `x.workflow.monitor.competitor` | `(ctx, monitor_id) -> XUserMetricsRecord` | Removed with kind `competitor` and `XMonitorSpec.competitor`. |
+| `x.workflow.metrics.follower_snapshot` | `(ctx, account_id) -> int` | Stays. Reads `x_user_metrics` for the connected account. The old direction and snapshot record are gone. |
+| `x.workflow.metrics.follower_changes` | `(ctx, account_id, since: datetime) -> int` | Stays, retitled. The later `followers` total minus the earlier one. It no longer returns who. |
+| `x.workflow.monitor.create` | `(ctx, workspace_id, spec, *, allowed=frozenset()) -> XMonitorRecord` | Stays. `allowed` is the connected account and each consented person. A name outside that set is refused before the stub. |
+| `x.workflow.monitor.update` | `(ctx, monitor_id, spec, *, allowed=frozenset()) -> XMonitorRecord` | Stays. The same check. |
+| `x.workflow.monitor.validate_query` | `(ctx, account_id, query, *, allowed=frozenset()) -> XStreamRuleChange` | Stays. The same check, for a monitor query and a stream rule. The call to X stays unwired. |
+| `named_accounts` | `(query: str) -> tuple[str, ...]` | New. Pure. No outside call. `XMonitorService` calls it. |
+| `x.workflow.monitor.spike_alert` | `(ctx, monitor_id) -> bool` | Stays. Its notes require `x.floor.no_sensitive_event`. |
+| `x.workflow.monitor.stream_rules` | `(ctx, app_id) -> XStreamRuleChange` | Stays. Each rule value is checked by `validate_query`. The notes require the floor. |
+| `x.workflow.trends.watch` | `(ctx, workspace_id, topics: frozenset[str], woeids: frozenset[XWoeid]) -> None` | Stays. The notes require the floor. |
+| `x.workflow.trends.snapshot` | `(ctx, account_id, woeid: XWoeid \| None = None) -> XTrendsSnapshotRecord` | Stays. The notes require the floor. |
+| `x.workflow.news.watch` | `(ctx, workspace_id, queries: frozenset[str]) -> None` | Stays. The notes require the floor. |
+| `x.api.table.stream_rules`, `x.workflow.table.monitors`, `x.workflow.table.trends_snapshots` | the tables | Stay. Each note requires the floor. |
+| Every other `x.workflow.monitor.*` option | its existing signature | Stays. Each note requires the floor. |
+| `XAppRow` | ``x_apps`` | New record. The older `XAppRecord` stays a view and does not name the table. |
+| `XTokenRow` | ``x_tokens`` | New record. |
+| `XAuthAttemptRow` | ``x_auth_attempts`` | New record. |
+| `XMonitorRow` | ``x_monitors`` | New record. `person_id` and `consent_record_id` are on it. |
+| `XStreamRuleRow` | ``x_stream_rules`` | New record. |
+| `XWebhookSubscriptionRow` | ``x_webhook_subscriptions`` | New record. |
+| `XQuotaLedgerRow` | ``x_quota_ledger`` | New record. |
+| `XUsageSnapshotRow` | ``x_usage_snapshots`` | New record. |
+| `XComplianceJobRow` | ``x_compliance_jobs`` | New record. |
+| `XListRow` | ``x_lists`` | New record. No owner id. |
+| `XSpaceRow` | ``x_spaces`` | New record. No hosts. |
+| `XCommunityRow` | ``x_communities`` | New record. |
+| `XBookmarkRow` | ``x_bookmarks`` | New record. |
+| `XLikeRow` | ``x_likes`` | New record. No direction and no other user. |
+| `XAccountActivityEventRow` | ``x_account_activity_events`` | New record. |
+| `XPostMetricsRow` | ``x_post_metrics`` | New record. |
+| `XUserMetricsRow` | ``x_user_metrics`` | New record. Only the connected account. |
+| `XTrendsSnapshotRow` | ``x_trends_snapshots`` | New record. |
+| `XCommunityNoteRow` | ``x_community_notes`` | New record. |
+| `XMonitorMatchRow` | ``x_monitor_matches`` | New record. |
+| `XAccountRecord`, `XPostRecord`, `XThreadRecord`, `XThreadItemRecord`, `XMediaRecord`, `XPollRecord`, `XChatStateRecord` | the tables they already name | Stay, and still match. |
+
+List, Space, Community, bookmark, like, monitor and metrics service methods
+that are not in the table above stay, with the signatures they had.
+`x.workflow.spaces.get` still reads a Space and stays off in every profile
+until X answers about hosts. `x.workflow.lists.add_member` and
+`x.workflow.lists.remove_member` stay: they are the signed-in person's
+change on X, and they do not store the member.
+
 ## Where the review's findings land
 
 | Finding (11 December 2026) | Where it is fixed |
@@ -1037,6 +1126,9 @@ Still before wiring anything:
    record classes and the `x_*` tables still disagree, so the records do not
    name the tables yet. The next commit keeps an `x_*` table only when X
    alone has that idea, and reconciles the records that remain.
+   **10f, 17 Dec 2026.** `x_list_members` and `x_follow_snapshots` are gone.
+   Every remaining `x_` record names its table. An account watch is active
+   only with `account_watch` consent. Mismatch count 0.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does

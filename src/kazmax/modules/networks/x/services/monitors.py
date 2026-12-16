@@ -1,4 +1,4 @@
-"""Monitors: keywords, searches, accounts and competitors watched on X."""
+"""Monitors: keywords, searches and accounts watched on X."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.errors import not_wired
+from kazmax.kernel.errors import RefusedBeforeEffect, not_wired
+from kazmax.kernel.text import fold
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.modules.events.ports import OutboxPort
@@ -14,7 +15,7 @@ from kazmax.ports.notifications import NotificationStore
 from kazmax.modules.networks.x.ports import (
     XAccountId, XApiPort, XAppId, XContentRecordsPort, XCountGranularity, XCounts, XIntegrationRecordsPort,
     XMonitorId, XMonitorMatchRecord, XMonitorRecord, XMonitorSpec, XShareOfVoice, XStreamEvent, XStreamPort,
-    XStreamRuleChange, XUserMetricsRecord,
+    XStreamRuleChange, named_accounts,
 )
 
 
@@ -32,12 +33,22 @@ class XMonitorService:
         self._notifications = notifications
         self._outbox = outbox
 
-    async def create(self, ctx: Context, workspace_id: WorkspaceId, spec: XMonitorSpec) -> XMonitorRecord:
-        """Create a monitor."""
+    async def create(
+        self, ctx: Context, workspace_id: WorkspaceId, spec: XMonitorSpec, *,
+        allowed: frozenset[str] = frozenset(),
+    ) -> XMonitorRecord:
+        """Create a monitor. validate_query checks the query first."""
+        if isinstance(spec, XMonitorSpec):
+            self._refuse_named(spec.query, allowed)
         not_wired("x.workflow.monitor.create")
 
-    async def update(self, ctx: Context, monitor_id: XMonitorId, spec: XMonitorSpec) -> XMonitorRecord:
-        """Change a monitor."""
+    async def update(
+        self, ctx: Context, monitor_id: XMonitorId, spec: XMonitorSpec, *,
+        allowed: frozenset[str] = frozenset(),
+    ) -> XMonitorRecord:
+        """Change a monitor. validate_query checks the query first."""
+        if isinstance(spec, XMonitorSpec):
+            self._refuse_named(spec.query, allowed)
         not_wired("x.workflow.monitor.update")
 
     async def delete(self, ctx: Context, monitor_id: XMonitorId) -> None:
@@ -61,7 +72,10 @@ class XMonitorService:
         not_wired("x.workflow.monitor.run_due")
 
     async def sync_stream_rules(self, ctx: Context, app_id: XAppId) -> XStreamRuleChange:
-        """Add and delete filtered-stream rules so they match the active monitors."""
+        """Add and delete filtered-stream rules so they match the active monitors.
+
+        Each rule value is checked by validate_query before it is saved.
+        """
         not_wired("x.workflow.monitor.stream_rules")
 
     async def on_stream_event(self, ctx: Context, event: XStreamEvent) -> int:
@@ -87,14 +101,24 @@ class XMonitorService:
         """Volumes per monitor over one period, for comparison."""
         not_wired("x.workflow.monitor.share_of_voice")
 
-    async def competitor_snapshot(self, ctx: Context, monitor_id: XMonitorId) -> XUserMetricsRecord:
-        """A competitor account's numbers now."""
-        not_wired("x.workflow.monitor.competitor")
-
     async def check_spike(self, ctx: Context, monitor_id: XMonitorId) -> bool:
         """Alert when the volume rises well above its usual level."""
         not_wired("x.workflow.monitor.spike_alert")
 
-    async def validate_query(self, ctx: Context, account_id: XAccountId, query: str) -> XStreamRuleChange:
-        """Ask X to check the query without adding it."""
+    def _refuse_named(self, query: str, allowed: frozenset[str]) -> None:
+        """Refuse when *query* names an account that is not in *allowed*."""
+        permitted = {fold(name) for name in allowed}
+        if any(name not in permitted for name in named_accounts(query)):
+            raise RefusedBeforeEffect(
+                "A query may name only the connected account or a person who consented.",
+                reason="named_account",
+            )
+
+    async def validate_query(
+        self, ctx: Context, account_id: XAccountId, query: str, *,
+        allowed: frozenset[str] = frozenset(),
+    ) -> XStreamRuleChange:
+        """Refuse a named account that is not allowed. The X check stays unwired."""
+        if isinstance(query, str):
+            self._refuse_named(query, allowed)
         not_wired("x.workflow.monitor.validate_query")

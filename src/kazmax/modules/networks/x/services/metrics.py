@@ -8,7 +8,7 @@ from datetime import datetime
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.networks.x.ports import (
-    XAccountId, XApiPort, XContentRecordsPort, XFollowDirection, XFollowSnapshotRecord, XMediaId, XPollId,
+    XAccountId, XApiPort, XContentRecordsPort, XMediaId, XPollId,
     XPollInfo, XPostAnalytics, XPostMetricsRecord, XPostRef, XPublicationId, XUserMetricsRecord,
 )
 
@@ -34,16 +34,12 @@ class XMetricsService:
         """Followers, following, posts and lists now."""
         not_wired("x.workflow.metrics.users")
 
-    async def follower_snapshot(
-        self, ctx: Context, account_id: XAccountId, direction: XFollowDirection = XFollowDirection.FOLLOWERS,
-    ) -> XFollowSnapshotRecord:
-        """Keep the follower list of now and its change."""
+    async def follower_snapshot(self, ctx: Context, account_id: XAccountId) -> int:
+        """The connected account's follower total, from x_user_metrics."""
         not_wired("x.workflow.metrics.follower_snapshot")
 
-    async def follower_changes(
-        self, ctx: Context, account_id: XAccountId, since: datetime,
-    ) -> XFollowSnapshotRecord:
-        """The change since *since*."""
+    async def follower_changes(self, ctx: Context, account_id: XAccountId, since: datetime) -> int:
+        """The later followers total minus the earlier one, since *since*."""
         not_wired("x.workflow.metrics.follower_changes")
 
     async def post_analytics(

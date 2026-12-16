@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
@@ -263,13 +264,10 @@ _DECLARED: tuple[Option, ...] = (
     _table("x.workflow.table.chat_state", "x_chat_state", "Table: X Chat encryption",
            "جدول: تشفير دردشة X"),
     _table("x.workflow.table.lists", "x_lists", "Table: lists", "جدول: القوائم"),
-    _table("x.workflow.table.list_members", "x_list_members", "Table: list members", "جدول: أعضاء القوائم"),
     _table("x.workflow.table.spaces", "x_spaces", "Table: Spaces", "جدول: المساحات"),
     _table("x.workflow.table.communities", "x_communities", "Table: Communities", "جدول: المجتمعات"),
     _table("x.workflow.table.bookmarks", "x_bookmarks", "Table: bookmarks", "جدول: الإشارات المرجعية"),
     _table("x.workflow.table.likes", "x_likes", "Table: likes given", "جدول: الإعجابات الممنوحة"),
-    _table("x.workflow.table.follow_snapshots", "x_follow_snapshots", "Table: follower snapshots",
-           "جدول: لقطات المتابعين"),
     _table("x.workflow.table.monitors", "x_monitors", "Table: monitors", "جدول: المراقبات"),
     _table("x.workflow.table.monitor_matches", "x_monitor_matches", "Table: posts monitors found",
            "جدول: المنشورات التي عثرت عليها المراقبات"),
@@ -540,12 +538,11 @@ _DECLARED: tuple[Option, ...] = (
          "monitors:XMonitorService.volume"),
     _svc("x.workflow.monitor.share_of_voice", "Share of voice inputs", "مدخلات حصة الحضور في المحادثات",
          "monitors:XMonitorService.share_of_voice", requires=("x.workflow.monitor.volume",)),
-    _svc("x.workflow.monitor.competitor", "Competitor snapshot", "لقطة عن المنافس",
-         "monitors:XMonitorService.competitor_snapshot"),
     _svc("x.workflow.monitor.spike_alert", "Alert on a sudden rise", "التنبيه عند ارتفاع مفاجئ",
          "monitors:XMonitorService.check_spike", requires=("x.workflow.monitor.volume",)),
     _svc("x.workflow.monitor.validate_query", "Check a search query before saving",
-         "فحص استعلام البحث قبل حفظه", "monitors:XMonitorService.validate_query"),
+         "فحص استعلام البحث قبل حفظه", "monitors:XMonitorService.validate_query",
+         notes="A named account must be the connected account or a consented person."),
 
     # -- XTrendsService (kazmax.modules.networks.x.services.trends) ------------------------------------------
     _svc("x.workflow.trends.by_location", "Trends of a place", "الموضوعات الرائجة في مكان",
@@ -573,9 +570,9 @@ _DECLARED: tuple[Option, ...] = (
          "lists:XListService.add_member"),
     _svc("x.workflow.lists.remove_member", "Remove someone from a list", "إزالة شخص من قائمة",
          "lists:XListService.remove_member"),
-    _svc("x.workflow.lists.sync", "Bring a list's members in step", "مزامنة أعضاء القائمة",
-         "lists:XListService.sync_members"),
-    _svc("x.workflow.lists.members", "A list's members", "أعضاء القائمة", "lists:XListService.members"),
+    _svc("x.workflow.lists.members", "A list's members", "أعضاء القائمة",
+         "lists:XListService.members",
+         notes="Read live. Nothing is stored. Off until X answers."),
     _svc("x.workflow.lists.timeline", "Read a list's posts", "قراءة منشورات القائمة",
          "lists:XListService.timeline"),
     _svc("x.workflow.lists.follow", "Follow or unfollow a list", "متابعة قائمة أو إلغاء متابعتها",
@@ -637,10 +634,13 @@ _DECLARED: tuple[Option, ...] = (
          requires=("x.workflow.metrics.posts",)),
     _svc("x.workflow.metrics.users", "Collect account metrics", "جمع مقاييس الحساب",
          "metrics:XMetricsService.collect_account"),
-    _svc("x.workflow.metrics.follower_snapshot", "Snapshot followers", "لقطة للمتابعين",
-         "metrics:XMetricsService.follower_snapshot"),
-    _svc("x.workflow.metrics.follower_changes", "Who followed and unfollowed", "من تابع ومن ألغى المتابعة",
-         "metrics:XMetricsService.follower_changes", requires=("x.workflow.metrics.follower_snapshot",)),
+    _svc("x.workflow.metrics.follower_snapshot", "Read the follower total", "قراءة مجموع المتابعين",
+         "metrics:XMetricsService.follower_snapshot",
+         notes="Reads x_user_metrics for the connected account."),
+    _svc("x.workflow.metrics.follower_changes", "Change in the follower total", "تغير مجموع المتابعين",
+         "metrics:XMetricsService.follower_changes",
+         requires=("x.workflow.metrics.follower_snapshot",),
+         notes="The later followers total minus the earlier one."),
     _svc("x.workflow.metrics.analytics", "Post analytics", "تحليلات المنشورات",
          "metrics:XMetricsService.post_analytics"),
     _svc("x.workflow.metrics.media", "Media analytics", "تحليلات الوسائط",
@@ -793,4 +793,25 @@ _DECLARED: tuple[Option, ...] = (
        notes="A metric of this network, not a shared analytics metric."),
 )
 
-OPTIONS: tuple[Option, ...] = _DECLARED + _operation_options()
+_FLOOR = "Requires x.floor.no_sensitive_event."
+_FLOOR_IDS = frozenset({
+    "x.workflow.table.monitors",
+    "x.api.table.stream_rules",
+    "x.workflow.table.trends_snapshots",
+    "x.workflow.trends.snapshot",
+    "x.workflow.trends.watch",
+    "x.workflow.news.watch",
+})
+
+
+def _requires_floor(opt: Option) -> Option:
+    """Monitors, stream rules, trend watches and spike alerts name the floor."""
+    if not (opt.id.startswith("x.workflow.monitor.") or opt.id in _FLOOR_IDS):
+        return opt
+    if _FLOOR in opt.notes:
+        return opt
+    return replace(opt, notes=f"{opt.notes} {_FLOOR}".strip())
+
+
+OPTIONS: tuple[Option, ...] = tuple(
+    _requires_floor(opt) for opt in (_DECLARED + _operation_options()))

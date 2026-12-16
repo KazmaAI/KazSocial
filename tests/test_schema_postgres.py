@@ -1840,3 +1840,203 @@ def test_an_unreadable_private_text_setting_means_30_days(loaded_schema: None) -
     """)
     assert result == "ok"
 
+
+_WORKSPACE = "00000000-0000-7000-8000-000000000011"
+
+
+def _x_details(app: str) -> str:
+    return f"""
+        insert into x_apps (id, tenant_id, name)
+            values ('{app}', '{_TENANT}', 'app-{app[-4:]}');
+        insert into x_account_details (id, tenant_id, x_app_id)
+            values ('{_ACCOUNT}', '{_TENANT}', '{app}');
+    """
+
+
+def _watch(monitor: str, *, consent: str = "null", active: str = "true",
+           kind: str = "account", via: str = "search_recent", person: str = _PERSON) -> str:
+    consent_sql = "null" if consent == "null" else f"'{consent}'"
+    person_sql = "null" if person == "null" else f"'{person}'"
+    return f"""
+        insert into x_monitors (id, tenant_id, workspace_id, kind, fetch_via, name, query,
+                                person_id, consent_record_id, active)
+            values ('{monitor}', '{_TENANT}', '{_WORKSPACE}', '{kind}', '{via}', 'watch',
+                    'from:someone', {person_sql}, {consent_sql}, {active});
+    """
+
+
+def test_an_account_watch_needs_that_consent(loaded_schema: None) -> None:
+    """Refused, withdrawn, another person, another purpose, no digest, no consent."""
+    assert loaded_schema is None
+    no_digest = "00000000-0000-7000-8000-000000000246"
+    refused = "00000000-0000-7000-8000-000000000248"
+    withdrawn = "00000000-0000-7000-8000-00000000024a"
+    other_purpose = "00000000-0000-7000-8000-00000000024c"
+    other_person = "00000000-0000-7000-8000-00000000024e"
+    good = "00000000-0000-7000-8000-000000000252"
+    result = _script(_FIXTURE + f"""
+        {_consent(no_digest, _DIGEST, purpose="account_watch")}
+    """ + _fail(_watch("00000000-0000-7000-8000-000000000247", consent=no_digest),
+                "an account watch needs consent") + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(refused, _DIGEST, purpose="account_watch", granted="false")}
+    """ + _fail(_watch("00000000-0000-7000-8000-000000000249", consent=refused),
+                "an account watch needs consent") + f"""
+        {_consent(withdrawn, _DIGEST, purpose="account_watch", withdrawn="now()")}
+    """ + _fail(_watch("00000000-0000-7000-8000-00000000024b", consent=withdrawn),
+                "an account watch needs consent") + f"""
+        {_consent(other_purpose, _DIGEST)}
+    """ + _fail(_watch("00000000-0000-7000-8000-00000000024d", consent=other_purpose),
+                "an account watch needs consent") + f"""
+        {_consent(other_person, _OTHER, purpose="account_watch")}
+    """ + _fail(_watch("00000000-0000-7000-8000-00000000024f", consent=other_person),
+                "an account watch needs consent")
+        + _fail(_watch("00000000-0000-7000-8000-000000000250"),
+                "an account watch needs consent") + f"""
+        {_watch("00000000-0000-7000-8000-000000000251", active="false")}
+        {_consent(good, _DIGEST, purpose="account_watch")}
+        {_watch("00000000-0000-7000-8000-000000000253", consent=good)}
+        select 'ok';
+    """)
+    assert result == "ok"
+
+
+def test_timeline_and_a_person_are_only_for_an_account_watch(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    result = _script(_FIXTURE + _fail(
+        _watch("00000000-0000-7000-8000-000000000246", kind="keyword", via="timeline",
+               person="null", active="false"),
+        "timeline is only for an account watch") + _fail(
+        _watch("00000000-0000-7000-8000-000000000247", kind="keyword", person=_PERSON,
+               active="false"),
+        "only an account watch names a person") + """
+        select 'ok';
+    """)
+    assert result == "ok"
+
+
+def test_withdrawing_account_watch_consent_deletes_only_its_posts(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    app = "00000000-0000-7000-8000-000000000246"
+    consent = "00000000-0000-7000-8000-000000000247"
+    watch = "00000000-0000-7000-8000-000000000248"
+    other = "00000000-0000-7000-8000-000000000249"
+    exclusive = "00000000-0000-7000-8000-00000000024a"
+    shared = "00000000-0000-7000-8000-00000000024b"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_x_details(app)}
+        {_consent(consent, _DIGEST, purpose="account_watch")}
+        {_watch(watch, consent=consent)}
+        insert into x_monitors (id, tenant_id, workspace_id, kind, name, query)
+            values ('{other}', '{_TENANT}', '{_WORKSPACE}', 'keyword', 'brand', 'kazmax');
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{exclusive}', '{_TENANT}', '{_ACCOUNT}', 'p1', 'acct', 'one'),
+                   ('{shared}', '{_TENANT}', '{_ACCOUNT}', 'p2', 'acct', 'two');
+        insert into x_monitor_matches (id, tenant_id, monitor_id, post_id, x_post_id)
+            values ('00000000-0000-7000-8000-00000000024c', '{_TENANT}', '{watch}',
+                    '{exclusive}', 'p1'),
+                   ('00000000-0000-7000-8000-00000000024d', '{_TENANT}', '{watch}',
+                    '{shared}', 'p2'),
+                   ('00000000-0000-7000-8000-00000000024e', '{_TENANT}', '{other}',
+                    '{shared}', 'p2');
+        update consent_records set withdrawn_at = now() where id = '{consent}';
+        select case
+            when (select active from x_monitors where id = '{watch}') then 'watch-stayed-active'
+            when exists (select 1 from x_monitor_matches where monitor_id = '{watch}')
+                then 'watch-matches-stayed'
+            when exists (select 1 from x_posts where id = '{exclusive}') then 'exclusive-post-stayed'
+            when not exists (select 1 from x_posts where id = '{shared}') then 'shared-post-was-deleted'
+            when not exists (select 1 from x_monitor_matches
+                             where monitor_id = '{other}' and post_id = '{shared}')
+                then 'other-match-was-deleted'
+            when (select active from x_monitors where id = '{other}') is not true
+                then 'other-monitor-stopped'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_changed_consent_hash_stops_only_the_watch_it_no_longer_matches(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000246"
+    watch = "00000000-0000-7000-8000-000000000247"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST, purpose="account_watch")}
+        {_watch(watch, consent=consent)}
+        update consent_records set subject_key_hash = {_OTHER} where id = '{consent}';
+        select case when (select active from x_monitors where id = '{watch}')
+            then 'watch-stayed-active' else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_deleting_the_consent_or_the_person_stops_the_watch(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    app = "00000000-0000-7000-8000-000000000246"
+    consent = "00000000-0000-7000-8000-000000000247"
+    watch = "00000000-0000-7000-8000-000000000248"
+    post = "00000000-0000-7000-8000-000000000249"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_x_details(app)}
+        {_consent(consent, _DIGEST, purpose="account_watch")}
+        {_watch(watch, consent=consent)}
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{post}', '{_TENANT}', '{_ACCOUNT}', 'p1', 'acct', 'one');
+        insert into x_monitor_matches (id, tenant_id, monitor_id, post_id, x_post_id)
+            values ('00000000-0000-7000-8000-00000000024a', '{_TENANT}', '{watch}',
+                    '{post}', 'p1');
+        delete from consent_records where id = '{consent}';
+        select case
+            when (select active from x_monitors where id = '{watch}') then 'watch-stayed-active'
+            when exists (select 1 from x_monitor_matches where monitor_id = '{watch}')
+                then 'matches-stayed'
+            when exists (select 1 from x_posts where id = '{post}') then 'post-stayed'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+    person_watch = "00000000-0000-7000-8000-00000000024b"
+    person_post = "00000000-0000-7000-8000-00000000024c"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_x_details(app)}
+        {_consent(consent, _DIGEST, purpose="account_watch")}
+        {_watch(person_watch, consent=consent)}
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{person_post}', '{_TENANT}', '{_ACCOUNT}', 'p9', 'acct', 'nine');
+        insert into x_monitor_matches (id, tenant_id, monitor_id, post_id, x_post_id)
+            values ('00000000-0000-7000-8000-00000000024d', '{_TENANT}', '{person_watch}',
+                    '{person_post}', 'p9');
+        delete from conv_people where id = '{_PERSON}';
+        select case
+            when (select active from x_monitors where id = '{person_watch}')
+                then 'watch-stayed-active'
+            when exists (select 1 from x_posts where id = '{person_post}') then 'post-stayed'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_user_metrics_of_another_user_are_refused(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    app = "00000000-0000-7000-8000-000000000246"
+    good = "00000000-0000-7000-8000-000000000247"
+    result = _script(_FIXTURE + _x_details(app) + _fail(
+        f"""insert into x_user_metrics (id, tenant_id, x_account_id, x_user_id, taken_at)
+            values ('00000000-0000-7000-8000-000000000248', '{_TENANT}', '{_ACCOUNT}',
+                    'other', now())""",
+        "metrics of another user") + _fail(
+        f"""insert into x_user_metrics (id, tenant_id, x_user_id, taken_at)
+            values ('00000000-0000-7000-8000-000000000249', '{_TENANT}', 'acct', now())""",
+        "metrics of another user") + f"""
+        insert into x_user_metrics (id, tenant_id, x_account_id, x_user_id, taken_at, followers)
+            values ('{good}', '{_TENANT}', '{_ACCOUNT}', 'acct', now(), 10);
+    """ + _fail(
+        f"update x_user_metrics set x_user_id = 'other' where id = '{good}'",
+        "metrics of another user") + """
+        select 'ok';
+    """)
+    assert result == "ok"
+

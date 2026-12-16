@@ -533,6 +533,15 @@ create trigger conv_people_forget_private_text
     before delete on conv_people
     for each row execute function kazmax_forget_person_private_text();
 
+-- The connected account's id on the network. User metrics call this.
+create function kazmax_account_external_id(p_tenant uuid, p_account uuid)
+    returns text
+    language sql
+    stable
+    as $$
+    select external_id from conv_accounts where tenant_id = p_tenant and id = p_account;
+$$;
+
 -- After a reply is handled, refused or dismissed. An expiry alone does not keep the text.
 create function kazmax_release_interaction_text(p_tenant uuid, p_interaction uuid)
     returns void

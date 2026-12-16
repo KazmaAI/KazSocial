@@ -136,16 +136,18 @@ alter table x_auth_attempts enable row level security;
 alter table x_auth_attempts force row level security;
 create policy x_auth_attempts_tenant on x_auth_attempts using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- Searches, keywords, users and lists watched.
+-- Searches, keywords and account watches. A list is not a kind.
 create table x_monitors (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
     workspace_id uuid not null,
     x_account_id uuid,
-    kind text not null check (kind in ('keyword', 'query', 'hashtag', 'cashtag', 'account', 'competitor', 'list', 'domain', 'brand', 'trend', 'news')),
-    fetch_via text not null default 'search_recent' check (fetch_via in ('search_recent', 'search_all', 'filtered_stream', 'timeline', 'list', 'trends', 'news')),
+    kind text not null check (kind in ('keyword', 'query', 'hashtag', 'cashtag', 'account', 'domain', 'brand', 'trend', 'news')),
+    fetch_via text not null default 'search_recent' check (fetch_via in ('search_recent', 'search_all', 'filtered_stream', 'timeline', 'trends', 'news')),
     name text not null,
     query text not null,
+    person_id uuid,
+    consent_record_id uuid,
     language text,
     active boolean not null default true,
     poll_interval_s integer not null default 300 check (poll_interval_s >= 15),
@@ -159,7 +161,9 @@ create table x_monitors (
     unique (tenant_id, id),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
     foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id),
-    foreign key (tenant_id, created_by) references members (tenant_id, id) on delete set null (created_by)
+    foreign key (tenant_id, created_by) references members (tenant_id, id) on delete set null (created_by),
+    foreign key (tenant_id, person_id) references conv_people (tenant_id, id) on delete set null (person_id),
+    foreign key (tenant_id, consent_record_id) references consent_records (tenant_id, id) on delete set null (consent_record_id)
 );
 create index x_monitors_tenant_idx on x_monitors (tenant_id, created_at);
 create index x_monitors_active_last_polled_at_idx on x_monitors (tenant_id, active, last_polled_at);
@@ -168,6 +172,38 @@ create trigger x_monitors_touch before update on x_monitors
 alter table x_monitors enable row level security;
 alter table x_monitors force row level security;
 create policy x_monitors_tenant on x_monitors using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- An account watch is active only with account_watch consent for that person.
+-- timeline is only for that kind. No other kind stores a person.
+create function kazmax_guard_x_monitor()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    ok boolean;
+begin
+    if NEW.fetch_via = 'timeline' and NEW.kind is distinct from 'account' then
+        raise exception 'timeline is only for an account watch';
+    end if;
+    if NEW.kind is distinct from 'account' and (NEW.person_id is not null or NEW.consent_record_id is not null) then
+        raise exception 'only an account watch names a person';
+    end if;
+    if NEW.kind = 'account' and NEW.active then
+        ok := kazmax_private_text_consented(
+            NEW.tenant_id, NEW.consent_record_id,
+            kazmax_person_digest(NEW.tenant_id, NEW.person_id),
+            'account_watch');
+        if not coalesce(ok, false) then
+            raise exception 'an account watch needs consent';
+        end if;
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger x_monitors_consent
+    before insert or update on x_monitors
+    for each row execute function kazmax_guard_x_monitor();
 
 -- Filtered-stream rules registered with X.
 create table x_stream_rules (

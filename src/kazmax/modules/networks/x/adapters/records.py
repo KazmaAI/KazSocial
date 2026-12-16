@@ -14,9 +14,8 @@ from kazmax.modules.networks.x.ports import (
     XAppId, XAppRecord, XAuthAttemptId, XAuthAttemptRecord, XAuthAttemptStatus, XAuthKind, XBookmarkRecord,
     XChatStateRecord, XCommunityNoteRecord, XCommunityRecord,
     XComplianceJobRecord, XContentRecordsPort,
-    XFollowDirection, XFollowSnapshotRecord,
-    XIntegrationRecordsPort, XLikeRecord, XListId,
-    XListMemberRecord, XListRecord, XMediaId, XMediaRecord,
+    XIntegrationRecordsPort, XLikeRecord,
+    XListRecord, XMediaId, XMediaRecord,
     XMonitorId, XMonitorMatchRecord, XMonitorRecord, XPollId, XPollRecord, XPostMetricsRecord,
     XPostRecord, XPostRef, XSpaceRecord, XStreamRuleId, XStreamRuleRecord, XThreadId,
     XThreadItemRecord, XThreadRecord, XTokenRecord, XTrendsSnapshotRecord, XUsageSnapshotRecord,
@@ -159,12 +158,6 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
     async def list_records(self, ctx: Context, account_id: XAccountId) -> tuple[XListRecord, ...]:
         self._not_wired()
 
-    async def save_list_member(self, ctx: Context, member: XListMemberRecord) -> None:
-        self._not_wired()
-
-    async def list_member_records(self, ctx: Context, list_id: XListId) -> tuple[XListMemberRecord, ...]:
-        self._not_wired()
-
     async def save_space(self, ctx: Context, space: XSpaceRecord) -> None:
         self._not_wired()
 
@@ -209,14 +202,6 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
     async def monitor_matches(
         self, ctx: Context, monitor_id: XMonitorId, page: PageRequest, *, since: datetime | None = None,
     ) -> PageOf[XMonitorMatchRecord]:
-        self._not_wired()
-
-    async def save_follow_snapshot(self, ctx: Context, snapshot: XFollowSnapshotRecord) -> None:
-        self._not_wired()
-
-    async def follow_snapshots(
-        self, ctx: Context, account_id: XAccountId, direction: XFollowDirection, page: PageRequest,
-    ) -> PageOf[XFollowSnapshotRecord]:
         self._not_wired()
 
     async def save_post_metrics(self, ctx: Context, metrics: XPostMetricsRecord) -> None:

@@ -29,6 +29,7 @@ unknown outcome is checked on X, never retried blindly.
 
 from __future__ import annotations
 
+import re
 from abc import abstractmethod
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -42,6 +43,7 @@ from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.kernel.text import fold
 from kazmax.kernel.base import Port, tenantless
 from kazmax.modules.conversations.ports import (
     PRIVATE_OPT_OUT_WORDS, ConversationId, DraftId, InteractionId,
@@ -66,12 +68,10 @@ XMediaId = NewType("XMediaId", UUID)
 XPollId = NewType("XPollId", UUID)
 XChatConversationId = NewType("XChatConversationId", UUID)
 XListId = NewType("XListId", UUID)
-XListMemberId = NewType("XListMemberId", UUID)
 XSpaceId = NewType("XSpaceId", UUID)
 XCommunityId = NewType("XCommunityId", UUID)
 XBookmarkId = NewType("XBookmarkId", UUID)
 XLikeId = NewType("XLikeId", UUID)
-XFollowSnapshotId = NewType("XFollowSnapshotId", UUID)
 XMonitorId = NewType("XMonitorId", UUID)
 XStreamRuleId = NewType("XStreamRuleId", UUID)
 XWebhookSubscriptionId = NewType("XWebhookSubscriptionId", UUID)
@@ -467,14 +467,75 @@ class XSkipReason(StrEnum):
     DELETED_ON_X = "deleted_on_x"
 
 
+# Operators read from docs.x.com on 17 Dec 2026. The page is recorded in docs/08.
+# conversation_id names a post. A longer operator name is matched first.
+_NAMED_ACCOUNT = re.compile(
+    r"(?<![a-z0-9_])(?P<op>retweets_of|from|to|list|url):"
+    r"[\"']*@?(?P<value>[^\s\"')]+)",
+)
+_MENTION = re.compile(r"(?<![a-z0-9_])@(?P<name>[^\s\"'(),.;:!?]+)")
+_PROFILE = re.compile(
+    r"^(?:https?://)?(?:www\.)?(?:x|twitter)\.com/([a-z0-9_]{1,15})$",
+)
+_PROFILE_ID = re.compile(
+    r"^(?:https?://)?(?:www\.)?(?:x|twitter)\.com/i/user/([0-9]+)$",
+)
+_NOT_A_PROFILE = frozenset({
+    "i", "intent", "share", "search", "hashtag", "home", "explore",
+    "settings", "tos", "privacy", "status", "statuses", "compose",
+})
+
+
+def named_accounts(query: str) -> tuple[str, ...]:
+    """Handles and ids *query* names, after fold. Empty when it names nobody."""
+    folded = fold(query)
+    found: list[str] = []
+    for match in _NAMED_ACCOUNT.finditer(folded):
+        op = match.group("op")
+        value = _clean_account(match.group("value"))
+        if op == "url":
+            handle = _profile_account(value)
+            if handle:
+                _add_account(found, handle)
+            continue
+        if op == "list":
+            owner, slash, _rest = value.partition("/")
+            _add_account(found, owner if slash else value)
+            continue
+        _add_account(found, value)
+    for match in _MENTION.finditer(folded):
+        _add_account(found, match.group("name"))
+    return tuple(found)
+
+
+def _clean_account(value: str) -> str:
+    text = value.strip().strip("\"'").lstrip("(").lstrip("@")
+    return text.rstrip(".,;:!?\"')")
+
+
+def _add_account(found: list[str], name: str) -> None:
+    name = _clean_account(name)
+    if name and name not in found:
+        found.append(name)
+
+
+def _profile_account(value: str) -> str | None:
+    raw = value.split("?")[0].split("#")[0].rstrip("/.,;:!?\"'")
+    user = _PROFILE_ID.fullmatch(raw)
+    if user:
+        return user.group(1)
+    profile = _PROFILE.fullmatch(raw)
+    if profile is None or profile.group(1) in _NOT_A_PROFILE:
+        return None
+    return profile.group(1)
+
+
 class XMonitorKind(StrEnum):
     KEYWORD = "keyword"
     QUERY = "query"  # a full X search query
     HASHTAG = "hashtag"
     CASHTAG = "cashtag"
-    ACCOUNT = "account"  # posts from one account
-    COMPETITOR = "competitor"  # an account compared with one's own
-    LIST = "list"
+    ACCOUNT = "account"  # posts from one account, only with consent
     DOMAIN = "domain"  # posts linking to a web domain
     BRAND = "brand"  # the organisation's own names, in every spelling
     TREND = "trend"  # a subject that may start trending
@@ -493,11 +554,6 @@ class XMetricsKind(StrEnum):
     ORGANIC = "organic"
     NON_PUBLIC = "non_public"
     PROMOTED = "promoted"
-
-
-class XFollowDirection(StrEnum):
-    FOLLOWERS = "followers"
-    FOLLOWING = "following"
 
 
 class XNoteStatus(StrEnum):
@@ -1660,17 +1716,6 @@ class XListRecord:
 
 
 @dataclass(frozen=True, slots=True)
-class XListMemberRecord:
-    """One member of an X List."""
-
-    id: XListMemberId
-    list_id: XListId
-    x_user: XUserRef
-    added_at: datetime | None = None
-    desired: bool = True  # False: to be removed at the next sync
-
-
-@dataclass(frozen=True, slots=True)
 class XSpaceRecord:
     """A Space KazmaX watches or announced."""
 
@@ -1713,20 +1758,6 @@ class XLikeRecord:
 
 
 @dataclass(frozen=True, slots=True)
-class XFollowSnapshotRecord:
-    """Followers or following at one moment, and the change."""
-
-    id: XFollowSnapshotId
-    account_id: XAccountId
-    direction: XFollowDirection
-    taken_at: datetime
-    count: int
-    added: tuple[XUserRef, ...] = ()
-    removed: tuple[XUserRef, ...] = ()
-    object_id: UUID | None = None  # the full id list, kept as an object
-
-
-@dataclass(frozen=True, slots=True)
 class XMonitorSpec:
     kind: XMonitorKind
     query: str
@@ -1736,7 +1767,6 @@ class XMonitorSpec:
     via_stream: bool = False
     interval: timedelta = timedelta(minutes=15)
     alert_on_spike: bool = False
-    competitor: XUserRef | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -3414,6 +3444,216 @@ class XChatCryptoPort(Port):
         """Make and publish a new conversation key version (after a member leaves)."""
 
 
+@dataclass(frozen=True, slots=True)
+class XAppRow:
+    """``x_apps``: one organisation X developer app."""
+
+    id: UUID
+    name: str
+    environment: str
+    api_plan: str
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class XTokenRow:
+    """``x_tokens``: a vault reference for one X token."""
+
+    id: UUID
+    x_account_id: UUID
+    kind: str
+    secret_ref_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class XAuthAttemptRow:
+    """``x_auth_attempts``: one short-lived X sign-in."""
+
+    id: UUID
+    x_app_id: UUID
+    kind: str
+    state_hash: bytes
+    redirect_uri: str
+    status: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class XMonitorRow:
+    """``x_monitors``: a search, keyword or account watch."""
+
+    id: UUID
+    workspace_id: UUID
+    kind: str
+    fetch_via: str
+    name: str
+    query: str
+    active: bool
+    person_id: UUID | None = None
+    consent_record_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class XStreamRuleRow:
+    """``x_stream_rules``: one filtered-stream rule registered with X."""
+
+    id: UUID
+    x_app_id: UUID
+    value: str
+    status: str
+    monitor_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class XWebhookSubscriptionRow:
+    """``x_webhook_subscriptions``: one webhook X assigned."""
+
+    id: UUID
+    x_app_id: UUID
+    url: str
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class XQuotaLedgerRow:
+    """``x_quota_ledger``: one window of X quota use."""
+
+    id: UUID
+    endpoint: str
+    kind: str
+    window_start: datetime
+    window_end: datetime
+    used: int
+
+
+@dataclass(frozen=True, slots=True)
+class XUsageSnapshotRow:
+    """``x_usage_snapshots``: the project's X API use at one time."""
+
+    id: UUID
+    x_app_id: UUID
+    taken_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class XComplianceJobRow:
+    """``x_compliance_jobs``: one X compliance job."""
+
+    id: UUID
+    x_app_id: UUID
+    job_id: str
+    kind: str
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class XListRow:
+    """``x_lists``: an X List the account owns. Members are not stored."""
+
+    id: UUID
+    x_account_id: UUID
+    x_list_id: str
+    name: str
+    private: bool
+
+
+@dataclass(frozen=True, slots=True)
+class XSpaceRow:
+    """``x_spaces``: an X Space. Hosts are not stored."""
+
+    id: UUID
+    x_space_id: str
+    state: str | None = None
+    x_account_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class XCommunityRow:
+    """``x_communities``: an X Community the account joined."""
+
+    id: UUID
+    x_community_id: str
+    joined: bool
+    name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class XBookmarkRow:
+    """``x_bookmarks``: a post the connected account bookmarked."""
+
+    id: UUID
+    x_account_id: UUID
+    x_post_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class XLikeRow:
+    """``x_likes``: a like the connected account gave."""
+
+    id: UUID
+    x_account_id: UUID
+    x_post_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class XAccountActivityEventRow:
+    """``x_account_activity_events``: one raw activity delivery."""
+
+    id: UUID
+    x_account_id: UUID
+    event_type: str
+    dedupe_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class XPostMetricsRow:
+    """``x_post_metrics``: counts X reports for one post."""
+
+    id: UUID
+    x_post_id: str
+    taken_at: datetime
+    metric_scope: str
+
+
+@dataclass(frozen=True, slots=True)
+class XUserMetricsRow:
+    """``x_user_metrics``: counts of the connected account only."""
+
+    id: UUID
+    x_user_id: str
+    taken_at: datetime
+    x_account_id: UUID | None = None
+    followers: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class XTrendsSnapshotRow:
+    """``x_trends_snapshots``: trends for one place at one time."""
+
+    id: UUID
+    taken_at: datetime
+    trends: str
+
+
+@dataclass(frozen=True, slots=True)
+class XCommunityNoteRow:
+    """``x_community_notes``: one Community Note on a post."""
+
+    id: UUID
+    x_post_id: str
+    note_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class XMonitorMatchRow:
+    """``x_monitor_matches``: one post a monitor stored."""
+
+    id: UUID
+    monitor_id: UUID
+    x_post_id: str
+    post_id: UUID | None = None
+
+
 class XAccountRecordsPort(Port):
     """The X developer apps, accounts and token references KazmaX keeps."""
 
@@ -3586,14 +3826,6 @@ class XContentRecordsPort(Port):
         """An account's lists."""
 
     @abstractmethod
-    async def save_list_member(self, ctx: Context, member: XListMemberRecord) -> None:
-        """Insert or update a list member (``x_list_members``)."""
-
-    @abstractmethod
-    async def list_member_records(self, ctx: Context, list_id: XListId) -> tuple[XListMemberRecord, ...]:
-        """A list's members, as KazmaX wants them."""
-
-    @abstractmethod
     async def save_space(self, ctx: Context, space: XSpaceRecord) -> None:
         """Insert or update a Space (``x_spaces``)."""
 
@@ -3654,16 +3886,6 @@ class XContentRecordsPort(Port):
         self, ctx: Context, monitor_id: XMonitorId, page: PageRequest, *, since: datetime | None = None,
     ) -> PageOf[XMonitorMatchRecord]:
         """Posts a monitor found, newest first."""
-
-    @abstractmethod
-    async def save_follow_snapshot(self, ctx: Context, snapshot: XFollowSnapshotRecord) -> None:
-        """Add a follower or following snapshot (``x_follow_snapshots``)."""
-
-    @abstractmethod
-    async def follow_snapshots(
-        self, ctx: Context, account_id: XAccountId, direction: XFollowDirection, page: PageRequest,
-    ) -> PageOf[XFollowSnapshotRecord]:
-        """Snapshots, newest first."""
 
     @abstractmethod
     async def save_post_metrics(self, ctx: Context, metrics: XPostMetricsRecord) -> None:

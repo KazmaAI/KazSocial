@@ -1,4 +1,4 @@
-"""X lists: created, kept in step and read."""
+"""X lists: created and read. Members are read live and not stored."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from kazmax.kernel.errors import not_wired
 from kazmax.modules.governor.ports import KillSwitchPort
 from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.modules.networks.x.ports import (
-    XAccountId, XApiPort, XContentRecordsPort, XListId, XListMemberRecord, XListRecord, XListRef, XListSpec,
+    XAccountId, XApiPort, XContentRecordsPort, XListId, XListRecord, XListRef, XListSpec,
     XPage, XPost, XReadOptions, XUserRef,
 )
 
@@ -45,12 +45,8 @@ class XListService:
         """Remove a member."""
         not_wired("x.workflow.lists.remove_member")
 
-    async def sync_members(self, ctx: Context, list_id: XListId) -> int:
-        """Add and remove members on X to match the kept list."""
-        not_wired("x.workflow.lists.sync")
-
-    async def members(self, ctx: Context, list_id: XListId) -> tuple[XListMemberRecord, ...]:
-        """Members as kept."""
+    async def members(self, ctx: Context, list_id: XListId) -> tuple[XUserRef, ...]:
+        """Read live from X. Nothing is stored."""
         not_wired("x.workflow.lists.members")
 
     async def timeline(
