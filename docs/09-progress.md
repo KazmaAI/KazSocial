@@ -10,7 +10,7 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, the X terms were read on 16 Dec 2026, and X now lives in `networks.x`. A reply run, its interaction and its slot share one account. Nothing is wired. The X table plan still has to be corrected before the merge. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, the X terms were read on 16 Dec 2026, and X now lives in `networks.x`. A reply run, its interaction and its slot share one account. The X table plan is corrected and the merge has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
@@ -132,9 +132,10 @@ trigger id. The agent does not import flows.
    the floors and `x.quota_used` are registered.
    The X record classes do not name the `x_*` tables yet, because the columns
    disagree. The run, its interaction and its slot now share one account.
-   Next: correct the X table plan in docs/08 (point F as accepted, with the
-   owner's changes), then merge the shared tables. Then the tools, the
-   foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
+   The table plan in docs/08 is corrected: an account watch needs consent,
+   competitor and list watches go, and private text needs a consent record.
+   Next: the merge, one commit each, starting with accounts. Then the tools,
+   the foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
    **ready**: declare each as a stub module, or a stub adapter of the
@@ -184,8 +185,9 @@ These are left for the steps named; none of them blocks step 5.
   gate. `SUPPORT` in `kazmax/options/gates.py` still names `kazmax.authz`.
   docs/06 and docs/07 describe the legacy layout (step 8).
 - **Waiting on the owner:** the web UI stack. **Waiting on X:** the open
-  questions in docs/08 (self-hosted installs, outside models, watches,
-  XDK's session).
+  questions in docs/08 (self-hosted installs, outside models, a public
+  company account without consent, reading list members live, opening one
+  post by its link, XDK's session).
 
 ## How the moves were done
 
@@ -224,6 +226,14 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, the plan corrected. Point F as accepted: an
+  account watch needs the person and a consent record, and it never replies
+  on its own. Competitor and list watches go. Follower rows keep only the
+  connected account's total. Likes keep only the account's own. List members
+  and Space hosts are not stored. Private text needs `consent_records`, and
+  outbound messages are publications. `x.floor.no_sensitive_event` is
+  registered. 1,775 tests. Catalogue unchanged. Nothing wired. Next: merge
+  accounts.
 - **16 Dec 2026**, step 6a, one account. A reply run, its interaction and its
   slot name one account. Postgres rejects a foreign slot, a foreign
   interaction and an account change under a run. Retention still removes the

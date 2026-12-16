@@ -444,8 +444,9 @@ is Grok through the xAI API, xAI's own terms apply as well.
 | Reply automatically only to people who engaged first, at most one reply per interaction | `x.floor.engaged_first`, `x.floor.one_reply`. Summons and mentions qualify |
 | No automatic replies to random users, and no uninvited mentions | `x.floor.engaged_first`, `x.floor.no_uninvited_mention`. A watch never replies on its own |
 | DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once |
-| Storing DM content needs the person's express, informed consent | `memory` keeps DM content only with a consent record in `privacy` |
-| No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". Watches of named people stay off until X answers the open question below |
+| Storing DM content needs the person's express, informed consent | The text is `conv_interactions.text`. It stays after the reply is handled only when `consent_record_id` points at `consent_records`, and the database enforces that link. `memory` keeps a copy only with the same consent |
+| No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". An account watch exists only with that person's consent record. Whether a public company account may be watched without consent is an open question |
+| Do not track, alert on or monitor a protest, rally or community organising meeting | `x.floor.no_sensitive_event`. It applies to every monitor, stream rule, trend watch and spike alert |
 | Never infer or store health, negative financial status, political or religious views, ethnicity, sex life or orientation, trade union membership or criminal activity | Memory's sensitive-trait guard covers stated preferences too; nothing is inferred from likes or posts |
 | Linking an X user to an identity outside X needs their opt-in | `conversations` makes identity links only with consent |
 | Delete or update stored content within 24 hours of a request from X or the account owner, or when it is deleted, protected or suspended on X; delete all X data within 10 business days if API access ends | The X compliance jobs and the forget path meet these times; an alert fires before they are missed |
@@ -463,12 +464,14 @@ is Grok through the xAI API, xAI's own terms apply as well.
 
 ## X tables, table by table
 
-Decided 16 Dec 2026, before the merge. A post or a person that reached the
-account is a conversations row. An `x_` table remains only for what X alone
-has. The same post is never stored in both. `x_account_id` on a remaining
-table points at `conv_accounts`. Conversations sits below behaviour and the
-agent, so a draft does not reference `personas` or `agent_runs`; that link
-stays on the higher module.
+Decided 16 Dec 2026, and corrected the same day before any merge. Where this
+section and the owner's corrections differ, the corrections win. A post or a
+person that reached the account is a conversations row. An `x_` table remains
+only for what X alone has. The same post is never stored in both.
+`x_account_id` on a remaining table points at `conv_accounts`. Conversations
+sits below behaviour, the agent and `networks.x`, so `conv_drafts` cannot
+reference `personas`, `agent_runs` or `x_posts`. Those links do not exist yet.
+10d adds them on the higher side.
 
 | Table | Decision | Why |
 |---|---|---|
@@ -476,80 +479,217 @@ stays on the higher module.
 | `x_accounts` | Replace the shared part | Handle, display name, status and workspace are `conv_accounts`. What X alone has (app, sign-in kind, scopes, automated label, managing account, protected, verified type) stays in `x_account_details`, keyed by the connected account. |
 | `x_tokens` | Keep | Vault references for X access and refresh tokens. `x_account_id` becomes the connected account. |
 | `x_auth_attempts` | Keep | Short-lived X sign-in: state hash and the PKCE verifier reference. |
-| `x_monitors` | Limit | See point F. |
-| `x_stream_rules` | Keep | A filtered-stream rule registered with X. It follows the monitor's limit. |
+| `x_monitors` | Limit | See point F. Kind `account` stays, only with consent. Kinds `competitor` and `list` go. `fetch_via` `list` goes. `fetch_via` `timeline` is only for kind `account`. |
+| `x_stream_rules` | Keep, and limit the value | A filtered-stream rule registered with X. The same person operators and the same sensitive-event floor as a monitor. |
 | `x_webhook_subscriptions` | Keep | The webhook id and CRC time X assigns. |
 | `x_quota_ledger` | Keep | X's own quota window. This is `x.quota_used`, not a shared metric. |
 | `x_usage_snapshots` | Keep | X's project cap and the day's use. |
 | `x_compliance_jobs` | Keep | An X compliance job id and whether its results were applied. |
-| `x_posts` | Keep only what is not an interaction | A post aimed at the account is `conv_interactions`. `x_posts` remains for a quoted post or a thread post that is not itself an interaction. `raw` is dropped: nothing reads the unparsed payload. `body` stays because a quote is shown with the reply. The author id stays on that row because the quote names its author; it is deleted with the post. |
+| `x_posts` | Keep only what is not an interaction | A post aimed at the account is `conv_interactions`. `x_posts` remains for a quoted post or a thread post that is not itself an interaction. `author_x_user_id` and `author_handle` stay only so that one post can be shown with its author, and they are deleted with the post. They are not a history of the person, and the author index is dropped. See point F. |
 | `x_mentions` | Replace | The mention is `conv_interactions` of kind `conversations.mention`. Triage status, priority and the assignee are `conv_inbox_items`. |
 | `x_threads` | Keep | The order of an X thread the account publishes. The text of each item is a draft. |
-| `x_drafts` | Replace | `conv_drafts`. |
+| `x_drafts` | Replace | `conv_drafts`. The link to the agent run is added in 10d, on `agent_runs`, not here. |
 | `x_draft_versions` | Replace | `conv_draft_versions`. X-only fields go in `extras`. |
 | `x_thread_items` | Keep | Position in the thread. The wording is the draft. |
 | `x_media` | Keep | X upload state: media key, processing, alt text, expiry. The file itself is `media_objects`. |
 | `x_polls` | Keep | Options, duration and the results X reports. The options text is the draft version's `extras` when it is still a draft; the published poll row is X's result. |
-| `x_publications` | Replace | `conv_publications`. |
-| `x_dm_conversations` | Replace | `conv_threads` with private visibility. |
-| `x_dm_events` | Replace | `conv_interactions` of kind `conversations.private_message`. |
-| `x_chat_conversations` | Replace the conversation, keep the encryption flag | The conversation is `conv_threads`. `encrypted` is what X alone has, so it stays on `x_chat_state` keyed by the thread, with no participant list and no message text. |
-| `x_chat_messages` | Replace | `conv_interactions`, private. Encryption state is `x_chat_state`, not a second copy of the text. |
-| `x_lists` | Keep | An X List the account owns: X's list id, name, private flag, member count. Not the members. |
-| `x_list_members` | Remove | See point F. |
-| `x_spaces` | Keep | An X Space: id, state, schedule, host ids of that Space. |
+| `x_publications` | Replace | `conv_publications`. Outbound direct messages and outbound X Chat messages are publications, not interactions. |
+| `x_dm_conversations` | Replace | `conv_threads` with private visibility. Archived and blocked become `conv_threads.status` in 10e. The participant list is not stored. |
+| `x_dm_events` | Replace the message, drop join and leave | An inbound message is `conv_interactions` of kind `conversations.private_message`. An outbound message is `conv_publications`. Join and leave events name people and are dropped. |
+| `x_chat_conversations` | Replace the conversation, keep the encryption flag | The conversation is `conv_threads`. `encrypted` stays on `x_chat_state`, keyed by the thread. Status joins `conv_threads.status`. No participant list and no message text. |
+| `x_chat_messages` | Replace | Inbound is `conv_interactions`, private. Outbound is `conv_publications`. Encryption state is `x_chat_state`, not a second copy of the text. |
+| `x_lists` | Keep the list, not its owner id | An X List the account owns: X's list id, name, private flag, member count. `owner_x_user_id` is dropped because the connected account is already the row's account. Members are not stored. |
+| `x_list_members` | Remove | See point F. Members are read live from X and not stored. Whether that read is allowed is an open question. |
+| `x_spaces` | Keep, without the hosts | An X Space: id, state, schedule, participant count. `host_x_user_ids` is dropped. Hosts are read live when a member opens the Space and are not stored. |
 | `x_communities` | Keep | An X Community the account joined: id, name, access, joined. |
 | `x_bookmarks` | Keep | Posts the connected account bookmarked. A post id, not a person. |
-| `x_likes` | Limit | See point F. |
-| `x_follow_snapshots` | Remove | See point F. |
+| `x_likes` | Limit | See point F. The account's own likes only. Counts of a published post stay on `x_post_metrics`. |
+| `x_follow_snapshots` | Limit | See point F. The connected account's own follower total only. |
 | `x_account_activity_events` | Keep | X's delivery envelope until it has been turned into an interaction. `payload` is deleted once the interaction exists. |
-| `x_post_metrics` | Keep | Counts X reports for a post the account published. No person id. |
+| `x_post_metrics` | Keep | Counts X reports for a post the account published, including the like count. No person id. |
 | `x_user_metrics` | Limit | See point F. |
-| `x_trends_snapshots` | Keep | Trends for a place. No person. |
+| `x_trends_snapshots` | Keep | Trends for a place. No person. The sensitive-event floor applies to a trend watch. |
 | `x_community_notes` | Keep | A Community Note on a post: X's note id, status, summary. Deleted when X deletes the note. |
-| `x_monitor_matches` | Limit | See point F. |
+| `x_monitor_matches` | Limit | See point F. Withdrawing the consent of an account watch deletes its matches and the posts it stored. |
 | `x_inbox_items` | Replace | `conv_inbox_items`. |
 
 ### Point F: rows that can name a person who did not agree
 
 X's rule is "no profiling, tracking or monitoring of users without consent"
-(docs/08, "X's rules as floors"). Watches of named people stay off until X
-answers the open question. The Developer Guidelines do allow a dashboard of
-public brand mentions. A like, follow or list change is allowed only when
-the signed-in person does it.
+(above, "X's rules as floors"). A like, follow or list change is allowed only
+when the signed-in person does it. `x.floor.no_sensitive_event` applies to
+every monitor, stream rule, trend watch and spike alert: no tracking, alerting
+or monitoring of a protest, a rally or a community organising meeting.
 
 | Table | X rule | Consent | What happens |
 |---|---|---|---|
-| `x_monitors` | Brand-mention dashboard is a valid use. Watching a named person is monitoring without consent. | The kept row has no user id, so it has no consent record. | Kinds `account`, `competitor` and `list` are removed. Keyword, query, hashtag, cashtag, domain, brand, trend and news stay. |
-| `x_monitor_matches` | The same brand-mention rule. A match stores a post id, not a user id. | No consent record, because no person is stored. Joining the match to an author is not allowed. | Kept only for a monitor of a remaining kind. |
-| `x_follow_snapshots` | No rule allows a list of who followed or unfollowed. | Would name other people. | Removed. The connected account's own follower count stays on `x_user_metrics`. |
-| `x_list_members` | The list-change floor allows the signed-in person to change a list. It does not allow a stored list of those people. | Would name other people, and no rule allows keeping them. | Removed. `x_lists` keeps the list's own id, name and member count. |
-| `x_likes` | A like is allowed when the signed-in person does it. Another person's like is monitoring. | The kept row is the account's own action and stores a post id, not a person, so no consent record. | `direction` and `x_user_id` are dropped. Inbound likes are removed. |
-| `x_user_metrics` | The account's own counts are not a profile of someone else. | No other person is stored, so no consent record. | `x_user_id` must be the connected account's own id. Any other user id is refused. |
+| `x_monitors` kind `account` | Watching a named person is monitoring. It is allowed only with that person's consent. | The row references `conv_people` and `consent_records`. Both foreign keys are required for this kind. The row can be active only while that consent is valid. | Kept. It alerts and drafts. A person sends. It never replies on its own. Withdrawing consent stops the watch and deletes its matches and the posts it stored. |
+| `x_monitors` kind `competitor` | A competitor is a named account compared with one's own. That is monitoring without consent. | No consent model is kept for it. | Removed, with `XMonitorSpec.competitor` and `x.workflow.monitor.competitor`, in 10f. |
+| `x_monitors` kind `list` and `fetch_via` `list` | A list watch follows the members. The members are people. | No stored member list is allowed. | Removed in 10f. `fetch_via` `timeline` remains only for kind `account`. |
+| `x_monitors` query and `x_stream_rules.value` | `from:`, `to:`, `@name`, `list:` and the same operators name a person. | Allowed only when the named person is the connected account, or a person with the same consent record as an account watch. | Any other value is refused. Brand, keyword, hashtag, cashtag, domain, trend and news queries that do not name a person stay. |
+| Volume and share of voice | A brand or keyword total is not a profile of a person. | No person is stored, so no consent record. | Kept for brand and keyword monitors, as totals. No user id, no handle and no post id on those totals. `x_monitors.matched_count` is the volume. Share of voice compares two volumes. |
+| `x_monitor_matches` | A brand-mention match stores a post id, not a user id. | No consent record, because no person is stored. Joining the match to an author is not allowed. | Kept for a monitor of a remaining kind. An account watch's matches are deleted when its consent is withdrawn. |
+| `x_follow_snapshots` | No rule allows a list of who followed or unfollowed. The account's own total is not that list. | No other person is stored. | The row keeps `total` and `taken_at` for the connected account only. `follower_changes` is the later total minus the earlier total. `kind`, `media_object_id`, `added_count` and `removed_count` are dropped. The option `x.workflow.metrics.follower_changes` is retitled in 10f, and it no longer returns who. |
+| `x_list_members` | The list-change floor allows the signed-in person to change a list. It does not allow a stored list of those people. | Would name other people. | Removed. When a member needs the members, or a circuit allows an X List, they are read live from X and not stored. Whether that read is allowed is an open question. |
+| `x_likes` | A like is allowed when the signed-in person does it. Another person's like is monitoring. | The kept row is the account's own action and stores a post id, not a person. | `direction` and `x_user_id` are dropped. The like count of a published post stays on `x_post_metrics`. |
+| `x_user_metrics` | The account's own counts are not a profile of someone else. | No other person is stored. | `x_user_id` must be the connected account's own id. Any other user id is refused. |
+| `x_posts.author_x_user_id` and `author_handle` | The author of a quote is a person. Storing them so the quote can be shown with the reply is not a watch. An index on the author is a directory of people. | No consent record. The columns are deleted with the post, and nothing queries by author. | Kept on a quote or a thread post that is not an interaction. The index `x_posts_author_x_user_id_idx` is dropped in 10c. |
+| `x_spaces.host_x_user_ids` | The hosts are people. A stored list of them is monitoring. | Would name other people. | Dropped in 10f. Hosts are read live when a member opens the Space and are not stored. |
+| One post opened by its link | The member asks for a draft of one post. That is not a monitor and not a history of the author. | Nothing about the author is stored. | No table. Whether X allows the live read is an open question. Until then the path is not offered. |
 
-### Columns that are dropped, and why
+### Where a row goes when it is not an `x_` table
 
-These do not fit a column every network would have, and they are not kept on
-an `x_` table.
+1. **Private text.** Inbound direct-message text and inbound X Chat text are
+   `conv_interactions.text` with private visibility. The consent record is
+   `consent_records`. 10e adds `conv_interactions.consent_record_id`, a foreign
+   key to `consent_records (tenant_id, id)`. While a reply run is queued,
+   running, waiting for approval or unknown, the text may be present without
+   that key. When the run reaches done, refused or failed, a trigger clears
+   the text unless the key is set. Without consent, the text is not kept
+   after the reply is handled.
+2. **Outbound direct messages and outbound X Chat messages** are not
+   interactions. They are `conv_publications` of the draft that was sent.
+   The text is the draft version, which the organisation wrote. Inbound
+   messages stay interactions.
+3. **The draft's agent and persona.** No agent or behaviour table links to a
+   draft today. 10d adds `agent_runs.draft_id`, a foreign key to
+   `conv_drafts (tenant_id, id)`, set null when the draft is deleted.
+   `agent_runs.persona_id` already names the persona, so the draft does not.
+4. **A quote's post id.** `conv_drafts` cannot reference `x_posts`. 10d adds
+   `x_posts.draft_id`, a foreign key to `conv_drafts (tenant_id, id)`. The
+   post id stays `x_posts.x_post_id`. A reply to an interaction stays
+   `conv_drafts.in_reply_to_id`.
+5. **Archived and blocked.** 10e adds `conv_threads.status` with `open`,
+   `archived` and `blocked`. Direct-message and X Chat conversation status
+   move there. `last_event_at` and `last_message_at` are
+   `conv_threads.last_activity_at`.
 
-| From | Column | Why it is dropped |
+### Columns that leave an `x_` table
+
+Every column below is named. `id`, `tenant_id`, `created_at`, `updated_at`
+and `x_account_id` are the row's own identity. On a replaced table they
+become the destination row's id, tenant, timestamps and account, and they
+are not repeated below. A column that is not in this list stays on the
+`x_` table named in the decision above, or on `x_account_details` for the
+X-only account fields.
+
+| From | Column | Where it goes |
 |---|---|---|
-| `x_accounts` | `handle`, `display_name`, `profile_image_url`, `status`, `connected_at`, `workspace_id`, `x_user_id` | They are `conv_accounts` (`external_id` is `x_user_id`). |
-| `x_posts` | `raw`, `body_folded`, `entities`, `referenced`, `source`, `possibly_sensitive` | `raw` is the unparsed payload and nothing reads it. The fold is derived. Entities and references are X's payload, not a second copy we keep. Sensitivity is the interaction's own flag when the post is an interaction; a quote does not need a separate copy. |
-| `x_mentions` | `received_via`, `ignored_reason` | How X delivered it is the intake cursor, not the mention. The reason it was ignored is the flow run. |
-| `x_drafts` | `persona_id`, `agent_run_id` | Conversations is below behaviour and the agent. The link stays on those modules. |
-| `x_drafts` | `reply_to_x_post_id`, `quote_x_post_id`, `mention_id`, `scheduled_for`, `campaign_id` | Reply and quote point at `conv_drafts.in_reply_to_id` or, for a quote that is not an interaction, at `x_posts`. A mention is the interaction. Schedule and campaign belong to scheduling. |
-| `x_draft_versions` | `agent_run_id`, `weighted_length`, `moderation_result_id`, `media_ids` | The agent link stays on the agent. Weighted length and the moderation id are X and moderation details in `extras`. Media upload state is `x_media`. |
-| `x_publications` | `approval_request_id`, `published_by_kind`, `deleted_by`, `owned` | Approval is the governor. Who published is the member on the effect. Ownership is "the account published it", which `conv_publications` already is. |
-| `x_dm_conversations` | `participant_x_user_ids` | The people who wrote are interactions. A stored participant list is a list of people. |
-| `x_dm_events` | `attachments` | Files are `media_objects`. The event text is the interaction. |
-| `x_chat_conversations` | `participant_x_user_ids`, `kind`, `status`, `last_message_at` | The thread and its messages are conversations. Only `encrypted` remains, on `x_chat_state`. |
-| `x_chat_messages` | `body` | The text is the interaction, once. |
-| `x_inbox_items` | `mention_id`, `dm_event_id`, `chat_message_id`, `monitor_match_id`, `community_note_id`, `author_x_user_id`, `handled_by` | One inbox row points at one interaction. The author is the interaction's person. Who handled it is the assignee. |
-| `x_follow_snapshots` | the whole table | Point F. |
-| `x_list_members` | the whole table | Point F. |
-| `x_likes` | `direction`, `x_user_id` | Point F. |
-| `x_monitors` | kinds `account`, `competitor`, `list` | Point F. |
+| `x_accounts` | `workspace_id` | `conv_accounts.workspace_id`. |
+| `x_accounts` | `x_user_id` | `conv_accounts.external_id`. |
+| `x_accounts` | `handle` | `conv_accounts.handle`. |
+| `x_accounts` | `display_name` | `conv_accounts.display_name`. |
+| `x_accounts` | `profile_image_url` | Dropped. `conv_accounts` has no image URL, and the file is not kept. |
+| `x_accounts` | `status` | `conv_accounts.status`. X-only values such as token failure stay on `x_account_details`. |
+| `x_accounts` | `connected_at` | `conv_accounts.connected_at`. |
+| `x_posts` | `raw` | Dropped. Nothing reads the unparsed payload. |
+| `x_posts` | `body_folded` | Dropped. The fold is derived. |
+| `x_posts` | `entities` | Dropped. X's payload, not a second copy. |
+| `x_posts` | `referenced` | Dropped. The reply and quote ids that stay are the dedicated columns. |
+| `x_posts` | `source` | Dropped. How the row was fetched is not the post. |
+| `x_posts` | `possibly_sensitive` | Dropped. A quote does not keep a separate sensitivity flag. |
+| `x_mentions` | `post_id` | The interaction. |
+| `x_mentions` | `status` | `conv_inbox_items.status`. |
+| `x_mentions` | `priority` | `conv_inbox_items.priority`. |
+| `x_mentions` | `assigned_to` | `conv_inbox_items.assignee_id`. |
+| `x_mentions` | `received_via` | Dropped. How X delivered it is the intake cursor. |
+| `x_mentions` | `triaged_at` | Dropped. That time is the flow run. |
+| `x_mentions` | `ignored_reason` | Dropped. The reason is the flow run. |
+| `x_drafts` | `thread_id` | `x_thread_items` already names the draft. Not copied onto `conv_drafts`. |
+| `x_drafts` | `kind` | `conv_drafts.action`. |
+| `x_drafts` | `status` | `conv_drafts.state`. |
+| `x_drafts` | `reply_to_x_post_id` | `conv_drafts.in_reply_to_id` when the target is an interaction. Otherwise it is not stored on the draft. |
+| `x_drafts` | `quote_x_post_id` | `x_posts.x_post_id` on the row whose `draft_id` points at the draft. Not a column of `conv_drafts`. |
+| `x_drafts` | `mention_id` | The interaction the draft replies to. |
+| `x_drafts` | `persona_id` | Dropped from the draft. The persona is `agent_runs.persona_id` on the run that 10d links to the draft. |
+| `x_drafts` | `agent_run_id` | Dropped from the draft. 10d adds `agent_runs.draft_id`. |
+| `x_drafts` | `author_kind` | `conv_draft_versions.by_agent`. |
+| `x_drafts` | `author_member_id` | `conv_drafts.created_by`. |
+| `x_drafts` | `current_version` | `conv_drafts.current_version`. |
+| `x_drafts` | `scheduled_for` | Scheduling. Not a conversations column. |
+| `x_drafts` | `language` | `conv_draft_versions.language`. |
+| `x_drafts` | `sensitive` | `conv_draft_versions.extras`. |
+| `x_drafts` | `campaign_id` | Scheduling. Not a conversations column. |
+| `x_drafts` | `workspace_id` | The account's workspace. Not copied onto the draft. |
+| `x_draft_versions` | `version` | `conv_draft_versions.number`. |
+| `x_draft_versions` | `body` | `conv_draft_versions.text`. |
+| `x_draft_versions` | `body_folded` | Dropped. The fold is derived. |
+| `x_draft_versions` | `media_ids` | `x_media`, which already points at the draft version. |
+| `x_draft_versions` | `author_kind` | `conv_draft_versions.by_agent`. |
+| `x_draft_versions` | `author_member_id` | `conv_draft_versions.written_by`. |
+| `x_draft_versions` | `agent_run_id` | Dropped from the version. The run points at the draft. |
+| `x_draft_versions` | `weighted_length` | `conv_draft_versions.extras`. |
+| `x_draft_versions` | `moderation_result_id` | `conv_draft_versions.extras`. |
+| `x_draft_versions` | `change_note` | `conv_draft_versions.note`. |
+| `x_publications` | `draft_id` | `conv_publications.draft_id`. |
+| `x_publications` | `effect_id` | `conv_publications.effect_id`. |
+| `x_publications` | `x_post_id` | `conv_publications.external_id`. |
+| `x_publications` | `thread_id` | Dropped. The order stays on `x_thread_items`. |
+| `x_publications` | `kind` | `conv_publications.action`. An outbound direct message uses this action and is not an interaction. |
+| `x_publications` | `published_at` | `conv_publications.published_at`. |
+| `x_publications` | `published_by_kind` | Dropped. Who published is the member on the effect. |
+| `x_publications` | `approval_request_id` | Dropped from the publication. Approval is the governor's request. |
+| `x_publications` | `owned` | Dropped. `conv_publications` is already what the account sent. |
+| `x_publications` | `deleted_at` | `conv_publications.state` `deleted`. |
+| `x_publications` | `deleted_by` | Dropped. Who deleted it is the effect. |
+| `x_dm_conversations` | `dm_conversation_id` | `conv_threads.external_id`. |
+| `x_dm_conversations` | `kind` | Dropped. Group versus one-to-one cannot be kept without the member list, and the list is not stored. |
+| `x_dm_conversations` | `participant_x_user_ids` | Dropped. A stored list of people. People who wrote are interactions. |
+| `x_dm_conversations` | `status` | `conv_threads.status` (`open`, `archived`, `blocked`), added in 10e. |
+| `x_dm_conversations` | `last_event_at` | `conv_threads.last_activity_at`. |
+| `x_dm_events` | `conversation_id` | `conv_interactions.conversation_id` when inbound. The publication's draft names the thread when outbound. |
+| `x_dm_events` | `dm_event_id` | `conv_interactions.external_id` when inbound, `conv_publications.external_id` when outbound. |
+| `x_dm_events` | `event_type` | `message_create` is the message. `participants_join` and `participants_leave` are dropped: they name who joined or left. |
+| `x_dm_events` | `sender_x_user_id` | The interaction's person when inbound. The connected account when outbound. Not a separate column. |
+| `x_dm_events` | `direction` | Dropped as a column. Inbound is an interaction. Outbound is a publication. |
+| `x_dm_events` | `body` | `conv_interactions.text` when inbound, under the consent rule above. The draft version's text when outbound. |
+| `x_dm_events` | `attachments` | `media_objects`. |
+| `x_dm_events` | `x_created_at` | `conv_interactions.occurred_at`, or `conv_publications.published_at` when outbound. |
+| `x_dm_events` | `effect_id` | `conv_publications.effect_id` for an outbound message. |
+| `x_dm_events` | `deleted_at` | `conv_interactions.deleted_on_network_at`, or publication state `deleted`. |
+| `x_chat_conversations` | `x_conversation_id` | `conv_threads.external_id`. |
+| `x_chat_conversations` | `kind` | Dropped, for the same reason as a direct-message `kind`. |
+| `x_chat_conversations` | `participant_x_user_ids` | Dropped. A stored list of people. |
+| `x_chat_conversations` | `encrypted` | `x_chat_state`, keyed by the thread. |
+| `x_chat_conversations` | `status` | `conv_threads.status`, the same column as direct messages. |
+| `x_chat_conversations` | `last_message_at` | `conv_threads.last_activity_at`. |
+| `x_chat_messages` | `conversation_id` | `conv_interactions.conversation_id` when inbound. The publication's draft names the thread when outbound. |
+| `x_chat_messages` | `x_message_id` | The interaction's or the publication's `external_id`, by direction. |
+| `x_chat_messages` | `sender_x_user_id` | The interaction's person when inbound. The connected account when outbound. |
+| `x_chat_messages` | `direction` | Dropped as a column. Inbound is an interaction. Outbound is a publication. |
+| `x_chat_messages` | `body` | The interaction text, under the consent rule, or the draft text when outbound. |
+| `x_chat_messages` | `x_created_at` | `occurred_at` or `published_at`, by direction. |
+| `x_chat_messages` | `effect_id` | `conv_publications.effect_id` when outbound. |
+| `x_chat_messages` | `deleted_at` | `deleted_on_network_at`, or publication state `deleted`. |
+| `x_lists` | `owner_x_user_id` | Dropped. The list row already names the connected account. Another owner would be a person. |
+| `x_list_members` | `list_id` | Dropped with the table. |
+| `x_list_members` | `x_user_id` | Dropped. The member is a person and is not stored. |
+| `x_list_members` | `added_at` | Dropped with the member. |
+| `x_list_members` | `removed_at` | Dropped with the member. |
+| `x_list_members` | `added_by_kazmax` | Dropped. A list change is the signed-in person's effect, not a stored membership. |
+| `x_spaces` | `host_x_user_ids` | Dropped. Hosts are people. They are read live and not stored. |
+| `x_likes` | `direction` | Dropped. Only the connected account's own like remains. |
+| `x_likes` | `x_user_id` | Dropped. The account is `x_account_id`. Another user id would be who liked. |
+| `x_follow_snapshots` | `kind` | Dropped. The row is the connected account's own follower total, not a following list. |
+| `x_follow_snapshots` | `media_object_id` | Dropped. It held the list of who. |
+| `x_follow_snapshots` | `added_count` | Dropped. The change is the difference of two totals, not a count of people. |
+| `x_follow_snapshots` | `removed_count` | Dropped, for the same reason. |
+| `x_inbox_items` | `workspace_id` | The account's workspace. `conv_inbox_items` has no workspace column. |
+| `x_inbox_items` | `kind` | The interaction's kind. |
+| `x_inbox_items` | `status` | `conv_inbox_items.status`. |
+| `x_inbox_items` | `source_id` | The interaction. |
+| `x_inbox_items` | `assignee_member_id` | `conv_inbox_items.assignee_id`. |
+| `x_inbox_items` | `snoozed_until` | `conv_inbox_items.snoozed_until`. |
+| `x_inbox_items` | `received_at` | `conv_inbox_items.received_at`. |
+| `x_inbox_items` | `mention_id` | The interaction. |
+| `x_inbox_items` | `dm_event_id` | The interaction. |
+| `x_inbox_items` | `chat_message_id` | The interaction. |
+| `x_inbox_items` | `monitor_match_id` | Dropped from the inbox. A match is not an interaction, and the inbox points at one interaction. |
+| `x_inbox_items` | `community_note_id` | Dropped from the inbox. The note stays on `x_community_notes`. |
+| `x_inbox_items` | `author_x_user_id` | The interaction's person. |
+| `x_inbox_items` | `labels` | `conv_inbox_items.labels`. |
+| `x_inbox_items` | `handled_at` | Dropped. The flow run has the time. |
+| `x_inbox_items` | `handled_by` | `conv_inbox_items.assignee_id`. |
 
 ## Where the review's findings land
 
@@ -737,12 +877,19 @@ to `governor`) take the new module's prefix now.
 2. **X: outside models.** May X content be sent to an outside model to draft
    a reply? The pages read do not say. Until X answers, the profiles offer
    local models first.
-3. **X: watches.** Does watching a named account count as monitoring users
-   without consent? Until X answers, watches of named people stay off in
-   every profile, and a watch never replies on its own.
-4. **XDK.** The X module depends on `Client.session`, which XDK does not
+3. **X: a public company account.** May a public company account be watched
+   without that organisation's consent? A person's account is watched only
+   with a consent record, and the watch never replies on its own. Until X
+   answers, a company account is not watched without consent.
+4. **X: list members.** May the members of an X List be read live from X,
+   when a member asks or when a circuit allows that list, if they are not
+   stored? Until X answers, that read is not offered.
+5. **X: one post by its link.** May a member open one post by its link and
+   ask for a draft, with no monitor and no stored history of the author?
+   Until X answers, that path is not offered.
+6. **XDK.** The X module depends on `Client.session`, which XDK does not
    document. Ask X to support a caller's session and raw responses.
-5. **Borderline places.** Calendars (`jobs` or `i18n`) and escalation
+7. **Borderline places.** Calendars (`jobs` or `i18n`) and escalation
    records (`conversations` or `governor`) are settled during the move.
-6. **xAI terms.** Not yet read; needed only if Grok through the xAI API is
+8. **xAI terms.** Not yet read; needed only if Grok through the xAI API is
    offered as a model.

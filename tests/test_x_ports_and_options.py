@@ -185,6 +185,7 @@ def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None
         "x.floor.automated_label",
         "x.floor.engaged_first",
         "x.floor.no_impersonation",
+        "x.floor.no_sensitive_event",
         "x.floor.no_uninvited_mention",
         "x.floor.one_reply",
         "x.floor.private_after_contact",
@@ -208,6 +209,7 @@ _ACTION_FLOORS = (
     ("Likes, follows and list changes", "x.floor.user_initiated_list"),
     ("Show the person the exact text", "x.floor.show_before_send"),
     ("does not impersonate a person", "x.floor.no_impersonation"),
+    ("Do not track, alert on or monitor a protest", "x.floor.no_sensitive_event"),
     ("A message to a new follower who did not write first", "x.floor.private_after_contact"),
 )
 

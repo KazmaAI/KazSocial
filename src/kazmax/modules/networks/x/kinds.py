@@ -52,4 +52,8 @@ FLOORS = (
     Declaration("x.floor.no_impersonation", B("Do not impersonate a person",
                                               "لا انتحال لصفة شخص"),
                 "An automated reply follows the same floors and does not pretend to be a person."),
+    Declaration("x.floor.no_sensitive_event", B("No watch on a protest or rally",
+                                                "لا رصد لاحتجاج أو تجمع"),
+                "No monitor, stream rule, trend watch or spike alert tracks a protest, "
+                "a rally or an organising meeting."),
 )
