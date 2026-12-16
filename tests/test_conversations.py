@@ -11,6 +11,7 @@ from kazmax.kernel.errors import NotWired
 from kazmax.modules.conversations.options import OPTIONS
 from kazmax.modules.conversations.services.drafts import DraftService
 from kazmax.modules.conversations.services.inbox import InboxService
+from kazmax.modules.conversations.services.private import PeopleService, PrivateTextService, ThreadService
 from kazmax.modules.flows.services.loop import FlowService
 from kazmax.options.registry import all_options
 from kazmax.ui.pages import Pages
@@ -20,7 +21,7 @@ def test_conversations_catalogue_counts() -> None:
     """The X floor stays on X. Conversations has its own count."""
     py = sum(1 for opt in OPTIONS if opt.anchor.startswith("py:"))
     tables = sum(1 for opt in OPTIONS if opt.anchor.startswith("table:"))
-    assert py == 34
+    assert py == 43
     assert tables == 11
 
 
@@ -104,6 +105,23 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "draft_variants": "flows.draft_variants",
         "translate_draft": "flows.translate_draft",
         "quote_now": "flows.quote_now",
+        "reply_private": "flows.reply_private",
+        "send_private": "flows.send_private",
+    })
+    _each_method_raises_its_option(PeopleService(None), PeopleService, {  # type: ignore[arg-type]
+        "subject_digest": "conversations.people.subject_digest",
+    })
+    _each_method_raises_its_option(ThreadService(None), ThreadService, {  # type: ignore[arg-type]
+        "list": "conversations.thread.list",
+        "get": "conversations.thread.get",
+        "read": "conversations.thread.read",
+        "archive": "conversations.thread.archive",
+        "block": "conversations.thread.block",
+        "draft_reply": "conversations.thread.draft_reply",
+        "opt_out": "conversations.private.opt_out",
+    })
+    _each_method_raises_its_option(PrivateTextService(None), PrivateTextService, {  # type: ignore[arg-type]
+        "clear_expired_private_text": "conversations.job.clear_expired_private_text",
     })
 
 

@@ -10,19 +10,19 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Drafts and publications are `conv_` tables. Threads, media and polls name those tables and their records match. Mismatch count 26. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Direct messages and X Chat are conversations. `x_chat_state` keeps the encryption flag. Mismatch count 22. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,788 pass, including the schema load when
+- **Tests:** 1,806 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,625 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,626 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -140,8 +140,10 @@ trigger id. The agent does not import flows.
    A mention is `conv_interactions`. The inbox is `conv_inbox_items`.
    `conv_intake_cursors` holds one cursor per account and stream, and the
    cursor moves only with the interactions that read covered.
-   `x_drafts.mention_id` points at `conv_interactions`. Mismatch count 33.
-   Next: messages, the remaining tables, the tools, the foreign keys
+   `x_drafts.mention_id` points at `conv_interactions`. Direct messages and
+   X Chat are `conv_threads`, `conv_interactions` and `conv_publications`.
+   `x_chat_state` keeps `encrypted`. Mismatch count 22.
+   Next: the remaining tables, the tools, the foreign keys
    and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
@@ -183,8 +185,9 @@ These are left for the steps named; none of them blocks step 5.
   `networks.x` in step 6.
 - **Legacy channels:** `approval_request_id` in `0018_channels_notifications`
   has no foreign key. Channels takes it back when it becomes a module.
-- **API:** the `conv_*` tables have no REST resources yet (`_NOT_YET` in
-  `kazmax/api/resources.py`).
+- **API:** some `conv_*` tables are reached by the retargeted inbox, mention,
+  draft and private-conversation routes. The rest stay `_NOT_YET` in
+  `kazmax/api/resources.py`.
 - **Carried from step 3:** permission and role catalogues live in tenancy's
   `services/`, not declaration files. People enums have no bilingual-title
   gate. `SUPPORT` in `kazmax/options/gates.py` still names `kazmax.authz`.
@@ -231,6 +234,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, direct messages and X Chat. The four tables are
+  gone. A conversation is `conv_threads`. Inbound text is an interaction
+  under consent or a 30-day expiry. Outbound text is the organisation's
+  draft. `x_chat_state` keeps `encrypted`. Mismatch count 22. Nothing wired.
+  Next: the remaining `x_` tables, the tools, the foreign keys and
+  `ActionType`, then the deletion event.
 - **17 Dec 2026**, step 6a, signatures of the moved methods. A stub's
   signature is the product. Agent drafts take a brief and return draft ids
   or versions. A reply or a quote that sends names the draft and returns

@@ -7,13 +7,14 @@ from collections.abc import Mapping, Sequence
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
+from kazmax.modules.conversations.ports import InteractionId
 from kazmax.modules.governor.ports import KillSwitchPort
 from kazmax.modules.effects.ports import EffectJournalPort
 from kazmax.modules.events.ports import OutboxPort
 from kazmax.modules.storage.ports import ObjectStorePort
 from kazmax.modules.networks.x.ports import (
-    XAccountId, XApiPort, XChatConversationId, XChatConversationRef, XChatCryptoPort, XChatEvent,
-    XChatMessage, XChatMessageRecord, XChatRequestRef, XContentRecordsPort, XMediaId, XUserRef,
+    XAccountId, XApiPort, XChatConversationId, XChatCryptoPort, XChatEvent, XChatRequestRef,
+    XContentRecordsPort, XMediaId, XUserRef,
 )
 
 
@@ -39,21 +40,9 @@ class XChatService:
 
     async def ingest(
         self, ctx: Context, account_id: XAccountId, event: XChatEvent,
-    ) -> XChatMessageRecord | None:
-        """Decrypt and keep an event once."""
+    ) -> InteractionId | None:
+        """Decrypt and keep one inbound message as an interaction; None for a repeat."""
         not_wired("x.workflow.chat.ingest")
-
-    async def reply(
-        self, ctx: Context, conversation_id: XChatConversationId, message: XChatMessage,
-    ) -> EffectResult:
-        """Encrypt and send a reply through the effect journal."""
-        not_wired("x.workflow.chat.reply")
-
-    async def send(
-        self, ctx: Context, account_id: XAccountId, conversation: XChatConversationRef, message: XChatMessage,
-    ) -> EffectResult:
-        """Encrypt and send a message."""
-        not_wired("x.workflow.chat.send")
 
     async def create_group(
         self, ctx: Context, account_id: XAccountId, members: Sequence[XUserRef], title: str,

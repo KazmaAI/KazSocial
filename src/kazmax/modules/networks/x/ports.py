@@ -43,7 +43,9 @@ from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Port, tenantless
-from kazmax.modules.conversations.ports import DraftId, InteractionId
+from kazmax.modules.conversations.ports import (
+    PRIVATE_OPT_OUT_WORDS, ConversationId, DraftId, InteractionId,
+)
 from kazmax.modules.effects.ports import EffectId
 
 # --------------------------------------------------------------------------
@@ -62,10 +64,7 @@ XThreadId = NewType("XThreadId", UUID)
 XThreadItemId = NewType("XThreadItemId", UUID)
 XMediaId = NewType("XMediaId", UUID)
 XPollId = NewType("XPollId", UUID)
-XDmConversationId = NewType("XDmConversationId", UUID)
-XDmEventId = NewType("XDmEventId", UUID)
 XChatConversationId = NewType("XChatConversationId", UUID)
-XChatMessageId = NewType("XChatMessageId", UUID)
 XListId = NewType("XListId", UUID)
 XListMemberId = NewType("XListMemberId", UUID)
 XSpaceId = NewType("XSpaceId", UUID)
@@ -1298,7 +1297,7 @@ class XEngagementPolicy:
 class XDirectMessagePolicy:
     auto_reply: bool = False
     only_to_people_who_wrote_first: bool = True
-    opt_out_words: frozenset[str] = frozenset({"stop", "الغاء", "إلغاء", "توقف"})
+    opt_out_words: frozenset[str] = PRIVATE_OPT_OUT_WORDS
     max_messages_per_person_per_day: int = 5
 
 
@@ -1639,49 +1638,12 @@ class XPollRecord:
 
 
 @dataclass(frozen=True, slots=True)
-class XDmConversationRecord:
-    """One direct-message conversation on X."""
+class XChatStateRecord:
+    """``x_chat_state``: whether one X Chat thread is encrypted."""
 
-    id: XDmConversationId
-    account_id: XAccountId
-    x_conversation: XDmConversationRef
-    participants: tuple[XUserRef, ...]
-    is_group: bool = False
-    last_event_at: datetime | None = None
-    opted_out: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class XDmEventRecord:
-    """One message or membership change. Outside text when incoming."""
-
-    id: XDmEventId
-    conversation_id: XDmConversationId
-    event: XDmEvent
-    outgoing: bool
-    effect_id: EffectId | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class XChatConversationRecord:
-    """An X Chat conversation."""
-
-    id: XChatConversationId
-    account_id: XAccountId
-    x_conversation: XChatConversationRef
-    info: XChatConversationInfo
-    last_event_at: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class XChatMessageRecord:
-    """One X Chat message, kept decrypted only if policy allows."""
-
-    id: XChatMessageId
-    conversation_id: XChatConversationId
-    event: XChatEvent
-    outgoing: bool
-    effect_id: EffectId | None = None
+    id: UUID
+    thread_id: ConversationId
+    encrypted: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -3601,47 +3563,17 @@ class XContentRecordsPort(Port):
     async def poll(self, ctx: Context, poll_id: XPollId) -> XPollRecord | None:
         """One poll."""
 
-    # -- DMs and X Chat -----------------------------------------------------
+    # -- X Chat encryption --------------------------------------------------
 
     @abstractmethod
-    async def save_dm_conversation(self, ctx: Context, conversation: XDmConversationRecord) -> None:
-        """Insert or update a DM conversation (``x_dm_conversations``)."""
+    async def save_chat_state(self, ctx: Context, state: XChatStateRecord) -> None:
+        """Insert or update whether one thread is encrypted (``x_chat_state``)."""
 
     @abstractmethod
-    async def dm_conversation(
-        self, ctx: Context, conversation_id: XDmConversationId,
-    ) -> XDmConversationRecord | None:
-        """One DM conversation."""
-
-    @abstractmethod
-    async def save_dm_event(self, ctx: Context, event: XDmEventRecord) -> bool:
-        """Insert a DM event (``x_dm_events``); False when it was already there."""
-
-    @abstractmethod
-    async def dm_event_records(
-        self, ctx: Context, conversation_id: XDmConversationId, page: PageRequest,
-    ) -> PageOf[XDmEventRecord]:
-        """A DM conversation's events, newest first."""
-
-    @abstractmethod
-    async def save_chat_conversation(self, ctx: Context, conversation: XChatConversationRecord) -> None:
-        """Insert or update an X Chat conversation (``x_chat_conversations``)."""
-
-    @abstractmethod
-    async def chat_conversation_record(
-        self, ctx: Context, conversation_id: XChatConversationId,
-    ) -> XChatConversationRecord | None:
-        """One X Chat conversation."""
-
-    @abstractmethod
-    async def save_chat_message(self, ctx: Context, message: XChatMessageRecord) -> bool:
-        """Insert an X Chat message (``x_chat_messages``); False when it was already there."""
-
-    @abstractmethod
-    async def chat_message_records(
-        self, ctx: Context, conversation_id: XChatConversationId, page: PageRequest,
-    ) -> PageOf[XChatMessageRecord]:
-        """An X Chat conversation's messages, newest first."""
+    async def chat_state(
+        self, ctx: Context, thread_id: ConversationId,
+    ) -> XChatStateRecord | None:
+        """The encryption flag of one thread."""
 
     # -- lists, Spaces, Communities, bookmarks, likes -----------------------
 

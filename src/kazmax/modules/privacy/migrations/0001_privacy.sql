@@ -122,6 +122,26 @@ alter table consent_records enable row level security;
 alter table consent_records force row level security;
 create policy consent_records_tenant on consent_records using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
+-- Whether one consent record may hold private text for a digest.
+-- The caller passes the digest. This function does not read another module.
+create function kazmax_private_text_consented(p_tenant uuid, p_consent uuid, p_digest bytea)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select p_digest is not null and exists (
+        select 1
+        from consent_records c
+        where c.tenant_id = p_tenant
+          and c.id = p_consent
+          and c.granted
+          and c.withdrawn_at is null
+          and c.purpose = 'store_private_text'
+          and c.subject_kind = 'audience_person'
+          and c.subject_key_hash = p_digest
+    );
+$$;
+
 -- Proof of what a deletion reached, per table, and what a legal hold kept.
 create table deletion_receipts (
     id uuid primary key,

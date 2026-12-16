@@ -1,0 +1,88 @@
+"""Private conversations every network shares. A stub: every method raises NotWired."""
+
+from __future__ import annotations
+
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.modules.conversations.ports import (
+    ConnectedAccountId,
+    Conversation,
+    ConversationId,
+    ConversationStorePort,
+    DraftId,
+    NetworkId,
+    NetworkPersonId,
+    ThreadMessage,
+)
+
+
+class PeopleService:
+    """The digest that makes a person the subject of a consent record."""
+
+    def __init__(self, store: ConversationStorePort) -> None:
+        self._store = store
+
+    async def subject_digest(
+        self, ctx: Context, network: NetworkId, external_user_id: str,
+    ) -> bytes:
+        """Keyed HMAC of *network* and *external_user_id*. The vault holds the key.
+
+        The account id is not an input, so the same person on two connected
+        accounts of one tenant has one digest. The database never sees the key.
+        """
+        not_wired("conversations.people.subject_digest")
+
+
+class ThreadService:
+    """List, read, archive and block a conversation. Nothing is sent."""
+
+    def __init__(self, store: ConversationStorePort) -> None:
+        self._store = store
+
+    async def list(
+        self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
+    ) -> PageOf[Conversation]:
+        """A page of one account's conversations, newest activity first."""
+        not_wired("conversations.thread.list")
+
+    async def get(self, ctx: Context, conversation_id: ConversationId) -> Conversation:
+        """One conversation."""
+        not_wired("conversations.thread.get")
+
+    async def read(
+        self, ctx: Context, conversation_id: ConversationId, page: PageRequest,
+    ) -> PageOf[ThreadMessage]:
+        """A page of the conversation's messages, newest first."""
+        not_wired("conversations.thread.read")
+
+    async def archive(self, ctx: Context, conversation_id: ConversationId) -> None:
+        """Set the conversation's status to archived."""
+        not_wired("conversations.thread.archive")
+
+    async def block(
+        self, ctx: Context, conversation_id: ConversationId, blocked: bool = True,
+    ) -> None:
+        """Set the conversation's status to blocked, or back to open."""
+        not_wired("conversations.thread.block")
+
+    async def draft_reply(self, ctx: Context, conversation_id: ConversationId) -> DraftId:
+        """Open a draft reply. The stored draft is ``conversations.draft.get``. It does not send."""
+        not_wired("conversations.thread.draft_reply")
+
+    async def opt_out(
+        self, ctx: Context, account_id: ConnectedAccountId, person_id: NetworkPersonId,
+    ) -> None:
+        """Stop private messages to this person. The opt-out words are the floor."""
+        not_wired("conversations.private.opt_out")
+
+
+class PrivateTextService:
+    """Clears private text whose expiry has passed."""
+
+    def __init__(self, store: ConversationStorePort) -> None:
+        self._store = store
+
+    async def clear_expired_private_text(self, ctx: Context) -> int:
+        """How many private texts were cleared. Flows asks the store port for the same work."""
+        not_wired("conversations.job.clear_expired_private_text")

@@ -40,12 +40,12 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 45 | 2 | 43 |
+| conversations | 54 | 2 | 52 |
 | evals | 41 | 0 | 41 |
-| flows | 17 | 0 | 17 |
+| flows | 19 | 0 | 19 |
 | governor | 183 | 0 | 183 |
-| networks.x | 588 | 0 | 588 |
-| **all** | **2625** | **64** | **2561** |
+| networks.x | 578 | 0 | 578 |
+| **all** | **2626** | **64** | **2562** |
 
 ## core
 
@@ -1973,9 +1973,12 @@ calling it raises `NotWired`.
 | `conversations.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.snooze` |
 | `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.set_status` |
 | `conversations.intake.advance` | Advance an intake cursor with the interactions it covers | تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.advance_intake` |
+| `conversations.job.clear_expired_private_text` | Clear expired private text | مسح النص الخاص المنتهي | stub | `py:kazmax.modules.conversations.services.private:PrivateTextService.clear_expired_private_text` |
 | `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazmax.modules.conversations.adapters.simulated:SimulatedNetwork` |
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
+| `conversations.people.subject_digest` | Digest of a person for consent | بصمة الشخص للموافقة | stub | `py:kazmax.modules.conversations.services.private:PeopleService.subject_digest` |
 | `conversations.person_counts` | How often a person interacted, by kind | عدد تفاعلات الشخص حسب النوع | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.person_interactions` |
+| `conversations.private.opt_out` | Honour a request to stop private messages | احترام طلب إيقاف الرسائل الخاصة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.opt_out` |
 | `conversations.publication.get` | Show a publication | عرض سجل نشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publication` |
 | `conversations.publication.list` | List publications | عرض سجلات النشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publications` |
 | `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazmax.modules.conversations.adapters.in_memory:InMemoryConversationStore` |
@@ -1992,6 +1995,12 @@ calling it raises `NotWired`.
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
+| `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.archive` |
+| `conversations.thread.block` | Block a conversation | حظر محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.block` |
+| `conversations.thread.draft_reply` | Draft a private reply | صياغة رد خاص | stub | `py:kazmax.modules.conversations.services.private:ThreadService.draft_reply` |
+| `conversations.thread.get` | Show a conversation | عرض محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.get` |
+| `conversations.thread.list` | List conversations | عرض المحادثات | stub | `py:kazmax.modules.conversations.services.private:ThreadService.list` |
+| `conversations.thread.read` | Read a conversation | قراءة محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.read` |
 
 ## evals
 
@@ -2052,8 +2061,10 @@ calling it raises `NotWired`.
 | `flows.pause` | Pause a flow | إيقاف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.pause` |
 | `flows.quote_now` | Quote now with an approved template | الاقتباس الآن بقالب معتمد | stub | `py:kazmax.modules.flows.services.loop:FlowService.quote_now` |
 | `flows.reply_now` | Reply now with an approved template | الرد الآن بقالب معتمد | stub | `py:kazmax.modules.flows.services.loop:FlowService.reply_now` |
+| `flows.reply_private` | Send a private reply after a permit | إرسال رد خاص بعد تصريح | stub | `py:kazmax.modules.flows.services.loop:FlowService.reply_private` |
 | `flows.resume` | Resume a flow | استئناف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.resume` |
 | `flows.run` | Run the matching flows | تشغيل التدفقات المطابقة | stub | `py:kazmax.modules.flows.services.loop:FlowService.run` |
+| `flows.send_private` | Send a private message after a permit | إرسال رسالة خاصة بعد تصريح | stub | `py:kazmax.modules.flows.services.loop:FlowService.send_private` |
 | `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | stub | `py:kazmax.modules.flows.adapters.postgres:PostgresFlowStore` |
 | `flows.table.answers` | Table: answer slots | جدول: خانات الإجابة | stub | `table:flow_answers` |
 | `flows.table.flows` | Table: flows | جدول: التدفقات | stub | `table:flows` |
@@ -2619,8 +2630,6 @@ calling it raises `NotWired`.
 | `x.workflow.chat.keys` | Set up X Chat encryption keys | إعداد مفاتيح تشفير دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.setup_keys` |
 | `x.workflow.chat.mark_read` | Mark an X Chat conversation read | تعليم محادثة دردشة X كمقروءة | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.mark_read` |
 | `x.workflow.chat.media` | Send media in X Chat | إرسال وسائط في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.send_media` |
-| `x.workflow.chat.reply` | Reply in X Chat | الرد في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.reply` |
-| `x.workflow.chat.send` | Send an X Chat message | إرسال رسالة دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.send` |
 | `x.workflow.chat.settings` | X Chat settings: who may write | إعدادات دردشة X: من يمكنه المراسلة | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.settings` |
 | `x.workflow.chat.settings_update` | Change who may write in X Chat | تغيير من يمكنه المراسلة في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.update_settings` |
 | `x.workflow.chat.sync` | Fetch new X Chat messages | جلب رسائل دردشة X الجديدة | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.sync` |
@@ -2640,16 +2649,11 @@ calling it raises `NotWired`.
 | `x.workflow.compliance.stream` | Follow X's compliance streams | متابعة تدفقات الامتثال من X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.run_streams` |
 | `x.workflow.compliance.users_job` | Check kept users against X | مطابقة المستخدمين المحفوظين مع X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.start_users_job` |
 | `x.workflow.dm.block` | Block or allow a sender's DMs | حظر رسائل مرسِل أو السماح بها | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.block_sender` |
-| `x.workflow.dm.conversation` | Read a DM conversation | قراءة محادثة رسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.conversation` |
 | `x.workflow.dm.delete` | Delete a sent DM | حذف رسالة مباشرة مرسلة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.delete` |
-| `x.workflow.dm.draft_reply` | Draft a DM reply | صياغة رد على رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.draft_reply` |
 | `x.workflow.dm.group` | Start a group DM | بدء محادثة جماعية برسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.start_group` |
 | `x.workflow.dm.ingest` | Receive a direct message | استقبال رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.ingest` |
 | `x.workflow.dm.media` | Download a DM's media | تنزيل وسائط رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.download_media` |
-| `x.workflow.dm.opt_out` | Honour a request to stop messages | احترام طلب إيقاف الرسائل | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.opt_out` |
 | `x.workflow.dm.poll` | Fetch new direct messages | جلب الرسائل المباشرة الجديدة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.poll` |
-| `x.workflow.dm.reply` | Reply in a DM conversation | الرد في محادثة رسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.reply` |
-| `x.workflow.dm.send` | Send a direct message | إرسال رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.send` |
 | `x.workflow.draft.from_link` | Draft from one post opened by its link | صياغة مسودة من منشور يُفتح برابطه | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.from_link` |
 | `x.workflow.draft.native_import` | Import drafts kept on X | استيراد المسودات المحفوظة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.import_native_drafts` |
 | `x.workflow.draft.native_save` | Save a draft on X | حفظ مسودة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.save_to_x` |
@@ -2798,12 +2802,9 @@ calling it raises `NotWired`.
 | `x.workflow.spaces.search` | Find Spaces | البحث عن مساحات | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.search` |
 | `x.workflow.spaces.watch` | Watch hosts' Spaces | متابعة مساحات المضيفين | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.watch_hosts` |
 | `x.workflow.table.bookmarks` | Table: bookmarks | جدول: الإشارات المرجعية | stub | `table:x_bookmarks` |
-| `x.workflow.table.chat_conversations` | Table: X Chat conversations | جدول: محادثات دردشة X | stub | `table:x_chat_conversations` |
-| `x.workflow.table.chat_messages` | Table: X Chat messages | جدول: رسائل دردشة X | stub | `table:x_chat_messages` |
+| `x.workflow.table.chat_state` | Table: X Chat encryption | جدول: تشفير دردشة X | stub | `table:x_chat_state` |
 | `x.workflow.table.communities` | Table: Communities | جدول: المجتمعات | stub | `table:x_communities` |
 | `x.workflow.table.community_notes` | Table: Community Notes | جدول: ملاحظات المجتمع | stub | `table:x_community_notes` |
-| `x.workflow.table.dm_conversations` | Table: DM conversations | جدول: محادثات الرسائل المباشرة | stub | `table:x_dm_conversations` |
-| `x.workflow.table.dm_events` | Table: DM events | جدول: أحداث الرسائل المباشرة | stub | `table:x_dm_events` |
 | `x.workflow.table.follow_snapshots` | Table: follower snapshots | جدول: لقطات المتابعين | stub | `table:x_follow_snapshots` |
 | `x.workflow.table.likes` | Table: likes given | جدول: الإعجابات الممنوحة | stub | `table:x_likes` |
 | `x.workflow.table.list_members` | Table: list members | جدول: أعضاء القوائم | stub | `table:x_list_members` |

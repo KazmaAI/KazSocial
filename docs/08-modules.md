@@ -443,7 +443,7 @@ is Grok through the xAI API, xAI's own terms apply as well.
 |---|---|
 | Reply automatically only to people who engaged first, at most one reply per interaction | `x.floor.engaged_first`, `x.floor.one_reply`. Summons and mentions qualify |
 | No automatic replies to random users, and no uninvited mentions | `x.floor.engaged_first`, `x.floor.no_uninvited_mention`. A watch never replies on its own |
-| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once |
+| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, الغاء, إلغاء and توقف. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
 | Storing DM content needs the person's express, informed consent | The text is `conv_interactions.text`. It is kept only with consent that is granted, not withdrawn, for `store_private_text`, and for that same person, or with an expiry a conversations job clears. A foreign key alone is not consent. `memory` keeps a copy only with the same consent |
 | No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". An account watch is active only while its consent is granted, not withdrawn, for `account_watch`, and for that same person. Whether a public company account may be watched without consent is an open question |
 | Do not track, alert on or monitor a protest, rally or community organising meeting | `x.floor.no_sensitive_event`. It applies to every monitor, stream rule, trend watch and spike alert |
@@ -579,21 +579,49 @@ or monitoring of a protest, a rally or a community organising meeting.
 ### Where a row goes when it is not an `x_` table
 
 1. **Private text.** Inbound direct-message text and inbound X Chat text are
-   `conv_interactions.text` with private visibility. 10e adds
-   `consent_record_id` and `text_expires_at`. The database refuses private
-   text that has neither valid consent nor an expiry time. Valid consent is
-   a `consent_records` row with `granted`, no `withdrawn_at`, purpose
-   `store_private_text`, subject kind `audience_person`, and a subject hash
-   of that interaction's person (`conv_people.external_user_id`, never the
-   handle). A foreign key alone does not prove it. A refused record, a
-   withdrawn record, another person, or another purpose is refused.
+   `conv_interactions.text` with private visibility. The row also has
+   `consent_record_id` and `text_expires_at`. The database refuses a private
+   row with non-empty text unless it has valid consent or an unexpired
+   expiry. Valid consent is a `consent_records` row with `granted`, no
+   `withdrawn_at`, purpose `store_private_text`, subject kind
+   `audience_person`, and `subject_key_hash` equal to that person's digest.
+   A foreign key alone does not prove it. A refused record, a withdrawn
+   record, another person, another purpose, or a person with no digest is
+   refused. `text_expires_at` may not be later than `received_at` plus 30
+   days, on insert and on update. The setting
+   `conversations.private_text.max_days` on `tenant_settings` may set a
+   shorter cap. A larger number still means 30 days.
+   `received_at` of a private row cannot be moved, and visibility cannot
+   change from private to public.
+   `conv_people.subject_key_hash` is a keyed HMAC of the network and
+   `external_user_id` together. The account id is not an input, so the same
+   person on two connected accounts of one tenant has the same digest. The
+   key is a vault secret. The database never sees it.
+   `conversations.people.subject_digest` is the stub that computes it.
+   The consent check is `kazmax_private_text_consented` in privacy, and the
+   shorter cap is `kazmax_tenant_setting_int` in tenancy. A module does not
+   select another module's table.
+   Key rotation recomputes every digest of the tenant and every
+   `audience_person` consent hash in one transaction. A null digest is not
+   valid consent, so private text that has no unexpired expiry is cleared
+   before a digest is removed. Changing a digest, or moving a row to another
+   person, clears text that would otherwise be left without valid consent.
+   Withdrawing consent (`withdrawn_at` set, or `granted` set to false) or
+   deleting the record clears the text that has no unexpired expiry. Text
+   with an unexpired expiry stays.
    `conversations.job.clear_expired_private_text` is a stub. Conversations
-   owns the clearing, on its port. Flows only asks for that method. It does
-   not delete the text. Withdrawing the consent clears the text.
+   owns the clearing. The same method is on `ConversationStorePort`. Flows
+   asks that port when a reply, a quote or a private send is handled. It
+   does not delete the text itself.
 2. **Outbound direct messages and outbound X Chat messages** are not
    interactions. They are `conv_publications` of the draft that was sent.
-   The text is the draft version, which the organisation wrote. Inbound
-   messages stay interactions.
+   The text is `conv_draft_versions.text`, which the organisation wrote.
+   It is kept for as long as the organisation's retention rule for `drafts`
+   keeps the version, and the publication is kept under `published`. There
+   is no 30-day cap on it. Forgetting the person clears the inbound private
+   text, expiry or not, and does not delete the draft version or the
+   publication. The organisation's words stay. Inbound messages stay
+   interactions.
 3. **The draft's agent and persona.** No agent or behaviour table links to a
    draft today. 10d adds `agent_runs.draft_id`, a foreign key to
    `conv_drafts (tenant_id, id)`, set null when the draft is deleted.
@@ -604,10 +632,10 @@ or monitoring of a protest, a rally or a community organising meeting.
    `conv_drafts.in_reply_to_id`. Otherwise `reply_to_x_post_id` and
    `quote_x_post_id` are kept in `conv_draft_versions.extras`, so two drafts
    can quote one post and a reply to a watched post can still be sent.
-5. **Archived and blocked.** 10e adds `conv_threads.status` with `open`,
-   `archived` and `blocked`. Direct-message and X Chat conversation status
-   move there. `last_event_at` and `last_message_at` are
-   `conv_threads.last_activity_at`.
+5. **Archived and blocked.** `conv_threads.status` is `open`, `archived` or
+   `blocked`. Direct-message and X Chat conversation status live there.
+   `last_event_at` and `last_message_at` are `conv_threads.last_activity_at`.
+   Only `encrypted` stays on `x_chat_state`, keyed by the thread.
 
 ### Columns that leave an `x_` table
 
@@ -797,6 +825,53 @@ replaced. A full draft record is `Draft`, loaded again with
 | `conversations.draft.publish` | Returns `PublicationId`. The send result stays on the method that sends. |
 | `conversations.inbox.list`, `counts` | Keep `workspace_id`. The inbox table has no workspace column, so the service uses that workspace's accounts. |
 | `conversations.inbox.add` | Returns the `InboxItem`. Kind, source and author are the interaction. |
+
+### Where the direct-message and X Chat features go
+
+`x_dm_conversations`, `x_dm_events`, `x_chat_conversations` and
+`x_chat_messages` are gone. A conversation is `conv_threads`. An inbound
+message is `conv_interactions`. An outbound message is `conv_publications`.
+`x_chat_state` keeps `encrypted`, keyed by the thread. A participant list
+is not stored. Join and leave events are not stored.
+
+| Old home | Signature that was kept | New home |
+|---|---|---|
+| `x.workflow.table.dm_conversations` | the table | `conversations.table.threads` |
+| `x.workflow.table.dm_events` | the table | `conversations.table.interactions` inbound, `conversations.table.publications` outbound |
+| `x.workflow.table.chat_conversations` | the table, except `encrypted` | `conversations.table.threads` and `x.workflow.table.chat_state` |
+| `x.workflow.table.chat_messages` | the table | the same split as DM events |
+| `x.workflow.dm.poll` | `(ctx, account_id) -> int` | Stays. It fetches from X. |
+| `x.workflow.dm.ingest` | `(ctx, account_id, event: XDmEvent) -> InteractionId \| None` | Stays. The old record was the dropped table. The result is the interaction. |
+| `x.workflow.dm.conversation` | `(ctx, conversation_id, page) -> PageOf[ThreadMessage]` | `conversations.thread.read`. One message is an interaction or a publication. |
+| Port `dm_conversation` | `(ctx, conversation_id) -> Conversation` | `conversations.thread.get` |
+| API `GET /v1/dm-conversations` and `GET /v1/x-chat/conversations` | list and get | `conversations.thread.list` and `conversations.thread.get` |
+| API action `close` | `(ctx, conversation_id) -> None` | `conversations.thread.archive` |
+| API action `assign` | unchanged | `conversations.inbox.assign` |
+| `x.workflow.dm.draft_reply` | `(ctx, conversation_id) -> DraftId` | `conversations.thread.draft_reply`. The draft record is `conversations.draft.get`. |
+| `x.workflow.dm.reply` and `x.workflow.chat.reply` | `(ctx, conversation_id, draft_id) -> EffectResult` | `flows.reply_private`. The old message text is the draft. |
+| `x.workflow.dm.send` | `(ctx, account_id, person_id, draft_id) -> EffectResult` | `flows.send_private`. Only after the person wrote. |
+| `x.workflow.chat.send` | `(ctx, conversation_id, draft_id) -> EffectResult` | `flows.reply_private`. It names a conversation. |
+| API `POST` on the message paths | send | `flows.reply_private` or `flows.send_private` |
+| `x.workflow.dm.group` | `(ctx, account_id, participants, message) -> EffectResult` | Stays. The call goes to X. The participant list is not stored. |
+| `x.workflow.chat.group` | `(ctx, account_id, members, title) -> EffectResult` | Stays. The member list is not stored. |
+| `x.workflow.dm.delete` | `(ctx, publication_id) -> EffectResult` | Stays. The old event id is the publication. |
+| `x.workflow.dm.media` | `(ctx, media_id) -> bytes` | Stays. The old event id is the media. |
+| `x.workflow.dm.opt_out` | `(ctx, account_id, person_id) -> None` | `conversations.private.opt_out`. The words are `conversations.floor.private_opt_out`. The never-reply list stays `governor.never_reply`. |
+| `x.workflow.dm.block` | `(ctx, account_id, x_user, blocked=True) -> EffectResult` | Stays. It is the X call. |
+| Conversation status blocked | `(ctx, conversation_id, blocked=True) -> None` | `conversations.thread.block`. It sets `conv_threads.status`. |
+| `x.workflow.chat.sync` | `(ctx, account_id) -> int` | Stays. |
+| `x.workflow.chat.ingest` | `(ctx, account_id, event: XChatEvent) -> InteractionId \| None` | Stays. The result is the interaction. |
+| `x.workflow.chat.mark_read` | `(ctx, conversation_id) -> None` | Stays. It is the X call. |
+| `x.workflow.chat.typing` | `(ctx, conversation_id) -> None` | Stays. |
+| `x.workflow.chat.accept_request` | `(ctx, account_id, request) -> EffectResult` | Stays. |
+| `x.workflow.chat.keys` | `(ctx, account_id) -> str` | Stays. |
+| `x.workflow.chat.media` | `(ctx, conversation_id, media_id) -> EffectResult` | Stays. An encrypted send still needs the keys. |
+| `x.workflow.chat.settings` | `(ctx, account_id) -> Mapping` | Stays. Who may write is X's setting. |
+| `x.workflow.chat.settings_update` | `(ctx, account_id, settings) -> EffectResult` | Stays. |
+| `x.workflow.policy.dm` | the policy class | Stays. It may add opt-out words. It cannot remove the floor words. |
+| Port `save_dm_conversation`, `save_dm_event`, `dm_event_records`, `save_chat_conversation`, `chat_conversation_record`, `save_chat_message`, `chat_message_records` | removed with the tables | `ConversationStorePort` for the shared rows. `save_chat_state` and `chat_state` for `x_chat_state`. |
+| `conversations.job.clear_expired_private_text` | `(ctx) -> int` | New. The store port has the same method. Flows asks the port. |
+| `conversations.people.subject_digest` | `(ctx, network, external_user_id) -> bytes` | New. The vault holds the key. |
 
 ## Where the review's findings land
 

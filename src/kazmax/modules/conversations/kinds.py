@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
+from kazmax.modules.conversations.ports import PRIVATE_OPT_OUT_WORDS
 
 INTERACTION_KINDS = (
     Declaration("conversations.mention", B("A mention of the account", "إشارة إلى الحساب")),
@@ -25,4 +26,14 @@ ACTION_KINDS = (
     Declaration("conversations.send_private", B("Send a private message", "إرسال رسالة خاصة")),
     Declaration("conversations.delete", B("Delete something the account published",
                                           "حذف محتوى نشره الحساب")),
+)
+
+#: The same words on every network that has private messages. An organisation may add words.
+FLOORS = (
+    Declaration(
+        "conversations.floor.private_opt_out",
+        B("Opt-out words stop private messages", "كلمات إيقاف الرسائل الخاصة توقفها"),
+        "The words are " + ", ".join(sorted(PRIVATE_OPT_OUT_WORDS))
+        + ". An organisation may add words. It cannot remove these.",
+    ),
 )

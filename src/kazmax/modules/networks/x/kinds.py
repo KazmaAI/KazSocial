@@ -33,7 +33,8 @@ FLOORS = (
     Declaration("x.floor.no_uninvited_mention", B("No uninvited mention", "لا إشارة بدون دعوة")),
     Declaration("x.floor.private_after_contact", B("A private message only after they wrote",
                                                    "رسالة خاصة فقط بعد أن يكتب الشخص"),
-                "The opt-out words stop every further message."),
+                "The opt-out words are conversations.floor.private_opt_out. "
+                "They apply to every network that has private messages."),
     Declaration("x.floor.user_initiated_like", B("A like is done by the signed-in person",
                                                  "الإعجاب يفعله الشخص المسجّل"),
                 "No auto-like, bulk like, or sold engagement."),

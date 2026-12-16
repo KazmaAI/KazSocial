@@ -12,7 +12,8 @@ from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Locale
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, DraftBrief, DraftId, DraftVersion, InteractionId,
+    ConnectedAccountId, ConversationId, ConversationStorePort, DraftBrief, DraftId, DraftVersion,
+    InteractionId, NetworkPersonId,
 )
 from kazmax.modules.flows.ports import Flow, FlowId, FlowRunId, FlowStorePort
 
@@ -20,8 +21,11 @@ from kazmax.modules.flows.ports import Flow, FlowId, FlowRunId, FlowStorePort
 class FlowService:
     """Creates flows and runs the ones that match. Nothing here is wired."""
 
-    def __init__(self, store: FlowStorePort) -> None:
+    def __init__(
+        self, store: FlowStorePort, conversations: ConversationStorePort | None = None,
+    ) -> None:
         self._store = store
+        self._conversations = conversations
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
@@ -65,7 +69,8 @@ class FlowService:
         """Send *draft_id* as the reply to this interaction.
 
         An approved template is copied into the draft before this call, so the
-        method names the draft. The result is what the network did.
+        method names the draft. The result is what the network did. A handled
+        reply asks ``ConversationStorePort.clear_expired_private_text``.
         """
         not_wired("flows.reply_now")
 
@@ -96,5 +101,29 @@ class FlowService:
     async def quote_now(
         self, ctx: Context, interaction_id: InteractionId, draft_id: DraftId,
     ) -> EffectResult:
-        """Send *draft_id* as a quote of this interaction. Same result as a reply."""
+        """Send *draft_id* as a quote of this interaction. Same result as a reply.
+
+        A handled quote asks ``ConversationStorePort.clear_expired_private_text``.
+        """
         not_wired("flows.quote_now")
+
+    async def reply_private(
+        self, ctx: Context, conversation_id: ConversationId, draft_id: DraftId,
+    ) -> EffectResult:
+        """Send *draft_id* in this private conversation, after a permit.
+
+        The wording is the draft. The result is what the network did. A handled
+        reply asks ``ConversationStorePort.clear_expired_private_text``.
+        """
+        not_wired("flows.reply_private")
+
+    async def send_private(
+        self, ctx: Context, account_id: ConnectedAccountId, person_id: NetworkPersonId,
+        draft_id: DraftId,
+    ) -> EffectResult:
+        """Send *draft_id* to this person, after a permit, only if they wrote first.
+
+        The wording is the draft. The result is what the network did. A handled
+        send asks ``ConversationStorePort.clear_expired_private_text``.
+        """
+        not_wired("flows.send_private")

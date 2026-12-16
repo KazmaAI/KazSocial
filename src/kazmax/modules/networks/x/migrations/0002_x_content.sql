@@ -138,106 +138,24 @@ alter table x_polls enable row level security;
 alter table x_polls force row level security;
 create policy x_polls_tenant on x_polls using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- Direct-message conversations of each account.
-create table x_dm_conversations (
+-- Whether one X Chat thread is encrypted. The conversation itself is conv_threads.
+create table x_chat_state (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
-    x_account_id uuid not null,
-    dm_conversation_id text not null,
-    kind text not null default 'one_to_one' check (kind in ('one_to_one', 'group')),
-    participant_x_user_ids text[] not null default '{}',
-    status text not null default 'open' check (status in ('open', 'archived', 'blocked')),
-    last_event_at timestamptz,
+    thread_id uuid not null,
+    encrypted boolean not null,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
-    unique (tenant_id, x_account_id, dm_conversation_id),
+    unique (tenant_id, thread_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict
+    foreign key (tenant_id, thread_id) references conv_threads (tenant_id, id) on delete cascade
 );
-create index x_dm_conversations_tenant_idx on x_dm_conversations (tenant_id, created_at);
-create trigger x_dm_conversations_touch before update on x_dm_conversations
+create index x_chat_state_tenant_idx on x_chat_state (tenant_id, created_at);
+create trigger x_chat_state_touch before update on x_chat_state
     for each row execute function kazmax_touch_updated_at();
-alter table x_dm_conversations enable row level security;
-alter table x_dm_conversations force row level security;
-create policy x_dm_conversations_tenant on x_dm_conversations using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- Direct-message events, in and out.
-create table x_dm_events (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    conversation_id uuid not null,
-    dm_event_id text not null,
-    event_type text not null default 'message_create' check (event_type in ('message_create', 'participants_join', 'participants_leave')),
-    sender_x_user_id text,
-    direction text not null check (direction in ('inbound', 'outbound')),
-    body text,
-    attachments jsonb not null default '[]',
-    x_created_at timestamptz,
-    effect_id uuid,
-    deleted_at timestamptz,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, conversation_id, dm_event_id),
-    unique (tenant_id, id),
-    foreign key (tenant_id, conversation_id) references x_dm_conversations (tenant_id, id) on delete cascade,
-    foreign key (tenant_id, effect_id) references effect_journal (tenant_id, id) on delete set null (effect_id)
-);
-create index x_dm_events_tenant_idx on x_dm_events (tenant_id, created_at);
-create trigger x_dm_events_touch before update on x_dm_events
-    for each row execute function kazmax_touch_updated_at();
-alter table x_dm_events enable row level security;
-alter table x_dm_events force row level security;
-create policy x_dm_events_tenant on x_dm_events using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- X Chat conversations of each account.
-create table x_chat_conversations (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    x_account_id uuid not null,
-    x_conversation_id text not null,
-    kind text not null default 'direct' check (kind in ('direct', 'group')),
-    participant_x_user_ids text[] not null default '{}',
-    encrypted boolean not null default true,
-    status text not null default 'open' check (status in ('open', 'archived', 'blocked')),
-    last_message_at timestamptz,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, x_account_id, x_conversation_id),
-    unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete restrict
-);
-create index x_chat_conversations_tenant_idx on x_chat_conversations (tenant_id, created_at);
-create trigger x_chat_conversations_touch before update on x_chat_conversations
-    for each row execute function kazmax_touch_updated_at();
-alter table x_chat_conversations enable row level security;
-alter table x_chat_conversations force row level security;
-create policy x_chat_conversations_tenant on x_chat_conversations using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
-
--- X Chat messages, in and out.
-create table x_chat_messages (
-    id uuid primary key,
-    tenant_id uuid not null references tenants (id),
-    conversation_id uuid not null,
-    x_message_id text not null,
-    sender_x_user_id text,
-    direction text not null check (direction in ('inbound', 'outbound')),
-    body text,
-    x_created_at timestamptz,
-    effect_id uuid,
-    deleted_at timestamptz,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (tenant_id, conversation_id, x_message_id),
-    unique (tenant_id, id),
-    foreign key (tenant_id, conversation_id) references x_chat_conversations (tenant_id, id) on delete cascade,
-    foreign key (tenant_id, effect_id) references effect_journal (tenant_id, id) on delete set null (effect_id)
-);
-create index x_chat_messages_tenant_idx on x_chat_messages (tenant_id, created_at);
-create trigger x_chat_messages_touch before update on x_chat_messages
-    for each row execute function kazmax_touch_updated_at();
-alter table x_chat_messages enable row level security;
-alter table x_chat_messages force row level security;
-create policy x_chat_messages_tenant on x_chat_messages using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+alter table x_chat_state enable row level security;
+alter table x_chat_state force row level security;
+create policy x_chat_state_tenant on x_chat_state using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- X lists owned or followed by each account.
 create table x_lists (

@@ -8,11 +8,12 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.ids import TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Adapter, tenantless
+from kazmax.modules.conversations.ports import ConversationId
 from kazmax.modules.networks.x.ports import (
     XAccountId, XAccountRecord, XAccountRecordsPort, XAccountStatus, XActivityEventId, XActivityEventRecord,
     XAppId, XAppRecord, XAuthAttemptId, XAuthAttemptRecord, XAuthAttemptStatus, XAuthKind, XBookmarkRecord,
-    XChatConversationId, XChatConversationRecord, XChatMessageRecord, XCommunityNoteRecord, XCommunityRecord,
-    XComplianceJobRecord, XContentRecordsPort, XDmConversationId, XDmConversationRecord, XDmEventRecord,
+    XChatStateRecord, XCommunityNoteRecord, XCommunityRecord,
+    XComplianceJobRecord, XContentRecordsPort,
     XFollowDirection, XFollowSnapshotRecord,
     XIntegrationRecordsPort, XLikeRecord, XListId,
     XListMemberRecord, XListRecord, XMediaId, XMediaRecord,
@@ -144,36 +145,12 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
     async def poll(self, ctx: Context, poll_id: XPollId) -> XPollRecord | None:
         self._not_wired()
 
-    async def save_dm_conversation(self, ctx: Context, conversation: XDmConversationRecord) -> None:
+    async def save_chat_state(self, ctx: Context, state: XChatStateRecord) -> None:
         self._not_wired()
 
-    async def dm_conversation(
-        self, ctx: Context, conversation_id: XDmConversationId,
-    ) -> XDmConversationRecord | None:
-        self._not_wired()
-
-    async def save_dm_event(self, ctx: Context, event: XDmEventRecord) -> bool:
-        self._not_wired()
-
-    async def dm_event_records(
-        self, ctx: Context, conversation_id: XDmConversationId, page: PageRequest,
-    ) -> PageOf[XDmEventRecord]:
-        self._not_wired()
-
-    async def save_chat_conversation(self, ctx: Context, conversation: XChatConversationRecord) -> None:
-        self._not_wired()
-
-    async def chat_conversation_record(
-        self, ctx: Context, conversation_id: XChatConversationId,
-    ) -> XChatConversationRecord | None:
-        self._not_wired()
-
-    async def save_chat_message(self, ctx: Context, message: XChatMessageRecord) -> bool:
-        self._not_wired()
-
-    async def chat_message_records(
-        self, ctx: Context, conversation_id: XChatConversationId, page: PageRequest,
-    ) -> PageOf[XChatMessageRecord]:
+    async def chat_state(
+        self, ctx: Context, thread_id: ConversationId,
+    ) -> XChatStateRecord | None:
         self._not_wired()
 
     async def save_list(self, ctx: Context, record: XListRecord) -> None:

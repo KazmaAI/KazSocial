@@ -29,6 +29,8 @@ alter table conv_accounts force row level security;
 create policy conv_accounts_tenant on conv_accounts using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- People on a network, per connected account, keyed by the network's user id.
+-- subject_key_hash is a keyed HMAC of the network and external_user_id.
+-- The vault holds the key. A null digest is not valid consent.
 create table conv_people (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -43,6 +45,7 @@ create table conv_people (
     followers integer,
     tags text[] not null default '{}',
     restricted boolean not null default false,
+    subject_key_hash bytea,
     first_seen timestamptz not null,
     last_seen timestamptz not null,
     deleted_on_network_at timestamptz,
@@ -116,6 +119,7 @@ create table conv_threads (
     network text not null,
     external_id text not null,
     visibility text not null check (visibility in ('public', 'private')),
+    status text not null default 'open' check (status in ('open', 'archived', 'blocked')),
     started_at timestamptz not null,
     last_activity_at timestamptz not null,
     created_at timestamptz not null default now(),
@@ -145,6 +149,8 @@ create table conv_interactions (
     person_id uuid,
     conversation_id uuid,
     text text not null default '',
+    consent_record_id uuid,
+    text_expires_at timestamptz,
     language text,
     in_reply_to_external_id text,
     deleted_on_network_at timestamptz,
@@ -154,7 +160,8 @@ create table conv_interactions (
     unique (tenant_id, id),
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, person_id) references conv_people (tenant_id, id) on delete set null (person_id),
-    foreign key (tenant_id, conversation_id) references conv_threads (tenant_id, id) on delete set null (conversation_id)
+    foreign key (tenant_id, conversation_id) references conv_threads (tenant_id, id) on delete set null (conversation_id),
+    foreign key (tenant_id, consent_record_id) references consent_records (tenant_id, id) on delete set null (consent_record_id)
 );
 create index conv_interactions_tenant_idx on conv_interactions (tenant_id, created_at);
 create index conv_interactions_person_kind_idx on conv_interactions (tenant_id, person_id, kind);
@@ -312,3 +319,158 @@ create trigger conv_intake_cursors_touch before update on conv_intake_cursors
 alter table conv_intake_cursors enable row level security;
 alter table conv_intake_cursors force row level security;
 create policy conv_intake_cursors_tenant on conv_intake_cursors using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- An organisation may shorten the 30-day cap. A larger setting still means 30 days.
+-- The number comes from tenancy. This function does not select tenant_settings.
+create function kazmax_private_text_max_age(p_tenant uuid)
+    returns interval
+    language sql
+    stable
+    as $$
+    select make_interval(days => least(30, coalesce(
+        kazmax_tenant_setting_int(p_tenant, 'conversations.private_text.max_days'),
+        30)));
+$$;
+
+create function kazmax_person_digest(p_tenant uuid, p_person uuid)
+    returns bytea
+    language sql
+    stable
+    as $$
+    select subject_key_hash
+    from conv_people
+    where tenant_id = p_tenant and id = p_person;
+$$;
+
+create function kazmax_guard_private_text()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    cap interval;
+begin
+    if TG_OP = 'UPDATE' and OLD.visibility = 'private' and NEW.visibility is distinct from 'private' then
+        raise exception 'private visibility cannot become public';
+    end if;
+    if TG_OP = 'UPDATE' and OLD.visibility = 'private'
+       and NEW.received_at is distinct from OLD.received_at then
+        raise exception 'received_at of a private row cannot move';
+    end if;
+    if NEW.visibility = 'private' and NEW.text <> '' and NEW.text_expires_at is not null then
+        cap := kazmax_private_text_max_age(NEW.tenant_id);
+        if NEW.text_expires_at > NEW.received_at + interval '30 days' then
+            raise exception 'private text expiry is past 30 days';
+        end if;
+        if NEW.text_expires_at > NEW.received_at + cap then
+            raise exception 'private text expiry exceeds the organisation setting';
+        end if;
+    end if;
+    if NEW.visibility = 'private' and NEW.text <> '' then
+        if NEW.text_expires_at is not null and NEW.text_expires_at > now() then
+            return NEW;
+        end if;
+        if kazmax_private_text_consented(
+            NEW.tenant_id, NEW.consent_record_id, kazmax_person_digest(NEW.tenant_id, NEW.person_id)
+        ) then
+            return NEW;
+        end if;
+        if TG_OP = 'UPDATE' and NEW.person_id is distinct from OLD.person_id then
+            NEW.text := '';
+            return NEW;
+        end if;
+        raise exception 'private text needs consent or expiry';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_interactions_private_text
+    before insert or update on conv_interactions
+    for each row execute function kazmax_guard_private_text();
+
+-- Text with an unexpired expiry stays. Everything else that cited this consent is cleared.
+create function kazmax_consent_update_clears_private_text()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    update conv_interactions i
+        set text = ''
+        where i.tenant_id = NEW.tenant_id
+          and i.consent_record_id = NEW.id
+          and i.visibility = 'private'
+          and i.text <> ''
+          and (i.text_expires_at is null or i.text_expires_at <= now())
+          and not kazmax_private_text_consented(
+              i.tenant_id, i.consent_record_id, kazmax_person_digest(i.tenant_id, i.person_id));
+    return NEW;
+end;
+$$;
+
+create trigger consent_records_clear_private_text
+    after update of granted, withdrawn_at, purpose, subject_kind, subject_key_hash
+    on consent_records
+    for each row execute function kazmax_consent_update_clears_private_text();
+
+create function kazmax_consent_delete_clears_private_text()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    update conv_interactions
+        set text = ''
+        where tenant_id = OLD.tenant_id
+          and consent_record_id = OLD.id
+          and visibility = 'private'
+          and text <> ''
+          and (text_expires_at is null or text_expires_at <= now());
+    return OLD;
+end;
+$$;
+
+create trigger consent_records_delete_private_text
+    before delete on consent_records
+    for each row execute function kazmax_consent_delete_clears_private_text();
+
+-- A new digest that no longer matches the consent clears text with no unexpired expiry.
+create function kazmax_person_digest_clears_private_text()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    update conv_interactions i
+        set text = ''
+        where i.tenant_id = NEW.tenant_id
+          and i.person_id = NEW.id
+          and i.visibility = 'private'
+          and i.text <> ''
+          and (i.text_expires_at is null or i.text_expires_at <= now())
+          and not kazmax_private_text_consented(
+              i.tenant_id, i.consent_record_id, kazmax_person_digest(i.tenant_id, i.person_id));
+    return NEW;
+end;
+$$;
+
+create trigger conv_people_digest_private_text
+    after update of subject_key_hash on conv_people
+    for each row execute function kazmax_person_digest_clears_private_text();
+
+-- Forgetting the person clears every private text of that person, expiry or not.
+create function kazmax_forget_person_private_text()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    update conv_interactions
+        set text = ''
+        where tenant_id = OLD.tenant_id
+          and person_id = OLD.id
+          and visibility = 'private'
+          and text <> '';
+    return OLD;
+end;
+$$;
+
+create trigger conv_people_forget_private_text
+    before delete on conv_people
+    for each row execute function kazmax_forget_person_private_text();

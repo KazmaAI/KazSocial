@@ -129,7 +129,7 @@ def test_only_table_anchors_wait_for_the_migrations() -> None:
 def test_table_options_are_exactly_the_x_tables_of_the_data_model() -> None:
     tables = {opt.anchor.partition(":")[2] for opt in OPTIONS if opt.anchor.startswith("table:")}
     assert tables == _architecture_x_tables()
-    assert len(tables) == 32
+    assert len(tables) == 29
 
 
 def test_table_anchors_resolve_against_the_data_model() -> None:
@@ -167,8 +167,10 @@ def _count(kind: str) -> int:
 def test_catalogue_counts() -> None:
     counts: dict[str, Any] = {"xop": _count("xop:"), "table": _count("table:"), "py": _count("py:")}
     assert counts["xop"] == 276
-    assert counts["table"] == 32
-    assert counts["py"] >= 280
+    assert counts["table"] == 29
+    # 7 Python options left X: read, draft, reply, send and opt-out of a DM,
+    # and reply and send of X Chat. They live on conversations and flows.
+    assert counts["py"] >= 273
 
 
 def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None:
@@ -182,6 +184,7 @@ def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None
     assert reg.get(RegistryKind.FLOW_TRIGGERS, "x.summon").module == "networks.x"
     assert reg.get(RegistryKind.METRICS, "x.quota_used").module == "networks.x"
     assert reg.ids(RegistryKind.FLOORS) == (
+        "conversations.floor.private_opt_out",
         "x.floor.automated_label",
         "x.floor.engaged_first",
         "x.floor.no_impersonation",
@@ -203,6 +206,7 @@ _ACTION_FLOORS = (
     ("No automatic replies to random users", "x.floor.engaged_first"),
     ("no uninvited mentions", "x.floor.no_uninvited_mention"),
     ("DMs only after the person wrote first", "x.floor.private_after_contact"),
+    ("The opt-out words stop all further messages", "conversations.floor.private_opt_out"),
     ("Label the account as automated", "x.floor.automated_label"),
     ("Likes, follows and list changes", "x.floor.user_initiated_like"),
     ("Likes, follows and list changes", "x.floor.user_initiated_follow"),
@@ -259,8 +263,8 @@ def test_only_x_account_details_references_conv_accounts() -> None:
     assert sql.lower().count("references conv_accounts") == 1
 
 
-def test_six_x_records_match_their_tables_and_the_mismatch_count_is_26() -> None:
-    """Accounts, posts, threads, media and polls match. The other x_ tables stay unmatched."""
+def test_seven_x_records_match_their_tables_and_the_mismatch_count_is_22() -> None:
+    """Accounts, posts, threads, media, polls and chat state match. The rest stay unmatched."""
     import dataclasses
 
     from kazmax.kernel import gates
@@ -280,6 +284,7 @@ def test_six_x_records_match_their_tables_and_the_mismatch_count_is_26() -> None
     matched = {table for table, cls_name in named.items()
                if table in tables and not any(cls_name in item for item in problems)}
     assert matched == {
-        "x_account_details", "x_media", "x_polls", "x_posts", "x_thread_items", "x_threads",
+        "x_account_details", "x_chat_state", "x_media", "x_polls", "x_posts",
+        "x_thread_items", "x_threads",
     }
-    assert len(tables - matched) == 26
+    assert len(tables - matched) == 22

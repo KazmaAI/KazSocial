@@ -63,6 +63,17 @@ class Visibility(StrEnum):
     PRIVATE = "private"  # a direct or private conversation
 
 
+class ThreadStatus(StrEnum):
+    OPEN = "open"
+    ARCHIVED = "archived"
+    BLOCKED = "blocked"
+
+
+#: Words that stop every further private message. An organisation may add words.
+#: It cannot remove these. They apply to every network that has private messages.
+PRIVATE_OPT_OUT_WORDS: Final[frozenset[str]] = frozenset({"stop", "الغاء", "إلغاء", "توقف"})
+
+
 class LinkState(StrEnum):
     PROPOSED = "proposed"  # waiting for the person's consent
     CONFIRMED = "confirmed"  # the person consented
@@ -149,6 +160,8 @@ class NetworkPerson:
     tags: tuple[str, ...] = ()
     #: The person asked that their data be kept but not used (a privacy right): nothing new is learned.
     restricted: bool = False
+    #: Keyed HMAC of the network and ``external_user_id``. Null is not valid consent.
+    subject_key_hash: bytes | None = None
     deleted_on_network_at: datetime | None = None
 
 
@@ -197,6 +210,10 @@ class Interaction:
     person_id: NetworkPersonId | None = None
     conversation_id: ConversationId | None = None
     text: str = ""
+    #: Consent to keep private text, or none when an expiry is enough.
+    consent_record_id: UUID | None = None
+    #: Private text is cleared at this time. Not later than received_at plus 30 days.
+    text_expires_at: datetime | None = None
     language: str | None = None
     in_reply_to_external_id: str | None = None
     deleted_on_network_at: datetime | None = None
@@ -213,6 +230,7 @@ class Conversation:
     visibility: Visibility
     started_at: datetime
     last_activity_at: datetime
+    status: ThreadStatus = ThreadStatus.OPEN
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,6 +417,21 @@ class FetchResult:
 
     interactions: tuple[ReceivedInteraction, ...]
     cursor: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ThreadMessage:
+    """One message in a conversation.
+
+    Inbound text is an interaction. Outbound text is the draft version the
+    organisation wrote, on the publication.
+    """
+
+    id: UUID
+    external_id: str
+    inbound: bool
+    text: str
+    at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -618,6 +651,13 @@ class ConversationStorePort(Port):
         self, ctx: Context, account_id: ConnectedAccountId, stream: str,
     ) -> IntakeCursor | None:
         """The cursor for one account and one stream, or none before the first read."""
+
+    @abstractmethod
+    async def clear_expired_private_text(self, ctx: Context) -> int:
+        """Clear private text whose expiry has passed. How many rows changed.
+
+        Flows asks for this when a reply is handled. A scheduled job asks too.
+        """
 
     @abstractmethod
     async def advance_intake(

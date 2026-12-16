@@ -1307,3 +1307,351 @@ def test_two_drafts_can_quote_one_post_and_deleting_a_draft_keeps_the_run(
     """)
     assert result == "ok"
 
+
+_TENANT = "00000000-0000-7000-8000-000000000010"
+_ACCOUNT = "00000000-0000-7000-8000-000000000012"
+_PERSON = "00000000-0000-7000-8000-000000000013"
+_DIGEST = "decode('01020304', 'hex')"
+_OTHER = "decode('aabbccdd', 'hex')"
+
+
+def _fail(statement: str, message: str) -> str:
+    """SQL that is 'ok' only when *statement* raises *message*."""
+    body = statement.strip()
+    if not body.endswith(";"):
+        body += ";"
+    return f"""
+        do $$
+        begin
+            begin
+                {body}
+                raise exception 'stored';
+            exception when others then
+                if sqlerrm <> '{message}' then
+                    raise exception 'unexpected: %', sqlerrm;
+                end if;
+            end;
+        end $$;
+        select 'ok';
+    """
+
+
+def _consent(consent_id: str, digest: str, *, purpose: str = "store_private_text",
+             granted: str = "true", withdrawn: str = "null") -> str:
+    return f"""
+        insert into consent_records (id, tenant_id, subject_kind, subject_key_hash, purpose,
+                                     granted, withdrawn_at)
+            values ('{consent_id}', '{_TENANT}', 'audience_person', {digest},
+                    '{purpose}', {granted}, {withdrawn});
+    """
+
+
+def _private_row(interaction_id: str, *, person: str = _PERSON, consent: str = "null",
+                 expires: str = "null", text: str = "secret") -> str:
+    consent_sql = "null" if consent == "null" else f"'{consent}'"
+    return f"""
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id,
+                                       consent_record_id, text_expires_at, text)
+            values ('{interaction_id}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.private_message', '{interaction_id}', 'private', now(), now(),
+                    '{person}', {consent_sql}, {expires}, '{text}');
+    """
+
+
+def test_private_text_with_no_consent_and_no_expiry_is_refused(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    result = _script(_FIXTURE + _fail(
+        _private_row("00000000-0000-7000-8000-000000000201"),
+        "private text needs consent or expiry"))
+    assert result == "ok"
+
+
+def test_private_text_expiry_over_30_days_is_refused_on_insert(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    result = _script(_FIXTURE + _fail(
+        _private_row("00000000-0000-7000-8000-000000000202",
+                     expires="now() + interval '30 days' + interval '1 second'"),
+        "private text expiry is past 30 days"))
+    assert result == "ok"
+
+
+def test_private_text_expiry_over_30_days_is_refused_on_update(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    row = "00000000-0000-7000-8000-000000000203"
+    consent = "00000000-0000-7000-8000-000000000204"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(row, consent=consent)}
+        update conv_interactions
+            set text_expires_at = now() + interval '30 days'
+            where id = '{row}';
+    """ + _fail(
+        f"""update conv_interactions
+                set text_expires_at = now() + interval '30 days' + interval '1 second'
+                where id = '{row}'""",
+        "private text expiry is past 30 days"))
+    assert result == "ok"
+
+
+def test_private_text_with_refused_consent_is_refused(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000205"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST, granted="false")}
+    """ + _fail(
+        _private_row("00000000-0000-7000-8000-000000000206", consent=consent),
+        "private text needs consent or expiry"))
+    assert result == "ok"
+
+
+def test_private_text_with_withdrawn_consent_is_refused(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000207"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST, withdrawn="now()")}
+    """ + _fail(
+        _private_row("00000000-0000-7000-8000-000000000208", consent=consent),
+        "private text needs consent or expiry"))
+    assert result == "ok"
+
+
+def test_private_text_consent_for_another_person_is_refused(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    other = "00000000-0000-7000-8000-000000000209"
+    consent = "00000000-0000-7000-8000-00000000020a"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
+                                 first_seen, last_seen, subject_key_hash)
+            values ('{other}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'other', 'other',
+                    now(), now(), {_OTHER});
+        {_consent(consent, _DIGEST)}
+    """ + _fail(
+        _private_row("00000000-0000-7000-8000-00000000020b", person=other, consent=consent),
+        "private text needs consent or expiry"))
+    assert result == "ok"
+
+
+def test_private_text_consent_for_another_purpose_is_refused(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-00000000020c"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST, purpose="account_watch")}
+    """ + _fail(
+        _private_row("00000000-0000-7000-8000-00000000020d", consent=consent),
+        "private text needs consent or expiry"))
+    assert result == "ok"
+
+
+def test_a_person_with_no_digest_has_no_valid_consent(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-00000000020e"
+    result = _script(_FIXTURE + f"""
+        {_consent(consent, _DIGEST)}
+    """ + _fail(
+        _private_row("00000000-0000-7000-8000-00000000020f", consent=consent),
+        "private text needs consent or expiry"))
+    assert result == "ok"
+
+
+def test_withdrawing_consent_clears_private_text_that_has_no_unexpired_expiry(
+    loaded_schema: None,
+) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000210"
+    kept = "00000000-0000-7000-8000-000000000211"
+    cleared = "00000000-0000-7000-8000-000000000212"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(cleared, consent=consent)}
+        {_private_row(kept, consent=consent, expires="now() + interval '10 days'", text="kept")}
+        update consent_records set withdrawn_at = now() where id = '{consent}';
+        select case
+            when (select text from conv_interactions where id = '{cleared}') <> ''
+                then 'the-text-stayed'
+            when (select text from conv_interactions where id = '{kept}') <> 'kept'
+                then 'the-unexpired-text-was-cleared'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_public_row_needs_no_consent_and_no_expiry(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    row = "00000000-0000-7000-8000-000000000213"
+    result = _script(_FIXTURE + f"""
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('{row}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'public-row', 'public', now(), now(), 'hello');
+        select text from conv_interactions where id = '{row}';
+    """)
+    assert result == "hello"
+
+
+def test_forgetting_a_person_clears_their_private_text(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000214"
+    row = "00000000-0000-7000-8000-000000000215"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(row, consent=consent, expires="now() + interval '10 days'")}
+        delete from conv_people where id = '{_PERSON}';
+        select case
+            when (select text from conv_interactions where id = '{row}') <> ''
+                then 'the-private-text-stayed'
+            when (select person_id from conv_interactions where id = '{row}') is not null
+                then 'the-person-stayed'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_changing_a_persons_digest_clears_text_without_valid_consent(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000216"
+    row = "00000000-0000-7000-8000-000000000217"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(row, consent=consent)}
+        update conv_people set subject_key_hash = {_OTHER} where id = '{_PERSON}';
+        select case
+            when (select text from conv_interactions where id = '{row}') <> ''
+                then 'the-text-stayed'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_moving_private_text_to_another_person_clears_it_without_valid_consent(
+    loaded_schema: None,
+) -> None:
+    assert loaded_schema is None
+    other = "00000000-0000-7000-8000-000000000218"
+    consent = "00000000-0000-7000-8000-000000000219"
+    row = "00000000-0000-7000-8000-00000000021a"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
+                                 first_seen, last_seen, subject_key_hash)
+            values ('{other}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'moved', 'moved',
+                    now(), now(), {_OTHER});
+        {_consent(consent, _DIGEST)}
+        {_private_row(row, consent=consent)}
+        update conv_interactions set person_id = '{other}' where id = '{row}';
+        select case
+            when (select text from conv_interactions where id = '{row}') <> ''
+                then 'the-text-stayed'
+            when (select person_id from conv_interactions where id = '{row}') <> '{other}'
+                then 'the-person-did-not-move'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_deleting_a_consent_record_clears_private_text_with_no_unexpired_expiry(
+    loaded_schema: None,
+) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-00000000021b"
+    row = "00000000-0000-7000-8000-00000000021c"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(row, consent=consent)}
+        delete from consent_records where id = '{consent}';
+        select case
+            when (select text from conv_interactions where id = '{row}') <> ''
+                then 'the-text-stayed'
+            when (select consent_record_id from conv_interactions where id = '{row}') is not null
+                then 'the-consent-stayed'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_an_organisation_may_shorten_the_private_text_cap_and_not_lengthen_it(
+    loaded_schema: None,
+) -> None:
+    assert loaded_schema is None
+    short = "00000000-0000-7000-8000-00000000021d"
+    long = "00000000-0000-7000-8000-00000000021e"
+    result = _script(_FIXTURE + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{short}', '{_TENANT}', 'conversations.private_text.max_days', to_jsonb(7));
+    """ + _fail(
+        _private_row("00000000-0000-7000-8000-00000000021f",
+                     expires="now() + interval '8 days'"),
+        "private text expiry exceeds the organisation setting") + f"""
+        update tenant_settings set value = to_jsonb(60) where id = '{short}';
+    """ + _fail(
+        _private_row(long, expires="now() + interval '31 days'"),
+        "private text expiry is past 30 days"))
+    assert result == "ok"
+
+
+def test_received_at_of_a_private_row_cannot_move(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000220"
+    row = "00000000-0000-7000-8000-000000000221"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(row, consent=consent)}
+    """ + _fail(
+        f"""update conv_interactions
+                set received_at = received_at + interval '1 day'
+                where id = '{row}'""",
+        "received_at of a private row cannot move"))
+    assert result == "ok"
+
+
+def test_private_visibility_cannot_become_public(loaded_schema: None) -> None:
+    assert loaded_schema is None
+    consent = "00000000-0000-7000-8000-000000000222"
+    row = "00000000-0000-7000-8000-000000000223"
+    result = _script(_FIXTURE + f"""
+        update conv_people set subject_key_hash = {_DIGEST} where id = '{_PERSON}';
+        {_consent(consent, _DIGEST)}
+        {_private_row(row, consent=consent)}
+    """ + _fail(
+        f"""update conv_interactions set visibility = 'public' where id = '{row}'""",
+        "private visibility cannot become public"))
+    assert result == "ok"
+
+
+def test_x_chat_state_is_keyed_by_the_thread_and_the_old_tables_are_gone(
+    loaded_schema: None,
+) -> None:
+    """Only the encryption flag stays, on the shared thread."""
+    assert loaded_schema is None
+    thread = "00000000-0000-7000-8000-000000000224"
+    state = "00000000-0000-7000-8000-000000000225"
+    result = _script(_FIXTURE + f"""
+        insert into conv_threads (id, tenant_id, account_id, network, external_id, visibility,
+                                  status, started_at, last_activity_at)
+            values ('{thread}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'chat-1', 'private',
+                    'blocked', now(), now());
+        insert into x_chat_state (id, tenant_id, thread_id, encrypted)
+            values ('{state}', '{_TENANT}', '{thread}', true);
+        select case
+            when to_regclass('public.x_dm_conversations') is not null then 'dm-conversations'
+            when to_regclass('public.x_dm_events') is not null then 'dm-events'
+            when to_regclass('public.x_chat_conversations') is not null then 'chat-conversations'
+            when to_regclass('public.x_chat_messages') is not null then 'chat-messages'
+            when (select status from conv_threads where id = '{thread}') <> 'blocked'
+                then 'the-status-was-lost'
+            when (select encrypted from x_chat_state where thread_id = '{thread}') is not true
+                then 'the-flag-was-lost'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

@@ -252,6 +252,22 @@ alter table tenant_settings enable row level security;
 alter table tenant_settings force row level security;
 create policy tenant_settings_tenant on tenant_settings using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
+-- One integer setting, or null when it is missing or not a whole number.
+-- Other modules call this. They do not select tenant_settings.
+create function kazmax_tenant_setting_int(p_tenant uuid, p_key text)
+    returns integer
+    language sql
+    stable
+    as $$
+    select case
+        when jsonb_typeof(value) = 'number' and (value #>> '{}') ~ '^[0-9]+$'
+            then (value #>> '{}')::int
+        else null
+    end
+    from tenant_settings
+    where tenant_id = p_tenant and key = p_key;
+$$;
+
 -- Workspace-level settings that override the organisation's.
 create table workspace_settings (
     id uuid primary key,

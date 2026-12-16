@@ -177,6 +177,9 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> IntakeCursor | None:
         self._not_wired()
 
+    async def clear_expired_private_text(self, ctx: Context) -> int:
+        self._not_wired()
+
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     ) -> IntakeCursor:
