@@ -132,6 +132,13 @@ class XAuthKind(StrEnum):
     APP = "app"  # the app's bearer token: app-only, no user
 
 
+class XSignInKind(StrEnum):
+    """How the connected account signed in. One value, stored on the account."""
+
+    OAUTH2_PKCE = "oauth2_pkce"
+    OAUTH1A = "oauth1a"
+
+
 class XAppKind(StrEnum):
     """Whose X developer app signs the account's requests."""
 
@@ -151,6 +158,11 @@ class XApiPlan(StrEnum):
 
 
 class XAccountStatus(StrEnum):
+    """Combined reading for a service. Not a column.
+
+    The stored pieces are ``conv_accounts.status`` and ``x_account_details.x_status``.
+    """
+
     PENDING = "pending"  # authorization started, not finished
     CONNECTED = "connected"
     NEEDS_REAUTH = "needs_reauth"  # token expired, refused or revoked
@@ -159,6 +171,15 @@ class XAccountStatus(StrEnum):
     RESTRICTED = "restricted"  # X limits what it may do (read-only, write-limited)
     DEACTIVATED = "deactivated"
     DISCONNECTED = "disconnected"
+
+
+class XRestriction(StrEnum):
+    """``x_account_details.x_status``. Empty means no X-only restriction."""
+
+    NONE = ""
+    TOKEN_FAILED = "token_failed"
+    SUSPENDED = "suspended"
+    LOCKED = "locked"
 
 
 class XAuthAttemptStatus(StrEnum):
@@ -174,6 +195,11 @@ class XLabelState(StrEnum):
     PRESENT = "present"
     ABSENT = "absent"
     UNKNOWN = "unknown"
+
+
+def automated_label_confirmed(state: XLabelState) -> bool:
+    """``x.floor.automated_label`` passes only when X shows the label."""
+    return state is XLabelState.PRESENT
 
 
 class XReplySettings(StrEnum):
@@ -1389,26 +1415,22 @@ class XAppRecord:
 
 @dataclass(frozen=True, slots=True)
 class XAccountRecord:
-    """An X account connected to a workspace. Several per workspace."""
+    """``x_account_details``: what X alone stores about one connected account."""
 
     id: XAccountId
-    workspace_id: WorkspaceId
-    app_id: XAppId
-    x_user: XUserRef
-    username: str
-    status: XAccountStatus
-    display_name: str = ""
-    auth_kinds: frozenset[XAuthKind] = frozenset()
-    scopes: frozenset[str] = frozenset()
-    intake_mode: XIntakeMode = XIntakeMode.POLLING
-    automated_label: XLabelState = XLabelState.UNKNOWN
-    protected: bool = False
+    x_app_id: XAppId
+    network: str = "x.network"
     verified_type: str | None = None
-    is_default: bool = False
+    x_status: XRestriction = XRestriction.NONE
+    auth_kind: XSignInKind = XSignInKind.OAUTH2_PKCE
+    scopes: frozenset[str] = frozenset()
+    sensitive: bool = False
+    automated_label: XLabelState = XLabelState.UNKNOWN
+    label_checked_at: datetime | None = None
+    managing_handle: str | None = None
+    protected: bool = False
     connected_by: MemberId | None = None
-    connected_at: datetime | None = None
-    checked_at: datetime | None = None
-    mentions_cursor: XPostRef | None = None
+    disconnected_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -3512,7 +3534,7 @@ class XAccountRecordsPort(Port):
 
     @abstractmethod
     async def save_account(self, ctx: Context, account: XAccountRecord) -> None:
-        """Insert or update the X-only row (``x_account_details``). The account is ``conv_accounts``."""
+        """Insert or update ``x_account_details``. The shared account is ``conv_accounts``."""
 
     @abstractmethod
     async def get_account(self, ctx: Context, account_id: XAccountId) -> XAccountRecord | None:
@@ -3533,11 +3555,15 @@ class XAccountRecordsPort(Port):
     async def set_account_status(
         self, ctx: Context, account_id: XAccountId, status: XAccountStatus, detail: str = "",
     ) -> None:
-        """Change an account's status, with a safe reason."""
+        """Write ``conv_accounts.status`` and ``x_status`` in one transaction.
+
+        ``token_failed`` goes with ``needs_reauth``. ``suspended`` and ``locked``
+        go with ``restricted``. The governor reads only ``conv_accounts.status``.
+        """
 
     @abstractmethod
     async def set_mentions_cursor(self, ctx: Context, account_id: XAccountId, since: XPostRef) -> None:
-        """Remember the newest mention read, so polling resumes after it."""
+        """Remember the newest mention on that account's monitor (``x_monitors.since_id``)."""
 
     @abstractmethod
     async def delete_account(self, ctx: Context, account_id: XAccountId) -> None:

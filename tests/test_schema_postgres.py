@@ -984,3 +984,80 @@ def test_x_account_details_follow_the_connected_account(loaded_schema: None) -> 
     """)
     assert result == "ok"
 
+
+def test_an_x_row_requires_an_x_account_and_an_unknown_label(loaded_schema: None) -> None:
+    """Details follow x.network. A list needs them. The label starts unknown."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id,
+                                   handle, connected_at)
+            values ('00000000-0000-7000-8000-00000000001d',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000011',
+                    'telegram.network', 'tg-1', 'tg', now()),
+                   ('00000000-0000-7000-8000-00000000001e',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000011',
+                    'x.network', 'acct-e', 'fifth', now());
+        insert into x_apps (id, tenant_id, name)
+            values ('00000000-0000-7000-8000-0000000000e3',
+                    '00000000-0000-7000-8000-000000000010', 'app-e');
+        do $$
+        begin
+            begin
+                insert into x_account_details (id, tenant_id, x_app_id)
+                    values ('00000000-0000-7000-8000-00000000001d',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-0000000000e3');
+                raise exception 'telegram took X details';
+            exception when foreign_key_violation then
+                null;
+            end;
+            begin
+                insert into x_lists (id, tenant_id, x_account_id, x_list_id, name)
+                    values ('00000000-0000-7000-8000-0000000000e4',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-00000000001e', 'list-1', 'One');
+                raise exception 'a list was stored with no details';
+            exception when foreign_key_violation then
+                null;
+            end;
+        end $$;
+        insert into x_account_details (id, tenant_id, x_app_id)
+            values ('00000000-0000-7000-8000-00000000001e',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000e3');
+        do $$
+        begin
+            if (select automated_label || ':' || coalesce(label_checked_at::text, '')
+                from x_account_details
+                where id = '00000000-0000-7000-8000-00000000001e') <> 'unknown:' then
+                raise exception 'an unchecked account looked labelled';
+            end if;
+            begin
+                update x_account_details set automated_label = 'present'
+                    where id = '00000000-0000-7000-8000-00000000001e';
+                raise exception 'a label was confirmed with no check time';
+            exception when check_violation then
+                null;
+            end;
+            update x_account_details
+                set automated_label = 'present', label_checked_at = now()
+                where id = '00000000-0000-7000-8000-00000000001e';
+            begin
+                update conv_accounts set network = 'telegram.network'
+                    where id = '00000000-0000-7000-8000-00000000001e';
+                raise exception 'the account left X under its details';
+            exception when foreign_key_violation then
+                null;
+            end;
+        end $$;
+        insert into x_lists (id, tenant_id, x_account_id, x_list_id, name)
+            values ('00000000-0000-7000-8000-0000000000e4',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-00000000001e', 'list-1', 'One');
+        select automated_label from x_account_details
+            where id = '00000000-0000-7000-8000-00000000001e';
+    """)
+    assert result == "present"
+

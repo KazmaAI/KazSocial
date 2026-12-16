@@ -45,7 +45,7 @@ FLOORS = (
                 "No bulk or indiscriminate list change."),
     Declaration("x.floor.automated_label", B("The account is labelled as automated",
                                              "الحساب موسوم بأنه آلي"),
-                "The profile says it is automated, names who runs it, and links a person."),
+                "Passes only when the stored label is present. Unknown is not a label."),
     Declaration("x.floor.show_before_send", B("Show the text before it is sent",
                                               "عرض النص قبل إرساله"),
                 "The person sees the exact text, and any location, before it is published."),

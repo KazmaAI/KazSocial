@@ -18,6 +18,7 @@ create table conv_accounts (
     updated_at timestamptz not null default now(),
     unique (tenant_id, network, external_id),
     unique (tenant_id, id),
+    unique (tenant_id, id, network),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict
 );
 create index conv_accounts_tenant_idx on conv_accounts (tenant_id, created_at);

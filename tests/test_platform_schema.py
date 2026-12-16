@@ -132,10 +132,18 @@ def test_tenant_routes_is_the_only_global_table_naming_a_tenant() -> None:
 
 
 def test_tenant_references_stay_inside_the_tenant() -> None:
+    """Every tenant key starts with tenant_id and points at id.
+
+    A key may name more columns of that same row, in the same order on both
+    sides. ``x_account_details`` does this for ``network``.
+    """
     refs = re.findall(r"foreign key \(([a-z_, ]+)\) references (\w+) \(([a-z_, ]+)\)", SQL)
     assert refs
     for cols, _table, target in refs:
-        assert cols.startswith("tenant_id, ") and target == "tenant_id, id", (cols, target)
+        source = [part.strip() for part in cols.split(",")]
+        dest = [part.strip() for part in target.split(",")]
+        assert source[0] == "tenant_id" and dest[:2] == ["tenant_id", "id"], (cols, target)
+        assert len(source) == len(dest) > 1, (cols, target)
 
 
 def test_audit_log_is_append_only_and_hash_chained() -> None:

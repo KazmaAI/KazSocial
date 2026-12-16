@@ -35,18 +35,21 @@ alter table x_apps enable row level security;
 alter table x_apps force row level security;
 create policy x_apps_tenant on x_apps using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- What X alone stores about a connected account. The account itself is conv_accounts.
--- id is that account's id. Handle, name, workspace and the shared status live there.
+-- What X alone stores about a connected account. id is that conv_accounts id.
+-- network is only x.network, and it must be the account's own network.
+-- Handle, name, workspace and the shared status live on conv_accounts.
 create table x_account_details (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
+    network text not null default 'x.network' check (network = 'x.network'),
     x_app_id uuid not null,
     verified_type text,
     x_status text not null default '' check (x_status in ('', 'token_failed', 'suspended', 'locked')),
     auth_kind text not null default 'oauth2_pkce' check (auth_kind in ('oauth2_pkce', 'oauth1a')),
     scopes text[] not null default '{}',
     sensitive boolean not null default false,
-    automated_label boolean not null default true,
+    automated_label text not null default 'unknown' check (automated_label in ('present', 'absent', 'unknown')),
+    label_checked_at timestamptz,
     managing_handle text,
     protected boolean not null default false,
     connected_by uuid,
@@ -54,7 +57,8 @@ create table x_account_details (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    foreign key (tenant_id, id) references conv_accounts (tenant_id, id) on delete cascade,
+    check (automated_label = 'unknown' or label_checked_at is not null),
+    foreign key (tenant_id, id, network) references conv_accounts (tenant_id, id, network) on delete cascade,
     foreign key (tenant_id, x_app_id) references x_apps (tenant_id, id) on delete restrict,
     foreign key (tenant_id, connected_by) references members (tenant_id, id) on delete set null (connected_by)
 );
@@ -84,7 +88,7 @@ create table x_tokens (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_account_id, kind),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete cascade,
     foreign key (tenant_id, secret_ref_id) references secret_refs (tenant_id, id) on delete restrict
 );
 create index x_tokens_tenant_idx on x_tokens (tenant_id, created_at);
@@ -122,7 +126,7 @@ create table x_auth_attempts (
     foreign key (tenant_id, pkce_verifier_ref_id) references secret_refs (tenant_id, id) on delete set null (pkce_verifier_ref_id),
     foreign key (tenant_id, request_token_ref_id) references secret_refs (tenant_id, id) on delete set null (request_token_ref_id),
     foreign key (tenant_id, initiated_by) references members (tenant_id, id) on delete set null (initiated_by),
-    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_auth_attempts_tenant_idx on x_auth_attempts (tenant_id, created_at);
 create index x_auth_attempts_status_expires_at_idx on x_auth_attempts (tenant_id, status, expires_at);
@@ -154,7 +158,7 @@ create table x_monitors (
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id),
+    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id),
     foreign key (tenant_id, created_by) references members (tenant_id, id) on delete set null (created_by)
 );
 create index x_monitors_tenant_idx on x_monitors (tenant_id, created_at);
@@ -206,7 +210,7 @@ create table x_webhook_subscriptions (
     unique (tenant_id, x_app_id, webhook_id),
     unique (tenant_id, id),
     foreign key (tenant_id, x_app_id) references x_apps (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_webhook_subscriptions_tenant_idx on x_webhook_subscriptions (tenant_id, created_at);
 create trigger x_webhook_subscriptions_touch before update on x_webhook_subscriptions
@@ -235,7 +239,7 @@ create table x_quota_ledger (
     check (window_end > window_start),
     unique (tenant_id, id),
     foreign key (tenant_id, x_app_id) references x_apps (tenant_id, id) on delete set null (x_app_id),
-    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references x_account_details (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_quota_ledger_tenant_idx on x_quota_ledger (tenant_id, created_at);
 create index x_quota_ledger_endpoint_window_end_idx on x_quota_ledger (tenant_id, endpoint, window_end);

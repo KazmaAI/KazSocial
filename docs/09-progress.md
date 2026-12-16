@@ -10,14 +10,14 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Accounts are merged: the shared account is `conv_accounts`, and X-only fields are `x_account_details`. Posts, drafts, messages and the other X tables are not merged yet. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Accounts are repaired: an X row requires `x_account_details` on `x.network`, and that record matches its table. The other `x_*` records do not name their tables yet (mismatch count 36). Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,776 pass, including the schema load when
+- **Tests:** 1,780 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -132,8 +132,10 @@ trigger id. The agent does not import flows.
    the floors and `x.quota_used` are registered.
    The X record classes do not name the `x_*` tables yet, because the columns
    disagree. The run, its interaction and its slot now share one account.
-   The table plan in docs/08 is final. Accounts are merged: `x_accounts` is
-   gone, and `x_account_details` is keyed by `conv_accounts`. Next: posts,
+   The table plan in docs/08 is final. Accounts are repaired: only
+   `x_account_details` references `conv_accounts`, on
+   `(tenant_id, id, network)`. `XAccountRecord` matches that table.
+   Mismatch count 36. Next: posts,
    mentions and the inbox. Then drafts, messages, the remaining tables, the
    tools, the foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
@@ -226,6 +228,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, account repair. `x_account_details.network` is only
+  `x.network` and must be the account's network. Every other `x_account_id`
+  points at `x_account_details`. The label is `unknown` until checked, and
+  `x.floor.automated_label` passes only on `present`. `XAccountRecord`
+  matches the table. Mismatch count 36, down from 37. 1,780 tests.
+  Nothing wired. Next: posts, mentions and the inbox.
 - **16 Dec 2026**, step 6a, accounts. `x_accounts` is replaced by
   `x_account_details`, keyed by `conv_accounts`. Handle, name, workspace,
   shared status and `connected_at` are not stored twice. `profile_image_url`

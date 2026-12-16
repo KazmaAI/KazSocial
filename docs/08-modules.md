@@ -453,7 +453,7 @@ is Grok through the xAI API, xAI's own terms apply as well.
 | No training or fine-tuning of models on X content (only Grok is excepted) | `models` refuses fine-tuning jobs on content from a network module; evaluations may use it, training may not |
 | Do not redistribute X content beyond the limits, nor make it public | No real X content in the repository, not even in tests; the simulator uses made-up posts |
 | Government use needs the Enterprise tier, and X may refuse it | The Government profile says so before install |
-| Label the account as automated, say in the bio who runs it, and link it to a person's account | `x.floor.automated_label`. Also `behaviour.automation_disclosure` and `XConnectionPolicy.require_automated_label` |
+| Label the account as automated, say in the bio who runs it, and link it to a person's account | `x.floor.automated_label`. It passes only when the stored label is `present`. Also `behaviour.automation_disclosure` and `XConnectionPolicy.require_automated_label` |
 | Likes, follows and list changes happen only when the signed-in person does them. No auto-like, bulk like, or sold engagement | `x.floor.user_initiated_like`, `x.floor.user_initiated_follow`, `x.floor.user_initiated_list` |
 | Do not display X content in an iframe | The UI renders a post, or uses X's own embed, and does not put the post in an iframe |
 | Do not store a location on its own. Keep it only with the post it belongs to | A network module does not split a geotag out of a post |
@@ -468,7 +468,9 @@ Decided 16 Dec 2026, and corrected the same day before any merge. Where this
 section and the owner's corrections differ, the corrections win. A post or a
 person that reached the account is a conversations row. An `x_` table remains
 only for what X alone has. The same post is never stored in both.
-`x_account_id` on a remaining table points at `conv_accounts`. Conversations
+`x_account_id` on every other `x_` table points at `x_account_details`.
+Only that table references `conv_accounts`, on `(tenant_id, id, network)`,
+and `network` can only be `x.network`. Conversations
 sits below behaviour, the agent and `networks.x`, so `conv_drafts` cannot
 reference `personas`, `agent_runs` or `x_posts`. 10d adds
 `agent_runs.draft_id`. A reply or quote that is not an interaction is an id
@@ -478,7 +480,7 @@ in `conv_draft_versions.extras`, not a foreign key.
 |---|---|---|
 | `x_apps` | Keep | An organisation's own X app: client id, secret references, plan. |
 | `x_accounts` | Replace the shared part | Handle, display name, status and workspace are `conv_accounts`. What X alone has (app, sign-in kind, scopes, automated label, managing account, protected, verified type) stays in `x_account_details`, keyed by the connected account. |
-| `x_tokens` | Keep | Vault references for X access and refresh tokens. `x_account_id` becomes the connected account. |
+| `x_tokens` | Keep | Vault references for X access and refresh tokens. `x_account_id` points at `x_account_details`. |
 | `x_auth_attempts` | Keep | Short-lived X sign-in: state hash and the PKCE verifier reference. |
 | `x_monitors` | Limit | See point F. Kind `account` stays, only with consent. Kinds `competitor` and `list` go. `fetch_via` `list` goes. `fetch_via` `timeline` is only for kind `account`. |
 | `x_stream_rules` | Keep, and limit the value | A filtered-stream rule registered with X. The same person operators and the same sensitive-event floor as a monitor. |
@@ -513,6 +515,30 @@ in `conv_draft_versions.extras`, not a foreign key.
 | `x_community_notes` | Keep | A Community Note on a post: X's note id, status, summary. Deleted when X deletes the note. |
 | `x_monitor_matches` | Limit | See point F. Withdrawing the consent of an account watch deletes its matches and the posts it stored. |
 | `x_inbox_items` | Replace | `conv_inbox_items`. |
+
+### The connected account
+
+`XAccountRecord` is ``x_account_details`` and matches that table.
+`workspace_id`, the X user id, the handle, the display name and
+`connected_at` stay on `conv_accounts`. `x_status` and
+`conv_accounts.status` are written in one transaction. `token_failed` goes
+with `needs_reauth`. `suspended` and `locked` go with `restricted`. The
+governor reads only `conv_accounts.status`.
+
+`automated_label` is `present`, `absent` or `unknown`, and it starts as
+`unknown`. A state other than `unknown` requires `label_checked_at`.
+`x.floor.automated_label` passes only when the state is `present`.
+
+Fields that are not columns of this table:
+
+| Field | Where it lives |
+|---|---|
+| `intake_mode` | Not one column. Arrival is `x_monitors.fetch_via`, `x_stream_rules` and `x_webhook_subscriptions`. |
+| `is_default` | Not stored. An action names its account. |
+| `checked_at` | `label_checked_at` is when the automated label was checked. Capability checks stay on `x_apps.capabilities_checked_at`. |
+| `mentions_cursor` | `x_monitors.since_id` of that account's mention monitor. |
+| `auth_kinds` | One `auth_kind`: `oauth2_pkce` or `oauth1a`. Signing a request stays `XAuthKind`. |
+| `XAccountStatus` | Not a column. It was the shared status and the X-only status in one list. |
 
 ### Point F: rows that can name a person who did not agree
 

@@ -230,3 +230,54 @@ def test_every_outward_x_rule_has_a_floor() -> None:
         assert floor in match[0], rule
     registered = set(build_registries(find_builtin()).ids(RegistryKind.FLOORS))
     assert registered == {floor for _, floor in _ACTION_FLOORS}
+
+
+def test_the_automated_label_floor_passes_only_when_the_label_is_present() -> None:
+    """Unknown and absent do not satisfy x.floor.automated_label."""
+    from kazmax.modules.networks.x.ports import XLabelState, automated_label_confirmed
+
+    assert automated_label_confirmed(XLabelState.PRESENT)
+    assert not automated_label_confirmed(XLabelState.ABSENT)
+    assert not automated_label_confirmed(XLabelState.UNKNOWN)
+
+
+def test_only_x_account_details_references_conv_accounts() -> None:
+    """An x_ foreign key may point at conv_accounts only from x_account_details."""
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.kernel.sql import module_sql, table_bodies
+
+    module = next(item for item in find_builtin() if item.id == "networks.x")
+    sql = module_sql(module.path)
+    bodies = table_bodies(sql)
+    offenders = sorted(
+        name for name, body in bodies.items()
+        if name.startswith("x_") and name != "x_account_details"
+        and "references conv_accounts" in body.lower())
+    assert offenders == []
+    key = "foreign key (tenant_id, id, network) references conv_accounts (tenant_id, id, network)"
+    assert key in bodies["x_account_details"]
+    assert sql.lower().count("references conv_accounts") == 1
+
+
+def test_one_x_record_matches_its_table_and_the_mismatch_count_is_36() -> None:
+    """Naming a table that matches lowers the count. The rest stay unmatched."""
+    import dataclasses
+
+    from kazmax.kernel import gates
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.kernel.sql import module_sql, table_bodies
+
+    modules = find_builtin()
+    module = next(item for item in modules if item.id == "networks.x")
+    tables = {name for name in table_bodies(module_sql(module.path)) if name.startswith("x_")}
+    ports = __import__("kazmax.modules.networks.x.ports", fromlist=["ports"])
+    named: dict[str, str] = {}
+    for cls in vars(ports).values():
+        if isinstance(cls, type) and dataclasses.is_dataclass(cls) and cls.__module__ == ports.__name__:
+            for table in gates._record_tables(cls):
+                named[table] = cls.__name__
+    problems = gates.record_problems(modules)
+    matched = {table for table, cls_name in named.items()
+               if table in tables and not any(cls_name in item for item in problems)}
+    assert matched == {"x_account_details"}
+    assert len(tables - matched) == 36
