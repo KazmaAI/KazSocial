@@ -10,7 +10,7 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, the X terms were read on 16 Dec 2026, and X now lives in `networks.x`. A reply run, its interaction and its slot share one account. The X table plan is corrected and the merge has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. The X table plan is corrected again: reply and quote ids live in draft extras, private text needs valid consent or an expiry, and follower totals stay on `x_user_metrics`. The merge has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
@@ -132,9 +132,11 @@ trigger id. The agent does not import flows.
    the floors and `x.quota_used` are registered.
    The X record classes do not name the `x_*` tables yet, because the columns
    disagree. The run, its interaction and its slot now share one account.
-   The table plan in docs/08 is corrected: an account watch needs consent,
-   competitor and list watches go, and private text needs a consent record.
-   Next: the merge, one commit each, starting with accounts. Then the tools,
+   The table plan in docs/08 is corrected again. A reply or quote that is not
+   an interaction keeps its post id in `conv_draft_versions.extras`. Private
+   text needs valid consent or an expiry, and conversations clears it. An
+   account watch needs the same kind of consent check. `x_follow_snapshots`
+   is removed. Next: the merge, one commit each, starting with accounts. Then the tools,
    the foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
@@ -186,8 +188,8 @@ These are left for the steps named; none of them blocks step 5.
   docs/06 and docs/07 describe the legacy layout (step 8).
 - **Waiting on the owner:** the web UI stack. **Waiting on X:** the open
   questions in docs/08 (self-hosted installs, outside models, a public
-  company account without consent, reading list members live, opening one
-  post by its link, XDK's session).
+  company account without consent, reading list members and Space hosts
+  live, opening one post by its link, XDK's session).
 
 ## How the moves were done
 
@@ -226,6 +228,15 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, the plan corrected again. No `x_posts.draft_id`.
+  Reply and quote post ids that are not interactions stay in
+  `conv_draft_versions.extras`. Private text needs valid consent or an
+  expiry, and a conversations job clears the expiry. Consent must be
+  granted, not withdrawn, for that purpose and that person. Withdrawing it
+  clears the text and stops the watch. `x_follow_snapshots` is removed.
+  Live reads of list members and Space hosts, and one post by its link, stay
+  declared and off in every profile. 1,775 tests. Catalogue unchanged.
+  Nothing wired. Next: merge accounts.
 - **16 Dec 2026**, step 6a, the plan corrected. Point F as accepted: an
   account watch needs the person and a consent record, and it never replies
   on its own. Competitor and list watches go. Follower rows keep only the
