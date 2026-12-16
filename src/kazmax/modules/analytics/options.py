@@ -1,7 +1,7 @@
 """Options of the analytics module.
 
 Moved from ``kazmax/options/areas/intelligence.py``. Ids keep their prefixes.
-``analytics.metric.x_quota_used`` is not a shared metric: step 6 moves it to ``x.quota_used``.
+``x.quota_used`` is registered by ``networks.x``.
 """
 
 from __future__ import annotations
@@ -433,12 +433,6 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Metric: Model cost', 'مقياس: تكلفة النماذج'),
         'py:kazmax.modules.analytics.ports:Metric.MODEL_COST',
-    ),
-    Option(
-        'analytics.metric.x_quota_used',
-        _M,
-        B('Metric: X quota used', 'مقياس: المستهلك من حصة X'),
-        'py:kazmax.modules.analytics.kinds:X_QUOTA_USED',
     ),
     Option(
         'analytics.report.post_performance',

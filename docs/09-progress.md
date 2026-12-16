@@ -17,13 +17,13 @@ order". This file says how far along that plan the code is.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,769 pass, including the schema load when
+- **Tests:** 1,772 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,619 options in the
-  catalogue. `client_v2` is removed, so the catalogue lost one option.
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,620 options in the
+  catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
 |---|---|---|
@@ -127,6 +127,8 @@ trigger id. The agent does not import flows.
    again on 16 Dec 2026 (docs/08, "X's rules as floors"). X is in
    `networks.x`: contract, services, adapters, the two migrations and the
    options. `client_v2` is gone. XDK is the only client and it is not wired.
+   `XNetwork` implements `NetworkPort` and is unwired. `x.network`, `x.summon`,
+   the floors and `x.quota_used` are registered.
    The X record classes do not name the `x_*` tables yet, because the columns
    disagree. Next: use the conversations tables for accounts, people,
    interactions, drafts, publications and the inbox, and list every `x_*`
@@ -221,6 +223,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, the network. `XNetwork` implements `NetworkPort`
+  and is unwired. `x.network`, `x.summon`, the five floors and `x.quota_used`
+  are registered. A permit names `x.network`, not a bare `x`. 1,772 tests.
+  Next: one copy of the shared tables.
 - **16 Dec 2026**, step 6a, the answer slot. A reply claims `flow_answers` in
   the same transaction as the run. Refused and failed release it. Unknown
   keeps it. The database rejects a reply with no slot. After the interaction

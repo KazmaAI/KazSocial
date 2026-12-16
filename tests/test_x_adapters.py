@@ -30,7 +30,7 @@ EXPECTED = {
     "x.api.rate_limit.local", "x.api.rate_limit.shared", "x.api.capability.probe",
     "x.api.capability.declared", "x.api.chat.e2ee", "x.account.records.postgres",
     "x.workflow.records.postgres", "x.api.records.postgres", "x.sim.fake_x", "x.sim.replay",
-    "x.sim.record", "x.sim.shadow", "x.sim.memory_records",
+    "x.sim.record", "x.sim.shadow", "x.sim.memory_records", "x.network",
 }
 
 

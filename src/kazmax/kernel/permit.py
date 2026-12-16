@@ -29,7 +29,7 @@ class Permit:
     tenant_id: TenantId
     #: A registered action kind, such as ``conversations.reply``.
     action: str
-    #: A registered network, such as ``x``.
+    #: A registered network id, such as ``x.network``. A bare ``x`` is not an id.
     network: str
     #: The connected account, as the network module names it.
     account: str

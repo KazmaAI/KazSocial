@@ -34,7 +34,7 @@ calling it raises `NotWired`.
 | ui | 191 | 0 | 191 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
-| analytics | 86 | 0 | 86 |
+| analytics | 85 | 0 | 85 |
 | storage | 59 | 4 | 55 |
 | observability | 19 | 1 | 18 |
 | metering | 30 | 0 | 30 |
@@ -44,8 +44,8 @@ calling it raises `NotWired`.
 | evals | 41 | 0 | 41 |
 | flows | 11 | 0 | 11 |
 | governor | 183 | 0 | 183 |
-| networks.x | 616 | 0 | 616 |
-| **all** | **2619** | **64** | **2555** |
+| networks.x | 618 | 0 | 618 |
+| **all** | **2620** | **64** | **2556** |
 
 ## core
 
@@ -1727,7 +1727,6 @@ calling it raises `NotWired`.
 | `analytics.metric.sentiment_score` | Metric: Sentiment | مقياس: المشاعر العامة | stub | `py:kazmax.modules.analytics.ports:Metric.SENTIMENT_SCORE` |
 | `analytics.metric.share_of_voice` | Metric: Share of voice | مقياس: حصة الحضور | stub | `py:kazmax.modules.analytics.ports:Metric.SHARE_OF_VOICE` |
 | `analytics.metric.video_views` | Metric: Video views | مقياس: مشاهدات الفيديو | stub | `py:kazmax.modules.analytics.ports:Metric.VIDEO_VIEWS` |
-| `analytics.metric.x_quota_used` | Metric: X quota used | مقياس: المستهلك من حصة X | stub | `py:kazmax.modules.analytics.kinds:X_QUOTA_USED` |
 | `analytics.model_spend` | Model spending | الإنفاق على النماذج | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.model_spend` |
 | `analytics.moderation` | Moderation statistics | إحصاءات الإشراف | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.moderation_stats` |
 | `analytics.post_performance` | Post performance | أداء المنشورات | stub | `py:kazmax.modules.analytics.services.metrics:MetricsService.post_performance` |
@@ -2560,6 +2559,8 @@ calling it raises `NotWired`.
 | `x.auth.oauth2_pkce` | Sign in with X (OAuth 2.0 with PKCE) | تسجيل الدخول عبر X (OAuth 2.0 مع PKCE) | stub | `py:kazmax.modules.networks.x.adapters.oauth2_pkce:OAuth2PkceAuth` |
 | `x.auth.request_signing` | Sign every request in one place | توقيع كل طلب في موضع واحد | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.authorization_header` |
 | `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.oauth2_revoke` |
+| `x.network` | X | إكس | stub | `py:kazmax.modules.networks.x.adapters.network:XNetwork` |
+| `x.quota_used` | X quota used | المستهلك من حصة إكس | stub | `py:kazmax.modules.networks.x.kinds:QUOTA_USED` |
 | `x.sim.account_status` | Simulated suspension and lock | تعليق وإقفال محاكيان | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_set_account_status` |
 | `x.sim.cassettes` | Save and load recorded cassettes | حفظ التسجيلات وتحميلها | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_save_cassette` |
 | `x.sim.clock` | Simulated clock | ساعة محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_advance_clock` |

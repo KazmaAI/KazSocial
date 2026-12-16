@@ -1,16 +1,12 @@
 """Shared metrics. A metric only one platform has is registered by that platform.
 
-``X_QUOTA_USED`` is not in ``METRICS``. Step 6 moves it to the X module as
-``x.quota_used``.
+``x.quota_used`` is registered by ``networks.x``, not here.
 """
 
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
-
-#: Not a shared metric. Step 6 registers ``x.quota_used`` and this constant goes.
-X_QUOTA_USED = "x_quota_used"
 
 METRICS = (
     Declaration("analytics.impressions", B("Impressions", "مرات الظهور")),

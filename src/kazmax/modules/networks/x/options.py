@@ -23,7 +23,7 @@ _X_ADAPTERS = Path(__file__).resolve().parent / "adapters"
 _OPERATIONS = _X_ADAPTERS / "operations.json"
 _ARABIC_TITLES = _X_ADAPTERS / "operations_ar.json"
 
-_AREAS: tuple[str, ...] = ("x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.")
+_AREAS: tuple[str, ...] = ("x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.")
 
 #: The sign-in an operation needs when X accepts only one kind for it.
 _AUTH_OPTION: dict[str, str] = {
@@ -850,6 +850,11 @@ _DECLARED: tuple[Option, ...] = (
          "live:XLiveService.chat"),
     _svc("x.workflow.live.moderate", "Mute or time out a viewer", "كتم مشاهد أو إيقافه مؤقتًا",
          "live:XLiveService.moderate"),
+    _o("x.network", "X", "إكس", "py:kazmax.modules.networks.x.adapters.network:XNetwork",
+       notes="NetworkPort for X. Unwired. The id is x.network."),
+    _o("x.quota_used", "X quota used", "المستهلك من حصة إكس",
+       "py:kazmax.modules.networks.x.kinds:QUOTA_USED",
+       notes="A metric of this network, not a shared analytics metric."),
 )
 
 OPTIONS: tuple[Option, ...] = _DECLARED + _operation_options()

@@ -40,6 +40,7 @@ class RegistryKind(StrEnum):
     ACTION_KINDS = "action_kinds"
     INTERACTION_KINDS = "interaction_kinds"
     NETWORKS = "networks"
+    FLOORS = "floors"
     METRICS = "metrics"
     PROFILES = "profiles"
 
@@ -59,6 +60,7 @@ SOURCES: Final[dict[RegistryKind, tuple[str, str]]] = {
     RegistryKind.ACTION_KINDS: ("kinds", "ACTION_KINDS"),
     RegistryKind.INTERACTION_KINDS: ("kinds", "INTERACTION_KINDS"),
     RegistryKind.NETWORKS: ("kinds", "NETWORKS"),
+    RegistryKind.FLOORS: ("kinds", "FLOORS"),
     RegistryKind.METRICS: ("kinds", "METRICS"),
 }
 

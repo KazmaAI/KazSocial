@@ -19,7 +19,7 @@ from kazmax.modules.networks.x.options import OPTIONS
 from kazmax.kernel.base import Port, is_tenantless
 
 ARCHITECTURE = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
-PREFIXES = ("x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.")
+PREFIXES = ("x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.")
 #: Port methods that run before any organisation is known. A new one is a decision.
 TENANTLESS = {
     "XApiPort.openapi_spec", "XAuthPort.parse_callback", "XAuthPort.attempt_tenant",
@@ -151,7 +151,8 @@ def test_requires_name_declared_x_options() -> None:
 def test_every_py_anchor_resolves_to_x_code() -> None:
     allowed = ("py:kazmax.modules.networks.x.ports:", "py:kazmax.modules.networks.x.adapters.",
                "py:kazmax.modules.networks.x.services.",
-               "py:kazmax.modules.networks.x.options:")
+               "py:kazmax.modules.networks.x.options:",
+               "py:kazmax.modules.networks.x.kinds:")
     for opt in OPTIONS:
         if opt.anchor.startswith("py:"):
             assert opt.anchor.startswith(allowed), opt.anchor
@@ -166,3 +167,22 @@ def test_catalogue_counts() -> None:
     assert counts["xop"] == 276
     assert counts["table"] == 37
     assert counts["py"] >= 300
+
+
+def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None:
+    """x.network is the id. A bare x is not. The quota metric is not shared."""
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.kernel.registry import RegistryKind, build_registries
+
+    reg = build_registries(find_builtin())
+    assert reg.get(RegistryKind.NETWORKS, "x.network").module == "networks.x"
+    assert "x" not in reg.ids(RegistryKind.NETWORKS)
+    assert reg.get(RegistryKind.FLOW_TRIGGERS, "x.summon").module == "networks.x"
+    assert reg.get(RegistryKind.METRICS, "x.quota_used").module == "networks.x"
+    assert reg.ids(RegistryKind.FLOORS) == (
+        "x.floor.engaged_first",
+        "x.floor.no_uninvited_mention",
+        "x.floor.one_reply",
+        "x.floor.private_after_contact",
+        "x.floor.user_initiated_like",
+    )
