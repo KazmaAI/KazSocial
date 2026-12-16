@@ -108,7 +108,9 @@ trigger id. The agent does not import flows.
    delete cannot widen them. `flows.tag` needs consent and refuses a sensitive trait.
    `flows.send_private` requires that the person wrote first. Automatic
    approval does not skip the governor. Runs store ids, not message text.
-   `flows`, `flow_runs` and `flow_answers` are data class `flows`, personal,
+   A reply claims `flow_answers` in the same transaction as the run. Refused
+   and failed release the slot. Unknown keeps it. The database rejects a
+   reply run with no slot. `flows`, `flow_runs` and `flow_answers` are data class `flows`, personal,
    and the Postgres adapter implements `ErasurePort`.
 2. **Step 5 is done.** Analytics is `kazmax.modules.analytics`. Evals is
    `kazmax.modules.evals`. `analytics.metric.x_quota_used` points at
@@ -219,6 +221,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, the answer slot. A reply claims `flow_answers` in
+  the same transaction as the run. Refused and failed release it. Unknown
+  keeps it. The database rejects a reply with no slot. After the interaction
+  is deleted, the same post cannot be answered again. Nothing wired.
+  Next: `NetworkPort` for X.
 - **16 Dec 2026**, step 6a, the move. X is `kazmax.modules.networks.x`.
   `client_v2` is removed. XDK is the only client, behind `XApiPort`, unwired.
   1,769 tests. 2,619 options. The `x_*` records are not reconciled yet.

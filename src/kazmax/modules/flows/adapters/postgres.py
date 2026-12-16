@@ -14,9 +14,10 @@ from datetime import datetime
 
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.context import Context
-from kazmax.modules.conversations.ports import InteractionId
+from kazmax.modules.conversations.ports import ConnectedAccountId, InteractionId
 from kazmax.modules.flows.ports import (
     Flow,
+    FlowAnswer,
     FlowId,
     FlowRun,
     FlowRunId,
@@ -44,6 +45,15 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
         self._not_wired()
 
     async def start_run(self, ctx: Context, run: FlowRun) -> FlowRunId:
+        self._not_wired()
+
+    async def start_reply(self, ctx: Context, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
+        self._not_wired()
+
+    async def release_answer(self, ctx: Context, account_id: ConnectedAccountId, post_key: str) -> None:
+        self._not_wired()
+
+    async def forget_answer(self, ctx: Context, post_key: str) -> int:
         self._not_wired()
 
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:

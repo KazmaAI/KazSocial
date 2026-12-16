@@ -123,6 +123,7 @@ create table flow_runs (
     status text not null check (status in ('queued', 'running', 'waiting_for_approval', 'done', 'refused', 'failed', 'unknown')),
     ask_kind text not null check (ask_kind in ('question', 'task', 'unknown')),
     interaction_id uuid,
+    answer_id uuid,
     account_id uuid,
     person_id uuid,
     draft_id uuid,
@@ -130,6 +131,9 @@ create table flow_runs (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
+    check (action_id not in ('flows.answer', 'flows.send_private')
+        or status in ('refused', 'failed')
+        or answer_id is not null),
     foreign key (tenant_id, flow_id) references flows (tenant_id, id) on delete set null (flow_id),
     foreign key (tenant_id, interaction_id) references conv_interactions (tenant_id, id) on delete cascade,
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete set null (account_id),
@@ -170,3 +174,5 @@ create trigger flow_answers_touch before update on flow_answers
 alter table flow_answers enable row level security;
 alter table flow_answers force row level security;
 create policy flow_answers_tenant on flow_answers using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+alter table flow_runs
+    add foreign key (tenant_id, answer_id) references flow_answers (tenant_id, id) on delete set null (answer_id);

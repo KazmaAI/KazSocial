@@ -227,24 +227,34 @@ def test_only_a_reply_takes_the_one_answer_slot(loaded_schema: None) -> None:
             ('00000000-0000-7000-8000-000000000044', '00000000-0000-7000-8000-000000000010',
              '00000000-0000-7000-8000-000000000031', 'flows.draft', 'done', 'task',
              '00000000-0000-7000-8000-000000000016');
-        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-0000000000a1',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('a1', 32));
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, answer_id)
             values ('00000000-0000-7000-8000-000000000045', '00000000-0000-7000-8000-000000000010',
                     '00000000-0000-7000-8000-000000000031', 'flows.answer', 'done', 'question',
-                    '00000000-0000-7000-8000-000000000016');
+                    '00000000-0000-7000-8000-000000000016',
+                    '00000000-0000-7000-8000-0000000000a1');
         do $$
         begin
             begin
-                insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
+                insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                                       interaction_id, answer_id)
                     values ('00000000-0000-7000-8000-000000000046',
                             '00000000-0000-7000-8000-000000000010',
                             '00000000-0000-7000-8000-000000000031', 'flows.send_private', 'queued',
-                            'question', '00000000-0000-7000-8000-000000000016');
+                            'question', '00000000-0000-7000-8000-000000000016',
+                            '00000000-0000-7000-8000-0000000000a1');
                 raise exception 'a second reply was stored';
             exception when unique_violation then
                 null;
             end;
             begin
-                update flow_runs set action_id = 'flows.answer'
+                update flow_runs
+                    set action_id = 'flows.answer',
+                        answer_id = '00000000-0000-7000-8000-0000000000a1'
                     where id = '00000000-0000-7000-8000-000000000044';
                 raise exception 'publishing the draft did not take the slot';
             exception when unique_violation then
@@ -265,11 +275,17 @@ def test_deleting_a_flow_keeps_the_answer_record(loaded_schema: None) -> None:
             values ('00000000-0000-7000-8000-000000000051',
                     '00000000-0000-7000-8000-000000000010', 'gone', 'flows.interaction',
                     'flows.answer', 'automatic');
-        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-0000000000a2',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000012', repeat('a2', 32));
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, answer_id)
             values ('00000000-0000-7000-8000-000000000052',
                     '00000000-0000-7000-8000-000000000010',
                     '00000000-0000-7000-8000-000000000051', 'flows.answer', 'done', 'question',
-                    '00000000-0000-7000-8000-000000000016');
+                    '00000000-0000-7000-8000-000000000016',
+                    '00000000-0000-7000-8000-0000000000a2');
         delete from flows where id = '00000000-0000-7000-8000-000000000051';
         do $$
         begin
@@ -278,11 +294,13 @@ def test_deleting_a_flow_keeps_the_answer_record(loaded_schema: None) -> None:
                     values ('00000000-0000-7000-8000-000000000053',
                             '00000000-0000-7000-8000-000000000010', 'again', 'flows.interaction',
                             'flows.answer', 'automatic');
-                insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
+                insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                                       interaction_id, answer_id)
                     values ('00000000-0000-7000-8000-000000000054',
                             '00000000-0000-7000-8000-000000000010',
                             '00000000-0000-7000-8000-000000000053', 'flows.answer', 'done', 'question',
-                            '00000000-0000-7000-8000-000000000016');
+                            '00000000-0000-7000-8000-000000000016',
+                            '00000000-0000-7000-8000-0000000000a2');
                 raise exception 'the interaction was answered again';
             exception when unique_violation then
                 null;
@@ -504,17 +522,18 @@ def test_an_answer_survives_retention_as_a_keyed_hash(loaded_schema: None) -> No
             values ('00000000-0000-7000-8000-000000000097',
                     '00000000-0000-7000-8000-000000000010', 'answer-flow',
                     'flows.interaction', 'flows.answer', 'automatic');
-        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
-                               interaction_id, account_id)
-            values ('00000000-0000-7000-8000-000000000098',
-                    '00000000-0000-7000-8000-000000000010',
-                    '00000000-0000-7000-8000-000000000097', 'flows.answer', 'done', 'question',
-                    '00000000-0000-7000-8000-000000000016',
-                    '00000000-0000-7000-8000-000000000012');
         insert into flow_answers (id, tenant_id, account_id, post_key)
             values ('00000000-0000-7000-8000-000000000099',
                     '00000000-0000-7000-8000-000000000010',
                     '00000000-0000-7000-8000-000000000012', repeat('ab', 32));
+        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind,
+                               interaction_id, account_id, answer_id)
+            values ('00000000-0000-7000-8000-000000000098',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000097', 'flows.answer', 'done', 'question',
+                    '00000000-0000-7000-8000-000000000016',
+                    '00000000-0000-7000-8000-000000000012',
+                    '00000000-0000-7000-8000-000000000099');
         delete from conv_interactions where id = '00000000-0000-7000-8000-000000000016';
         insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
                                        visibility, occurred_at, received_at)
@@ -522,11 +541,6 @@ def test_an_answer_survives_retention_as_a_keyed_hash(loaded_schema: None) -> No
                     '00000000-0000-7000-8000-000000000010',
                     '00000000-0000-7000-8000-000000000012',
                     'x.network', 'conversations.mention', 'post-1', 'public', now(), now());
-        insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
-            values ('00000000-0000-7000-8000-00000000009b',
-                    '00000000-0000-7000-8000-000000000010',
-                    '00000000-0000-7000-8000-000000000097', 'flows.answer', 'done', 'question',
-                    '00000000-0000-7000-8000-00000000009a');
         do $$
         declare cols text;
         begin
@@ -543,6 +557,21 @@ def test_an_answer_survives_retention_as_a_keyed_hash(loaded_schema: None) -> No
             if cols is distinct from 'id,tenant_id,account_id,post_key,created_at,updated_at' then
                 raise exception 'answer columns: %', cols;
             end if;
+            begin
+                insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
+                    values ('00000000-0000-7000-8000-00000000009b',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-000000000097', 'flows.answer', 'done', 'question',
+                            '00000000-0000-7000-8000-00000000009a');
+                raise exception 'a reply was stored with no slot';
+            exception when check_violation then
+                null;
+            end;
+            insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, interaction_id)
+                values ('00000000-0000-7000-8000-00000000009e',
+                        '00000000-0000-7000-8000-000000000010',
+                        '00000000-0000-7000-8000-000000000097', 'flows.answer', 'refused', 'question',
+                        '00000000-0000-7000-8000-00000000009a');
             begin
                 insert into flow_answers (id, tenant_id, account_id, post_key)
                     values ('00000000-0000-7000-8000-00000000009c',

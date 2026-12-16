@@ -121,6 +121,7 @@ class FlowRun:
     person_id: NetworkPersonId | None = None
     draft_id: DraftId | None = None
     decision_id: DecisionId | None = None
+    answer_id: FlowAnswerId | None = None  # set while a reply holds the slot
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +134,12 @@ class FlowAnswer:
 
 
 class FlowStorePort(Port):
-    """Flows and their runs. The one-answer rule is a unique index, not a check here."""
+    """Flows, runs and the answer slot.
+
+    A reply (``flows.answer`` or ``flows.send_private``) claims ``flow_answers``
+    in the same transaction as the run. Refused and failed release it. Unknown
+    keeps it. The database rejects a reply run that does not hold a slot.
+    """
 
     @abstractmethod
     async def create_flow(self, ctx: Context, flow: Flow) -> FlowId:
@@ -153,7 +159,19 @@ class FlowStorePort(Port):
 
     @abstractmethod
     async def start_run(self, ctx: Context, run: FlowRun) -> FlowRunId:
-        """Record a run. The database rejects a second answer to the same interaction."""
+        """Record a run that is not a reply. A reply uses :meth:`start_reply`."""
+
+    @abstractmethod
+    async def start_reply(self, ctx: Context, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
+        """Claim the slot and insert the reply run, in one transaction."""
+
+    @abstractmethod
+    async def release_answer(self, ctx: Context, account_id: ConnectedAccountId, post_key: str) -> None:
+        """Drop the slot after the reply run is refused or failed."""
+
+    @abstractmethod
+    async def forget_answer(self, ctx: Context, post_key: str) -> int:
+        """Remove every slot for this keyed digest. The forget path and a network deletion."""
 
     @abstractmethod
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:

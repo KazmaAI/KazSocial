@@ -49,8 +49,8 @@ class FlowService:
         A question uses ``flows.answer``. A task uses ``flows.draft``.
         ``flows.tag`` needs consent and refuses a sensitive trait.
         ``flows.send_private`` requires that the person wrote first.
-        Automatic approval does not skip the governor. A second answer to the
-        same interaction is rejected by the database, including after an
-        unknown outcome.
+        Automatic approval does not skip the governor. A reply claims
+        ``flow_answers`` in the same transaction as the run. Refused and failed
+        release it. Unknown keeps it. The database rejects a reply with no slot.
         """
         not_wired("flows.run")
