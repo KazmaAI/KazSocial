@@ -223,12 +223,16 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, the table plan. docs/08 lists all 37 `x_` tables:
+  keep, replace or remove, with the reason. Point F removes follower
+  lists and list members, and limits monitors, matches, likes and user
+  metrics. The merge has not started. 1,774 tests. Catalogue unchanged.
 - **16 Dec 2026**, step 6a, answer-slot repairs. Forgetting a slot deletes its
   reply run, in either order. `answer_id` is unique and a reply names an
   interaction. Release refuses a done or unknown run and keeps a refused run.
   Floor ids cover every outward X rule, including follows, lists and the
   automated label. The option-prefix check names `x.network` and `x.quota_used`.
-  Next: the table-by-table plan.
+  Next: the table-by-table plan is written. The merge has not started.
 - **16 Dec 2026**, step 6a, the network. `XNetwork` implements `NetworkPort`
   and is unwired. `x.network`, `x.summon`, the five floors and `x.quota_used`
   are registered. A permit names `x.network`, not a bare `x`. 1,772 tests.
