@@ -61,7 +61,7 @@ X publishes official SDKs, XDK (`xdk` on PyPI, MIT), generated from the same
 OpenAPI document as KazmaX's `operations.json`. KazmaX uses XDK inside the X
 adapter only (`x.api.client.xdk`). The core, services and ports never touch
 it. The conditions are in [AGENTS.md](../AGENTS.md), "The X API client", and
-a gate keeps `xdk` inside `kazmax.adapters.x`. The fallback for writes that
+a gate keeps `xdk` inside `kazmax.modules.networks.x.adapters`. The fallback for writes that
 this decision allowed was replaced by decision 11 on 11 Dec 2026.
 
 ## 8. X API plan and cost

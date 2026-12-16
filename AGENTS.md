@@ -60,8 +60,9 @@ whether the work is finished or not:
 
 ## Third-party packages
 
-- Only adapters (`kazmax.adapters.*`) import packages outside the standard
-  library, and only inside the methods that need them, never at module top.
+- Only adapters (`kazmax.adapters.*`, and a module's `adapters/`) import
+  packages outside the standard library, and only inside the methods that
+  need them, never at module top.
   The core, ports, services, options, API and UI never import them.
 - A vendor SDK lives in exactly one adapter package, listed in
   `SDK_HOMES` in `src/kazmax/options/gates.py`. A new SDK gets its line
@@ -71,15 +72,14 @@ whether the work is finished or not:
 
 KazmaX uses **only X's official SDK, XDK** (`xdk` on PyPI, MIT, generated
 from X's OpenAPI document), for every X call, writes included, and only
-**behind `XApiPort`**, in the adapter `kazmax.adapters.x.client_xdk` (option
+**behind `XApiPort`**, in the adapter `kazmax.modules.networks.x.adapters.client_xdk` (option
 `x.api.client.xdk`). See decisions 9 and 11 in
 [docs/04-decisions.md](docs/04-decisions.md).
 
-- `xdk` is imported only inside `kazmax.adapters.x` (`SDK_HOMES`). No service,
+- `xdk` is imported only inside `kazmax.modules.networks.x.adapters` (`SDK_HOMES`). No service,
   port or other adapter uses it directly; they all go through `XApiPort`.
-- No other X client is written or wired. `kazmax.adapters.x.client_v2`
-  (option `x.api.client.v2`) is removed when X moves into its module; never
-  wire it.
+- No other X client is written or wired. `client_v2` and option
+  `x.api.client.v2` are removed.
 - The XDK adapter meets three conditions, through XDK itself:
   1. **XDK's own retries are off** for every call: each `Client` is made with
      `max_retries=0`. Above 0 it retries writes on 429 and 5xx, which can post

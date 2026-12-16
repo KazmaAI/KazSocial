@@ -11,10 +11,9 @@ import pytest
 
 from kazmax.kernel.i18n import Bilingual
 from kazmax.options.anchors import ID_PATTERN
-from kazmax.options.areas import x as x_area
-from kazmax.options.model import Area
+from kazmax.modules.networks.x import options as x_area
 
-X_ADAPTERS = Path(x_area.__file__).resolve().parents[2] / "adapters" / "x"
+X_ADAPTERS = Path(x_area.__file__).resolve().parent / "adapters"
 _ARABIC_LETTER = re.compile("[ء-ي]")
 
 
@@ -78,7 +77,7 @@ def test_every_operation_has_its_option() -> None:
         option = by_id.get(x_area.x_api_option_id(op_id))
         assert option is not None, f"no option for {op_id}"
         assert option.anchor == f"xop:{op_id}"
-        assert option.area is Area.X_API
+        assert option.area == "networks.x"
         assert option.title == Bilingual(str(op["summary"]), titles[op_id])
         assert option.notes.startswith(f"{op['method']} {op['path']}; auth: ")
         assert "; scopes: " in option.notes

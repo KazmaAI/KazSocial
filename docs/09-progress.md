@@ -10,20 +10,20 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, and the X terms were read again on 16 Dec 2026. The X move has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, the X terms were read on 16 Dec 2026, and X now lives in `networks.x`. Nothing is wired. The X tables are not deduped yet. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,771 pass, including the schema load when
+- **Tests:** 1,769 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 26, in `src/kazmax/modules/`, with 2,620 options in the
-  catalogue.
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,619 options in the
+  catalogue. `client_v2` is removed, so the catalogue lost one option.
 
 | Layer | Modules | State |
 |---|---|---|
@@ -33,11 +33,11 @@ order". This file says how far along that plan the code is.
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
-| 6 | networks.x, future networks, channels | step 6 |
+| 6 | networks.x, future networks, channels | `networks.x` moved, unwired; 6b not started |
 | 7 | api, ui | step 8 (the UI stack is not decided yet) |
 
-Still legacy, outside `modules/`: `kazmax/ports/{channels,notifications,plugins,x}.py`,
-`kazmax/services/{channels,effects,x}`, `kazmax/adapters/{channels,notifications,storage,x}`,
+Still legacy, outside `modules/`: `kazmax/ports/{channels,notifications,plugins}.py`,
+`kazmax/services/{channels,effects}`, `kazmax/adapters/{channels,notifications,storage}`,
 the legacy migrations in `kazmax/db/migrations` that still
 create tables (X, channels and notifications, plugins),
 and `kazmax/api`, `kazmax/ui`.
@@ -77,7 +77,7 @@ Done before flows, analytics and evals. Nothing was wired.
 
 ## What the flows module took from the mention and DM pipelines
 
-`kazmax.services.x.mentions` and `kazmax.services.x.messages` stay where they
+`kazmax.modules.networks.x.services.mentions` and `kazmax.modules.networks.x.services.messages` stay where they
 are until step 6. The loop they describe is now the flows contract. The X
 transport stays for `networks.x`.
 
@@ -122,9 +122,14 @@ trigger id. The agent does not import flows.
    where the law requires it and a way to reach a person. They also have no
    separate official Python messaging SDK. Do not pick an unofficial one.
 4. **Step 6a has a GO.** The flow rules above are in. The X terms were read
-   again on 16 Dec 2026 (docs/08, "X's rules as floors"). Next: move X into `networks.x`
-   with XDK only (AGENTS.md, "The X API client") and its floors. **Step 6b
-   needs a separate GO.** The owner asked that the other networks
+   again on 16 Dec 2026 (docs/08, "X's rules as floors"). X is in
+   `networks.x`: contract, services, adapters, the two migrations and the
+   options. `client_v2` is gone. XDK is the only client and it is not wired.
+   The X record classes do not name the `x_*` tables yet, because the columns
+   disagree. Next: use the conversations tables for accounts, people,
+   interactions, drafts, publications and the inbox, and list every `x_*`
+   table. Then the tools, the foreign keys and `ActionType`, then the
+   deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
    **ready**: declare each as a stub module, or a stub adapter of the
@@ -214,6 +219,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, the move. X is `kazmax.modules.networks.x`.
+  `client_v2` is removed. XDK is the only client, behind `XApiPort`, unwired.
+  1,769 tests. 2,619 options. The `x_*` records are not reconciled yet.
+  Next: one copy of accounts, people, interactions, drafts, publications
+  and the inbox.
 - **16 Dec 2026**, step 6a, the terms. Read the Developer Guidelines, the
   restricted use cases, the Developer Policy and the Developer Agreement on
   docs.x.com. The agreement still says 27 April 2026. Likes stay

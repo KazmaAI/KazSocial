@@ -14,17 +14,17 @@ from uuid import uuid4
 
 import pytest
 
-import kazmax.adapters.x as x_adapters
-import kazmax.ports.x as x_ports
+import kazmax.modules.networks.x.adapters as x_adapters
+import kazmax.modules.networks.x.ports as x_ports
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
-from kazmax.options.areas.x import OPTIONS
+from kazmax.modules.networks.x.options import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 #: Every X adapter, by option id. A new adapter is added here and in the area file.
 EXPECTED = {
-    "x.api.client.v2", "x.api.client.xdk", "x.auth.oauth1", "x.auth.oauth2_pkce", "x.auth.app_bearer",
+    "x.api.client.xdk", "x.auth.oauth1", "x.auth.oauth2_pkce", "x.auth.app_bearer",
     "x.api.streams.v2",
     "x.api.webhooks.account_activity", "x.api.compliance.batch", "x.api.quota.ledger_postgres",
     "x.api.rate_limit.local", "x.api.rate_limit.shared", "x.api.capability.probe",

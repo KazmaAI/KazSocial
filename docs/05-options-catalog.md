@@ -14,9 +14,6 @@ calling it raises `NotWired`.
 | core | 19 | 16 | 3 |
 | tenancy | 139 | 14 | 125 |
 | identity | 146 | 0 | 146 |
-| x_accounts | 38 | 0 | 38 |
-| x_api | 304 | 0 | 304 |
-| x_workflows | 258 | 0 | 258 |
 | agent | 74 | 0 | 74 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
@@ -43,12 +40,12 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| testing | 17 | 0 | 17 |
 | conversations | 17 | 2 | 15 |
 | evals | 41 | 0 | 41 |
 | flows | 11 | 0 | 11 |
 | governor | 183 | 0 | 183 |
-| **all** | **2620** | **64** | **2556** |
+| networks.x | 616 | 0 | 616 |
+| **all** | **2619** | **64** | **2555** |
 
 ## core
 
@@ -368,621 +365,6 @@ calling it raises `NotWired`.
 | `identity.tenant_switch` | Switch between organisations | التنقّل بين الجهات | stub | `py:kazmax.modules.identity.services.sign_in:SignInService.switch_organisation` |
 | `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | stub | `py:kazmax.modules.identity.adapters.tokens:BuiltinOneTimeTokens` |
 | `identity.workload_identity` | Workload identity, with no stored keys | هوية أعباء العمل دون مفاتيح مخزّنة | stub | `py:kazmax.modules.identity.services.machine:MachineAccessService.add_workload_identity` |
-
-## x_accounts
-
-| Id | English | العربية | Status | Anchor |
-|---|---|---|---|---|
-| `x.account.app.own` | Use the organisation's own X developer app | استخدام تطبيق المطوّر الخاص بالجهة على X | stub | `py:kazmax.services.x.accounts:XAccountService.register_own_app` |
-| `x.account.app.remove` | Remove an X developer app | إزالة تطبيق مطوّر على X | stub | `py:kazmax.services.x.accounts:XAccountService.remove_app` |
-| `x.account.app.rotate` | Replace an app's keys | استبدال مفاتيح التطبيق | stub | `py:kazmax.services.x.accounts:XAccountService.rotate_app_credentials` |
-| `x.account.app.shared` | Use the installation's shared X app | استخدام تطبيق X المشترك في التثبيت | stub | `py:kazmax.services.x.accounts:XAccountService.use_shared_app` |
-| `x.account.automated_label_check` | Check the account's automated label | التحقق من وسم الحساب الآلي | stub | `py:kazmax.services.x.accounts:XAccountService.check_automated_label` |
-| `x.account.bots.create` | Create a bot account | إنشاء حساب روبوت | stub | `py:kazmax.services.x.accounts:XAccountService.create_bot` |
-| `x.account.bots.list` | List bot accounts | عرض حسابات الروبوتات | stub | `py:kazmax.services.x.accounts:XAccountService.bots` |
-| `x.account.bots.revoke_token` | Revoke a bot account's token | إبطال رمز حساب الروبوت | stub | `py:kazmax.services.x.accounts:XAccountService.revoke_bot_token` |
-| `x.account.bots.rotate_token` | Rotate a bot account's token | تدوير رمز حساب الروبوت | stub | `py:kazmax.services.x.accounts:XAccountService.rotate_bot_token` |
-| `x.account.connect` | Connect an X account | ربط حساب على X | stub | `py:kazmax.services.x.accounts:XAccountService.start_connection` |
-| `x.account.connect_complete` | Finish connecting an X account | إتمام ربط حساب على X | stub | `py:kazmax.services.x.accounts:XAccountService.complete_connection` |
-| `x.account.connect_expire` | Expire unfinished sign-ins | إنهاء صلاحية عمليات تسجيل الدخول غير المكتملة | stub | `py:kazmax.services.x.accounts:XAccountService.expire_sign_ins` |
-| `x.account.connect_keys` | Connect the app owner's account with its own keys | ربط حساب مالك التطبيق بمفاتيحه | stub | `py:kazmax.services.x.accounts:XAccountService.connect_with_keys` |
-| `x.account.default` | Choose a workspace's default account | اختيار الحساب الافتراضي لمساحة العمل | stub | `py:kazmax.services.x.accounts:XAccountService.set_default` |
-| `x.account.disconnect` | Disconnect an X account | فصل حساب على X | stub | `py:kazmax.services.x.accounts:XAccountService.disconnect` |
-| `x.account.get` | Show a connected account | عرض حساب مرتبط | stub | `py:kazmax.services.x.accounts:XAccountService.account` |
-| `x.account.health` | Account health | سلامة الحساب | stub | `py:kazmax.services.x.accounts:XAccountService.health` |
-| `x.account.identity_check` | Confirm the tokens still act as the same X user | التأكد من أن الرموز ما زالت تعمل باسم مستخدم X نفسه | stub | `py:kazmax.services.x.accounts:XAccountService.verify_identity` |
-| `x.account.list` | List connected accounts | عرض الحسابات المرتبطة | stub | `py:kazmax.services.x.accounts:XAccountService.accounts` |
-| `x.account.move` | Move an account to another workspace | نقل حساب إلى مساحة عمل أخرى | stub | `py:kazmax.services.x.accounts:XAccountService.move_to_workspace` |
-| `x.account.policy.connection` | Account connection policy | سياسة ربط الحسابات | stub | `py:kazmax.ports.x:XConnectionPolicy` |
-| `x.account.probe` | Measure what the account may do | قياس ما يُسمح للحساب بفعله | stub | `py:kazmax.services.x.accounts:XAccountService.probe_capabilities` |
-| `x.account.records.postgres` | Store of X apps, accounts and tokens | مخزن تطبيقات X وحساباتها ورموز وصولها | stub | `py:kazmax.adapters.x.records:PostgresXAccountRecords` |
-| `x.account.refresh` | Refresh an account's tokens | تجديد رموز وصول الحساب | stub | `py:kazmax.services.x.accounts:XAccountService.refresh_tokens` |
-| `x.account.refresh_due` | Refresh tokens before they expire | تجديد الرموز قبل انتهاء صلاحيتها | stub | `py:kazmax.services.x.accounts:XAccountService.refresh_due` |
-| `x.account.restriction_detection` | Notice a suspended, locked or limited account | اكتشاف الحساب المعلَّق أو المقفل أو المقيَّد | stub | `py:kazmax.services.x.accounts:XAccountService.detect_restrictions` |
-| `x.account.revoked_by_user` | Handle access revoked on X | معالجة إلغاء الوصول من جهة X | stub | `py:kazmax.services.x.accounts:XAccountService.on_access_revoked` |
-| `x.account.table.accounts` | Table: connected X accounts | جدول: حسابات X المرتبطة | stub | `table:x_accounts` |
-| `x.account.table.apps` | Table: X developer apps | جدول: تطبيقات المطوّرين على X | stub | `table:x_apps` |
-| `x.account.table.auth_attempts` | Table: sign-in attempts with X | جدول: محاولات تسجيل الدخول عبر X | stub | `table:x_auth_attempts` |
-| `x.account.table.tokens` | Table: token references | جدول: مراجع رموز الوصول | stub | `table:x_tokens` |
-| `x.account.token_expiry_alert` | Warn before an account's access runs out | التنبيه قبل انتهاء صلاحية وصول الحساب | stub | `py:kazmax.services.x.accounts:XAccountService.alert_expiring_tokens` |
-| `x.auth.app_bearer` | App-only access (bearer token) | وصول باسم التطبيق فقط (رمز الحامل) | stub | `py:kazmax.adapters.x.app_bearer:AppBearerAuth` |
-| `x.auth.callback` | Receive X's sign-in callback | استقبال رد X بعد تسجيل الدخول | stub | `py:kazmax.ports.x:XAuthPort.parse_callback` |
-| `x.auth.oauth1` | Sign in with X (OAuth 1.0a) | تسجيل الدخول عبر X (OAuth 1.0a) | stub | `py:kazmax.adapters.x.oauth1:OAuth1UserAuth` |
-| `x.auth.oauth2_pkce` | Sign in with X (OAuth 2.0 with PKCE) | تسجيل الدخول عبر X (OAuth 2.0 مع PKCE) | stub | `py:kazmax.adapters.x.oauth2_pkce:OAuth2PkceAuth` |
-| `x.auth.request_signing` | Sign every request in one place | توقيع كل طلب في موضع واحد | stub | `py:kazmax.ports.x:XAuthPort.authorization_header` |
-| `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | stub | `py:kazmax.ports.x:XAuthPort.oauth2_revoke` |
-
-## x_api
-
-| Id | English | العربية | Status | Anchor |
-|---|---|---|---|---|
-| `x.api.accept_chat_message_request` | Accept a Chat Message Request | قبول طلب مراسلة في الدردشة | stub | `xop:acceptChatMessageRequest` |
-| `x.api.activity_stream` | Activity Stream | تدفق النشاط | stub | `xop:activityStream` |
-| `x.api.add_chat_group_admins` | Add Admins to a Chat Group Conversation | إضافة مسؤولين إلى محادثة دردشة جماعية | stub | `xop:addChatGroupAdmins` |
-| `x.api.add_chat_group_members` | Add Members to a Chat Group Conversation | إضافة أعضاء إلى محادثة دردشة جماعية | stub | `xop:addChatGroupMembers` |
-| `x.api.add_chat_moderator` | Add a Chat Moderator | إضافة مشرف إلى الدردشة | stub | `xop:addChatModerator` |
-| `x.api.add_conversation_keys` | Add Conversation Keys | إضافة مفاتيح المحادثة | stub | `xop:addConversationKeys` |
-| `x.api.add_lists_member` | Add List Member | إضافة عضو إلى القائمة | stub | `xop:addListsMember` |
-| `x.api.add_media_to_library` | Add Media to Library | إضافة وسائط إلى المكتبة | stub | `xop:addMediaToLibrary` |
-| `x.api.add_post_to_amplify_programs` | Add Post to Amplify Programs | إضافة منشور إلى برامج Amplify | stub | `xop:addPostToAmplifyPrograms` |
-| `x.api.add_user_public_key` | Add Public Key | إضافة مفتاح عام | stub | `xop:addUserPublicKey` |
-| `x.api.append_media_upload` | Append Media Upload | إلحاق جزء برفع الوسائط | stub | `xop:appendMediaUpload` |
-| `x.api.approve_chat_group_admin_request` | Approve an Admin Request in a Chat Group Conversation | الموافقة على طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:approveChatGroupAdminRequest` |
-| `x.api.archive_chat_conversation` | Archive a Chat Conversation | أرشفة محادثة دردشة | stub | `xop:archiveChatConversation` |
-| `x.api.article_create_draft` | Create Draft Article | إنشاء مسودة مقالة | stub | `xop:articleCreateDraft` |
-| `x.api.article_publish` | Publish Article | نشر مقالة | stub | `xop:articlePublish` |
-| `x.api.block_users_dms` | Block DMs | حظر الرسائل المباشرة | stub | `xop:blockUsersDms` |
-| `x.api.call` | Call any X API operation | استدعاء أي عملية في واجهة X البرمجية | stub | `py:kazmax.ports.x:XApiPort.call` |
-| `x.api.cancel_scheduled_call` | Cancel a Scheduled Call | إلغاء مكالمة مجدولة | stub | `xop:cancelScheduledCall` |
-| `x.api.capability.declared` | API plan as declared | خطة الواجهة البرمجية كما صرّحت بها الجهة | stub | `py:kazmax.adapters.x.capability:DeclaredXPlan` |
-| `x.api.capability.probe` | API plan probe | فحص قدرات خطة الواجهة البرمجية | stub | `py:kazmax.adapters.x.capability:XCapabilityProbe` |
-| `x.api.catalog` | X API operation catalogue | فهرس عمليات واجهة X البرمجية | stub | `py:kazmax.options.areas.x:load_operations` |
-| `x.api.catalog_refresh` | Refresh the catalogue from X's live spec | تحديث الفهرس من مواصفة X الحية | stub | `py:kazmax.ports.x:XApiPort.openapi_spec` |
-| `x.api.chat.e2ee` | X Chat end-to-end encryption | التشفير التام بين الطرفين لدردشة X | stub | `py:kazmax.adapters.x.chat_crypto:XChatEndToEnd` |
-| `x.api.chat_media_download` | Download Chat Media | تنزيل وسائط الدردشة | stub | `xop:chatMediaDownload` |
-| `x.api.chat_media_upload_append` | Append Chat Media Upload | إلحاق جزء برفع وسائط الدردشة | stub | `xop:chatMediaUploadAppend` |
-| `x.api.chat_media_upload_finalize` | Finalize Chat Media Upload | إنهاء رفع وسائط الدردشة | stub | `xop:chatMediaUploadFinalize` |
-| `x.api.chat_media_upload_initialize` | Initialize Chat Media Upload | تهيئة رفع وسائط الدردشة | stub | `xop:chatMediaUploadInitialize` |
-| `x.api.client.v2` | Official X API v2 client | عميل واجهة X البرمجية الرسمية (الإصدار 2) | stub | `py:kazmax.adapters.x.client_v2:OfficialXApiV2` |
-| `x.api.client.xdk` | Official X API v2 client on X's SDK (XDK) | عميل واجهة X البرمجية الرسمية عبر حزمة X الرسمية (XDK) | stub | `py:kazmax.adapters.x.client_xdk:XdkApiClient` |
-| `x.api.compliance.batch` | X compliance jobs and streams | مهام الامتثال وتدفقاته في X | stub | `py:kazmax.adapters.x.compliance:BatchCompliance` |
-| `x.api.create_account_activity_subscription` | Create Subscription | إنشاء اشتراك | stub | `xop:createAccountActivitySubscription` |
-| `x.api.create_activity_subscription` | Create X Activity Subscription | إنشاء اشتراك في نشاط X | stub | `xop:createActivitySubscription` |
-| `x.api.create_bot` | Create a Bot | إنشاء روبوت | stub | `xop:createBot` |
-| `x.api.create_broadcast` | Go Live on a Source | بدء بث مباشر من مصدر | stub | `xop:createBroadcast` |
-| `x.api.create_call` | Create a Call | إنشاء مكالمة | stub | `xop:createCall` |
-| `x.api.create_chat_conversation` | Create Chat Group Conversation | إنشاء محادثة دردشة جماعية | stub | `xop:createChatConversation` |
-| `x.api.create_chat_group_admin_request` | Request Admin Permissions in a Chat Group Conversation | طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:createChatGroupAdminRequest` |
-| `x.api.create_chat_group_join_request` | Request to Join a Chat Group | طلب الانضمام إلى مجموعة دردشة | stub | `xop:createChatGroupJoinRequest` |
-| `x.api.create_community_notes` | Create a Community Note | إنشاء ملاحظة مجتمع | stub | `xop:createCommunityNotes` |
-| `x.api.create_compliance_jobs` | Create Compliance Job | إنشاء مهمة امتثال | stub | `xop:createComplianceJobs` |
-| `x.api.create_direct_messages_by_conversation_id` | Create DM Message by Conversation ID | إنشاء رسالة مباشرة حسب معرّف المحادثة | stub | `xop:createDirectMessagesByConversationId` |
-| `x.api.create_direct_messages_by_participant_id` | Create DM Message by Participant ID | إنشاء رسالة مباشرة حسب معرّف المشارك | stub | `xop:createDirectMessagesByParticipantId` |
-| `x.api.create_direct_messages_conversation` | Create DM Conversation | إنشاء محادثة رسائل مباشرة | stub | `xop:createDirectMessagesConversation` |
-| `x.api.create_lists` | Create List | إنشاء قائمة | stub | `xop:createLists` |
-| `x.api.create_media_metadata` | Create Media Metadata | إنشاء بيانات وصفية للوسائط | stub | `xop:createMediaMetadata` |
-| `x.api.create_media_subtitles` | Create Media Subtitles | إنشاء ترجمة نصية للوسائط | stub | `xop:createMediaSubtitles` |
-| `x.api.create_post_draft` | Create Post Draft | إنشاء مسودة منشور | stub | `xop:createPostDraft` |
-| `x.api.create_posts` | Create or Edit Post | إنشاء منشور أو تعديله | stub | `xop:createPosts` |
-| `x.api.create_scheduled_broadcast` | Create a Scheduled Broadcast | إنشاء بث مجدول | stub | `xop:createScheduledBroadcast` |
-| `x.api.create_source` | Create a Stream Source | إنشاء مصدر بث | stub | `xop:createSource` |
-| `x.api.create_user_broadcast` | Create a Broadcast on a User's Source | إنشاء بث مباشر على مصدر بث لمستخدم | stub | `xop:createUserBroadcast` |
-| `x.api.create_user_source` | Create a Stream Source for a User | إنشاء مصدر بث لمستخدم | stub | `xop:createUserSource` |
-| `x.api.create_users_bookmark` | Create Bookmark | إنشاء إشارة مرجعية | stub | `xop:createUsersBookmark` |
-| `x.api.create_users_bookmark_folder` | Create Bookmark Folder | إنشاء مجلد للإشارات المرجعية | stub | `xop:createUsersBookmarkFolder` |
-| `x.api.create_webhook_replay_job` | Create Replay Job for Webhook | إنشاء مهمة إعادة إرسال لخطاف الويب | stub | `xop:createWebhookReplayJob` |
-| `x.api.create_webhooks` | Create Webhook | إنشاء خطاف ويب | stub | `xop:createWebhooks` |
-| `x.api.create_webhooks_stream_link` | Create Stream Link | إنشاء رابط تدفق | stub | `xop:createWebhooksStreamLink` |
-| `x.api.delete_account_activity_subscription` | Delete Subscription | حذف اشتراك | stub | `xop:deleteAccountActivitySubscription` |
-| `x.api.delete_activity_subscription` | Delete X Activity Subscription | حذف اشتراك في نشاط X | stub | `xop:deleteActivitySubscription` |
-| `x.api.delete_activity_subscriptions_by_ids` | Delete X Activity Subscriptions by IDs | حذف اشتراكات نشاط X حسب المعرّفات | stub | `xop:deleteActivitySubscriptionsByIds` |
-| `x.api.delete_all_connections` | Terminate All Connections | إنهاء جميع الاتصالات | stub | `xop:deleteAllConnections` |
-| `x.api.delete_bot` | Delete Bot | حذف روبوت | stub | `xop:deleteBot` |
-| `x.api.delete_broadcast` | Delete a Broadcast | حذف بث مباشر | stub | `xop:deleteBroadcast` |
-| `x.api.delete_broadcast_chat_message` | Remove a Chat Message from a Live Broadcast | إزالة رسالة دردشة من بث مباشر | stub | `xop:deleteBroadcastChatMessage` |
-| `x.api.delete_chat_conversation` | Delete a Chat Conversation | حذف محادثة دردشة | stub | `xop:deleteChatConversation` |
-| `x.api.delete_chat_conversation_legacy` | Delete a Chat Conversation Using the Legacy Route | حذف محادثة دردشة عبر المسار القديم | stub | `xop:deleteChatConversationLegacy` |
-| `x.api.delete_chat_conversation_message_ttl` | Turn Off Disappearing Messages in a Chat Conversation | إيقاف الرسائل المختفية في محادثة دردشة | stub | `xop:deleteChatConversationMessageTtl` |
-| `x.api.delete_chat_messages` | Delete Chat Messages | حذف رسائل دردشة | stub | `xop:deleteChatMessages` |
-| `x.api.delete_community_notes` | Delete a Community Note | حذف ملاحظة مجتمع | stub | `xop:deleteCommunityNotes` |
-| `x.api.delete_compliance_jobs_by_id` | Cancel Compliance Job | إلغاء مهمة امتثال | stub | `xop:deleteComplianceJobsById` |
-| `x.api.delete_connections_by_endpoint` | Terminate Connections by Endpoint | إنهاء الاتصالات حسب نقطة النهاية | stub | `xop:deleteConnectionsByEndpoint` |
-| `x.api.delete_connections_by_uuids` | Terminate Multiple Connections | إنهاء عدة اتصالات | stub | `xop:deleteConnectionsByUuids` |
-| `x.api.delete_direct_messages_events` | Delete DM Event | حذف حدث رسالة مباشرة | stub | `xop:deleteDirectMessagesEvents` |
-| `x.api.delete_lists` | Delete List | حذف قائمة | stub | `xop:deleteLists` |
-| `x.api.delete_media_subtitles` | Delete Media Subtitles | حذف الترجمة النصية للوسائط | stub | `xop:deleteMediaSubtitles` |
-| `x.api.delete_post_draft` | Delete Post Draft | حذف مسودة منشور | stub | `xop:deletePostDraft` |
-| `x.api.delete_posts` | Delete Post | حذف منشور | stub | `xop:deletePosts` |
-| `x.api.delete_scheduled_broadcast` | Delete a Scheduled Broadcast | حذف بث مجدول | stub | `xop:deleteScheduledBroadcast` |
-| `x.api.delete_source` | Delete a Stream Source | حذف مصدر بث | stub | `xop:deleteSource` |
-| `x.api.delete_user_broadcast` | Delete a User's Broadcast | حذف بث مباشر لمستخدم | stub | `xop:deleteUserBroadcast` |
-| `x.api.delete_user_source` | Delete a User's Stream Source | حذف مصدر بث لمستخدم | stub | `xop:deleteUserSource` |
-| `x.api.delete_users_bookmark` | Delete Bookmark | حذف إشارة مرجعية | stub | `xop:deleteUsersBookmark` |
-| `x.api.delete_webhooks` | Delete Webhook | حذف خطاف ويب | stub | `xop:deleteWebhooks` |
-| `x.api.delete_webhooks_stream_link` | Delete Stream Link | حذف رابط تدفق | stub | `xop:deleteWebhooksStreamLink` |
-| `x.api.disable_chat_group_invite` | Disable a Chat Group Invite Link | تعطيل رابط دعوة إلى مجموعة دردشة | stub | `xop:disableChatGroupInvite` |
-| `x.api.dm_conversations_media_download` | Download DM Media | تنزيل وسائط الرسائل المباشرة | stub | `xop:dmConversationsMediaDownload` |
-| `x.api.download_compliance_job_results` | Download Compliance Job Results | تنزيل نتائج مهمة امتثال | stub | `xop:downloadComplianceJobResults` |
-| `x.api.enable_chat_group_invite` | Enable a Chat Group Invite Link | تفعيل رابط دعوة إلى مجموعة دردشة | stub | `xop:enableChatGroupInvite` |
-| `x.api.ensure_account` | Ensure Developer Account | ضمان وجود حساب المطوّر | stub | `xop:ensureAccount` |
-| `x.api.evaluate_community_notes` | Evaluate a Community Note | تقييم ملاحظة مجتمع | stub | `xop:evaluateCommunityNotes` |
-| `x.api.finalize_media_upload` | Finalize Media Upload | إنهاء رفع الوسائط | stub | `xop:finalizeMediaUpload` |
-| `x.api.follow_list` | Follow List | متابعة قائمة | stub | `xop:followList` |
-| `x.api.follow_user` | Follow User | متابعة مستخدم | stub | `xop:followUser` |
-| `x.api.get_account_activity_subscription_count` | Get Subscription Count | جلب عدد الاشتراكات | stub | `xop:getAccountActivitySubscriptionCount` |
-| `x.api.get_account_activity_subscriptions` | Get Subscriptions | جلب الاشتراكات | stub | `xop:getAccountActivitySubscriptions` |
-| `x.api.get_activity_subscriptions` | Get X Activity Subscriptions | جلب اشتراكات نشاط X | stub | `xop:getActivitySubscriptions` |
-| `x.api.get_amplify_program` | Get Amplify Program | جلب برنامج Amplify | stub | `xop:getAmplifyProgram` |
-| `x.api.get_amplify_program_posts` | Get Amplify Program Posts | جلب منشورات برنامج Amplify | stub | `xop:getAmplifyProgramPosts` |
-| `x.api.get_amplify_programs` | Get Amplify Programs | جلب برامج Amplify | stub | `xop:getAmplifyPrograms` |
-| `x.api.get_bots` | Get Bots | جلب الروبوتات | stub | `xop:getBots` |
-| `x.api.get_broadcast` | Get a Broadcast | جلب بث مباشر | stub | `xop:getBroadcast` |
-| `x.api.get_broadcast_chat` | Get Broadcast Chat History | جلب سجل دردشة البث | stub | `xop:getBroadcastChat` |
-| `x.api.get_call` | Get a Call | جلب مكالمة | stub | `xop:getCall` |
-| `x.api.get_chat_conversation` | Get Chat Conversation | جلب محادثة دردشة | stub | `xop:getChatConversation` |
-| `x.api.get_chat_conversation_events` | Get Chat Conversation Events | جلب أحداث محادثة دردشة | stub | `xop:getChatConversationEvents` |
-| `x.api.get_chat_conversation_keys` | Get Chat Conversation Keys | جلب مفاتيح محادثة دردشة | stub | `xop:getChatConversationKeys` |
-| `x.api.get_chat_conversation_pinned_messages` | Get Chat Conversation Pinned Messages | جلب الرسائل المثبّتة في محادثة دردشة | stub | `xop:getChatConversationPinnedMessages` |
-| `x.api.get_chat_conversations` | Get Chat Conversations | جلب محادثات الدردشة | stub | `xop:getChatConversations` |
-| `x.api.get_chat_group_admin_requests` | Get Pending Admin Requests for a Chat Group Conversation | جلب طلبات صلاحيات المسؤول المعلّقة في محادثة دردشة جماعية | stub | `xop:getChatGroupAdminRequests` |
-| `x.api.get_chat_group_invite` | Get a Chat Group Invite Link | جلب رابط دعوة إلى مجموعة دردشة | stub | `xop:getChatGroupInvite` |
-| `x.api.get_chat_message_request` | Get Chat Message Request | جلب طلب مراسلة في الدردشة | stub | `xop:getChatMessageRequest` |
-| `x.api.get_chat_message_requests` | Get Chat Message Requests | جلب طلبات المراسلة في الدردشة | stub | `xop:getChatMessageRequests` |
-| `x.api.get_chat_moderators` | Get Chat Moderators | جلب مشرفي الدردشة | stub | `xop:getChatModerators` |
-| `x.api.get_chat_muted_users` | Get Muted Chat Users | جلب المستخدمين المكتومين في الدردشة | stub | `xop:getChatMutedUsers` |
-| `x.api.get_chat_settings` | Get Chat Settings | جلب إعدادات الدردشة | stub | `xop:getChatSettings` |
-| `x.api.get_communities_by_id` | Get Community by ID | جلب مجتمع حسب المعرّف | stub | `xop:getCommunitiesById` |
-| `x.api.get_compliance_jobs` | Get Compliance Jobs | جلب مهام الامتثال | stub | `xop:getComplianceJobs` |
-| `x.api.get_compliance_jobs_by_id` | Get Compliance Job by ID | جلب مهمة امتثال حسب المعرّف | stub | `xop:getComplianceJobsById` |
-| `x.api.get_connection_history` | Get Connection History | جلب سجل الاتصالات | stub | `xop:getConnectionHistory` |
-| `x.api.get_developer_account` | Get Developer Account | جلب حساب المطوّر | stub | `xop:getDeveloperAccount` |
-| `x.api.get_direct_messages_events` | Get DM Events | جلب أحداث الرسائل المباشرة | stub | `xop:getDirectMessagesEvents` |
-| `x.api.get_direct_messages_events_by_conversation_id` | Get DM Events by Conversation ID | جلب أحداث الرسائل المباشرة حسب معرّف المحادثة | stub | `xop:getDirectMessagesEventsByConversationId` |
-| `x.api.get_direct_messages_events_by_id` | Get DM Event by ID | جلب حدث رسالة مباشرة حسب المعرّف | stub | `xop:getDirectMessagesEventsById` |
-| `x.api.get_direct_messages_events_by_participant_id` | Get DM Events by Participant ID | جلب أحداث الرسائل المباشرة حسب معرّف المشارك | stub | `xop:getDirectMessagesEventsByParticipantId` |
-| `x.api.get_lists_by_id` | Get List by ID | جلب قائمة حسب المعرّف | stub | `xop:getListsById` |
-| `x.api.get_lists_followers` | Get List Followers | جلب متابعي القائمة | stub | `xop:getListsFollowers` |
-| `x.api.get_lists_members` | Get List Members | جلب أعضاء القائمة | stub | `xop:getListsMembers` |
-| `x.api.get_lists_posts` | Get List Posts | جلب منشورات القائمة | stub | `xop:getListsPosts` |
-| `x.api.get_media_analytics` | Get Media Analytics | جلب تحليلات الوسائط | stub | `xop:getMediaAnalytics` |
-| `x.api.get_media_by_media_key` | Get Media by Media Key | جلب وسائط حسب مفتاحها | stub | `xop:getMediaByMediaKey` |
-| `x.api.get_media_by_media_keys` | Get Media by Media Keys | جلب الوسائط حسب مفاتيحها | stub | `xop:getMediaByMediaKeys` |
-| `x.api.get_media_library_categories` | Get Media Library Categories | جلب فئات مكتبة الوسائط | stub | `xop:getMediaLibraryCategories` |
-| `x.api.get_media_upload_status` | Get Media Upload Status | جلب حالة رفع الوسائط | stub | `xop:getMediaUploadStatus` |
-| `x.api.get_news` | Get News Stories by ID | جلب القصص الإخبارية حسب المعرّف | stub | `xop:getNews` |
-| `x.api.get_open_api_spec` | Get OpenAPI Spec | جلب مواصفة OpenAPI | stub | `xop:getOpenApiSpec` |
-| `x.api.get_post_drafts` | Get Post Drafts | جلب مسودات المنشورات | stub | `xop:getPostDrafts` |
-| `x.api.get_posts_analytics` | Get Post Analytics | جلب تحليلات المنشورات | stub | `xop:getPostsAnalytics` |
-| `x.api.get_posts_by_id` | Get Post by ID | جلب منشور حسب المعرّف | stub | `xop:getPostsById` |
-| `x.api.get_posts_by_ids` | Get Posts by IDs | جلب المنشورات حسب المعرّفات | stub | `xop:getPostsByIds` |
-| `x.api.get_posts_counts_all` | Get Count of All Posts | جلب عدد جميع المنشورات | stub | `xop:getPostsCountsAll` |
-| `x.api.get_posts_counts_recent` | Get Count of Recent Posts | جلب عدد المنشورات الحديثة | stub | `xop:getPostsCountsRecent` |
-| `x.api.get_posts_liking_users` | Get Liking Users | جلب المستخدمين المعجبين | stub | `xop:getPostsLikingUsers` |
-| `x.api.get_posts_quoted_posts` | Get Quoted Posts | جلب منشورات الاقتباس | stub | `xop:getPostsQuotedPosts` |
-| `x.api.get_posts_reposted_by` | Get Reposted By | جلب من أعادوا النشر | stub | `xop:getPostsRepostedBy` |
-| `x.api.get_posts_reposts` | Get Reposts | جلب إعادات النشر | stub | `xop:getPostsReposts` |
-| `x.api.get_region` | Get the Ingest Region | جلب منطقة استقبال البث | stub | `xop:getRegion` |
-| `x.api.get_rule_counts` | Get Stream Rule Counts | جلب أعداد قواعد التدفق | stub | `xop:getRuleCounts` |
-| `x.api.get_rules` | Get Stream Rules | جلب قواعد التدفق | stub | `xop:getRules` |
-| `x.api.get_scheduled_broadcast` | Get a Scheduled Broadcast | جلب بث مجدول | stub | `xop:getScheduledBroadcast` |
-| `x.api.get_scheduled_call` | Get a Scheduled Call | جلب مكالمة مجدولة | stub | `xop:getScheduledCall` |
-| `x.api.get_source` | Get a Stream Source | جلب مصدر بث | stub | `xop:getSource` |
-| `x.api.get_source_stream_key` | Get a Stream Source's Stream Key | جلب مفتاح البث لمصدر بث | stub | `xop:getSourceStreamKey` |
-| `x.api.get_spaces_buyers` | Get Space Ticket Buyers | جلب مشتري تذاكر المساحة | stub | `xop:getSpacesBuyers` |
-| `x.api.get_spaces_by_creator_ids` | Get Spaces by Creator IDs | جلب المساحات حسب معرّفات منشئيها | stub | `xop:getSpacesByCreatorIds` |
-| `x.api.get_spaces_by_id` | Get Space by ID | جلب مساحة حسب المعرّف | stub | `xop:getSpacesById` |
-| `x.api.get_spaces_by_ids` | Get Spaces by IDs | جلب المساحات حسب المعرّفات | stub | `xop:getSpacesByIds` |
-| `x.api.get_spaces_posts` | Get Space Posts | جلب منشورات المساحة | stub | `xop:getSpacesPosts` |
-| `x.api.get_trends_by_woeid` | Get Trends by WOEID | جلب الموضوعات الرائجة حسب معرّف الموقع (WOEID) | stub | `xop:getTrendsByWoeid` |
-| `x.api.get_trends_locations` | Get Trend Locations | جلب مواقع الموضوعات الرائجة | stub | `xop:getTrendsLocations` |
-| `x.api.get_trends_personalized_trends` | Get Personalized Trends | جلب الموضوعات الرائجة المخصّصة | stub | `xop:getTrendsPersonalizedTrends` |
-| `x.api.get_usage` | Get Usage | جلب الاستخدام | stub | `xop:getUsage` |
-| `x.api.get_usage_credits` | Get Usage Credits | جلب أرصدة الاستخدام | stub | `xop:getUsageCredits` |
-| `x.api.get_user_broadcast` | Get a User's Broadcast | جلب بث مباشر لمستخدم | stub | `xop:getUserBroadcast` |
-| `x.api.get_user_source` | Get a User's Stream Source | جلب مصدر بث لمستخدم | stub | `xop:getUserSource` |
-| `x.api.get_users_affiliates` | Get Affiliates | جلب الحسابات التابعة | stub | `xop:getUsersAffiliates` |
-| `x.api.get_users_blocking` | Get Blocked Users | جلب المستخدمين المحظورين | stub | `xop:getUsersBlocking` |
-| `x.api.get_users_bookmark_folders` | Get Bookmark Folders | جلب مجلدات الإشارات المرجعية | stub | `xop:getUsersBookmarkFolders` |
-| `x.api.get_users_bookmarks` | Get Bookmarks | جلب الإشارات المرجعية | stub | `xop:getUsersBookmarks` |
-| `x.api.get_users_bookmarks_by_folder_id` | Get Bookmarks by Folder ID | جلب الإشارات المرجعية حسب معرّف المجلد | stub | `xop:getUsersBookmarksByFolderId` |
-| `x.api.get_users_by_id` | Get User by ID | جلب مستخدم حسب المعرّف | stub | `xop:getUsersById` |
-| `x.api.get_users_by_ids` | Get Users by IDs | جلب المستخدمين حسب المعرّفات | stub | `xop:getUsersByIds` |
-| `x.api.get_users_by_username` | Get User by Username | جلب مستخدم حسب اسم المستخدم | stub | `xop:getUsersByUsername` |
-| `x.api.get_users_by_usernames` | Get Users by Usernames | جلب المستخدمين حسب أسماء المستخدمين | stub | `xop:getUsersByUsernames` |
-| `x.api.get_users_followed_lists` | Get Followed Lists | جلب القوائم المتابَعة | stub | `xop:getUsersFollowedLists` |
-| `x.api.get_users_followers` | Get Followers | جلب المتابعين | stub | `xop:getUsersFollowers` |
-| `x.api.get_users_following` | Get Following | جلب الحسابات المتابَعة | stub | `xop:getUsersFollowing` |
-| `x.api.get_users_liked_posts` | Get Liked Posts | جلب المنشورات المعجَب بها | stub | `xop:getUsersLikedPosts` |
-| `x.api.get_users_list_memberships` | Get List Memberships | جلب عضويات القوائم | stub | `xop:getUsersListMemberships` |
-| `x.api.get_users_me` | Get My User | جلب المستخدم الحالي | stub | `xop:getUsersMe` |
-| `x.api.get_users_me_followers` | Get the Authenticated User's Followers | جلب متابعي المستخدم المصادَق عليه | stub | `xop:getUsersMeFollowers` |
-| `x.api.get_users_me_following` | Get the Users the Authenticated User Follows | جلب الحسابات التي يتابعها المستخدم المصادَق عليه | stub | `xop:getUsersMeFollowing` |
-| `x.api.get_users_mentions` | Get Mentions | جلب الإشارات | stub | `xop:getUsersMentions` |
-| `x.api.get_users_muting` | Get Muting | جلب الحسابات المكتومة | stub | `xop:getUsersMuting` |
-| `x.api.get_users_owned_lists` | Get Owned Lists | جلب القوائم المملوكة | stub | `xop:getUsersOwnedLists` |
-| `x.api.get_users_pinned_lists` | Get Pinned Lists | جلب القوائم المثبّتة | stub | `xop:getUsersPinnedLists` |
-| `x.api.get_users_posts` | Get Posts | جلب المنشورات | stub | `xop:getUsersPosts` |
-| `x.api.get_users_public_key` | Get User Public Keys | جلب المفاتيح العامة لمستخدم | stub | `xop:getUsersPublicKey` |
-| `x.api.get_users_public_keys` | Get Public Keys for Multiple Users | جلب المفاتيح العامة لعدة مستخدمين | stub | `xop:getUsersPublicKeys` |
-| `x.api.get_users_reposts_of_me` | Get Reposts of Me | جلب إعادات نشر منشوراتي | stub | `xop:getUsersRepostsOfMe` |
-| `x.api.get_users_timeline` | Get Timeline | جلب الخط الزمني | stub | `xop:getUsersTimeline` |
-| `x.api.get_webhooks` | Get Webhook | جلب خطاف الويب | stub | `xop:getWebhooks` |
-| `x.api.get_webhooks_stream_links` | Get Stream Links | جلب روابط التدفق | stub | `xop:getWebhooksStreamLinks` |
-| `x.api.go_live_scheduled_broadcast` | Go Live on a Scheduled Broadcast | بدء البث المباشر لبث مجدول | stub | `xop:goLiveScheduledBroadcast` |
-| `x.api.hide_posts_reply` | Hide Reply | إخفاء رد | stub | `xop:hidePostsReply` |
-| `x.api.initialize_chat_group` | Initialize Chat Group | تهيئة مجموعة دردشة | stub | `xop:initializeChatGroup` |
-| `x.api.initialize_media_upload` | Initialize Media Upload | تهيئة رفع الوسائط | stub | `xop:initializeMediaUpload` |
-| `x.api.join_call` | Join a Call | الانضمام إلى مكالمة | stub | `xop:joinCall` |
-| `x.api.leave_call` | Leave a Call | مغادرة مكالمة | stub | `xop:leaveCall` |
-| `x.api.like_post` | Like Post | الإعجاب بمنشور | stub | `xop:likePost` |
-| `x.api.list_broadcasts` | List Broadcasts | عرض قائمة البثوث المباشرة | stub | `xop:listBroadcasts` |
-| `x.api.list_live_categories` | List Live Categories | عرض فئات البث المباشر | stub | `xop:listLiveCategories` |
-| `x.api.list_scheduled_broadcasts` | List Scheduled Broadcasts | عرض قائمة البثوث المجدولة | stub | `xop:listScheduledBroadcasts` |
-| `x.api.list_scheduled_calls` | List Scheduled Calls | عرض قائمة المكالمات المجدولة | stub | `xop:listScheduledCalls` |
-| `x.api.list_sources` | List Stream Sources | عرض قائمة مصادر البث | stub | `xop:listSources` |
-| `x.api.list_user_broadcasts` | List a User's Broadcasts | عرض قائمة البثوث المباشرة لمستخدم | stub | `xop:listUserBroadcasts` |
-| `x.api.list_user_sources` | List a User's Stream Sources | عرض قائمة مصادر البث لمستخدم | stub | `xop:listUserSources` |
-| `x.api.mark_chat_conversation_read` | Mark Conversation as Read | تعليم المحادثة كمقروءة | stub | `xop:markChatConversationRead` |
-| `x.api.mark_chat_conversation_unread` | Mark Conversation as Unread | تعليم المحادثة كغير مقروءة | stub | `xop:markChatConversationUnread` |
-| `x.api.media_upload` | Upload Media | رفع وسائط | stub | `xop:mediaUpload` |
-| `x.api.mute_broadcast_chat_user` | Mute or Time Out a User in a Broadcast Chat | كتم مستخدم في دردشة بث أو إيقافه مؤقتًا | stub | `xop:muteBroadcastChatUser` |
-| `x.api.mute_chat_conversation` | Mute a Chat Conversation | كتم محادثة دردشة | stub | `xop:muteChatConversation` |
-| `x.api.mute_chat_user` | Mute or Time Out a User in Chat | كتم مستخدم في الدردشة أو إيقافه مؤقتًا | stub | `xop:muteChatUser` |
-| `x.api.mute_user` | Mute User | كتم مستخدم | stub | `xop:muteUser` |
-| `x.api.pin_list` | Pin List | تثبيت قائمة | stub | `xop:pinList` |
-| `x.api.policy.quota` | Local post and read caps | الحدود المحلية للنشر والقراءة | stub | `py:kazmax.ports.x:XQuotaPolicy` |
-| `x.api.policy.rate_limit` | Rate-limit waiting policy | سياسة الانتظار عند حدود المعدل | stub | `py:kazmax.ports.x:XRateLimitPolicy` |
-| `x.api.quota.ledger_postgres` | Post ledger: quota and duplicates (Postgres) | سجل المنشورات: الحصة والتكرار (Postgres) | stub | `py:kazmax.adapters.x.quota_ledger:PostgresXQuotaLedger` |
-| `x.api.rate_limit.local` | Rate limiter from X's headers | محدِّد المعدل من ترويسات X | stub | `py:kazmax.adapters.x.rate_limit:HeaderRateLimiter` |
-| `x.api.rate_limit.shared` | Rate limiter shared by every worker | محدِّد معدل مشترك بين كل العمليات | stub | `py:kazmax.adapters.x.rate_limit:SharedRateLimiter` |
-| `x.api.records.postgres` | Store of X integration state | مخزن حالة التكامل مع X | stub | `py:kazmax.adapters.x.records:PostgresXIntegrationRecords` |
-| `x.api.reject_chat_group_admin_request` | Reject an Admin Request in a Chat Group Conversation | رفض طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:rejectChatGroupAdminRequest` |
-| `x.api.reject_chat_group_join_requests` | Reject Join Requests for a Chat Group Conversation | رفض طلبات الانضمام إلى محادثة دردشة جماعية | stub | `xop:rejectChatGroupJoinRequests` |
-| `x.api.remove_chat_group_admins` | Remove Admins from a Chat Group Conversation | إزالة مسؤولين من محادثة دردشة جماعية | stub | `xop:removeChatGroupAdmins` |
-| `x.api.remove_chat_group_members` | Remove Members from a Chat Group Conversation | إزالة أعضاء من محادثة دردشة جماعية | stub | `xop:removeChatGroupMembers` |
-| `x.api.remove_chat_moderator` | Remove a Chat Moderator | إزالة مشرف من الدردشة | stub | `xop:removeChatModerator` |
-| `x.api.remove_lists_member_by_user_id` | Remove List Member | إزالة عضو من القائمة | stub | `xop:removeListsMemberByUserId` |
-| `x.api.remove_media_from_library` | Remove Media Library Item | إزالة عنصر من مكتبة الوسائط | stub | `xop:removeMediaFromLibrary` |
-| `x.api.repost_post` | Repost Post | إعادة نشر منشور | stub | `xop:repostPost` |
-| `x.api.respond_to_scheduled_call` | Respond to a Scheduled Call | الرد على دعوة مكالمة مجدولة | stub | `xop:respondToScheduledCall` |
-| `x.api.revoke_bot_token` | Revoke Bot Token | إبطال رمز الروبوت | stub | `xop:revokeBotToken` |
-| `x.api.rotate_bot_token` | Rotate Bot Token | تدوير رمز الروبوت | stub | `xop:rotateBotToken` |
-| `x.api.schedule_call` | Schedule a Call | جدولة مكالمة | stub | `xop:scheduleCall` |
-| `x.api.search_communities` | Search Communities | البحث في المجتمعات | stub | `xop:searchCommunities` |
-| `x.api.search_community_notes_written` | Search for Community Notes Written | البحث في ملاحظات المجتمع المكتوبة | stub | `xop:searchCommunityNotesWritten` |
-| `x.api.search_eligible_posts` | Search for Posts Eligible for Community Notes | البحث عن منشورات مؤهلة لملاحظات المجتمع | stub | `xop:searchEligiblePosts` |
-| `x.api.search_news` | Search News | البحث في الأخبار | stub | `xop:searchNews` |
-| `x.api.search_posts_all` | Search All Posts | البحث في جميع المنشورات | stub | `xop:searchPostsAll` |
-| `x.api.search_posts_recent` | Search Recent Posts | البحث في المنشورات الحديثة | stub | `xop:searchPostsRecent` |
-| `x.api.search_spaces` | Search Spaces | البحث في المساحات | stub | `xop:searchSpaces` |
-| `x.api.search_users` | Search Users | البحث عن مستخدمين | stub | `xop:searchUsers` |
-| `x.api.send_broadcast_chat` | Send a Chat Message to a Live Broadcast | إرسال رسالة دردشة إلى بث مباشر | stub | `xop:sendBroadcastChat` |
-| `x.api.send_chat_message` | Send Chat Message | إرسال رسالة دردشة | stub | `xop:sendChatMessage` |
-| `x.api.send_chat_typing_indicator` | Send Typing Indicator | إرسال مؤشر الكتابة | stub | `xop:sendChatTypingIndicator` |
-| `x.api.stream_labels_compliance` | Stream Post Labels | تدفق تسميات المنشورات | stub | `xop:streamLabelsCompliance` |
-| `x.api.stream_likes_compliance` | Stream Likes Compliance Data | تدفق بيانات امتثال الإعجابات | stub | `xop:streamLikesCompliance` |
-| `x.api.stream_likes_firehose` | Stream All Likes | تدفق جميع الإعجابات | stub | `xop:streamLikesFirehose` |
-| `x.api.stream_likes_sample10` | Stream Sampled Likes | تدفق عيّنة من الإعجابات | stub | `xop:streamLikesSample10` |
-| `x.api.stream_posts` | Stream Filtered Posts | تدفق المنشورات المرشّحة | stub | `xop:streamPosts` |
-| `x.api.stream_posts_compliance` | Stream Posts Compliance Data | تدفق بيانات امتثال المنشورات | stub | `xop:streamPostsCompliance` |
-| `x.api.stream_posts_firehose` | Stream All Posts | تدفق جميع المنشورات | stub | `xop:streamPostsFirehose` |
-| `x.api.stream_posts_firehose_en` | Stream English Posts | تدفق المنشورات الإنجليزية | stub | `xop:streamPostsFirehoseEn` |
-| `x.api.stream_posts_firehose_ja` | Stream Japanese Posts | تدفق المنشورات اليابانية | stub | `xop:streamPostsFirehoseJa` |
-| `x.api.stream_posts_firehose_ko` | Stream Korean Posts | تدفق المنشورات الكورية | stub | `xop:streamPostsFirehoseKo` |
-| `x.api.stream_posts_firehose_pt` | Stream Portuguese Posts | تدفق المنشورات البرتغالية | stub | `xop:streamPostsFirehosePt` |
-| `x.api.stream_posts_sample` | Stream Sampled Posts | تدفق عيّنة من المنشورات | stub | `xop:streamPostsSample` |
-| `x.api.stream_posts_sample10` | Stream 10% Sampled Posts | تدفق عيّنة بنسبة 10٪ من المنشورات | stub | `xop:streamPostsSample10` |
-| `x.api.stream_users_compliance` | Stream Users Compliance Data | تدفق بيانات امتثال المستخدمين | stub | `xop:streamUsersCompliance` |
-| `x.api.streams.connections` | See and close stream connections | عرض اتصالات التدفق وإغلاقها | stub | `py:kazmax.ports.x:XStreamPort.terminate_connections` |
-| `x.api.streams.v2` | X streams: filtered, sampled and full | تدفقات X: المرشّح والعيّنة والكامل | stub | `py:kazmax.adapters.x.streams:OfficialXStreams` |
-| `x.api.table.account_activity_events` | Table: received activity events | جدول: أحداث النشاط المستقبَلة | stub | `table:x_account_activity_events` |
-| `x.api.table.compliance_jobs` | Table: compliance jobs | جدول: مهام الامتثال | stub | `table:x_compliance_jobs` |
-| `x.api.table.quota_ledger` | Table: post ledger | جدول: سجل المنشورات | stub | `table:x_quota_ledger` |
-| `x.api.table.stream_rules` | Table: stream rules | جدول: قواعد التدفق | stub | `table:x_stream_rules` |
-| `x.api.table.usage_snapshots` | Table: usage snapshots | جدول: لقطات الاستخدام | stub | `table:x_usage_snapshots` |
-| `x.api.table.webhook_subscriptions` | Table: webhook subscriptions | جدول: اشتراكات خطافات الويب | stub | `table:x_webhook_subscriptions` |
-| `x.api.unarchive_chat_conversation` | Unarchive a Chat Conversation | إلغاء أرشفة محادثة دردشة | stub | `xop:unarchiveChatConversation` |
-| `x.api.unarchive_chat_conversation_legacy` | Unarchive a Chat Conversation Using the Legacy Route | إلغاء أرشفة محادثة دردشة عبر المسار القديم | stub | `xop:unarchiveChatConversationLegacy` |
-| `x.api.unblock_users_dms` | Unblock DMs | إلغاء حظر الرسائل المباشرة | stub | `xop:unblockUsersDms` |
-| `x.api.unfollow_list` | Unfollow List | إلغاء متابعة قائمة | stub | `xop:unfollowList` |
-| `x.api.unfollow_user` | Unfollow User | إلغاء متابعة مستخدم | stub | `xop:unfollowUser` |
-| `x.api.unlike_post` | Unlike Post | إلغاء الإعجاب بمنشور | stub | `xop:unlikePost` |
-| `x.api.unmute_broadcast_chat_user` | Unmute a User in a Broadcast Chat | إلغاء كتم مستخدم في دردشة بث | stub | `xop:unmuteBroadcastChatUser` |
-| `x.api.unmute_chat_conversation` | Unmute a Chat Conversation | إلغاء كتم محادثة دردشة | stub | `xop:unmuteChatConversation` |
-| `x.api.unmute_chat_user` | Unmute a User in Chat | إلغاء كتم مستخدم في الدردشة | stub | `xop:unmuteChatUser` |
-| `x.api.unmute_user` | Unmute User | إلغاء كتم مستخدم | stub | `xop:unmuteUser` |
-| `x.api.unpin_list` | Unpin List | إلغاء تثبيت قائمة | stub | `xop:unpinList` |
-| `x.api.unrepost_post` | Unrepost Post | التراجع عن إعادة نشر منشور | stub | `xop:unrepostPost` |
-| `x.api.update_activity_subscription` | Update X Activity Subscription | تحديث اشتراك في نشاط X | stub | `xop:updateActivitySubscription` |
-| `x.api.update_bot` | Update Bot | تحديث روبوت | stub | `xop:updateBot` |
-| `x.api.update_broadcast` | Update a Broadcast | تحديث بث مباشر | stub | `xop:updateBroadcast` |
-| `x.api.update_broadcast_state` | End a Broadcast | إنهاء بث مباشر | stub | `xop:updateBroadcastState` |
-| `x.api.update_chat_conversation_message_ttl` | Turn On Disappearing Messages in a Chat Conversation | تفعيل الرسائل المختفية في محادثة دردشة | stub | `xop:updateChatConversationMessageTtl` |
-| `x.api.update_chat_conversation_screen_capture` | Update Screen Capture Settings for a Chat Conversation | تحديث إعدادات التقاط الشاشة لمحادثة دردشة | stub | `xop:updateChatConversationScreenCapture` |
-| `x.api.update_chat_group` | Update a Chat Group Conversation | تحديث محادثة دردشة جماعية | stub | `xop:updateChatGroup` |
-| `x.api.update_chat_group_admin_settings` | Update the Admin-Only Settings of a Chat Group Conversation | تحديث الإعدادات المقصورة على المسؤولين في محادثة دردشة جماعية | stub | `xop:updateChatGroupAdminSettings` |
-| `x.api.update_chat_settings` | Update Chat Settings | تحديث إعدادات الدردشة | stub | `xop:updateChatSettings` |
-| `x.api.update_lists` | Update List | تحديث قائمة | stub | `xop:updateLists` |
-| `x.api.update_media_in_library` | Update Media Library Item | تحديث عنصر في مكتبة الوسائط | stub | `xop:updateMediaInLibrary` |
-| `x.api.update_rules` | Update Stream Rules | تحديث قواعد التدفق | stub | `xop:updateRules` |
-| `x.api.update_scheduled_broadcast` | Update a Scheduled Broadcast | تحديث بث مجدول | stub | `xop:updateScheduledBroadcast` |
-| `x.api.update_scheduled_call` | Update a Scheduled Call | تحديث مكالمة مجدولة | stub | `xop:updateScheduledCall` |
-| `x.api.update_source` | Rename a Stream Source | إعادة تسمية مصدر بث | stub | `xop:updateSource` |
-| `x.api.update_user_broadcast_state` | Publish or End a User's Broadcast | نشر بث مباشر لمستخدم أو إنهاؤه | stub | `xop:updateUserBroadcastState` |
-| `x.api.update_user_source` | Rename a User's Stream Source | إعادة تسمية مصدر بث لمستخدم | stub | `xop:updateUserSource` |
-| `x.api.upload_compliance_job_submission` | Upload Compliance Job Submission | رفع بيانات مهمة امتثال | stub | `xop:uploadComplianceJobSubmission` |
-| `x.api.users_id_block` | Block User | حظر مستخدم | stub | `xop:usersIdBlock` |
-| `x.api.users_id_unblock` | Unblock User | إلغاء حظر مستخدم | stub | `xop:usersIdUnblock` |
-| `x.api.validate_account_activity_subscription` | Validate Subscription | التحقق من الاشتراك | stub | `xop:validateAccountActivitySubscription` |
-| `x.api.validate_webhooks` | Validate Webhook | التحقق من خطاف الويب | stub | `xop:validateWebhooks` |
-| `x.api.webhooks.account_activity` | Webhooks: Account Activity and X Activity | خطافات الويب: نشاط الحساب ونشاط X | stub | `py:kazmax.adapters.x.webhooks:AccountActivityWebhooks` |
-| `x.api.webhooks.crc` | Answer X's CRC challenge | الرد على تحدي CRC من X | stub | `py:kazmax.ports.x:XWebhookPort.answer_crc` |
-| `x.api.webhooks.replay` | Replay missed webhook events | إعادة إرسال أحداث خطاف الويب الفائتة | stub | `py:kazmax.ports.x:XWebhookPort.replay_webhook` |
-| `x.api.webhooks.routing` | Route webhook events to their organisation | توجيه أحداث خطاف الويب إلى جهتها | stub | `py:kazmax.ports.x:XAccountRecordsPort.route_x_user` |
-| `x.api.webhooks.signature` | Check webhook signatures | التحقق من تواقيع خطافات الويب | stub | `py:kazmax.ports.x:XWebhookPort.verify_signature` |
-
-## x_workflows
-
-| Id | English | العربية | Status | Anchor |
-|---|---|---|---|---|
-| `x.workflow.chat.accept_request` | Accept an X Chat message request | قبول طلب مراسلة في دردشة X | stub | `py:kazmax.services.x.chat:XChatService.accept_request` |
-| `x.workflow.chat.group` | Create an X Chat group | إنشاء مجموعة دردشة X | stub | `py:kazmax.services.x.chat:XChatService.create_group` |
-| `x.workflow.chat.ingest` | Receive an X Chat message | استقبال رسالة دردشة X | stub | `py:kazmax.services.x.chat:XChatService.ingest` |
-| `x.workflow.chat.keys` | Set up X Chat encryption keys | إعداد مفاتيح تشفير دردشة X | stub | `py:kazmax.services.x.chat:XChatService.setup_keys` |
-| `x.workflow.chat.mark_read` | Mark an X Chat conversation read | تعليم محادثة دردشة X كمقروءة | stub | `py:kazmax.services.x.chat:XChatService.mark_read` |
-| `x.workflow.chat.media` | Send media in X Chat | إرسال وسائط في دردشة X | stub | `py:kazmax.services.x.chat:XChatService.send_media` |
-| `x.workflow.chat.reply` | Reply in X Chat | الرد في دردشة X | stub | `py:kazmax.services.x.chat:XChatService.reply` |
-| `x.workflow.chat.send` | Send an X Chat message | إرسال رسالة دردشة X | stub | `py:kazmax.services.x.chat:XChatService.send` |
-| `x.workflow.chat.settings` | X Chat settings: who may write | إعدادات دردشة X: من يمكنه المراسلة | stub | `py:kazmax.services.x.chat:XChatService.settings` |
-| `x.workflow.chat.settings_update` | Change who may write in X Chat | تغيير من يمكنه المراسلة في دردشة X | stub | `py:kazmax.services.x.chat:XChatService.update_settings` |
-| `x.workflow.chat.sync` | Fetch new X Chat messages | جلب رسائل دردشة X الجديدة | stub | `py:kazmax.services.x.chat:XChatService.sync` |
-| `x.workflow.chat.typing` | Show typing in X Chat | إظهار مؤشر الكتابة في دردشة X | stub | `py:kazmax.services.x.chat:XChatService.typing` |
-| `x.workflow.communities.get` | Show a Community | عرض مجتمع | stub | `py:kazmax.services.x.communities:XCommunityService.community` |
-| `x.workflow.communities.list` | The account's Communities | مجتمعات الحساب | stub | `py:kazmax.services.x.communities:XCommunityService.communities` |
-| `x.workflow.communities.post` | Post in a Community | النشر في مجتمع | stub | `py:kazmax.services.x.communities:XCommunityService.post` |
-| `x.workflow.communities.reply` | Reply in a Community | الرد في مجتمع | stub | `py:kazmax.services.x.communities:XCommunityService.reply` |
-| `x.workflow.communities.search` | Find Communities | البحث عن مجتمعات | stub | `py:kazmax.services.x.communities:XCommunityService.search` |
-| `x.workflow.communities.track` | Keep a Community on the account's list | إضافة مجتمع إلى مجتمعات الحساب | stub | `py:kazmax.services.x.communities:XCommunityService.track` |
-| `x.workflow.compliance.apply` | Apply deletions X reported | تطبيق عمليات الحذف التي أبلغت عنها X | stub | `py:kazmax.services.x.compliance:XComplianceService.apply_job` |
-| `x.workflow.compliance.apply_event` | Apply one compliance event | تطبيق حدث امتثال واحد | stub | `py:kazmax.services.x.compliance:XComplianceService.apply_result` |
-| `x.workflow.compliance.forget` | Send X deletions to the memory forget path | إحالة عمليات الحذف في X إلى مسار النسيان في الذاكرة | stub | `py:kazmax.services.x.compliance:XComplianceService.forget` |
-| `x.workflow.compliance.poll` | Follow compliance jobs to the end | متابعة مهام الامتثال حتى انتهائها | stub | `py:kazmax.services.x.compliance:XComplianceService.poll_jobs` |
-| `x.workflow.compliance.posts_job` | Check kept posts against X | مطابقة المنشورات المحفوظة مع X | stub | `py:kazmax.services.x.compliance:XComplianceService.start_posts_job` |
-| `x.workflow.compliance.schedule` | Run compliance checks on schedule | تشغيل فحوص الامتثال وفق الجدول | stub | `py:kazmax.services.x.compliance:XComplianceService.run_due` |
-| `x.workflow.compliance.stream` | Follow X's compliance streams | متابعة تدفقات الامتثال من X | stub | `py:kazmax.services.x.compliance:XComplianceService.run_streams` |
-| `x.workflow.compliance.users_job` | Check kept users against X | مطابقة المستخدمين المحفوظين مع X | stub | `py:kazmax.services.x.compliance:XComplianceService.start_users_job` |
-| `x.workflow.dm.block` | Block or allow a sender's DMs | حظر رسائل مرسِل أو السماح بها | stub | `py:kazmax.services.x.messages:XDirectMessageService.block_sender` |
-| `x.workflow.dm.conversation` | Read a DM conversation | قراءة محادثة رسائل مباشرة | stub | `py:kazmax.services.x.messages:XDirectMessageService.conversation` |
-| `x.workflow.dm.delete` | Delete a sent DM | حذف رسالة مباشرة مرسلة | stub | `py:kazmax.services.x.messages:XDirectMessageService.delete` |
-| `x.workflow.dm.draft_reply` | Draft a DM reply | صياغة رد على رسالة مباشرة | stub | `py:kazmax.services.x.messages:XDirectMessageService.draft_reply` |
-| `x.workflow.dm.group` | Start a group DM | بدء محادثة جماعية برسائل مباشرة | stub | `py:kazmax.services.x.messages:XDirectMessageService.start_group` |
-| `x.workflow.dm.ingest` | Receive a direct message | استقبال رسالة مباشرة | stub | `py:kazmax.services.x.messages:XDirectMessageService.ingest` |
-| `x.workflow.dm.media` | Download a DM's media | تنزيل وسائط رسالة مباشرة | stub | `py:kazmax.services.x.messages:XDirectMessageService.download_media` |
-| `x.workflow.dm.opt_out` | Honour a request to stop messages | احترام طلب إيقاف الرسائل | stub | `py:kazmax.services.x.messages:XDirectMessageService.opt_out` |
-| `x.workflow.dm.poll` | Fetch new direct messages | جلب الرسائل المباشرة الجديدة | stub | `py:kazmax.services.x.messages:XDirectMessageService.poll` |
-| `x.workflow.dm.reply` | Reply in a DM conversation | الرد في محادثة رسائل مباشرة | stub | `py:kazmax.services.x.messages:XDirectMessageService.reply` |
-| `x.workflow.dm.send` | Send a direct message | إرسال رسالة مباشرة | stub | `py:kazmax.services.x.messages:XDirectMessageService.send` |
-| `x.workflow.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazmax.services.x.drafting:XDraftingService.create` |
-| `x.workflow.draft.discard` | Discard a draft | إلغاء مسودة | stub | `py:kazmax.services.x.drafting:XDraftingService.discard` |
-| `x.workflow.draft.generate` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazmax.services.x.drafting:XDraftingService.generate` |
-| `x.workflow.draft.generate_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazmax.services.x.drafting:XDraftingService.generate_thread` |
-| `x.workflow.draft.get` | Show a draft | عرض مسودة | stub | `py:kazmax.services.x.drafting:XDraftingService.draft` |
-| `x.workflow.draft.list` | List drafts | عرض المسودات | stub | `py:kazmax.services.x.drafting:XDraftingService.drafts` |
-| `x.workflow.draft.native_import` | Import drafts kept on X | استيراد المسودات المحفوظة على X | stub | `py:kazmax.services.x.drafting:XDraftingService.import_native_drafts` |
-| `x.workflow.draft.native_save` | Save a draft on X | حفظ مسودة على X | stub | `py:kazmax.services.x.drafting:XDraftingService.save_to_x` |
-| `x.workflow.draft.restore` | Restore an earlier version | استعادة نسخة سابقة | stub | `py:kazmax.services.x.drafting:XDraftingService.restore_version` |
-| `x.workflow.draft.revise` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazmax.services.x.drafting:XDraftingService.revise` |
-| `x.workflow.draft.schedule` | Schedule a draft | جدولة مسودة | stub | `py:kazmax.services.x.drafting:XDraftingService.schedule` |
-| `x.workflow.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | stub | `py:kazmax.services.x.drafting:XDraftingService.submit_for_approval` |
-| `x.workflow.draft.translate` | Translate a draft between English and Arabic | ترجمة مسودة بين العربية والإنجليزية | stub | `py:kazmax.services.x.drafting:XDraftingService.translate` |
-| `x.workflow.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazmax.services.x.drafting:XDraftingService.unschedule` |
-| `x.workflow.draft.variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazmax.services.x.drafting:XDraftingService.generate_variants` |
-| `x.workflow.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazmax.services.x.drafting:XDraftingService.versions` |
-| `x.workflow.engage.block` | Block an account | حظر حساب | stub | `py:kazmax.services.x.engagement:XEngagementService.block` |
-| `x.workflow.engage.bookmark` | Bookmark a post | حفظ منشور في الإشارات المرجعية | stub | `py:kazmax.services.x.engagement:XEngagementService.bookmark` |
-| `x.workflow.engage.follow` | Follow an account | متابعة حساب | stub | `py:kazmax.services.x.engagement:XEngagementService.follow` |
-| `x.workflow.engage.hide_reply` | Hide a reply under the account's post | إخفاء رد تحت منشور الحساب | stub | `py:kazmax.services.x.engagement:XEngagementService.hide_reply` |
-| `x.workflow.engage.like` | Like a post | الإعجاب بمنشور | stub | `py:kazmax.services.x.engagement:XEngagementService.like` |
-| `x.workflow.engage.mute` | Mute an account | كتم حساب | stub | `py:kazmax.services.x.engagement:XEngagementService.mute` |
-| `x.workflow.engage.policy` | Engagement policy check | فحص سياسة التفاعل | stub | `py:kazmax.services.x.engagement:XEngagementService.check_policy` |
-| `x.workflow.engage.repost` | Repost | إعادة النشر | stub | `py:kazmax.services.x.engagement:XEngagementService.repost` |
-| `x.workflow.engage.schedule_repost` | Schedule a repost | جدولة إعادة نشر | stub | `py:kazmax.services.x.engagement:XEngagementService.schedule_repost` |
-| `x.workflow.engage.unblock` | Unblock an account | إلغاء حظر حساب | stub | `py:kazmax.services.x.engagement:XEngagementService.unblock` |
-| `x.workflow.engage.unbookmark` | Remove a bookmark | إزالة إشارة مرجعية | stub | `py:kazmax.services.x.engagement:XEngagementService.remove_bookmark` |
-| `x.workflow.engage.unfollow` | Unfollow an account | إلغاء متابعة حساب | stub | `py:kazmax.services.x.engagement:XEngagementService.unfollow` |
-| `x.workflow.engage.unlike` | Remove a like | إلغاء الإعجاب | stub | `py:kazmax.services.x.engagement:XEngagementService.unlike` |
-| `x.workflow.engage.unmute` | Unmute an account | إلغاء كتم حساب | stub | `py:kazmax.services.x.engagement:XEngagementService.unmute` |
-| `x.workflow.engage.unrepost` | Undo a repost | التراجع عن إعادة النشر | stub | `py:kazmax.services.x.engagement:XEngagementService.undo_repost` |
-| `x.workflow.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazmax.services.x.inbox:XInboxService.add` |
-| `x.workflow.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazmax.services.x.inbox:XInboxService.assign` |
-| `x.workflow.inbox.counts` | Inbox counts | أعداد صندوق الوارد | stub | `py:kazmax.services.x.inbox:XInboxService.counts` |
-| `x.workflow.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | stub | `py:kazmax.services.x.inbox:XInboxService.escalate` |
-| `x.workflow.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | stub | `py:kazmax.services.x.inbox:XInboxService.item` |
-| `x.workflow.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | stub | `py:kazmax.services.x.inbox:XInboxService.label` |
-| `x.workflow.inbox.list` | Unified inbox | صندوق الوارد الموحّد | stub | `py:kazmax.services.x.inbox:XInboxService.items` |
-| `x.workflow.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazmax.services.x.inbox:XInboxService.snooze` |
-| `x.workflow.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazmax.services.x.inbox:XInboxService.set_status` |
-| `x.workflow.intake.activity_subscribe` | Subscribe to X Activity events | الاشتراك في أحداث نشاط X | stub | `py:kazmax.services.x.intake:XIntakeService.activity_subscribe` |
-| `x.workflow.intake.health` | Intake health | سلامة الاستقبال | stub | `py:kazmax.services.x.intake:XIntakeService.health` |
-| `x.workflow.intake.mode` | Choose how mentions and messages arrive | اختيار طريقة وصول الإشارات والرسائل | stub | `py:kazmax.services.x.intake:XIntakeService.set_mode` |
-| `x.workflow.intake.process` | Process received events | معالجة الأحداث المستقبَلة | stub | `py:kazmax.services.x.intake:XIntakeService.process_pending` |
-| `x.workflow.intake.recover` | Recover events missed during downtime | استرداد الأحداث الفائتة أثناء التوقف | stub | `py:kazmax.services.x.intake:XIntakeService.recover_gap` |
-| `x.workflow.intake.start` | Start receiving | بدء الاستقبال | stub | `py:kazmax.services.x.intake:XIntakeService.start` |
-| `x.workflow.intake.stop` | Stop receiving | إيقاف الاستقبال | stub | `py:kazmax.services.x.intake:XIntakeService.stop` |
-| `x.workflow.intake.stream` | Keep the filtered stream connected | إبقاء التدفق المرشّح متصلًا | stub | `py:kazmax.services.x.intake:XIntakeService.run_stream` |
-| `x.workflow.intake.webhook_receive` | Take in webhook events | استقبال أحداث خطاف الويب | stub | `py:kazmax.services.x.intake:XIntakeService.receive` |
-| `x.workflow.intake.webhook_register` | Register the webhook with X | تسجيل خطاف الويب لدى X | stub | `py:kazmax.services.x.intake:XIntakeService.register_webhook` |
-| `x.workflow.intake.webhook_subscribe` | Subscribe an account to activity events | اشتراك حساب في أحداث النشاط | stub | `py:kazmax.services.x.intake:XIntakeService.subscribe_account` |
-| `x.workflow.lists.add_member` | Add someone to a list | إضافة شخص إلى قائمة | stub | `py:kazmax.services.x.lists:XListService.add_member` |
-| `x.workflow.lists.create` | Create a list | إنشاء قائمة | stub | `py:kazmax.services.x.lists:XListService.create` |
-| `x.workflow.lists.delete` | Delete a list | حذف قائمة | stub | `py:kazmax.services.x.lists:XListService.delete` |
-| `x.workflow.lists.follow` | Follow or unfollow a list | متابعة قائمة أو إلغاء متابعتها | stub | `py:kazmax.services.x.lists:XListService.follow` |
-| `x.workflow.lists.import` | Import the account's lists from X | استيراد قوائم الحساب من X | stub | `py:kazmax.services.x.lists:XListService.import_lists` |
-| `x.workflow.lists.list` | The account's lists | قوائم الحساب | stub | `py:kazmax.services.x.lists:XListService.lists` |
-| `x.workflow.lists.members` | A list's members | أعضاء القائمة | stub | `py:kazmax.services.x.lists:XListService.members` |
-| `x.workflow.lists.pin` | Pin or unpin a list | تثبيت قائمة أو إلغاء تثبيتها | stub | `py:kazmax.services.x.lists:XListService.pin` |
-| `x.workflow.lists.remove_member` | Remove someone from a list | إزالة شخص من قائمة | stub | `py:kazmax.services.x.lists:XListService.remove_member` |
-| `x.workflow.lists.sync` | Bring a list's members in step | مزامنة أعضاء القائمة | stub | `py:kazmax.services.x.lists:XListService.sync_members` |
-| `x.workflow.lists.timeline` | Read a list's posts | قراءة منشورات القائمة | stub | `py:kazmax.services.x.lists:XListService.timeline` |
-| `x.workflow.lists.update` | Rename or describe a list | إعادة تسمية قائمة أو وصفها | stub | `py:kazmax.services.x.lists:XListService.update` |
-| `x.workflow.live.chat` | Write in a broadcast's chat | الكتابة في دردشة البث | stub | `py:kazmax.services.x.live:XLiveService.chat` |
-| `x.workflow.live.end` | End a broadcast | إنهاء البث المباشر | stub | `py:kazmax.services.x.live:XLiveService.end` |
-| `x.workflow.live.list` | The account's broadcasts | البثوث المباشرة للحساب | stub | `py:kazmax.services.x.live:XLiveService.broadcasts` |
-| `x.workflow.live.moderate` | Mute or time out a viewer | كتم مشاهد أو إيقافه مؤقتًا | stub | `py:kazmax.services.x.live:XLiveService.moderate` |
-| `x.workflow.live.schedule` | Schedule a live broadcast | جدولة بث مباشر | stub | `py:kazmax.services.x.live:XLiveService.schedule` |
-| `x.workflow.live.start` | Go live | بدء البث المباشر | stub | `py:kazmax.services.x.live:XLiveService.go_live` |
-| `x.workflow.media.alt_text` | Describe a picture (alt text) | وصف الصورة (نص بديل) | stub | `py:kazmax.services.x.media:XMediaService.set_alt_text` |
-| `x.workflow.media.check` | Check size and type before uploading | فحص الحجم والنوع قبل الرفع | stub | `py:kazmax.services.x.media:XMediaService.check` |
-| `x.workflow.media.describe` | Suggest alt text for a person to check | اقتراح نص بديل ليراجعه شخص | stub | `py:kazmax.services.x.media:XMediaService.suggest_alt_text` |
-| `x.workflow.media.library` | Keep media in the X media library | حفظ الوسائط في مكتبة وسائط X | stub | `py:kazmax.services.x.media:XMediaService.add_to_library` |
-| `x.workflow.media.processing` | Wait for X to process a video | انتظار معالجة X للفيديو | stub | `py:kazmax.services.x.media:XMediaService.wait_until_ready` |
-| `x.workflow.media.reupload` | Upload again after X forgot the media | إعادة الرفع بعد انتهاء صلاحية الوسائط لدى X | stub | `py:kazmax.services.x.media:XMediaService.refresh_expired` |
-| `x.workflow.media.sensitive` | Sensitive media warning | تحذير من وسائط حساسة | stub | `py:kazmax.services.x.media:XMediaService.mark_sensitive` |
-| `x.workflow.media.subtitles` | Add subtitles to a video | إضافة ترجمة نصية إلى فيديو | stub | `py:kazmax.services.x.media:XMediaService.add_subtitles` |
-| `x.workflow.media.upload` | Upload media in chunks | رفع الوسائط على أجزاء | stub | `py:kazmax.services.x.media:XMediaService.upload` |
-| `x.workflow.mentions.backfill` | Fetch mentions missed during downtime | جلب الإشارات الفائتة أثناء التوقف | stub | `py:kazmax.services.x.mentions:XMentionService.backfill` |
-| `x.workflow.mentions.conversation` | Read a mention's conversation | قراءة محادثة الإشارة | stub | `py:kazmax.services.x.mentions:XMentionService.conversation` |
-| `x.workflow.mentions.draft_reply` | Draft a reply to a mention | صياغة رد على إشارة | stub | `py:kazmax.services.x.mentions:XMentionService.draft_reply` |
-| `x.workflow.mentions.from_stream` | Mentions from the filtered stream | الإشارات من التدفق المرشّح | stub | `py:kazmax.services.x.mentions:XMentionService.from_stream` |
-| `x.workflow.mentions.from_webhook` | Mentions from Account Activity | الإشارات من نشاط الحساب | stub | `py:kazmax.services.x.mentions:XMentionService.from_webhook` |
-| `x.workflow.mentions.ingest` | Receive a mention | استقبال إشارة | stub | `py:kazmax.services.x.mentions:XMentionService.ingest` |
-| `x.workflow.mentions.list` | List mentions | عرض الإشارات | stub | `py:kazmax.services.x.mentions:XMentionService.mentions` |
-| `x.workflow.mentions.poll` | Fetch new mentions on a timer | جلب الإشارات الجديدة دوريًا | stub | `py:kazmax.services.x.mentions:XMentionService.poll` |
-| `x.workflow.mentions.reply` | Reply to a mention once approved | الرد على إشارة بعد الموافقة | stub | `py:kazmax.services.x.mentions:XMentionService.reply` |
-| `x.workflow.mentions.reset_cursor` | Restart mention reading from a point | إعادة قراءة الإشارات من نقطة محددة | stub | `py:kazmax.services.x.mentions:XMentionService.reset_cursor` |
-| `x.workflow.mentions.skip` | Skip a mention, with the reason | تخطي إشارة مع ذكر السبب | stub | `py:kazmax.services.x.mentions:XMentionService.skip` |
-| `x.workflow.mentions.summon_detection` | Notice when the account is called into a thread | ملاحظة استدعاء الحساب إلى سلسلة محادثة | stub | `py:kazmax.services.x.mentions:XMentionService.is_summon` |
-| `x.workflow.mentions.triage` | Decide whether to answer a mention | تحديد ما إذا كان يُرد على الإشارة | stub | `py:kazmax.services.x.mentions:XMentionService.triage` |
-| `x.workflow.metrics.analytics` | Post analytics | تحليلات المنشورات | stub | `py:kazmax.services.x.metrics:XMetricsService.post_analytics` |
-| `x.workflow.metrics.collect_due` | Collect metrics on schedule after posting | جمع المقاييس وفق جدول بعد النشر | stub | `py:kazmax.services.x.metrics:XMetricsService.collect_due` |
-| `x.workflow.metrics.follower_changes` | Who followed and unfollowed | من تابع ومن ألغى المتابعة | stub | `py:kazmax.services.x.metrics:XMetricsService.follower_changes` |
-| `x.workflow.metrics.follower_snapshot` | Snapshot followers | لقطة للمتابعين | stub | `py:kazmax.services.x.metrics:XMetricsService.follower_snapshot` |
-| `x.workflow.metrics.media` | Media analytics | تحليلات الوسائط | stub | `py:kazmax.services.x.metrics:XMetricsService.media_analytics` |
-| `x.workflow.metrics.poll_results` | Read a poll's results | قراءة نتائج استطلاع الرأي | stub | `py:kazmax.services.x.metrics:XMetricsService.poll_results` |
-| `x.workflow.metrics.posts` | Collect post metrics | جمع مقاييس المنشورات | stub | `py:kazmax.services.x.metrics:XMetricsService.collect_posts` |
-| `x.workflow.metrics.top_posts` | Best-performing posts | المنشورات الأفضل أداءً | stub | `py:kazmax.services.x.metrics:XMetricsService.top_posts` |
-| `x.workflow.metrics.users` | Collect account metrics | جمع مقاييس الحساب | stub | `py:kazmax.services.x.metrics:XMetricsService.collect_account` |
-| `x.workflow.monitor.competitor` | Competitor snapshot | لقطة عن المنافس | stub | `py:kazmax.services.x.monitors:XMonitorService.competitor_snapshot` |
-| `x.workflow.monitor.create` | Watch a keyword, search or account | مراقبة كلمة أو بحث أو حساب | stub | `py:kazmax.services.x.monitors:XMonitorService.create` |
-| `x.workflow.monitor.delete` | Stop and remove a monitor | إيقاف مراقبة وحذفها | stub | `py:kazmax.services.x.monitors:XMonitorService.delete` |
-| `x.workflow.monitor.from_stream` | Monitor matches from the stream | مطابقات المراقبة من التدفق | stub | `py:kazmax.services.x.monitors:XMonitorService.on_stream_event` |
-| `x.workflow.monitor.list` | List monitors | عرض المراقبات | stub | `py:kazmax.services.x.monitors:XMonitorService.monitors` |
-| `x.workflow.monitor.matches` | Posts a monitor found | المنشورات التي عثرت عليها المراقبة | stub | `py:kazmax.services.x.monitors:XMonitorService.matches` |
-| `x.workflow.monitor.pause` | Pause or resume a monitor | إيقاف مراقبة مؤقتًا أو استئنافها | stub | `py:kazmax.services.x.monitors:XMonitorService.set_active` |
-| `x.workflow.monitor.run` | Run a monitor's search now | تشغيل بحث المراقبة الآن | stub | `py:kazmax.services.x.monitors:XMonitorService.run` |
-| `x.workflow.monitor.run_due` | Run every monitor that is due | تشغيل كل المراقبات المستحقة | stub | `py:kazmax.services.x.monitors:XMonitorService.run_due` |
-| `x.workflow.monitor.share_of_voice` | Share of voice inputs | مدخلات حصة الحضور في المحادثات | stub | `py:kazmax.services.x.monitors:XMonitorService.share_of_voice` |
-| `x.workflow.monitor.spike_alert` | Alert on a sudden rise | التنبيه عند ارتفاع مفاجئ | stub | `py:kazmax.services.x.monitors:XMonitorService.check_spike` |
-| `x.workflow.monitor.stream_rules` | Keep stream rules in step with monitors | مزامنة قواعد التدفق مع المراقبات | stub | `py:kazmax.services.x.monitors:XMonitorService.sync_stream_rules` |
-| `x.workflow.monitor.update` | Change a monitor | تعديل مراقبة | stub | `py:kazmax.services.x.monitors:XMonitorService.update` |
-| `x.workflow.monitor.validate_query` | Check a search query before saving | فحص استعلام البحث قبل حفظه | stub | `py:kazmax.services.x.monitors:XMonitorService.validate_query` |
-| `x.workflow.monitor.volume` | Mention volume over time | حجم الإشارات عبر الزمن | stub | `py:kazmax.services.x.monitors:XMonitorService.volume` |
-| `x.workflow.news.get` | Read a news story | قراءة قصة إخبارية | stub | `py:kazmax.services.x.trends:XTrendsService.news_story` |
-| `x.workflow.news.search` | Search X's news | البحث في أخبار X | stub | `py:kazmax.services.x.trends:XTrendsService.search_news` |
-| `x.workflow.news.watch` | Watch news on chosen subjects | متابعة الأخبار في موضوعات مختارة | stub | `py:kazmax.services.x.trends:XTrendsService.watch_news` |
-| `x.workflow.notes.delete` | Delete a note the account wrote | حذف ملاحظة كتبها الحساب | stub | `py:kazmax.services.x.notes:XCommunityNotesService.delete` |
-| `x.workflow.notes.eligible` | Posts that may receive a note | منشورات قابلة لإضافة ملاحظة | stub | `py:kazmax.services.x.notes:XCommunityNotesService.eligible_posts` |
-| `x.workflow.notes.evaluate` | Evaluate a note before writing it | تقييم ملاحظة قبل كتابتها | stub | `py:kazmax.services.x.notes:XCommunityNotesService.evaluate` |
-| `x.workflow.notes.list` | Notes kept for the account | الملاحظات المحفوظة للحساب | stub | `py:kazmax.services.x.notes:XCommunityNotesService.notes` |
-| `x.workflow.notes.watch` | Notice Community Notes on the account's posts | رصد ملاحظات المجتمع على منشورات الحساب | stub | `py:kazmax.services.x.notes:XCommunityNotesService.watch_own_posts` |
-| `x.workflow.notes.write` | Write a Community Note | كتابة ملاحظة مجتمع | stub | `py:kazmax.services.x.notes:XCommunityNotesService.write` |
-| `x.workflow.notes.written` | Notes the account wrote | الملاحظات التي كتبها الحساب | stub | `py:kazmax.services.x.notes:XCommunityNotesService.written` |
-| `x.workflow.policy.automation_rules` | X's automation rules, as floors | قواعد الأتمتة في X كحدود دنيا | stub | `py:kazmax.ports.x:XAutomationRules` |
-| `x.workflow.policy.dm` | Direct message policy | سياسة الرسائل المباشرة | stub | `py:kazmax.ports.x:XDirectMessagePolicy` |
-| `x.workflow.policy.engagement` | Engagement policy | سياسة التفاعل | stub | `py:kazmax.ports.x:XEngagementPolicy` |
-| `x.workflow.policy.media` | Media policy: alt text, sizes and types | سياسة الوسائط: النص البديل والأحجام والأنواع | stub | `py:kazmax.ports.x:XMediaPolicy` |
-| `x.workflow.policy.posting` | Posting policy | سياسة النشر | stub | `py:kazmax.ports.x:XPostingPolicy` |
-| `x.workflow.policy.reply` | Automatic reply policy | سياسة الردود التلقائية | stub | `py:kazmax.ports.x:XReplyPolicy` |
-| `x.workflow.policy.thread` | Thread policy | سياسة سلاسل المنشورات | stub | `py:kazmax.ports.x:XThreadPolicy` |
-| `x.workflow.publish.article` | Publish a long-form article | نشر مقالة مطوّلة | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_article` |
-| `x.workflow.publish.capability_check` | Plan check before posting | فحص الخطة قبل النشر | stub | `py:kazmax.services.x.publishing:XPublishingService.check_capability` |
-| `x.workflow.publish.community` | Post to a Community | النشر في مجتمع | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_to_community` |
-| `x.workflow.publish.delete` | Delete a published post | حذف منشور بعد نشره | stub | `py:kazmax.services.x.publishing:XPublishingService.delete_post` |
-| `x.workflow.publish.disclosure` | Disclosure labels: made with AI, paid partnership | وسوم الإفصاح: مصنوع بالذكاء الاصطناعي، شراكة مدفوعة | stub | `py:kazmax.services.x.publishing:XPublishingService.apply_disclosures` |
-| `x.workflow.publish.draft` | Publish an approved draft | نشر مسودة معتمدة | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_draft` |
-| `x.workflow.publish.duplicate_guard` | Duplicate guard | منع التكرار | stub | `py:kazmax.services.x.publishing:XPublishingService.check_duplicate` |
-| `x.workflow.publish.edit` | Edit a published post | تعديل منشور بعد نشره | stub | `py:kazmax.services.x.publishing:XPublishingService.edit_post` |
-| `x.workflow.publish.effect_journal` | Record the post in the effect journal before sending | تسجيل المنشور في سجل الآثار قبل إرساله | stub | `py:kazmax.services.x.publishing:XPublishingService.record_intent` |
-| `x.workflow.publish.get` | Show a publication | عرض سجل نشر | stub | `py:kazmax.services.x.publishing:XPublishingService.publication` |
-| `x.workflow.publish.kill_switch_check` | Stop-all switch check | فحص مفتاح الإيقاف الشامل | stub | `py:kazmax.services.x.publishing:XPublishingService.check_kill_switch` |
-| `x.workflow.publish.length_check` | Weighted length check | فحص الطول الموزون | stub | `py:kazmax.services.x.publishing:XPublishingService.check_length` |
-| `x.workflow.publish.list` | List publications | عرض سجلات النشر | stub | `py:kazmax.services.x.publishing:XPublishingService.publications` |
-| `x.workflow.publish.long_posts` | Long posts beyond 280 characters | منشورات طويلة تتجاوز 280 حرفًا | stub | `py:kazmax.ports.x:XCapabilityPort.max_post_length` |
-| `x.workflow.publish.media_check` | Media check: alt text required | فحص الوسائط: النص البديل إلزامي | stub | `py:kazmax.services.x.publishing:XPublishingService.check_media` |
-| `x.workflow.publish.ownership` | Act only on posts the agent published | التصرف فقط في المنشورات التي نشرها الوكيل | stub | `py:kazmax.services.x.publishing:XPublishingService.check_ownership` |
-| `x.workflow.publish.policy_check` | Posting policy check | فحص سياسة النشر | stub | `py:kazmax.services.x.publishing:XPublishingService.check_policy` |
-| `x.workflow.publish.poll` | Publish a poll | نشر استطلاع رأي | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_poll` |
-| `x.workflow.publish.post` | Publish a post | نشر منشور | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_post` |
-| `x.workflow.publish.prepare` | Run every check without posting | إجراء كل الفحوص دون نشر | stub | `py:kazmax.services.x.publishing:XPublishingService.prepare` |
-| `x.workflow.publish.preview` | Preview a post for its approval card | معاينة المنشور لبطاقة الموافقة | stub | `py:kazmax.services.x.publishing:XPublishingService.preview` |
-| `x.workflow.publish.quota_check` | Quota check before posting | فحص الحصة قبل النشر | stub | `py:kazmax.services.x.publishing:XPublishingService.check_quota` |
-| `x.workflow.publish.quote` | Publish a quote | نشر اقتباس | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_quote` |
-| `x.workflow.publish.rate_limit_check` | Rate-limit check before posting | فحص حد المعدل قبل النشر | stub | `py:kazmax.services.x.publishing:XPublishingService.check_rate_limit` |
-| `x.workflow.publish.reconcile` | Check X after an unknown outcome | التحقق على X بعد نتيجة غير معروفة | stub | `py:kazmax.services.x.publishing:XPublishingService.reconcile` |
-| `x.workflow.publish.reconcile_sweep` | Check every unknown outcome | التحقق من كل النتائج غير المعروفة | stub | `py:kazmax.services.x.publishing:XPublishingService.reconcile_pending` |
-| `x.workflow.publish.reply` | Publish a reply | نشر رد | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_reply` |
-| `x.workflow.publish.reply_settings` | Who may reply to a post | من يمكنه الرد على المنشور | stub | `py:kazmax.ports.x:XReplySettings` |
-| `x.workflow.publish.scheduled` | Publish a scheduled post when its time comes | نشر منشور مجدول عند حلول موعده | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_scheduled` |
-| `x.workflow.publish.thread` | Publish a thread | نشر سلسلة منشورات | stub | `py:kazmax.services.x.publishing:XPublishingService.publish_thread` |
-| `x.workflow.publish.thread_numbering` | Thread numbering, with Arabic-Indic digits too | ترقيم السلاسل، ومنه الأرقام العربية المشرقية | stub | `py:kazmax.ports.x:XThreadNumbering` |
-| `x.workflow.publish.thread_resume` | Resume a thread that stopped | استكمال سلسلة منشورات متوقفة | stub | `py:kazmax.services.x.publishing:XPublishingService.resume_thread` |
-| `x.workflow.publish.thread_split` | Split a long text into a thread | تقسيم نص طويل إلى سلسلة منشورات | stub | `py:kazmax.services.x.publishing:XPublishingService.split_thread` |
-| `x.workflow.records.postgres` | Store of X content and observations | مخزن محتوى X وما رُصد منه | stub | `py:kazmax.adapters.x.records:PostgresXContentRecords` |
-| `x.workflow.spaces.announce` | Announce a Space in a post | الإعلان عن مساحة في منشور | stub | `py:kazmax.services.x.spaces:XSpacesService.announce` |
-| `x.workflow.spaces.buyers` | Who bought tickets | مشترو التذاكر | stub | `py:kazmax.services.x.spaces:XSpacesService.ticket_buyers` |
-| `x.workflow.spaces.get` | Show a Space | عرض مساحة | stub | `py:kazmax.services.x.spaces:XSpacesService.space` |
-| `x.workflow.spaces.posts` | Posts shared in a Space | المنشورات المشارَكة في مساحة | stub | `py:kazmax.services.x.spaces:XSpacesService.posts` |
-| `x.workflow.spaces.search` | Find Spaces | البحث عن مساحات | stub | `py:kazmax.services.x.spaces:XSpacesService.search` |
-| `x.workflow.spaces.watch` | Watch hosts' Spaces | متابعة مساحات المضيفين | stub | `py:kazmax.services.x.spaces:XSpacesService.watch_hosts` |
-| `x.workflow.table.bookmarks` | Table: bookmarks | جدول: الإشارات المرجعية | stub | `table:x_bookmarks` |
-| `x.workflow.table.chat_conversations` | Table: X Chat conversations | جدول: محادثات دردشة X | stub | `table:x_chat_conversations` |
-| `x.workflow.table.chat_messages` | Table: X Chat messages | جدول: رسائل دردشة X | stub | `table:x_chat_messages` |
-| `x.workflow.table.communities` | Table: Communities | جدول: المجتمعات | stub | `table:x_communities` |
-| `x.workflow.table.community_notes` | Table: Community Notes | جدول: ملاحظات المجتمع | stub | `table:x_community_notes` |
-| `x.workflow.table.dm_conversations` | Table: DM conversations | جدول: محادثات الرسائل المباشرة | stub | `table:x_dm_conversations` |
-| `x.workflow.table.dm_events` | Table: DM events | جدول: أحداث الرسائل المباشرة | stub | `table:x_dm_events` |
-| `x.workflow.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:x_draft_versions` |
-| `x.workflow.table.drafts` | Table: drafts | جدول: المسودات | stub | `table:x_drafts` |
-| `x.workflow.table.follow_snapshots` | Table: follower snapshots | جدول: لقطات المتابعين | stub | `table:x_follow_snapshots` |
-| `x.workflow.table.inbox_items` | Table: unified inbox items | جدول: عناصر صندوق الوارد الموحّد | stub | `table:x_inbox_items` |
-| `x.workflow.table.likes` | Table: likes given | جدول: الإعجابات الممنوحة | stub | `table:x_likes` |
-| `x.workflow.table.list_members` | Table: list members | جدول: أعضاء القوائم | stub | `table:x_list_members` |
-| `x.workflow.table.lists` | Table: lists | جدول: القوائم | stub | `table:x_lists` |
-| `x.workflow.table.media` | Table: media and alt text | جدول: الوسائط ونصوصها البديلة | stub | `table:x_media` |
-| `x.workflow.table.mentions` | Table: mentions | جدول: الإشارات | stub | `table:x_mentions` |
-| `x.workflow.table.monitor_matches` | Table: posts monitors found | جدول: المنشورات التي عثرت عليها المراقبات | stub | `table:x_monitor_matches` |
-| `x.workflow.table.monitors` | Table: monitors | جدول: المراقبات | stub | `table:x_monitors` |
-| `x.workflow.table.polls` | Table: polls | جدول: استطلاعات الرأي | stub | `table:x_polls` |
-| `x.workflow.table.post_metrics` | Table: post metrics | جدول: مقاييس المنشورات | stub | `table:x_post_metrics` |
-| `x.workflow.table.posts` | Table: posts seen on X | جدول: المنشورات المرصودة على X | stub | `table:x_posts` |
-| `x.workflow.table.publications` | Table: published posts and their ownership | جدول: المنشورات المنشورة وملكيتها | stub | `table:x_publications` |
-| `x.workflow.table.spaces` | Table: Spaces | جدول: المساحات | stub | `table:x_spaces` |
-| `x.workflow.table.thread_items` | Table: thread items | جدول: عناصر السلاسل | stub | `table:x_thread_items` |
-| `x.workflow.table.threads` | Table: threads | جدول: سلاسل المنشورات | stub | `table:x_threads` |
-| `x.workflow.table.trends_snapshots` | Table: trends snapshots | جدول: لقطات الموضوعات الرائجة | stub | `table:x_trends_snapshots` |
-| `x.workflow.table.user_metrics` | Table: account metrics | جدول: مقاييس الحسابات | stub | `table:x_user_metrics` |
-| `x.workflow.trends.by_location` | Trends of a place | الموضوعات الرائجة في مكان | stub | `py:kazmax.services.x.trends:XTrendsService.by_location` |
-| `x.workflow.trends.locations` | Places with trends | الأماكن التي لها موضوعات رائجة | stub | `py:kazmax.services.x.trends:XTrendsService.locations` |
-| `x.workflow.trends.personalized` | Trends for the account | الموضوعات الرائجة للحساب | stub | `py:kazmax.services.x.trends:XTrendsService.personalized` |
-| `x.workflow.trends.snapshot` | Keep a trends snapshot | حفظ لقطة للموضوعات الرائجة | stub | `py:kazmax.services.x.trends:XTrendsService.snapshot` |
-| `x.workflow.trends.watch` | Alert when a watched topic trends | التنبيه عند رواج موضوع مراقَب | stub | `py:kazmax.services.x.trends:XTrendsService.watch` |
-| `x.workflow.usage.alerts` | Alert near and at the limit | التنبيه عند الاقتراب من الحد وبلوغه | stub | `py:kazmax.services.x.usage:XUsageService.check_thresholds` |
-| `x.workflow.usage.credits` | Read pay-per-use credits | قراءة أرصدة الدفع حسب الاستخدام | stub | `py:kazmax.services.x.usage:XUsageService.read_credits` |
-| `x.workflow.usage.developer_account` | The developer account behind the app | حساب المطوّر الذي يقف وراء التطبيق | stub | `py:kazmax.services.x.usage:XUsageService.developer_account` |
-| `x.workflow.usage.plan_view` | What the plan allows and what is used | ما تسمح به الخطة وما استُهلك منها | stub | `py:kazmax.services.x.usage:XUsageService.plan_view` |
-| `x.workflow.usage.rate_limits` | Rate limits now | حدود المعدل الحالية | stub | `py:kazmax.services.x.usage:XUsageService.rate_limits` |
-| `x.workflow.usage.read` | Read X's usage count | قراءة عدّاد الاستخدام لدى X | stub | `py:kazmax.services.x.usage:XUsageService.read_usage` |
-| `x.workflow.usage.snapshot` | Keep a usage snapshot | حفظ لقطة للاستخدام | stub | `py:kazmax.services.x.usage:XUsageService.snapshot` |
-| `x.workflow.users.affiliates` | The organisation's affiliated accounts | الحسابات التابعة للجهة | stub | `py:kazmax.services.x.users:XUserService.affiliates` |
-| `x.workflow.users.blocked` | Blocked accounts | الحسابات المحظورة | stub | `py:kazmax.services.x.users:XUserService.blocked` |
-| `x.workflow.users.by_username` | Look up by handle | البحث باسم المستخدم | stub | `py:kazmax.services.x.users:XUserService.lookup_username` |
-| `x.workflow.users.followers` | A user's followers | متابعو المستخدم | stub | `py:kazmax.services.x.users:XUserService.followers` |
-| `x.workflow.users.following` | Who a user follows | من يتابعهم المستخدم | stub | `py:kazmax.services.x.users:XUserService.following` |
-| `x.workflow.users.lookup` | Look up an X user | البحث عن مستخدم على X | stub | `py:kazmax.services.x.users:XUserService.lookup` |
-| `x.workflow.users.muted` | Muted accounts | الحسابات المكتومة | stub | `py:kazmax.services.x.users:XUserService.muted` |
-| `x.workflow.users.refresh` | Refresh a profile; handles change | تحديث الملف الشخصي؛ أسماء المستخدمين تتغير | stub | `py:kazmax.services.x.users:XUserService.refresh_profile` |
-| `x.workflow.users.relationship` | Relationship with the account | العلاقة مع الحساب | stub | `py:kazmax.services.x.users:XUserService.relationship` |
-| `x.workflow.users.search` | Search X users | البحث عن مستخدمي X | stub | `py:kazmax.services.x.users:XUserService.search` |
 
 ## agent
 
@@ -2561,28 +1943,6 @@ calling it raises `NotWired`.
 | `plugins.wiring` | Option to adapter wiring | ربط الخيارات بالمحوّلات | wired | `py:kazmax.plugins.wiring:adapter_class` |
 | `plugins.wiring.build` | Build a configured adapter | إنشاء محوّل مُعدّ | wired | `py:kazmax.plugins.wiring:build_adapter` |
 
-## testing
-
-| Id | English | العربية | Status | Anchor |
-|---|---|---|---|---|
-| `x.sim.account_status` | Simulated suspension and lock | تعليق وإقفال محاكيان | stub | `py:kazmax.ports.x:XSimulatorPort.sim_set_account_status` |
-| `x.sim.cassettes` | Save and load recorded cassettes | حفظ التسجيلات وتحميلها | stub | `py:kazmax.ports.x:XSimulatorPort.sim_save_cassette` |
-| `x.sim.clock` | Simulated clock | ساعة محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_advance_clock` |
-| `x.sim.delete_on_x` | Simulated deletion on X | حذف محاكى على X | stub | `py:kazmax.ports.x:XSimulatorPort.sim_delete_on_x` |
-| `x.sim.fake_x` | X simulator (a fake X) | محاكي X (منصة X وهمية) | stub | `py:kazmax.adapters.x.simulator:FakeX` |
-| `x.sim.faults` | Fault injection: timeouts, errors, limits | حقن الأعطال: انتهاء المهلة والأخطاء والحدود | stub | `py:kazmax.ports.x:XSimulatorPort.sim_fail_next` |
-| `x.sim.inject_activity` | Simulated webhook events | أحداث خطاف ويب محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_inject_activity` |
-| `x.sim.inject_chat` | Simulated X Chat messages | رسائل دردشة X محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_inject_chat_message` |
-| `x.sim.inject_dm` | Simulated direct messages | رسائل مباشرة محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_inject_dm` |
-| `x.sim.inject_mention` | Simulated mentions | إشارات محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_inject_mention` |
-| `x.sim.inject_post` | Simulated posts by others | منشورات محاكاة من الآخرين | stub | `py:kazmax.ports.x:XSimulatorPort.sim_inject_post` |
-| `x.sim.memory_records` | X store in memory, for development | مخزن X في الذاكرة لأغراض التطوير | stub | `py:kazmax.adapters.x.memory_records:InMemoryXRecords` |
-| `x.sim.plan` | Simulated API plan | خطة واجهة برمجية محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_set_plan` |
-| `x.sim.rate_limits` | Simulated rate limits | حدود معدل محاكاة | stub | `py:kazmax.ports.x:XSimulatorPort.sim_set_rate_limit` |
-| `x.sim.record` | Record X answers for replay | تسجيل ردود X لإعادة تشغيلها | stub | `py:kazmax.adapters.x.recorder:RecordingX` |
-| `x.sim.replay` | Recorded X answers replayed in tests | إعادة تشغيل ردود X المسجّلة في الاختبارات | stub | `py:kazmax.adapters.x.replay:ReplayX` |
-| `x.sim.shadow` | Shadow mode: never sends to X | الوضع الظلي: لا يرسل شيئًا إلى X | stub | `py:kazmax.adapters.x.shadow:ShadowX` |
-
 ## conversations
 
 | Id | English | العربية | Status | Anchor |
@@ -2854,3 +2214,624 @@ calling it raises `NotWired`.
 | `governor.trust.ask_first` | Trust: ask first | الثقة: الاستئذان أولًا | stub | `py:kazmax.modules.governor.ports:TrustLevel.ASK_FIRST` |
 | `governor.trust.draft_only` | Trust: draft only | الثقة: مسودة فقط | stub | `py:kazmax.modules.governor.ports:TrustLevel.DRAFT_ONLY` |
 | `governor.trust.on_its_own` | Trust: on its own | الثقة: بنفسه | stub | `py:kazmax.modules.governor.ports:TrustLevel.ON_ITS_OWN` |
+
+## networks.x
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `x.account.app.own` | Use the organisation's own X developer app | استخدام تطبيق المطوّر الخاص بالجهة على X | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.register_own_app` |
+| `x.account.app.remove` | Remove an X developer app | إزالة تطبيق مطوّر على X | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.remove_app` |
+| `x.account.app.rotate` | Replace an app's keys | استبدال مفاتيح التطبيق | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.rotate_app_credentials` |
+| `x.account.app.shared` | Use the installation's shared X app | استخدام تطبيق X المشترك في التثبيت | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.use_shared_app` |
+| `x.account.automated_label_check` | Check the account's automated label | التحقق من وسم الحساب الآلي | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.check_automated_label` |
+| `x.account.bots.create` | Create a bot account | إنشاء حساب روبوت | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.create_bot` |
+| `x.account.bots.list` | List bot accounts | عرض حسابات الروبوتات | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.bots` |
+| `x.account.bots.revoke_token` | Revoke a bot account's token | إبطال رمز حساب الروبوت | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.revoke_bot_token` |
+| `x.account.bots.rotate_token` | Rotate a bot account's token | تدوير رمز حساب الروبوت | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.rotate_bot_token` |
+| `x.account.connect` | Connect an X account | ربط حساب على X | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.start_connection` |
+| `x.account.connect_complete` | Finish connecting an X account | إتمام ربط حساب على X | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.complete_connection` |
+| `x.account.connect_expire` | Expire unfinished sign-ins | إنهاء صلاحية عمليات تسجيل الدخول غير المكتملة | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.expire_sign_ins` |
+| `x.account.connect_keys` | Connect the app owner's account with its own keys | ربط حساب مالك التطبيق بمفاتيحه | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.connect_with_keys` |
+| `x.account.default` | Choose a workspace's default account | اختيار الحساب الافتراضي لمساحة العمل | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.set_default` |
+| `x.account.disconnect` | Disconnect an X account | فصل حساب على X | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.disconnect` |
+| `x.account.get` | Show a connected account | عرض حساب مرتبط | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.account` |
+| `x.account.health` | Account health | سلامة الحساب | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.health` |
+| `x.account.identity_check` | Confirm the tokens still act as the same X user | التأكد من أن الرموز ما زالت تعمل باسم مستخدم X نفسه | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.verify_identity` |
+| `x.account.list` | List connected accounts | عرض الحسابات المرتبطة | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.accounts` |
+| `x.account.move` | Move an account to another workspace | نقل حساب إلى مساحة عمل أخرى | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.move_to_workspace` |
+| `x.account.policy.connection` | Account connection policy | سياسة ربط الحسابات | stub | `py:kazmax.modules.networks.x.ports:XConnectionPolicy` |
+| `x.account.probe` | Measure what the account may do | قياس ما يُسمح للحساب بفعله | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.probe_capabilities` |
+| `x.account.records.postgres` | Store of X apps, accounts and tokens | مخزن تطبيقات X وحساباتها ورموز وصولها | stub | `py:kazmax.modules.networks.x.adapters.records:PostgresXAccountRecords` |
+| `x.account.refresh` | Refresh an account's tokens | تجديد رموز وصول الحساب | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.refresh_tokens` |
+| `x.account.refresh_due` | Refresh tokens before they expire | تجديد الرموز قبل انتهاء صلاحيتها | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.refresh_due` |
+| `x.account.restriction_detection` | Notice a suspended, locked or limited account | اكتشاف الحساب المعلَّق أو المقفل أو المقيَّد | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.detect_restrictions` |
+| `x.account.revoked_by_user` | Handle access revoked on X | معالجة إلغاء الوصول من جهة X | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.on_access_revoked` |
+| `x.account.table.accounts` | Table: connected X accounts | جدول: حسابات X المرتبطة | stub | `table:x_accounts` |
+| `x.account.table.apps` | Table: X developer apps | جدول: تطبيقات المطوّرين على X | stub | `table:x_apps` |
+| `x.account.table.auth_attempts` | Table: sign-in attempts with X | جدول: محاولات تسجيل الدخول عبر X | stub | `table:x_auth_attempts` |
+| `x.account.table.tokens` | Table: token references | جدول: مراجع رموز الوصول | stub | `table:x_tokens` |
+| `x.account.token_expiry_alert` | Warn before an account's access runs out | التنبيه قبل انتهاء صلاحية وصول الحساب | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.alert_expiring_tokens` |
+| `x.api.accept_chat_message_request` | Accept a Chat Message Request | قبول طلب مراسلة في الدردشة | stub | `xop:acceptChatMessageRequest` |
+| `x.api.activity_stream` | Activity Stream | تدفق النشاط | stub | `xop:activityStream` |
+| `x.api.add_chat_group_admins` | Add Admins to a Chat Group Conversation | إضافة مسؤولين إلى محادثة دردشة جماعية | stub | `xop:addChatGroupAdmins` |
+| `x.api.add_chat_group_members` | Add Members to a Chat Group Conversation | إضافة أعضاء إلى محادثة دردشة جماعية | stub | `xop:addChatGroupMembers` |
+| `x.api.add_chat_moderator` | Add a Chat Moderator | إضافة مشرف إلى الدردشة | stub | `xop:addChatModerator` |
+| `x.api.add_conversation_keys` | Add Conversation Keys | إضافة مفاتيح المحادثة | stub | `xop:addConversationKeys` |
+| `x.api.add_lists_member` | Add List Member | إضافة عضو إلى القائمة | stub | `xop:addListsMember` |
+| `x.api.add_media_to_library` | Add Media to Library | إضافة وسائط إلى المكتبة | stub | `xop:addMediaToLibrary` |
+| `x.api.add_post_to_amplify_programs` | Add Post to Amplify Programs | إضافة منشور إلى برامج Amplify | stub | `xop:addPostToAmplifyPrograms` |
+| `x.api.add_user_public_key` | Add Public Key | إضافة مفتاح عام | stub | `xop:addUserPublicKey` |
+| `x.api.append_media_upload` | Append Media Upload | إلحاق جزء برفع الوسائط | stub | `xop:appendMediaUpload` |
+| `x.api.approve_chat_group_admin_request` | Approve an Admin Request in a Chat Group Conversation | الموافقة على طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:approveChatGroupAdminRequest` |
+| `x.api.archive_chat_conversation` | Archive a Chat Conversation | أرشفة محادثة دردشة | stub | `xop:archiveChatConversation` |
+| `x.api.article_create_draft` | Create Draft Article | إنشاء مسودة مقالة | stub | `xop:articleCreateDraft` |
+| `x.api.article_publish` | Publish Article | نشر مقالة | stub | `xop:articlePublish` |
+| `x.api.block_users_dms` | Block DMs | حظر الرسائل المباشرة | stub | `xop:blockUsersDms` |
+| `x.api.call` | Call any X API operation | استدعاء أي عملية في واجهة X البرمجية | stub | `py:kazmax.modules.networks.x.ports:XApiPort.call` |
+| `x.api.cancel_scheduled_call` | Cancel a Scheduled Call | إلغاء مكالمة مجدولة | stub | `xop:cancelScheduledCall` |
+| `x.api.capability.declared` | API plan as declared | خطة الواجهة البرمجية كما صرّحت بها الجهة | stub | `py:kazmax.modules.networks.x.adapters.capability:DeclaredXPlan` |
+| `x.api.capability.probe` | API plan probe | فحص قدرات خطة الواجهة البرمجية | stub | `py:kazmax.modules.networks.x.adapters.capability:XCapabilityProbe` |
+| `x.api.catalog` | X API operation catalogue | فهرس عمليات واجهة X البرمجية | stub | `py:kazmax.modules.networks.x.options:load_operations` |
+| `x.api.catalog_refresh` | Refresh the catalogue from X's live spec | تحديث الفهرس من مواصفة X الحية | stub | `py:kazmax.modules.networks.x.ports:XApiPort.openapi_spec` |
+| `x.api.chat.e2ee` | X Chat end-to-end encryption | التشفير التام بين الطرفين لدردشة X | stub | `py:kazmax.modules.networks.x.adapters.chat_crypto:XChatEndToEnd` |
+| `x.api.chat_media_download` | Download Chat Media | تنزيل وسائط الدردشة | stub | `xop:chatMediaDownload` |
+| `x.api.chat_media_upload_append` | Append Chat Media Upload | إلحاق جزء برفع وسائط الدردشة | stub | `xop:chatMediaUploadAppend` |
+| `x.api.chat_media_upload_finalize` | Finalize Chat Media Upload | إنهاء رفع وسائط الدردشة | stub | `xop:chatMediaUploadFinalize` |
+| `x.api.chat_media_upload_initialize` | Initialize Chat Media Upload | تهيئة رفع وسائط الدردشة | stub | `xop:chatMediaUploadInitialize` |
+| `x.api.client.xdk` | Official X API v2 client on X's SDK (XDK) | عميل واجهة X البرمجية الرسمية عبر حزمة X الرسمية (XDK) | stub | `py:kazmax.modules.networks.x.adapters.client_xdk:XdkApiClient` |
+| `x.api.compliance.batch` | X compliance jobs and streams | مهام الامتثال وتدفقاته في X | stub | `py:kazmax.modules.networks.x.adapters.compliance:BatchCompliance` |
+| `x.api.create_account_activity_subscription` | Create Subscription | إنشاء اشتراك | stub | `xop:createAccountActivitySubscription` |
+| `x.api.create_activity_subscription` | Create X Activity Subscription | إنشاء اشتراك في نشاط X | stub | `xop:createActivitySubscription` |
+| `x.api.create_bot` | Create a Bot | إنشاء روبوت | stub | `xop:createBot` |
+| `x.api.create_broadcast` | Go Live on a Source | بدء بث مباشر من مصدر | stub | `xop:createBroadcast` |
+| `x.api.create_call` | Create a Call | إنشاء مكالمة | stub | `xop:createCall` |
+| `x.api.create_chat_conversation` | Create Chat Group Conversation | إنشاء محادثة دردشة جماعية | stub | `xop:createChatConversation` |
+| `x.api.create_chat_group_admin_request` | Request Admin Permissions in a Chat Group Conversation | طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:createChatGroupAdminRequest` |
+| `x.api.create_chat_group_join_request` | Request to Join a Chat Group | طلب الانضمام إلى مجموعة دردشة | stub | `xop:createChatGroupJoinRequest` |
+| `x.api.create_community_notes` | Create a Community Note | إنشاء ملاحظة مجتمع | stub | `xop:createCommunityNotes` |
+| `x.api.create_compliance_jobs` | Create Compliance Job | إنشاء مهمة امتثال | stub | `xop:createComplianceJobs` |
+| `x.api.create_direct_messages_by_conversation_id` | Create DM Message by Conversation ID | إنشاء رسالة مباشرة حسب معرّف المحادثة | stub | `xop:createDirectMessagesByConversationId` |
+| `x.api.create_direct_messages_by_participant_id` | Create DM Message by Participant ID | إنشاء رسالة مباشرة حسب معرّف المشارك | stub | `xop:createDirectMessagesByParticipantId` |
+| `x.api.create_direct_messages_conversation` | Create DM Conversation | إنشاء محادثة رسائل مباشرة | stub | `xop:createDirectMessagesConversation` |
+| `x.api.create_lists` | Create List | إنشاء قائمة | stub | `xop:createLists` |
+| `x.api.create_media_metadata` | Create Media Metadata | إنشاء بيانات وصفية للوسائط | stub | `xop:createMediaMetadata` |
+| `x.api.create_media_subtitles` | Create Media Subtitles | إنشاء ترجمة نصية للوسائط | stub | `xop:createMediaSubtitles` |
+| `x.api.create_post_draft` | Create Post Draft | إنشاء مسودة منشور | stub | `xop:createPostDraft` |
+| `x.api.create_posts` | Create or Edit Post | إنشاء منشور أو تعديله | stub | `xop:createPosts` |
+| `x.api.create_scheduled_broadcast` | Create a Scheduled Broadcast | إنشاء بث مجدول | stub | `xop:createScheduledBroadcast` |
+| `x.api.create_source` | Create a Stream Source | إنشاء مصدر بث | stub | `xop:createSource` |
+| `x.api.create_user_broadcast` | Create a Broadcast on a User's Source | إنشاء بث مباشر على مصدر بث لمستخدم | stub | `xop:createUserBroadcast` |
+| `x.api.create_user_source` | Create a Stream Source for a User | إنشاء مصدر بث لمستخدم | stub | `xop:createUserSource` |
+| `x.api.create_users_bookmark` | Create Bookmark | إنشاء إشارة مرجعية | stub | `xop:createUsersBookmark` |
+| `x.api.create_users_bookmark_folder` | Create Bookmark Folder | إنشاء مجلد للإشارات المرجعية | stub | `xop:createUsersBookmarkFolder` |
+| `x.api.create_webhook_replay_job` | Create Replay Job for Webhook | إنشاء مهمة إعادة إرسال لخطاف الويب | stub | `xop:createWebhookReplayJob` |
+| `x.api.create_webhooks` | Create Webhook | إنشاء خطاف ويب | stub | `xop:createWebhooks` |
+| `x.api.create_webhooks_stream_link` | Create Stream Link | إنشاء رابط تدفق | stub | `xop:createWebhooksStreamLink` |
+| `x.api.delete_account_activity_subscription` | Delete Subscription | حذف اشتراك | stub | `xop:deleteAccountActivitySubscription` |
+| `x.api.delete_activity_subscription` | Delete X Activity Subscription | حذف اشتراك في نشاط X | stub | `xop:deleteActivitySubscription` |
+| `x.api.delete_activity_subscriptions_by_ids` | Delete X Activity Subscriptions by IDs | حذف اشتراكات نشاط X حسب المعرّفات | stub | `xop:deleteActivitySubscriptionsByIds` |
+| `x.api.delete_all_connections` | Terminate All Connections | إنهاء جميع الاتصالات | stub | `xop:deleteAllConnections` |
+| `x.api.delete_bot` | Delete Bot | حذف روبوت | stub | `xop:deleteBot` |
+| `x.api.delete_broadcast` | Delete a Broadcast | حذف بث مباشر | stub | `xop:deleteBroadcast` |
+| `x.api.delete_broadcast_chat_message` | Remove a Chat Message from a Live Broadcast | إزالة رسالة دردشة من بث مباشر | stub | `xop:deleteBroadcastChatMessage` |
+| `x.api.delete_chat_conversation` | Delete a Chat Conversation | حذف محادثة دردشة | stub | `xop:deleteChatConversation` |
+| `x.api.delete_chat_conversation_legacy` | Delete a Chat Conversation Using the Legacy Route | حذف محادثة دردشة عبر المسار القديم | stub | `xop:deleteChatConversationLegacy` |
+| `x.api.delete_chat_conversation_message_ttl` | Turn Off Disappearing Messages in a Chat Conversation | إيقاف الرسائل المختفية في محادثة دردشة | stub | `xop:deleteChatConversationMessageTtl` |
+| `x.api.delete_chat_messages` | Delete Chat Messages | حذف رسائل دردشة | stub | `xop:deleteChatMessages` |
+| `x.api.delete_community_notes` | Delete a Community Note | حذف ملاحظة مجتمع | stub | `xop:deleteCommunityNotes` |
+| `x.api.delete_compliance_jobs_by_id` | Cancel Compliance Job | إلغاء مهمة امتثال | stub | `xop:deleteComplianceJobsById` |
+| `x.api.delete_connections_by_endpoint` | Terminate Connections by Endpoint | إنهاء الاتصالات حسب نقطة النهاية | stub | `xop:deleteConnectionsByEndpoint` |
+| `x.api.delete_connections_by_uuids` | Terminate Multiple Connections | إنهاء عدة اتصالات | stub | `xop:deleteConnectionsByUuids` |
+| `x.api.delete_direct_messages_events` | Delete DM Event | حذف حدث رسالة مباشرة | stub | `xop:deleteDirectMessagesEvents` |
+| `x.api.delete_lists` | Delete List | حذف قائمة | stub | `xop:deleteLists` |
+| `x.api.delete_media_subtitles` | Delete Media Subtitles | حذف الترجمة النصية للوسائط | stub | `xop:deleteMediaSubtitles` |
+| `x.api.delete_post_draft` | Delete Post Draft | حذف مسودة منشور | stub | `xop:deletePostDraft` |
+| `x.api.delete_posts` | Delete Post | حذف منشور | stub | `xop:deletePosts` |
+| `x.api.delete_scheduled_broadcast` | Delete a Scheduled Broadcast | حذف بث مجدول | stub | `xop:deleteScheduledBroadcast` |
+| `x.api.delete_source` | Delete a Stream Source | حذف مصدر بث | stub | `xop:deleteSource` |
+| `x.api.delete_user_broadcast` | Delete a User's Broadcast | حذف بث مباشر لمستخدم | stub | `xop:deleteUserBroadcast` |
+| `x.api.delete_user_source` | Delete a User's Stream Source | حذف مصدر بث لمستخدم | stub | `xop:deleteUserSource` |
+| `x.api.delete_users_bookmark` | Delete Bookmark | حذف إشارة مرجعية | stub | `xop:deleteUsersBookmark` |
+| `x.api.delete_webhooks` | Delete Webhook | حذف خطاف ويب | stub | `xop:deleteWebhooks` |
+| `x.api.delete_webhooks_stream_link` | Delete Stream Link | حذف رابط تدفق | stub | `xop:deleteWebhooksStreamLink` |
+| `x.api.disable_chat_group_invite` | Disable a Chat Group Invite Link | تعطيل رابط دعوة إلى مجموعة دردشة | stub | `xop:disableChatGroupInvite` |
+| `x.api.dm_conversations_media_download` | Download DM Media | تنزيل وسائط الرسائل المباشرة | stub | `xop:dmConversationsMediaDownload` |
+| `x.api.download_compliance_job_results` | Download Compliance Job Results | تنزيل نتائج مهمة امتثال | stub | `xop:downloadComplianceJobResults` |
+| `x.api.enable_chat_group_invite` | Enable a Chat Group Invite Link | تفعيل رابط دعوة إلى مجموعة دردشة | stub | `xop:enableChatGroupInvite` |
+| `x.api.ensure_account` | Ensure Developer Account | ضمان وجود حساب المطوّر | stub | `xop:ensureAccount` |
+| `x.api.evaluate_community_notes` | Evaluate a Community Note | تقييم ملاحظة مجتمع | stub | `xop:evaluateCommunityNotes` |
+| `x.api.finalize_media_upload` | Finalize Media Upload | إنهاء رفع الوسائط | stub | `xop:finalizeMediaUpload` |
+| `x.api.follow_list` | Follow List | متابعة قائمة | stub | `xop:followList` |
+| `x.api.follow_user` | Follow User | متابعة مستخدم | stub | `xop:followUser` |
+| `x.api.get_account_activity_subscription_count` | Get Subscription Count | جلب عدد الاشتراكات | stub | `xop:getAccountActivitySubscriptionCount` |
+| `x.api.get_account_activity_subscriptions` | Get Subscriptions | جلب الاشتراكات | stub | `xop:getAccountActivitySubscriptions` |
+| `x.api.get_activity_subscriptions` | Get X Activity Subscriptions | جلب اشتراكات نشاط X | stub | `xop:getActivitySubscriptions` |
+| `x.api.get_amplify_program` | Get Amplify Program | جلب برنامج Amplify | stub | `xop:getAmplifyProgram` |
+| `x.api.get_amplify_program_posts` | Get Amplify Program Posts | جلب منشورات برنامج Amplify | stub | `xop:getAmplifyProgramPosts` |
+| `x.api.get_amplify_programs` | Get Amplify Programs | جلب برامج Amplify | stub | `xop:getAmplifyPrograms` |
+| `x.api.get_bots` | Get Bots | جلب الروبوتات | stub | `xop:getBots` |
+| `x.api.get_broadcast` | Get a Broadcast | جلب بث مباشر | stub | `xop:getBroadcast` |
+| `x.api.get_broadcast_chat` | Get Broadcast Chat History | جلب سجل دردشة البث | stub | `xop:getBroadcastChat` |
+| `x.api.get_call` | Get a Call | جلب مكالمة | stub | `xop:getCall` |
+| `x.api.get_chat_conversation` | Get Chat Conversation | جلب محادثة دردشة | stub | `xop:getChatConversation` |
+| `x.api.get_chat_conversation_events` | Get Chat Conversation Events | جلب أحداث محادثة دردشة | stub | `xop:getChatConversationEvents` |
+| `x.api.get_chat_conversation_keys` | Get Chat Conversation Keys | جلب مفاتيح محادثة دردشة | stub | `xop:getChatConversationKeys` |
+| `x.api.get_chat_conversation_pinned_messages` | Get Chat Conversation Pinned Messages | جلب الرسائل المثبّتة في محادثة دردشة | stub | `xop:getChatConversationPinnedMessages` |
+| `x.api.get_chat_conversations` | Get Chat Conversations | جلب محادثات الدردشة | stub | `xop:getChatConversations` |
+| `x.api.get_chat_group_admin_requests` | Get Pending Admin Requests for a Chat Group Conversation | جلب طلبات صلاحيات المسؤول المعلّقة في محادثة دردشة جماعية | stub | `xop:getChatGroupAdminRequests` |
+| `x.api.get_chat_group_invite` | Get a Chat Group Invite Link | جلب رابط دعوة إلى مجموعة دردشة | stub | `xop:getChatGroupInvite` |
+| `x.api.get_chat_message_request` | Get Chat Message Request | جلب طلب مراسلة في الدردشة | stub | `xop:getChatMessageRequest` |
+| `x.api.get_chat_message_requests` | Get Chat Message Requests | جلب طلبات المراسلة في الدردشة | stub | `xop:getChatMessageRequests` |
+| `x.api.get_chat_moderators` | Get Chat Moderators | جلب مشرفي الدردشة | stub | `xop:getChatModerators` |
+| `x.api.get_chat_muted_users` | Get Muted Chat Users | جلب المستخدمين المكتومين في الدردشة | stub | `xop:getChatMutedUsers` |
+| `x.api.get_chat_settings` | Get Chat Settings | جلب إعدادات الدردشة | stub | `xop:getChatSettings` |
+| `x.api.get_communities_by_id` | Get Community by ID | جلب مجتمع حسب المعرّف | stub | `xop:getCommunitiesById` |
+| `x.api.get_compliance_jobs` | Get Compliance Jobs | جلب مهام الامتثال | stub | `xop:getComplianceJobs` |
+| `x.api.get_compliance_jobs_by_id` | Get Compliance Job by ID | جلب مهمة امتثال حسب المعرّف | stub | `xop:getComplianceJobsById` |
+| `x.api.get_connection_history` | Get Connection History | جلب سجل الاتصالات | stub | `xop:getConnectionHistory` |
+| `x.api.get_developer_account` | Get Developer Account | جلب حساب المطوّر | stub | `xop:getDeveloperAccount` |
+| `x.api.get_direct_messages_events` | Get DM Events | جلب أحداث الرسائل المباشرة | stub | `xop:getDirectMessagesEvents` |
+| `x.api.get_direct_messages_events_by_conversation_id` | Get DM Events by Conversation ID | جلب أحداث الرسائل المباشرة حسب معرّف المحادثة | stub | `xop:getDirectMessagesEventsByConversationId` |
+| `x.api.get_direct_messages_events_by_id` | Get DM Event by ID | جلب حدث رسالة مباشرة حسب المعرّف | stub | `xop:getDirectMessagesEventsById` |
+| `x.api.get_direct_messages_events_by_participant_id` | Get DM Events by Participant ID | جلب أحداث الرسائل المباشرة حسب معرّف المشارك | stub | `xop:getDirectMessagesEventsByParticipantId` |
+| `x.api.get_lists_by_id` | Get List by ID | جلب قائمة حسب المعرّف | stub | `xop:getListsById` |
+| `x.api.get_lists_followers` | Get List Followers | جلب متابعي القائمة | stub | `xop:getListsFollowers` |
+| `x.api.get_lists_members` | Get List Members | جلب أعضاء القائمة | stub | `xop:getListsMembers` |
+| `x.api.get_lists_posts` | Get List Posts | جلب منشورات القائمة | stub | `xop:getListsPosts` |
+| `x.api.get_media_analytics` | Get Media Analytics | جلب تحليلات الوسائط | stub | `xop:getMediaAnalytics` |
+| `x.api.get_media_by_media_key` | Get Media by Media Key | جلب وسائط حسب مفتاحها | stub | `xop:getMediaByMediaKey` |
+| `x.api.get_media_by_media_keys` | Get Media by Media Keys | جلب الوسائط حسب مفاتيحها | stub | `xop:getMediaByMediaKeys` |
+| `x.api.get_media_library_categories` | Get Media Library Categories | جلب فئات مكتبة الوسائط | stub | `xop:getMediaLibraryCategories` |
+| `x.api.get_media_upload_status` | Get Media Upload Status | جلب حالة رفع الوسائط | stub | `xop:getMediaUploadStatus` |
+| `x.api.get_news` | Get News Stories by ID | جلب القصص الإخبارية حسب المعرّف | stub | `xop:getNews` |
+| `x.api.get_open_api_spec` | Get OpenAPI Spec | جلب مواصفة OpenAPI | stub | `xop:getOpenApiSpec` |
+| `x.api.get_post_drafts` | Get Post Drafts | جلب مسودات المنشورات | stub | `xop:getPostDrafts` |
+| `x.api.get_posts_analytics` | Get Post Analytics | جلب تحليلات المنشورات | stub | `xop:getPostsAnalytics` |
+| `x.api.get_posts_by_id` | Get Post by ID | جلب منشور حسب المعرّف | stub | `xop:getPostsById` |
+| `x.api.get_posts_by_ids` | Get Posts by IDs | جلب المنشورات حسب المعرّفات | stub | `xop:getPostsByIds` |
+| `x.api.get_posts_counts_all` | Get Count of All Posts | جلب عدد جميع المنشورات | stub | `xop:getPostsCountsAll` |
+| `x.api.get_posts_counts_recent` | Get Count of Recent Posts | جلب عدد المنشورات الحديثة | stub | `xop:getPostsCountsRecent` |
+| `x.api.get_posts_liking_users` | Get Liking Users | جلب المستخدمين المعجبين | stub | `xop:getPostsLikingUsers` |
+| `x.api.get_posts_quoted_posts` | Get Quoted Posts | جلب منشورات الاقتباس | stub | `xop:getPostsQuotedPosts` |
+| `x.api.get_posts_reposted_by` | Get Reposted By | جلب من أعادوا النشر | stub | `xop:getPostsRepostedBy` |
+| `x.api.get_posts_reposts` | Get Reposts | جلب إعادات النشر | stub | `xop:getPostsReposts` |
+| `x.api.get_region` | Get the Ingest Region | جلب منطقة استقبال البث | stub | `xop:getRegion` |
+| `x.api.get_rule_counts` | Get Stream Rule Counts | جلب أعداد قواعد التدفق | stub | `xop:getRuleCounts` |
+| `x.api.get_rules` | Get Stream Rules | جلب قواعد التدفق | stub | `xop:getRules` |
+| `x.api.get_scheduled_broadcast` | Get a Scheduled Broadcast | جلب بث مجدول | stub | `xop:getScheduledBroadcast` |
+| `x.api.get_scheduled_call` | Get a Scheduled Call | جلب مكالمة مجدولة | stub | `xop:getScheduledCall` |
+| `x.api.get_source` | Get a Stream Source | جلب مصدر بث | stub | `xop:getSource` |
+| `x.api.get_source_stream_key` | Get a Stream Source's Stream Key | جلب مفتاح البث لمصدر بث | stub | `xop:getSourceStreamKey` |
+| `x.api.get_spaces_buyers` | Get Space Ticket Buyers | جلب مشتري تذاكر المساحة | stub | `xop:getSpacesBuyers` |
+| `x.api.get_spaces_by_creator_ids` | Get Spaces by Creator IDs | جلب المساحات حسب معرّفات منشئيها | stub | `xop:getSpacesByCreatorIds` |
+| `x.api.get_spaces_by_id` | Get Space by ID | جلب مساحة حسب المعرّف | stub | `xop:getSpacesById` |
+| `x.api.get_spaces_by_ids` | Get Spaces by IDs | جلب المساحات حسب المعرّفات | stub | `xop:getSpacesByIds` |
+| `x.api.get_spaces_posts` | Get Space Posts | جلب منشورات المساحة | stub | `xop:getSpacesPosts` |
+| `x.api.get_trends_by_woeid` | Get Trends by WOEID | جلب الموضوعات الرائجة حسب معرّف الموقع (WOEID) | stub | `xop:getTrendsByWoeid` |
+| `x.api.get_trends_locations` | Get Trend Locations | جلب مواقع الموضوعات الرائجة | stub | `xop:getTrendsLocations` |
+| `x.api.get_trends_personalized_trends` | Get Personalized Trends | جلب الموضوعات الرائجة المخصّصة | stub | `xop:getTrendsPersonalizedTrends` |
+| `x.api.get_usage` | Get Usage | جلب الاستخدام | stub | `xop:getUsage` |
+| `x.api.get_usage_credits` | Get Usage Credits | جلب أرصدة الاستخدام | stub | `xop:getUsageCredits` |
+| `x.api.get_user_broadcast` | Get a User's Broadcast | جلب بث مباشر لمستخدم | stub | `xop:getUserBroadcast` |
+| `x.api.get_user_source` | Get a User's Stream Source | جلب مصدر بث لمستخدم | stub | `xop:getUserSource` |
+| `x.api.get_users_affiliates` | Get Affiliates | جلب الحسابات التابعة | stub | `xop:getUsersAffiliates` |
+| `x.api.get_users_blocking` | Get Blocked Users | جلب المستخدمين المحظورين | stub | `xop:getUsersBlocking` |
+| `x.api.get_users_bookmark_folders` | Get Bookmark Folders | جلب مجلدات الإشارات المرجعية | stub | `xop:getUsersBookmarkFolders` |
+| `x.api.get_users_bookmarks` | Get Bookmarks | جلب الإشارات المرجعية | stub | `xop:getUsersBookmarks` |
+| `x.api.get_users_bookmarks_by_folder_id` | Get Bookmarks by Folder ID | جلب الإشارات المرجعية حسب معرّف المجلد | stub | `xop:getUsersBookmarksByFolderId` |
+| `x.api.get_users_by_id` | Get User by ID | جلب مستخدم حسب المعرّف | stub | `xop:getUsersById` |
+| `x.api.get_users_by_ids` | Get Users by IDs | جلب المستخدمين حسب المعرّفات | stub | `xop:getUsersByIds` |
+| `x.api.get_users_by_username` | Get User by Username | جلب مستخدم حسب اسم المستخدم | stub | `xop:getUsersByUsername` |
+| `x.api.get_users_by_usernames` | Get Users by Usernames | جلب المستخدمين حسب أسماء المستخدمين | stub | `xop:getUsersByUsernames` |
+| `x.api.get_users_followed_lists` | Get Followed Lists | جلب القوائم المتابَعة | stub | `xop:getUsersFollowedLists` |
+| `x.api.get_users_followers` | Get Followers | جلب المتابعين | stub | `xop:getUsersFollowers` |
+| `x.api.get_users_following` | Get Following | جلب الحسابات المتابَعة | stub | `xop:getUsersFollowing` |
+| `x.api.get_users_liked_posts` | Get Liked Posts | جلب المنشورات المعجَب بها | stub | `xop:getUsersLikedPosts` |
+| `x.api.get_users_list_memberships` | Get List Memberships | جلب عضويات القوائم | stub | `xop:getUsersListMemberships` |
+| `x.api.get_users_me` | Get My User | جلب المستخدم الحالي | stub | `xop:getUsersMe` |
+| `x.api.get_users_me_followers` | Get the Authenticated User's Followers | جلب متابعي المستخدم المصادَق عليه | stub | `xop:getUsersMeFollowers` |
+| `x.api.get_users_me_following` | Get the Users the Authenticated User Follows | جلب الحسابات التي يتابعها المستخدم المصادَق عليه | stub | `xop:getUsersMeFollowing` |
+| `x.api.get_users_mentions` | Get Mentions | جلب الإشارات | stub | `xop:getUsersMentions` |
+| `x.api.get_users_muting` | Get Muting | جلب الحسابات المكتومة | stub | `xop:getUsersMuting` |
+| `x.api.get_users_owned_lists` | Get Owned Lists | جلب القوائم المملوكة | stub | `xop:getUsersOwnedLists` |
+| `x.api.get_users_pinned_lists` | Get Pinned Lists | جلب القوائم المثبّتة | stub | `xop:getUsersPinnedLists` |
+| `x.api.get_users_posts` | Get Posts | جلب المنشورات | stub | `xop:getUsersPosts` |
+| `x.api.get_users_public_key` | Get User Public Keys | جلب المفاتيح العامة لمستخدم | stub | `xop:getUsersPublicKey` |
+| `x.api.get_users_public_keys` | Get Public Keys for Multiple Users | جلب المفاتيح العامة لعدة مستخدمين | stub | `xop:getUsersPublicKeys` |
+| `x.api.get_users_reposts_of_me` | Get Reposts of Me | جلب إعادات نشر منشوراتي | stub | `xop:getUsersRepostsOfMe` |
+| `x.api.get_users_timeline` | Get Timeline | جلب الخط الزمني | stub | `xop:getUsersTimeline` |
+| `x.api.get_webhooks` | Get Webhook | جلب خطاف الويب | stub | `xop:getWebhooks` |
+| `x.api.get_webhooks_stream_links` | Get Stream Links | جلب روابط التدفق | stub | `xop:getWebhooksStreamLinks` |
+| `x.api.go_live_scheduled_broadcast` | Go Live on a Scheduled Broadcast | بدء البث المباشر لبث مجدول | stub | `xop:goLiveScheduledBroadcast` |
+| `x.api.hide_posts_reply` | Hide Reply | إخفاء رد | stub | `xop:hidePostsReply` |
+| `x.api.initialize_chat_group` | Initialize Chat Group | تهيئة مجموعة دردشة | stub | `xop:initializeChatGroup` |
+| `x.api.initialize_media_upload` | Initialize Media Upload | تهيئة رفع الوسائط | stub | `xop:initializeMediaUpload` |
+| `x.api.join_call` | Join a Call | الانضمام إلى مكالمة | stub | `xop:joinCall` |
+| `x.api.leave_call` | Leave a Call | مغادرة مكالمة | stub | `xop:leaveCall` |
+| `x.api.like_post` | Like Post | الإعجاب بمنشور | stub | `xop:likePost` |
+| `x.api.list_broadcasts` | List Broadcasts | عرض قائمة البثوث المباشرة | stub | `xop:listBroadcasts` |
+| `x.api.list_live_categories` | List Live Categories | عرض فئات البث المباشر | stub | `xop:listLiveCategories` |
+| `x.api.list_scheduled_broadcasts` | List Scheduled Broadcasts | عرض قائمة البثوث المجدولة | stub | `xop:listScheduledBroadcasts` |
+| `x.api.list_scheduled_calls` | List Scheduled Calls | عرض قائمة المكالمات المجدولة | stub | `xop:listScheduledCalls` |
+| `x.api.list_sources` | List Stream Sources | عرض قائمة مصادر البث | stub | `xop:listSources` |
+| `x.api.list_user_broadcasts` | List a User's Broadcasts | عرض قائمة البثوث المباشرة لمستخدم | stub | `xop:listUserBroadcasts` |
+| `x.api.list_user_sources` | List a User's Stream Sources | عرض قائمة مصادر البث لمستخدم | stub | `xop:listUserSources` |
+| `x.api.mark_chat_conversation_read` | Mark Conversation as Read | تعليم المحادثة كمقروءة | stub | `xop:markChatConversationRead` |
+| `x.api.mark_chat_conversation_unread` | Mark Conversation as Unread | تعليم المحادثة كغير مقروءة | stub | `xop:markChatConversationUnread` |
+| `x.api.media_upload` | Upload Media | رفع وسائط | stub | `xop:mediaUpload` |
+| `x.api.mute_broadcast_chat_user` | Mute or Time Out a User in a Broadcast Chat | كتم مستخدم في دردشة بث أو إيقافه مؤقتًا | stub | `xop:muteBroadcastChatUser` |
+| `x.api.mute_chat_conversation` | Mute a Chat Conversation | كتم محادثة دردشة | stub | `xop:muteChatConversation` |
+| `x.api.mute_chat_user` | Mute or Time Out a User in Chat | كتم مستخدم في الدردشة أو إيقافه مؤقتًا | stub | `xop:muteChatUser` |
+| `x.api.mute_user` | Mute User | كتم مستخدم | stub | `xop:muteUser` |
+| `x.api.pin_list` | Pin List | تثبيت قائمة | stub | `xop:pinList` |
+| `x.api.policy.quota` | Local post and read caps | الحدود المحلية للنشر والقراءة | stub | `py:kazmax.modules.networks.x.ports:XQuotaPolicy` |
+| `x.api.policy.rate_limit` | Rate-limit waiting policy | سياسة الانتظار عند حدود المعدل | stub | `py:kazmax.modules.networks.x.ports:XRateLimitPolicy` |
+| `x.api.quota.ledger_postgres` | Post ledger: quota and duplicates (Postgres) | سجل المنشورات: الحصة والتكرار (Postgres) | stub | `py:kazmax.modules.networks.x.adapters.quota_ledger:PostgresXQuotaLedger` |
+| `x.api.rate_limit.local` | Rate limiter from X's headers | محدِّد المعدل من ترويسات X | stub | `py:kazmax.modules.networks.x.adapters.rate_limit:HeaderRateLimiter` |
+| `x.api.rate_limit.shared` | Rate limiter shared by every worker | محدِّد معدل مشترك بين كل العمليات | stub | `py:kazmax.modules.networks.x.adapters.rate_limit:SharedRateLimiter` |
+| `x.api.records.postgres` | Store of X integration state | مخزن حالة التكامل مع X | stub | `py:kazmax.modules.networks.x.adapters.records:PostgresXIntegrationRecords` |
+| `x.api.reject_chat_group_admin_request` | Reject an Admin Request in a Chat Group Conversation | رفض طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:rejectChatGroupAdminRequest` |
+| `x.api.reject_chat_group_join_requests` | Reject Join Requests for a Chat Group Conversation | رفض طلبات الانضمام إلى محادثة دردشة جماعية | stub | `xop:rejectChatGroupJoinRequests` |
+| `x.api.remove_chat_group_admins` | Remove Admins from a Chat Group Conversation | إزالة مسؤولين من محادثة دردشة جماعية | stub | `xop:removeChatGroupAdmins` |
+| `x.api.remove_chat_group_members` | Remove Members from a Chat Group Conversation | إزالة أعضاء من محادثة دردشة جماعية | stub | `xop:removeChatGroupMembers` |
+| `x.api.remove_chat_moderator` | Remove a Chat Moderator | إزالة مشرف من الدردشة | stub | `xop:removeChatModerator` |
+| `x.api.remove_lists_member_by_user_id` | Remove List Member | إزالة عضو من القائمة | stub | `xop:removeListsMemberByUserId` |
+| `x.api.remove_media_from_library` | Remove Media Library Item | إزالة عنصر من مكتبة الوسائط | stub | `xop:removeMediaFromLibrary` |
+| `x.api.repost_post` | Repost Post | إعادة نشر منشور | stub | `xop:repostPost` |
+| `x.api.respond_to_scheduled_call` | Respond to a Scheduled Call | الرد على دعوة مكالمة مجدولة | stub | `xop:respondToScheduledCall` |
+| `x.api.revoke_bot_token` | Revoke Bot Token | إبطال رمز الروبوت | stub | `xop:revokeBotToken` |
+| `x.api.rotate_bot_token` | Rotate Bot Token | تدوير رمز الروبوت | stub | `xop:rotateBotToken` |
+| `x.api.schedule_call` | Schedule a Call | جدولة مكالمة | stub | `xop:scheduleCall` |
+| `x.api.search_communities` | Search Communities | البحث في المجتمعات | stub | `xop:searchCommunities` |
+| `x.api.search_community_notes_written` | Search for Community Notes Written | البحث في ملاحظات المجتمع المكتوبة | stub | `xop:searchCommunityNotesWritten` |
+| `x.api.search_eligible_posts` | Search for Posts Eligible for Community Notes | البحث عن منشورات مؤهلة لملاحظات المجتمع | stub | `xop:searchEligiblePosts` |
+| `x.api.search_news` | Search News | البحث في الأخبار | stub | `xop:searchNews` |
+| `x.api.search_posts_all` | Search All Posts | البحث في جميع المنشورات | stub | `xop:searchPostsAll` |
+| `x.api.search_posts_recent` | Search Recent Posts | البحث في المنشورات الحديثة | stub | `xop:searchPostsRecent` |
+| `x.api.search_spaces` | Search Spaces | البحث في المساحات | stub | `xop:searchSpaces` |
+| `x.api.search_users` | Search Users | البحث عن مستخدمين | stub | `xop:searchUsers` |
+| `x.api.send_broadcast_chat` | Send a Chat Message to a Live Broadcast | إرسال رسالة دردشة إلى بث مباشر | stub | `xop:sendBroadcastChat` |
+| `x.api.send_chat_message` | Send Chat Message | إرسال رسالة دردشة | stub | `xop:sendChatMessage` |
+| `x.api.send_chat_typing_indicator` | Send Typing Indicator | إرسال مؤشر الكتابة | stub | `xop:sendChatTypingIndicator` |
+| `x.api.stream_labels_compliance` | Stream Post Labels | تدفق تسميات المنشورات | stub | `xop:streamLabelsCompliance` |
+| `x.api.stream_likes_compliance` | Stream Likes Compliance Data | تدفق بيانات امتثال الإعجابات | stub | `xop:streamLikesCompliance` |
+| `x.api.stream_likes_firehose` | Stream All Likes | تدفق جميع الإعجابات | stub | `xop:streamLikesFirehose` |
+| `x.api.stream_likes_sample10` | Stream Sampled Likes | تدفق عيّنة من الإعجابات | stub | `xop:streamLikesSample10` |
+| `x.api.stream_posts` | Stream Filtered Posts | تدفق المنشورات المرشّحة | stub | `xop:streamPosts` |
+| `x.api.stream_posts_compliance` | Stream Posts Compliance Data | تدفق بيانات امتثال المنشورات | stub | `xop:streamPostsCompliance` |
+| `x.api.stream_posts_firehose` | Stream All Posts | تدفق جميع المنشورات | stub | `xop:streamPostsFirehose` |
+| `x.api.stream_posts_firehose_en` | Stream English Posts | تدفق المنشورات الإنجليزية | stub | `xop:streamPostsFirehoseEn` |
+| `x.api.stream_posts_firehose_ja` | Stream Japanese Posts | تدفق المنشورات اليابانية | stub | `xop:streamPostsFirehoseJa` |
+| `x.api.stream_posts_firehose_ko` | Stream Korean Posts | تدفق المنشورات الكورية | stub | `xop:streamPostsFirehoseKo` |
+| `x.api.stream_posts_firehose_pt` | Stream Portuguese Posts | تدفق المنشورات البرتغالية | stub | `xop:streamPostsFirehosePt` |
+| `x.api.stream_posts_sample` | Stream Sampled Posts | تدفق عيّنة من المنشورات | stub | `xop:streamPostsSample` |
+| `x.api.stream_posts_sample10` | Stream 10% Sampled Posts | تدفق عيّنة بنسبة 10٪ من المنشورات | stub | `xop:streamPostsSample10` |
+| `x.api.stream_users_compliance` | Stream Users Compliance Data | تدفق بيانات امتثال المستخدمين | stub | `xop:streamUsersCompliance` |
+| `x.api.streams.connections` | See and close stream connections | عرض اتصالات التدفق وإغلاقها | stub | `py:kazmax.modules.networks.x.ports:XStreamPort.terminate_connections` |
+| `x.api.streams.v2` | X streams: filtered, sampled and full | تدفقات X: المرشّح والعيّنة والكامل | stub | `py:kazmax.modules.networks.x.adapters.streams:OfficialXStreams` |
+| `x.api.table.account_activity_events` | Table: received activity events | جدول: أحداث النشاط المستقبَلة | stub | `table:x_account_activity_events` |
+| `x.api.table.compliance_jobs` | Table: compliance jobs | جدول: مهام الامتثال | stub | `table:x_compliance_jobs` |
+| `x.api.table.quota_ledger` | Table: post ledger | جدول: سجل المنشورات | stub | `table:x_quota_ledger` |
+| `x.api.table.stream_rules` | Table: stream rules | جدول: قواعد التدفق | stub | `table:x_stream_rules` |
+| `x.api.table.usage_snapshots` | Table: usage snapshots | جدول: لقطات الاستخدام | stub | `table:x_usage_snapshots` |
+| `x.api.table.webhook_subscriptions` | Table: webhook subscriptions | جدول: اشتراكات خطافات الويب | stub | `table:x_webhook_subscriptions` |
+| `x.api.unarchive_chat_conversation` | Unarchive a Chat Conversation | إلغاء أرشفة محادثة دردشة | stub | `xop:unarchiveChatConversation` |
+| `x.api.unarchive_chat_conversation_legacy` | Unarchive a Chat Conversation Using the Legacy Route | إلغاء أرشفة محادثة دردشة عبر المسار القديم | stub | `xop:unarchiveChatConversationLegacy` |
+| `x.api.unblock_users_dms` | Unblock DMs | إلغاء حظر الرسائل المباشرة | stub | `xop:unblockUsersDms` |
+| `x.api.unfollow_list` | Unfollow List | إلغاء متابعة قائمة | stub | `xop:unfollowList` |
+| `x.api.unfollow_user` | Unfollow User | إلغاء متابعة مستخدم | stub | `xop:unfollowUser` |
+| `x.api.unlike_post` | Unlike Post | إلغاء الإعجاب بمنشور | stub | `xop:unlikePost` |
+| `x.api.unmute_broadcast_chat_user` | Unmute a User in a Broadcast Chat | إلغاء كتم مستخدم في دردشة بث | stub | `xop:unmuteBroadcastChatUser` |
+| `x.api.unmute_chat_conversation` | Unmute a Chat Conversation | إلغاء كتم محادثة دردشة | stub | `xop:unmuteChatConversation` |
+| `x.api.unmute_chat_user` | Unmute a User in Chat | إلغاء كتم مستخدم في الدردشة | stub | `xop:unmuteChatUser` |
+| `x.api.unmute_user` | Unmute User | إلغاء كتم مستخدم | stub | `xop:unmuteUser` |
+| `x.api.unpin_list` | Unpin List | إلغاء تثبيت قائمة | stub | `xop:unpinList` |
+| `x.api.unrepost_post` | Unrepost Post | التراجع عن إعادة نشر منشور | stub | `xop:unrepostPost` |
+| `x.api.update_activity_subscription` | Update X Activity Subscription | تحديث اشتراك في نشاط X | stub | `xop:updateActivitySubscription` |
+| `x.api.update_bot` | Update Bot | تحديث روبوت | stub | `xop:updateBot` |
+| `x.api.update_broadcast` | Update a Broadcast | تحديث بث مباشر | stub | `xop:updateBroadcast` |
+| `x.api.update_broadcast_state` | End a Broadcast | إنهاء بث مباشر | stub | `xop:updateBroadcastState` |
+| `x.api.update_chat_conversation_message_ttl` | Turn On Disappearing Messages in a Chat Conversation | تفعيل الرسائل المختفية في محادثة دردشة | stub | `xop:updateChatConversationMessageTtl` |
+| `x.api.update_chat_conversation_screen_capture` | Update Screen Capture Settings for a Chat Conversation | تحديث إعدادات التقاط الشاشة لمحادثة دردشة | stub | `xop:updateChatConversationScreenCapture` |
+| `x.api.update_chat_group` | Update a Chat Group Conversation | تحديث محادثة دردشة جماعية | stub | `xop:updateChatGroup` |
+| `x.api.update_chat_group_admin_settings` | Update the Admin-Only Settings of a Chat Group Conversation | تحديث الإعدادات المقصورة على المسؤولين في محادثة دردشة جماعية | stub | `xop:updateChatGroupAdminSettings` |
+| `x.api.update_chat_settings` | Update Chat Settings | تحديث إعدادات الدردشة | stub | `xop:updateChatSettings` |
+| `x.api.update_lists` | Update List | تحديث قائمة | stub | `xop:updateLists` |
+| `x.api.update_media_in_library` | Update Media Library Item | تحديث عنصر في مكتبة الوسائط | stub | `xop:updateMediaInLibrary` |
+| `x.api.update_rules` | Update Stream Rules | تحديث قواعد التدفق | stub | `xop:updateRules` |
+| `x.api.update_scheduled_broadcast` | Update a Scheduled Broadcast | تحديث بث مجدول | stub | `xop:updateScheduledBroadcast` |
+| `x.api.update_scheduled_call` | Update a Scheduled Call | تحديث مكالمة مجدولة | stub | `xop:updateScheduledCall` |
+| `x.api.update_source` | Rename a Stream Source | إعادة تسمية مصدر بث | stub | `xop:updateSource` |
+| `x.api.update_user_broadcast_state` | Publish or End a User's Broadcast | نشر بث مباشر لمستخدم أو إنهاؤه | stub | `xop:updateUserBroadcastState` |
+| `x.api.update_user_source` | Rename a User's Stream Source | إعادة تسمية مصدر بث لمستخدم | stub | `xop:updateUserSource` |
+| `x.api.upload_compliance_job_submission` | Upload Compliance Job Submission | رفع بيانات مهمة امتثال | stub | `xop:uploadComplianceJobSubmission` |
+| `x.api.users_id_block` | Block User | حظر مستخدم | stub | `xop:usersIdBlock` |
+| `x.api.users_id_unblock` | Unblock User | إلغاء حظر مستخدم | stub | `xop:usersIdUnblock` |
+| `x.api.validate_account_activity_subscription` | Validate Subscription | التحقق من الاشتراك | stub | `xop:validateAccountActivitySubscription` |
+| `x.api.validate_webhooks` | Validate Webhook | التحقق من خطاف الويب | stub | `xop:validateWebhooks` |
+| `x.api.webhooks.account_activity` | Webhooks: Account Activity and X Activity | خطافات الويب: نشاط الحساب ونشاط X | stub | `py:kazmax.modules.networks.x.adapters.webhooks:AccountActivityWebhooks` |
+| `x.api.webhooks.crc` | Answer X's CRC challenge | الرد على تحدي CRC من X | stub | `py:kazmax.modules.networks.x.ports:XWebhookPort.answer_crc` |
+| `x.api.webhooks.replay` | Replay missed webhook events | إعادة إرسال أحداث خطاف الويب الفائتة | stub | `py:kazmax.modules.networks.x.ports:XWebhookPort.replay_webhook` |
+| `x.api.webhooks.routing` | Route webhook events to their organisation | توجيه أحداث خطاف الويب إلى جهتها | stub | `py:kazmax.modules.networks.x.ports:XAccountRecordsPort.route_x_user` |
+| `x.api.webhooks.signature` | Check webhook signatures | التحقق من تواقيع خطافات الويب | stub | `py:kazmax.modules.networks.x.ports:XWebhookPort.verify_signature` |
+| `x.auth.app_bearer` | App-only access (bearer token) | وصول باسم التطبيق فقط (رمز الحامل) | stub | `py:kazmax.modules.networks.x.adapters.app_bearer:AppBearerAuth` |
+| `x.auth.callback` | Receive X's sign-in callback | استقبال رد X بعد تسجيل الدخول | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.parse_callback` |
+| `x.auth.oauth1` | Sign in with X (OAuth 1.0a) | تسجيل الدخول عبر X (OAuth 1.0a) | stub | `py:kazmax.modules.networks.x.adapters.oauth1:OAuth1UserAuth` |
+| `x.auth.oauth2_pkce` | Sign in with X (OAuth 2.0 with PKCE) | تسجيل الدخول عبر X (OAuth 2.0 مع PKCE) | stub | `py:kazmax.modules.networks.x.adapters.oauth2_pkce:OAuth2PkceAuth` |
+| `x.auth.request_signing` | Sign every request in one place | توقيع كل طلب في موضع واحد | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.authorization_header` |
+| `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.oauth2_revoke` |
+| `x.sim.account_status` | Simulated suspension and lock | تعليق وإقفال محاكيان | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_set_account_status` |
+| `x.sim.cassettes` | Save and load recorded cassettes | حفظ التسجيلات وتحميلها | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_save_cassette` |
+| `x.sim.clock` | Simulated clock | ساعة محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_advance_clock` |
+| `x.sim.delete_on_x` | Simulated deletion on X | حذف محاكى على X | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_delete_on_x` |
+| `x.sim.fake_x` | X simulator (a fake X) | محاكي X (منصة X وهمية) | stub | `py:kazmax.modules.networks.x.adapters.simulator:FakeX` |
+| `x.sim.faults` | Fault injection: timeouts, errors, limits | حقن الأعطال: انتهاء المهلة والأخطاء والحدود | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_fail_next` |
+| `x.sim.inject_activity` | Simulated webhook events | أحداث خطاف ويب محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_inject_activity` |
+| `x.sim.inject_chat` | Simulated X Chat messages | رسائل دردشة X محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_inject_chat_message` |
+| `x.sim.inject_dm` | Simulated direct messages | رسائل مباشرة محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_inject_dm` |
+| `x.sim.inject_mention` | Simulated mentions | إشارات محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_inject_mention` |
+| `x.sim.inject_post` | Simulated posts by others | منشورات محاكاة من الآخرين | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_inject_post` |
+| `x.sim.memory_records` | X store in memory, for development | مخزن X في الذاكرة لأغراض التطوير | stub | `py:kazmax.modules.networks.x.adapters.memory_records:InMemoryXRecords` |
+| `x.sim.plan` | Simulated API plan | خطة واجهة برمجية محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_set_plan` |
+| `x.sim.rate_limits` | Simulated rate limits | حدود معدل محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_set_rate_limit` |
+| `x.sim.record` | Record X answers for replay | تسجيل ردود X لإعادة تشغيلها | stub | `py:kazmax.modules.networks.x.adapters.recorder:RecordingX` |
+| `x.sim.replay` | Recorded X answers replayed in tests | إعادة تشغيل ردود X المسجّلة في الاختبارات | stub | `py:kazmax.modules.networks.x.adapters.replay:ReplayX` |
+| `x.sim.shadow` | Shadow mode: never sends to X | الوضع الظلي: لا يرسل شيئًا إلى X | stub | `py:kazmax.modules.networks.x.adapters.shadow:ShadowX` |
+| `x.workflow.chat.accept_request` | Accept an X Chat message request | قبول طلب مراسلة في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.accept_request` |
+| `x.workflow.chat.group` | Create an X Chat group | إنشاء مجموعة دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.create_group` |
+| `x.workflow.chat.ingest` | Receive an X Chat message | استقبال رسالة دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.ingest` |
+| `x.workflow.chat.keys` | Set up X Chat encryption keys | إعداد مفاتيح تشفير دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.setup_keys` |
+| `x.workflow.chat.mark_read` | Mark an X Chat conversation read | تعليم محادثة دردشة X كمقروءة | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.mark_read` |
+| `x.workflow.chat.media` | Send media in X Chat | إرسال وسائط في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.send_media` |
+| `x.workflow.chat.reply` | Reply in X Chat | الرد في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.reply` |
+| `x.workflow.chat.send` | Send an X Chat message | إرسال رسالة دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.send` |
+| `x.workflow.chat.settings` | X Chat settings: who may write | إعدادات دردشة X: من يمكنه المراسلة | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.settings` |
+| `x.workflow.chat.settings_update` | Change who may write in X Chat | تغيير من يمكنه المراسلة في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.update_settings` |
+| `x.workflow.chat.sync` | Fetch new X Chat messages | جلب رسائل دردشة X الجديدة | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.sync` |
+| `x.workflow.chat.typing` | Show typing in X Chat | إظهار مؤشر الكتابة في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.typing` |
+| `x.workflow.communities.get` | Show a Community | عرض مجتمع | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.community` |
+| `x.workflow.communities.list` | The account's Communities | مجتمعات الحساب | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.communities` |
+| `x.workflow.communities.post` | Post in a Community | النشر في مجتمع | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.post` |
+| `x.workflow.communities.reply` | Reply in a Community | الرد في مجتمع | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.reply` |
+| `x.workflow.communities.search` | Find Communities | البحث عن مجتمعات | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.search` |
+| `x.workflow.communities.track` | Keep a Community on the account's list | إضافة مجتمع إلى مجتمعات الحساب | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.track` |
+| `x.workflow.compliance.apply` | Apply deletions X reported | تطبيق عمليات الحذف التي أبلغت عنها X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.apply_job` |
+| `x.workflow.compliance.apply_event` | Apply one compliance event | تطبيق حدث امتثال واحد | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.apply_result` |
+| `x.workflow.compliance.forget` | Send X deletions to the memory forget path | إحالة عمليات الحذف في X إلى مسار النسيان في الذاكرة | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.forget` |
+| `x.workflow.compliance.poll` | Follow compliance jobs to the end | متابعة مهام الامتثال حتى انتهائها | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.poll_jobs` |
+| `x.workflow.compliance.posts_job` | Check kept posts against X | مطابقة المنشورات المحفوظة مع X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.start_posts_job` |
+| `x.workflow.compliance.schedule` | Run compliance checks on schedule | تشغيل فحوص الامتثال وفق الجدول | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.run_due` |
+| `x.workflow.compliance.stream` | Follow X's compliance streams | متابعة تدفقات الامتثال من X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.run_streams` |
+| `x.workflow.compliance.users_job` | Check kept users against X | مطابقة المستخدمين المحفوظين مع X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.start_users_job` |
+| `x.workflow.dm.block` | Block or allow a sender's DMs | حظر رسائل مرسِل أو السماح بها | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.block_sender` |
+| `x.workflow.dm.conversation` | Read a DM conversation | قراءة محادثة رسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.conversation` |
+| `x.workflow.dm.delete` | Delete a sent DM | حذف رسالة مباشرة مرسلة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.delete` |
+| `x.workflow.dm.draft_reply` | Draft a DM reply | صياغة رد على رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.draft_reply` |
+| `x.workflow.dm.group` | Start a group DM | بدء محادثة جماعية برسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.start_group` |
+| `x.workflow.dm.ingest` | Receive a direct message | استقبال رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.ingest` |
+| `x.workflow.dm.media` | Download a DM's media | تنزيل وسائط رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.download_media` |
+| `x.workflow.dm.opt_out` | Honour a request to stop messages | احترام طلب إيقاف الرسائل | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.opt_out` |
+| `x.workflow.dm.poll` | Fetch new direct messages | جلب الرسائل المباشرة الجديدة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.poll` |
+| `x.workflow.dm.reply` | Reply in a DM conversation | الرد في محادثة رسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.reply` |
+| `x.workflow.dm.send` | Send a direct message | إرسال رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.send` |
+| `x.workflow.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.create` |
+| `x.workflow.draft.discard` | Discard a draft | إلغاء مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.discard` |
+| `x.workflow.draft.generate` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.generate` |
+| `x.workflow.draft.generate_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.generate_thread` |
+| `x.workflow.draft.get` | Show a draft | عرض مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.draft` |
+| `x.workflow.draft.list` | List drafts | عرض المسودات | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.drafts` |
+| `x.workflow.draft.native_import` | Import drafts kept on X | استيراد المسودات المحفوظة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.import_native_drafts` |
+| `x.workflow.draft.native_save` | Save a draft on X | حفظ مسودة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.save_to_x` |
+| `x.workflow.draft.restore` | Restore an earlier version | استعادة نسخة سابقة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.restore_version` |
+| `x.workflow.draft.revise` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.revise` |
+| `x.workflow.draft.schedule` | Schedule a draft | جدولة مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.schedule` |
+| `x.workflow.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.submit_for_approval` |
+| `x.workflow.draft.translate` | Translate a draft between English and Arabic | ترجمة مسودة بين العربية والإنجليزية | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.translate` |
+| `x.workflow.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.unschedule` |
+| `x.workflow.draft.variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.generate_variants` |
+| `x.workflow.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.versions` |
+| `x.workflow.engage.block` | Block an account | حظر حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.block` |
+| `x.workflow.engage.bookmark` | Bookmark a post | حفظ منشور في الإشارات المرجعية | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.bookmark` |
+| `x.workflow.engage.follow` | Follow an account | متابعة حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.follow` |
+| `x.workflow.engage.hide_reply` | Hide a reply under the account's post | إخفاء رد تحت منشور الحساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.hide_reply` |
+| `x.workflow.engage.like` | Like a post | الإعجاب بمنشور | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.like` |
+| `x.workflow.engage.mute` | Mute an account | كتم حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.mute` |
+| `x.workflow.engage.policy` | Engagement policy check | فحص سياسة التفاعل | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.check_policy` |
+| `x.workflow.engage.repost` | Repost | إعادة النشر | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.repost` |
+| `x.workflow.engage.schedule_repost` | Schedule a repost | جدولة إعادة نشر | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.schedule_repost` |
+| `x.workflow.engage.unblock` | Unblock an account | إلغاء حظر حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.unblock` |
+| `x.workflow.engage.unbookmark` | Remove a bookmark | إزالة إشارة مرجعية | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.remove_bookmark` |
+| `x.workflow.engage.unfollow` | Unfollow an account | إلغاء متابعة حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.unfollow` |
+| `x.workflow.engage.unlike` | Remove a like | إلغاء الإعجاب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.unlike` |
+| `x.workflow.engage.unmute` | Unmute an account | إلغاء كتم حساب | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.unmute` |
+| `x.workflow.engage.unrepost` | Undo a repost | التراجع عن إعادة النشر | stub | `py:kazmax.modules.networks.x.services.engagement:XEngagementService.undo_repost` |
+| `x.workflow.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.add` |
+| `x.workflow.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.assign` |
+| `x.workflow.inbox.counts` | Inbox counts | أعداد صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.counts` |
+| `x.workflow.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.escalate` |
+| `x.workflow.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.item` |
+| `x.workflow.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.label` |
+| `x.workflow.inbox.list` | Unified inbox | صندوق الوارد الموحّد | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.items` |
+| `x.workflow.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.snooze` |
+| `x.workflow.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazmax.modules.networks.x.services.inbox:XInboxService.set_status` |
+| `x.workflow.intake.activity_subscribe` | Subscribe to X Activity events | الاشتراك في أحداث نشاط X | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.activity_subscribe` |
+| `x.workflow.intake.health` | Intake health | سلامة الاستقبال | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.health` |
+| `x.workflow.intake.mode` | Choose how mentions and messages arrive | اختيار طريقة وصول الإشارات والرسائل | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.set_mode` |
+| `x.workflow.intake.process` | Process received events | معالجة الأحداث المستقبَلة | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.process_pending` |
+| `x.workflow.intake.recover` | Recover events missed during downtime | استرداد الأحداث الفائتة أثناء التوقف | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.recover_gap` |
+| `x.workflow.intake.start` | Start receiving | بدء الاستقبال | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.start` |
+| `x.workflow.intake.stop` | Stop receiving | إيقاف الاستقبال | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.stop` |
+| `x.workflow.intake.stream` | Keep the filtered stream connected | إبقاء التدفق المرشّح متصلًا | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.run_stream` |
+| `x.workflow.intake.webhook_receive` | Take in webhook events | استقبال أحداث خطاف الويب | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.receive` |
+| `x.workflow.intake.webhook_register` | Register the webhook with X | تسجيل خطاف الويب لدى X | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.register_webhook` |
+| `x.workflow.intake.webhook_subscribe` | Subscribe an account to activity events | اشتراك حساب في أحداث النشاط | stub | `py:kazmax.modules.networks.x.services.intake:XIntakeService.subscribe_account` |
+| `x.workflow.lists.add_member` | Add someone to a list | إضافة شخص إلى قائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.add_member` |
+| `x.workflow.lists.create` | Create a list | إنشاء قائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.create` |
+| `x.workflow.lists.delete` | Delete a list | حذف قائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.delete` |
+| `x.workflow.lists.follow` | Follow or unfollow a list | متابعة قائمة أو إلغاء متابعتها | stub | `py:kazmax.modules.networks.x.services.lists:XListService.follow` |
+| `x.workflow.lists.import` | Import the account's lists from X | استيراد قوائم الحساب من X | stub | `py:kazmax.modules.networks.x.services.lists:XListService.import_lists` |
+| `x.workflow.lists.list` | The account's lists | قوائم الحساب | stub | `py:kazmax.modules.networks.x.services.lists:XListService.lists` |
+| `x.workflow.lists.members` | A list's members | أعضاء القائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.members` |
+| `x.workflow.lists.pin` | Pin or unpin a list | تثبيت قائمة أو إلغاء تثبيتها | stub | `py:kazmax.modules.networks.x.services.lists:XListService.pin` |
+| `x.workflow.lists.remove_member` | Remove someone from a list | إزالة شخص من قائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.remove_member` |
+| `x.workflow.lists.sync` | Bring a list's members in step | مزامنة أعضاء القائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.sync_members` |
+| `x.workflow.lists.timeline` | Read a list's posts | قراءة منشورات القائمة | stub | `py:kazmax.modules.networks.x.services.lists:XListService.timeline` |
+| `x.workflow.lists.update` | Rename or describe a list | إعادة تسمية قائمة أو وصفها | stub | `py:kazmax.modules.networks.x.services.lists:XListService.update` |
+| `x.workflow.live.chat` | Write in a broadcast's chat | الكتابة في دردشة البث | stub | `py:kazmax.modules.networks.x.services.live:XLiveService.chat` |
+| `x.workflow.live.end` | End a broadcast | إنهاء البث المباشر | stub | `py:kazmax.modules.networks.x.services.live:XLiveService.end` |
+| `x.workflow.live.list` | The account's broadcasts | البثوث المباشرة للحساب | stub | `py:kazmax.modules.networks.x.services.live:XLiveService.broadcasts` |
+| `x.workflow.live.moderate` | Mute or time out a viewer | كتم مشاهد أو إيقافه مؤقتًا | stub | `py:kazmax.modules.networks.x.services.live:XLiveService.moderate` |
+| `x.workflow.live.schedule` | Schedule a live broadcast | جدولة بث مباشر | stub | `py:kazmax.modules.networks.x.services.live:XLiveService.schedule` |
+| `x.workflow.live.start` | Go live | بدء البث المباشر | stub | `py:kazmax.modules.networks.x.services.live:XLiveService.go_live` |
+| `x.workflow.media.alt_text` | Describe a picture (alt text) | وصف الصورة (نص بديل) | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.set_alt_text` |
+| `x.workflow.media.check` | Check size and type before uploading | فحص الحجم والنوع قبل الرفع | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.check` |
+| `x.workflow.media.describe` | Suggest alt text for a person to check | اقتراح نص بديل ليراجعه شخص | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.suggest_alt_text` |
+| `x.workflow.media.library` | Keep media in the X media library | حفظ الوسائط في مكتبة وسائط X | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.add_to_library` |
+| `x.workflow.media.processing` | Wait for X to process a video | انتظار معالجة X للفيديو | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.wait_until_ready` |
+| `x.workflow.media.reupload` | Upload again after X forgot the media | إعادة الرفع بعد انتهاء صلاحية الوسائط لدى X | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.refresh_expired` |
+| `x.workflow.media.sensitive` | Sensitive media warning | تحذير من وسائط حساسة | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.mark_sensitive` |
+| `x.workflow.media.subtitles` | Add subtitles to a video | إضافة ترجمة نصية إلى فيديو | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.add_subtitles` |
+| `x.workflow.media.upload` | Upload media in chunks | رفع الوسائط على أجزاء | stub | `py:kazmax.modules.networks.x.services.media:XMediaService.upload` |
+| `x.workflow.mentions.backfill` | Fetch mentions missed during downtime | جلب الإشارات الفائتة أثناء التوقف | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.backfill` |
+| `x.workflow.mentions.conversation` | Read a mention's conversation | قراءة محادثة الإشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.conversation` |
+| `x.workflow.mentions.draft_reply` | Draft a reply to a mention | صياغة رد على إشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.draft_reply` |
+| `x.workflow.mentions.from_stream` | Mentions from the filtered stream | الإشارات من التدفق المرشّح | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.from_stream` |
+| `x.workflow.mentions.from_webhook` | Mentions from Account Activity | الإشارات من نشاط الحساب | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.from_webhook` |
+| `x.workflow.mentions.ingest` | Receive a mention | استقبال إشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.ingest` |
+| `x.workflow.mentions.list` | List mentions | عرض الإشارات | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.mentions` |
+| `x.workflow.mentions.poll` | Fetch new mentions on a timer | جلب الإشارات الجديدة دوريًا | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.poll` |
+| `x.workflow.mentions.reply` | Reply to a mention once approved | الرد على إشارة بعد الموافقة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.reply` |
+| `x.workflow.mentions.reset_cursor` | Restart mention reading from a point | إعادة قراءة الإشارات من نقطة محددة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.reset_cursor` |
+| `x.workflow.mentions.skip` | Skip a mention, with the reason | تخطي إشارة مع ذكر السبب | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.skip` |
+| `x.workflow.mentions.summon_detection` | Notice when the account is called into a thread | ملاحظة استدعاء الحساب إلى سلسلة محادثة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.is_summon` |
+| `x.workflow.mentions.triage` | Decide whether to answer a mention | تحديد ما إذا كان يُرد على الإشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.triage` |
+| `x.workflow.metrics.analytics` | Post analytics | تحليلات المنشورات | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.post_analytics` |
+| `x.workflow.metrics.collect_due` | Collect metrics on schedule after posting | جمع المقاييس وفق جدول بعد النشر | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.collect_due` |
+| `x.workflow.metrics.follower_changes` | Who followed and unfollowed | من تابع ومن ألغى المتابعة | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.follower_changes` |
+| `x.workflow.metrics.follower_snapshot` | Snapshot followers | لقطة للمتابعين | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.follower_snapshot` |
+| `x.workflow.metrics.media` | Media analytics | تحليلات الوسائط | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.media_analytics` |
+| `x.workflow.metrics.poll_results` | Read a poll's results | قراءة نتائج استطلاع الرأي | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.poll_results` |
+| `x.workflow.metrics.posts` | Collect post metrics | جمع مقاييس المنشورات | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.collect_posts` |
+| `x.workflow.metrics.top_posts` | Best-performing posts | المنشورات الأفضل أداءً | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.top_posts` |
+| `x.workflow.metrics.users` | Collect account metrics | جمع مقاييس الحساب | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.collect_account` |
+| `x.workflow.monitor.competitor` | Competitor snapshot | لقطة عن المنافس | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.competitor_snapshot` |
+| `x.workflow.monitor.create` | Watch a keyword, search or account | مراقبة كلمة أو بحث أو حساب | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.create` |
+| `x.workflow.monitor.delete` | Stop and remove a monitor | إيقاف مراقبة وحذفها | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.delete` |
+| `x.workflow.monitor.from_stream` | Monitor matches from the stream | مطابقات المراقبة من التدفق | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.on_stream_event` |
+| `x.workflow.monitor.list` | List monitors | عرض المراقبات | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.monitors` |
+| `x.workflow.monitor.matches` | Posts a monitor found | المنشورات التي عثرت عليها المراقبة | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.matches` |
+| `x.workflow.monitor.pause` | Pause or resume a monitor | إيقاف مراقبة مؤقتًا أو استئنافها | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.set_active` |
+| `x.workflow.monitor.run` | Run a monitor's search now | تشغيل بحث المراقبة الآن | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.run` |
+| `x.workflow.monitor.run_due` | Run every monitor that is due | تشغيل كل المراقبات المستحقة | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.run_due` |
+| `x.workflow.monitor.share_of_voice` | Share of voice inputs | مدخلات حصة الحضور في المحادثات | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.share_of_voice` |
+| `x.workflow.monitor.spike_alert` | Alert on a sudden rise | التنبيه عند ارتفاع مفاجئ | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.check_spike` |
+| `x.workflow.monitor.stream_rules` | Keep stream rules in step with monitors | مزامنة قواعد التدفق مع المراقبات | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.sync_stream_rules` |
+| `x.workflow.monitor.update` | Change a monitor | تعديل مراقبة | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.update` |
+| `x.workflow.monitor.validate_query` | Check a search query before saving | فحص استعلام البحث قبل حفظه | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.validate_query` |
+| `x.workflow.monitor.volume` | Mention volume over time | حجم الإشارات عبر الزمن | stub | `py:kazmax.modules.networks.x.services.monitors:XMonitorService.volume` |
+| `x.workflow.news.get` | Read a news story | قراءة قصة إخبارية | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.news_story` |
+| `x.workflow.news.search` | Search X's news | البحث في أخبار X | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.search_news` |
+| `x.workflow.news.watch` | Watch news on chosen subjects | متابعة الأخبار في موضوعات مختارة | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.watch_news` |
+| `x.workflow.notes.delete` | Delete a note the account wrote | حذف ملاحظة كتبها الحساب | stub | `py:kazmax.modules.networks.x.services.notes:XCommunityNotesService.delete` |
+| `x.workflow.notes.eligible` | Posts that may receive a note | منشورات قابلة لإضافة ملاحظة | stub | `py:kazmax.modules.networks.x.services.notes:XCommunityNotesService.eligible_posts` |
+| `x.workflow.notes.evaluate` | Evaluate a note before writing it | تقييم ملاحظة قبل كتابتها | stub | `py:kazmax.modules.networks.x.services.notes:XCommunityNotesService.evaluate` |
+| `x.workflow.notes.list` | Notes kept for the account | الملاحظات المحفوظة للحساب | stub | `py:kazmax.modules.networks.x.services.notes:XCommunityNotesService.notes` |
+| `x.workflow.notes.watch` | Notice Community Notes on the account's posts | رصد ملاحظات المجتمع على منشورات الحساب | stub | `py:kazmax.modules.networks.x.services.notes:XCommunityNotesService.watch_own_posts` |
+| `x.workflow.notes.write` | Write a Community Note | كتابة ملاحظة مجتمع | stub | `py:kazmax.modules.networks.x.services.notes:XCommunityNotesService.write` |
+| `x.workflow.notes.written` | Notes the account wrote | الملاحظات التي كتبها الحساب | stub | `py:kazmax.modules.networks.x.services.notes:XCommunityNotesService.written` |
+| `x.workflow.policy.automation_rules` | X's automation rules, as floors | قواعد الأتمتة في X كحدود دنيا | stub | `py:kazmax.modules.networks.x.ports:XAutomationRules` |
+| `x.workflow.policy.dm` | Direct message policy | سياسة الرسائل المباشرة | stub | `py:kazmax.modules.networks.x.ports:XDirectMessagePolicy` |
+| `x.workflow.policy.engagement` | Engagement policy | سياسة التفاعل | stub | `py:kazmax.modules.networks.x.ports:XEngagementPolicy` |
+| `x.workflow.policy.media` | Media policy: alt text, sizes and types | سياسة الوسائط: النص البديل والأحجام والأنواع | stub | `py:kazmax.modules.networks.x.ports:XMediaPolicy` |
+| `x.workflow.policy.posting` | Posting policy | سياسة النشر | stub | `py:kazmax.modules.networks.x.ports:XPostingPolicy` |
+| `x.workflow.policy.reply` | Automatic reply policy | سياسة الردود التلقائية | stub | `py:kazmax.modules.networks.x.ports:XReplyPolicy` |
+| `x.workflow.policy.thread` | Thread policy | سياسة سلاسل المنشورات | stub | `py:kazmax.modules.networks.x.ports:XThreadPolicy` |
+| `x.workflow.publish.article` | Publish a long-form article | نشر مقالة مطوّلة | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_article` |
+| `x.workflow.publish.capability_check` | Plan check before posting | فحص الخطة قبل النشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_capability` |
+| `x.workflow.publish.community` | Post to a Community | النشر في مجتمع | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_to_community` |
+| `x.workflow.publish.delete` | Delete a published post | حذف منشور بعد نشره | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.delete_post` |
+| `x.workflow.publish.disclosure` | Disclosure labels: made with AI, paid partnership | وسوم الإفصاح: مصنوع بالذكاء الاصطناعي، شراكة مدفوعة | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.apply_disclosures` |
+| `x.workflow.publish.draft` | Publish an approved draft | نشر مسودة معتمدة | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_draft` |
+| `x.workflow.publish.duplicate_guard` | Duplicate guard | منع التكرار | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_duplicate` |
+| `x.workflow.publish.edit` | Edit a published post | تعديل منشور بعد نشره | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.edit_post` |
+| `x.workflow.publish.effect_journal` | Record the post in the effect journal before sending | تسجيل المنشور في سجل الآثار قبل إرساله | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.record_intent` |
+| `x.workflow.publish.get` | Show a publication | عرض سجل نشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publication` |
+| `x.workflow.publish.kill_switch_check` | Stop-all switch check | فحص مفتاح الإيقاف الشامل | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_kill_switch` |
+| `x.workflow.publish.length_check` | Weighted length check | فحص الطول الموزون | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_length` |
+| `x.workflow.publish.list` | List publications | عرض سجلات النشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publications` |
+| `x.workflow.publish.long_posts` | Long posts beyond 280 characters | منشورات طويلة تتجاوز 280 حرفًا | stub | `py:kazmax.modules.networks.x.ports:XCapabilityPort.max_post_length` |
+| `x.workflow.publish.media_check` | Media check: alt text required | فحص الوسائط: النص البديل إلزامي | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_media` |
+| `x.workflow.publish.ownership` | Act only on posts the agent published | التصرف فقط في المنشورات التي نشرها الوكيل | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_ownership` |
+| `x.workflow.publish.policy_check` | Posting policy check | فحص سياسة النشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_policy` |
+| `x.workflow.publish.poll` | Publish a poll | نشر استطلاع رأي | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_poll` |
+| `x.workflow.publish.post` | Publish a post | نشر منشور | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_post` |
+| `x.workflow.publish.prepare` | Run every check without posting | إجراء كل الفحوص دون نشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.prepare` |
+| `x.workflow.publish.preview` | Preview a post for its approval card | معاينة المنشور لبطاقة الموافقة | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.preview` |
+| `x.workflow.publish.quota_check` | Quota check before posting | فحص الحصة قبل النشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_quota` |
+| `x.workflow.publish.quote` | Publish a quote | نشر اقتباس | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_quote` |
+| `x.workflow.publish.rate_limit_check` | Rate-limit check before posting | فحص حد المعدل قبل النشر | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.check_rate_limit` |
+| `x.workflow.publish.reconcile` | Check X after an unknown outcome | التحقق على X بعد نتيجة غير معروفة | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.reconcile` |
+| `x.workflow.publish.reconcile_sweep` | Check every unknown outcome | التحقق من كل النتائج غير المعروفة | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.reconcile_pending` |
+| `x.workflow.publish.reply` | Publish a reply | نشر رد | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_reply` |
+| `x.workflow.publish.reply_settings` | Who may reply to a post | من يمكنه الرد على المنشور | stub | `py:kazmax.modules.networks.x.ports:XReplySettings` |
+| `x.workflow.publish.scheduled` | Publish a scheduled post when its time comes | نشر منشور مجدول عند حلول موعده | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_scheduled` |
+| `x.workflow.publish.thread` | Publish a thread | نشر سلسلة منشورات | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.publish_thread` |
+| `x.workflow.publish.thread_numbering` | Thread numbering, with Arabic-Indic digits too | ترقيم السلاسل، ومنه الأرقام العربية المشرقية | stub | `py:kazmax.modules.networks.x.ports:XThreadNumbering` |
+| `x.workflow.publish.thread_resume` | Resume a thread that stopped | استكمال سلسلة منشورات متوقفة | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.resume_thread` |
+| `x.workflow.publish.thread_split` | Split a long text into a thread | تقسيم نص طويل إلى سلسلة منشورات | stub | `py:kazmax.modules.networks.x.services.publishing:XPublishingService.split_thread` |
+| `x.workflow.records.postgres` | Store of X content and observations | مخزن محتوى X وما رُصد منه | stub | `py:kazmax.modules.networks.x.adapters.records:PostgresXContentRecords` |
+| `x.workflow.spaces.announce` | Announce a Space in a post | الإعلان عن مساحة في منشور | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.announce` |
+| `x.workflow.spaces.buyers` | Who bought tickets | مشترو التذاكر | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.ticket_buyers` |
+| `x.workflow.spaces.get` | Show a Space | عرض مساحة | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.space` |
+| `x.workflow.spaces.posts` | Posts shared in a Space | المنشورات المشارَكة في مساحة | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.posts` |
+| `x.workflow.spaces.search` | Find Spaces | البحث عن مساحات | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.search` |
+| `x.workflow.spaces.watch` | Watch hosts' Spaces | متابعة مساحات المضيفين | stub | `py:kazmax.modules.networks.x.services.spaces:XSpacesService.watch_hosts` |
+| `x.workflow.table.bookmarks` | Table: bookmarks | جدول: الإشارات المرجعية | stub | `table:x_bookmarks` |
+| `x.workflow.table.chat_conversations` | Table: X Chat conversations | جدول: محادثات دردشة X | stub | `table:x_chat_conversations` |
+| `x.workflow.table.chat_messages` | Table: X Chat messages | جدول: رسائل دردشة X | stub | `table:x_chat_messages` |
+| `x.workflow.table.communities` | Table: Communities | جدول: المجتمعات | stub | `table:x_communities` |
+| `x.workflow.table.community_notes` | Table: Community Notes | جدول: ملاحظات المجتمع | stub | `table:x_community_notes` |
+| `x.workflow.table.dm_conversations` | Table: DM conversations | جدول: محادثات الرسائل المباشرة | stub | `table:x_dm_conversations` |
+| `x.workflow.table.dm_events` | Table: DM events | جدول: أحداث الرسائل المباشرة | stub | `table:x_dm_events` |
+| `x.workflow.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:x_draft_versions` |
+| `x.workflow.table.drafts` | Table: drafts | جدول: المسودات | stub | `table:x_drafts` |
+| `x.workflow.table.follow_snapshots` | Table: follower snapshots | جدول: لقطات المتابعين | stub | `table:x_follow_snapshots` |
+| `x.workflow.table.inbox_items` | Table: unified inbox items | جدول: عناصر صندوق الوارد الموحّد | stub | `table:x_inbox_items` |
+| `x.workflow.table.likes` | Table: likes given | جدول: الإعجابات الممنوحة | stub | `table:x_likes` |
+| `x.workflow.table.list_members` | Table: list members | جدول: أعضاء القوائم | stub | `table:x_list_members` |
+| `x.workflow.table.lists` | Table: lists | جدول: القوائم | stub | `table:x_lists` |
+| `x.workflow.table.media` | Table: media and alt text | جدول: الوسائط ونصوصها البديلة | stub | `table:x_media` |
+| `x.workflow.table.mentions` | Table: mentions | جدول: الإشارات | stub | `table:x_mentions` |
+| `x.workflow.table.monitor_matches` | Table: posts monitors found | جدول: المنشورات التي عثرت عليها المراقبات | stub | `table:x_monitor_matches` |
+| `x.workflow.table.monitors` | Table: monitors | جدول: المراقبات | stub | `table:x_monitors` |
+| `x.workflow.table.polls` | Table: polls | جدول: استطلاعات الرأي | stub | `table:x_polls` |
+| `x.workflow.table.post_metrics` | Table: post metrics | جدول: مقاييس المنشورات | stub | `table:x_post_metrics` |
+| `x.workflow.table.posts` | Table: posts seen on X | جدول: المنشورات المرصودة على X | stub | `table:x_posts` |
+| `x.workflow.table.publications` | Table: published posts and their ownership | جدول: المنشورات المنشورة وملكيتها | stub | `table:x_publications` |
+| `x.workflow.table.spaces` | Table: Spaces | جدول: المساحات | stub | `table:x_spaces` |
+| `x.workflow.table.thread_items` | Table: thread items | جدول: عناصر السلاسل | stub | `table:x_thread_items` |
+| `x.workflow.table.threads` | Table: threads | جدول: سلاسل المنشورات | stub | `table:x_threads` |
+| `x.workflow.table.trends_snapshots` | Table: trends snapshots | جدول: لقطات الموضوعات الرائجة | stub | `table:x_trends_snapshots` |
+| `x.workflow.table.user_metrics` | Table: account metrics | جدول: مقاييس الحسابات | stub | `table:x_user_metrics` |
+| `x.workflow.trends.by_location` | Trends of a place | الموضوعات الرائجة في مكان | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.by_location` |
+| `x.workflow.trends.locations` | Places with trends | الأماكن التي لها موضوعات رائجة | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.locations` |
+| `x.workflow.trends.personalized` | Trends for the account | الموضوعات الرائجة للحساب | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.personalized` |
+| `x.workflow.trends.snapshot` | Keep a trends snapshot | حفظ لقطة للموضوعات الرائجة | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.snapshot` |
+| `x.workflow.trends.watch` | Alert when a watched topic trends | التنبيه عند رواج موضوع مراقَب | stub | `py:kazmax.modules.networks.x.services.trends:XTrendsService.watch` |
+| `x.workflow.usage.alerts` | Alert near and at the limit | التنبيه عند الاقتراب من الحد وبلوغه | stub | `py:kazmax.modules.networks.x.services.usage:XUsageService.check_thresholds` |
+| `x.workflow.usage.credits` | Read pay-per-use credits | قراءة أرصدة الدفع حسب الاستخدام | stub | `py:kazmax.modules.networks.x.services.usage:XUsageService.read_credits` |
+| `x.workflow.usage.developer_account` | The developer account behind the app | حساب المطوّر الذي يقف وراء التطبيق | stub | `py:kazmax.modules.networks.x.services.usage:XUsageService.developer_account` |
+| `x.workflow.usage.plan_view` | What the plan allows and what is used | ما تسمح به الخطة وما استُهلك منها | stub | `py:kazmax.modules.networks.x.services.usage:XUsageService.plan_view` |
+| `x.workflow.usage.rate_limits` | Rate limits now | حدود المعدل الحالية | stub | `py:kazmax.modules.networks.x.services.usage:XUsageService.rate_limits` |
+| `x.workflow.usage.read` | Read X's usage count | قراءة عدّاد الاستخدام لدى X | stub | `py:kazmax.modules.networks.x.services.usage:XUsageService.read_usage` |
+| `x.workflow.usage.snapshot` | Keep a usage snapshot | حفظ لقطة للاستخدام | stub | `py:kazmax.modules.networks.x.services.usage:XUsageService.snapshot` |
+| `x.workflow.users.affiliates` | The organisation's affiliated accounts | الحسابات التابعة للجهة | stub | `py:kazmax.modules.networks.x.services.users:XUserService.affiliates` |
+| `x.workflow.users.blocked` | Blocked accounts | الحسابات المحظورة | stub | `py:kazmax.modules.networks.x.services.users:XUserService.blocked` |
+| `x.workflow.users.by_username` | Look up by handle | البحث باسم المستخدم | stub | `py:kazmax.modules.networks.x.services.users:XUserService.lookup_username` |
+| `x.workflow.users.followers` | A user's followers | متابعو المستخدم | stub | `py:kazmax.modules.networks.x.services.users:XUserService.followers` |
+| `x.workflow.users.following` | Who a user follows | من يتابعهم المستخدم | stub | `py:kazmax.modules.networks.x.services.users:XUserService.following` |
+| `x.workflow.users.lookup` | Look up an X user | البحث عن مستخدم على X | stub | `py:kazmax.modules.networks.x.services.users:XUserService.lookup` |
+| `x.workflow.users.muted` | Muted accounts | الحسابات المكتومة | stub | `py:kazmax.modules.networks.x.services.users:XUserService.muted` |
+| `x.workflow.users.refresh` | Refresh a profile; handles change | تحديث الملف الشخصي؛ أسماء المستخدمين تتغير | stub | `py:kazmax.modules.networks.x.services.users:XUserService.refresh_profile` |
+| `x.workflow.users.relationship` | Relationship with the account | العلاقة مع الحساب | stub | `py:kazmax.modules.networks.x.services.users:XUserService.relationship` |
+| `x.workflow.users.search` | Search X users | البحث عن مستخدمي X | stub | `py:kazmax.modules.networks.x.services.users:XUserService.search` |

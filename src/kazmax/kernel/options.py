@@ -29,7 +29,7 @@ class Option:
 
     * ``py:<module>:<qualified name>``: a class, function or method;
     * ``table:<name>``: a table that a migration creates, legacy or a module's;
-    * ``xop:<operationId>``: an operation in ``kazmax/adapters/x/operations.json``.
+    * ``xop:<operationId>``: an operation in ``kazmax/modules/networks/x/adapters/operations.json``.
     """
 
     id: str

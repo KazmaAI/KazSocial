@@ -23,7 +23,6 @@ _AREAS: dict[str, Area] = {
     "tool": Area.TOOLS,
     "moderation": Area.MODERATION,
     "analytics": Area.ANALYTICS,
-    "eval": Area.TESTING,
 }
 
 

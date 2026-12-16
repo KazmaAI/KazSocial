@@ -19,7 +19,7 @@ from kazmax.options.model import Option, Status
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = PACKAGE_ROOT / "db" / "migrations"
-X_OPERATIONS = PACKAGE_ROOT / "adapters" / "x" / "operations.json"
+X_OPERATIONS = PACKAGE_ROOT / "modules" / "networks" / "x" / "adapters" / "operations.json"
 
 ID_PATTERN = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
 _CREATE_TABLE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)", re.IGNORECASE)

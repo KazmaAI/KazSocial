@@ -153,7 +153,7 @@ def test_ids_use_only_the_intelligence_prefixes() -> None:
 
 def test_prefix_checks_catch_a_foreign_option() -> None:
     title = Bilingual("Sample", "عينة")
-    bad = (Option("x.api.sample", Area.X_API, title, "py:kazmax.kernel.ids:new_id"),
+    bad = (Option("x.api.sample", Area.CHANNELS, title, "py:kazmax.kernel.ids:new_id"),
            Option("memory.sample", Area.AGENT, title, "py:kazmax.kernel.ids:new_id"))
     assert foreign_ids(bad) == ["x.api.sample"]
     assert wrong_areas(bad) == ["x.api.sample", "memory.sample"]

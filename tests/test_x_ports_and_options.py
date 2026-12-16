@@ -13,15 +13,13 @@ from uuid import UUID
 
 import pytest
 
-import kazmax.ports.x as x_ports
+import kazmax.modules.networks.x.ports as x_ports
 from kazmax.options.anchors import ID_PATTERN, problems
-from kazmax.options.areas.x import OPTIONS
-from kazmax.options.model import Area
+from kazmax.modules.networks.x.options import OPTIONS
 from kazmax.kernel.base import Port, is_tenantless
 
 ARCHITECTURE = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
-PREFIXES = {"x.account.": Area.X_ACCOUNTS, "x.auth.": Area.X_ACCOUNTS, "x.api.": Area.X_API,
-            "x.workflow.": Area.X_WORKFLOWS, "x.sim.": Area.TESTING}
+PREFIXES = ("x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.")
 #: Port methods that run before any organisation is known. A new one is a decision.
 TENANTLESS = {
     "XApiPort.openapi_spec", "XAuthPort.parse_callback", "XAuthPort.attempt_tenant",
@@ -113,9 +111,8 @@ def test_option_ids_are_unique_dotted_and_use_only_x_prefixes() -> None:
     assert len(ids) == len(set(ids))
     for opt in OPTIONS:
         assert ID_PATTERN.fullmatch(opt.id), opt.id
-        area = next((a for p, a in PREFIXES.items() if opt.id.startswith(p)), None)
-        assert area is not None, f"{opt.id} uses another part's prefix"
-        assert opt.area is area, opt.id
+        assert opt.id.startswith(PREFIXES), f"{opt.id} uses another part's prefix"
+        assert opt.area == "networks.x", opt.id
 
 
 def test_titles_are_bilingual_and_not_copied() -> None:
@@ -152,8 +149,9 @@ def test_requires_name_declared_x_options() -> None:
 
 
 def test_every_py_anchor_resolves_to_x_code() -> None:
-    allowed = ("py:kazmax.ports.x:", "py:kazmax.adapters.x.", "py:kazmax.services.x.",
-               "py:kazmax.options.areas.x:")
+    allowed = ("py:kazmax.modules.networks.x.ports:", "py:kazmax.modules.networks.x.adapters.",
+               "py:kazmax.modules.networks.x.services.",
+               "py:kazmax.modules.networks.x.options:")
     for opt in OPTIONS:
         if opt.anchor.startswith("py:"):
             assert opt.anchor.startswith(allowed), opt.anchor

@@ -11,7 +11,7 @@ Read [docs/06-architecture.md](06-architecture.md) first.
 - Third-party packages are imported only by adapters, inside the method that
   needs them, never at module top. A vendor SDK lives in one adapter package
   (`SDK_HOMES` in `src/kazmax/options/gates.py`). For example, X's official
-  SDK, `xdk`, is used only in `kazmax.adapters.x`, behind `XApiPort`; see
+  SDK, `xdk`, is used only in `kazmax.modules.networks.x.adapters`, behind `XApiPort`; see
   [AGENTS.md](../AGENTS.md), "The X API client".
 - Lines are at most 110 characters.
 

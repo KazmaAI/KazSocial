@@ -302,7 +302,7 @@ def third_party_top_imports(sources: dict[str, tuple[str, bool]]) -> list[str]:
 
 #: A vendor SDK lives in exactly one adapter package (AGENTS.md, "Third-party packages").
 SDK_HOMES: dict[str, str] = {
-    "xdk": "kazmax.adapters.x",  # X's official SDK, only behind XApiPort
+    "xdk": "kazmax.modules.networks.x.adapters",  # X's official SDK, only behind XApiPort
 }
 
 
@@ -313,7 +313,9 @@ def outside_package_problems(sources: dict[str, tuple[str, bool]],
     allowed = set(sys.stdlib_module_names) | ROOT_ALLOWED
     out = []
     for modname, (text, is_package) in sorted(sources.items()):
-        in_adapters = modname.startswith("kazmax.adapters.")
+        parts = modname.split(".")
+        in_adapters = modname.startswith("kazmax.adapters.") or (
+            modname.startswith("kazmax.modules.") and "adapters" in parts)
         for name, line, _ in _imports(ast.parse(text), modname, is_package):
             root = name.split(".")[0]
             if not root or root in allowed:

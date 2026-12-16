@@ -610,6 +610,12 @@ Still before wiring anything:
    are the `METRICS` registry. `x_quota_used` is not one of them.
    **Evals done 16 Dec 2026.** `kazmax.modules.evals`. Nothing in step 5 is wired.
 6. Move X into `networks.x`, with XDK only and its floors.
+   **6a, the move, 16 Dec 2026.** The contract, services, adapters, tables
+   and options are in `kazmax.modules.networks.x`. `client_v2` is gone.
+   XDK is the only client, behind `XApiPort`, and it is not wired. The X
+   record classes and the `x_*` tables still disagree, so the records do not
+   name the tables yet. The next commit keeps an `x_*` table only when X
+   alone has that idea, and reconciles the records that remain.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does

@@ -111,7 +111,7 @@ def test_import_checker_catches_imports_across_module_boundaries(sample_tree: Sa
         "services/internals.py": f'"""S."""\nfrom {pkg}.conversations.services import x\n',
         "services/undeclared.py": f'"""S."""\nfrom {pkg}.agent.ports import Run\n',
         "services/legacy.py": '"""S."""\nfrom kazmax.services.memory import writer\n',
-        "services/contract.py": '"""S."""\nfrom kazmax.ports.x import XAccountId\n',
+        "services/contract.py": '"""S."""\nfrom kazmax.ports.base import Port\n',
         "services/relative.py": '"""S."""\nfrom . import internals\nfrom ..ports import Fact\n',
         "services/package.py": f'"""S."""\nfrom {pkg}.conversations import ports\n',
         "adapters/__init__.py": '"""A."""\n',

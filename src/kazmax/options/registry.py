@@ -15,7 +15,6 @@ from kazmax.options.model import Option
 #: here; ``tests/test_gates.py`` fails on one that is not.
 AREA_MODULES: tuple[str, ...] = (
     "kazmax.options.areas.core",
-    "kazmax.options.areas.x",
     "kazmax.options.areas.people",
     "kazmax.options.areas.intelligence",
     "kazmax.options.areas.platform",
