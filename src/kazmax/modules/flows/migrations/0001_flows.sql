@@ -115,6 +115,7 @@ create policy flows_tenant on flows using (tenant_id = current_setting('kazmax.t
 -- One pass of one flow. No message text. action_id is the action this run took,
 -- kept after the flow itself changes or is deleted.
 -- Deleting the interaction removes the run. The slot that survives that is flow_answers.
+-- The run, the interaction it names and the slot it holds are one account.
 create table flow_runs (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
@@ -136,6 +137,8 @@ create table flow_runs (
     check (action_id not in ('flows.answer', 'flows.send_private')
         or status in ('refused', 'failed')
         or answer_id is not null),
+    check (interaction_id is null or account_id is not null),
+    check (answer_id is null or account_id is not null),
     foreign key (tenant_id, flow_id) references flows (tenant_id, id) on delete set null (flow_id),
     foreign key (tenant_id, interaction_id) references conv_interactions (tenant_id, id) on delete cascade,
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete set null (account_id),
@@ -184,6 +187,71 @@ alter table flow_answers force row level security;
 create policy flow_answers_tenant on flow_answers using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 alter table flow_runs
     add foreign key (tenant_id, answer_id) references flow_answers (tenant_id, id) on delete cascade;
+
+-- The run, the interaction it names and the slot it holds are one account.
+-- The interaction's account comes from conversations. This module does not read that table.
+create function kazmax_flow_run_same_account() returns trigger
+    language plpgsql as $$
+declare
+    other uuid;
+begin
+    if new.interaction_id is not null then
+        if kazmax_interaction_account(new.tenant_id, new.interaction_id)
+           is distinct from new.account_id then
+            raise exception 'the run and its interaction name different accounts'
+                using errcode = 'check_violation';
+        end if;
+    end if;
+    if new.answer_id is not null then
+        select account_id into other from flow_answers
+            where tenant_id = new.tenant_id and id = new.answer_id;
+        if other is distinct from new.account_id then
+            raise exception 'the run and its slot name different accounts'
+                using errcode = 'check_violation';
+        end if;
+    end if;
+    return new;
+end;
+$$;
+create trigger flow_runs_same_account before insert or update on flow_runs
+    for each row execute function kazmax_flow_run_same_account();
+
+-- An interaction or a slot cannot change account while a run still names it.
+create function kazmax_freeze_interaction_account() returns trigger
+    language plpgsql as $$
+begin
+    if new.account_id is distinct from old.account_id then
+        if exists (
+            select 1 from flow_runs
+                where tenant_id = old.tenant_id and interaction_id = old.id
+        ) then
+            raise exception 'an interaction with a run changed account'
+                using errcode = 'check_violation';
+        end if;
+    end if;
+    return new;
+end;
+$$;
+create trigger conv_interactions_freeze_account before update on conv_interactions
+    for each row execute function kazmax_freeze_interaction_account();
+
+create function kazmax_freeze_answer_account() returns trigger
+    language plpgsql as $$
+begin
+    if new.account_id is distinct from old.account_id then
+        if exists (
+            select 1 from flow_runs
+                where tenant_id = old.tenant_id and answer_id = old.id
+        ) then
+            raise exception 'a slot with a run changed account'
+                using errcode = 'check_violation';
+        end if;
+    end if;
+    return new;
+end;
+$$;
+create trigger flow_answers_freeze_account before update on flow_answers
+    for each row execute function kazmax_freeze_answer_account();
 
 -- Drop the slot of a refused or failed reply. A done or unknown run keeps its slot.
 create function kazmax_release_flow_answer(p_tenant uuid, p_account uuid, p_post_key text)

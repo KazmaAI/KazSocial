@@ -163,6 +163,22 @@ alter table conv_interactions enable row level security;
 alter table conv_interactions force row level security;
 create policy conv_interactions_tenant on conv_interactions using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
+-- The account of one interaction. A run that names the interaction must use this
+-- account. The row is locked so the account cannot change under that run.
+create function kazmax_interaction_account(p_tenant uuid, p_interaction uuid)
+    returns uuid
+    language plpgsql
+    as $$
+declare
+    found uuid;
+begin
+    select account_id into found from conv_interactions
+        where tenant_id = p_tenant and id = p_interaction
+        for share;
+    return found;
+end;
+$$;
+
 -- What an account may say, before it is published.
 create table conv_drafts (
     id uuid primary key,

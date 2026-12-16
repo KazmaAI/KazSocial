@@ -10,14 +10,14 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, the X terms were read on 16 Dec 2026, and X now lives in `networks.x`. Nothing is wired. The X tables are not deduped yet. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO: the flow rules are in, the X terms were read on 16 Dec 2026, and X now lives in `networks.x`. A reply run, its interaction and its slot share one account. Nothing is wired. The X table plan still has to be corrected before the merge. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,774 pass, including the schema load when
+- **Tests:** 1,775 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -110,7 +110,8 @@ trigger id. The agent does not import flows.
    approval does not skip the governor. Runs store ids, not message text.
    A reply claims `flow_answers` in the same transaction as the run. Refused
    and failed release the slot. Unknown keeps it. The database rejects a
-   reply run with no slot. `flows`, `flow_runs` and `flow_answers` are data class `flows`, personal,
+   reply run with no slot. The run, its interaction and its slot name one
+   account. `flows`, `flow_runs` and `flow_answers` are data class `flows`, personal,
    and the Postgres adapter implements `ErasurePort`.
 2. **Step 5 is done.** Analytics is `kazmax.modules.analytics`. Evals is
    `kazmax.modules.evals`. `analytics.metric.x_quota_used` points at
@@ -130,10 +131,10 @@ trigger id. The agent does not import flows.
    `XNetwork` implements `NetworkPort` and is unwired. `x.network`, `x.summon`,
    the floors and `x.quota_used` are registered.
    The X record classes do not name the `x_*` tables yet, because the columns
-   disagree. Next: use the conversations tables for accounts, people,
-   interactions, drafts, publications and the inbox, and list every `x_*`
-   table. Then the tools, the foreign keys and `ActionType`, then the
-   deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
+   disagree. The run, its interaction and its slot now share one account.
+   Next: correct the X table plan in docs/08 (point F as accepted, with the
+   owner's changes), then merge the shared tables. Then the tools, the
+   foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
    **ready**: declare each as a stub module, or a stub adapter of the
@@ -223,6 +224,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, one account. A reply run, its interaction and its
+  slot name one account. Postgres rejects a foreign slot, a foreign
+  interaction and an account change under a run. Retention still removes the
+  run and keeps the slot. Forgetting the slot still removes the run. Release
+  of a refused run still keeps the run. 1,775 tests. Catalogue unchanged.
+  Nothing wired. Next: correct the X table plan before the merge.
 - **16 Dec 2026**, step 6a, the table plan. docs/08 lists all 37 `x_` tables:
   keep, replace or remove, with the reason. Point F removes follower
   lists and list members, and limits monitors, matches, likes and user

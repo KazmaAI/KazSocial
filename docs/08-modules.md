@@ -710,7 +710,8 @@ Still before wiring anything:
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does
    not. `flow_answers` keeps the answer slot after the interaction is removed:
-   the account and a keyed digest of the post id, no text. The schema test
+   the account and a keyed digest of the post id, no text. The run, its
+   interaction and its slot name one account. The schema test
    refuses to drop a database whose name does not contain `test`.
 7. The profiles.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
