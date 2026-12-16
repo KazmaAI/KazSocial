@@ -3512,7 +3512,7 @@ class XAccountRecordsPort(Port):
 
     @abstractmethod
     async def save_account(self, ctx: Context, account: XAccountRecord) -> None:
-        """Insert or update an account (``x_accounts``)."""
+        """Insert or update the X-only row (``x_account_details``). The account is ``conv_accounts``."""
 
     @abstractmethod
     async def get_account(self, ctx: Context, account_id: XAccountId) -> XAccountRecord | None:

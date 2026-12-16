@@ -28,7 +28,7 @@ create table x_posts (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_post_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_posts_tenant_idx on x_posts (tenant_id, created_at);
 create index x_posts_conversation_id_idx on x_posts (tenant_id, conversation_id);
@@ -55,7 +55,7 @@ create table x_mentions (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_account_id, post_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict,
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, post_id) references x_posts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, assigned_to) references members (tenant_id, id) on delete set null (assigned_to)
 );
@@ -80,7 +80,7 @@ create table x_threads (
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict
 );
 create index x_threads_tenant_idx on x_threads (tenant_id, created_at);
 create trigger x_threads_touch before update on x_threads
@@ -116,7 +116,7 @@ create table x_drafts (
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict,
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, thread_id) references x_threads (tenant_id, id) on delete set null (thread_id),
     foreign key (tenant_id, mention_id) references x_mentions (tenant_id, id) on delete set null (mention_id),
     foreign key (tenant_id, author_member_id) references members (tenant_id, id) on delete set null (author_member_id)
@@ -204,7 +204,7 @@ create table x_media (
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     foreign key (tenant_id, media_object_id) references media_objects (tenant_id, id) on delete set null (media_object_id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete set null (x_account_id),
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id),
     foreign key (tenant_id, draft_version_id) references x_draft_versions (tenant_id, id) on delete set null (draft_version_id)
 );
 create index x_media_tenant_idx on x_media (tenant_id, created_at);
@@ -258,7 +258,7 @@ create table x_publications (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_post_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict,
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, draft_id) references x_drafts (tenant_id, id) on delete set null (draft_id),
     foreign key (tenant_id, thread_id) references x_threads (tenant_id, id) on delete set null (thread_id),
     foreign key (tenant_id, effect_id) references effect_journal (tenant_id, id) on delete set null (effect_id),
@@ -286,7 +286,7 @@ create table x_dm_conversations (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_account_id, dm_conversation_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict
 );
 create index x_dm_conversations_tenant_idx on x_dm_conversations (tenant_id, created_at);
 create trigger x_dm_conversations_touch before update on x_dm_conversations
@@ -338,7 +338,7 @@ create table x_chat_conversations (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_account_id, x_conversation_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict
 );
 create index x_chat_conversations_tenant_idx on x_chat_conversations (tenant_id, created_at);
 create trigger x_chat_conversations_touch before update on x_chat_conversations
@@ -389,7 +389,7 @@ create table x_lists (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_account_id, x_list_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict
 );
 create index x_lists_tenant_idx on x_lists (tenant_id, created_at);
 create trigger x_lists_touch before update on x_lists
@@ -438,7 +438,7 @@ create table x_spaces (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_space_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_spaces_tenant_idx on x_spaces (tenant_id, created_at);
 create trigger x_spaces_touch before update on x_spaces
@@ -462,7 +462,7 @@ create table x_communities (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_community_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_communities_tenant_idx on x_communities (tenant_id, created_at);
 create trigger x_communities_touch before update on x_communities
@@ -483,7 +483,7 @@ create table x_bookmarks (
     updated_at timestamptz not null default now(),
     unique (tenant_id, x_account_id, x_post_id),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict
 );
 create index x_bookmarks_tenant_idx on x_bookmarks (tenant_id, created_at);
 create trigger x_bookmarks_touch before update on x_bookmarks
@@ -505,7 +505,7 @@ create table x_likes (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict
 );
 create index x_likes_tenant_idx on x_likes (tenant_id, created_at);
 create index x_likes_x_post_id_idx on x_likes (tenant_id, x_post_id);
@@ -529,7 +529,7 @@ create table x_follow_snapshots (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict,
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, media_object_id) references media_objects (tenant_id, id) on delete set null (media_object_id)
 );
 create index x_follow_snapshots_tenant_idx on x_follow_snapshots (tenant_id, created_at);
@@ -556,7 +556,7 @@ create table x_account_activity_events (
     updated_at timestamptz not null default now(),
     unique (tenant_id, dedupe_key),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict
 );
 create index x_account_activity_events_tenant_idx on x_account_activity_events (tenant_id, created_at);
 create index x_account_activity_events_status_received_at_idx on x_account_activity_events (tenant_id, status, received_at);
@@ -587,7 +587,7 @@ create table x_post_metrics (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_post_metrics_tenant_idx on x_post_metrics (tenant_id, created_at);
 create index x_post_metrics_x_post_id_taken_at_idx on x_post_metrics (tenant_id, x_post_id, taken_at);
@@ -612,7 +612,7 @@ create table x_user_metrics (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_user_metrics_tenant_idx on x_user_metrics (tenant_id, created_at);
 create index x_user_metrics_x_user_id_taken_at_idx on x_user_metrics (tenant_id, x_user_id, taken_at);
@@ -634,7 +634,7 @@ create table x_trends_snapshots (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete set null (x_account_id)
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete set null (x_account_id)
 );
 create index x_trends_snapshots_tenant_idx on x_trends_snapshots (tenant_id, created_at);
 create index x_trends_snapshots_taken_at_idx on x_trends_snapshots (tenant_id, taken_at);
@@ -722,7 +722,7 @@ create table x_inbox_items (
     check (num_nonnulls(mention_id, dm_event_id, chat_message_id, monitor_match_id, community_note_id) <= 1),
     unique (tenant_id, id),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
-    foreign key (tenant_id, x_account_id) references x_accounts (tenant_id, id) on delete restrict,
+    foreign key (tenant_id, x_account_id) references conv_accounts (tenant_id, id) on delete restrict,
     foreign key (tenant_id, mention_id) references x_mentions (tenant_id, id) on delete set null (mention_id),
     foreign key (tenant_id, dm_event_id) references x_dm_events (tenant_id, id) on delete set null (dm_event_id),
     foreign key (tenant_id, chat_message_id) references x_chat_messages (tenant_id, id) on delete set null (chat_message_id),

@@ -28,7 +28,7 @@ from kazmax.modules.networks.x.ports import (
 class PostgresXAccountRecords(Adapter, XAccountRecordsPort):
     """X apps, accounts and token references in Postgres. Stub: every method raises NotWired.
 
-    Tables ``x_apps``, ``x_accounts`` and ``x_tokens`` (vault references only).
+    Tables ``x_apps``, ``x_account_details`` and ``x_tokens`` (vault references only).
     """
 
     option_id = "x.account.records.postgres"

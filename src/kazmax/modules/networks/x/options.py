@@ -249,8 +249,8 @@ _DECLARED: tuple[Option, ...] = (
 
     # -- X tables (docs/06-architecture.md, data model) --------------------------
     _table("x.account.table.apps", "x_apps", "Table: X developer apps", "جدول: تطبيقات المطوّرين على X"),
-    _table("x.account.table.accounts", "x_accounts", "Table: connected X accounts",
-           "جدول: حسابات X المرتبطة"),
+    _table("x.account.table.accounts", "x_account_details", "Table: X account details",
+           "جدول: تفاصيل حساب X"),
     _table("x.account.table.tokens", "x_tokens", "Table: token references", "جدول: مراجع رموز الوصول"),
     _table("x.account.table.auth_attempts", "x_auth_attempts", "Table: sign-in attempts with X",
            "جدول: محاولات تسجيل الدخول عبر X"),

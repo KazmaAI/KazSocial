@@ -89,7 +89,7 @@ TABLES: dict[str, TableInfo] = {
     "audit_log": _t("audit", D.AUDIT, True),
     "siem_destinations": _t("observability", D.AUDIT),
     "x_apps": _t("x", D.CONNECTED_ACCOUNTS),
-    "x_accounts": _t("x", D.CONNECTED_ACCOUNTS),
+    "x_account_details": _t("x", D.CONNECTED_ACCOUNTS),
     "x_tokens": _t("x", D.CREDENTIALS),
     "x_auth_attempts": _t("x", D.CREDENTIALS),
     "x_monitors": _t("x", D.CONNECTED_ACCOUNTS),

@@ -2245,7 +2245,7 @@ calling it raises `NotWired`.
 | `x.account.refresh_due` | Refresh tokens before they expire | تجديد الرموز قبل انتهاء صلاحيتها | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.refresh_due` |
 | `x.account.restriction_detection` | Notice a suspended, locked or limited account | اكتشاف الحساب المعلَّق أو المقفل أو المقيَّد | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.detect_restrictions` |
 | `x.account.revoked_by_user` | Handle access revoked on X | معالجة إلغاء الوصول من جهة X | stub | `py:kazmax.modules.networks.x.services.accounts:XAccountService.on_access_revoked` |
-| `x.account.table.accounts` | Table: connected X accounts | جدول: حسابات X المرتبطة | stub | `table:x_accounts` |
+| `x.account.table.accounts` | Table: X account details | جدول: تفاصيل حساب X | stub | `table:x_account_details` |
 | `x.account.table.apps` | Table: X developer apps | جدول: تطبيقات المطوّرين على X | stub | `table:x_apps` |
 | `x.account.table.auth_attempts` | Table: sign-in attempts with X | جدول: محاولات تسجيل الدخول عبر X | stub | `table:x_auth_attempts` |
 | `x.account.table.tokens` | Table: token references | جدول: مراجع رموز الوصول | stub | `table:x_tokens` |

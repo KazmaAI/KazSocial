@@ -922,3 +922,65 @@ def test_a_reply_run_shares_one_account_with_its_interaction_and_its_slot(loaded
     """)
     assert result == "ok"
 
+
+def test_x_account_details_follow_the_connected_account(loaded_schema: None) -> None:
+    """X-only account fields hang off conv_accounts. Shared columns are not stored twice."""
+    assert loaded_schema is None
+    result = _script(_FIXTURE + """
+        insert into x_apps (id, tenant_id, name)
+            values ('00000000-0000-7000-8000-0000000000e1',
+                    '00000000-0000-7000-8000-000000000010', 'app');
+        insert into x_account_details (id, tenant_id, x_app_id)
+            values ('00000000-0000-7000-8000-000000000012',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000e1');
+        do $$
+        declare cols text;
+        begin
+            if (select x_status from x_account_details
+                where id = '00000000-0000-7000-8000-000000000012') <> '' then
+                raise exception 'a new account started restricted';
+            end if;
+            begin
+                insert into x_account_details (id, tenant_id, x_app_id)
+                    values ('00000000-0000-7000-8000-0000000000e2',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-0000000000e1');
+                raise exception 'details were stored for no account';
+            exception when foreign_key_violation then
+                null;
+            end;
+            select string_agg(column_name, ',' order by column_name) into cols
+                from information_schema.columns
+                where table_schema = 'public' and table_name = 'x_account_details';
+            if position(',handle,' in ',' || cols || ',') > 0
+               or position(',profile_image_url,' in ',' || cols || ',') > 0
+               or position(',workspace_id,' in ',' || cols || ',') > 0
+               or position(',x_user_id,' in ',' || cols || ',') > 0
+               or position(',connected_at,' in ',' || cols || ',') > 0
+               or position(',status,' in ',' || cols || ',') > 0 then
+                raise exception 'shared columns were copied: %', cols;
+            end if;
+        end $$;
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id,
+                                   handle, connected_at)
+            values ('00000000-0000-7000-8000-00000000001c',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-000000000011',
+                    'x.network', 'acct-c', 'third', now());
+        insert into x_account_details (id, tenant_id, x_app_id, x_status)
+            values ('00000000-0000-7000-8000-00000000001c',
+                    '00000000-0000-7000-8000-000000000010',
+                    '00000000-0000-7000-8000-0000000000e1', 'token_failed');
+        delete from conv_accounts where id = '00000000-0000-7000-8000-00000000001c';
+        select case
+            when exists (select 1 from x_account_details
+                         where id = '00000000-0000-7000-8000-00000000001c')
+                then 'details-kept'
+            when not exists (select 1 from x_account_details
+                             where id = '00000000-0000-7000-8000-000000000012')
+                then 'the-other-account-went'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

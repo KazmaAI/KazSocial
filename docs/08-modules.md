@@ -587,7 +587,7 @@ X-only account fields.
 | `x_accounts` | `handle` | `conv_accounts.handle`. |
 | `x_accounts` | `display_name` | `conv_accounts.display_name`. |
 | `x_accounts` | `profile_image_url` | Dropped. `conv_accounts` has no image URL, and the file is not kept. |
-| `x_accounts` | `status` | `conv_accounts.status`. X-only values such as token failure stay on `x_account_details`. |
+| `x_accounts` | `status` | `conv_accounts.status`. Token failure, suspension and a lock stay on `x_account_details.x_status`. |
 | `x_accounts` | `connected_at` | `conv_accounts.connected_at`. |
 | `x_posts` | `raw` | Dropped. Nothing reads the unparsed payload. |
 | `x_posts` | `body_folded` | Dropped. The fold is derived. |

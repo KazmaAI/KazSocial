@@ -839,7 +839,7 @@ RESOURCES: tuple[Resource, ...] = (
     ),
     R(
         "x-accounts",
-        "x_accounts",
+        "x_account_details",
         "x",
         "X account",
         "X accounts",

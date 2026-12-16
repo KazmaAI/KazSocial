@@ -10,14 +10,14 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. The X table plan is corrected again: reply and quote ids live in draft extras, private text needs valid consent or an expiry, and follower totals stay on `x_user_metrics`. The merge has not started. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 16 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a has a GO. Accounts are merged: the shared account is `conv_accounts`, and X-only fields are `x_account_details`. Posts, drafts, messages and the other X tables are not merged yet. Nothing is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,775 pass, including the schema load when
+- **Tests:** 1,776 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -132,12 +132,10 @@ trigger id. The agent does not import flows.
    the floors and `x.quota_used` are registered.
    The X record classes do not name the `x_*` tables yet, because the columns
    disagree. The run, its interaction and its slot now share one account.
-   The table plan in docs/08 is corrected again. A reply or quote that is not
-   an interaction keeps its post id in `conv_draft_versions.extras`. Private
-   text needs valid consent or an expiry, and conversations clears it. An
-   account watch needs the same kind of consent check. `x_follow_snapshots`
-   is removed. Next: the merge, one commit each, starting with accounts. Then the tools,
-   the foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
+   The table plan in docs/08 is final. Accounts are merged: `x_accounts` is
+   gone, and `x_account_details` is keyed by `conv_accounts`. Next: posts,
+   mentions and the inbox. Then drafts, messages, the remaining tables, the
+   tools, the foreign keys and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
    **ready**: declare each as a stub module, or a stub adapter of the
@@ -228,6 +226,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **16 Dec 2026**, step 6a, accounts. `x_accounts` is replaced by
+  `x_account_details`, keyed by `conv_accounts`. Handle, name, workspace,
+  shared status and `connected_at` are not stored twice. `profile_image_url`
+  is gone. Token failure, suspension and a lock are `x_status`. Every
+  `x_account_id` points at `conv_accounts`. Option `x.account.table.accounts`
+  now anchors `table:x_account_details`. 1,776 tests. Nothing wired.
+  Next: posts, mentions and the inbox.
 - **16 Dec 2026**, step 6a, the plan corrected again. No `x_posts.draft_id`.
   Reply and quote post ids that are not interactions stay in
   `conv_draft_versions.extras`. Private text needs valid consent or an
