@@ -294,4 +294,33 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazmax.modules.tools.adapters.escalate:EscalateTool',
         notes="Raises an escalation through the governor's escalation service (given by wiring). Tier: safe.",
     ),
+    Option(
+        'tool.read',
+        _M,
+        B('Read a conversation', 'قراءة محادثة'),
+        'py:kazmax.modules.tools.adapters.shared:ReadConversationTool',
+        notes='Any network. thread_id is a ConversationId. Messages are FencedText. Tier: safe.',
+    ),
+    Option(
+        'tool.person',
+        _M,
+        B('Look up a person', 'البحث عن شخص'),
+        'py:kazmax.modules.tools.adapters.shared:LookupPersonTool',
+        notes=('A person already known. person_id is a NetworkPersonId. '
+               'Profile text is FencedText. Tier: safe.'),
+    ),
+    Option(
+        'tool.draft_reply',
+        _M,
+        B('Draft a reply', 'صياغة رد'),
+        'py:kazmax.modules.tools.adapters.shared:DraftReplyTool',
+        notes='Opens a draft and does not send. interaction_id is an InteractionId. Tier: gated.',
+    ),
+    Option(
+        'tool.search_posts',
+        _M,
+        B('Search our own posts', 'البحث في منشوراتنا'),
+        'py:kazmax.modules.tools.adapters.shared:SearchOwnPostsTool',
+        notes='Publications of this organisation. Hits are FencedText. Tier: safe.',
+    ),
 )

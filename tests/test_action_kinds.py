@@ -9,7 +9,7 @@ import pytest
 
 from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
 from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import RegistryKind, build_registries
+from kazmax.kernel.registry import RegistryKind, build_registries, registries_at_start
 from kazmax.modules.conversations.kinds import require_stored_action
 from kazmax.modules.conversations.ports import Draft, DraftState
 from kazmax.modules.conversations.services.drafts import DraftService
@@ -19,17 +19,18 @@ from kazmax.options.registry import all_options
 
 
 def test_registered_actions_pass_and_an_unknown_id_is_refused() -> None:
-    require_action("conversations.reply")
-    require_action("conversations.react")
-    require_action("conversations.follow")
-    require_action("x.quote")
-    require_action("x.community_note")
-    require_action("governor.plugin_install")
+    registries = registries_at_start()
+    require_action(registries, "conversations.reply")
+    require_action(registries, "conversations.react")
+    require_action(registries, "conversations.follow")
+    require_action(registries, "x.quote")
+    require_action(registries, "x.community_note")
+    require_action(registries, "governor.plugin_install")
     with pytest.raises(RefusedBeforeEffect) as caught:
-        require_action("approvals.action.post")
+        require_action(registries, "approvals.action.post")
     assert caught.value.reason == "unregistered_action"
     with pytest.raises(RefusedBeforeEffect):
-        require_action("not.a.kind")
+        require_action(registries, "not.a.kind")
 
 
 def test_every_action_kind_has_an_approval_option() -> None:
@@ -44,19 +45,20 @@ def test_every_action_kind_has_an_approval_option() -> None:
 
 
 def test_flow_actions_and_tools_refuse_an_unregistered_id() -> None:
-    require_flow_action("flows.answer")
-    require_flow_action("flows.draft")
+    registries = registries_at_start()
+    require_flow_action(registries, "flows.answer")
+    require_flow_action(registries, "flows.draft")
     with pytest.raises(RefusedBeforeEffect) as flow:
-        require_flow_action("flows.nope")
+        require_flow_action(registries, "flows.nope")
     assert flow.value.reason == "unregistered_action"
-    require_tool("tool.dates.hijri")
-    require_tool("conversations.tool.read")
-    require_tool("x.tool.search")
+    require_tool(registries, "tool.dates.hijri")
+    require_tool(registries, "tool.read")
+    require_tool(registries, "x.tool.search")
     with pytest.raises(RefusedBeforeEffect) as tool:
-        require_tool("conversations.publish")
+        require_tool(registries, "conversations.publish")
     assert tool.value.reason == "unregistered_tool"
     with pytest.raises(RefusedBeforeEffect):
-        require_tool("no.such.tool")
+        require_tool(registries, "no.such.tool")
 
 
 def test_a_draft_with_an_unknown_action_is_refused_before_not_wired() -> None:
@@ -68,7 +70,7 @@ def test_a_draft_with_an_unknown_action_is_refused_before_not_wired() -> None:
         created_at=datetime.now(timezone.utc),
     )
     with pytest.raises(RefusedBeforeEffect):
-        require_stored_action(draft)
+        require_stored_action(registries_at_start(), draft)
     service = DraftService(None)  # type: ignore[arg-type]
     with pytest.raises(NotWired):
         import asyncio

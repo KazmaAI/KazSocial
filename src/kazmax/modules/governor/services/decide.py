@@ -37,6 +37,7 @@ class Governor:
         approvals: ApprovalStore,
         people: ConversationStorePort,
         network: NetworkPort,
+        registries: object | None = None,
     ) -> None:
         self._circuits = circuits
         self._decisions = decisions
@@ -45,11 +46,12 @@ class Governor:
         self._approvals = approvals
         self._people = people
         self._network = network
+        self._registries = registries
 
     async def decide(self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None) -> Decision:
         """Every step of the check, in order; the decision is logged before it is returned."""
         if isinstance(proposed, ProposedAction):
-            require_action(proposed.action)
+            require_action(self._registries, proposed.action)
         not_wired("governor.decide")
 
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:

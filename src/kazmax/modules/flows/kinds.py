@@ -48,13 +48,13 @@ def on_network_deletion(
     not_wired("flows.deletion.answer")
 
 
-def require_flow_action(action_id: str) -> None:
-    """Refuse *action_id* unless FLOW_ACTIONS, in some module, registers it.
+def require_flow_action(registries: object, action_id: str) -> None:
+    """Refuse *action_id* unless FLOW_ACTIONS, in some installed module, registers it.
 
     ``flows.action_id`` is text. The answer-slot rules in the migration name
     ``flows.answer`` and ``flows.send_private`` only. They are not the list.
     """
     from kazmax.kernel.registry import RegistryKind, require
 
-    require(RegistryKind.FLOW_ACTIONS, action_id,
+    require(registries, RegistryKind.FLOW_ACTIONS, action_id,
             message="That flow action is not registered.", reason="unregistered_action")

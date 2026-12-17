@@ -32,20 +32,20 @@ ACTION_KINDS = (
 )
 
 
-def require_action(action_id: str) -> None:
-    """Refuse *action_id* unless ACTION_KINDS, in some module, registers it."""
+def require_action(registries: object, action_id: str) -> None:
+    """Refuse *action_id* unless ACTION_KINDS, in some installed module, registers it."""
     from kazmax.kernel.registry import RegistryKind, require
 
-    require(RegistryKind.ACTION_KINDS, action_id,
+    require(registries, RegistryKind.ACTION_KINDS, action_id,
             message="That action is not registered.", reason="unregistered_action")
 
 
-def require_stored_action(row: object) -> None:
+def require_stored_action(registries: object, row: object) -> None:
     """Refuse a draft or a publication whose action id is not registered."""
     from kazmax.modules.conversations.ports import Draft, Publication
 
     if isinstance(row, (Draft, Publication)):
-        require_action(row.action)
+        require_action(registries, row.action)
 
 
 #: The same words on every network that has private messages. An organisation may add words.

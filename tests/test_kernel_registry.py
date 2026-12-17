@@ -5,8 +5,13 @@ from __future__ import annotations
 import pytest
 from conftest import SampleTree
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.registry import RegistryKind, build_registries, registry_problems, table_owners
+from types import SimpleNamespace
+
+from kazmax.kernel.errors import ConfigError, RefusedBeforeEffect
+from kazmax.kernel.loader import find_modules
+from kazmax.kernel.registry import (
+    RegistryKind, build_registries, registries_at_start, registry_problems, require, table_owners,
+)
 
 EVENTS = '''"""Events."""
 
@@ -125,3 +130,53 @@ def test_each_table_has_the_module_that_creates_it(sample_tree: SampleTree) -> N
                                                      "create table conversations_people (id uuid);\n"})
     assert table_owners(sample_tree.modules()) == {
         "memory_facts": "memory", "memory_episodes": "memory", "conversations_people": "conversations"}
+
+
+def test_a_module_outside_the_repository_is_accepted(tmp_path, monkeypatch) -> None:
+    """An entry point in ``kazmax.modules`` is read like a built-in module.
+
+    Until profiles exist, every installed module is enabled. One that is
+    installed and turned off is refused. Nothing is read from a process-wide
+    cache of the built-in list.
+    """
+    monkeypatch.syspath_prepend(str(tmp_path))
+    folder = tmp_path / "outside_net"
+    folder.mkdir()
+    (folder / "__init__.py").write_text('"""Outside."""\n', encoding="utf-8")
+    (folder / "module.toml").write_text(
+        'id = "outside"\nversion = "0.1.0"\ntitle_en = "Outside"\ntitle_ar = "خارج"\n'
+        'layer = 6\nkernel = ">=0.1,<1"\n',
+        encoding="utf-8",
+    )
+    (folder / "kinds.py").write_text(
+        '"""Kinds."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
+        'from kazmax.kernel.registry import Declaration\n'
+        'NETWORKS = (Declaration("outside.network", B("Outside", "خارج")),)\n'
+        'ACTION_KINDS = (Declaration("outside.publish", B("Publish", "نشر")),)\n'
+        'TOOLS = (Declaration("outside.tool.read", B("Read", "قراءة")),)\n',
+        encoding="utf-8",
+    )
+    (folder / "options.py").write_text(
+        '"""Options."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
+        'from kazmax.kernel.options import Option\n'
+        'OPTIONS = (Option("outside.tool.read", "outside", B("Read", "قراءة"), '
+        '"py:outside_net.kinds:TOOLS"),)\n',
+        encoding="utf-8",
+    )
+    modules = find_modules(
+        tmp_path / "absent", "absent", [SimpleNamespace(name="outside", value="outside_net")])
+    registries = registries_at_start(modules)
+    require(registries, RegistryKind.NETWORKS, "outside.network",
+            message="no", reason="unregistered_network")
+    require(registries, RegistryKind.ACTION_KINDS, "outside.publish",
+            message="no", reason="unregistered_action")
+    from kazmax.modules.governor.kinds import require_tool
+
+    require_tool(registries, "outside.tool.read")
+    turned_off = registries_at_start(modules, enabled=frozenset())
+    with pytest.raises(RefusedBeforeEffect):
+        require(turned_off, RegistryKind.NETWORKS, "outside.network",
+                message="no", reason="unregistered_network")
+    with pytest.raises(ConfigError):
+        require(None, RegistryKind.NETWORKS, "outside.network",
+                message="no", reason="unregistered_network")

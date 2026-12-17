@@ -42,8 +42,12 @@ class Adapter:
     #: The id of this adapter's option in the catalogue.
     option_id: ClassVar[str]
 
-    def __init__(self, config: Mapping[str, object] | None = None) -> None:
+    def __init__(
+        self, config: Mapping[str, object] | None = None, *, registries: object | None = None,
+    ) -> None:
         self.config: dict[str, object] = dict(config or {})
+        #: The registries built at start. None until the composition root passes them.
+        self.registries = registries
 
     def _not_wired(self) -> NoReturn:
         raise NotWired(self.option_id)

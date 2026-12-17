@@ -127,11 +127,13 @@ Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 An unknown key is refused, so a misspelt key never passes silently.
 
 **Built-in modules and plugins are the same thing.** The kernel finds modules
-through one entry-point group, `kazmax.modules`. Today's plugin loader, which
-finds adapters and options through entry points and reads a manifest, grows
-into the module loader. A third-party module can bring tables, events,
-options, permissions, settings, routes, pages, tools, flow triggers and
-actions, and a whole network, under the same rules as a built-in one.
+through one entry-point group, `kazmax.modules` (`find_modules`). A
+third-party module can bring tables, events, options, permissions, settings,
+routes, pages, tools, flow triggers and actions, and a whole network, under
+the same checks as a built-in one. `require` uses the registries of the
+modules that are installed and enabled, built at start and passed in. Until
+profiles exist, every installed module is enabled. There is no process-wide
+cache of the built-in list.
 
 ## The kernel
 
@@ -421,24 +423,25 @@ its own `options.py`. It does not edit the governor. The old
 
 ### Tools
 
-Core tools stay in `tools` (`tool.*`). A tool every network needs is one
-shared tool in `conversations`, and it works on any network. `conversations`
-cannot depend on `tools`, so these classes do not implement `ToolPort`.
-X keeps only what X alone has, in `networks.x/tools/`, and those classes
-do implement `ToolPort`. `networks.x` requires `tools`.
+Core tools and the tools every network needs live in `tools` (`tool.*`).
+`conversations` cannot depend on `tools`, so the shared tools are not in
+conversations. Each one implements `ToolPort`: `describe(ctx) -> ToolSpec`
+and `invoke(ctx, call: ToolCall) -> ToolResult`. Text a person wrote is
+`FencedText`. X keeps only what X alone has, in `networks.x/tools/`.
 
-| Old home | Signature | New home |
-|---|---|---|
-| `tool.x.conversation` `XConversationTool.describe(ctx) -> ToolSpec`, `invoke(ctx, call: ToolCall) -> ToolResult` | `read(ctx, thread_id: str) -> None` | `conversations.tool.read` `ReadConversationTool` |
-| (no old tool; a person this organisation already knows) | `lookup(ctx, person_id: str) -> None` | `conversations.tool.person` `LookupPersonTool` |
-| (no old tool; opening a draft, not sending) | `draft(ctx, interaction_id: str) -> None` | `conversations.tool.draft_reply` `DraftReplyTool` |
-| (no old tool; X search was the network's search) | `search(ctx, query: str) -> None` | `conversations.tool.search_posts` `SearchOwnPostsTool` |
-| `tool.x.user_lookup` `XUserLookupTool.describe(ctx) -> ToolSpec`, `invoke(ctx, call: ToolCall) -> ToolResult` | same two methods | `x.tool.user_lookup` `networks.x.tools.lookup.XUserLookupTool` |
-| `tool.x.post_lookup` `XPostLookupTool` | same two methods | `x.tool.post_lookup` `XPostLookupTool` |
-| `tool.x.search` `XSearchTool` | same two methods | `x.tool.search` `XSearchTool` |
+| Old home | New home |
+|---|---|
+| `conversations.tool.read` | `tool.read` `ReadConversationTool` |
+| `conversations.tool.person` | `tool.person` `LookupPersonTool` |
+| `conversations.tool.draft_reply` | `tool.draft_reply` `DraftReplyTool` |
+| `conversations.tool.search_posts` | `tool.search_posts` `SearchOwnPostsTool` |
+| `x.tool.user_lookup` | `XUserLookupTool` |
+| `x.tool.post_lookup` | `XPostLookupTool` |
+| `x.tool.search` | `XSearchTool` |
 
-`x.tool.search` is X's own search. Searching posts this organisation
-published is `conversations.tool.search_posts`.
+`thread_id` is a `ConversationId`, `person_id` a `NetworkPersonId`, and
+`interaction_id` an `InteractionId`. `x.tool.search` is X's own search.
+Searching posts this organisation published is `tool.search_posts`.
 
 Closed lists below `networks.x` no longer use an X word for a shared idea.
 A role scope is `account`. A citation of a post is `network_post`. A
@@ -1262,12 +1265,14 @@ Still before wiring anything:
    Every remaining `x_` record names its table. An account watch is active
    only with `account_watch` consent. Mismatch count 0.
    **Tools and action kinds, 17 Dec 2026.** `tool.x.*` is gone. Shared tools
-   are `conversations.tool.*`. X-only tools are `x.tool.*`. `ActionType` is
-   gone. Action ids are `ACTION_KINDS`.
+   are `tool.*` and implement `ToolPort`. X-only tools are `x.tool.*`.
+   `ActionType` is gone. Action ids are `ACTION_KINDS`.
    **Deletions, 17 Dec 2026.** The tombstone is `conv_network_deletions`.
    Each module triggers on that table. The 24-hour job is
    `conversations.job.deletion_deadline`.
-   Step 6a is not complete: registries still see only the built-in modules.
+   **Registries, 17 Dec 2026.** `require` uses the registries of the modules
+   that are installed and enabled, from the `kazmax.modules` entry-point
+   group. Step 6a is complete.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does

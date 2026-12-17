@@ -41,7 +41,7 @@ class XDraftingService:
         self._schedules = schedules
         self._outbox = outbox
 
-    async def from_link(self, ctx: Context, account_id: XAccountId, link: str) -> None:
+    async def from_link(self, ctx: Context, account_id: XAccountId, link: str) -> DraftId:
         """Draft from one post opened by its link. Off in every profile until X answers.
 
         Nothing about the author is stored.

@@ -32,7 +32,7 @@ class XPostLookupTool(Adapter, ToolPort):
 
 
 class XSearchTool(Adapter, ToolPort):
-    """Search X. Stub. Searching this organisation's own posts is conversations.tool.search_posts."""
+    """Search X. Stub. Searching this organisation's own posts is tool.search_posts."""
 
     option_id = "x.tool.search"
 

@@ -25,8 +25,9 @@ from kazmax.modules.conversations.ports import (
 class DraftService:
     """List, edit, approve, schedule and publish a draft. The network sends it."""
 
-    def __init__(self, store: ConversationStorePort) -> None:
+    def __init__(self, store: ConversationStorePort, registries: object | None = None) -> None:
         self._store = store
+        self._registries = registries
 
     async def list(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, *,
@@ -45,7 +46,7 @@ class DraftService:
         The account, the action and the author are on *draft*. The wording is
         *first*. Fields only one network has are ``extras``.
         """
-        require_stored_action(draft)
+        require_stored_action(self._registries, draft)
         not_wired("conversations.draft.create")
 
     async def edit(self, ctx: Context, version: DraftVersion) -> DraftVersion:

@@ -127,7 +127,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
         self._not_wired()
 
     async def create_draft(self, ctx: Context, draft: Draft, first: DraftVersion) -> DraftId:
-        require_stored_action(draft)
+        require_stored_action(self.registries, draft)
         self._not_wired()
 
     async def add_version(self, ctx: Context, version: DraftVersion) -> int:
@@ -143,7 +143,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
         self._not_wired()
 
     async def record_publication(self, ctx: Context, publication: Publication) -> PublicationId:
-        require_stored_action(publication)
+        require_stored_action(self.registries, publication)
         self._not_wired()
 
     async def set_publication_state(

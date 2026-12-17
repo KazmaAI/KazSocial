@@ -31,20 +31,20 @@ ACTION_KINDS = (
 )
 
 
-def require_action(action_id: str) -> None:
-    """Refuse *action_id* unless ACTION_KINDS, in some module, registers it.
+def require_action(registries: object, action_id: str) -> None:
+    """Refuse *action_id* unless ACTION_KINDS, in some installed module, registers it.
 
     approval_policies.action, governor_decisions.action, conv_drafts.action and
     conv_publications.action store this text. The check is
-    ``kazmax.kernel.registry.require``.
+    ``kazmax.kernel.registry.require``, on the registries passed in.
     """
     from kazmax.kernel.registry import RegistryKind, require
 
-    require(RegistryKind.ACTION_KINDS, action_id,
+    require(registries, RegistryKind.ACTION_KINDS, action_id,
             message="That action is not registered.", reason="unregistered_action")
 
 
-def require_tool(tool_id: str) -> None:
+def require_tool(registries: object, tool_id: str) -> None:
     """Refuse *tool_id* unless it is a declared tool option.
 
     ``tool_policies.tool`` stores this text. ``ToolPolicyService`` checks it.
@@ -55,5 +55,5 @@ def require_tool(tool_id: str) -> None:
 
     if not (tool_id.startswith("tool.") or ".tool." in tool_id):
         raise RefusedBeforeEffect("That tool is not registered.", reason="unregistered_tool")
-    require(RegistryKind.OPTIONS, tool_id,
+    require(registries, RegistryKind.OPTIONS, tool_id,
             message="That tool is not registered.", reason="unregistered_tool")

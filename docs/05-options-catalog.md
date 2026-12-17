@@ -19,7 +19,7 @@ calling it raises `NotWired`.
 | memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
 | models | 93 | 0 | 93 |
-| tools | 39 | 0 | 39 |
+| tools | 43 | 0 | 43 |
 | moderation | 80 | 0 | 80 |
 | channels | 100 | 1 | 99 |
 | notifications | 30 | 0 | 30 |
@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 69 | 2 | 67 |
+| conversations | 65 | 2 | 63 |
 | evals | 41 | 0 | 41 |
 | flows | 20 | 0 | 20 |
 | governor | 161 | 0 | 161 |
@@ -816,6 +816,7 @@ calling it raises `NotWired`.
 | `tool.crm.salesforce` | CRM: Salesforce | إدارة العملاء: Salesforce | stub | `py:kazmax.modules.tools.adapters.crm:SalesforceCrm` |
 | `tool.crm.zoho` | CRM: Zoho | إدارة العملاء: Zoho | stub | `py:kazmax.modules.tools.adapters.crm:ZohoCrm` |
 | `tool.dates.hijri` | Hijri and Gregorian dates | التاريخ الهجري والميلادي | stub | `py:kazmax.modules.tools.adapters.dates:HijriDateTool` |
+| `tool.draft_reply` | Draft a reply | صياغة رد | stub | `py:kazmax.modules.tools.adapters.shared:DraftReplyTool` |
 | `tool.escalate` | Hand to a person | الإحالة إلى شخص | stub | `py:kazmax.modules.tools.adapters.escalate:EscalateTool` |
 | `tool.image_describe.aws` | Describe a picture: Amazon Rekognition | وصف صورة: Amazon Rekognition | stub | `py:kazmax.modules.tools.adapters.image_describe:RekognitionDescriber` |
 | `tool.image_describe.azure` | Describe a picture: Azure AI Vision | وصف صورة: Azure AI Vision | stub | `py:kazmax.modules.tools.adapters.image_describe:AzureVisionDescriber` |
@@ -829,9 +830,12 @@ calling it raises `NotWired`.
 | `tool.mcp.stdio` | Local MCP server | خادم MCP محلي | stub | `py:kazmax.modules.tools.adapters.mcp:McpStdioClient` |
 | `tool.mcp_store.postgres` | MCP servers in Postgres | خوادم MCP في Postgres | stub | `py:kazmax.modules.tools.adapters.mcp_store:PostgresMcpServerStore` |
 | `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | stub | `py:kazmax.modules.tools.adapters.memory_recall:MemoryRecallTool` |
+| `tool.person` | Look up a person | البحث عن شخص | stub | `py:kazmax.modules.tools.adapters.shared:LookupPersonTool` |
+| `tool.read` | Read a conversation | قراءة محادثة | stub | `py:kazmax.modules.tools.adapters.shared:ReadConversationTool` |
 | `tool.read_url.browser` | Read a web page in a browser | قراءة صفحة ويب في متصفح | stub | `py:kazmax.modules.tools.adapters.read_url:BrowserUrlReader` |
 | `tool.read_url.firecrawl` | Read a web page with Firecrawl | قراءة صفحة ويب عبر Firecrawl | stub | `py:kazmax.modules.tools.adapters.read_url:FirecrawlUrlReader` |
 | `tool.read_url.pinned` | Read a web page | قراءة صفحة ويب | stub | `py:kazmax.modules.tools.adapters.read_url:PinnedUrlReader` |
+| `tool.search_posts` | Search our own posts | البحث في منشوراتنا | stub | `py:kazmax.modules.tools.adapters.shared:SearchOwnPostsTool` |
 | `tool.ticketing.freshdesk` | Tickets: Freshdesk | التذاكر: Freshdesk | stub | `py:kazmax.modules.tools.adapters.ticketing:FreshdeskTicketing` |
 | `tool.ticketing.jira_service_management` | Tickets: Jira Service Management | التذاكر: Jira Service Management | stub | `py:kazmax.modules.tools.adapters.ticketing:JiraServiceManagementTicketing` |
 | `tool.ticketing.servicenow` | Tickets: ServiceNow | التذاكر: ServiceNow | stub | `py:kazmax.modules.tools.adapters.ticketing:ServiceNowTicketing` |
@@ -2008,10 +2012,6 @@ calling it raises `NotWired`.
 | `conversations.thread.get` | Show a conversation | عرض محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.get` |
 | `conversations.thread.list` | List conversations | عرض المحادثات | stub | `py:kazmax.modules.conversations.services.private:ThreadService.list` |
 | `conversations.thread.read` | Read a conversation | قراءة محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.read` |
-| `conversations.tool.draft_reply` | Draft a reply | صياغة رد | stub | `py:kazmax.modules.conversations.tools:DraftReplyTool.draft` |
-| `conversations.tool.person` | Look up a person | البحث عن شخص | stub | `py:kazmax.modules.conversations.tools:LookupPersonTool.lookup` |
-| `conversations.tool.read` | Read a conversation | قراءة محادثة | stub | `py:kazmax.modules.conversations.tools:ReadConversationTool.read` |
-| `conversations.tool.search_posts` | Search our own posts | البحث في منشوراتنا | stub | `py:kazmax.modules.conversations.tools:SearchOwnPostsTool.search` |
 
 ## evals
 

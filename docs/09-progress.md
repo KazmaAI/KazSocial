@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
-Step 5 is complete. Step 6a is not complete. Mismatch count 0.
+Step 5 is complete. Step 6a is complete. Mismatch count 0.
 `core.text.fold` is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
@@ -19,7 +19,7 @@ Step 5 is complete. Step 6a is not complete. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,847 pass, including the schema load when
+- **Tests:** 1,848 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -147,9 +147,11 @@ trigger id. The agent does not import flows.
    `x_chat_state` keeps `encrypted`. Mismatch count 0.
    Deletions are `conv_network_deletions`. Each module clears its own rows
    in its own trigger. The 24-hour job is `conversations.job.deletion_deadline`.
-   Rows stay until the account is deleted. Registries still see only the
-   built-in modules, so step 6a is not complete. Foreign keys that were
-   left stay a debt. **Step 6b needs a separate GO.**
+   Rows stay until the account is deleted. `require` uses the registries of
+   the modules that are installed and enabled (`kazmax.modules`). Until
+   profiles exist, every installed module is enabled. Shared tools are
+   `tool.*` and implement `ToolPort`. **Step 6a is complete. Step 6b needs
+   a separate GO.** Foreign keys that were left stay a debt.
    The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
@@ -189,8 +191,8 @@ These are left for the steps named; none of them blocks step 5.
   is set null when the draft is deleted. The persona stays `agent_runs.persona_id`.
 - **scheduling and the governor:** settled in the step 5 preparation. Scheduling
   requires the governor. It does not decide blackouts, quiet hours or the stop switch.
-- **tools:** settled. Shared tools are `conversations.tool.*`. X-only tools
-  are `x.tool.*`. Core tools stay `tool.*`.
+- **tools:** settled. Shared tools and core tools are `tool.*`. X-only tools
+  are `x.tool.*`. Each shared tool implements `ToolPort`.
 - **Legacy channels:** `approval_request_id` in `0018_channels_notifications`
   has no foreign key. Channels takes it back when it becomes a module.
 - **API:** some `conv_*` tables are reached by the retargeted inbox, mention,
@@ -242,6 +244,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a complete. `require` uses the registries of the
+  installed and enabled modules, including a `kazmax.modules` entry point.
+  The four shared tools are `tool.read`, `tool.person`, `tool.draft_reply`
+  and `tool.search_posts`. Each implements `ToolPort`. A draft from a link
+  returns `DraftId`. 1,848 tests. 2,625 options. Step 6b still needs its own GO.
 - **17 Dec 2026**, step 6a, deletions without upward calls. The tombstone
   is `conv_network_deletions`. conversations, memory, flows and networks.x
   each trigger on it. No function in conversations names another module.

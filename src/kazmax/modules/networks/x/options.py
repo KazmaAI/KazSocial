@@ -799,7 +799,7 @@ _DECLARED: tuple[Option, ...] = (
        "py:kazmax.modules.networks.x.tools.lookup:XPostLookupTool"),
     _o("x.tool.search", "Search posts on X", "البحث في منشورات إكس",
        "py:kazmax.modules.networks.x.tools.lookup:XSearchTool",
-       notes="X's own search. Our posts are conversations.tool.search_posts."),
+       notes="X's own search. Our posts are tool.search_posts."),
     _o("x.approval.quote", "Approval of quote posts", "اعتماد الاقتباسات",
        "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.quote"),
     _o("x.approval.thread", "Approval of threads", "اعتماد السلاسل",

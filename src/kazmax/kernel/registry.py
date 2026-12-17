@@ -16,15 +16,14 @@ from __future__ import annotations
 
 import importlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from functools import cache
 from typing import Final
 
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.loader import ModuleInfo, find_builtin
+from kazmax.kernel.loader import ModuleInfo, find_modules
 from kazmax.kernel.sql import module_sql, table_bodies
 
 
@@ -193,21 +192,39 @@ def build_registries(modules: Sequence[ModuleInfo],
     return Registries(tuple(entries))
 
 
-@cache
-def builtin_registries() -> Registries:
-    """The built-in modules' registries, built once per process."""
-    return build_registries(find_builtin())
+def registries_at_start(
+    modules: Sequence[ModuleInfo] | None = None,
+    enabled: Collection[str] | None = None,
+) -> Registries:
+    """The registries of the modules that are installed and enabled.
+
+    Built at start and passed into :func:`require`. There is no process-wide
+    cache. *modules* defaults to :func:`~kazmax.kernel.loader.find_modules`:
+    the built-in folders and the ``kazmax.modules`` entry-point group. Until
+    profiles exist, every installed module is enabled.
+    """
+    installed = find_modules() if modules is None else tuple(modules)
+    if enabled is None:
+        chosen = installed
+    else:
+        chosen = tuple(module for module in installed if module.id in enabled)
+    return build_registries(chosen)
 
 
-def require(kind: RegistryKind, entry_id: str, *, message: str, reason: str) -> None:
-    """Refuse *entry_id* unless a built-in module registers it as *kind*.
+def require(
+    registries: object, kind: RegistryKind, entry_id: str, *, message: str, reason: str,
+) -> None:
+    """Refuse *entry_id* unless *registries* registers it as *kind*.
 
-    The tables store the id as text. They do not copy the list, so a new
-    module adds an id without a migration.
+    *registries* is what :func:`registries_at_start` built and the caller
+    passed in. The tables store the id as text. They do not copy the list,
+    so a new module adds an id without a migration.
     """
     from kazmax.kernel.errors import RefusedBeforeEffect
 
-    if entry_id not in set(builtin_registries().ids(kind)):
+    if not isinstance(registries, Registries):
+        raise ConfigError("Build the registries at start and pass them in.")
+    if entry_id not in set(registries.ids(kind)):
         raise RefusedBeforeEffect(message, reason=reason)
 
 

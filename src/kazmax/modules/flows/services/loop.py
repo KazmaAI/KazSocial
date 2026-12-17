@@ -24,20 +24,22 @@ class FlowService:
 
     def __init__(
         self, store: FlowStorePort, conversations: ConversationStorePort | None = None,
+        registries: object | None = None,
     ) -> None:
         self._store = store
         self._conversations = conversations
+        self._registries = registries
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
         if isinstance(flow, Flow):
-            require_flow_action(flow.action_id)
+            require_flow_action(self._registries, flow.action_id)
         not_wired("flows.create")
 
     async def update(self, ctx: Context, flow: Flow) -> None:
         """Replace a flow's trigger, conditions, action and approval."""
         if isinstance(flow, Flow):
-            require_flow_action(flow.action_id)
+            require_flow_action(self._registries, flow.action_id)
         not_wired("flows.update")
 
     async def pause(self, ctx: Context, flow_id: FlowId) -> None:

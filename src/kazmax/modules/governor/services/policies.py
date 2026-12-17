@@ -22,14 +22,15 @@ from kazmax.modules.governor.ports import (
 class ApprovalPolicyService:
     """Keeps the organisation's approval policies."""
 
-    def __init__(self, store: ApprovalStore) -> None:
+    def __init__(self, store: ApprovalStore, registries: object | None = None) -> None:
         self.store = store
+        self._registries = registries
 
     async def save_policy(self, ctx: Context, policy: ApprovalPolicy) -> ApprovalPolicy:
         """Create or change a policy; a change is itself approved when a policy covers policy changes."""
         if isinstance(policy, ApprovalPolicy):
             for action_id in policy.action_types:
-                require_action(action_id)
+                require_action(self._registries, action_id)
         not_wired("approvals.policies")
 
     async def delete_policy(self, ctx: Context, policy_id: ApprovalPolicyId) -> None:
@@ -41,7 +42,7 @@ class ApprovalPolicyService:
     ) -> tuple[ApprovalPolicy, ...]:
         """Which policies would apply to an action, and who would be asked, without asking anyone."""
         if isinstance(action, str):
-            require_action(action)
+            require_action(self._registries, action)
         not_wired("approvals.policy.simulate")
 
     async def templates(self, ctx: Context) -> tuple[ApprovalPolicy, ...]:
@@ -56,13 +57,14 @@ class ApprovalPolicyService:
 class ToolPolicyService:
     """Whether a tool may run. The store is unwired. An unknown tool is refused first."""
 
-    def __init__(self, store: ToolPolicyStorePort) -> None:
+    def __init__(self, store: ToolPolicyStorePort, registries: object | None = None) -> None:
         self.store = store
+        self._registries = registries
 
     async def save(self, ctx: Context, policy: ToolPolicy) -> None:
         """Add or change a tool policy."""
         if isinstance(policy, ToolPolicy):
-            require_tool(policy.tool_name)
+            require_tool(self._registries, policy.tool_name)
         not_wired("governor.tool_policies.postgres")
 
     async def remove(
@@ -70,5 +72,5 @@ class ToolPolicyService:
     ) -> None:
         """Remove a tool policy."""
         if isinstance(tool_name, str):
-            require_tool(tool_name)
+            require_tool(self._registries, tool_name)
         not_wired("governor.tool_policies.postgres")
