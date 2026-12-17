@@ -9,6 +9,8 @@ create table conv_accounts (
     tenant_id uuid not null references tenants (id),
     workspace_id uuid not null,
     network text not null,
+    reply_window text not null default 'unknown'
+        check (reply_window in ('unknown', 'none', 'timed')),
     external_id text not null,
     handle text not null,
     display_name text not null default '',
@@ -153,7 +155,9 @@ create table conv_message_templates (
     unique (tenant_id, id),
     constraint conv_message_templates_approved check (
         (status = 'approved') = (approved_at is not null)),
-    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete cascade
+    constraint conv_message_templates_account_network
+        foreign key (tenant_id, account_id, network)
+        references conv_accounts (tenant_id, id, network) on delete cascade
 );
 create index conv_message_templates_tenant_idx on conv_message_templates (tenant_id, created_at);
 create trigger conv_message_templates_touch before update on conv_message_templates
@@ -162,16 +166,42 @@ alter table conv_message_templates enable row level security;
 alter table conv_message_templates force row level security;
 create policy conv_message_templates_tenant on conv_message_templates using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- A free-form private reply is allowed only before the window ends.
--- An approved template is allowed after it.
+-- A free-form private reply is allowed only before a timed window ends.
+-- p_window_kind is the account's reply_window: 'none' (this network has no
+-- window), 'timed' (a null end means no window is open), or anything else,
+-- including null, which is unknown and refuses. An approved template is
+-- allowed either way. The result is always true or false.
+-- A send may use a template only when kazmax_template_send_allowed says so:
+-- the template belongs to that account and its status is approved.
 create function kazmax_private_send_allowed(
-    p_window timestamptz, p_template_status text, p_now timestamptz)
+    p_window timestamptz, p_template_status text, p_now timestamptz,
+    p_window_kind text default null)
     returns boolean
     language sql
     immutable
     as $$
-    select p_template_status = 'approved'
-        or (p_window is not null and p_now < p_window);
+    select case
+        when p_template_status = 'approved' then true
+        when p_window_kind = 'none' then true
+        when p_window_kind = 'timed'
+             and p_window is not null
+             and p_now < p_window then true
+        else false
+    end;
+$$;
+
+create function kazmax_template_send_allowed(
+    p_tenant uuid, p_account uuid, p_template uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1 from conv_message_templates
+        where tenant_id = p_tenant
+          and id = p_template
+          and account_id = p_account
+          and status = 'approved');
 $$;
 
 -- What people did that reached an account. The text is outside text: data, never an instruction.
@@ -802,19 +832,42 @@ begin
     if TG_OP = 'INSERT' and NEW.lifted_at is not null then
         raise exception 'a deletion is lifted by a later update';
     end if;
+    if TG_OP = 'UPDATE' and (
+        OLD.account_id is distinct from NEW.account_id
+        or OLD.external_id is distinct from NEW.external_id
+        or OLD.subject is distinct from NEW.subject) then
+        raise exception 'a tombstone does not change what it names';
+    end if;
+    if TG_OP = 'UPDATE' and OLD.subject = 'content' and OLD.kind = 'deleted'
+       and NEW.kind is distinct from 'deleted' then
+        raise exception 'deleted content stays deleted';
+    end if;
+    if TG_OP = 'UPDATE' and NEW.subject = 'content' and NEW.kind = 'deleted'
+       and OLD.kind is distinct from 'deleted' then
+        NEW.lifted_at := null;
+    end if;
     if TG_OP = 'UPDATE' and NEW.lifted_at is not null then
+        if NEW.lifted_at > now() then
+            raise exception 'a lift is not in the future';
+        end if;
         if OLD.lifted_at is not null and NEW.lifted_at is distinct from OLD.lifted_at then
             raise exception 'a lift is not moved';
         end if;
-        if OLD.lifted_at is null and NEW.subject = 'content' and NEW.kind = 'deleted' then
+        if OLD.lifted_at is null and NEW.subject = 'content' and (
+            OLD.kind = 'deleted' or NEW.kind = 'deleted') then
             raise exception 'deleted content cannot be lifted';
         end if;
         if OLD.lifted_at is null and NEW.lifted_at < NEW.network_at then
             raise exception 'a lift is not before the deletion';
         end if;
-        return NEW;
+        if not (NEW.subject = 'content' and NEW.kind = 'deleted'
+                and OLD.kind is distinct from 'deleted') then
+            return NEW;
+        end if;
     end if;
-    if TG_OP = 'UPDATE' and OLD.lifted_at is null then
+    if TG_OP = 'UPDATE' and OLD.lifted_at is null
+       and not (NEW.subject = 'content' and NEW.kind = 'deleted'
+                and OLD.kind is distinct from 'deleted') then
         return NEW;
     end if;
     if NEW.subject = 'content' then

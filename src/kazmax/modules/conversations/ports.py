@@ -70,6 +70,18 @@ class ThreadStatus(StrEnum):
     BLOCKED = "blocked"
 
 
+class ReplyWindow(StrEnum):
+    """Whether a connected account has a private reply window.
+
+    ``unknown`` refuses a free-form send. ``none`` means the network has no
+    window. ``timed`` means a null end is a closed window, not the absence of one.
+    """
+
+    UNKNOWN = "unknown"
+    NONE = "none"
+    TIMED = "timed"
+
+
 class TemplateStatus(StrEnum):
     """Whether a network has approved a message template."""
 
@@ -158,6 +170,7 @@ class ConnectedAccount:
     status: AccountStatus
     connected_at: datetime
     display_name: str = ""
+    reply_window: ReplyWindow = ReplyWindow.UNKNOWN
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,7 +264,8 @@ class Conversation:
     started_at: datetime
     last_activity_at: datetime
     status: ThreadStatus = ThreadStatus.OPEN
-    #: When a free-form private reply stops being allowed. None means the network has no window.
+    #: When a timed window stops a free-form private reply. Read it with the
+    #: account's ``reply_window``: ``none`` has no end, ``timed`` with no end is closed.
     reply_window_ends_at: datetime | None = None
 
 

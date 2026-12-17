@@ -2639,6 +2639,72 @@ def test_a_lifted_tombstone_stores_new_text_and_keeps_the_old(loaded_schema: Non
     assert result == "ok"
 
 
+def test_deleted_content_cannot_be_lifted_by_renaming_it(loaded_schema: None) -> None:
+    """Deleted content stays deleted. A lift is not in the future.
+
+    Suspended content may become deleted, and that clears the text again.
+    The account, external id and subject of a tombstone do not change.
+    """
+    assert loaded_schema is None
+    dead = "00000000-0000-7000-8000-0000000003e0"
+    dead_row = "00000000-0000-7000-8000-0000000003e1"
+    held = "00000000-0000-7000-8000-0000000003e2"
+    held_row = "00000000-0000-7000-8000-0000000003e3"
+    later = "00000000-0000-7000-8000-0000000003e4"
+    other_account = "00000000-0000-7000-8000-0000000003e5"
+    named = "a tombstone does not change what it names"
+    result = _script(_FIXTURE + f"""
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('{dead}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'conversations.mention',
+                    'post-dead', 'public', now(), now(), 'gone'),
+                   ('{held}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'conversations.mention',
+                    'post-held', 'public', now(), now(), 'hidden');
+        insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                            kind, network_at)
+            values ('{dead_row}', '{_TENANT}', '{_ACCOUNT}', 'post-dead', 'content', 'deleted',
+                    now() - interval '1 hour'),
+                   ('{held_row}', '{_TENANT}', '{_ACCOUNT}', 'post-held', 'content', 'suspended',
+                    now() - interval '1 hour'),
+                   ('{later}', '{_TENANT}', '{_ACCOUNT}', 'post-later', 'content', 'protected',
+                    now() - interval '1 hour');
+    """ + _fail(
+        f"""update conv_network_deletions
+            set kind = 'suspended', lifted_at = now() - interval '30 minutes'
+            where id = '{dead_row}'""",
+        "deleted content stays deleted") + _fail(
+        f"""update conv_network_deletions set kind = 'suspended' where id = '{dead_row}'""",
+        "deleted content stays deleted") + _fail(
+        f"""update conv_network_deletions
+            set lifted_at = now() - interval '30 minutes' where id = '{dead_row}'""",
+        "deleted content cannot be lifted") + _fail(
+        f"""update conv_network_deletions set account_id = '{other_account}'
+            where id = '{dead_row}'""",
+        named) + _fail(
+        f"""update conv_network_deletions set external_id = 'other' where id = '{dead_row}'""",
+        named) + _fail(
+        f"""update conv_network_deletions set subject = 'person' where id = '{dead_row}'""",
+        named) + _fail(
+        f"""update conv_network_deletions
+            set lifted_at = now() + interval '1 minute' where id = '{later}'""",
+        "a lift is not in the future") + f"""
+        update conv_network_deletions
+            set lifted_at = now() - interval '30 minutes' where id = '{held_row}';
+        update conv_interactions set text = 'back' where id = '{held}';
+        update conv_network_deletions
+            set kind = 'deleted', lifted_at = null where id = '{held_row}';
+        select case
+            when (select text from conv_interactions where id = '{held}') <> '' then 'not-cleared'
+            when (select kind from conv_network_deletions where id = '{held_row}') <> 'deleted'
+                then 'not-deleted'
+            when (select lifted_at from conv_network_deletions where id = '{held_row}')
+                is not null then 'still-lifted'
+            when (select text from conv_interactions where id = '{dead}') <> '' then 'dead-text'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
 def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: None) -> None:
     """The linked member who may approve accepts one card, for that draft version, before it expires.
 
@@ -3103,21 +3169,30 @@ def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_sch
     deletion = "00000000-0000-7000-8000-0000000002d4"
     result = _script(_FIXTURE + f"""
         do $$
+        declare
+            closed boolean := kazmax_private_send_allowed(
+                now() - interval '1 minute', 'pending', now(), 'timed');
+            absent boolean := kazmax_private_send_allowed(null, null, now(), 'timed');
+            unknown boolean := kazmax_private_send_allowed(null, null, now());
+            rejected boolean := kazmax_private_send_allowed(null, 'rejected', now(), 'timed');
         begin
-            if kazmax_private_send_allowed(now() - interval '1 minute', 'pending', now()) then
-                raise exception 'a closed window allowed a free-form send';
-            end if;
-            if not kazmax_private_send_allowed(now() + interval '1 minute', 'pending', now()) then
+            if closed is not true then null; else raise exception 'closed-not-refused'; end if;
+            if closed is false then null; else raise exception 'closed-not-false'; end if;
+            if absent is not true then null; else raise exception 'absent-not-refused'; end if;
+            if absent is false then null; else raise exception 'absent-not-false'; end if;
+            if unknown is not true then null; else raise exception 'unknown-not-refused'; end if;
+            if unknown is false then null; else raise exception 'unknown-not-false'; end if;
+            if rejected is not true then null; else raise exception 'rejected-not-refused'; end if;
+            if rejected is false then null; else raise exception 'rejected-not-false'; end if;
+            if kazmax_private_send_allowed(
+                now() + interval '1 minute', 'pending', now(), 'timed') is not true then
                 raise exception 'an open window refused a free-form send';
             end if;
-            if not kazmax_private_send_allowed(null, 'approved', now()) then
+            if kazmax_private_send_allowed(null, null, now(), 'none') is not true then
+                raise exception 'a network with no window was refused';
+            end if;
+            if kazmax_private_send_allowed(null, 'approved', now(), 'timed') is not true then
                 raise exception 'an approved template was refused';
-            end if;
-            if kazmax_private_send_allowed(null, 'rejected', now()) then
-                raise exception 'a rejected template was allowed';
-            end if;
-            if kazmax_private_send_allowed(null, null, now()) then
-                raise exception 'no window and no template was allowed';
             end if;
         end $$;
         insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
@@ -3138,7 +3213,15 @@ def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_sch
                                             name, language, status, approved_at)
             values ('{template}', '{_TENANT}', '{whatsapp}', 'whatsapp.network', 'tpl-1',
                     'hello', 'en', 'approved', now());
-    """ + """
+        update conv_accounts set reply_window = 'none' where id = '{_ACCOUNT}';
+        update conv_accounts set reply_window = 'timed' where id = '{whatsapp}';
+    """ + _fail(
+        f"""insert into conv_message_templates (
+                id, tenant_id, account_id, network, external_id, name, language, status)
+            values ('00000000-0000-7000-8000-0000000002d7', '{_TENANT}', '{_ACCOUNT}',
+                    'whatsapp.network', 'tpl-x', 'hello', 'en', 'pending')""",
+        "insert or update on table \"conv_message_templates\" violates foreign key "
+        "constraint \"conv_message_templates_account_network\"") + """
         do $$
         begin
             begin
@@ -3167,6 +3250,26 @@ def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_sch
                 where kind in ('instagram.private_message', 'whatsapp.message', 'whatsapp.call',
                                'messenger.message')) <> 4 then
                 raise exception 'a private kind was not registered';
+            end if;
+            if kazmax_template_send_allowed(
+                '00000000-0000-7000-8000-000000000010',
+                '00000000-0000-7000-8000-0000000002d1',
+                '00000000-0000-7000-8000-0000000002d3') is not true then
+                raise exception 'own-template-refused';
+            end if;
+            if kazmax_template_send_allowed(
+                '00000000-0000-7000-8000-000000000010',
+                '00000000-0000-7000-8000-0000000002d0',
+                '00000000-0000-7000-8000-0000000002d3') is not false then
+                raise exception 'other-account-template';
+            end if;
+            if (select reply_window from conv_accounts
+                where id = '00000000-0000-7000-8000-000000000012') <> 'none' then
+                raise exception 'x-window-not-none';
+            end if;
+            if (select reply_window from conv_accounts
+                where id = '00000000-0000-7000-8000-0000000002d1') <> 'timed' then
+                raise exception 'wa-window-not-timed';
             end if;
         end $$;
     """ + _fail(

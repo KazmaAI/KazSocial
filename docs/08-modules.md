@@ -605,9 +605,11 @@ Shared contract changes, because the conversations shape was X-shaped:
 
 | Change | Why |
 |---|---|
-| `conv_threads.reply_window_ends_at` | When a free-form private reply stops being allowed. Null means the network has no window. The column is not named for 24 hours. |
-| `conv_message_templates`, `MessageTemplateRecord`, `TemplateStatus` | A template the network approved. `approved` requires `approved_at`. |
-| `kazmax_private_send_allowed(window, template_status, now)` | True when the template is `approved`, or the window is set and `now` is before it. It does not check opt-in. Opt-in stays a floor. |
+| `conv_accounts.reply_window` | `unknown`, `none` or `timed`. `unknown` refuses a free-form send. `none` means the network has no window (X). `timed` means a null end is a closed window (WhatsApp), not the absence of one. `ConnectedAccount.reply_window` defaults to `unknown`. |
+| `conv_threads.reply_window_ends_at` | When a timed window stops a free-form private reply. It is not read on its own. The column is not named for 24 hours. |
+| `conv_message_templates`, `MessageTemplateRecord`, `TemplateStatus` | A template the network approved. `approved` requires `approved_at`. The foreign key is `(tenant_id, account_id, network)`, so the template's network is the account's network. |
+| `kazmax_private_send_allowed(window, template_status, now, window_kind=None)` | Was `(window, template_status, now)`. Always true or false. `approved` allows the send. `none` allows a free-form send. `timed` allows one only while `now` is before the end. Anything else, including null, refuses. It does not check opt-in. |
+| `kazmax_template_send_allowed(tenant, account, template)` | Where a send is enforced. True only when that template row belongs to that account and its status is `approved`. A send is not wired, so this function is the rule it must call before it treats a template as allowed. |
 | `conversations.floor.reply_window` | The shared floor for that rule. |
 | `NetworkCapabilities.public_posts`, `.reply_window`, `.approved_templates` | The network says whether it has a public feed, a reply window, and approved templates. |
 | `OutgoingContent.template_id` (`MessageTemplateId`) | The approved template a send uses. |
@@ -1373,8 +1375,12 @@ Still before wiring anything:
    Each module triggers on that table. The 24-hour job is
    `conversations.job.deletion_deadline`. A later update sets `lifted_at`
    when the network makes a reversible hide available again. Deleted
-   content cannot be lifted. Old text is not written back, and consent
-   from before the return does not come back.
+   content cannot be lifted, and its kind cannot change: renaming it to
+   suspended and then setting `lifted_at` is refused. Suspended, protected
+   or withheld content may become deleted, which clears `lifted_at` and
+   the text again. `lifted_at` is not in the future. The account, external
+   id and subject of a tombstone do not change. Old text is not written
+   back, and consent from before the return does not come back.
    **Registries, 17 Dec 2026.** `require` uses the registries of the modules
    that are installed and enabled, from the `kazmax.modules` entry-point
    group. Step 6a is complete.
