@@ -1,80 +1,195 @@
 # Architecture
 
-KazmaX declares every option it will ever offer from day 0. Each option has
-its place in the code, either **wired** (it works) or a **stub** (its
-contract and class exist, and calling it raises `NotWired`). Wiring an
-option later fills in a class that already exists. The core, the ports, the
-data model and the events stay as they are.
+KazmaX is a set of modules on a small kernel. A module owns its contract,
+its tables, its options and the ids it registers. Nothing here is wired
+yet: a stub raises `NotWired` from
+[`kazmax.kernel.errors`](../src/kazmax/kernel/errors.py). Wiring fills in a
+class that already exists. It does not change the kernel, a port, a table
+or an event id.
 
 ## Layers
 
-```
-kazmax.kernel    ids, Context, errors, languages, text, effect results, port base, module contract
-kazmax.options   the catalogue of every option, and the checks behind it
-kazmax.ports     abstract contracts, one module per area
-kazmax.adapters  one class per option that implements a port (stubs until wired)
-kazmax.services  the framework's own work, built from ports only
-kazmax.db        migrations: every table of every area
-kazmax.api       the public REST API contract
-kazmax.ui        the admin web app's page and component contract
-```
+Layer 0 is the kernel, [`kazmax.kernel`](../src/kazmax/kernel/). It imports
+nothing but itself. A module is a folder under
+[`kazmax.modules`](../src/kazmax/modules/) with a `module.toml`
+([`kazmax.kernel.manifest`](../src/kazmax/kernel/manifest.py)). Its id is
+its folder path, dotted. `networks/x` is `networks.x`.
 
-The direction of imports:
-
-| Package | May import |
-|---|---|
-| `kernel` | the standard library only |
-| `options` | `kernel`, plus any module it anchors to, when it checks them |
-| `ports` | `kernel` |
-| `adapters` | `kernel`, `ports`. **Never another adapter package.** |
-| `services` | `kernel`, `ports`, other services. **Never an adapter.** |
-| `api`, `ui` | `kernel`, `ports`, `services` |
-
-## The rules every part follows
-
-1. **The organisation is always explicit.** Every port and service method
-   takes `ctx: Context` first, and a `Context` cannot exist without a
-   tenant. The only exceptions are port methods marked `@tenantless`, which
-   run before any organisation is known.
-2. **Everything is asynchronous.** Port methods are `async def`, and nothing
-   blocks the event loop.
-3. **Outward actions go through the effect journal.** Posts, replies,
-   messages and webhooks are recorded before and after they run, and return
-   `EffectResult` (done, refused or unknown). An unknown outcome is never
-   retried blindly.
-4. **The stop-all switch is checked before every outward action.**
-5. **Outside text is data.** Posts, mentions, DMs, pages and files reach a
-   model inside the data fence, and they are never stored as something the
-   organisation or a member said.
-6. **There is one text normaliser,** `kazmax.kernel.text.fold`, used for every
-   comparison.
-7. **English and Arabic are equals.** Every title, message and page exists
-   in both languages (`Bilingual`).
-8. **No secret travels.** Secrets live in the vault, and settings hold only a
-   reference to them.
-9. **Third-party packages are imported inside methods,** so the framework
-   imports cleanly with no optional packages installed.
-
-## Wiring
-
-A tenant's configuration chooses, for each port, which options are active:
-one model provider for drafting, Telegram and Teams for control, S3 for
-media, and so on. `kazmax.plugins.wiring` turns an option id into its
-adapter, through the anchor in the catalogue. Third-party packages add
-adapters through the `kazmax.adapters` entry-point group, and declare their
-options in the same way.
-
-## Builders and the files they own
-
-The skeleton was built in five parts that touch no common file.
-
-| Part | Areas | Files |
+| Layer | Modules | What they own |
 |---|---|---|
-| Core | core, options, port base | `src/kazmax/kernel/`, `src/kazmax/options/` (except the area files below), `tests/test_gates.py`, `scripts/gen_catalog.py` |
-| X | x_accounts, x_api, x_workflows, X simulator | `src/kazmax/modules/networks/x/ports.py`, `src/kazmax/modules/networks/x/adapters/`, `src/kazmax/modules/networks/x/services/`, `src/kazmax/modules/networks/x/options.py`, `tests/test_x_*.py` |
-| People | tenancy, identity, authz, approvals, channels, notifications, api, ui, i18n, accessibility | `src/kazmax/ports/{tenancy,identity,authz,approvals,channels,notifications}.py`, `src/kazmax/adapters/{identity,channels,notifications}/`, `src/kazmax/services/{tenancy,identity,approvals,channels}/`, `src/kazmax/authz/`, `src/kazmax/api/`, `src/kazmax/ui/`, `src/kazmax/i18n/`, `src/kazmax/options/areas/people.py`, `tests/test_people_*.py` |
-| Intelligence | agent, behaviour, memory, knowledge, models, tools, moderation, analytics, testing (evals) | `src/kazmax/ports/{agent,behaviour,memory,knowledge,models,tools,moderation,analytics}.py`, `src/kazmax/adapters/{models,memory,knowledge,tools,moderation,analytics}/`, `src/kazmax/services/{agent,behaviour,memory,knowledge,moderation,analytics}/`, `src/kazmax/evals/`, `src/kazmax/options/areas/intelligence.py`, `tests/test_intelligence_*.py` |
-| Platform | storage, jobs, scheduling, effects, security, privacy, audit, events, observability, metering, deployment, plugins | `src/kazmax/ports/{storage,vectors,objects,cache,secrets,jobs,scheduling,effects,audit,privacy,events,observability,metering,plugins}.py`, `src/kazmax/adapters/{storage,vectors,objects,cache,secrets,jobs,events,observability,metering}/`, `src/kazmax/services/{scheduling,effects,audit,privacy,events,metering}/`, `src/kazmax/config/`, `src/kazmax/events/`, `src/kazmax/plugins/`, `src/kazmax/db/`, `deploy/`, `Dockerfile`, `src/kazmax/options/areas/platform.py`, `tests/test_platform_*.py` |
+| 1 | storage, backups, security, events, effects, jobs, audit, observability, i18n | the database, vault, outbox, journal, jobs, audit log, health, languages |
+| 2 | tenancy, identity, privacy, metering, profiles, plugins | the organisation, sign-in, consent, plans, profiles, plugin installs |
+| 3 | conversations | accounts, people, interactions, drafts, publications, the inbox, tombstones |
+| 4 | models, knowledge, moderation, memory, governor, behaviour, tools, agent, scheduling | the model, the knowledge, the checks, the memory, the decision, the voice, the tools, the loop, the calendar of posts |
+| 5 | flows, analytics, evals | "when this happens, do that", rollups, test suites |
+| 6 | networks.x, networks.instagram, networks.whatsapp, networks.messenger, channels | one network, or the staff chat apps |
+| 7 | not modules yet | [`kazmax.api`](../src/kazmax/api/) and [`kazmax.ui`](../src/kazmax/ui/) stay where they are. The web UI stack is not chosen. |
+
+A module imports the kernel and the `ports.py` of modules it requires. It
+does not import another module's services or adapters. A lower layer never
+depends on a higher one. The checks are
+[`kazmax.kernel.gates`](../src/kazmax/kernel/gates.py).
+
+[`kazmax.plugins`](../src/kazmax/plugins/) is the loader: discovery,
+compatibility, signatures and wiring. The installation record is the
+plugins module. [`kazmax.options`](../src/kazmax/options/) is the catalogue
+checker. [`kazmax.testing`](../src/kazmax/testing/) holds the conformance
+checks for a network and a channel. [`kazmax.db`](../src/kazmax/db/) keeps
+the legacy migration files, which no longer create tables, and the table
+register.
+
+## The kernel
+
+[`kazmax.kernel.context`](../src/kazmax/kernel/context.py) is `Context`.
+Every port and service method takes it first. A context cannot exist
+without a tenant. Methods marked `@tenantless` run before any organisation
+is known.
+
+[`kazmax.kernel.text.fold`](../src/kazmax/kernel/text.py) is the only text
+normaliser. [`kazmax.kernel.i18n`](../src/kazmax/kernel/i18n.py) is
+`Bilingual`: English and Arabic are both required on a title.
+[`kazmax.kernel.fence`](../src/kazmax/kernel/fence.py) is the data fence.
+Text a person wrote is data. It is not stored as something the organisation
+or a member said.
+
+## Registries
+
+[`kazmax.kernel.registry`](../src/kazmax/kernel/registry.py) is the lists a
+new module extends. A module declares them in its own files: `options.py`,
+`events.py`, `permissions.py`, `settings.py`, `api.py`, `ui.py`,
+`profiles.py`, `flags.py`, and `kinds.py` for tools, triggers, actions,
+networks, floors, held ids and metrics. An id is dotted, starts with a
+prefix the module owns, and is declared once. Tables store the id as text.
+They do not copy the list.
+
+`kazmax.events.catalog` is not a closed list. It reads the event registry.
+
+## How a module is found
+
+[`kazmax.kernel.loader`](../src/kazmax/kernel/loader.py) finds built-in
+modules by walking `module.toml`, and outside modules by the entry-point
+group `kazmax.modules`. An outside package names a folder that holds a
+`module.toml`. The entry point's name is the module id.
+[`kazmax.modules.storage.services.migrations`](../src/kazmax/modules/storage/services/migrations.py)
+applies migrations in dependency order: layers 1 and 2, then the legacy
+files, then layer 3 and above.
+
+## The rules
+
+1. The organisation is explicit. `ctx: Context` comes first.
+2. Everything the ports do is `async`. Nothing blocks the event loop.
+3. An outward action goes through the effect journal and returns
+   `EffectResult` (done, refused, unknown) from
+   [`kazmax.kernel.effects`](../src/kazmax/kernel/effects.py). Unknown is
+   never retried.
+4. The stop-all switch is asked first. It is the governor's
+   `KillSwitchPort` in
+   [`kazmax.modules.governor.ports`](../src/kazmax/modules/governor/ports.py).
+5. Outside text stays inside the data fence.
+6. One normaliser: `kazmax.kernel.text.fold`.
+7. English and Arabic are equals.
+8. A secret stays in the vault. Settings hold a reference
+   ([`kazmax.modules.security`](../src/kazmax/modules/security/)).
+9. A third-party package is imported only inside an adapter method, and
+   only by the module that lists that SDK.
+10. A floor cannot be loosened by a profile, a setting or an organisation.
+    A guard that cannot read its rule refuses the write.
+
+## Effect journal and permits
+
+[`kazmax.modules.effects.ports`](../src/kazmax/modules/effects/ports.py)
+is the journal (`effect_journal`) and the idempotency keys.
+[`kazmax.modules.effects.services.service`](../src/kazmax/modules/effects/services/service.py)
+is the door: stop switch, then the journal, then the action.
+[`kazmax.modules.effects.permit`](../src/kazmax/modules/effects/permit.py)
+says which kinds need a permit. A network action needs one. An approval
+card, a staff alert and a webhook do not.
+[`kazmax.kernel.permit`](../src/kazmax/kernel/permit.py) is the permit
+itself. `Governor.permit` in
+[`kazmax.modules.governor.services.decide`](../src/kazmax/modules/governor/services/decide.py)
+is the only issuer, and it is not wired.
+
+## Governor and approvals
+
+The governor decides before an action. `Governor.decide` writes
+`governor_decisions`. Circuits are open, allowlist, closed, or per kind of
+use.
+
+An approval request becomes approved only from its decision rows.
+[`0004_approval_tally.sql`](../src/kazmax/modules/governor/migrations/0004_approval_tally.sql)
+counts `approve` and `edit_and_approve` for the live text. A direct update
+of `approved` or `approvals_count` fails. `required_approvals` 0 is a
+policy auto-approval recorded on the request. It does not waive a floor
+and it does not set `executed_at`.
+`kazmax_request_permits` in
+[`0001_governor.sql`](../src/kazmax/modules/governor/migrations/0001_governor.sql)
+is what `executed_at` requires. A changed subject supersedes the request
+(`ApprovalService.supersede_on_change`). A decision is not rewritten.
+
+An approval card is one subject shown to one linked member
+(`channel_approval_cards` in
+[`kazmax.modules.channels.migrations`](../src/kazmax/modules/channels/migrations/0001_channels.sql)).
+Accepting it writes `approval_decisions` in the same statement. The card
+is accepted once, by the member who may approve, for the version shown.
+
+## Floors and held options
+
+A floor is a rule no profile can turn off. A module declares it in
+`kinds.py` as `FLOORS`. A held id is declared and stays off until the owner
+of that rule says otherwise (`HELD`). Neither is a `profile_options` row.
+The database refuses a floor written as a toggle and a held option turned
+on. The same check is in the profile service.
+
+## Profiles and the rule install
+
+A profile is a file `profiles.<id>.toml` in the module that ships it
+([`kazmax.modules.profiles.profiles`](../src/kazmax/modules/profiles/profiles/)).
+The loader and the validator are
+[`kazmax.modules.profiles.services.profiles`](../src/kazmax/modules/profiles/services/profiles.py).
+They do not import the modules a profile names. They check ids through
+the registries.
+
+The four shipped profiles are Personal, Company / Small business,
+Corporate and Government. Each extends the one before it, except Personal.
+Instagram, WhatsApp and Messenger stay off. An outside model stays off.
+The options that wait for X stay off.
+
+`install_rules` fills `profile_locks`, `profile_module_requires`,
+`setting_bounds` and `public_actions` from the registries. It is not called
+from `MigrationRunner.upgrade` yet. That call is the first task of step 9.
+Until it has run, a guard fails closed: a missing install row refuses the
+write, in English and Arabic.
+
+## Deletions on a network
+
+`conv_network_deletions` is the tombstone. The subject is content or a
+person. The kind is deleted, withheld, protected or suspended. The row
+holds no content. It stays until the connected account is deleted.
+`deleted_on_network_at` is never cleared.
+
+`lifted_at` is set when the network says the person or the content is
+available again. Suspended, protected and withheld can be lifted. Deleted
+content cannot. A deleted person can, when the account is reactivated.
+Old text stays empty. Text from after the lift may be stored. Consent
+recorded before the lift does not authorise private text or an account
+watch. Clearing `lifted_at` hides it again, and the clears run again.
+
+conversations, memory, flows and networks.x each clear their own rows in
+their own trigger. The trigger listens for `update of kind, lifted_at`.
+The 24-hour job is `conversations.job.deletion_deadline`. It reads the
+tombstone for every network.
+
+## Private text and consent
+
+Private text on `conv_interactions` needs a consent row that is granted
+and not withdrawn, for that purpose and that person, or an expiry.
+[`0001_conversations.sql`](../src/kazmax/modules/conversations/migrations/0001_conversations.sql)
+and [`0002_rules_cap.sql`](../src/kazmax/modules/conversations/migrations/0002_rules_cap.sql)
+hold the guard. The cap is `conversations.private_text.max_days`, counted
+from the earlier of `received_at` and now. `received_at` cannot be in the
+future. Withdrawing consent clears the text that cites it and stops an
+account watch. A private kind is one of `conv_private_kinds`, and it
+requires private visibility.
 
 ## Data model
 
@@ -154,21 +269,17 @@ analytics read from there. Each module declares its event types in
 - **Privacy:** `privacy.dsr_received`, `privacy.dsr_completed`, `privacy.dsr_rejected`, `privacy.legal_hold_placed`, `privacy.legal_hold_released`, `privacy.retention_applied`, `privacy.consent_recorded`, `privacy.consent_withdrawn`, `privacy.breach_recorded`, `privacy.organisation_erased`
 - **Safety and operations:** `moderation.flagged`, `events.webhook_failed`, `events.webhook_endpoint_disabled`, `observability.alert_fired`, `observability.alert_resolved`, `plugins.installed`, `plugins.enabled`, `plugins.disabled`, `plugins.removed`, `jobs.dead_lettered`, `effects.outcome_unknown`, `effects.reconciled`, `security.secret_rotated`, `security.encryption_key_rotated`, `audit.exported`, `audit.chain_broken`, `backups.completed`, `backups.failed`, `backups.restore_drill_completed`, `storage.migration_applied`, `objects.malware_found`
 
-## Main flows
+The ids above are the registry as it stands. A module adds an id in its
+own `events.py`. It does not edit a central list.
 
-- **A mention arrives:**
-  1. The X adapter receives it (polling, stream or webhook) and stores it as `conv_interactions`. The intake cursor moves in that same transaction.
-  2. `conversations.mention_received` is written.
-  3. The agent reads the conversation and the audience memory, behind the data fence.
-  4. It drafts a reply under the persona, stance and subject policy.
-  5. Moderation checks the draft, then the approval policy decides whether it posts directly or asks.
-  6. The approval card goes to the reviewer's chat app.
-  7. Once approved, the X adapter publishes through the effect journal, after checking the stop-all switch and the quota ledger.
-  8. `conversations.publication_published` (or `conversations.publication_outcome_unknown`) is written.
-- **A scheduled post:** the scheduler fires a job under the tenant, and the post follows the same path from the approval check.
-- **A forget:**
-  1. The request is checked against legal holds and retention.
-  2. It is written to the forget ledger first.
-  3. Then it is removed from facts, episodes, vectors and summaries.
-  4. A deletion receipt is written.
-- **A deletion on X:** an X compliance job reports deleted posts and users, and their memory is removed through the same forget path.
+## What a call does
+
+A mention is stored as `conv_interactions`. The intake cursor moves in
+that same transaction. The event is `conversations.mention_received`.
+The agent, the draft, the governor and the journal are the path. Those
+services raise `NotWired` until a working path is built. A reply that
+sends is `flows.reply_now`. The X call that carries the permit stays in
+`networks.x`.
+
+A deletion reported by a network is one tombstone and the triggers above.
+It is not a second copy of the post.

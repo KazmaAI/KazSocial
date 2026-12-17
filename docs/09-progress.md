@@ -102,10 +102,10 @@ trigger id. The agent does not import flows.
 ## Where to pick up: step 8, the doc rewrite
 
 Step 7 is complete. Step 8 has a GO. The leftovers are settled (docs/08,
-"Step 8 leftovers"). Nothing is wired. Next: rewrite docs/06 for the
-modules as they are, then docs/07 and AGENTS.md, then mark step 8
-complete. The web UI stack is still waiting on the owner. The open
-questions in docs/08 are still waiting on X.
+"Step 8 leftovers"). docs/06 is rewritten for the modules. Nothing is
+wired. Next: rewrite docs/07 and AGENTS.md, then mark step 8 complete.
+The web UI stack is still waiting on the owner. The open questions in
+docs/08 are still waiting on X.
 
 Step 9, also after its own GO, starts by calling `install_rules` after
 `MigrationRunner.upgrade`. That call is `profiles.rules.install`. It reads
@@ -270,6 +270,9 @@ Two things to know about the tools:
   record live in their modules. Shared names are neutral. `kazmax.authz`
   is gone from `SUPPORT`. 1,924 tests. 2,695 options. The schema loaded.
   Nothing wired. The doc rewrite is next.
+- **17 Dec 2026**, step 8, docs/06 rewritten for the modules. The data
+  model table and the event list stay, because the schema and catalogue
+  tests read them. 1,924 tests. 2,695 options. The schema loaded.
 - **17 Dec 2026**, step 7, truncate is refused. Row triggers do not see
   TRUNCATE, so each rule table and `conv_private_kinds` has a statement
   trigger. The install check also compares the stored digest with the live
