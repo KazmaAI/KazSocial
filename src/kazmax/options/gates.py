@@ -448,6 +448,51 @@ def schema_problems(sql: str, global_tables: frozenset[str] = GLOBAL_TABLES) -> 
     return out
 
 
+_FUNCTION_BODY = re.compile(
+    r"create\s+(?:or\s+replace\s+)?function\s+(kazmax_[a-z0-9_]+)\s*\([^)]*\)"
+    r".*?as\s+\$\$(.*?)\$\$",
+    re.IGNORECASE | re.DOTALL,
+)
+_READS_TABLE = re.compile(r"\b(?:from|join)\s+([a-z_][a-z0-9_]*)", re.IGNORECASE)
+_BEFORE_TRIGGER = re.compile(
+    r"create\s+trigger\s+[a-z0-9_]+\s+before\s+"
+    r"((?:insert|update|delete|truncate|or|\s)+)\s+on\s+([a-z_][a-z0-9_]*)",
+    re.IGNORECASE,
+)
+_RULE_EVENTS = frozenset({"insert", "update", "delete", "truncate"})
+
+
+def rule_table_gaps(sql: str) -> list[str]:
+    """Tables a rule guard reads, without a before-trigger for every change.
+
+    A rule guard calls ``kazmax_require_rules`` or is ``kazmax_rules_digest``.
+    ``conv_private_kinds`` is included: emptying it lets a private kind be stored
+    as public. Each such table needs insert, update, delete and truncate.
+    """
+    bodies: dict[str, str] = {}
+    for match in _FUNCTION_BODY.finditer(sql):
+        bodies[match.group(1).lower()] = match.group(2)
+    tables: set[str] = set()
+    created = set(table_bodies(sql))
+    for name, body in bodies.items():
+        guard = name == "kazmax_rules_digest" or "kazmax_require_rules" in body.lower()
+        if guard:
+            tables.update(name.lower() for name in _READS_TABLE.findall(body))
+        if re.search(r"\bconv_private_kinds\b", body, re.IGNORECASE):
+            tables.add("conv_private_kinds")
+    tables &= created
+    covered: dict[str, set[str]] = {}
+    for match in _BEFORE_TRIGGER.finditer(sql):
+        events = set(re.findall(r"insert|update|delete|truncate", match.group(1), re.IGNORECASE))
+        covered.setdefault(match.group(2).lower(), set()).update(event.lower() for event in events)
+    out = []
+    for table in sorted(tables):
+        have = covered.get(table, set())
+        for event in sorted(_RULE_EVENTS - have):
+            out.append(f"{table}: no {event} trigger")
+    return out
+
+
 def documented_tables(doc: str) -> set[str]:
     """Table names in docs/06-architecture.md's data model."""
     section = doc.split("## Data model", 1)[1].split("\n## ", 1)[0]

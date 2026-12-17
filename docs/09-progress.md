@@ -20,7 +20,7 @@ Step 7 is complete. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,918 pass, including the schema load when
+- **Tests:** 1,921 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -261,6 +261,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 7, truncate is refused. Row triggers do not see
+  TRUNCATE, so each rule table and `conv_private_kinds` has a statement
+  trigger. The install check also compares the stored digest with the live
+  rows, and it is not cached. 1,921 tests. 2,695 options.
 - **17 Dec 2026**, step 7, the rules fail closed. One row records the
   install. A missing row or a direct change refuses the write, in English
   and Arabic. An option is not treated as allowed, an action is not treated

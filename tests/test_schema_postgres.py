@@ -4078,6 +4078,78 @@ def test_applying_again_keeps_the_organisations_choices(loaded_schema: None) -> 
     assert result == "ok"
 
 
+def test_truncating_a_rule_table_does_not_open_the_rules(loaded_schema: None) -> None:
+    """TRUNCATE skips row triggers. It is refused, and a mismatched digest still refuses the write."""
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import install_rules
+
+    installed = find_modules()
+    restore = install_rules(registries_at_start(installed), installed)
+    changed = "the rules are changed only by installing them. لا تغير القواعد إلا بتثبيتها."
+    mismatch = "the rules do not match what was installed. القواعد لا تطابق ما ثبت."
+    missing = "the rules are not installed. القواعد غير مثبتة."
+    held = "x.workflow.lists.members"
+    floor = "x.floor.engaged_first"
+    draft = "00000000-0000-7000-8000-0000000008b0"
+    policy = "00000000-0000-7000-8000-0000000008b1"
+    request = "00000000-0000-7000-8000-0000000008b2"
+    setting = "00000000-0000-7000-8000-0000000008b3"
+    tables = (
+        "profile_locks", "profile_module_requires", "setting_bounds",
+        "public_actions", "profile_rule_installs", "conv_private_kinds",
+        "profile_modules", "profile_options", "profile_installs",
+    )
+    refused = "".join(_fail(f"truncate {table}", changed) for table in tables)
+    held_sql = (
+        f"insert into profile_options (id, tenant_id, option_id, enabled) "
+        f"values (gen_random_uuid(), '{_TENANT}', '{held}', true)"
+    )
+    days_sql = (
+        f"insert into tenant_settings (id, tenant_id, key, value) "
+        f"values (gen_random_uuid(), '{_TENANT}', 'conversations.private_text.max_days', "
+        f"to_jsonb(400))"
+    )
+    floor_sql = f"select kazmax_option_enabled('{_TENANT}', '{floor}')"
+    private_sql = _private_row("00000000-0000-7000-8000-0000000008b4")
+    approval_sql = f"""
+        insert into approval_requests (
+            id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+            requested_by_kind, required_approvals, policy_id)
+        values ('{request}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}',
+                '{draft}', 'agent', 0, '{policy}')
+    """
+
+    def opened(table: str) -> str:
+        return (
+            "set local session_replication_role = replica;\n"
+            f"truncate {table};\n"
+            "set local session_replication_role = origin;\n"
+        )
+
+    result = _script(_FIXTURE + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{setting}', '{_TENANT}', 'governor.public_approval', '"required"');
+        insert into conv_drafts (id, tenant_id, account_id, action, created_by)
+            values ('{draft}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', null);
+        insert into approval_policies (id, tenant_id, action, required_approvals)
+            values ('{policy}', '{_TENANT}', 'conversations.reply', 0);
+    """ + refused + _fail(
+        f"insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id, "
+        f"visibility, occurred_at, received_at) values ("
+        f"'00000000-0000-7000-8000-0000000008b5', '{_TENANT}', '{_ACCOUNT}', 'x.network', "
+        f"'conversations.private_message', 'kind-stays', 'public', now(), now())",
+        "a private kind requires private visibility") + opened("profile_locks") + _fail(
+        held_sql, mismatch) + _fail(days_sql, mismatch) + _fail(
+        floor_sql, mismatch) + _fail(approval_sql, mismatch) + _fail(
+        private_sql, mismatch) + restore + opened("setting_bounds") + _fail(
+        days_sql, mismatch) + restore + opened("public_actions") + _fail(
+        approval_sql, mismatch) + restore + opened("profile_rule_installs") + _fail(
+        held_sql, missing) + "select 'ok';")
+    assert result == "ok"
+
+
 def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: None) -> None:
     """A guard refuses when the rules were not installed, or were changed aside.
 

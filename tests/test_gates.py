@@ -254,6 +254,25 @@ def test_schema_checker_catches_unsecured_tables() -> None:
         assert needle in found, needle
 
 
+def test_every_rule_table_a_guard_reads_is_protected() -> None:
+    """A new table a rule guard reads needs insert, update, delete and truncate."""
+    assert gates.rule_table_gaps(_schema()) == []
+
+
+def test_rule_table_checker_catches_a_table_without_truncate() -> None:
+    sql = (
+        "create table unprotected (id uuid primary key);\n"
+        "create function kazmax_require_rules() returns void as $$ begin end $$;\n"
+        "create function kazmax_sample() returns void as $$\n"
+        "begin perform kazmax_require_rules(); perform 1 from unprotected; end $$;\n"
+        "create trigger unprotected_touch before update on unprotected\n"
+        "    for each row execute function kazmax_touch_updated_at();\n"
+    )
+    found = gates.rule_table_gaps(sql)
+    for event in ("insert", "delete", "truncate"):
+        assert f"unprotected: no {event} trigger" in found
+
+
 def test_schema_matches_the_documented_data_model() -> None:
     doc = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
     documented = gates.documented_tables(doc)

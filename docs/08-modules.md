@@ -554,8 +554,12 @@ a digest of the locks, requirements, bounds and public actions, and the
 module ids and versions those sets came from. `install_rules` writes that
 row in the same statement that replaces the four sets. A direct insert,
 update or delete of those tables is refused, in English and Arabic, and so
-is a change of only one set. When the row is missing, every trigger and
-function that reads the sets refuses the write. `kazmax_option_enabled`
+is a change of only one set. When the row is missing, or its digest differs from the live rows, every
+trigger and function that reads the sets refuses the write. The digest is
+hashed on every check. The sets are the registries, and a cache the client
+can set would skip the check. TRUNCATE is refused on those tables, and on
+`conv_private_kinds`, because emptying that list would let a private kind
+be stored as public. `kazmax_option_enabled`
 raises and does not answer that the option is allowed. `kazmax_action_is_public`
 raises and does not answer that the action is private. The private-text cap
 raises and does not return an interval, so no private text is accepted.
