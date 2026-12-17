@@ -97,6 +97,7 @@ OPTIONS: tuple[Option, ...] = (
         "storage.postgres", _M,
         B("PostgreSQL with row-level security", "بوستغريس مع أمان على مستوى الصفوف"),
         "py:kazmax.modules.storage.adapters.postgres:PostgresDatabase",
+        status=Status.WIRED,
         notes="The default store, and the only one for production; needs the pgvector extension.",
     ),
     Option(

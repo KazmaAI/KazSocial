@@ -250,6 +250,39 @@ def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:
     return sorted(out)
 
 
+def subprocess_problems(files: Mapping[str, str], allow: tuple[str, ...] = ()) -> list[str]:
+    """Modules that start a child process.
+
+    *allow* names files that may. It is empty: a secret must not reach a child's
+    environment or its command line. The check is the imports and the calls,
+    not a comment that mentions them.
+    """
+    allowed = set(allow)
+    out: list[str] = []
+    for name, text in sorted(files.items()):
+        if name in allowed:
+            continue
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "subprocess" or alias.name.startswith("subprocess."):
+                        out.append(f"{name}:{node.lineno} imports subprocess")
+            elif isinstance(node, ast.ImportFrom) and node.module in ("subprocess", "os"):
+                for alias in node.names:
+                    if node.module == "subprocess" or alias.name == "system":
+                        out.append(f"{name}:{node.lineno} imports {node.module}.{alias.name}")
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                owner = node.func.value
+                if (isinstance(owner, ast.Name) and owner.id == "os"
+                        and node.func.attr == "system"):
+                    out.append(f"{name}:{node.lineno} calls os.system")
+                if (isinstance(owner, ast.Name) and owner.id == "asyncio"
+                        and node.func.attr.startswith("create_subprocess_")):
+                    out.append(f"{name}:{node.lineno} calls asyncio.{node.func.attr}")
+    return out
+
+
 # -- rule 4: tables -------------------------------------------------------------
 
 def _requires_closure(module: ModuleInfo, by_id: Mapping[str, ModuleInfo]) -> set[str]:

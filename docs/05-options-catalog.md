@@ -35,7 +35,7 @@ calling it raises `NotWired`.
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 85 | 0 | 85 |
-| storage | 59 | 6 | 53 |
+| storage | 59 | 7 | 52 |
 | observability | 19 | 1 | 18 |
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 0 | 587 |
 | profiles | 13 | 1 | 12 |
-| **all** | **2695** | **68** | **2627** |
+| **all** | **2695** | **69** | **2626** |
 
 ## core
 
@@ -1807,7 +1807,7 @@ calling it raises `NotWired`.
 | `storage.pool.builtin` | Built-in connection pool | مجمّع الاتصالات المدمج | stub | `py:kazmax.modules.storage.ports:PoolMode.BUILTIN` |
 | `storage.pool.pgbouncer` | PgBouncer in transaction mode | PgBouncer في وضع المعاملات | stub | `py:kazmax.modules.storage.ports:PoolMode.PGBOUNCER_TRANSACTION` |
 | `storage.pool.rds_proxy` | Amazon RDS Proxy | وكيل Amazon RDS | stub | `py:kazmax.modules.storage.ports:PoolMode.RDS_PROXY` |
-| `storage.postgres` | PostgreSQL with row-level security | بوستغريس مع أمان على مستوى الصفوف | stub | `py:kazmax.modules.storage.adapters.postgres:PostgresDatabase` |
+| `storage.postgres` | PostgreSQL with row-level security | بوستغريس مع أمان على مستوى الصفوف | wired | `py:kazmax.modules.storage.adapters.postgres:PostgresDatabase` |
 | `storage.postgres.read_replicas` | Postgres read replicas | نسخ القراءة لبوستغريس | stub | `py:kazmax.modules.storage.adapters.postgres:PostgresReadReplicas` |
 | `storage.row_security` | Row-level security on every tenant table | أمان الصفوف في كل جداول الجهات | wired | `py:kazmax.db.registry:tenant_tables` |
 | `storage.schema_migrations` | Applied-migration records | سجلات الترحيلات المطبّقة | stub | `table:schema_migrations` |

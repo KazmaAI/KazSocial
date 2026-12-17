@@ -355,6 +355,7 @@ SDK_HOMES: dict[str, str] = {
     "xdk": "kazmax.modules.networks.x.adapters",  # X's official SDK, only behind XApiPort
     "slack_sdk": "kazmax.modules.channels.slack.adapters",  # Slack's official SDK
     "botbuilder": "kazmax.modules.channels.teams.adapters",  # Microsoft Bot Framework SDK
+    "psycopg": "kazmax.modules.storage.adapters",  # Postgres driver, only behind the storage adapters
 }
 
 

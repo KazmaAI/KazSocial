@@ -8,3 +8,4 @@ kernel = ">=0.1,<1"
 prefixes = ["storage.", "objects.", "vector.", "cache."]
 table_prefixes = ["tenant_", "schema_", "media_"]
 global_tables = ["tenants", "tenant_routes", "schema_migrations"]
+sdk_homes = ["psycopg"]

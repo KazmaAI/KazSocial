@@ -1,11 +1,16 @@
 """Start: registries, migrations, then the rules. A failed step does not serve.
 
-The database is the disposable Postgres the schema test uses. No network.
+The database is reached through psycopg. A disposable pgvector Postgres 18
+container publishes its port on 127.0.0.1 only, unless KAZMAX_TEST_DATABASE
+names one. The connection string stays in a vault double. No other network.
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
+import selectors
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -14,7 +19,54 @@ from types import SimpleNamespace
 import pytest
 
 from kazmax.kernel.errors import ConfigError
-from kazmax.modules.storage.adapters.postgres import PostgresMigrator, _up_to
+from kazmax.modules.storage.adapters.postgres import PostgresMigrator, _up_to, sql_statements
+
+def run(coro):
+    """Run *coro* on a loop psycopg can use. Windows' default loop cannot."""
+    if sys.platform == "win32":
+        loop = lambda: asyncio.SelectorEventLoop(selectors.SelectSelector())
+        return asyncio.run(coro, loop_factory=loop)
+    return asyncio.run(coro)
+
+
+_CONTAINER = "kazmax-pg18-driver"
+_MIGRATION_REF = "secret://00000000-0000-7000-8000-0000000000d1"
+_APP_REF = "secret://00000000-0000-7000-8000-0000000000d2"
+
+
+class MemoryVault:
+    """A vault double. The connection string is not in the adapter config."""
+
+    def __init__(self, values: dict[str, str]) -> None:
+        self._values = values
+
+    async def reveal_connection(self, ref: str) -> str:
+        try:
+            return self._values[ref]
+        except KeyError as exc:
+            raise ConfigError("The vault has no such reference.") from exc
+
+
+def test_a_function_body_stays_one_statement() -> None:
+    """A semicolon inside a PL/pgSQL body does not end the migration statement."""
+    sql = (
+        "create function f() returns void language plpgsql as $$\n"
+        "begin\n  perform 1;\nend;\n$$;\nselect 1;\n"
+    )
+    parts = sql_statements(sql)
+    assert len(parts) == 2
+    assert "perform 1;" in parts[0]
+    assert parts[1] == "select 1"
+    commented = sql_statements("-- keep; this\nselect 1;")
+    assert len(commented) == 1
+    assert commented[0].endswith("select 1")
+
+
+def test_a_literal_connection_is_refused() -> None:
+    """A DSN in the config is not a vault reference, so the adapter does not connect."""
+    migrator = PostgresMigrator({"dsn_ref": "host=127.0.0.1 password=hunter2"})
+    with pytest.raises(ConfigError, match="مرجع"):
+        run(migrator.fetch_text("select 1"))
 
 
 def test_a_target_limits_what_would_be_applied() -> None:
@@ -44,7 +96,7 @@ def test_a_changed_migration_is_not_applied() -> None:
 
     port = Migrations()
     with pytest.raises(ConfigError, match="لن يرحّل"):
-        asyncio.run(MigrationRunner(port).upgrade())
+        run(MigrationRunner(port).upgrade())
     assert port.applied is False
 
 
@@ -72,7 +124,7 @@ def test_a_broken_registry_refuses_before_migrations(monkeypatch: pytest.MonkeyP
             return []
 
     with pytest.raises(StartRefused, match="لن يعمل") as caught:
-        asyncio.run(start(Migrations(), object()))
+        run(start(Migrations(), object()))
     assert seen == []
     assert caught.value.__cause__ is not None
 
@@ -97,16 +149,89 @@ def _outside(folder: Path) -> SimpleNamespace:
     return SimpleNamespace(name="outside", value="outside_locks")
 
 
+def _conninfo(host: str, port: str, database: str, user: str, password: str) -> str:
+    return f"host={host} port={port} dbname={database} user={user} password={password}"
+
+
+def _as_role(dsn: str, user: str, password: str) -> str:
+    """*dsn* with its user and password replaced. The other fields stay."""
+    kept = [part for part in dsn.split() if not part.startswith(("user=", "password="))]
+    return " ".join([*kept, f"user={user}", f"password={password}"])
+
+
+async def _wait_and_create(admin: str) -> str:
+    """The conninfo of the test database, once Postgres answers."""
+    import psycopg
+
+    from test_schema_postgres import require_test_database
+
+    for _ in range(60):
+        try:
+            conn = await psycopg.AsyncConnection.connect(admin, connect_timeout=2, autocommit=True)
+        except Exception:
+            await asyncio.sleep(1)
+            continue
+        try:
+            current = str((await (await conn.execute("select current_database()")).fetchone())[0])
+            if "test" in current.lower():
+                require_test_database(current)
+                return admin
+            exists = await conn.execute("select 1 from pg_database where datname = %s", ("kazmax_test",))
+            if await exists.fetchone() is None:
+                await conn.execute("create database kazmax_test")
+        finally:
+            await conn.close()
+        opened = admin.replace("dbname=postgres", "dbname=kazmax_test")
+        conn = await psycopg.AsyncConnection.connect(opened, connect_timeout=5)
+        try:
+            found = str((await (await conn.execute("select current_database()")).fetchone())[0])
+            require_test_database(found)
+            return opened
+        finally:
+            await conn.close()
+    raise AssertionError("the database did not become ready")
+
+
+def _listen() -> SimpleNamespace:
+    """The driver target: KAZMAX_TEST_DATABASE, or a new pg18 container on 127.0.0.1."""
+    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    if named:
+        return SimpleNamespace(admin=named, database=named, container=None, owned=False)
+    password = "kazmax-test-password"
+    subprocess.run(["docker", "rm", "-f", _CONTAINER], capture_output=True, check=False)
+    proc = subprocess.run(
+        [
+            "docker", "run", "-d", "--name", _CONTAINER, "--rm",
+            "-p", "127.0.0.1::5432",
+            "-e", f"POSTGRES_PASSWORD={password}",
+            "pgvector/pgvector:pg18",
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    if proc.returncode != 0:
+        raise AssertionError((proc.stderr or proc.stdout)[-500:])
+    mapped = subprocess.run(
+        ["docker", "port", _CONTAINER, "5432"], capture_output=True, text=True, check=False,
+    )
+    binding = mapped.stdout.strip().splitlines()[0]
+    if not binding.startswith("127.0.0.1:"):
+        raise AssertionError(f"the database port is not bound to 127.0.0.1 only: {binding}")
+    port = binding.rsplit(":", 1)[1]
+    admin = _conninfo("127.0.0.1", port, "postgres", "postgres", password)
+    database = _conninfo("127.0.0.1", port, "kazmax_test", "postgres", password)
+    return SimpleNamespace(admin=admin, database=database, container=_CONTAINER, owned=True)
+
+
 @pytest.fixture(scope="module")
 def ready():
     """A fresh database whose start included one entry-point module."""
     from kazmax import start
     from kazmax.kernel import loader
-    from test_schema_postgres import _runner, fresh_schema
+    from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 
-    command = _runner()
-    if command is None:
-        pytest.skip("no disposable Postgres: set KAZMAX_TEST_PG_CONTAINER or KAZMAX_TEST_DATABASE")
+    target = _listen()
+    database = run(_wait_and_create(target.admin))
+    vault = MemoryVault({_MIGRATION_REF: database})
     hold = tempfile.TemporaryDirectory()
     root = Path(hold.name)
     sys.path.insert(0, str(root))
@@ -117,17 +242,38 @@ def ready():
         return real(root_path, package, [endpoint] if eps is None else eps)
 
     loader.find_modules = with_entry
-    fresh_schema()
-    migrator = PostgresMigrator({"psql": command})
+    migrator = PostgresMigrator({"dsn_ref": _MIGRATION_REF, "secrets": vault})
     try:
-        started = asyncio.run(start(migrator, migrator))
-        yield SimpleNamespace(migrator=migrator, started=started, command=command)
+        started = run(start(migrator, migrator))
+        app_password = "app-password-not-in-config"
+        exists = run(migrator.fetch_text(
+            "select 1 from pg_roles where rolname = 'kazmax_app'"
+        ))
+        role = (
+            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            if exists == "1"
+            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+        )
+        run(migrator.execute(role))
+        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute(
+            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+        ))
+        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
+        app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
+        yield SimpleNamespace(
+            migrator=migrator, started=started, app=app, password="kazmax-test-password",
+            app_password=app_password,
+        )
     finally:
         loader.find_modules = real
-        sys.path.remove(str(root))
+        if str(root) in sys.path:
+            sys.path.remove(str(root))
         sys.modules.pop("outside_locks", None)
         sys.modules.pop("outside_locks.kinds", None)
         hold.cleanup()
+        if target.owned:
+            subprocess.run(["docker", "stop", target.container], capture_output=True, check=False)
 
 
 def test_start_installs_the_rules_and_an_entry_point(ready: SimpleNamespace) -> None:
@@ -136,22 +282,25 @@ def test_start_installs_the_rules_and_an_entry_point(ready: SimpleNamespace) -> 
     started = ready.started
     assert any(module.id == "outside" for module in started.modules)
     assert started.applied
-    state = asyncio.run(migrator.fetch_text(
+    assert migrator.config["dsn_ref"].startswith("secret://")
+    assert ready.password not in repr(migrator.config)
+    assert ready.app_password not in repr(ready.app.config)
+    state = run(migrator.fetch_text(
         "select case "
         "when (select count(*) from profile_rule_installs) <> 1 then 'missing' "
         "when (select digest from profile_rule_installs) is distinct from kazmax_rules_digest() "
         "then 'stale' else 'ok' end"
     ))
     assert state == "ok"
-    floor = asyncio.run(migrator.fetch_text(
+    floor = run(migrator.fetch_text(
         "select kind from profile_locks where entry_id = 'outside.floor.keep'"
     ))
     assert floor == "floor"
-    held = asyncio.run(migrator.fetch_text(
+    held = run(migrator.fetch_text(
         "select kind from profile_locks where entry_id = 'outside.held.wait'"
     ))
     assert held == "held"
-    builtin = asyncio.run(migrator.fetch_text(
+    builtin = run(migrator.fetch_text(
         "select 1 from profile_locks where entry_id = 'x.floor.engaged_first'"
     ))
     assert builtin == "1"
@@ -163,23 +312,23 @@ def test_a_stale_migration_refuses_to_serve(ready: SimpleNamespace) -> None:
     from kazmax.modules.profiles.services.profiles import StartRefused
 
     migrator = ready.migrator
-    before = asyncio.run(migrator.fetch_text("select count(*) from schema_migrations"))
-    checksum = asyncio.run(migrator.fetch_text(
+    before = run(migrator.fetch_text("select count(*) from schema_migrations"))
+    checksum = run(migrator.fetch_text(
         "select checksum from schema_migrations where source = 'storage' and version = '0001'"
     ))
     stale = "0" * 64
-    asyncio.run(migrator.execute(
+    run(migrator.execute(
         "update schema_migrations set checksum = '" + stale + "' "
         "where source = 'storage' and version = '0001'"
     ))
     try:
         with pytest.raises(StartRefused, match="لن يعمل") as caught:
-            asyncio.run(start(migrator, migrator))
+            run(start(migrator, migrator))
         assert "لن يرحّل" in str(caught.value.__cause__)
-        after = asyncio.run(migrator.fetch_text("select count(*) from schema_migrations"))
+        after = run(migrator.fetch_text("select count(*) from schema_migrations"))
         assert after == before
     finally:
-        asyncio.run(migrator.execute(
+        run(migrator.execute(
             "update schema_migrations set checksum = '" + checksum + "' "
             "where source = 'storage' and version = '0001'"
         ))
@@ -191,7 +340,7 @@ def test_a_stale_install_refuses(ready: SimpleNamespace) -> None:
     from kazmax.modules.profiles.services.profiles import install_rules_at_start, refuse_unless_current
 
     migrator = ready.migrator
-    asyncio.run(migrator.execute(
+    run(migrator.execute(
         "begin;\n"
         "set local session_replication_role = replica;\n"
         "update profile_rule_installs set digest = 'stale';\n"
@@ -199,15 +348,15 @@ def test_a_stale_install_refuses(ready: SimpleNamespace) -> None:
     ))
     try:
         with pytest.raises(ProfileRefused, match="بائدة") as caught:
-            asyncio.run(refuse_unless_current(migrator))
+            run(refuse_unless_current(migrator))
         assert "stale" in str(caught.value)
-        with pytest.raises(ConfigError, match="لا تطابق"):
-            asyncio.run(migrator.execute(
+        with pytest.raises(Exception, match="لا تطابق"):
+            run(migrator.execute(
                 "select kazmax_option_enabled("
                 "'00000000-0000-7000-8000-000000000099', 'x.floor.engaged_first')"
             ))
     finally:
-        asyncio.run(install_rules_at_start(migrator))
+        run(install_rules_at_start(migrator))
 
 
 def test_a_failed_install_refuses_and_leaves_the_rules_missing(ready: SimpleNamespace) -> None:
@@ -221,13 +370,13 @@ def test_a_failed_install_refuses_and_leaves_the_rules_missing(ready: SimpleName
     begin = source.index("create function kazmax_install_rules")
     end = source.index("create or replace function kazmax_option_enabled")
     restore = "create or replace function " + source[begin + len("create function "):end]
-    asyncio.run(migrator.execute(
+    run(migrator.execute(
         "create or replace function kazmax_install_rules("
         "p_locks jsonb, p_requires jsonb, p_bounds jsonb, p_public jsonb, p_modules jsonb) "
         "returns void language plpgsql as $$ begin "
         "raise exception 'install failed on purpose'; end; $$;"
     ))
-    asyncio.run(migrator.execute(
+    run(migrator.execute(
         "begin;\n"
         "set local session_replication_role = replica;\n"
         "delete from profile_rule_installs;\n"
@@ -235,13 +384,98 @@ def test_a_failed_install_refuses_and_leaves_the_rules_missing(ready: SimpleName
     ))
     try:
         with pytest.raises(StartRefused, match="were not installed") as caught:
-            asyncio.run(start(migrator, migrator))
+            run(start(migrator, migrator))
         assert "install failed on purpose" in str(caught.value.__cause__)
-        with pytest.raises(ConfigError, match="غير مثبتة"):
-            asyncio.run(migrator.execute(
+        with pytest.raises(Exception, match="غير مثبتة"):
+            run(migrator.execute(
                 "select kazmax_option_enabled("
                 "'00000000-0000-7000-8000-000000000099', 'x.floor.engaged_first')"
             ))
     finally:
-        asyncio.run(migrator.execute(restore))
-        asyncio.run(install_rules_at_start(migrator))
+        run(migrator.execute(restore))
+        run(install_rules_at_start(migrator))
+
+
+def test_a_non_superuser_sees_only_its_organisation(ready: SimpleNamespace) -> None:
+    """The application role has no bypass, and row security hides the other organisation."""
+    from uuid import UUID, uuid4
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId
+
+    migrator = ready.migrator
+    role = run(migrator.fetch_text(
+        "select case when rolsuper or rolbypassrls then 'bad' else 'ok' end "
+        "from pg_roles where rolname = 'kazmax_app'"
+    ))
+    assert role == "ok"
+    tenant_a = "00000000-0000-7000-8000-0000000000a1"
+    tenant_b = "00000000-0000-7000-8000-0000000000a2"
+    run(migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{tenant_a}', 'alphaone', 'Alpha', 'ألفا'), "
+        f"('{tenant_b}', 'betaone', 'Beta', 'بيتا') "
+        "on conflict (id) do nothing"
+    ))
+    run(migrator.execute(
+        "insert into media_objects (id, tenant_id, store, object_key, content_type, size_bytes) values "
+        f"('00000000-0000-7000-8000-0000000000b1', '{tenant_a}', 'local', 'a-key', 'text/plain', 1), "
+        f"('00000000-0000-7000-8000-0000000000b2', '{tenant_b}', 'local', 'b-key', 'text/plain', 1) "
+        "on conflict (id) do nothing"
+    ))
+
+    async def seen(session):
+        return await session.fetch_value("select count(*) from media_objects")
+
+    ctx_a = Context(
+        tenant_id=TenantId(UUID(tenant_a)), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="a",
+    )
+    assert run(ready.app.transaction(ctx_a, seen)) == 1
+
+    async def sneak(session):
+        await session.execute(
+            "insert into media_objects (id, tenant_id, store, object_key, content_type, size_bytes) "
+            "values (%s, %s, 'local', 'sneak', 'text/plain', 1)",
+            (str(uuid4()), tenant_b),
+        )
+
+    with pytest.raises(Exception):
+        run(ready.app.transaction(ctx_a, sneak))
+    hidden = run(migrator.fetch_text(
+        "select count(*)::text from media_objects where object_key = 'sneak'"
+    ))
+    assert hidden == "0"
+
+
+def test_a_failing_migration_records_nothing_and_frees_the_lock(
+    ready: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """The failed file is rolled back, schema_migrations is unchanged, and the lock is free."""
+    import hashlib
+
+    from kazmax import start
+    from kazmax.modules.profiles.services.profiles import StartRefused
+    from kazmax.modules.storage.services import migrations as migration_mod
+
+    bad = tmp_path / "9999_boom.sql"
+    bad.write_text("select 1/0;\n", encoding="utf-8")
+    real = migration_mod.discover
+
+    def with_bad(directory=migration_mod.MIGRATIONS_DIR, modules=None):
+        files = list(real(directory, modules))
+        digest = hashlib.sha256(bad.read_bytes()).hexdigest()
+        files.append(migration_mod.MigrationFile("9999", "boom", bad, digest, "storage"))
+        return files
+
+    monkeypatch.setattr(migration_mod, "discover", with_bad)
+    before = run(ready.migrator.fetch_text("select count(*)::text from schema_migrations"))
+    with pytest.raises(StartRefused, match="will not serve") as caught:
+        run(start(ready.migrator, ready.migrator))
+    assert "9999" in str(caught.value.__cause__)
+    after = run(ready.migrator.fetch_text("select count(*)::text from schema_migrations"))
+    assert after == before
+    recorded = run(ready.migrator.fetch_text(
+        "select count(*)::text from schema_migrations where version = '9999'"
+    ))
+    assert recorded == "0"
+    assert run(ready.migrator.lock_holder()) is None

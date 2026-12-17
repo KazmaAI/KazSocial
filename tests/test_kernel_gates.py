@@ -158,6 +158,40 @@ def test_sdk_checker_catches_misplaced_outside_packages(sample_tree: SampleTree)
     ]
 
 
+def test_no_module_starts_a_child_process() -> None:
+    """No module starts a process. There is no allow-list: none is justified."""
+    root = Path(__file__).resolve().parents[1] / "src" / "kazmax" / "modules"
+    files = {
+        path.relative_to(root.parents[2]).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*.py"))
+        if "__pycache__" not in path.parts
+    }
+    assert gates.subprocess_problems(files) == []
+    assert gates.subprocess_problems(files, allow=()) == []
+
+
+def test_a_child_process_is_caught() -> None:
+    sample = (
+        "import subprocess\n"
+        "from os import system\n"
+        "import asyncio\n"
+        "def f():\n"
+        "    subprocess.run(['psql'])\n"
+        "    system('psql')\n"
+        "    asyncio.create_subprocess_exec('psql')\n"
+    )
+    found = gates.subprocess_problems({"src/kazmax/modules/storage/adapters/postgres.py": sample})
+    assert found == [
+        "src/kazmax/modules/storage/adapters/postgres.py:1 imports subprocess",
+        "src/kazmax/modules/storage/adapters/postgres.py:2 imports os.system",
+        "src/kazmax/modules/storage/adapters/postgres.py:7 calls asyncio.create_subprocess_exec",
+    ]
+    assert gates.subprocess_problems(
+        {"src/kazmax/modules/storage/adapters/postgres.py": sample},
+        allow=("src/kazmax/modules/storage/adapters/postgres.py",),
+    ) == []
+
+
 # -- rule 4: tables -----------------------------------------------------------
 
 _SECURED = ("create table {t} (id uuid primary key, tenant_id uuid not null{extra});\n"

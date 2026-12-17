@@ -11,7 +11,10 @@ requires-python = ">=3.12"
 # The licence is still open: docs/04-decisions.md, decision 2.
 # Runtime dependencies are added only when an option is wired; every
 # declared option imports its third-party packages inside its methods.
-dependencies = []
+dependencies = [
+    "psycopg==3.3.10",  # LGPL-3.0-only
+    "psycopg-binary==3.3.10",  # LGPL-3.0-only; bundled libpq for the same driver
+]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

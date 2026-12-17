@@ -1712,9 +1712,12 @@ Still before wiring anything:
    The call reads the registries, so it is not a pure database step.
    A broken registry, a migration file that changed after it was applied,
    a failed install and a stale install each raise, and start returns
-   nothing the process may serve. The migrator uses the same `psql`
-   command as the schema test: the disposable container publishes no
-   host port. The Personal path is next.
+   nothing the process may serve. The migrator and the database adapter
+   use psycopg. The connection string is a vault reference. Each migration
+   file is one transaction on the connection that holds the advisory lock.
+   A failing file is rolled back, not recorded, and the lock is released.
+   The application role is not a superuser and does not bypass row security.
+   The Personal path is next.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
