@@ -1930,6 +1930,18 @@ Still before wiring anything:
     runtime module, flows, governor, effects, channels/services, the
     kernel and `kazmax/__init__.py`, plus no collision between an
     example option id and a built-in id.
+    **Proof, 17 Dec 2026. Step 11 complete.** No core file changed.
+    `examples/bluesky` polls and replies against a simulator on
+    127.0.0.1. The Personal path runs through `Host.poll`, flows, the
+    governor on Bluesky's own floors, a permit, `EffectService.perform`,
+    the publication row, and the deletion trigger, which clears the
+    stored copy. `examples/slack` verifies Slack's HMAC-SHA256 v0
+    signature, the five-minute window and `hmac.compare_digest`, and
+    sends the card to a simulator on 127.0.0.1. A bad signature, an old
+    timestamp and a replay change nothing. One test installs both
+    through the `kazmax.modules` entry points and runs both paths in the
+    same process as the step 9 X and Telegram paths. The assertion is
+    the one named above, not "src/kazmax contains no slack name".
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

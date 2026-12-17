@@ -52,6 +52,46 @@ def version_shown(shown: str, offered: str) -> bool:
     return shown == offered
 
 
+def slack_signature(secret: str, timestamp: str, body: bytes) -> str:
+    """Slack's v0 signature: HMAC-SHA256 of ``v0:{timestamp}:{body}``.
+
+    The verifying-requests page shows this string, read 2026-12-17.
+    """
+    import hashlib
+    import hmac
+
+    base = b"v0:" + str(timestamp).encode() + b":" + body
+    digest = hmac.new(secret.encode(), base, hashlib.sha256).hexdigest()
+    return "v0=" + digest
+
+
+def slack_signature_ok(headers: Mapping[str, str], body: bytes, secret: str, now: int) -> bool:
+    """True only for a current signature. The compare is constant time.
+
+    An empty secret, a missing header, a bad signature and a timestamp
+    outside five minutes are false. This function stores nothing, so a
+    second presentation of the same bytes is the caller's replay check.
+    """
+    import hmac
+
+    if not isinstance(secret, str) or empty_secret_refused(secret):
+        return False
+    if not isinstance(body, (bytes, bytearray)) or not isinstance(headers, Mapping):
+        return False
+    signature = header_text(headers, SIGNATURE_HEADER)
+    timestamp = header_text(headers, TIMESTAMP_HEADER)
+    if signature is None or timestamp is None:
+        return False
+    if empty_secret_refused(signature) or empty_secret_refused(timestamp):
+        return False
+    if not timestamp_within_window(timestamp, now):
+        return False
+    expected = slack_signature(secret, timestamp, bytes(body))
+    if len(expected) != len(signature):
+        return False
+    return hmac.compare_digest(expected, signature)
+
+
 def timestamp_within_window(timestamp: str, now: int) -> bool:
     """True when ``timestamp`` is within five minutes of ``now``.
 

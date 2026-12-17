@@ -1,4 +1,7 @@
-"""An in-memory staff channel. No interactions, no socket, no real people.
+"""An in-memory staff channel, and a simulator that listens on 127.0.0.1.
+
+The in-memory methods do not open a socket. ``serve`` listens on 127.0.0.1
+so ``send_card`` can post a card. No real people.
 
 This is not ``ChannelLinkStore``. A code seen twice links nobody. A card
 records the draft version it showed. It does not tally the decision.
@@ -50,6 +53,36 @@ class SlackChannelSimulator:
         if not member:
             raise ValueError("unknown code")
         return member
+
+    async def serve(self):
+        """Listen on 127.0.0.1. A card POST is recorded. The caller closes the server."""
+        import asyncio
+        import json
+
+        async def handle(reader, writer) -> None:
+            data = await reader.read(65536)
+            head, _, raw = data.partition(b"\r\n\r\n")
+            line = head.split(b"\r\n", 1)[0].decode()
+            parts = line.split(" ")
+            path = parts[1] if len(parts) > 1 else "/"
+            if parts and parts[0] == "POST" and path.split("?", 1)[0] == "/card":
+                payload = json.loads(raw.decode() or "{}")
+                self.cards.append({
+                    "text": str(payload.get("text", "")),
+                    "draft_id": str(payload.get("channel", "")),
+                    "version": "shown",
+                })
+                body = json.dumps({"ok": True, "ts": str(len(self.cards))}).encode()
+            else:
+                body = b'{"ok":false}'
+            writer.write(
+                b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
+            )
+            writer.write(body)
+            await writer.drain()
+            writer.close()
+
+        return await asyncio.start_server(handle, "127.0.0.1", 0)
 
 
 def demo_simulator() -> None:

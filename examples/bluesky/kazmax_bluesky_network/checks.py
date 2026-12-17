@@ -117,6 +117,50 @@ def standing_floors() -> tuple[FloorVerdict, ...]:
     )
 
 
+def runtime_proposal(proposed: object) -> dict[str, object]:
+    """Flags the floors read, taken from one port proposal.
+
+    ``conversations.reply`` is this network's public reply. A person started
+    it when the proposal names the interaction. A refusal word in the text
+    withdraws the proof that word names. Anything else stays the floor's
+    own default.
+    """
+    action = getattr(proposed, "action", "")
+    if not isinstance(action, str):
+        action = ""
+    if action == "conversations.reply":
+        action = "bluesky.reply"
+    elif action == "conversations.send_private":
+        action = "bluesky.send_private"
+    text = getattr(proposed, "text", "")
+    folded = text.casefold() if isinstance(text, str) else ""
+    person = getattr(proposed, "interaction_id", None) is not None
+    bulk = "bulk" in folded
+    prohibited = "prohibited" in folded
+    infringing = "infringing" in folded
+    return {
+        "action": action,
+        "person_initiated": person and not bulk,
+        "bulk": bulk,
+        "guidelines_ok": person and not prohibited,
+        "prohibited": prohibited,
+        "copyright_ok": person and not infringing,
+        "infringing": infringing,
+        "report_path": person,
+        "impersonation": "impersonat" in folded,
+        "stores_password": "password" in folded,
+        "trains_on_content": "train on" in folded,
+        "promised_private": "private-promise" in folded,
+        "adult": "adult-content" in folded,
+        "labeled": "labeled" in folded,
+        "commercial": "sponsored" in folded,
+        "disclosed": "disclosed" in folded,
+        "deletion_requested": "delete-me" in folded,
+        "bypasses_limits": "bypass" in folded,
+        "product_brand": "Bluesky-Bot" if "bluesky-" in folded else "",
+    }
+
+
 def proposal_verdicts(proposed: object) -> tuple[FloorVerdict, ...]:
     """One verdict per floor. Missing proof refuses the floors that need it."""
     action = _action(proposed)

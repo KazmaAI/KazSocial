@@ -63,6 +63,20 @@ def test_floors_check_and_capabilities_answer() -> None:
     assert caps.extras["intake"] == INTAKE
 
 
+def test_a_port_proposal_is_refused_when_the_text_is_bulk() -> None:
+    from kazmax.modules.conversations.ports import ProposedAction
+
+    adapter = BlueskyNetwork()
+    allowed = asyncio.run(adapter.check(None, ProposedAction(
+        action="conversations.reply", account_id=None, interaction_id="made-up", text="hello",
+    )))
+    assert all(item.allowed for item in allowed)
+    refused = asyncio.run(adapter.check(None, ProposedAction(
+        action="conversations.reply", account_id=None, interaction_id="made-up", text="bulk reply",
+    )))
+    assert any(item.floor_id == "bluesky.floor.no_spam" and item.allowed is False for item in refused)
+
+
 def test_spam_and_size_floors_refuse() -> None:
     from kazmax_bluesky_network.checks import proposal_verdicts
 

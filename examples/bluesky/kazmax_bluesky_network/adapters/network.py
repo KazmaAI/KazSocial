@@ -77,10 +77,23 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         )
 
     async def check(self, ctx, proposed):
-        """One FloorVerdict per declared floor. A missing proposal is not a pass."""
+        """One FloorVerdict per declared floor. A missing proposal is not a pass.
+
+        A port proposal is judged by this network's floors. A refusal word in
+        the text, or a reply the person did not start, is refused.
+        """
         del ctx
-        allowed = isinstance(proposed, ProposedAction)
-        return tuple(FloorVerdict(item.id, allowed) for item in FLOORS)
+        if not isinstance(proposed, ProposedAction):
+            return tuple(FloorVerdict(item.id, False) for item in FLOORS)
+        from kazmax.kernel.i18n import Bilingual
+
+        from kazmax_bluesky_network.checks import proposal_verdicts, runtime_proposal
+
+        denied = Bilingual("This network forbids it.", "هذه الشبكة تمنع هذا.")
+        return tuple(
+            FloorVerdict(row.id, row.allowed, None if row.allowed else denied)
+            for row in proposal_verdicts(runtime_proposal(proposed))
+        )
 
     async def conversation(self, ctx, account_id, external_id):
         del ctx, account_id, external_id
@@ -99,9 +112,33 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def fetch_new(self, ctx, account_id, cursor):
-        """Polling is the intake. The call stays unwired and does not leave the process."""
-        del ctx, account_id, cursor
-        self._not_wired()
+        """Poll the simulator at ``base_url``. No simulator means this stays unwired."""
+        if ctx is None or account_id is None:
+            self._not_wired()
+        payload = await _call(self, ctx, "GET", "/notifications", None, cursor)
+        if payload is None:
+            self._not_wired()
+        from datetime import datetime, timezone
+
+        from kazmax.modules.conversations.ports import FetchResult, ReceivedInteraction, Visibility
+
+        items = []
+        for row in payload.get("items") or ():
+            if not isinstance(row, dict):
+                continue
+            items.append(ReceivedInteraction(
+                network=NetworkId("bluesky.network"),
+                external_account_id=str(row.get("external_account_id", "")),
+                kind=str(row.get("kind") or "bluesky.mention"),
+                external_id=str(row.get("external_id", "")),
+                external_user_id=str(row.get("external_user_id", "")),
+                occurred_at=datetime.now(timezone.utc),
+                visibility=Visibility.PUBLIC,
+                text=str(row.get("text", "")),
+                handle=str(row.get("handle", "")),
+            ))
+        found = payload.get("cursor")
+        return FetchResult(tuple(items), None if found in (None, "") else str(found))
 
     async def finish_connect(self, ctx, state, code):
         del ctx, state, code
@@ -125,8 +162,24 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):
-        del ctx, permit, account_id, in_reply_to_external_id, content
-        self._not_wired()
+        """Reply through the simulator. A permit that does not cover this raises first."""
+        if ctx is None or content is None or account_id is None or not _covers(ctx, permit, account_id):
+            self._not_wired()
+        import json
+
+        from kazmax.kernel.effects import EffectResult, Outcome
+
+        body = json.dumps({
+            "text": getattr(content, "text", ""),
+            "in_reply_to": str(in_reply_to_external_id or ""),
+        }).encode()
+        payload = await _call(self, ctx, "POST", "/reply", body, None)
+        if payload is None or not payload.get("external_id"):
+            self._not_wired()
+        external = str(payload["external_id"])
+        await _keep_note(self, ctx, account_id, external, getattr(content, "text", ""))
+        effect_id = getattr(content, "extras", {}).get("effect_id")
+        return EffectResult(Outcome.DONE, effect_id, external_id=external)
 
     async def send_private(self, ctx, permit, account_id, conversation_external_id, content):
         del ctx, permit, account_id, conversation_external_id, content
@@ -135,3 +188,63 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
     async def start_connect(self, ctx, workspace_id, redirect_uri):
         del ctx, workspace_id, redirect_uri
         self._not_wired()
+
+
+def _covers(ctx, permit, account_id) -> bool:
+    """True when the permit covers this reply. This does not construct a permit."""
+    from datetime import datetime, timezone
+
+    from kazmax.kernel.permit import Permit
+
+    if not isinstance(permit, Permit):
+        return False
+    return permit.allows(
+        ctx.tenant_id, "conversations.reply", "bluesky.network", str(account_id),
+        datetime.now(timezone.utc),
+    )
+
+
+async def _call(adapter, ctx, method: str, path: str, body: bytes | None, cursor):
+    """One request to the simulator. None when this adapter has no address."""
+    import json
+    from urllib.parse import urlsplit
+
+    from kazmax.modules.security.ports import OutboundRequest
+
+    client = adapter.config.get("http")
+    base = str(adapter.config.get("base_url") or "").rstrip("/")
+    if client is None or not base:
+        return None
+    parsed = urlsplit(base)
+    url = f"{base}{path}"
+    if cursor:
+        url = f"{url}?cursor={cursor}"
+    response = await client.request(ctx, OutboundRequest(
+        method=method, url=url, body=body, timeout_s=10.0,
+        allow_http=parsed.scheme == "http",
+        allow_private=bool(adapter.config.get("allow_private", False)),
+    ))
+    try:
+        payload = json.loads(response.body.decode())
+    except (AttributeError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or getattr(response, "status", 200) >= 400:
+        return None
+    return payload
+
+
+async def _keep_note(adapter, ctx, account_id, external_id: str, text: str) -> None:
+    """Store the reply's copy. The deletion trigger clears it. No database, no row."""
+    database = adapter.config.get("database")
+    if database is None:
+        return
+    from kazmax.kernel.ids import new_id
+
+    async def work(session):
+        await session.execute(
+            "insert into bluesky_notes (id, tenant_id, account_id, external_id, body) "
+            "values (%s, %s, %s, %s, %s)",
+            (new_id(), ctx.tenant_id, account_id, external_id, text),
+        )
+
+    await database.transaction(ctx, work)

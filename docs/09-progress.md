@@ -13,24 +13,17 @@ order". This file says how far along that plan the code is.
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
-simulator. Step 10 is complete. Step 11 has the owner's GO. The safety
-slice is in: the governor refuses a partial floor answer, the approval
-desk takes the channel id from the connection, and the network starter
-denies its floors and checks the permit. A pure method may answer while
-its option is a stub. An outward method raises `NotWired` and does not
-send first. The runtime module constructs an adapter per installed
-network and channel. Four review repairs are in: the governor asks the
-account's own network, the link store takes the connection as an
-argument, a flow binding uses the module's package, and the proof
-assertion names the files that must not say bluesky or slack. The
-Bluesky and Slack proof is not run yet.*
+simulator. Step 10 is complete. Step 11 is complete on the simulator.
+The Bluesky Personal path and the Slack Company path run through the
+runtime in one process, beside the step 9 X and Telegram paths. No core
+file was edited for that proof.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,970 pass, including the schema load when
+- **Tests:** 1,971 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -51,7 +44,7 @@ Bluesky and Slack proof is not run yet.*
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
 | 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazmax.testing`. `channel.links.postgres` is wired |
-| 7 | runtime | the adapter registry, intake and settlement. api and ui stay outside |
+| 7 | runtime | done (step 11). api and ui stay outside |
 
 Still legacy, outside `modules/`: `kazmax/api`, `kazmax/ui`, and
 `kazmax/plugins` (discovery, compatibility, signatures and wiring).
@@ -110,32 +103,61 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up
+## Where to pick up: step 12
 
-Step 11, the proof. The runtime is in. Next, in order:
+Step 11 is complete on the simulator. Step 12 is the Codex findings this
+step did not settle, then the STUCK lists. The review is
+`docs/reviews/2026-12-17-codex-guide-review.md`. Do not weaken a gate to
+close one.
 
-1. `examples/bluesky`: a simulator on 127.0.0.1 and the Personal path
-   through the runtime (poll a mention, a flow answers, Bluesky's own
-   floors refuse what they forbid, the reply goes through the journal with
-   a permit, the deletion trigger clears the copy).
-2. `examples/slack`: the Company approval path through the runtime, with
-   Slack's HMAC v0 signing, the five-minute window and a constant-time
-   compare, on its simulator.
-3. A test that installs both through the `kazmax.modules` entry points,
-   runs both paths, and asserts the precise boundary: the runtime module,
-   flows, governor, effects, channels/services, the kernel and
-   `kazmax/__init__.py` contain no bluesky or slack name (an identifier,
-   a string or SQL). The examples' option ids do not collide with any
-   built-in id. `src/kazmax` as a whole does contain a Slack name, because
-   the built-in catalogue already declares a Slack channel stub. That
-   wider sentence must not be weakened into a pass. The step 9 paths
-   still pass through the same runtime.
-4. Mark step 11 complete. "Where to pick up: step 12" lists the Codex
-   findings and both STUCK files this step did not settle.
+Codex findings still open, in the review's numbering:
 
-The Codex review is `docs/reviews/2026-12-17-codex-guide-review.md`.
-The outside gap lists stay in `examples/slack/STUCK.md` and
-`examples/bluesky/STUCK.md`.
+- 2. `floors` returns `NetworkFloor`. The guide and the starter say `FloorVerdict`.
+- 10. Installing a package and applying its profile are separate, and a second profile normally fails.
+- 11. A network profile alone does not set the governor's circuit and approval.
+- 12. Secret resolution and tenant routing are not a path a developer can follow.
+- 16. A profile cannot store an email address. The setting SQL accepts only `[A-Za-z0-9_.]+`.
+- 17. The two starter packages both use the prefix `river.` and the id `river.profile`.
+- 18. A named check drops the other plugins before it compares uuids.
+- 19. The deletion proof reuses fixed tombstone ids, so a second network collides.
+- 20. The database check requires a column named `body` and synthetic values.
+- 21. The deletion proof does not catch a trigger that clears every row.
+- 22. A later insert can put text back onto an active tombstone.
+- 23. Row security is tested for reads only.
+- 24. The check does not isolate the process from a live network.
+- 25. The check runs `docker rm -f kazmax-module-check` before it starts.
+- 29. The starter's reply option says it is not public. The port says a reply is public.
+- 30. The channel check does not reject a network id, an interaction kind or a floor.
+- 31. Layers, kernel ranges, frozen fingerprints, anchors and `INTAKE` are not all checked.
+- 32. Profile validation accepts a profile that enables nothing.
+- 33. `scripts/new_module.py` accepts inputs that copy a broken package.
+- 34. `acknowledge` requires `text`. The port defaults it to none. The simulator code is always `one-time`.
+- 35. Installation, migration and publication instructions are incomplete.
+- 36. Four instructions have two readings.
+- 37. The English and Arabic guides differ outside the runnable blocks.
+
+STUCK items still open. Both files keep the gap list. The new line at the
+top of each only says what the proof wired.
+
+The check (`python -m kazmax.testing`, `src/kazmax/testing/`):
+
+- Bluesky 1 and 5: the check wants `NotWired` from a stub, and the prose wants a verdict and a capabilities object.
+- Slack 11 and 35: an empty webhook must not return true, and the check does not apply the staff-channel rules the guide states.
+
+The starters (`templates/network`, `templates/channel`):
+
+- Bluesky 7 and 16: the copied private-kind uuid, and `OutboundRequest` only as the starter spells it.
+- Slack 3, 6, 19, 22, 24, 25 and 29: floors of staff chat, the sample send, the invented `link.code_minutes`, the secret argument, the literal code `one-time`, the card with no buttons, and a maximum the platform did not state.
+
+`scripts/new_module.py`:
+
+- Slack 10: the copy rewrites the bare word `place`, so the sample header becomes `x-slack-secret`.
+- Bluesky 18: the copy command's install line. This environment has no `pip` module.
+
+The guide, both languages (`docs/10-developer-guide.md`, `docs/10-developer-guide.ar.md`):
+
+- Bluesky 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15 and 17. The Arabic verdict paragraph does not name the verdict type.
+- Slack 1, 2, 4, 5, 7, 8, 9, 12 to 18, 20, 21, 23, 26 to 28, 30 to 34 and 36 to 40. The Arabic file was compared only on the channel section and lines 540–667.
 
 ## Step 11 safety
 
@@ -356,6 +378,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 11 complete. Bluesky polls and replies on
+  127.0.0.1. Slack verifies the v0 signature and sends the card on
+  127.0.0.1. One test installs both entry points and runs both paths
+  beside X and Telegram. No core file changed. 1,971 tests. 2,696
+  options. No built-in option moved from stub to wired. The schema
+  loaded. Next: step 12, the open Codex findings and the STUCK lists.
 - **17 Dec 2026**, step 11 repairs. The governor asks the account's own
   network when a registry is given. The link store takes the connection
   as an argument and keeps none in config. One desk serves any chat app

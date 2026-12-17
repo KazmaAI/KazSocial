@@ -27,7 +27,7 @@ class _FakeHttp:
     async def request(self, ctx: object, request: object) -> object:
         del ctx
         self.calls.append(request)
-        return request
+        return _Response(b'{"ok":true,"ts":"1"}')
 
 
 class _Message:
@@ -36,10 +36,16 @@ class _Message:
 
 
 class _Card:
-    def __init__(self, text: str, draft_id: str, version: str) -> None:
-        self.text = text
-        self.draft_id = draft_id
-        self.version = version
+    def __init__(self, title: str, body: str) -> None:
+        self.title = title
+        self.body = body
+        self.buttons = ()
+
+
+class _Response:
+    def __init__(self, body: bytes) -> None:
+        self.status = 200
+        self.body = body
 
 
 def test_an_empty_secret_is_refused() -> None:
@@ -51,24 +57,35 @@ def test_an_empty_secret_is_refused() -> None:
 
 
 def test_a_missing_header_is_not_an_empty_secret() -> None:
+    """A missing header is false. It is not treated as a proved signature."""
     adapter = SlackChannel()
-    with pytest.raises(NotWired) as caught:
-        asyncio.run(adapter.verify_webhook({}, b"", "not-a-real-secret"))
-    assert caught.value.option_id == "slack.channel"
+    assert asyncio.run(adapter.verify_webhook({}, b"", "not-a-real-secret")) is False
 
 
 def test_a_blank_signature_is_refused() -> None:
-    adapter = SlackChannel()
+    adapter = SlackChannel({"now": 1000})
     headers = {"X-Slack-Signature": "  ", "X-Slack-Request-Timestamp": "1000"}
     refused = asyncio.run(adapter.verify_webhook(headers, b"{}", "not-a-real-secret"))
     assert refused is False
 
 
+def test_a_current_signature_is_accepted() -> None:
+    from kazmax_slack_channel.checks import slack_signature
+
+    secret = "not-a-real-secret"
+    body = b'{"type":"message"}'
+    signature = slack_signature(secret, "1000", body)
+    adapter = SlackChannel({"now": 1000})
+    headers = {"X-Slack-Signature": signature, "X-Slack-Request-Timestamp": "1000"}
+    assert asyncio.run(adapter.verify_webhook(headers, body, secret)) is True
+    old = SlackChannel({"now": 1000 + 301})
+    assert asyncio.run(old.verify_webhook(headers, body, secret)) is False
+
+
 def test_a_present_signature_is_not_accepted() -> None:
-    adapter = SlackChannel()
+    adapter = SlackChannel({"now": 1000})
     headers = {"x-slack-signature": "v0=made-up", "x-slack-request-timestamp": "1000"}
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.verify_webhook(headers, b"{}", "not-a-real-secret"))
+    assert asyncio.run(adapter.verify_webhook(headers, b"{}", "not-a-real-secret")) is False
 
 
 def test_a_stub_method_raises_not_wired() -> None:
@@ -103,23 +120,24 @@ def test_a_long_message_is_not_sent() -> None:
     assert text_within_limit("x" * 4001) is False
 
 
-def test_send_card_posts_the_shown_version_and_does_not_finish() -> None:
+def test_send_card_posts_to_the_simulator() -> None:
     fake = _FakeHttp()
-    adapter = SlackChannel({"http": fake})
-    card = _Card("approve the made-up draft", "draft-1", "v1")
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.send_card(object(), object(), "chat", card))
+    adapter = SlackChannel({
+        "http": fake, "base_url": "http://127.0.0.1:9", "allow_private": True,
+    })
+    card = _Card("Approve the reply", "approve the made-up draft")
+    sent = asyncio.run(adapter.send_card(object(), object(), "chat", card))
+    assert sent.external_id == "1"
     assert len(fake.calls) == 1
-    body = getattr(fake.calls[0], "body")
-    assert body == b"draft-1\nv1\napprove the made-up draft"
-    assert getattr(fake.calls[0], "url") == "https://127.0.0.1/slack"
+    assert getattr(fake.calls[0], "url") == "http://127.0.0.1:9/card"
+    assert b"approve the made-up draft" in getattr(fake.calls[0], "body")
 
 
 def test_an_unbound_card_is_not_sent() -> None:
     fake = _FakeHttp()
-    adapter = SlackChannel({"http": fake})
+    adapter = SlackChannel({"http": fake, "base_url": "http://127.0.0.1:9"})
     with pytest.raises(NotWired):
-        asyncio.run(adapter.send_card(object(), object(), "chat", _Card("approve", "draft-1", "  ")))
+        asyncio.run(adapter.send_card(object(), object(), "chat", _Card("", "")))
     assert fake.calls == []
 
 

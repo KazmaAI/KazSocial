@@ -17,6 +17,12 @@ from kazmax.kernel.registry import Declaration
 # One of polling, stream, or webhook. See the module docstring.
 INTAKE = "polling"
 
+#: (action id, NetworkPort method, argument role). The runtime dispatches from this.
+ACTION_METHODS = (
+    ("conversations.reply", "reply", "in_reply_to"),
+    ("conversations.send_private", "send_private", "person"),
+)
+
 _READ = "Read 2026-12-17."
 
 

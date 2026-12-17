@@ -1,3 +1,4 @@
+17 Dec 2026: fetch_new and reply talk to the simulator on 127.0.0.1. The gaps below are unchanged.
 17 Dec 2026: demos no longer run at import, so the runtime can construct this adapter. The gaps below are unchanged.
 
 # Where the module guide did not say what to do

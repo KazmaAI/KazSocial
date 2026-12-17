@@ -6,14 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
 from kazmax.modules.channels.ports import ChannelPort
-from kazmax_slack_channel.checks import (
-    SIGNATURE_HEADER,
-    TIMESTAMP_HEADER,
-    empty_secret_refused,
-    header_text,
-    text_within_limit,
-    version_shown,
-)
+from kazmax_slack_channel.checks import slack_signature_ok, text_within_limit
 from kazmax_slack_channel.http_call import post_json
 
 
@@ -23,18 +16,16 @@ class SlackChannel(Adapter, ChannelPort):
     option_id = "slack.channel"
 
     async def verify_webhook(self, headers, body, secret):
-        del body
-        if not isinstance(headers, Mapping):
-            self._not_wired()
-        if not isinstance(secret, str) or empty_secret_refused(secret):
-            return False
-        signature = header_text(headers, SIGNATURE_HEADER)
-        timestamp = header_text(headers, TIMESTAMP_HEADER)
-        if signature is None or timestamp is None:
-            self._not_wired()
-        if empty_secret_refused(signature) or empty_secret_refused(timestamp):
-            return False
-        self._not_wired()
+        """Slack's v0 signature. An empty secret or a bad signature is false.
+
+        The five-minute window is the page's replay bound. The compare is
+        ``hmac.compare_digest``. This method does not call Slack.
+        """
+        import time
+
+        now = int(self.config.get("now", time.time()))
+        payload = body if isinstance(body, (bytes, bytearray)) else b""
+        return slack_signature_ok(headers if isinstance(headers, Mapping) else {}, payload, secret, now)
 
     async def send_message(self, ctx, connection, chat_id, message):
         del connection, chat_id
@@ -100,8 +91,38 @@ class SlackChannel(Adapter, ChannelPort):
         self._not_wired()
 
     async def parse_webhook(self, headers, body):
-        del headers, body
-        self._not_wired()
+        """A simulator message or button. An unreadable body is an empty tuple."""
+        import json
+        from datetime import datetime, timezone
+
+        from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+
+        del headers
+        if not isinstance(body, (bytes, bytearray)) or not body:
+            return ()
+        try:
+            payload = json.loads(body.decode())
+        except (UnicodeError, json.JSONDecodeError):
+            return ()
+        if not isinstance(payload, dict):
+            return ()
+        now = datetime.now(timezone.utc)
+        kind = payload.get("type")
+        if kind == "button":
+            return (IncomingMessage(
+                kind=MessageKind.BUTTON_PRESS, chat_id=str(payload.get("channel", "")),
+                chat_type=ChatType.DIRECT, sender_id=str(payload.get("user", "")),
+                external_id=str(payload.get("ts", "")), received_at=now,
+                button_payload=str(payload.get("value", "")),
+            ),)
+        if kind == "message":
+            return (IncomingMessage(
+                kind=MessageKind.TEXT, chat_id=str(payload.get("channel", "")),
+                chat_type=ChatType.DIRECT, sender_id=str(payload.get("user", "")),
+                external_id=str(payload.get("ts", "")), received_at=now,
+                text=str(payload.get("text", "")),
+            ),)
+        return ()
 
     async def react(self, ctx, connection, chat_id, external_id, emoji):
         del ctx, connection, chat_id, external_id, emoji
@@ -112,24 +133,34 @@ class SlackChannel(Adapter, ChannelPort):
         self._not_wired()
 
     async def send_card(self, ctx, connection, chat_id, card):
-        del connection, chat_id
+        """Post one card to the simulator. An empty card is not sent."""
+        del connection
         if ctx is None or card is None:
             self._not_wired()
-        client = self.config.get("http")
-        if client is None:
+        title = getattr(card, "title", "")
+        text = getattr(card, "body", "")
+        if not isinstance(title, str) or not isinstance(text, str):
             self._not_wired()
-        draft_id = getattr(card, "draft_id", "")
-        version = getattr(card, "version", "")
-        text = getattr(card, "text", "")
-        if not isinstance(draft_id, str) or not isinstance(version, str) or not isinstance(text, str):
+        shown = f"{title}\n{text}".strip()
+        if not shown or not text_within_limit(shown):
             self._not_wired()
-        if not draft_id.strip() or not version_shown(version, version):
+        import json
+
+        from kazmax.modules.channels.ports import SentMessage
+
+        buttons = [
+            {"text": button.label, "value": button.payload}
+            for button in getattr(card, "buttons", ())
+        ]
+        payload = await _post(self, ctx, "/card", json.dumps({
+            "channel": str(chat_id), "text": shown, "buttons": buttons,
+        }).encode())
+        if payload is None:
             self._not_wired()
-        if not text_within_limit(text):
+        external = str(payload.get("ts") or "")
+        if not external:
             self._not_wired()
-        body = f"{draft_id}\n{version}\n{text}".encode()
-        await post_json(ctx, client, "https://127.0.0.1/slack", body)
-        self._not_wired()
+        return SentMessage(external_id=external, chat_id=str(chat_id))
 
     async def send_file(self, ctx, connection, chat_id, file):
         del ctx, connection, chat_id, file
@@ -158,3 +189,30 @@ class SlackChannel(Adapter, ChannelPort):
     async def user_info(self, ctx, connection, chat_user_id):
         del ctx, connection, chat_user_id
         self._not_wired()
+
+
+async def _post(adapter, ctx, path: str, body: bytes):
+    """POST to the simulator. None when this adapter has no address."""
+    import json
+    from urllib.parse import urlsplit
+
+    from kazmax.modules.security.ports import OutboundRequest
+
+    client = adapter.config.get("http")
+    base = str(adapter.config.get("base_url") or "").rstrip("/")
+    if client is None or not base:
+        return None
+    parsed = urlsplit(base)
+    response = await client.request(ctx, OutboundRequest(
+        method="POST", url=f"{base}{path}", body=body, timeout_s=10.0,
+        headers={"content-type": "application/json"},
+        allow_http=parsed.scheme == "http",
+        allow_private=bool(adapter.config.get("allow_private", False)),
+    ))
+    try:
+        payload = json.loads(response.body.decode())
+    except (AttributeError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or getattr(response, "status", 200) >= 400:
+        return None
+    return payload
