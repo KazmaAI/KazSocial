@@ -109,11 +109,12 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         encoding="utf-8",
     )
     tenant = "" if breakage.get("tenant") else "    tenant_id uuid not null,\n"
-    trigger = "" if breakage.get("trigger") else textwrap.dedent("""\
+    event = "update of lifted_at" if breakage.get("lifted") else "update"
+    trigger = "" if breakage.get("trigger") else textwrap.dedent(f"""\
         create function kazmax_sample_on_network_deletion()
             returns trigger language plpgsql as $$ begin return NEW; end; $$;
         create trigger sample_network_deletions
-            after insert or update on conv_network_deletions
+            after insert or {event} on conv_network_deletions
             for each row execute function kazmax_sample_on_network_deletion();
     """)
     (folder / "migrations" / "0001_sample.sql").write_text(
@@ -218,6 +219,7 @@ def test_each_claimed_check_has_a_negative(tmp_path: Path) -> None:
         ("signature", "wrong port signature"),
         ("tenant", "no 'tenant_id uuid not null'"),
         ("trigger", "no SQL trigger on conv_network_deletions"),
+        ("lifted", "deletion trigger does not fire on kind"),
         ("private", "is not an interaction kind"),
         ("record", "has no column"),
         ("imports", "imports kazmax.modules.networks.x.ports"),

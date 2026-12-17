@@ -2705,6 +2705,88 @@ def test_deleted_content_cannot_be_lifted_by_renaming_it(loaded_schema: None) ->
     assert result == "ok"
 
 
+def test_a_kind_only_deletion_clears_every_copy(loaded_schema: None) -> None:
+    """Setting only kind to deleted clears copies stored after a lift.
+
+    PostgreSQL fires "update of lifted_at" only when that column is in the
+    statement. The before trigger clears lifted_at itself, so every module
+    must also listen for kind. A person tombstone is cleared the same way.
+    """
+    assert loaded_schema is None
+    content = "00000000-0000-7000-8000-0000000005a0"
+    content_row = "00000000-0000-7000-8000-0000000005a1"
+    person = "00000000-0000-7000-8000-0000000005a2"
+    person_talk = "00000000-0000-7000-8000-0000000005a3"
+    person_row = "00000000-0000-7000-8000-0000000005a4"
+    post = "00000000-0000-7000-8000-0000000005a5"
+    episode = "00000000-0000-7000-8000-0000000005a6"
+    person_episode = "00000000-0000-7000-8000-0000000005a7"
+    answer = "00000000-0000-7000-8000-0000000005a8"
+    run = "00000000-0000-7000-8000-0000000005a9"
+    app = "00000000-0000-7000-8000-0000000005aa"
+    result = _script(_FIXTURE + _x_details(app) + f"""
+        insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                            kind, network_at, post_key)
+            values ('{content_row}', '{_TENANT}', '{_ACCOUNT}', 'post-second', 'content',
+                    'suspended', now() - interval '1 hour', 'digest-second'),
+                   ('{person_row}', '{_TENANT}', '{_ACCOUNT}', 'user-2', 'person',
+                    'suspended', now() - interval '1 hour', '');
+        update conv_network_deletions
+            set lifted_at = now() - interval '30 minutes'
+            where id in ('{content_row}', '{person_row}');
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
+                                 display_name, first_seen, last_seen)
+            values ('{person}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'user-2',
+                    'named', 'Named', now(), now());
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('{content}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'post-second', 'public', now(), now(), 'again');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id, text)
+            values ('{person_talk}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'dm-2', 'public', now(), now(), '{person}', 'again');
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{post}', '{_TENANT}', '{_ACCOUNT}', 'post-second', 'acct', 'again');
+        insert into memory_episodes (id, tenant_id, account_id, kind, source_kind, source_id,
+                                     occurred_at, speaker_kind, provenance, body)
+            values ('{episode}', '{_TENANT}', '{_ACCOUNT}', 'mention', 'interaction',
+                    'post-second', now(), 'the_person', 'network_mention', 'again');
+        insert into memory_episodes (id, tenant_id, account_id, person_id, kind, source_kind,
+                                     source_id, occurred_at, speaker_kind, provenance, body)
+            values ('{person_episode}', '{_TENANT}', '{_ACCOUNT}', '{person}', 'mention',
+                    'interaction', 'user-2', now(), 'the_person', 'network_mention', 'again');
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('{answer}', '{_TENANT}', '{_ACCOUNT}', 'digest-second');
+        insert into flow_runs (id, tenant_id, action_id, status, ask_kind, interaction_id,
+                               account_id)
+            values ('{run}', '{_TENANT}', 'flows.draft', 'done', 'task', '{person_talk}',
+                    '{_ACCOUNT}');
+        update conv_network_deletions set kind = 'deleted'
+            where id in ('{content_row}', '{person_row}');
+        select case
+            when (select text from conv_interactions where id = '{content}') <> ''
+                then 'content-text'
+            when exists (select 1 from x_posts where id = '{post}') then 'post-kept'
+            when exists (select 1 from memory_episodes where id = '{episode}') then 'episode-kept'
+            when exists (select 1 from flow_answers where id = '{answer}') then 'answer-kept'
+            when (select handle from conv_people where id = '{person}') <> '' then 'person-handle'
+            when (select display_name from conv_people where id = '{person}') <> ''
+                then 'person-name'
+            when (select text from conv_interactions where id = '{person_talk}') <> ''
+                then 'person-text'
+            when exists (select 1 from memory_episodes where id = '{person_episode}')
+                then 'person-episode'
+            when exists (select 1 from flow_runs where id = '{run}') then 'person-run'
+            when (select lifted_at from conv_network_deletions where id = '{content_row}')
+                is not null then 'content-still-lifted'
+            when (select lifted_at from conv_network_deletions where id = '{person_row}')
+                is not null then 'person-still-lifted'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
 def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: None) -> None:
     """The linked member who may approve accepts one card, for that draft version, before it expires.
 

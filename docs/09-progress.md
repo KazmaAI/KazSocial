@@ -12,8 +12,8 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is under a second review repair:
-the approval rule is on the decision. Lifting, Instagram actions and the
-outside database sample remain.
+the approval rule is on the decision, and a kind-only deletion clears every
+copy. Instagram actions and the outside database sample remain.
 Mismatch count 0.
 `core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
@@ -22,7 +22,7 @@ Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,887 pass, including the schema load when
+- **Tests:** 1,888 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -251,6 +251,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b repair, a second deletion. Setting only `kind` to
+  `deleted` clears every module's copy, including a person tombstone. The
+  conformance check refuses a trigger that listens for `lifted_at` alone.
+  1,888 tests. 2,681 options. Instagram actions and the outside database
+  sample remain.
 - **17 Dec 2026**, step 6b repair, approvals. A lender must hold the role.
   A changed subject supersedes the request. Every decision takes that rule,
   and a decision does not change. `Governor.permit` checks

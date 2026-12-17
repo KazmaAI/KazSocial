@@ -842,8 +842,7 @@ begin
        and NEW.kind is distinct from 'deleted' then
         raise exception 'deleted content stays deleted';
     end if;
-    if TG_OP = 'UPDATE' and NEW.subject = 'content' and NEW.kind = 'deleted'
-       and OLD.kind is distinct from 'deleted' then
+    if TG_OP = 'UPDATE' and NEW.kind = 'deleted' and OLD.kind is distinct from 'deleted' then
         NEW.lifted_at := null;
     end if;
     if TG_OP = 'UPDATE' and NEW.lifted_at is not null then

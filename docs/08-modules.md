@@ -1389,9 +1389,15 @@ Still before wiring anything:
    content cannot be lifted, and its kind cannot change: renaming it to
    suspended and then setting `lifted_at` is refused. Suspended, protected
    or withheld content may become deleted, which clears `lifted_at` and
-   the text again. `lifted_at` is not in the future. The account, external
-   id and subject of a tombstone do not change. Old text is not written
-   back, and consent from before the return does not come back.
+   the text again. The same update with only `kind` in the statement does
+   too: a before trigger clears `lifted_at`, and every module's trigger is
+   `update of kind, lifted_at`, because PostgreSQL fires `update of` only
+   for columns named in the statement. A person tombstone is cleared the
+   same way when its kind becomes `deleted`. `lifted_at` is not in the
+   future. The account, external id and subject of a tombstone do not
+   change. Old text is not written back, and consent from before the return
+   does not come back. The conformance check refuses a network trigger that
+   listens for `lifted_at` and not for `kind`.
    **Registries, 17 Dec 2026.** `require` uses the registries of the modules
    that are installed and enabled, from the `kazmax.modules` entry-point
    group. Step 6a is complete.

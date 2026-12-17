@@ -393,5 +393,5 @@ end;
 $$;
 
 create trigger conv_network_deletions_memory
-    after insert or update of lifted_at on conv_network_deletions
+    after insert or update of kind, lifted_at on conv_network_deletions
     for each row execute function kazmax_memory_on_network_deletion();
