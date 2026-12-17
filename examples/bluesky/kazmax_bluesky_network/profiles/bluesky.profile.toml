@@ -1,0 +1,43 @@
+id = "bluesky.profile"
+version = "1"
+title_en = "Bluesky"
+title_ar = "بلوسكاي"
+
+# Naming the module turns on the modules it requires.
+modules = ["bluesky.network"]
+
+# Floors are not listed. Held ids are not listed. Both stay as declared.
+options_on = [
+    "bluesky.network",
+    "bluesky.deletion",
+    "bluesky.mention",
+    "bluesky.reply_in",
+    "bluesky.quote_in",
+    "bluesky.direct_message",
+    "bluesky.publish",
+    "bluesky.reply",
+    "bluesky.quote",
+    "bluesky.repost",
+    "bluesky.like",
+    "bluesky.follow",
+    "bluesky.block",
+    "bluesky.mute",
+    "bluesky.send_private",
+    "bluesky.delete",
+]
+
+[settings]
+"bluesky.write.points_per_hour" = 5000
+"bluesky.write.points_per_day" = 35000
+"bluesky.api.requests_per_5_min" = 3000
+"bluesky.session.per_5_min" = 30
+"bluesky.session.per_day" = 300
+"bluesky.image.max_bytes" = 1000000
+"bluesky.post.max_images" = 4
+"bluesky.thread_gate.max_rules" = 5
+"bluesky.blob.max_bytes" = 52428800
+
+[[notices]]
+en = "Bluesky's terms were read on 17 December 2026. Floors stay on. App-password sign-in stays off."
+ar = "قُرئت شروط بلوسكاي في 17 ديسمبر 2026. القواعد تبقى مضاءة. دخول كلمة مرور التطبيق يبقى متوقفا."
+source = "https://bsky.network/docs/developer-guidelines/"
