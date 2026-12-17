@@ -95,3 +95,38 @@ def demo_like() -> None:
 
 
 demo_like()
+
+
+def demo_verdict() -> None:
+    """A floor answers with FloorVerdict. A proposal names the action."""
+    from kazmax.modules.conversations.ports import FloorVerdict, ProposedAction
+
+    verdict = FloorVerdict("place.floor.one_rule", False)
+    assert verdict.floor_id == "place.floor.one_rule"
+    assert verdict.allowed is False
+    assert verdict.reason is None
+    proposed = ProposedAction("place.publish", "account")
+    assert proposed.action == "place.publish"
+    assert proposed.text == ""
+
+
+demo_verdict()
+
+
+def demo_capabilities() -> None:
+    """reply_window false means this network has no reply window."""
+    from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkId
+
+    caps = NetworkCapabilities(
+        network=NetworkId("place.network"),
+        public_posts=True,
+        public_replies=True,
+        private_messages=True,
+        deletes=True,
+        reply_window=False,
+    )
+    assert caps.reply_window is False
+    assert caps.public_posts is True
+
+
+demo_capabilities()

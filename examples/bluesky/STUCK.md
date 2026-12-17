@@ -1,5 +1,7 @@
 # Where the module guide did not say what to do
 
+This commit settles items 1, 2, 3, 4, 5, 7, 11, and 17.
+
 The check `python -m kazmax.testing bluesky.network` ended with `No problems. لا مشكلات.` The choices below are the ones the guide did not settle. The stricter reading is the one in the code, except where the check command contradicted the prose. In that case the check won, because the task was to run it until it reported zero problems.
 
 ## 1. `floors` and `check` must answer, and must also raise

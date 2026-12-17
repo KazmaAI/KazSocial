@@ -222,6 +222,45 @@ def _port_methods(cls: type) -> list[str]:
     return sorted(names)
 
 
+#: Pure decisions. They return values. A method that calls the platform still raises NotWired.
+_DECISIONS = frozenset({"capabilities", "floors", "check"})
+
+
+def _floor_ids(cls: type) -> set[str]:
+    """Floor ids declared beside the adapter, in ``kinds.FLOORS``."""
+    package = cls.__module__.split(".adapters.", 1)[0]
+    kinds = importlib.import_module(package + ".kinds")
+    found: set[str] = set()
+    for item in getattr(kinds, "FLOORS", ()):
+        item_id = getattr(item, "id", None)
+        if isinstance(item_id, str):
+            found.add(item_id)
+    return found
+
+
+def _decision_problems(cls: type, name: str, value: object) -> list[str]:
+    """Problems when a pure decision returns the wrong shape."""
+    from kazmax.modules.conversations.ports import FloorVerdict, NetworkCapabilities
+
+    where = f"{cls.__module__}:{cls.__qualname__}.{name}"
+    if name == "capabilities":
+        if not isinstance(value, NetworkCapabilities):
+            return [f"{where}: did not return NetworkCapabilities"]
+        return []
+    if not isinstance(value, tuple) or any(not isinstance(item, FloorVerdict) for item in value):
+        return [f"{where}: did not return a FloorVerdict per floor"]
+    declared = _floor_ids(cls)
+    got = [item.floor_id for item in value]
+    out: list[str] = []
+    for floor_id in sorted(set(got) - declared):
+        out.append(f"{where}: verdict {floor_id} is not a declared floor")
+    for floor_id in sorted(declared - set(got)):
+        out.append(f"{where}: missing verdict for {floor_id}")
+    if len(got) != len(set(got)):
+        out.append(f"{where}: a floor has more than one verdict")
+    return out
+
+
 def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option]) -> list[str]:
     """Every stub adapter builds with no arguments and raises NotWired(its id) from every port method."""
     out = []
@@ -248,15 +287,19 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                 try:
                     result = method(*args, **kwargs)
                     if inspect.isasyncgen(result):
-                        loop.run_until_complete(result.__anext__())
+                        result = loop.run_until_complete(result.__anext__())
                     elif inspect.isawaitable(result):
-                        loop.run_until_complete(result)
-                    out.append(f"{where}.{name}: returned instead of raising NotWired")
+                        result = loop.run_until_complete(result)
                 except NotWired as exc:
                     if exc.option_id != cls.option_id:
                         out.append(f"{where}.{name}: raised NotWired({exc.option_id})")
                 except Exception as exc:  # noqa: BLE001 - reported as a problem
                     out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
+                else:
+                    if name in _DECISIONS:
+                        out.extend(_decision_problems(cls, name, result))
+                        continue
+                    out.append(f"{where}.{name}: returned instead of raising NotWired")
     finally:
         loop.close()
     return out

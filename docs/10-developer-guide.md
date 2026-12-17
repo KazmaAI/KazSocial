@@ -162,6 +162,13 @@ shape. When the platform states no maximum, do not declare a setting for
 it. Do not invent a number. A profile cannot raise a maximum you did not
 declare, and it must not be given one you made up.
 
+A secret is a vault reference, never a setting. Plain text the organisation
+types, such as a monitored contact address, is a tenant setting. Declare
+it in `settings.py` with no maximum and no minimum. Put its id in the
+profile's `inputs`. Install refuses until the organisation supplies it. A
+floor requires that text by returning `allowed` false when the stored
+value is empty. A missing read is the same refusal.
+
 `ports.py` holds records and any port that is yours alone. Publish, reply,
 send_private, and delete stay on `NetworkPort`. Like, follow, and any
 other outward action are not new methods on that port. Declare the id in
@@ -215,14 +222,35 @@ class is in
 `NetworkPort` is in
 [src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
 
+`FloorVerdict` fields: floor_id, allowed, reason.
+
+`ProposedAction` fields: action, account_id, interaction_id, person_id, text.
+
+`NetworkCapabilities` fields: network, public_replies, private_messages,
+edits, deletes, polls, quotes, public_posts, reply_window,
+approved_templates, max_text_length, media_kinds, extras.
+
+`reply_window` on `NetworkCapabilities` is a bool: the network has a reply
+window. The account's own window is separate. `unknown` refuses a
+free-form send. `none` means the network has no window. `timed` means a
+null end is a closed window.
+
+`reconcile` returns `EffectResult` once it is wired. Fields: outcome,
+effect_id, external_id, detail. `outcome` is `done`, `refused`, or
+`unknown`. Until the call exists, the method raises `NotWired`, like every
+other method that would call the platform.
+
 The first line of a record's docstring names the table in double
 backticks. Every field is a column.
 
 ### The adapter, the secret, and HTTP
 
 The adapter subclasses `Adapter` and the port. It builds with no required
-arguments. A stub method raises `NotWired` for its `option_id`, including
-when the check calls it with empty arguments.
+arguments. A method that would call the platform raises `NotWired` for its
+`option_id`, including when the check calls it with empty arguments.
+`floors`, `check`, and `capabilities` are pure decisions. They return
+values. The check accepts those values and refuses a wrong shape. It still
+refuses a platform method that returns instead of raising `NotWired`.
 
 An empty webhook secret is refused. A missing header is not equal to an
 empty secret:
@@ -258,8 +286,10 @@ the platform does not use. `accept_challenge` stays unwired when there is
 no handshake.
 
 Polling only: `fetch_new` is the path. A websocket is a stream the module
-opens. The platform does not call the module. The stored intake is one of
-polling, stream, or webhook. Do not invent a chat API. A private message,
+opens. The platform does not call the module. Record the intake as
+`INTAKE` in `kinds.py`, one of `polling`, `stream`, or `webhook`. The
+check reads that name. `capabilities` repeats it in `extras` under
+`intake`. Do not invent a chat API. A private message,
 when the platform has one, is a private interaction kind and a separate
 action id for sending it.
 
@@ -408,9 +438,10 @@ clears one object:
           and external_id = NEW.external_id;
 ```
 
-A private interaction kind is a row in `conv_private_kinds`. You choose
-the uuid. Do not reuse `00000000-0000-7000-8000-00000000f101` or a uuid
-another module already inserts. The columns you insert are `id` and
+A private interaction kind is a row in `conv_private_kinds`. The copy
+command replaces `00000000-0000-7000-8000-00000000f101` with a new uuid.
+The check refuses a uuid another installed module already inserts. The
+columns you insert are `id` and
 `kind`. The kind must also be an `INTERACTION_KINDS` id. A public kind,
 such as a mention or a reply that arrived in public, is not inserted.
 Keeping private text needs a consent record. Do not infer or store a
@@ -455,8 +486,11 @@ demo_journal()
 A missing answer refuses. The governor calls `NetworkPort.check`. If that
 call raises, including `NotWired`, the governor denies: it could not read
 the network's rules. Your module must implement `floors` and `check` so
-each floor returns a verdict. `allowed` false refuses. An exception is not
-a pass. An empty tuple is an answer, and this step then allows. A profile
+each floor returns a `FloorVerdict`. `check` returns one verdict for every
+id in `FLOORS`, and no other id. `allowed` false refuses. An exception is
+not a pass. An empty tuple is an answer only when `FLOORS` is empty, and
+this step then allows. `floors` returns the same ids. These two methods,
+and `capabilities`, do not raise `NotWired`. A profile
 cannot turn a floor off and cannot set a number past the maximum in
 `settings.py`.
 
@@ -468,9 +502,11 @@ choose the stricter reading, and you say so in the notes.
 
 ### Turning the module on
 
-A profile file lists the module id. The modules it requires come on
-because the manifest says so. Floors are not listed under `options_on`.
-Held ids are not listed there either. The sample is
+A profile shipped with the module turns on the module id and each public
+action that is not held. The modules it requires come on because the
+manifest says so. Floors are not listed under `options_on`. Held ids are
+not listed there either. A table option is not an action; leave it out.
+The sample is
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 The setting in that file is 200, under the maximum of 500.
 
@@ -522,7 +558,11 @@ The others say what is wrong and what to change. The usual ones:
 | `not under its prefixes` | Start the id with your prefix. |
 | `does not fire on kind` | Listen for `kind` and `lifted_at`. |
 | `is not an interaction kind` | Declare the private kind in `INTERACTION_KINDS`. |
-| `returned instead of raising NotWired` | Raise `NotWired` from the stub. |
+| `returned instead of raising NotWired` | Raise `NotWired` from a method that would call the platform. |
+| `did not return a FloorVerdict` | Return one `FloorVerdict` per id in `FLOORS` from `floors` and `check`. |
+| `did not return NetworkCapabilities` | Return `NetworkCapabilities` from `capabilities`. |
+| `intake must be` | Set `INTAKE` in `kinds.py` to `polling`, `stream`, or `webhook`. |
+| `private kind uuid` | Use a new uuid. The copy command generates one. |
 | `wrong port signature` | Use the port's parameter names. |
 | `no 'tenant_id uuid not null'` | Add that column. |
 | `row level security not forced` | Force row-level security. |

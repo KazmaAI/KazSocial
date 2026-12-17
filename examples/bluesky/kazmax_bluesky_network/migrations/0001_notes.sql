@@ -21,7 +21,7 @@ create policy bluesky_notes_tenant on bluesky_notes
 -- bluesky.direct_message is private. Mentions, replies, and quotes are public
 -- and are not inserted here. The uuid below belongs to this module only.
 insert into conv_private_kinds (id, kind)
-    values ('7f3c1a2e-9b64-7c11-8a20-4e6d8b0c1f22', 'bluesky.direct_message');
+    values ('a4e8c1d0-6b27-4f93-9c15-2d7e8a0b4c61', 'bluesky.direct_message');
 
 create function kazmax_bluesky_on_network_deletion()
     returns trigger

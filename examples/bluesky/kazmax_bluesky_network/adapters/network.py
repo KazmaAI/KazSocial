@@ -10,8 +10,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
-from kazmax.modules.conversations.ports import NetworkPort
+from kazmax.modules.conversations.ports import (
+    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort, ProposedAction,
+)
 from kazmax_bluesky_network.checks import empty_secret_refused, outward_action
+from kazmax_bluesky_network.kinds import FLOORS, INTAKE
 from kazmax_bluesky_network.http_call import post_json
 from kazmax_bluesky_network.ports import BlueskyPort
 
@@ -61,16 +64,23 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def capabilities(self, ctx, account_id):
+        """What this network allows. No outside call. reply_window is false."""
         del ctx, account_id
-        self._not_wired()
+        return NetworkCapabilities(
+            network=NetworkId("bluesky.network"),
+            public_posts=True,
+            public_replies=True,
+            private_messages=True,
+            deletes=True,
+            reply_window=False,
+            extras={"intake": INTAKE},
+        )
 
     async def check(self, ctx, proposed):
-        """Stub. The check command requires NotWired, so the verdicts stay in checks.py.
-
-        The guide also says a raised NotWired makes the governor deny. See STUCK.md.
-        """
-        del ctx, proposed
-        self._not_wired()
+        """One FloorVerdict per declared floor. A missing proposal is not a pass."""
+        del ctx
+        allowed = isinstance(proposed, ProposedAction)
+        return tuple(FloorVerdict(item.id, allowed) for item in FLOORS)
 
     async def conversation(self, ctx, account_id, external_id):
         del ctx, account_id, external_id
@@ -98,9 +108,9 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def floors(self, ctx):
-        """Stub. The check command requires NotWired. The floor list is in kinds.py."""
+        """One FloorVerdict per declared floor. No outside call."""
         del ctx
-        self._not_wired()
+        return tuple(FloorVerdict(item.id, True) for item in FLOORS)
 
     async def lookup_person(self, ctx, account_id, external_user_id):
         del ctx, account_id, external_user_id

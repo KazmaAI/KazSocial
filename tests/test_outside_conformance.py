@@ -89,6 +89,7 @@ def _network(root: Path, package: str, **breakage: object) -> None:
             not_wired("sample.deletion")
         NETWORKS = (Declaration("sample.network", B("Sample", "عينة")),)
         INTERACTION_KINDS = (Declaration("sample.private_note", B("A note", "ملاحظة")),)
+        INTAKE = "polling"
         {floors}
     """), encoding="utf-8")
     forbidden = "import kazmax.modules.networks.x.ports\n" if breakage.get("imports") else ""
@@ -179,6 +180,34 @@ def _load(root: Path, package: str, module_id: str):
     importlib.invalidate_caches()
     found = find_plugins([_Entry(module_id, package)])
     return found[0], tuple(find_builtin()) + found
+
+
+def test_a_reused_private_kind_uuid_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_conf_uuid")
+    sql = tmp_path / "kx_conf_uuid" / "migrations" / "0001_sample.sql"
+    text = sql.read_text(encoding="utf-8")
+    sql.write_text(
+        text.replace(
+            "00000000-0000-7000-8000-0000000000e1",
+            "00000000-0000-7000-8000-0000000000c1",
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_uuid", "sample.network")
+    found = network_problems(module, installed)
+    assert any("private kind uuid" in item and "conversations" in item for item in found), found
+
+
+def test_intake_must_be_polling_stream_or_webhook(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_conf_intake")
+    kinds = tmp_path / "kx_conf_intake" / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8").replace('INTAKE = "polling"', 'INTAKE = "mail"'),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_intake", "sample.network")
+    found = network_problems(module, installed)
+    assert any("intake must be" in item for item in found), found
 
 
 def test_an_outside_network_and_channel_pass(tmp_path: Path) -> None:

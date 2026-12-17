@@ -81,6 +81,14 @@ def test_the_guide_names_every_networkport_parameter_and_outbound_field() -> Non
     for item in fields(OutboundRequest):
         for guide in guides:
             assert item.name in guide, item.name
+    from kazmax.kernel.effects import EffectResult
+    from kazmax.modules.conversations.ports import (
+        FloorVerdict, NetworkCapabilities, ProposedAction,
+    )
+    for cls in (FloorVerdict, ProposedAction, NetworkCapabilities, EffectResult):
+        for item in fields(cls):
+            for guide in guides:
+                assert item.name in guide, (cls.__name__, item.name)
 
 
 def test_guide_examples_run_and_come_from_the_templates() -> None:

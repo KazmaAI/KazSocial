@@ -151,6 +151,12 @@ demo_kinds()
 المنصة حدا أقصى، لا تعلن إعدادا لذلك. لا تخترع رقما. الملف لا يستطيع رفع
 حد لم تعلنه، ولا يُعطى رقما اخترعته.
 
+السر مرجع خزنة، وليس إعدادا. النص العادي الذي تكتبه المنظمة، مثل عنوان
+اتصال مراقب، إعداد للمنظمة. أعلنه في `settings.py` بلا حد أقصى وبلا حد
+أدنى. ضع معرّفه في `inputs` في الملف. التثبيت يرفض حتى تقدّمه المنظمة.
+القاعدة تطلب هذا النص بإرجاع `allowed` بقيمة false عندما تكون القيمة
+المخزّنة فارغة. القراءة الناقصة الرفض نفسه.
+
 `ports.py` يحمل السجلات وأي منفذ يخصك وحدك. النشر والرد والرسالة الخاصة
 والحذف تبقى على `NetworkPort`. الإعجاب والمتابعة وأي إجراء خارج آخر ليست
 طرقا جديدة على ذلك المنفذ. أعلن المعرّف في `ACTION_KINDS`. أعلنه في
@@ -203,13 +209,33 @@ body لها قيم أصلية. الصنف في
 `NetworkPort` في
 [src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
 
+حقول `FloorVerdict`: floor_id و allowed و reason.
+
+حقول `ProposedAction`: action و account_id و interaction_id و person_id و text.
+
+حقول `NetworkCapabilities`: network و public_replies و private_messages و
+edits و deletes و polls و quotes و public_posts و reply_window و
+approved_templates و max_text_length و media_kinds و extras.
+
+`reply_window` في `NetworkCapabilities` قيمة منطقية: للشبكة نافذة رد.
+نافذة الحساب نفسه أمر آخر. `unknown` يرفض إرسالا حرا. `none` يعني أن
+الشبكة بلا نافذة. `timed` يعني أن النهاية الفارغة نافذة مغلقة.
+
+`reconcile` يرجع `EffectResult` عندما يُوصَّل. الحقول: outcome و
+effect_id و external_id و detail. `outcome` هو `done` أو `refused` أو
+`unknown`. حتى يوجد النداء، الطريقة ترفع `NotWired`، ككل طريقة تنادي
+المنصة.
+
 السطر الأول في توثيق السجل يسمي الجدول بين علامتي اقتباس مزدوجتين. كل حقل
 عمود.
 
 ### المحوّل والسر وHTTP
 
-يرث المحوّل `Adapter` والمنفذ. يُبنى بلا وسائط لازمة. الطريقة الوهمية ترفع
-`NotWired` لمعرّف `option_id`، حتى عندما يناديها الفحص بوسائط فارغة.
+يرث المحوّل `Adapter` والمنفذ. يُبنى بلا وسائط لازمة. الطريقة التي تنادي
+المنصة ترفع `NotWired` لمعرّف `option_id`، حتى عندما يناديها الفحص بوسائط
+فارغة. `floors` و `check` و `capabilities` قرارات خالصة. ترجع قيما. يقبل
+الفحص هذه القيم ويرفض شكلا خاطئا. ما زال يرفض طريقة منصة ترجع بدل أن ترفع
+`NotWired`.
 
 سر الويب هوك الفارغ يُرفض. الرأس الناقص لا يساوي سرا فارغا:
 
@@ -242,8 +268,9 @@ demo_secret()
 تستخدمه المنصة. `accept_challenge` يبقى غير موصول عندما لا توجد مصافحة.
 
 الاستطلاع فقط: `fetch_new` هو الطريق. مقبس الويب تيار تفتحه الوحدة.
-المنصة لا تنادي الوحدة. الإدخال المخزّن واحد من polling أو stream أو
-webhook. لا تخترع واجهة دردشة. الرسالة الخاصة، عندما تكون للمنصة واحدة،
+المنصة لا تنادي الوحدة. سجّل الإدخال كـ `INTAKE` في `kinds.py`، أحد
+`polling` أو `stream` أو `webhook`. يقرأ الفحص هذا الاسم. `capabilities`
+يكرره في `extras` تحت `intake`. لا تخترع واجهة دردشة. الرسالة الخاصة، عندما تكون للمنصة واحدة،
 نوع تفاعل خاص ومعرّف إجراء منفصل لإرسالها.
 
 الوهمي لا يدّعي أنه موصول:
@@ -388,9 +415,9 @@ after insert or update of kind, lifted_at on conv_network_deletions
           and external_id = NEW.external_id;
 ```
 
-نوع التفاعل الخاص صف في `conv_private_kinds`. أنت تختار uuid. لا تعد
-استخدام `00000000-0000-7000-8000-00000000f101` ولا uuid تدرجه وحدة أخرى.
-العمودان اللذان تدرجهما هما `id` و `kind`. يجب أن يكون النوع أيضا معرّف
+نوع التفاعل الخاص صف في `conv_private_kinds`. أمر النسخ يستبدل
+`00000000-0000-7000-8000-00000000f101` بـ uuid جديد. يرفض الفحص uuid تدرجه
+وحدة مثبّتة أخرى. العمودان اللذان تدرجهما هما `id` و `kind`. يجب أن يكون النوع أيضا معرّف
 `INTERACTION_KINDS`. النوع العلني، كإشارة أو رد وصل علنا، لا يُدرج.
 الاحتفاظ بالنص الخاص يحتاج سجل موافقة. لا تستنتج صفة حساسة ولا تخزّنها.
 
@@ -431,8 +458,11 @@ demo_journal()
 
 الجواب الناقص يرفض. الحاكم ينادي `NetworkPort.check`. إذا رفع ذلك النداء،
 بما فيه `NotWired`، يرفض الحاكم: لم يستطع قراءة قواعد الشبكة. يجب أن تنفّذ
-وحدتك `floors` و `check` حتى ترجع كل قاعدة حكما. `allowed` بقيمة false
-يرفض. الاستثناء ليس سماحا. الصف الفارغ جواب، وهذه الخطوة تسمح عندئذ. لا
+وحدتك `floors` و `check` حتى ترجع كل قاعدة `FloorVerdict`. `check` يرجع
+حكما لكل معرّف في `FLOORS`، ولا معرّفا آخر. `allowed` بقيمة false يرفض.
+الاستثناء ليس سماحا. الصف الفارغ جواب فقط عندما يكون `FLOORS` فارغا، وهذه
+الخطوة تسمح عندئذ. `floors` يرجع المعرّفات نفسها. هاتان الطريقتان، و
+`capabilities`، لا ترفعان `NotWired`. لا
 يستطيع الملف إطفاء قاعدة، ولا ضبط رقم يتجاوز الحد في `settings.py`.
 
 القواعد تأتي من صفحات المنصة نفسها. اكتب الصفحة والتاريخ في ملاحظات
@@ -443,8 +473,10 @@ demo_journal()
 
 ### تشغيل الوحدة
 
-ملف التعريف يذكر معرّف الوحدة. الوحدات التي تطلبها تعمل لأن البيان يقول
-ذلك. القواعد ليست تحت `options_on`. المعرّفات الموقوفة ليست هناك أيضا.
+الملف الذي يُشحن مع الوحدة يشغّل معرّف الوحدة وكل إجراء علني غير موقوف.
+الوحدات التي تطلبها تعمل لأن البيان يقول ذلك. القواعد ليست تحت
+`options_on`. المعرّفات الموقوفة ليست هناك أيضا. خيار الجدول ليس إجراء؛
+اتركه.
 العينة هي
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 الإعداد في ذلك الملف 200، تحت الحد 500.
@@ -493,7 +525,11 @@ python -m kazmax.testing river.network
 | `not under its prefixes` | ابدأ المعرّف ببادئتك. |
 | `does not fire on kind` | استمع إلى `kind` و `lifted_at`. |
 | `is not an interaction kind` | أعلن النوع الخاص في `INTERACTION_KINDS`. |
-| `returned instead of raising NotWired` | ارفع `NotWired` من الوهمي. |
+| `returned instead of raising NotWired` | ارفع `NotWired` من طريقة تنادي المنصة. |
+| `did not return a FloorVerdict` | أرجع `FloorVerdict` واحدا لكل معرّف في `FLOORS` من `floors` و `check`. |
+| `did not return NetworkCapabilities` | أرجع `NetworkCapabilities` من `capabilities`. |
+| `intake must be` | اجعل `INTAKE` في `kinds.py` أحد `polling` أو `stream` أو `webhook`. |
+| `private kind uuid` | استخدم uuid جديدا. أمر النسخ يولّد واحدا. |
 | `wrong port signature` | استخدم أسماء معاملات المنفذ. |
 | `no 'tenant_id uuid not null'` | أضف هذا العمود. |
 | `row level security not forced` | افرض أمن الصفوف. |

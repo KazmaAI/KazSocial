@@ -14,8 +14,9 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 parts 1 and 2 are done: the starters, the check, and the guide.
-Proof run 1 is done. The 22 gaps in `examples/bluesky/STUCK.md` are
-answered in the starters, the copy command, the check, and both guides.
+Step 10 is complete. Proof run 1 listed 22 gaps. Proof run 2 listed 18,
+mostly pages the builder could not verify. The check now accepts
+`floors`, `check`, and `capabilities` when they return the right types.
 The check writes UTF-8 on a cp1252 console and uses Postgres 18.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
 through psycopg. Outbound HTTP goes through the pinned client. An
@@ -27,7 +28,7 @@ owner's task.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,955 pass, including the schema load when
+- **Tests:** 1,958 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -109,13 +110,18 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 10 is done through proof run 1. The starters, the check, the copy
-command, and both guides answer the 22 gaps in
-`examples/bluesky/STUCK.md`. That example was not edited.
+Step 10 is complete. Proof run 1 (`examples/bluesky` at `2ff06b0`) listed
+22 gaps. Proof run 2 (`889ea48`, `9e270f3`) rebuilt that module from the
+guide. The check reported no problems, and the gap list fell to 18 items,
+most of them Bluesky pages the builder could not verify. The guide commit
+after run 2 settles items 1, 2, 3, 4, 5, 7, 11, and 17: pure decisions
+return their types, intake is `INTAKE` in `kinds.py`, the copy command
+issues a new private-kind uuid, a monitored address is a tenant setting,
+and a shipped profile turns on the module and the public actions that are
+not held.
 
-The next work is the owner's live run, or the next module step in
-docs/08. A second proof, if one is wanted, uses the guide as it stands
-now.
+The next work is the owner's live run. The remaining Bluesky notes are
+unverified platform pages, not missing KazmaX rules.
 
 ## Where step 9 finished
 
@@ -315,6 +321,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 10 complete. Proof run 2 (`889ea48`, `9e270f3`)
+  cut the gap list from 22 items to 18. `floors`, `check`, and
+  `capabilities` return their types. The check reads `INTAKE`. The copy
+  command issues a new private-kind uuid and the check refuses a collision.
+  A monitored address is a tenant setting. A shipped profile turns on the
+  module and the public actions that are not held. 1,958 tests. 2,695
+  options. The schema loaded. Next: the owner's live run.
 - **17 Dec 2026**, step 10 proof run 1, guide. Both guides answer the
   remaining gaps: one object cleared by `external_id`, private-kind uuids,
   a missing header against an empty secret, the effect journal and the

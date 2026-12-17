@@ -7,6 +7,9 @@ from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
+#: How this module receives. The check reads this. One of polling, stream, webhook.
+INTAKE = "polling"
+
 
 async def on_network_deletion(
     ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,

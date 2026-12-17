@@ -130,6 +130,25 @@ def _copy(dest: Path, kind: str, name: str) -> None:
     assert copied.returncode == 0, copied.stderr
 
 
+def test_each_copy_gets_its_own_private_kind_uuid(tmp_path: Path) -> None:
+    """The sample private-kind uuid is not copied."""
+    import re
+    one = tmp_path / "one"
+    two = tmp_path / "two"
+    _copy(one, "network", "river")
+    _copy(two, "network", "brook")
+    sample = "00000000-0000-7000-8000-00000000f101"
+    uuids = []
+    for dest in (one, two):
+        sql = next(dest.rglob("0001_notes.sql")).read_text(encoding="utf-8")
+        assert sample not in sql
+        found = re.findall(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sql)
+        assert found
+        uuids.append(found[0])
+    assert uuids[0] != uuids[1]
+
+
 def test_an_arabic_title_is_required(tmp_path: Path) -> None:
     """The copy command refuses a title that has no Arabic letter."""
     python = sys.executable

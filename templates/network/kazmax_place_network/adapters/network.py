@@ -5,9 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
-from kazmax.modules.conversations.ports import NetworkPort
+from kazmax.modules.conversations.ports import (
+    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort, ProposedAction,
+)
 from kazmax_place_network.checks import empty_secret_refused, outward_action
 from kazmax_place_network.http_call import post_json
+from kazmax_place_network.kinds import FLOORS, INTAKE
 from kazmax_place_network.ports import PlacePort
 
 
@@ -49,12 +52,23 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
         self._not_wired()
 
     async def capabilities(self, ctx, account_id):
+        """What this network allows. No outside call."""
         del ctx, account_id
-        self._not_wired()
+        return NetworkCapabilities(
+            network=NetworkId("place.network"),
+            public_posts=True,
+            public_replies=True,
+            private_messages=True,
+            deletes=True,
+            reply_window=False,
+            extras={"intake": INTAKE},
+        )
 
     async def check(self, ctx, proposed):
-        del ctx, proposed
-        self._not_wired()
+        """One verdict per floor. A missing proposal is not a pass."""
+        del ctx
+        allowed = isinstance(proposed, ProposedAction)
+        return tuple(FloorVerdict(item.id, allowed) for item in FLOORS)
 
     async def conversation(self, ctx, account_id, external_id):
         del ctx, account_id, external_id
@@ -81,8 +95,9 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
         self._not_wired()
 
     async def floors(self, ctx):
+        """One verdict per declared floor. No outside call."""
         del ctx
-        self._not_wired()
+        return tuple(FloorVerdict(item.id, True) for item in FLOORS)
 
     async def lookup_person(self, ctx, account_id, external_user_id):
         del ctx, account_id, external_user_id

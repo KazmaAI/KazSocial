@@ -1845,6 +1845,21 @@ Still before wiring anything:
     the platform states no maximum, floors taken from that platform's own
     pages, and the install commands with and without pip. The starter
     ignores `*.egg-info/`. The adapter does not construct a `Permit`.
+    **Step 10 complete, 17 Dec 2026.** Proof run 1 listed 22 gaps. Proof
+    run 2 (`889ea48`, `9e270f3`) rebuilt `examples/bluesky` from the guide.
+    The check reported no problems, and 18 gaps remained, mostly pages
+    that the builder could not verify. After that run, `floors`, `check`, and
+    `capabilities` return a `FloorVerdict` per declared floor and a
+    `NetworkCapabilities`. Methods that would call the platform still raise
+    `NotWired`. Intake is `INTAKE` in `kinds.py` (`polling`, `stream`, or
+    `webhook`). The copy command replaces the sample private-kind uuid, and
+    the check refuses a uuid another installed module uses. A monitored
+    contact address is a tenant setting with no maximum, required by a
+    floor when the value is empty, and by the profile's `inputs` at
+    install. A profile shipped with the module turns on the module id and
+    the public actions that are not held. Floors and held ids are not
+    listed. `examples/bluesky` was updated only for those returns and a new
+    private-kind uuid. `STUCK.md` stays the record of run 2.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -48,14 +48,19 @@ def test_a_stub_method_raises_not_wired() -> None:
         asyncio.run(adapter.accept_challenge({}))
 
 
-def test_floors_and_check_are_stubs_until_the_guide_agrees() -> None:
+def test_floors_check_and_capabilities_answer() -> None:
+    from kazmax.modules.conversations.ports import FloorVerdict, NetworkCapabilities
+
     adapter = BlueskyNetwork()
-    with pytest.raises(NotWired) as floors_caught:
-        asyncio.run(adapter.floors(None))
-    assert floors_caught.value.option_id == "bluesky.network"
-    with pytest.raises(NotWired) as check_caught:
-        asyncio.run(adapter.check(None, None))
-    assert check_caught.value.option_id == "bluesky.network"
+    floors = asyncio.run(adapter.floors(None))
+    assert floors and all(isinstance(item, FloorVerdict) for item in floors)
+    checked = asyncio.run(adapter.check(None, None))
+    assert {item.floor_id for item in checked} == {item.id for item in FLOORS}
+    assert all(item.allowed is False for item in checked)
+    caps = asyncio.run(adapter.capabilities(None, None))
+    assert isinstance(caps, NetworkCapabilities)
+    assert caps.reply_window is False
+    assert caps.extras["intake"] == INTAKE
 
 
 def test_spam_and_size_floors_refuse() -> None:

@@ -65,4 +65,49 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
     kinds = interaction_kinds(module)
     for kind in sorted(private_kind_inserts(module) - kinds):
         out.append(f"{module.id}: private kind {kind} is not an interaction kind")
+    out.extend(_intake_problems(module))
+    out.extend(_uuid_problems(module, installed))
     return sorted(out)
+
+
+_INTAKE = frozenset({"polling", "stream", "webhook"})
+_INSERT = re.compile(
+    r"insert\s+into\s+conv_private_kinds\b[^;]*;",
+    re.IGNORECASE | re.DOTALL,
+)
+_UUID = re.compile(
+    r"'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'",
+    re.IGNORECASE,
+)
+
+
+def _intake_problems(module: ModuleInfo) -> list[str]:
+    """A network module records intake as polling, stream, or webhook."""
+    if module.builtin:
+        return []
+    try:
+        kinds = __import__(f"{module.package}.kinds", fromlist=["INTAKE"])
+    except Exception:
+        return [f"{module.id}: intake must be polling, stream, or webhook"]
+    if getattr(kinds, "INTAKE", None) not in _INTAKE:
+        return [f"{module.id}: intake must be polling, stream, or webhook"]
+    return []
+
+
+def _private_uuids(module: ModuleInfo) -> set[str]:
+    found: set[str] = set()
+    for insert in _INSERT.finditer(module_sql(module.path)):
+        found.update(item.lower() for item in _UUID.findall(insert.group(0)))
+    return found
+
+
+def _uuid_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    """A private-kind uuid belongs to one module."""
+    own = _private_uuids(module)
+    out: list[str] = []
+    for other in installed:
+        if other.id == module.id:
+            continue
+        for item in sorted(own & _private_uuids(other)):
+            out.append(f"{module.id}: private kind uuid {item} is already used by {other.id}")
+    return out

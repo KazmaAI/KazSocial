@@ -24,8 +24,26 @@ def test_an_empty_secret_is_refused() -> None:
 def test_a_stub_method_raises_not_wired() -> None:
     adapter = PlaceNetwork()
     with pytest.raises(NotWired) as caught:
-        asyncio.run(adapter.floors(None))
+        asyncio.run(adapter.fetch_new(None, None, None))
     assert caught.value.option_id == "place.network"
+
+
+def test_floors_check_and_capabilities_answer() -> None:
+    from kazmax.modules.conversations.ports import FloorVerdict, NetworkCapabilities, ProposedAction
+
+    adapter = PlaceNetwork()
+    floors = asyncio.run(adapter.floors(None))
+    assert isinstance(floors[0], FloorVerdict)
+    assert floors[0].floor_id == "place.floor.one_rule"
+    assert floors[0].allowed is True
+    missing = asyncio.run(adapter.check(None, None))
+    assert missing[0].allowed is False
+    seen = asyncio.run(adapter.check(None, ProposedAction("place.publish", "account")))
+    assert seen[0].allowed is True
+    caps = asyncio.run(adapter.capabilities(None, None))
+    assert isinstance(caps, NetworkCapabilities)
+    assert caps.reply_window is False
+    assert caps.extras["intake"] == "polling"
 
 
 def test_publish_calls_the_http_port_and_does_not_finish() -> None:

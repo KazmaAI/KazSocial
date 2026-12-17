@@ -13,6 +13,7 @@ import argparse
 import re
 import shutil
 import sys
+import uuid
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ _PREFIX = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.")
 _ARABIC = re.compile("[ء-ي]")
 _PLACE_CLASS = re.compile(r"\bPlace([A-Za-z0-9_]*)")
 _PLACE_WORD = re.compile(r"\bplace\b")
+_SAMPLE_UUID = "00000000-0000-7000-8000-00000000f101"
 
 
 def _fail(message: str) -> None:
@@ -32,7 +34,9 @@ def _title(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
 
 
-def _rewrite(text: str, kind: str, name: str, prefix: str, title_ar: str) -> str:
+def _rewrite(
+    text: str, kind: str, name: str, prefix: str, title_ar: str, private_uuid: str,
+) -> str:
     """Replace every sample token: classes, the bare word, and the Arabic title."""
     title = _title(name)
     if kind == "network":
@@ -48,6 +52,7 @@ def _rewrite(text: str, kind: str, name: str, prefix: str, title_ar: str) -> str
     text = _PLACE_CLASS.sub(lambda match: title + match.group(1), text)
     text = text.replace("place_", f"{name}_")
     text = text.replace("place.", prefix)
+    text = text.replace(_SAMPLE_UUID, private_uuid)
     return _PLACE_WORD.sub(name, text)
 
 
@@ -72,19 +77,23 @@ def fill(kind: str, name: str, dest: Path, prefix: str = "", title_ar: str = "")
     if dest.exists():
         _fail(f"{dest} already exists")
     shutil.copytree(source, dest)
+    private_uuid = str(uuid.uuid4())
     files = [path for path in dest.rglob("*") if path.is_file()]
     dirs = [path for path in dest.rglob("*") if path.is_dir()]
     for path in files:
-        text = _rewrite(path.read_text(encoding="utf-8"), kind, name, prefix, title_ar)
+        text = _rewrite(
+            path.read_text(encoding="utf-8"), kind, name, prefix, title_ar, private_uuid)
         path.write_text(text, encoding="utf-8", newline="\n")
     for path in sorted(files, key=lambda item: len(item.parts), reverse=True):
-        _rename(path, kind, name, prefix, title_ar)
+        _rename(path, kind, name, prefix, title_ar, private_uuid)
     for path in sorted(dirs, key=lambda item: len(item.parts), reverse=True):
-        _rename(path, kind, name, prefix, title_ar)
+        _rename(path, kind, name, prefix, title_ar, private_uuid)
 
 
-def _rename(path: Path, kind: str, name: str, prefix: str, title_ar: str) -> None:
-    renamed = _rewrite(path.name, kind, name, prefix, title_ar)
+def _rename(
+    path: Path, kind: str, name: str, prefix: str, title_ar: str, private_uuid: str,
+) -> None:
+    renamed = _rewrite(path.name, kind, name, prefix, title_ar, private_uuid)
     if renamed != path.name:
         path.rename(path.with_name(renamed))
 
