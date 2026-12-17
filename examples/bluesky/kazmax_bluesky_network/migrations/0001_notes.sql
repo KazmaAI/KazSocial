@@ -45,3 +45,27 @@ $$;
 create trigger bluesky_network_deletions
     after insert or update of kind, lifted_at on conv_network_deletions
     for each row execute function kazmax_bluesky_on_network_deletion();
+
+-- An active tombstone refuses text. Clearing the copy to '' is allowed.
+create function kazmax_bluesky_refuse_tombstone_text()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    if NEW.body <> '' and exists (
+        select 1 from conv_network_deletions d
+        where d.tenant_id = NEW.tenant_id
+          and d.account_id = NEW.account_id
+          and d.external_id = NEW.external_id
+          and d.lifted_at is null
+          and d.subject = 'content'
+    ) then
+        raise exception 'active tombstone refuses text';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger bluesky_notes_no_tombstone_text
+    before insert or update on bluesky_notes
+    for each row execute function kazmax_bluesky_refuse_tombstone_text();

@@ -29,7 +29,10 @@ class _Entry:
 
 _PURE_BODY = {
     "accept_challenge": "return None",
-    "capabilities": "return NetworkCapabilities(network=NetworkId('sample.network'))",
+    "capabilities": (
+        "return NetworkCapabilities(network=NetworkId('sample.network'), "
+        "extras={'intake': 'polling'})"
+    ),
     "check": "return (FloorVerdict('sample.floor.rule', False),)",
     "floors": "return (FloorVerdict('sample.floor.rule', False),)",
     "handshake": "return None",
@@ -402,3 +405,133 @@ def test_each_claimed_check_has_a_negative(tmp_path: Path) -> None:
         module, installed = _load(tmp_path, package, "sample.network")
         found = network_problems(module, installed)
         assert any(needle in item for item in found), (name, found)
+
+
+def test_capabilities_intake_must_match_intake(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_conf_caps")
+    adapter = tmp_path / "kx_conf_caps" / "adapters" / "network.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace(
+            "{'intake': 'polling'}", "{'intake': 'stream'}", 1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_caps", "sample.network")
+    found = network_problems(module, installed)
+    assert any("does not match INTAKE" in item for item in found), found
+
+
+def test_a_higher_layer_and_a_kernel_range_are_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_conf_layer")
+    manifest = tmp_path / "kx_conf_layer" / "module.toml"
+    text = manifest.read_text(encoding="utf-8")
+    text = text.replace("layer = 6", "layer = 4", 1)
+    text = text.replace(
+        'requires = ["storage", "conversations"]',
+        'requires = ["storage", "conversations", "runtime"]',
+        1,
+    )
+    manifest.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_layer", "sample.network")
+    found = network_problems(module, installed)
+    assert any("higher layer" in item for item in found), found
+
+    manifest.write_text(
+        text.replace('kernel = ">=0.1,<1"', 'kernel = ">=9"', 1),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_layer", "sample.network")
+    found = network_problems(module, installed)
+    assert any("needs kernel" in item for item in found), found
+
+
+def test_a_frozen_fingerprint_and_a_missing_anchor_are_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_conf_frozen")
+    (tmp_path / "kx_conf_frozen" / "ports.py").write_text("VALUE = 1\n", encoding="utf-8")
+    manifest = tmp_path / "kx_conf_frozen" / "module.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8")
+        + 'contract = "frozen"\n'
+        + 'contract_fingerprint = "0000000000000000000000000000000000000000000000000000000000000000"\n'
+        + "contract_decision = 9\n",
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_frozen", "sample.network")
+    found = network_problems(module, installed)
+    assert any("frozen ports" in item for item in found), found
+
+    options = tmp_path / "kx_conf_frozen" / "options.py"
+    options.write_text(
+        options.read_text(encoding="utf-8").replace(
+            "py:kx_conf_frozen.adapters.network:SampleNetwork",
+            "py:kx_conf_frozen.missing:Missing",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    for key in list(sys.modules):
+        if key == "kx_conf_frozen" or key.startswith("kx_conf_frozen."):
+            del sys.modules[key]
+    importlib.invalidate_caches()
+    module, installed = _load(tmp_path, "kx_conf_frozen", "sample.network")
+    found = network_problems(module, installed)
+    assert any("does not resolve" in item for item in found), found
+
+
+def test_an_empty_receive_must_be_an_empty_tuple(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_conf_recv")
+    adapter = tmp_path / "kx_conf_recv" / "adapters" / "network.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace("return ()", "return ('made-up',)", 1),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_recv", "sample.network")
+    found = network_problems(module, installed)
+    assert any("did not return an empty tuple" in item for item in found), found
+
+
+def test_a_synchronous_port_method_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_conf_sync")
+    adapter = tmp_path / "kx_conf_sync" / "adapters" / "network.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace("async def publish(", "def publish(", 1),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_sync", "sample.network")
+    found = network_problems(module, installed)
+    assert any("is not async" in item for item in found), found
+
+
+def test_a_channel_declares_no_network_kind_or_floor(tmp_path: Path) -> None:
+    _channel(tmp_path, "kx_conf_staff")
+    (tmp_path / "kx_conf_staff" / "kinds.py").write_text(textwrap.dedent("""\
+        from kazmax.kernel.i18n import Bilingual as B
+        from kazmax.kernel.registry import Declaration
+        NETWORKS = (Declaration("sample.network", B("Sample", "عينة")),)
+        INTERACTION_KINDS = (Declaration("sample.mention", B("A mention", "إشارة")),)
+        FLOORS = (Declaration("sample.floor.rule", B("One rule", "قاعدة"), "A rule."),)
+    """), encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_staff", "sample.channel")
+    found = channel_problems(module, installed)
+    assert any("declares a network id" in item for item in found), found
+    assert any("declares an interaction kind" in item for item in found), found
+    assert any("declares a floor" in item for item in found), found
+
+
+def test_a_channel_that_also_implements_network_port_is_refused(tmp_path: Path) -> None:
+    from kazmax.testing.check import _kind
+
+    _channel(tmp_path, "kx_conf_both")
+    adapter = tmp_path / "kx_conf_both" / "adapters" / "channel.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.modules.channels.ports import ChannelPort\n",
+        "from kazmax.modules.channels.ports import ChannelPort\n"
+        "from kazmax.modules.conversations.ports import NetworkPort\n",
+    )
+    text = text.replace("(Adapter, ChannelPort)", "(Adapter, ChannelPort, NetworkPort)")
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_both", "sample.channel")
+    assert _kind(module) == "channel"
+    found = channel_problems(module, installed)
+    assert any("implements NetworkPort" in item for item in found), found

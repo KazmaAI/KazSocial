@@ -63,8 +63,27 @@ class SlackChannel(Adapter, ChannelPort):
         self._not_wired()
 
     async def handshake(self, headers, query, body):
-        del headers, query, body
-        self._not_wired()
+        """url_verification echoes the challenge. Any other request is None.
+
+        An empty body is not a challenge. This does not call Slack.
+        """
+        del headers, query
+        if not isinstance(body, (bytes, bytearray)) or not body:
+            return None
+        import json
+
+        from kazmax.modules.channels.ports import WebhookReply
+
+        try:
+            payload = json.loads(body.decode())
+        except (UnicodeError, json.JSONDecodeError):
+            return None
+        if not isinstance(payload, dict) or payload.get("type") != "url_verification":
+            return None
+        challenge = payload.get("challenge")
+        if not isinstance(challenge, str) or not challenge:
+            return None
+        return WebhookReply(status=200, body=challenge.encode())
 
     async def health(self, ctx, connection):
         del ctx, connection

@@ -104,7 +104,7 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
             assert "No problems." in checked.stdout
             assert "لا مشكلات" in checked.stdout
             assert f"Module loaded: river.{kind}." in checked.stdout
-            assert "Migrations applied on kazmax-module-check." in checked.stdout
+            assert "Migrations applied on kazmax-module-check-" in checked.stdout
             assert "Row security checked as a non-superuser." in checked.stdout
             assert "Profiles validated." in checked.stdout
             if kind == "network":
@@ -301,6 +301,10 @@ def test_the_old_deletion_body_fails_the_check(tmp_path: Path) -> None:
     sql_path = next(dest.rglob("0001_notes.sql"))
     text = sql_path.read_text(encoding="utf-8")
     assert "if NEW.lifted_at is not null then" in text
+    # The refuse trigger would block the restored text, so this fixture turns
+    # that refusal off and keeps the old early return. The kind update then
+    # leaves the text in place.
+    text = text.replace("raise exception 'active tombstone refuses text';", "null;", 1)
     sql_path.write_text(
         text.replace("if NEW.lifted_at is not null then", _OLD_DELETION, 1),
         encoding="utf-8", newline="\n",
@@ -320,3 +324,70 @@ def test_the_old_deletion_body_fails_the_check(tmp_path: Path) -> None:
         assert "No problems." not in checked.stdout
     finally:
         _run(_uninstall_command(python, "kazmax-creek-network"))
+
+
+def _checked(dest: Path, module_id: str, dist: str) -> subprocess.CompletedProcess[str]:
+    python = sys.executable
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    installed = _run(_install_command(python, dest))
+    assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
+    try:
+        return _run([python, "-m", "kazmax.testing", module_id], _cp1252(env))
+    finally:
+        _run(_uninstall_command(python, dist))
+
+
+def test_a_tombstone_that_accepts_text_fails_the_check(tmp_path: Path) -> None:
+    """A trigger that lets text back onto an active tombstone is refused."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "ford")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "active tombstone refuses text" in text
+    sql_path.write_text(
+        text.replace("raise exception 'active tombstone refuses text';", "null;", 1),
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "ford.network", "kazmax-ford-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "accepted text" in checked.stdout
+
+
+def test_a_trigger_that_clears_every_row_fails_the_check(tmp_path: Path) -> None:
+    dest = tmp_path / "network"
+    _copy(dest, "network", "glen")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "and external_id = NEW.external_id;" in text
+    sql_path.write_text(
+        text.replace("          and external_id = NEW.external_id;", ";", 1),
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "glen.network", "kazmax-glen-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "other than the deleted" in checked.stdout
+
+
+def test_a_write_policy_that_ignores_the_tenant_fails_the_check(tmp_path: Path) -> None:
+    dest = tmp_path / "network"
+    _copy(dest, "network", "hale")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    old = (
+        "create policy hale_notes_tenant on hale_notes\n"
+        "    using (tenant_id = current_setting('kazmax.tenant_id')::uuid)\n"
+        "    with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);"
+    )
+    new = (
+        "create policy hale_notes_read on hale_notes for select\n"
+        "    using (tenant_id = current_setting('kazmax.tenant_id')::uuid);\n"
+        "create policy hale_notes_write on hale_notes for insert with check (true);\n"
+        "create policy hale_notes_change on hale_notes for update\n"
+        "    using (true) with check (true);"
+    )
+    assert old in text
+    sql_path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="\n")
+    checked = _checked(dest, "hale.network", "kazmax-hale-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "written for another organisation" in checked.stdout

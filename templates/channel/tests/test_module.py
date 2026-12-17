@@ -48,8 +48,15 @@ def test_send_message_calls_the_http_port_and_does_not_finish() -> None:
 
 def test_a_link_code_works_once() -> None:
     sim = PlaceChannelSimulator()
-    sim.send_card("approve")
-    assert sim.issue_code("member-1") == "one-time"
-    assert sim.redeem("one-time") == "member-1"
+    sim.send_card("approve", "draft-1", "1")
+    assert sim.cards[0]["version"] == "1"
+    with pytest.raises(ValueError, match="unbound card"):
+        sim.send_card("approve", "", "")
+    first = sim.issue_code("member-1")
+    second = sim.issue_code("member-2")
+    assert first != second
+    assert first != "one-time"
+    assert sim.redeem(first) == "member-1"
+    assert sim.redeem(second) == "member-2"
     with pytest.raises(ValueError, match="unknown code"):
-        sim.redeem("one-time")
+        sim.redeem(first)

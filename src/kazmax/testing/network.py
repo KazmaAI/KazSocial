@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql
-from kazmax.modules.conversations.ports import NetworkPort
+from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkPort
 from kazmax.testing.support import (
     adapter_subclasses,
     has_deletion_handler,
@@ -82,16 +82,48 @@ _UUID = re.compile(
 
 
 def _intake_problems(module: ModuleInfo) -> list[str]:
-    """A network module records intake as polling, stream, or webhook."""
+    """A network module records intake as polling, stream, or webhook.
+
+    ``capabilities().extras['intake']`` says the same word. The check calls
+    capabilities even when the runtime would not.
+    """
     if module.builtin:
         return []
     try:
         kinds = __import__(f"{module.package}.kinds", fromlist=["INTAKE"])
     except Exception:
         return [f"{module.id}: intake must be polling, stream, or webhook"]
-    if getattr(kinds, "INTAKE", None) not in _INTAKE:
+    intake = getattr(kinds, "INTAKE", None)
+    if intake not in _INTAKE:
         return [f"{module.id}: intake must be polling, stream, or webhook"]
+    got = _capabilities_intake(module)
+    if got != intake:
+        return [f"{module.id}: capabilities intake does not match INTAKE"]
     return []
+
+
+def _capabilities_intake(module: ModuleInfo) -> object:
+    import asyncio
+
+    adapters = adapter_subclasses(module, NetworkPort)
+    if not adapters:
+        return None
+    try:
+        inst = adapters[0]()
+    except Exception:
+        return None
+    loop = asyncio.new_event_loop()
+    try:
+        result = inst.capabilities(None, None)
+        if asyncio.iscoroutine(result) or asyncio.isfuture(result):
+            result = loop.run_until_complete(result)
+    except Exception:
+        return None
+    finally:
+        loop.close()
+    if not isinstance(result, NetworkCapabilities):
+        return None
+    return result.extras.get("intake")
 
 
 def _private_uuids(module: ModuleInfo) -> set[str]:

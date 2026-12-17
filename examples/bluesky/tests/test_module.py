@@ -31,12 +31,9 @@ def _allowed(verdicts, floor_id: str) -> bool:
 def test_an_empty_secret_is_refused() -> None:
     assert empty_secret_refused("") is True
     adapter = BlueskyNetwork()
-    refused = asyncio.run(adapter.verify_webhook({"x-example-secret": "  "}, b""))
-    assert refused is False
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.verify_webhook({}, b""))
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.verify_webhook({"x-example-secret": "present"}, b""))
+    assert asyncio.run(adapter.verify_webhook({}, b"")) is False
+    assert asyncio.run(adapter.verify_webhook({"x-example-secret": "  "}, b"")) is False
+    assert asyncio.run(adapter.verify_webhook({"x-example-secret": "present"}, b"")) is False
 
 
 def test_a_stub_method_raises_not_wired() -> None:
@@ -44,8 +41,15 @@ def test_a_stub_method_raises_not_wired() -> None:
     with pytest.raises(NotWired) as caught:
         asyncio.run(adapter.fetch_new(None, None, None))
     assert caught.value.option_id == "bluesky.network"
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.accept_challenge({}))
+
+
+def test_a_missing_feature_answers_closed() -> None:
+    """No webhook and no handshake. The closed answers are false, none and ()."""
+    adapter = BlueskyNetwork()
+    assert asyncio.run(adapter.accept_challenge({})) is None
+    assert asyncio.run(adapter.accept_challenge({"challenge": "made-up"})) is None
+    assert asyncio.run(adapter.receive({}, b"")) == ()
+    assert asyncio.run(adapter.receive({"x-example-secret": "present"}, b"{}")) == ()
 
 
 def test_floors_check_and_capabilities_answer() -> None:

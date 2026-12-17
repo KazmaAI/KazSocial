@@ -38,12 +38,14 @@ class SlackChannelSimulator:
         raise ValueError("version was not shown")
 
     def issue_code(self, member: str) -> str:
-        """A one-time code for one member. An outstanding code is not replaced."""
-        code = "one-time"
-        if code in self._codes:
+        """A fresh code for one member. An outstanding code is not replaced."""
+        import uuid
+
+        if self._codes:
             raise ValueError("code already outstanding")
         if not isinstance(member, str) or not member.strip():
             raise ValueError("unknown member")
+        code = uuid.uuid4().hex
         self._codes[code] = member
         return code
 
@@ -97,16 +99,17 @@ def demo_simulator() -> None:
         assert str(exc) == "version was not shown"
     else:
         raise AssertionError("a card approved a version it did not show")
-    assert sim.issue_code("member-1") == "one-time"
+    code = sim.issue_code("member-1")
+    assert code != "one-time"
     try:
         sim.issue_code("member-2")
     except ValueError as exc:
         assert str(exc) == "code already outstanding"
     else:
         raise AssertionError("one code was issued twice")
-    assert sim.redeem("one-time") == "member-1"
+    assert sim.redeem(code) == "member-1"
     try:
-        sim.redeem("one-time")
+        sim.redeem(code)
     except ValueError as exc:
         assert str(exc) == "unknown code"
     else:

@@ -10,10 +10,11 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
+*Last updated 18 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
+Step 12 commit 1 (the check) is in. Commits 2 to 4 of step 12 are not.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. No core
 file was edited for that proof.*
@@ -23,7 +24,7 @@ file was edited for that proof.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,973 pass, including the schema load when
+- **Tests:** 1,990 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -105,36 +106,61 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 12
+## Where to pick up: step 12, commit 2
 
-Step 11 is complete on the simulator. The three review defects on
-`6e29dae` and `ab6f719` are closed: a send before `NotWired` is caught,
-the working example methods are their own wired options, and a second
-Slack button press inside five minutes changes nothing. Step 12 is the
-Codex findings this step did not settle, then the STUCK lists. The review is
-`docs/reviews/2026-12-17-codex-guide-review.md`. Do not weaken a gate to
-close one.
+Step 11 is complete on the simulator. Step 12 commit 1 is the check.
+The review is `docs/reviews/2026-12-17-codex-guide-review.md`. Do not
+weaken a gate to close one.
+
+Commit 1 settled, in the check:
+
+- D-a. A pure method for a feature the platform does not have returns the
+  closed answer. `verify_webhook` on an empty request is false. `receive`
+  and `parse_webhook` return `()`. `accept_challenge` and `handshake`
+  return `None`. The ports already allowed those answers, so no port type
+  changed. Bluesky's `accept_challenge`, `receive` and `verify_webhook`,
+  and Slack's `handshake`, return those answers. The negative is a
+  non-empty `receive` and a literal staff code.
+- D-c. The container name is `kazmax-module-check-` plus a new id. The
+  check removes it only when that run created it. A name that already
+  exists refuses the run.
+- D-d. The socket guard lives in `kazmax.modules.security.adapters.isolate`,
+  the only package the socket gate allows to import `socket`. The testing
+  layer may import that one module. Any other address fails the run in
+  both languages. 127.0.0.1 and ::1 stay open.
+- D-e, Codex 19 and 21. Tombstone ids are new each run. The proof keeps a
+  second row and fails a trigger that clears it. The network starter and
+  Bluesky refuse text on an active tombstone. The proof fails a trigger
+  that accepts the text back.
+- Codex 18. A named check still compares uuids with every installed plugin.
+- Codex 20. A module with no text copy has nothing to prove. The column
+  need not be named `body`.
+- Codex 23. Row security is tested for update and insert as well as select.
+- Codex 30. A staff channel that declares a network id, an interaction
+  kind or a floor is refused. An adapter that also implements `NetworkPort`
+  is still checked as a channel.
+- Codex 31. The check runs the layer and kernel gates, the frozen-fingerprint
+  gate, option anchors, async methods, and `capabilities` intake against
+  `INTAKE`.
+- Slack 35. The channel check exercises a simulator when the module has
+  one: a card bound to a draft version, a code that is not the literal
+  `one-time`, and a second redeem that fails.
+
+The starter simulator and its guide fence changed in this commit because
+the new check refuses the old literal code, and `tests/test_doc_paths.py`
+requires the fence to be copied from the starter. The rest of the starter
+work is commit 2.
 
 Codex findings still open, in the review's numbering:
 
-- 2. `floors` returns `NetworkFloor`. The guide and the starter say `FloorVerdict`.
-- 10. Installing a package and applying its profile are separate, and a second profile normally fails.
+- 2. `floors` returns `NetworkFloor`. The guide and the starter say `FloorVerdict`. Commit 2.
+- 10. Installing a package and applying its profile are separate, and a second profile normally fails. Commit 3.
 - 11. A network profile alone does not set the governor's circuit and approval.
 - 12. Secret resolution and tenant routing are not a path a developer can follow.
 - 16. A profile cannot store an email address. The setting SQL accepts only `[A-Za-z0-9_.]+`.
-- 17. The two starter packages both use the prefix `river.` and the id `river.profile`.
-- 18. A named check drops the other plugins before it compares uuids.
-- 19. The deletion proof reuses fixed tombstone ids, so a second network collides.
-- 20. The database check requires a column named `body` and synthetic values.
-- 21. The deletion proof does not catch a trigger that clears every row.
-- 22. A later insert can put text back onto an active tombstone.
-- 23. Row security is tested for reads only.
-- 24. The check does not isolate the process from a live network.
-- 25. The check runs `docker rm -f kazmax-module-check` before it starts.
-- 29. The starter's reply option says it is not public. The port says a reply is public.
-- 30. The channel check does not reject a network id, an interaction kind or a floor.
-- 31. Layers, kernel ranges, frozen fingerprints, anchors and `INTAKE` are not all checked.
-- 32. Profile validation accepts a profile that enables nothing.
+- 17. The two starter packages both use the prefix `river.` and the id `river.profile`. Commit 2.
+- 29. The starter's reply option says it is not public. The port says a reply is public. Commit 2.
+- 32. Profile validation accepts a profile that enables nothing. Commit 3.
 - 33. `scripts/new_module.py` accepts inputs that copy a broken package.
 - 34. `acknowledge` requires `text`. The port defaults it to none. The simulator code is always `one-time`.
 - 35. Installation, migration and publication instructions are incomplete.
@@ -146,14 +172,12 @@ top of each only says what the proof wired.
 
 The check (`python -m kazmax.testing`, `src/kazmax/testing/`):
 
-- Bluesky `accept_challenge`, `receive` and `verify_webhook`, and Slack `handshake`, raise `NotWired` while the port marks them pure. The check reports that. It reported the same four lines on `ab6f719`.
-- Bluesky 1 and 5: the check wants `NotWired` from a stub, and the prose wants a verdict and a capabilities object.
-- Slack 11 and 35: an empty webhook must not return true, and the check does not apply the staff-channel rules the guide states.
+- Settled in commit 1. Bluesky `accept_challenge`, `receive` and `verify_webhook` return `None`, `()` and false. Slack `handshake` returns `None` for an empty request and echoes `url_verification`. An empty webhook does not return true. The staff-channel rules are in the channel check.
 
 The starters (`templates/network`, `templates/channel`):
 
 - Bluesky 7 and 16: the copied private-kind uuid, and `OutboundRequest` only as the starter spells it.
-- Slack 3, 6, 19, 22, 24, 25 and 29: floors of staff chat, the sample send, the invented `link.code_minutes`, the secret argument, the literal code `one-time`, the card with no buttons, and a maximum the platform did not state.
+- Slack 3, 6, 19, 22, 25 and 29: floors of staff chat, the sample send, the invented `link.code_minutes`, the secret argument, the card with no buttons, and a maximum the platform did not state. Slack 24, the literal code, is settled in the starter simulator.
 
 `scripts/new_module.py`:
 
@@ -384,6 +408,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 12 commit 1, the check. Closed answers for a missing
+  feature, a container the check did not create is left alone, sockets off
+  127.0.0.1 fail the run, a tombstone cannot take text back, and the channel
+  check applies the staff rules. 1,990 tests. 2,696 options. No built-in
+  option moved from stub to wired. The schema loaded. Next: commit 2, the
+  starters and `scripts/new_module.py`.
 - **17 Dec 2026**, step 11 review repairs. The check reaches a send that a
   `None` guard used to hide. `publish` and `send_message` raise before any
   request. `fetch_new`, `reply` and `send_card` are their own wired options,

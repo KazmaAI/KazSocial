@@ -64,6 +64,7 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     out.extend(item for item in table_problems(installed, legacy_tables()) if item.startswith(f"{module.id}:")
                or item.startswith(tuple(f"{name}:" for name in _tables(module))))
     out.extend(_not_wired(module, installed))
+    out.extend(_structure_problems(module, installed))
     return out
 
 
@@ -150,10 +151,53 @@ def port_method_problems(cls: type, port: type) -> list[str]:
         original = getattr(port, name, None)
         if impl is None or original is None:
             continue
+        if not inspect.iscoroutinefunction(impl):
+            out.append(f"{cls.__name__}.{name} is not async")
+            continue
         got = [p.name for p in inspect.signature(impl).parameters.values()]
         want = [p.name for p in inspect.signature(original).parameters.values()]
         if got != want:
             out.append(f"{cls.__name__}.{name} wrong port signature")
+    return out
+
+
+def _own_options(module: ModuleInfo) -> list[object]:
+    from kazmax.kernel.options import Option
+
+    found, problems = declarations(module)
+    if problems:
+        return []
+    return [
+        item for kind, item in found
+        if kind is RegistryKind.OPTIONS and isinstance(item, Option)
+    ]
+
+
+def _structure_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    """Layer, kernel range, frozen fingerprint and option anchors."""
+    from pathlib import Path
+
+    from kazmax.kernel.gates import contract_problems, dependency_problems
+    from kazmax.options.anchors import problems as anchor_problems
+    from kazmax.options.anchors import schema_tables
+    from kazmax.options.registry import area_options
+
+    out = [item for item in dependency_problems(installed) if item.startswith(module.id)]
+    decisions = Path(__file__).resolve().parents[3] / "docs" / "04-decisions.md"
+    text = decisions.read_text(encoding="utf-8") if decisions.is_file() else ""
+    out.extend(contract_problems((module,), text))
+    own = _own_options(module)
+    if not own:
+        return out
+    by_id = {opt.id: opt for opt in area_options()}
+    for other in installed:
+        for opt in _own_options(other):
+            by_id[opt.id] = opt  # type: ignore[attr-defined]
+    own_ids = {opt.id for opt in own}  # type: ignore[attr-defined]
+    found = anchor_problems(by_id.values(), tables=schema_tables(tuple(installed)))
+    for item in found:
+        if item.split(":", 1)[0] in own_ids:
+            out.append(f"{module.id}: {item}")
     return out
 
 

@@ -44,7 +44,11 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "kazmax.db": ("kazmax.kernel", "kazmax.ports", "kazmax.config"),
     "kazmax.plugins": ("kazmax.kernel", "kazmax.ports", "kazmax.options", "kazmax.config"),
     # The conformance checks. Module ports are added below, with the other layers.
-    "kazmax.testing": ("kazmax.kernel", "kazmax.options"),
+    # The socket guard lives in security's adapters: that is the only package
+    # the socket gate allows to import socket. The check may import that one module.
+    "kazmax.testing": (
+        "kazmax.kernel", "kazmax.options", "kazmax.modules.security.adapters.isolate",
+    ),
     "kazmax.config": ("kazmax.kernel",),
     "kazmax.events": ("kazmax.kernel",),
 }
@@ -339,7 +343,6 @@ def _fixture_args(method: object) -> tuple[list[object], dict[str, object]]:
 
 def _pure_result_problems(cls: type, name: str, value: object) -> list[str]:
     """Problems when a pure method's result is the wrong shape."""
-    from kazmax.modules.channels.ports import WebhookReply
     from kazmax.modules.conversations.ports import NetworkFloor
 
     where = f"{cls.__module__}:{cls.__qualname__}.{name}"
@@ -360,13 +363,13 @@ def _pure_result_problems(cls: type, name: str, value: object) -> list[str]:
             return [f"{where}: did not return false"]
         return []
     if name in {"receive", "parse_webhook"}:
-        if not isinstance(value, tuple):
-            return [f"{where}: did not return a tuple"]
+        if value != ():
+            return [f"{where}: did not return an empty tuple"]
         return []
-    if name == "accept_challenge" and value is not None and not isinstance(value, str):
-        return [f"{where}: did not return a challenge or none"]
-    if name == "handshake" and value is not None and not isinstance(value, WebhookReply):
-        return [f"{where}: did not return a reply or none"]
+    if name == "accept_challenge" and value is not None:
+        return [f"{where}: did not return none"]
+    if name == "handshake" and value is not None:
+        return [f"{where}: did not return none"]
     return []
 
 
@@ -492,6 +495,9 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                     elif not wired and exc.option_id != cls.option_id:
                         out.append(f"{where}.{name}: raised NotWired({exc.option_id})")
                 except Exception as exc:  # noqa: BLE001 - reported as a problem
+                    if type(exc).__name__ == "OutsideSocket":
+                        out.append(f"{where}.{name}: opened a socket to {getattr(exc, 'host', '')}")
+                        continue
                     if http.calls:
                         out.append(f"{where}.{name}: sent before raising {type(exc).__name__}")
                     if not wired or marked:

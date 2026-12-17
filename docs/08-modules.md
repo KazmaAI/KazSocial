@@ -1959,6 +1959,23 @@ Still before wiring anything:
     button press, inside the five-minute window, adds no approval
     decision, no governor decision, no publication and no effect. The
     card is already accepted, so the desk returns before another write.
+12. The check, the starters and the guide, so an outside developer builds
+    a correct module on the first try, and the check catches what the guide
+    forbids.
+    **Commit 1, 18 Dec 2026, the check.** A pure method for a feature the
+    platform does not have returns the closed answer the port already
+    allows: false, an empty tuple, or `None`. No port type changed.
+    The container name is unique to the run and is removed only when that
+    run created it. A socket to any address other than 127.0.0.1 or ::1
+    fails the run. The guard lives in `security.adapters.isolate` because
+    that package is the only one the socket gate allows to import `socket`.
+    Tombstone ids are new each run. A second row must survive. Text on an
+    active tombstone is refused. Row security is tested for writes. A staff
+    channel may not declare a network id, an interaction kind or a floor.
+    Layers, the kernel range, a frozen fingerprint, option anchors, async
+    methods and intake agreement are checked. The staff simulator, when the
+    module has one, must bind a card to a draft version and must not issue
+    the literal code `one-time`.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

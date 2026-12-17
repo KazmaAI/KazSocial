@@ -7,13 +7,10 @@ no documented inbound webhook header and no subscription handshake.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.ports import (
     FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort, ProposedAction,
 )
-from kazmax_bluesky_network.checks import empty_secret_refused
 from kazmax_bluesky_network.kinds import FLOORS, INTAKE
 from kazmax_bluesky_network.ports import BlueskyPort
 
@@ -24,19 +21,14 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
     option_id = "bluesky.network"
 
     async def verify_webhook(self, headers, body):
-        """Refuse an empty secret. Do not invent a Bluesky header name.
+        """Bluesky does not call this process. Every request is false.
 
-        No header at all is absence, not an empty secret, so it raises NotWired.
-        An empty or blank value is an empty secret and returns false.
-        A non-empty value is not a documented signature, so it stays unwired.
+        There is no documented inbound signature. An empty request and a
+        request that carries a header both return false. This does not call
+        Bluesky.
         """
-        del body
-        if not isinstance(headers, Mapping) or len(headers) == 0:
-            self._not_wired()
-        for value in headers.values():
-            if not isinstance(value, str) or empty_secret_refused(value):
-                return False
-        self._not_wired()
+        del headers, body
+        return False
 
     async def publish(self, ctx, permit, account_id, content):
         del ctx, permit, account_id, content
@@ -47,9 +39,9 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def accept_challenge(self, query):
-        """No subscription handshake is documented. This stays unwired."""
+        """No subscription handshake is documented. The answer is closed."""
         del query
-        self._not_wired()
+        return None
 
     async def capabilities(self, ctx, account_id):
         """What this network allows. No outside call. reply_window is false."""
@@ -142,8 +134,9 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def receive(self, headers, body):
+        """Bluesky does not deliver webhooks here. Nothing is parsed."""
         del headers, body
-        self._not_wired()
+        return ()
 
     async def reconcile(self, ctx, account_id, effect_id):
         del ctx, account_id, effect_id

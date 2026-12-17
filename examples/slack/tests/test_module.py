@@ -95,10 +95,20 @@ def test_a_stub_method_raises_not_wired() -> None:
     assert caught.value.option_id == "slack.channel"
 
 
-def test_handshake_stays_unwired() -> None:
+def test_an_empty_webhook_never_returns_true() -> None:
     adapter = SlackChannel()
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.handshake({}, {}, b""))
+    assert asyncio.run(adapter.verify_webhook({}, b"", "")) is False
+    assert asyncio.run(adapter.verify_webhook({}, b"", "   ")) is False
+
+
+def test_an_empty_handshake_is_not_a_challenge() -> None:
+    adapter = SlackChannel()
+    assert asyncio.run(adapter.handshake({}, {}, b"")) is None
+    body = b'{"type":"url_verification","challenge":"made-up"}'
+    reply = asyncio.run(adapter.handshake({}, {}, body))
+    assert reply is not None
+    assert reply.status == 200
+    assert reply.body == b"made-up"
 
 
 def test_send_message_raises_before_any_request() -> None:
@@ -150,12 +160,13 @@ def test_a_secret_is_not_part_of_a_url() -> None:
 def test_a_link_code_works_once() -> None:
     sim = SlackChannelSimulator()
     sim.send_card("approve", "draft-1", "v1")
-    assert sim.issue_code("member-1") == "one-time"
+    code = sim.issue_code("member-1")
+    assert code != "one-time"
     with pytest.raises(ValueError, match="code already outstanding"):
         sim.issue_code("member-2")
-    assert sim.redeem("one-time") == "member-1"
+    assert sim.redeem(code) == "member-1"
     with pytest.raises(ValueError, match="unknown code"):
-        sim.redeem("one-time")
+        sim.redeem(code)
 
 
 def test_a_card_matches_only_the_version_shown() -> None:

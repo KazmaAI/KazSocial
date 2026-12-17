@@ -16,9 +16,21 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from kazmax.kernel.loader import ModuleInfo
+from kazmax.modules.security.adapters.isolate import OutsideSocket, guard
 
 _IMAGE = "pgvector/pgvector:pg18"
-_CONTAINER = "kazmax-module-check"
+_CONTAINER_PREFIX = "kazmax-module-check-"
+_state = {"container": ""}
+
+
+class ContainerExists(RuntimeError):
+    """The named container is already there. This run did not create it."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(
+            f"Refusing to start: container {name} already exists. "
+            "The check does not remove a container it did not create."
+        )
 _DATABASE = "kazmax_check_test"
 _TENANT = "00000000-0000-7000-8000-0000000000c1"
 _OTHER = "00000000-0000-7000-8000-0000000000c2"
@@ -256,6 +268,86 @@ _REMEDIES: tuple[tuple[str, str, str, str], ...] = (
      "معرّف غير معروف.",
      "Declare the id, or remove it from the profile.",
      "أعلن المعرّف أو احذفه من الملف."),
+    ("opened a socket to",
+     "فُتح مقبس إلى عنوان غير 127.0.0.1.",
+     "Do not open a socket except to 127.0.0.1 or ::1.",
+     "لا تفتح مقبسا إلا إلى 127.0.0.1 أو ::1."),
+    ("already exists",
+     "الحاوية موجودة من قبل. الفحص لا يحذف حاوية لم ينشئها.",
+     "Leave that container. The check creates a new name and removes only that one.",
+     "اترك تلك الحاوية. الفحص ينشئ اسما جديدا ولا يحذف إلا إياه."),
+    ("did not return an empty tuple",
+     "الطريقة الخالصة لم ترجع صفا فارغا.",
+     "Return an empty tuple from receive and parse when the request is empty.",
+     "أرجع صفا فارغا من receive و parse عندما يكون الطلب فارغا."),
+    ("did not return none",
+     "التحدي أو المصافحة لم ترجع None.",
+     "Return None when the request is not a challenge.",
+     "أرجع None عندما لا يكون الطلب تحديا."),
+    ("accepted text",
+     "شاهد قبر نشط قبل نصا.",
+     "Refuse an insert or update that puts text on a row whose tombstone is active.",
+     "ارفض الإدراج أو التحديث الذي يضع نصا على صف شاهده نشط."),
+    ("other than the deleted",
+     "الحذف مسح صفا غير الصف المحذوف.",
+     "Clear only the row whose external id matches the tombstone.",
+     "امسح فقط الصف الذي يطابق معرّفه الخارجي الشاهد."),
+    ("found no row",
+     "إثبات الحذف لم يجد صفا.",
+     "The proof needs one row in the table that stores the copy.",
+     "الإثبات يحتاج صفا واحدا في الجدول الذي يخزّن النسخة."),
+    ("declares a network id",
+     "قناة موظفين تعلن معرّف شبكة.",
+     "Remove NETWORKS. A staff channel declares no network id.",
+     "احذف NETWORKS. قناة الموظفين لا تعلن معرّف شبكة."),
+    ("declares an interaction kind",
+     "قناة موظفين تعلن نوع تفاعل.",
+     "Remove INTERACTION_KINDS. A staff channel declares none.",
+     "احذف INTERACTION_KINDS. قناة الموظفين لا تعلن أنواعا."),
+    ("declares a floor",
+     "قناة موظفين تعلن قاعدة.",
+     "Remove FLOORS. A staff channel declares no floor.",
+     "احذف FLOORS. قناة الموظفين لا تعلن قاعدة."),
+    ("does not match INTAKE",
+     "القدرات لا تطابق INTAKE.",
+     "Set capabilities extras intake to the same word as INTAKE in kinds.py.",
+     "اجعل intake في القدرات الكلمة نفسها التي في INTAKE في kinds.py."),
+    ("needs kernel",
+     "مدى النواة لا يقبل هذه النواة.",
+     "Set kernel in module.toml to a range this kernel satisfies, such as >=0.1,<1.",
+     "اجعل kernel في module.toml مدى تقبله هذه النواة، مثل >=0.1,<1."),
+    ("frozen ports",
+     "بصمة العقد المجمد لا تطابق ports.py.",
+     "Record the fingerprint the check prints, and a decision that is Decided.",
+     "سجّل البصمة التي يطبعها الفحص، وقرار حالته Decided."),
+    ("does not resolve",
+     "رابط الخيار لا يُحل.",
+     "Point the anchor at an object that imports.",
+     "وجّه الرابط إلى كائن يُستورد."),
+    ("is not async",
+     "طريقة المنفذ ليست async.",
+     "Declare the method with async def.",
+     "أعلن الطريقة بـ async def."),
+    ("literal code",
+     "قناة الموظفين تستخدم الرمز الحرفي one-time.",
+     "Issue a fresh code for each member. Do not return the literal one-time.",
+     "أصدر رمزا جديدا لكل عضو. لا ترجع الحرفي one-time."),
+    ("reuses one code",
+     "رمز واحد يُستخدم لعضوين.",
+     "A second member gets another code, and the first member's code still redeems.",
+     "العضو الثاني يأخذ رمزا آخر، ورمز العضو الأول ما زال يُسترد."),
+    ("not bound to a draft",
+     "البطاقة غير مربوطة بإصدار مسودة.",
+     "send_card takes draft_id and version, and a blank version is refused.",
+     "send_card تأخذ draft_id و version، والإصدار الفارغ يُرفض."),
+    ("blank version",
+     "البطاقة قبلت إصدارا فارغا.",
+     "Refuse a blank draft id or a blank version.",
+     "ارفض معرّف مسودة فارغا أو إصدارا فارغا."),
+    ("redeemed twice",
+     "رمزا لمرة واحدة استُرد مرتين.",
+     "The second redeem of the same code fails.",
+     "الاسترداد الثاني للرمز نفسه يفشل."),
     ("did not return NetworkCapabilities",
      "القدرات ليست NetworkCapabilities.",
      "Return NetworkCapabilities from capabilities. Do not call the platform.",
@@ -309,15 +401,15 @@ def _print(item: Explained) -> None:
 
 
 def _kind(module: ModuleInfo) -> str:
+    """A module that implements ChannelPort is checked as a staff channel.
+
+    An adapter that also implements NetworkPort still takes this path, so the
+    channel check can reject the network port.
+    """
     from kazmax.modules.channels.ports import ChannelPort
-    from kazmax.modules.conversations.ports import NetworkPort
     from kazmax.testing.support import adapter_subclasses
 
-    networks = adapter_subclasses(module, NetworkPort)
-    channels = adapter_subclasses(module, ChannelPort)
-    if channels and not networks:
-        return "channel"
-    if module.id.endswith(".channel") and not networks:
+    if adapter_subclasses(module, ChannelPort) or module.id.endswith(".channel"):
         return "channel"
     return "network"
 
@@ -393,11 +485,25 @@ def _docker_unavailable(detail: str) -> Explained:
     )
 
 
-def _start() -> None:
-    """Start Postgres and require its port to be on 127.0.0.1."""
-    _docker("rm", "-f", _CONTAINER)
+def ensure_new_container(name: str, present: object | None = None) -> None:
+    """Refuse when *name* already exists. *present* is a test double for inspect."""
+    if present is None:
+        exists = _docker("inspect", "--type", "container", name).returncode == 0
+    else:
+        exists = bool(present(name))  # type: ignore[operator]
+    if exists:
+        raise ContainerExists(name)
+
+
+def _start(name: str) -> None:
+    """Start Postgres under *name* and require its port to be on 127.0.0.1.
+
+    A container this run did not create is left in place. If the port is not
+    on 127.0.0.1, the container this run just created is removed.
+    """
+    ensure_new_container(name)
     started = _docker(
-        "run", "-d", "--name", _CONTAINER, "--rm",
+        "run", "-d", "--name", name, "--rm",
         "-p", "127.0.0.1::5432",
         "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
         "-e", "POSTGRES_USER=postgres",
@@ -407,9 +513,10 @@ def _start() -> None:
     if started.returncode != 0:
         detail = (started.stderr or started.stdout or "docker run failed")[-400:]
         raise RuntimeError(detail)
-    mapped = _docker("port", _CONTAINER, "5432")
+    mapped = _docker("port", name, "5432")
     binding = mapped.stdout.strip().splitlines()[0] if mapped.stdout.strip() else ""
     if not binding.startswith("127.0.0.1:"):
+        _docker("rm", "-f", name)
         raise RuntimeError(f"the database port is not on 127.0.0.1: {binding!r}")
 
 
@@ -422,7 +529,7 @@ def _psql(database: str, sql: str) -> str:
     last = "psql failed"
     for _ in range(8):
         proc = subprocess.run(
-            ["docker", "exec", "-i", _CONTAINER, "psql", "-v", "ON_ERROR_STOP=1",
+            ["docker", "exec", "-i", _state["container"], "psql", "-v", "ON_ERROR_STOP=1",
              "-U", "postgres", "-d", database, "-q", "-t", "-A"],
             input=sql.encode("utf-8"), capture_output=True, check=False,
         )
@@ -452,7 +559,7 @@ def _wait() -> None:
         if ready >= 2:
             return
         time.sleep(0.5)
-    logs = _docker("logs", "--tail", "20", _CONTAINER)
+    logs = _docker("logs", "--tail", "20", _state["container"])
     detail = (logs.stderr or logs.stdout or "")[-300:]
     raise RuntimeError(f"{last[-300:]} {detail}")
 
@@ -488,7 +595,16 @@ def _network_id(module: ModuleInfo) -> str:
     return module.id
 
 
+class _Expr:
+    """A SQL expression the fixture inserts as written."""
+
+    def __init__(self, sql: str) -> None:
+        self.sql = sql
+
+
 def _sql_text(value: object) -> str:
+    if isinstance(value, _Expr):
+        return value.sql
     if isinstance(value, uuid.UUID):
         return "'" + str(value) + "'"
     if isinstance(value, str):
@@ -537,6 +653,14 @@ def _cell(name: str, nullable: str, default: str, udt: str) -> object:
         return 0
     if udt == "bool":
         return False
+    if udt in {"timestamptz", "timestamp", "date"}:
+        return _Expr("now()")
+    if udt == "jsonb":
+        return _Expr("'{}'::jsonb")
+    if udt == "json":
+        return _Expr("'{}'::json")
+    if udt in {"float4", "float8", "numeric"}:
+        return 0
     return _SKIP
 
 
@@ -589,17 +713,29 @@ def _tables(module: ModuleInfo) -> list[str]:
     return sorted(table_bodies(module_sql(module.path)))
 
 
+def _leak_insert(table: str) -> str:
+    """Insert a row that claims the owner's tenant. The session tenant is the other one.
+
+    The values are literals. A select would see no row and look like a refusal.
+    """
+    statement = _insert_sql(table)
+    if not isinstance(statement, str):
+        return "select 1"
+    return statement.rstrip().rstrip(";")
+
+
 def _security(tables: Sequence[str]) -> list[Explained]:
-    """Read *tables* as a role that is not a superuser."""
+    """Read and write *tables* as a role that is not a superuser."""
     out: list[Explained] = []
     for table in tables:
         if not table.isidentifier():
             continue
         script = (
-            f"grant select on table {table} to {_ROLE};\n"
+            f"grant select, insert, update, delete on table {table} to {_ROLE};\n"
             "do $$\n"
             "declare leaked int;\n"
             "declare seen int;\n"
+            "declare n int;\n"
             "begin\n"
             f"  set local role {_ROLE};\n"
             f"  perform set_config('kazmax.tenant_id', '{_OTHER}', true);\n"
@@ -612,13 +748,48 @@ def _security(tables: Sequence[str]) -> list[Explained]:
             "  if seen <> 1 then\n"
             "    raise exception 'hidden';\n"
             "  end if;\n"
+            f"  perform set_config('kazmax.tenant_id', '{_OTHER}', true);\n"
+            f"  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';\n"
+            "  get diagnostics n = row_count;\n"
+            "  if n <> 0 then\n"
+            "    raise exception 'leaked-write';\n"
+            "  end if;\n"
+            "  begin\n"
+            f"    {_leak_insert(table)};\n"
+            "    raise exception 'wrote';\n"
+            "  exception\n"
+            "    when others then\n"
+            "      if SQLERRM = 'wrote' then\n"
+            "        raise exception 'leaked-write';\n"
+            "      end if;\n"
+            "  end;\n"
+            f"  perform set_config('kazmax.tenant_id', '{_TENANT}', true);\n"
+            f"  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';\n"
+            "  get diagnostics n = row_count;\n"
+            "  if n < 1 then\n"
+            "    raise exception 'hidden-write';\n"
+            "  end if;\n"
             "end $$;\n"
         )
         try:
             _psql(_DATABASE, script)
         except RuntimeError as exc:
             text = str(exc)
-            if "leaked" in text:
+            if "leaked-write" in text:
+                out.append(_item(
+                    f"{table}: a row was written for another organisation",
+                    f"{table}: كُتب صف لمنظمة أخرى",
+                    "The write policy must refuse a row whose tenant_id is not kazmax.tenant_id.",
+                    "سياسة الكتابة يجب أن ترفض صفا لا يطابق tenant_id فيه kazmax.tenant_id.",
+                ))
+            elif "hidden-write" in text:
+                out.append(_item(
+                    f"{table}: the owning organisation could not write its row",
+                    f"{table}: المنظمة المالكة لم تستطع كتابة صفها",
+                    "The same policy must allow a write when kazmax.tenant_id matches.",
+                    "السياسة نفسها يجب أن تسمح بالكتابة عندما يطابق kazmax.tenant_id.",
+                ))
+            elif "leaked" in text:
                 out.append(_item(
                     f"{table}: a row was visible to another organisation",
                     f"{table}: ظهر صف لمنظمة أخرى",
@@ -672,11 +843,38 @@ def _prove(modules: Sequence[ModuleInfo]) -> list[Explained]:
 
 
 def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) -> list[Explained]:
-    """Apply migrations, read each module table, and prove a network deletion."""
+    """Apply migrations, read and write each module table, and prove a deletion.
+
+    The container name is new for this run. It is removed only when this run
+    created it. A name that already exists refuses the run.
+    """
+    name = _CONTAINER_PREFIX + uuid.uuid4().hex[:12]
+    _state["created"] = False
     try:
-        _start()
+        return _database_body(name, installed, modules)
+    finally:
+        if _state["created"]:
+            _docker("rm", "-f", name)
+        _state["container"] = ""
+        _state["created"] = False
+
+
+def _database_body(
+    name: str, installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo],
+) -> list[Explained]:
+    try:
+        _start(name)
+    except ContainerExists as exc:
+        return [_item(
+            str(exc),
+            "الحاوية موجودة من قبل. الفحص لا يحذف حاوية لم ينشئها.",
+            "Leave that container. The check creates a new name and removes only that one.",
+            "اترك تلك الحاوية. الفحص ينشئ اسما جديدا ولا يحذف إلا إياه.",
+        )]
     except RuntimeError as exc:
         return [_docker_unavailable(str(exc))]
+    _state["created"] = True
+    _state["container"] = name
     try:
         _wait()
     except RuntimeError as exc:
@@ -686,11 +884,11 @@ def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) ->
             "Start Docker and run the check again. No later step is reported as done.",
             "شغّل Docker ثم أعد الفحص. لا تُبلَّغ خطوة لاحقة كأنها تمت.",
         )]
-    name = _psql("postgres", "select current_database();").strip()
-    if "test" in name:
+    server_db = _psql("postgres", "select current_database();").strip()
+    if "test" in server_db:
         return [_item(
-            f"Refusing to change {name!r}: that is not the disposable check database.",
-            f"رفض تغيير {name!r}: هذه ليست قاعدة الفحص المؤقتة.",
+            f"Refusing to change {server_db!r}: that is not the disposable check database.",
+            f"رفض تغيير {server_db!r}: هذه ليست قاعدة الفحص المؤقتة.",
             "The check creates kazmax_check_test and does not reuse another database.",
             "الفحص ينشئ kazmax_check_test ولا يعيد استخدام قاعدة أخرى.",
         )]
@@ -707,8 +905,8 @@ def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) ->
     if failed is not None:
         return [failed]
     _done(
-        f"Migrations applied on {_CONTAINER}.",
-        f"طُبّقت الترحيلات على {_CONTAINER}.",
+        f"Migrations applied on {name}.",
+        f"طُبّقت الترحيلات على {name}.",
     )
     _psql(_DATABASE, (
         f"do $$ begin if not exists (select 1 from pg_roles where rolname = '{_ROLE}') "
@@ -740,8 +938,37 @@ def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) ->
     return _prove(modules)
 
 
+def modules_under_check(
+    plugins: Sequence[ModuleInfo], wanted: Sequence[str],
+) -> tuple[tuple[ModuleInfo, ...], tuple[ModuleInfo, ...]]:
+    """Modules to report, and every plugin kept for comparison.
+
+    A named check still compares uuids, prefixes and dependencies with the
+    plugins it does not report.
+    """
+    if not wanted:
+        found = tuple(plugins)
+        return found, found
+    chosen = set(wanted)
+    selected = tuple(item for item in plugins if item.id in chosen)
+    return selected, tuple(plugins)
+
+
 def check(wanted: Sequence[str]) -> list[Explained]:
     """Problems for the named plugin modules, or every plugin module."""
+    try:
+        with guard():
+            return _check(wanted)
+    except OutsideSocket as exc:
+        return [_item(
+            f"The check opened a socket to {exc.host}.",
+            f"فتح الفحص مقبسا إلى {exc.host}.",
+            "Do not open a socket except to 127.0.0.1 or ::1.",
+            "لا تفتح مقبسا إلا إلى 127.0.0.1 أو ::1.",
+        )]
+
+
+def _check(wanted: Sequence[str]) -> list[Explained]:
     from kazmax.kernel.errors import ConfigError
     from kazmax.kernel.loader import find_builtin, find_plugins
 
@@ -760,7 +987,6 @@ def check(wanted: Sequence[str]) -> list[Explained]:
                 "Install the package so its kazmax.modules entry point is visible.",
                 "ثبّت الحزمة حتى يظهر مدخل kazmax.modules.",
             )]
-        plugins = tuple(item for item in plugins if item.id in chosen)
     elif not plugins:
         return [_item(
             "No module is installed through the kazmax.modules entry points.",
@@ -770,9 +996,10 @@ def check(wanted: Sequence[str]) -> list[Explained]:
         )]
     from kazmax.testing.profiles import profile_problems
 
-    installed = tuple(find_builtin()) + tuple(plugins)
+    selected, compared = modules_under_check(plugins, wanted)
+    installed = tuple(find_builtin()) + compared
     out: list[Explained] = []
-    for module in plugins:
+    for module in selected:
         _done(f"Module loaded: {module.id}.", f"تم تحميل الوحدة: {module.id}.")
         out.extend(_contract(module, installed))
         found = profile_problems(module, installed)
@@ -780,10 +1007,7 @@ def check(wanted: Sequence[str]) -> list[Explained]:
             out.extend(explain(item) for item in found)
         else:
             _done("Profiles validated.", "تم التحقق من ملفات التعريف.")
-    try:
-        out.extend(_database(installed, plugins))
-    finally:
-        _docker("rm", "-f", _CONTAINER)
+    out.extend(_database(installed, selected))
     return out
 
 
