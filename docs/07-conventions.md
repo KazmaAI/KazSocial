@@ -1,154 +1,109 @@
-# How to write a port, an adapter, a service and an option
+# How to write a module
 
-Read [docs/06-architecture.md](06-architecture.md) first.
+Read [docs/06-architecture.md](06-architecture.md) first. A module is a folder
+with a `module.toml`. The effects module is the short example:
+[src/kazmax/modules/effects/module.toml](../src/kazmax/modules/effects/module.toml).
 
-## Every Python file
+## The manifest
 
-- It starts with a docstring that says what the module is, then
-  `from __future__ import annotations`.
-- It uses type hints everywhere, and docstrings on public classes and functions.
-- It uses `logger = logging.getLogger(__name__)` when it logs.
-- Third-party packages are imported only by adapters, inside the method that
-  needs them, never at module top. A vendor SDK lives in one adapter package
-  (`SDK_HOMES` in `src/kazmax/options/gates.py`). For example, X's official
-  SDK, `xdk`, is used only in `kazmax.modules.networks.x.adapters`, behind `XApiPort`; see
-  [AGENTS.md](../AGENTS.md), "The X API client".
-- Lines are at most 110 characters.
+`id` matches the folder. `layer` is 1 to 7. `requires` names modules it
+may import. `prefixes` are the starts of every id it registers. Tables
+use `table_prefixes` or `table_names`. A table with no tenant is listed
+in `global_tables`, and the reason is written next to the migration.
 
-## A port
+The kernel checks the shape (`shape_problems` in
+[src/kazmax/kernel/gates.py](../src/kazmax/kernel/gates.py),
+`tests/test_kernel_gates.py`).
 
-```python
-"""Control channels: the chat apps people use to steer KazmaX."""
+## Files
 
-from __future__ import annotations
+| File | What it holds | Example |
+|---|---|---|
+| `ports.py` | the contract: ports, records, typed ids | [src/kazmax/modules/effects/ports.py](../src/kazmax/modules/effects/ports.py) |
+| `kinds.py` | tools, actions, networks, floors, held ids, public actions, metrics | [src/kazmax/modules/conversations/kinds.py](../src/kazmax/modules/conversations/kinds.py) |
+| `options.py` | one `Option` per capability | [src/kazmax/modules/effects/options.py](../src/kazmax/modules/effects/options.py) |
+| `settings.py` | settings this module owns | [src/kazmax/modules/conversations/settings.py](../src/kazmax/modules/conversations/settings.py) |
+| `events.py` | event types | [src/kazmax/modules/conversations/events.py](../src/kazmax/modules/conversations/events.py) |
+| `flags.py` | feature flags, when a flag is this module's | [src/kazmax/modules/networks/x/flags.py](../src/kazmax/modules/networks/x/flags.py) |
+| `adapters/` | one class per option that implements a port | [src/kazmax/modules/effects/adapters/effects.py](../src/kazmax/modules/effects/adapters/effects.py) |
+| `services/` | work built from ports | [src/kazmax/modules/effects/services/service.py](../src/kazmax/modules/effects/services/service.py) |
+| `migrations/` | `0001_name.sql` and so on | [src/kazmax/modules/plugins/migrations/0001_plugins.sql](../src/kazmax/modules/plugins/migrations/0001_plugins.sql) |
 
-from abc import abstractmethod
-from dataclasses import dataclass
+A file starts with a docstring, then `from __future__ import annotations`.
+Lines are at most 110 characters (`long_lines` in
+[src/kazmax/options/gates.py](../src/kazmax/options/gates.py),
+`tests/test_gates.py`).
 
-from kazmax.kernel.context import Context
-from kazmax.kernel.base import Port, tenantless
+## Ports, records and ids
 
+A port subclasses `Port` from [src/kazmax/kernel/base.py](../src/kazmax/kernel/base.py).
+A method is `async`. It takes `ctx: Context` first, unless it is
+`@tenantless`. The check for the platform ports is
+`tests/test_platform_adapters.py`.
 
-@dataclass(frozen=True, slots=True)
-class OutgoingCard:
-    """A message with buttons."""
-    text: str
-    buttons: tuple[str, ...] = ()
+A typed id is a `NewType` of `UUID`, as `EffectId` is in the effects ports.
+An outward method takes a `Permit` from
+[src/kazmax/kernel/permit.py](../src/kazmax/kernel/permit.py) when
+[src/kazmax/modules/effects/permit.py](../src/kazmax/modules/effects/permit.py)
+says the kind needs one, and it returns `EffectResult`.
 
+A record's first docstring line names its table. `XAccountRecord` names
+`x_account_details`. `record_problems` checks the fields against the
+columns (`tests/test_kernel_gates.py`).
 
-class ChannelPort(Port):
-    """One chat app."""
+A stub raises `NotWired`. It does not return a made-up value.
 
-    @abstractmethod
-    async def send_card(self, ctx: Context, chat_id: str, card: OutgoingCard) -> str:
-        """Send *card*; return the chat app's message id."""
+## Migrations
 
-    @tenantless
-    @abstractmethod
-    async def parse_webhook(self, headers: dict[str, str], body: bytes) -> object:
-        """Turn a raw webhook into an incoming message, before the tenant is known."""
-```
+A tenant table has `tenant_id uuid not null`, row-level security enabled
+and forced, and one tenant policy. `table_problems` checks this.
+A global table is listed in the manifest and has no `tenant_id`, except
+`tenant_routes`, which only maps an outside key to a tenant.
 
-- Value types (`dataclass(frozen=True, slots=True)`) and enums live next to
-  their port.
-- Typed ids for the area live there too:
-  `XAccountId = NewType("XAccountId", UUID)`.
-- A port covers its whole area from day 0. Every operation the area will
-  ever need is an abstract method now, even if no adapter will be wired for
-  a long time.
+A network module that stores a copy of content clears it from a trigger
+on `conv_network_deletions`. The trigger listens for
+`update of kind, lifted_at`, as
+[src/kazmax/modules/networks/x/migrations/0002_x_content.sql](../src/kazmax/modules/networks/x/migrations/0002_x_content.sql)
+does. `kazmax.testing.network` refuses a trigger that listens for
+`lifted_at` alone. A private kind is a row of `conv_private_kinds`.
 
-## An adapter (a stub until it is wired)
+## Options, floors, held ids, public actions
 
-```python
-"""Microsoft Teams, through the Bot Framework."""
+An option id is stable, dotted, and under the module's prefix. The title
+is English and Arabic. The anchor is `py:`, `table:` or `xop:`.
+`xop:` names an operation in
+[src/kazmax/modules/networks/x/adapters/operations.json](../src/kazmax/modules/networks/x/adapters/operations.json).
 
-from __future__ import annotations
+A floor is a `FLOORS` entry. No profile, setting or organisation can turn
+it off. A held id is a `HELD` entry and stays off. A public action is a
+`PUBLIC_ACTIONS` entry. These are not `profile_options` rows.
+`tests/test_profiles.py` holds the rules after install, and the database
+refuses the write as well.
 
-from kazmax.kernel.context import Context
-from kazmax.kernel.base import Adapter
-from kazmax.modules.channels.ports import ChannelPort, OutgoingCard
+A profile file is `profiles.<id>.toml` in the module that ships it.
+See [src/kazmax/modules/profiles/profiles/profiles.personal.toml](../src/kazmax/modules/profiles/profiles/profiles.personal.toml).
 
+## Adapters and third-party packages
 
-class TeamsChannel(Adapter, ChannelPort):
-    """Microsoft Teams. Stub: every method raises NotWired."""
+Only an adapter imports a package outside the standard library, and only
+inside the method that needs it. An SDK is listed in `SDK_HOMES` in
+[src/kazmax/options/gates.py](../src/kazmax/options/gates.py) and in the
+module's `sdk_homes`. `sdk_problems` checks both
+(`tests/test_kernel_gates.py`).
 
-    option_id = "channel.teams"
+## A new network
 
-    async def send_card(self, ctx: Context, chat_id: str, card: OutgoingCard) -> str:
-        self._not_wired()
+Implement `NetworkPort` from
+[src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py)
+in `adapters/`, not in `ports.py`. A platform-only call is the network's
+own port, and it takes a `Permit`. Read that platform's terms and record
+them before writing the module. `kazmax.testing.network` is the check.
+A lower module does not use the platform's name
+(`tests/test_no_x_names_below_networks.py`).
 
-    async def parse_webhook(self, headers: dict[str, str], body: bytes) -> object:
-        self._not_wired()
-```
+## Gates
 
-- One adapter class is one option, and its `option_id` is that option's id.
-- The constructor is `Adapter`'s own: `(config=None)`. Do not override it in
-  a stub.
-- A stub method's body is `self._not_wired()` and nothing else.
-- Its docstring names the official API or protocol it will use, so whoever
-  wires it knows where to start.
-
-## A service
-
-```python
-class ApprovalService:
-    """Asks for approval and records decisions."""
-
-    def __init__(self, approvals: ApprovalPort, channels: ChannelPort, events: EventPort) -> None:
-        ...
-
-    async def request(self, ctx: Context, draft_id: UUID) -> UUID:
-        not_wired("approvals.request")
-```
-
-Services take ports, never adapters. A stub service method calls
-`kazmax.kernel.errors.not_wired("<option id>")`.
-
-## An option
-
-Declare each option once, in your area file
-(`src/kazmax/options/areas/<part>.py`), in the tuple `OPTIONS`:
-
-```python
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.options.model import Area, Option
-
-OPTIONS: tuple[Option, ...] = (
-    Option("channel.teams", Area.CHANNELS, B("Microsoft Teams", "مايكروسوفت تيمز"),
-           "py:kazmax.modules.channels.teams.adapters.teams:TeamsChannel",
-           notes="Bot Framework; approval cards as Adaptive Cards."),
-)
-```
-
-- **Ids** are dotted lowercase, using the prefixes below. Once an id is
-  published it never changes.
-- **Titles** are short, in English and in real Arabic: a translation, not a
-  transliteration. Use Gulf-neutral Modern Standard Arabic.
-- **Anchors** take one of three forms: `py:<module>:<name>` for a class,
-  function or method (`py:kazmax.modules.governor.services.service:ApprovalService.request`);
-  `table:<name>` for a table named in the data model; or `xop:<operationId>`
-  for an X API operation.
-- **`requires`** lists other option ids the option needs.
-- **The rule of thumb:** an adapter, a service method, a policy, a setting
-  family or a table that a person would recognise as a capability is an
-  option. A helper is not.
-
-### Id prefixes
-
-| Part | Prefixes |
-|---|---|
-| Core | `core.` |
-| X | `x.account.`, `x.auth.`, `x.api.`, `x.workflow.`, `x.sim.` |
-| People | `tenancy.`, `identity.`, `authz.`, `approvals.`, `channel.`, `notify.`, `api.`, `ui.`, `i18n.`, `a11y.` |
-| Intelligence | `agent.`, `behaviour.`, `memory.`, `knowledge.`, `model.`, `tool.`, `moderation.`, `analytics.`, `eval.` |
-| Platform | `storage.`, `vector.`, `objects.`, `cache.`, `secrets.`, `jobs.`, `schedule.`, `effects.`, `security.`, `privacy.`, `audit.`, `events.`, `observability.`, `metering.`, `config.`, `deploy.`, `plugins.` |
-
-## Tests
-
-- Your part's tests live in `tests/test_<part>_*.py`. They need no network,
-  no database and no outside service.
-- `tests/test_gates.py` checks the whole catalogue. Run it with
-  `.venv\Scripts\python.exe -m pytest`.
-- Table anchors pass only once the platform part's migrations exist. Until
-  then, check the table names against the data model in
-  [docs/06-architecture.md](06-architecture.md).
+`tests/test_gates.py` checks the catalogue, the layers and the schema
+against this document's data model. `tests/test_kernel_gates.py` checks
+the module rules. When a gate fails, fix the code. Do not edit the gate
+to make it pass.

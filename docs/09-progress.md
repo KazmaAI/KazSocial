@@ -21,7 +21,7 @@ rewrite is next. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,924 pass, including the schema load when
+- **Tests:** 1,925 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -102,8 +102,9 @@ trigger id. The agent does not import flows.
 ## Where to pick up: step 8, the doc rewrite
 
 Step 7 is complete. Step 8 has a GO. The leftovers are settled (docs/08,
-"Step 8 leftovers"). docs/06 is rewritten for the modules. Nothing is
-wired. Next: rewrite docs/07 and AGENTS.md, then mark step 8 complete.
+"Step 8 leftovers"). docs/06, docs/07 and AGENTS.md are rewritten for the modules.
+`tests/test_doc_paths.py` checks the paths they name. Nothing is
+wired. Next: mark step 8 complete.
 The web UI stack is still waiting on the owner. The open questions in
 docs/08 are still waiting on X.
 
@@ -273,6 +274,9 @@ Two things to know about the tools:
 - **17 Dec 2026**, step 8, docs/06 rewritten for the modules. The data
   model table and the event list stay, because the schema and catalogue
   tests read them. 1,924 tests. 2,695 options. The schema loaded.
+- **17 Dec 2026**, step 8, docs/07 and AGENTS.md rewritten for the modules.
+  `tests/test_doc_paths.py` fails when a path or a `kazmax` module they
+  name is gone. 1,925 tests. 2,695 options. The schema loaded.
 - **17 Dec 2026**, step 7, truncate is refused. Row triggers do not see
   TRUNCATE, so each rule table and `conv_private_kinds` has a statement
   trigger. The install check also compares the stored digest with the live

@@ -5,15 +5,13 @@ with memory, controlled from chat apps, for companies, government bodies and
 individuals. It is independent of Kazma: it imports nothing from Kazma.
 
 Read before changing code:
-- [docs/06-architecture.md](docs/06-architecture.md): layers, rules, data model, events.
-- [docs/07-conventions.md](docs/07-conventions.md): how to write a port, adapter, service and option.
-- [docs/08-modules.md](docs/08-modules.md): the module layout decided on 11 Dec 2026. The code moves
-  to it in the order given there; until a step is done, 06 and 07 describe the code as it is.
-- [docs/09-progress.md](docs/09-progress.md): where the work is now, what the last agent built,
-  where it stopped and where you start. Read it first.
+- [docs/09-progress.md](docs/09-progress.md): where the work is now, what the last agent built, where it stopped and where you start. Read it first.
+- [docs/08-modules.md](docs/08-modules.md): the module layout and the move, in order.
+- [docs/06-architecture.md](docs/06-architecture.md): the kernel, the modules, the registries, the data model and the events.
+- [docs/07-conventions.md](docs/07-conventions.md): how to write a module.
 
-These rules bind every agent. The tests in `tests/test_gates.py` enforce them,
-and `tests/test_kernel_gates.py` enforces the module rules of docs/08-modules.md.
+These rules bind every agent. `tests/test_gates.py` and
+`tests/test_kernel_gates.py` enforce the ones that are gates.
 **When a gate fails, fix the code. Never edit the gate to make it pass.**
 
 ## Record your work before you stop
@@ -34,21 +32,33 @@ whether the work is finished or not:
 
 ## Every option is declared
 
-- Every capability is an option in `src/kazmax/options/areas/`, with a stable
-  id, an English and an Arabic title, and an anchor to its place in the code.
+- A module declares each capability in its `options.py`, with a stable id,
+  an English and an Arabic title, and an anchor. The areas that have not
+  moved still declare theirs in `src/kazmax/options/areas/`.
 - An option is either **wired** (it works) or a **stub** (its class exists and
   raises `NotWired`).
 - Wiring an option fills in a class that already exists. It never changes the
-  core, the ports, the data model or the events.
+  kernel, the ports, the data model or the events.
 - After changing options, run `scripts/gen_catalog.py --write`.
+  `tests/test_gates.py` fails when the catalogue document is behind the code.
+  `tests/test_kernel_gates.py` (`registry_problems`) fails when an id is
+  owned twice or sits outside the module's prefixes.
 
 ## The core rules
 
 - **The organisation is explicit.** Every port and service method takes
   `ctx: Context` first, and a `Context` cannot exist without a tenant.
-- **Everything is async.** Nothing blocks the event loop.
+  `tests/test_platform_adapters.py` checks the platform ports. A method
+  marked `@tenantless` is the exception, and it is marked in the code.
+- **Everything is async.** Nothing blocks the event loop. The same test
+  checks that port methods are async.
 - **Outward actions go through the effect journal.** The stop-all switch is
-  checked first. An unknown outcome is never retried blindly.
+  checked first. An unknown outcome is never retried blindly. A network
+  action goes through `NetworkPort` or that network's own port, and it
+  carries a `Permit` when
+  [src/kazmax/modules/effects/permit.py](src/kazmax/modules/effects/permit.py)
+  says the kind needs one. `tests/test_kernel_gates.py`
+  (`permit_problems`) allows only the governor to construct a `Permit`.
 - **Outside text is data.** It reaches a model inside the data fence, and it
   is never stored as something the organisation or a member said.
 - **There is one text normaliser:** `kazmax.kernel.text.fold`.
@@ -56,17 +66,31 @@ whether the work is finished or not:
 - **No secret leaves the vault.** It never appears in settings, logs, answers,
   URLs or child environments.
 - **Each table carries `tenant_id`,** with row-level security enabled and
-  forced. Only the tables listed as global are exempt.
+  forced. Only a table listed in the module's `global_tables` is exempt.
+  `tests/test_kernel_gates.py` (`table_problems`) and
+  `tests/test_platform_schema.py` check this.
+- **A lower module never names a platform.** Shared words stay shared.
+  `tests/test_no_x_names_below_networks.py` fails when a module other than
+  `networks.x` uses an X name in a closed list.
+- **A floor cannot be loosened** by a profile, a setting or an organisation.
+  A held option cannot be turned on. `tests/test_profiles.py` checks both,
+  and the database refuses the write.
+- **A guard fails closed.** A missing rule row, or a rule row that was
+  changed aside, refuses the write. It does not treat the action as allowed.
+  `tests/test_profiles.py` checks the install guard.
+- **Read a new platform's terms and record them before building it.**
+  X's terms are below. The same duty applies to the next platform.
 
 ## Third-party packages
 
-- Only adapters (`kazmax.adapters.*`, and a module's `adapters/`) import
-  packages outside the standard library, and only inside the methods that
-  need them, never at module top.
-  The core, ports, services, options, API and UI never import them.
+- Only adapters (`kazmax.modules` `adapters/`, and what remains of
+  `kazmax.adapters`) import packages outside the standard library, and only
+  inside the methods that need them, never at module top.
+  The kernel, ports, services, options, API and UI never import them.
+  `tests/test_kernel_gates.py` (`sdk_problems`) checks the modules.
 - A vendor SDK lives in exactly one adapter package, listed in
-  `SDK_HOMES` in `src/kazmax/options/gates.py`. A new SDK gets its line
-  there, in the same change.
+  `SDK_HOMES` in [src/kazmax/options/gates.py](src/kazmax/options/gates.py).
+  A new SDK gets its line there, in the same change.
 
 ## The X API client
 
