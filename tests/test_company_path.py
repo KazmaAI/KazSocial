@@ -1,7 +1,8 @@
 """The Company path: a public reply waits for a Telegram approval. No live host.
 
 Postgres, the model and Telegram are on 127.0.0.1. The bot token is a vault
-reference and is absent from every logged URL, error and stored row.
+reference. The request path is the Bot API's ``/bot<token>/METHOD``. The
+simulated server's log and every error mask it.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, Post
 from kazmax.modules.governor.ports import Decision, DecisionId, Outcome as DecisionOutcome
 from kazmax.modules.governor.services.decide import Governor
 from kazmax.modules.models.adapters.ollama import OllamaProvider
+from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazmax.modules.security.ports import redact_secrets
 from kazmax.modules.networks.x.adapters.network import XNetwork
 from kazmax.modules.networks.x.adapters.simulator import FakeX
 from kazmax.modules.networks.x.ports import XAccountId
@@ -145,8 +148,10 @@ async def _path(ready: SimpleNamespace) -> None:
     members = await _staff(ready)
     bot_ref, hook_ref, connection_id = await _connection(ready)
     urls: list[str] = []
+    saw_token: list[bool] = []
+
     async def channel(reader, writer):
-        await _telegram(reader, writer, urls)
+        await _telegram(reader, writer, urls, saw_token)
 
     model, model_port = await _serve(_model)
     channel_server, channel_port = await _serve(channel)
@@ -157,8 +162,8 @@ async def _path(ready: SimpleNamespace) -> None:
         channel_server.close()
         await model.wait_closed()
         await channel_server.wait_closed()
-    assert urls
-    assert all(_TOKEN not in url for url in urls)
+    assert urls and saw_token and all(saw_token)
+    assert all("/bot***/sendMessage" in url and _TOKEN not in url for url in urls)
 
 
 async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connection_id, members, urls):
@@ -182,7 +187,10 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         f"secret://{bot_ref}": _TOKEN,
         f"secret://{hook_ref}": _HOOK,
     })
-    telegram = TelegramChannel({"base_url": f"http://127.0.0.1:{channel_port}", "secrets": secrets})
+    telegram = TelegramChannel({
+        "base_url": f"http://127.0.0.1:{channel_port}", "secrets": secrets,
+        "http": PinnedHttpClient(), "allow_private": True,
+    })
     desk = ApprovalDesk(ready.app, telegram, governor._open_request, governor._mark_executed)
     desk.connection = ChannelConnection(
         id=connection_id, kind="channel.telegram", name="desk", adapter="channel.telegram",
@@ -190,7 +198,10 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
     )
     effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
     drafting = DraftingService(
-        None, OllamaProvider({"base_url": f"http://127.0.0.1:{model_port}", "model": "local"}),
+        None, OllamaProvider({
+            "base_url": f"http://127.0.0.1:{model_port}", "model": "local",
+            "http": PinnedHttpClient(),
+        }),
     )
     flow = FlowService(
         flows, store, ready.started.registries, governor, effects, network, drafting, desk,
@@ -367,16 +378,13 @@ async def _model(reader, writer) -> None:
     writer.close()
 
 
-async def _telegram(reader, writer, urls: list[str]) -> None:
-    data = b""
-    while b"\r\n\r\n" not in data:
-        chunk = await reader.read(4096)
-        if not chunk:
-            break
-        data += chunk
+async def _telegram(reader, writer, urls: list[str], saw_token: list[bool]) -> None:
+    data = await reader.read(65536)
     line = data.split(b"\r\n", 1)[0].decode()
     parts = line.split(" ")
-    urls.append(parts[1] if len(parts) > 1 else "")
+    path = parts[1] if len(parts) > 1 else ""
+    saw_token.append(f"/bot{_TOKEN}/" in path)
+    urls.append(redact_secrets(path))
     body = b'{"ok":true,"result":{"message_id":%d}}' % (len(urls))
     head = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
     writer.write(head + body)
@@ -443,7 +451,10 @@ async def telegram_send_refused(channel, connection) -> None:
     from kazmax.modules.channels.ports import OutgoingMessage
     from kazmax.kernel.i18n import Locale
 
-    broken = TelegramChannel({"base_url": "http://127.0.0.1:1", "secrets": channel.config["secrets"]})
+    broken = TelegramChannel({
+        "base_url": "http://127.0.0.1:1", "secrets": channel.config["secrets"],
+        "http": channel.config["http"], "allow_private": True, "timeout_s": 1,
+    })
     try:
         await broken.send_message(
             None, connection, "1", OutgoingMessage(text="hi", locale=Locale.EN),  # type: ignore[arg-type]

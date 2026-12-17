@@ -14,15 +14,16 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 has started.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
-through psycopg. Step 9 is complete on the simulator. The live
-account is the owner's task.*
+through psycopg. Outbound HTTP goes through the pinned client. The
+empty webhook secret is the remaining check. The live account is the
+owner's task.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,936 pass, including the schema load when
+- **Tests:** 1,942 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -129,15 +130,17 @@ card on a simulated Telegram API at 127.0.0.1. The member links with a
 one-time code. The tally approves the request. The permit is issued only
 when `kazmax_request_permits` is true, and the reply goes out once.
 
-**Step 9 is complete on the simulator.** `python scripts/demo.py` runs
-the Personal path, prints each step in English and Arabic, and removes
-its container. The contracts that path ran through, and those still
-unproven, are in docs/08, step 9. A live run still needs, from the
-owner, an X developer app and its keys, the X account and its automated
-label, a Telegram bot token, a local Ollama with a named model, and a
-Postgres. Open questions 1 to 6 in docs/08 still apply to that live run.
+Outbound HTTP goes through `security.http.pinned` (httpx 0.29.0,
+BSD-3-Clause). `check_address` decides the address. Ollama allows
+loopback, and private addresses only when `allow_private` is set, and
+refuses a public address. The Telegram token is in the Bot API path, as
+read on 17 Dec 2026, and the client masks it. `python scripts/demo.py`
+runs the Personal path, prints each step in English and Arabic, and
+removes its container.
 
-**Next.** A live account, which is the owner's task, or step 10.
+**Next.** An empty webhook secret must refuse every update, and a
+connection without one must not be activated. Then step 9 is complete
+on the simulator.
 
 ## Record of step 6, kept for the rules
 
@@ -292,6 +295,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 9, one HTTP client. Telegram and Ollama call
+  `HttpClientPort`. httpx 0.29.0 (BSD-3-Clause) is pinned in
+  `kazmax.modules.security.adapters`. `check_address` allows Ollama's
+  private addresses only when `allow_private` is set, and refuses public
+  ones. The bot token is in the path, as the Bot API documented on 17 Dec
+  2026, and it is masked. 1,942 tests. 2,695 options. The schema loaded.
+  Next: an empty webhook secret must refuse.
 - **17 Dec 2026**, step 9 complete on the simulator. `python scripts/demo.py`
   runs the Personal path, prints each step in English and Arabic, and
   removes its container. The contracts the path ran through may be frozen;

@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
+import logging
 from collections.abc import AsyncIterator
+from dataclasses import replace
+from urllib.parse import urljoin, urlsplit
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
+from kazmax.kernel.errors import ConfigError
 from kazmax.modules.security.ports import (
     AddressVerdict,
     FetchedPage,
@@ -13,29 +19,264 @@ from kazmax.modules.security.ports import (
     OutboundRequest,
     OutboundResponse,
     UrlReaderPort,
+    redact_secrets,
 )
+
+_PRIVATE = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("fc00::/7"),
+)
+_METADATA = {
+    ipaddress.ip_address("169.254.169.254"),
+    ipaddress.ip_address("169.254.170.2"),
+    ipaddress.ip_address("fd00:ec2::254"),
+}
+_REDIRECTS = {301, 302, 303, 307, 308}
+_HOPS = 5
+
+
+class _Redact(logging.Filter):
+    """A log record must not carry a bot token, including inside an httpx URL."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = _redact_value(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(_redact_value(arg) for arg in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {key: _redact_value(value) for key, value in record.args.items()}
+        return True
+
+
+def _redact_value(value: object) -> object:
+    if isinstance(value, bool | int | float) or value is None:
+        return value
+    return redact_secrets(value if isinstance(value, str) else str(value))
+
+
+def _arm_logs() -> logging.Logger:
+    log = logging.getLogger("kazmax.http")
+    redact = _Redact()
+    for name in ("kazmax.http", "httpx", "httpcore"):
+        logger = logging.getLogger(name)
+        if not any(isinstance(item, _Redact) for item in logger.filters):
+            logger.addFilter(redact)
+    return log
+
+
+def _kind(text: str) -> str:
+    try:
+        ip = ipaddress.ip_address(text.split("%", 1)[0])
+    except ValueError:
+        return "unresolved"
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip in _METADATA:
+        return "metadata"
+    if ip.is_loopback:
+        return "loopback"
+    if ip.is_link_local:
+        return "link-local"
+    if any(ip in network for network in _PRIVATE):
+        return "private"
+    if ip.is_global:
+        return "public"
+    return "reserved"
+
+
+def _permitted(kind: str, *, allow_private: bool, local_only: bool) -> bool:
+    if kind in {"metadata", "link-local", "reserved", "unresolved"}:
+        return False
+    if local_only:
+        return kind == "loopback" or (kind == "private" and allow_private)
+    if kind == "public":
+        return True
+    return kind in {"private", "loopback"} and allow_private
+
+
+def _scrub(exc: BaseException) -> None:
+    """Drop a bot token from an exception before it is discarded or chained."""
+    request = getattr(exc, "request", None)
+    url = getattr(request, "url", None)
+    if url is not None:
+        path = url.raw_path.decode("ascii", "replace")
+        request.url = url.copy_with(raw_path=redact_secrets(path).encode("ascii"))
+    if exc.args:
+        exc.args = tuple(_redact_value(arg) if isinstance(arg, str) else arg for arg in exc.args)
+    if exc.__cause__ is not None:
+        _scrub(exc.__cause__)
+    if exc.__context__ is not None and exc.__context__ is not exc.__cause__:
+        _scrub(exc.__context__)
+
+
+async def _resolve(host: str) -> tuple[str, ...] | None:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return (host,)
+
+    def lookup() -> list[str]:
+        import socket
+
+        found: list[str] = []
+        for row in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM):
+            addr = row[4][0].split("%", 1)[0]
+            if addr not in found:
+                found.append(addr)
+        return found
+
+    try:
+        found = await asyncio.to_thread(lookup)
+    except OSError:
+        return None
+    return tuple(found) if found else None
+
+
+async def _verdict(url: str, *, allow_private: bool, local_only: bool) -> AddressVerdict:
+    parsed = urlsplit(url)
+    if parsed.username or parsed.password or not parsed.hostname:
+        return AddressVerdict(False, "unresolved", ())
+    if parsed.scheme not in {"http", "https"}:
+        return AddressVerdict(False, "unresolved", ())
+    hosts = await _resolve(parsed.hostname)
+    if not hosts:
+        return AddressVerdict(False, "unresolved", ())
+    kinds = [_kind(host) for host in hosts]
+    for kind in kinds:
+        if not _permitted(kind, allow_private=allow_private, local_only=local_only):
+            return AddressVerdict(False, kind, tuple(hosts))
+    return AddressVerdict(True, "", tuple(hosts))
+
+
+def _retarget(request: object, address: str) -> None:
+    """Point the socket at *address* and keep the original Host and SNI."""
+    url = request.url  # type: ignore[attr-defined]
+    host, port, scheme = url.host, url.port, url.scheme
+    default = (scheme == "https" and port == 443) or (scheme == "http" and port == 80)
+    shown = host if port is None or default else f"{host}:{port}"
+    request.headers["host"] = shown  # type: ignore[attr-defined]
+    request.extensions["sni_hostname"] = host  # type: ignore[attr-defined]
+    request.url = url.copy_with(host=address)  # type: ignore[attr-defined]
+
+
+async def _exchange(request: OutboundRequest, address: str) -> OutboundResponse:
+    import time
+
+    import httpx
+
+    log = _arm_logs()
+    target = urlsplit(request.url).path or "/"
+    log.info("http %s %s", request.method, redact_secrets(request.url))
+    log.info("metric http_request target=%s", redact_secrets(target))
+    timeout = httpx.Timeout(request.timeout_s)
+    started = time.perf_counter()
+
+    class _Pin(httpx.AsyncBaseTransport):
+        def __init__(self) -> None:
+            self._inner = httpx.AsyncHTTPTransport(verify=True, retries=0, trust_env=False)
+
+        async def handle_async_request(self, outgoing: httpx.Request) -> httpx.Response:
+            _retarget(outgoing, address)
+            return await self._inner.handle_async_request(outgoing)
+
+        async def aclose(self) -> None:
+            await self._inner.aclose()
+
+    try:
+        async with httpx.AsyncClient(
+            transport=_Pin(), timeout=timeout, follow_redirects=False, trust_env=False,
+        ) as client:
+            async with client.stream(
+                request.method, request.url, headers=dict(request.headers), content=request.body,
+            ) as response:
+                declared = response.headers.get("content-length")
+                if declared and declared.isdigit() and int(declared) > request.max_bytes:
+                    raise ConfigError("The response is too large. الاستجابة أكبر من الحد.")
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in response.aiter_bytes():
+                    size += len(chunk)
+                    if size > request.max_bytes:
+                        raise ConfigError("The response is too large. الاستجابة أكبر من الحد.")
+                    chunks.append(chunk)
+                headers = {key.lower(): value for key, value in response.headers.items()}
+                return OutboundResponse(
+                    status=response.status_code, headers=headers, body=b"".join(chunks),
+                    peer_ip=address, elapsed_ms=(time.perf_counter() - started) * 1000,
+                )
+    except ConfigError:
+        raise
+    except Exception as exc:
+        _scrub(exc)
+        if "Timeout" in type(exc).__name__:
+            raise ConfigError("The request timed out. انتهت مهلة الطلب.") from None
+        raise ConfigError("The connection failed. فشل الاتصال.") from None
 
 
 class PinnedHttpClient(Adapter, HttpClientPort):
-    """HTTP client pinned to checked addresses. Stub: every method raises NotWired.
+    """HTTP client pinned to the address ``check_address`` allowed.
 
-    httpx with a transport that connects to the validated address while keeping Host and SNI; every A and
-    AAAA record checked; redirects never followed blindly; no ambient proxy; bounded bodies.
+    httpx 0.29.0 (BSD-3-Clause). TLS is verified for https. A timeout is always
+    set. Redirects are not followed unless asked. A response body has a size
+    limit. The socket connects to the checked address and keeps Host and SNI.
+    There is no ambient proxy. A bot token in a URL path is masked in every
+    log line, exception, metric label and repr.
     """
 
     option_id = "security.http.pinned"
 
     async def request(self, ctx: Context, request: OutboundRequest) -> OutboundResponse:
-        self._not_wired()
+        del ctx
+        return await self._send(request)
 
     async def stream(self, ctx: Context, request: OutboundRequest) -> AsyncIterator[bytes]:
-        self._not_wired()
+        del ctx
+        response = await self._send(request)
+        view = response.body
+        for start in range(0, len(view), 65536):
+            yield view[start:start + 65536]
 
     async def fetch_public(self, request: OutboundRequest) -> OutboundResponse:
-        self._not_wired()
+        public = replace(request, allow_private=False, local_only=False)
+        return await self._send(public)
 
-    async def check_address(self, url: str, *, allow_private: bool = False) -> AddressVerdict:
-        self._not_wired()
+    async def check_address(
+        self, url: str, *, allow_private: bool = False, local_only: bool = False,
+    ) -> AddressVerdict:
+        return await _verdict(url, allow_private=allow_private, local_only=local_only)
+
+    async def _send(self, request: OutboundRequest) -> OutboundResponse:
+        if request.client_certificate is not None:
+            raise ConfigError("A client certificate is not wired. شهادة العميل غير موصولة.")
+        if request.timeout_s <= 0:
+            raise ConfigError("A timeout is required. المهلة مطلوبة.")
+        if request.max_bytes <= 0:
+            raise ConfigError("The response limit is not set. حد الاستجابة غير محدد.")
+        current = request
+        for hop in range(_HOPS + 1):
+            parsed = urlsplit(current.url)
+            if parsed.scheme == "http" and not current.allow_http:
+                raise ConfigError("Plain HTTP is refused. HTTP غير المشفّر مرفوض.")
+            verdict = await self.check_address(
+                current.url, allow_private=current.allow_private, local_only=current.local_only,
+            )
+            if not verdict.allowed:
+                raise ConfigError(f"The address was refused ({verdict.reason}). رُفض العنوان.")
+            response = await _exchange(current, verdict.addresses[0])
+            followed = current.follow_checked_redirects and response.status in _REDIRECTS
+            location = response.headers.get("location", "")
+            if not followed or not location or hop == _HOPS:
+                if followed and location and hop == _HOPS:
+                    raise ConfigError("Too many redirects. تحويلات كثيرة.")
+                return response
+            method, body = current.method, current.body
+            if response.status in {301, 302, 303}:
+                method, body = "GET", None
+            current = replace(current, method=method, url=urljoin(current.url, location), body=body)
+        raise ConfigError("Too many redirects. تحويلات كثيرة.")
 
 
 class EgressProxyHttpClient(Adapter, HttpClientPort):
@@ -56,7 +297,9 @@ class EgressProxyHttpClient(Adapter, HttpClientPort):
     async def fetch_public(self, request: OutboundRequest) -> OutboundResponse:
         self._not_wired()
 
-    async def check_address(self, url: str, *, allow_private: bool = False) -> AddressVerdict:
+    async def check_address(
+        self, url: str, *, allow_private: bool = False, local_only: bool = False,
+    ) -> AddressVerdict:
         self._not_wired()
 
 

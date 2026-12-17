@@ -105,6 +105,7 @@ def test_wired_options_are_few_and_real() -> None:
         "governor.circuits.postgres",
         "governor.decisions.postgres",
         "model.provider.ollama",
+        "security.http.pinned",
         "storage.migrations.postgres",
         "storage.postgres",
         "x.network",

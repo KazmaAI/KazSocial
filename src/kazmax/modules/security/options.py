@@ -165,7 +165,12 @@ OPTIONS: tuple[Option, ...] = (
         "security.http.pinned", _M,
         B("HTTP client pinned to checked addresses", "عميل HTTP مثبّت على عناوين مفحوصة"),
         "py:kazmax.modules.security.adapters.http:PinnedHttpClient",
-        notes="Port of Kazma's ssrf, ssrf_pin and pinned_request design.",
+        status=Status.WIRED,
+        notes=(
+            "httpx 0.29.0 (BSD-3-Clause). The socket is pinned to the address check_address "
+            "allowed. TLS is verified. A timeout is always set. Redirects are not followed "
+            "unless asked. Bodies are bounded. A bot token in a URL path is masked."
+        ),
     ),
     Option(
         "security.image_signing", _M, B("Signed container images", "صور حاويات موقّعة"),

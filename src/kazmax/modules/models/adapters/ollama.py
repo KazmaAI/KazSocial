@@ -28,9 +28,10 @@ from kazmax.modules.models.ports import (
 
 
 class OllamaProvider(Adapter, ModelProviderPort, ChatModelPort, EmbeddingPort):
-    """Ollama (local). ``complete`` talks to loopback only. The other methods raise NotWired.
+    """Ollama (local). ``complete`` calls the pinned HTTP client. The other methods raise NotWired.
 
-    The Ollama REST API (/api/chat, /api/embed) or its OpenAI-compatible endpoint.
+    A local model. ``check_address`` allows loopback, and the organisation's private
+    addresses only when ``allow_private`` is set. A public address is refused.
     """
 
     option_id = "model.provider.ollama"
@@ -45,16 +46,18 @@ class OllamaProvider(Adapter, ModelProviderPort, ChatModelPort, EmbeddingPort):
         self._not_wired()
 
     async def complete(self, ctx: Context, request: ChatRequest) -> ChatResponse:
-        import asyncio
         import json
-        from urllib.parse import urlparse
+        from urllib.parse import urlsplit
 
-        del ctx
-        base = str(self.config.get("base_url", "http://127.0.0.1:11434"))
-        parsed = urlparse(base)
-        if parsed.hostname not in {"127.0.0.1", "localhost"}:
+        from kazmax.modules.security.ports import OutboundRequest
+
+        http = self.config.get("http")
+        if http is None:
+            raise ConfigError("The HTTP client is not configured. عميل HTTP غير مهيأ.")
+        base = str(self.config.get("base_url", "http://127.0.0.1:11434")).rstrip("/")
+        parsed = urlsplit(base)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ConfigError("Ollama stays on this machine. يبقى Ollama على هذا الجهاز.")
-        port = parsed.port or 80
         model = request.model or str(self.config.get("model", "local"))
         text = "\n".join(part.text for message in request.messages for part in message.parts)
         body = json.dumps({
@@ -62,19 +65,22 @@ class OllamaProvider(Adapter, ModelProviderPort, ChatModelPort, EmbeddingPort):
             "messages": [{"role": "user", "content": text}],
             "stream": False,
         }).encode()
-        reader, writer = await asyncio.open_connection(parsed.hostname or "127.0.0.1", port)
-        header = (
-            f"POST /api/chat HTTP/1.1\r\nHost: {parsed.hostname}:{port}\r\n"
-            f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n"
-            "Connection: close\r\n\r\n"
-        ).encode()
-        writer.write(header + body)
-        await writer.drain()
-        raw = await reader.read()
-        writer.close()
-        await writer.wait_closed()
-        payload = raw.split(b"\r\n\r\n", 1)[-1]
-        data = json.loads(payload.decode())
+        try:
+            response = await http.request(ctx, OutboundRequest(
+                method="POST", url=f"{base}/api/chat",
+                headers={"content-type": "application/json"}, body=body,
+                allow_http=parsed.scheme == "http",
+                allow_private=bool(self.config.get("allow_private", False)),
+                local_only=True,
+            ))
+        except ConfigError as exc:
+            if "refused" in str(exc) or "رُفض" in str(exc):
+                raise ConfigError("Ollama stays on this machine. يبقى Ollama على هذا الجهاز.") from None
+            raise
+        try:
+            data = json.loads(response.body.decode())
+        except (UnicodeError, json.JSONDecodeError):
+            raise ConfigError("The model did not answer. النموذج لم يجب.") from None
         answer = str(data.get("message", {}).get("content", ""))
         return ChatResponse(
             text=answer, finish_reason=FinishReason.STOP, usage=TokenUsage(),

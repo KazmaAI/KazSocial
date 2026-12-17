@@ -212,7 +212,29 @@ def test_outside_package_checker_catches_misplaced_imports() -> None:
     assert found == [
         "kazmax.modules.channels.adapters.teams:2 imports xdk.client: "
         "only kazmax.modules.networks.x.adapters may use it",
+        "kazmax.modules.channels.adapters.teams:3 imports httpx: "
+        "only kazmax.modules.security.adapters may use it",
         "kazmax.modules.networks.x.services.publishing:2 imports xdk: outside packages only in adapters",
+    ]
+
+
+def test_no_module_outside_security_adapters_opens_a_socket(sources) -> None:
+    assert gates.socket_problems(sources) == []
+
+
+def test_socket_checker_catches_a_connection_outside_security_adapters() -> None:
+    opened = "import asyncio\n\nasync def f():\n    await asyncio.open_connection('127.0.0.1', 9)\n"
+    found = gates.socket_problems({
+        "kazmax.modules.channels.telegram.adapters.telegram": ("import urllib.request\n", False),
+        "kazmax.modules.models.adapters.extra": ("import socket\nimport http.client\n", False),
+        "kazmax.modules.models.adapters.ollama": (opened, False),
+        "kazmax.modules.security.adapters.http": (opened, False),
+    })
+    assert found == [
+        "kazmax.modules.channels.telegram.adapters.telegram:1 imports urllib.request",
+        "kazmax.modules.models.adapters.extra:1 imports socket",
+        "kazmax.modules.models.adapters.extra:2 imports http.client",
+        "kazmax.modules.models.adapters.ollama:4 calls asyncio.open_connection",
     ]
 
 

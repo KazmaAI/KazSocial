@@ -37,6 +37,7 @@ from kazmax.modules.governor.ports import (
 )
 from kazmax.modules.governor.services.decide import Governor
 from kazmax.modules.models.adapters.ollama import OllamaProvider
+from kazmax.modules.security.adapters.http import PinnedHttpClient
 from kazmax.modules.networks.x.adapters.network import XNetwork
 from kazmax.modules.networks.x.adapters.simulator import FakeX
 from kazmax.modules.networks.x.ports import XAccountId, XPostRef
@@ -218,7 +219,9 @@ async def _walk(ready, ctx, base_url: str, seen: list[bytes]) -> None:
     network = XNetwork({
         "database": ready.app, "store": store, "api": api, "journal": journal, "flows": flows,
     })
-    ollama = OllamaProvider({"base_url": base_url, "model": "local"})
+    ollama = OllamaProvider({
+        "base_url": base_url, "model": "local", "http": PinnedHttpClient(),
+    })
     drafting = DraftingService(None, ollama)  # type: ignore[arg-type]
     rules = _Rules()
     governor = Governor(

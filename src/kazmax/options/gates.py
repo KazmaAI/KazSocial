@@ -356,6 +356,7 @@ SDK_HOMES: dict[str, str] = {
     "slack_sdk": "kazmax.modules.channels.slack.adapters",  # Slack's official SDK
     "botbuilder": "kazmax.modules.channels.teams.adapters",  # Microsoft Bot Framework SDK
     "psycopg": "kazmax.modules.storage.adapters",  # Postgres driver, only behind the storage adapters
+    "httpx": "kazmax.modules.security.adapters",  # pinned HTTP client, only behind HttpClientPort
 }
 
 
@@ -379,6 +380,50 @@ def outside_package_problems(sources: dict[str, tuple[str, bool]],
             elif home and not (modname == home or modname.startswith(home + ".")):
                 out.append(f"{modname}:{line} imports {name}: only {home} may use it")
     return out
+
+
+_SOCKET_MODULES = ("socket", "http.client", "urllib.request")
+_SOCKET_HOME = "kazmax.modules.security.adapters"
+
+
+def socket_problems(sources: dict[str, tuple[str, bool]]) -> list[str]:
+    """No module outside security's adapters opens a socket or an HTTP connection."""
+    out = []
+    for modname, (text, _is_package) in sorted(sources.items()):
+        if not modname.startswith("kazmax."):
+            continue
+        if modname == _SOCKET_HOME or modname.startswith(_SOCKET_HOME + "."):
+            continue
+        for node in ast.walk(ast.parse(text)):
+            hit = _socket_hit(node)
+            if hit:
+                out.append(f"{modname}:{node.lineno} {hit}")
+    return out
+
+
+def _socket_hit(node: ast.AST) -> str:
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            if alias.name == "socket" or alias.name.startswith("socket."):
+                return f"imports {alias.name}"
+            if alias.name in _SOCKET_MODULES or any(alias.name.startswith(m + ".") for m in _SOCKET_MODULES):
+                return f"imports {alias.name}"
+    elif isinstance(node, ast.ImportFrom) and node.module:
+        if node.module == "socket" or node.module.startswith("socket."):
+            return f"imports {node.module}"
+        if node.module in _SOCKET_MODULES or any(node.module.startswith(m + ".") for m in _SOCKET_MODULES):
+            return f"imports {node.module}"
+        if node.module == "asyncio" and any(alias.name == "open_connection" for alias in node.names):
+            return "imports asyncio.open_connection"
+    elif isinstance(node, ast.Call):
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr == "open_connection":
+            return "calls asyncio.open_connection"
+        if isinstance(func, ast.Name) and func.id == "open_connection":
+            return "calls open_connection"
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "socket":
+            return f"calls socket.{func.attr}"
+    return ""
 
 
 def header_problems(files: dict[str, str]) -> list[str]:

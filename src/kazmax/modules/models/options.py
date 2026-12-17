@@ -188,7 +188,10 @@ OPTIONS: tuple[Option, ...] = (
         B('Ollama (local)', 'Ollama (محلي)'),
         'py:kazmax.modules.models.adapters.ollama:OllamaProvider',
         status=Status.WIRED,
-        notes='The Ollama REST API (/api/chat). This step calls loopback only.',
+        notes=(
+            'The Ollama REST API (/api/chat). A local model: check_address allows loopback, '
+            'and private addresses only when allow_private is set. Public addresses are refused.'
+        ),
         local=True,
     ),
     Option(

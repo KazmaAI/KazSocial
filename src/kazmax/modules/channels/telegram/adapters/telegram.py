@@ -31,9 +31,13 @@ from kazmax.modules.channels.ports import (
 class TelegramChannel(Adapter, ChannelPort):
     """Telegram, through the Telegram Bot API.
 
-    The Company path verifies the webhook secret, parses the update, and sends
-    a card. The bot token is a vault reference and is never placed in the URL.
-    The other methods raise ``NotWired``.
+    Read on 17 Dec 2026 (core.telegram.org/bots/api, Bot API 10.5 of 22 Nov 2026).
+    A call is ``POST {base}/bot<token>/<method>`` with a JSON body. ``base`` is
+    configuration: the real host is ``api.telegram.org``, and a test points it
+    at 127.0.0.1. The response is ``ok`` and ``result``, or ``ok`` false with
+    ``error_code`` and ``description``. The token is a vault reference. The
+    HTTP client masks it in logs, exceptions, metric labels and repr. The
+    other methods raise ``NotWired``.
     """
 
     option_id = "channel.telegram"
@@ -110,18 +114,16 @@ class TelegramChannel(Adapter, ChannelPort):
     async def send_message(
         self, ctx: Context, connection: ChannelConnection, chat_id: str, message: OutgoingMessage
     ) -> SentMessage:
-        del ctx
-        sent = await _post(self, connection, "/sendMessage", {"chat_id": chat_id, "text": message.text})
+        sent = await _post(self, ctx, connection, "sendMessage", {"chat_id": chat_id, "text": message.text})
         return SentMessage(external_id=sent, chat_id=chat_id)
 
     async def send_card(
         self, ctx: Context, connection: ChannelConnection, chat_id: str, card: OutgoingCard
     ) -> SentMessage:
-        del ctx
         buttons = [
             [{"text": button.label, "callback_data": button.payload}] for button in card.buttons
         ]
-        sent = await _post(self, connection, "/sendMessage", {
+        sent = await _post(self, ctx, connection, "sendMessage", {
             "chat_id": chat_id,
             "text": f"{card.title}\n{card.body}",
             "reply_markup": {"inline_keyboard": buttons},
@@ -194,41 +196,40 @@ class TelegramChannel(Adapter, ChannelPort):
         self._not_wired()
 
 
-async def _post(adapter, connection: ChannelConnection, path: str, payload: dict) -> str:
-    """POST to loopback. The bot token is a header, never part of the URL."""
-    import asyncio
+async def _post(adapter, ctx: Context, connection: ChannelConnection, method: str, payload: dict) -> str:
+    """POST one Bot API method. The token is in the path, and the client masks it."""
     import json
-    from urllib.parse import urlparse
+    from urllib.parse import urlsplit
 
-    base = str(adapter.config.get("base_url", ""))
-    parsed = urlparse(base)
-    if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.scheme not in {"http", "https"}:
-        raise ConfigError("The channel address is not local. عنوان القناة ليس محليا.")
+    from kazmax.modules.security.ports import OutboundRequest
+
+    http = adapter.config.get("http")
+    if http is None:
+        raise ConfigError("The HTTP client is not configured. عميل HTTP غير مهيأ.")
+    base = str(adapter.config.get("base_url", "")).rstrip("/")
+    parsed = urlsplit(base)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ConfigError("The channel address is not set. عنوان القناة غير محدد.")
     token = await _token(adapter, connection)
-    body = json.dumps(payload).encode()
-    port = parsed.port or 80
-    header = (
-        f"POST {path} HTTP/1.1\r\nHost: {parsed.hostname}:{port}\r\n"
-        f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n"
-        f"X-Bot-Token: {token}\r\nConnection: close\r\n\r\n"
-    ).encode()
+    timeout = float(adapter.config.get("timeout_s", 30))
+    response = await http.request(ctx, OutboundRequest(
+        method="POST",
+        url=f"{base}/bot{token}/{method}",
+        headers={"content-type": "application/json"},
+        body=json.dumps(payload).encode(),
+        timeout_s=timeout,
+        allow_http=parsed.scheme == "http",
+        allow_private=bool(adapter.config.get("allow_private", False)),
+    ))
     try:
-        reader, writer = await asyncio.open_connection(parsed.hostname or "127.0.0.1", port)
-        writer.write(header + body)
-        await writer.drain()
-        raw = await reader.read()
-        writer.close()
-        await writer.wait_closed()
-    except OSError:
-        raise ConfigError("The channel did not answer. القناة لم تجب.") from None
-    head = raw.split(b"\r\n", 1)[0]
-    status = head.split(b" ")[1] if head.startswith(b"HTTP/") and len(head.split(b" ")) > 1 else b""
-    if status != b"200":
+        data = json.loads(response.body.decode())
+    except (UnicodeError, json.JSONDecodeError):
+        raise ConfigError("The channel refused the send. رفضت القناة الإرسال.") from None
+    if response.status >= 400 or not isinstance(data, dict) or not data.get("ok"):
         raise ConfigError("The channel refused the send. رفضت القناة الإرسال.")
     try:
-        data = json.loads(raw.split(b"\r\n\r\n", 1)[-1].decode())
-        return str(data.get("result", {}).get("message_id", ""))
-    except (UnicodeError, json.JSONDecodeError, AttributeError):
+        return str(data["result"]["message_id"])
+    except (KeyError, TypeError):
         raise ConfigError("The channel refused the send. رفضت القناة الإرسال.") from None
 
 

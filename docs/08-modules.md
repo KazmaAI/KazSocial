@@ -1743,12 +1743,24 @@ Still before wiring anything:
    `kazmax_request_permits` is true. The reply is sent once. An unlinked
    chat user, a member without `approval.decide`, a forged webhook, an
    expired card, a draft edited after the card, and one approval of a
-   two-person request do not post. The bot token is a vault reference and
-   is not part of the request URL. **Step 9 is complete on the simulator.**
-   `python scripts/demo.py` runs the Personal
-   path on disposable Postgres published at 127.0.0.1, the X simulator and
-   a loopback model, prints each step in English and Arabic, and removes
-   the container. A test runs that command.
+   two-person request do not post. The bot token is a vault reference.
+   The Bot API was read on 17 Dec 2026 (core.telegram.org/bots/api, Bot API
+   10.5 of 22 Nov 2026). A call is `{base}/bot<token>/METHOD` and the
+   response is `ok` with `result`, or `ok` false with `error_code` and
+   `description`. The real host is `api.telegram.org`. The base URL is
+   configuration, and the tests point it at 127.0.0.1. The pinned HTTP
+   client masks the token in logs, exceptions, stored rows, metric labels
+   and repr. Outbound HTTP goes through `security.http.pinned` on httpx
+   0.29.0 (BSD-3-Clause). TLS is verified, a timeout is always set,
+   redirects are not followed unless asked, and a body has a size limit.
+   `check_address` decides what is reachable. Ollama is a local model: it
+   allows loopback, and the organisation's private addresses only when
+   `allow_private` is set. It refuses a public internet address. A Telegram
+   test sets `allow_private` because the simulator is on 127.0.0.1.
+   `python scripts/demo.py` runs the Personal path on disposable Postgres
+   published at 127.0.0.1, the X simulator and a loopback model, prints
+   each step in English and Arabic, and removes the container. A test runs
+   that command. The empty webhook secret is the remaining check.
 
    The path ran through these contracts, which may now be frozen:
    `kazmax.start` (registries, migrations, `profiles.rules.install`);
@@ -1766,7 +1778,8 @@ Still before wiring anything:
    `NetworkPort.fetch_new`, delete, publish and webhooks; subject
    classification and moderation classifiers; memory and knowledge;
    the HTTP API and the UI; a connection pool; every chat app except
-   the simulated Telegram bot; a live Telegram bot.
+   the simulated Telegram bot; a live Telegram bot; an empty webhook
+   secret, which still compares equal to a missing header.
 
    A live run needs, from the owner: an X developer app and its keys,
    the X account and its automated label, a Telegram bot token, a local

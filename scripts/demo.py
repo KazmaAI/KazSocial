@@ -85,6 +85,7 @@ async def _demo(admin: str) -> int:
     from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
     from kazmax.modules.governor.services.decide import Governor
     from kazmax.modules.models.adapters.ollama import OllamaProvider
+    from kazmax.modules.security.adapters.http import PinnedHttpClient
     from kazmax.modules.networks.x.adapters.network import XNetwork
     from kazmax.modules.networks.x.adapters.simulator import FakeX
     from kazmax.modules.networks.x.ports import XAccountId
@@ -144,7 +145,7 @@ async def _demo(admin: str) -> int:
             rules, None, store, network, rules, started.registries, app,
         )
         drafting = DraftingService(None, OllamaProvider({
-            "base_url": f"http://127.0.0.1:{port}", "model": "local",
+            "base_url": f"http://127.0.0.1:{port}", "model": "local", "http": PinnedHttpClient(),
         }))
         flow = FlowService(
             flows, store, started.registries, governor,

@@ -12,6 +12,7 @@ the vault is a :class:`SecretValue`, which never prints itself.
 
 from __future__ import annotations
 
+import re
 from abc import abstractmethod
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -180,6 +181,15 @@ class ClientCertificate:
     ca_bundle: SecretRef | None = None
 
 
+#: A Telegram bot token sits in the path ``/bot<token>/``. Mask that segment.
+_BOT_TOKEN = re.compile(r"/bot[^/?#\s\"']+")
+
+
+def redact_secrets(text: str) -> str:
+    """Replace a bot token in a URL path with ``/bot***``. No length hint remains."""
+    return _BOT_TOKEN.sub("/bot***", text)
+
+
 @dataclass(frozen=True, slots=True)
 class OutboundRequest:
     method: str
@@ -190,9 +200,22 @@ class OutboundRequest:
     max_bytes: int = 10 * 1024 * 1024
     #: Plain ``http`` is refused unless this is set.
     allow_http: bool = False
+    #: Private and loopback addresses are refused unless this is set.
+    allow_private: bool = False
+    #: A local service: public addresses are refused. Private ones need ``allow_private``.
+    local_only: bool = False
     #: Redirects are never followed blindly; each hop is checked when this is set.
     follow_checked_redirects: bool = False
     client_certificate: ClientCertificate | None = None
+
+    def __repr__(self) -> str:
+        url = redact_secrets(self.url)
+        return (
+            f"OutboundRequest(method={self.method!r}, url={url!r}, timeout_s={self.timeout_s!r}, "
+            f"max_bytes={self.max_bytes!r}, allow_http={self.allow_http!r}, "
+            f"allow_private={self.allow_private!r}, local_only={self.local_only!r}, "
+            f"follow_checked_redirects={self.follow_checked_redirects!r})"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -445,7 +468,7 @@ class HttpClientPort(Port):
 
     @abstractmethod
     async def request(self, ctx: Context, request: OutboundRequest) -> OutboundResponse:
-        """Send one request to a public address; refuse private, loopback and metadata ones."""
+        """Send one request. The default refuses private, loopback and metadata addresses."""
 
     @abstractmethod
     async def stream(self, ctx: Context, request: OutboundRequest) -> AsyncIterator[bytes]:
@@ -458,8 +481,17 @@ class HttpClientPort(Port):
 
     @tenantless
     @abstractmethod
-    async def check_address(self, url: str, *, allow_private: bool = False) -> AddressVerdict:
-        """Resolve every address of *url*'s host and say whether all are public."""
+    async def check_address(
+        self, url: str, *, allow_private: bool = False, local_only: bool = False,
+    ) -> AddressVerdict:
+        """Resolve every address of *url*'s host and say whether it may be reached.
+
+        Public addresses are allowed. Private and loopback addresses are allowed
+        only when *allow_private* is set. Link-local and metadata addresses are
+        never allowed. When *local_only* is set, a public address is refused and
+        a private address is allowed only with *allow_private*. Loopback stays
+        allowed, so a service on this machine does not need the private flag.
+        """
 
 
 class RateLimiterPort(Port):

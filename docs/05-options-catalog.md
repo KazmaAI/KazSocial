@@ -26,7 +26,7 @@ calling it raises `NotWired`.
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 3 | 6 |
-| security | 58 | 2 | 56 |
+| security | 58 | 3 | 55 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 13 | 1 | 12 |
-| **all** | **2695** | **105** | **2590** |
+| **all** | **2695** | **106** | **2589** |
 
 ## core
 
@@ -1202,7 +1202,7 @@ calling it raises `NotWired`.
 | `security.events.postgres` | Security events in Postgres | الأحداث الأمنية في بوستغريس | stub | `py:kazmax.modules.security.adapters.security_events:PostgresSecurityEvents` |
 | `security.headers` | Security headers on every response | ترويسات الأمان في كل استجابة | stub | `py:kazmax.modules.security.ports:WebGuardPort.security_headers` |
 | `security.http.egress_proxy` | HTTP through an egress proxy | HTTP عبر وكيل خروج | stub | `py:kazmax.modules.security.adapters.http:EgressProxyHttpClient` |
-| `security.http.pinned` | HTTP client pinned to checked addresses | عميل HTTP مثبّت على عناوين مفحوصة | stub | `py:kazmax.modules.security.adapters.http:PinnedHttpClient` |
+| `security.http.pinned` | HTTP client pinned to checked addresses | عميل HTTP مثبّت على عناوين مفحوصة | wired | `py:kazmax.modules.security.adapters.http:PinnedHttpClient` |
 | `security.image_signing` | Signed container images | صور حاويات موقّعة | stub | `py:kazmax.plugins.supply_chain:verify_image_signature` |
 | `security.ip_allowlist` | IP allowlist enforcement | فرض قائمة عناوين IP المسموحة | stub | `py:kazmax.modules.security.ports:WebGuardPort.check_ip` |
 | `security.masking.by_key` | Masking secrets by key name | إخفاء الأسرار حسب اسم المفتاح | stub | `py:kazmax.modules.security.ports:key_is_secret` |
