@@ -35,15 +35,18 @@ class CliChannel(Adapter, ChannelPort):
     option_id = "channel.cli"
 
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes, secret: str) -> bool:
-        self._not_wired()
+        del headers, body, secret
+        return False
 
     async def handshake(
         self, headers: Mapping[str, str], query: Mapping[str, str], body: bytes
     ) -> WebhookReply | None:
-        self._not_wired()
+        del headers, query, body
+        return None
 
     async def parse_webhook(self, headers: Mapping[str, str], body: bytes) -> tuple[IncomingMessage, ...]:
-        self._not_wired()
+        del headers, body
+        return ()
 
     async def connect(self, ctx: Context, connection: ChannelConnection, webhook_url: str) -> ConnectionCheck:
         self._not_wired()

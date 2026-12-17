@@ -27,7 +27,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual, Locale
 from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
-from kazmax.kernel.base import Port, tenantless
+from kazmax.kernel.base import Port, pure, tenantless
 from kazmax.modules.channels.notifications import NotificationStore as NotificationStore
 
 NotificationStore.__module__ = __name__
@@ -707,22 +707,32 @@ CAPABILITIES: dict[ChannelKind, frozenset[Capability]] = {
 class ChannelPort(Port):
     """One chat app. Every method is here from day 0; an app without a feature refuses it before acting."""
 
+    @pure
     @tenantless
     @abstractmethod
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes, secret: str) -> bool:
-        """Whether a raw webhook is signed by the chat app (HMAC, Ed25519 or a JWT), in constant time."""
+        """Whether a raw webhook is signed by the chat app, in constant time.
 
+        The check uses the secret and the body. It does not call the chat app.
+        An empty secret, or a signature that cannot be proved, is false.
+        """
+
+    @pure
     @tenantless
     @abstractmethod
     async def handshake(
         self, headers: Mapping[str, str], query: Mapping[str, str], body: bytes
     ) -> WebhookReply | None:
-        """Answer a URL-verification challenge or ping; ``None`` when the request is not one."""
+        """Answer a URL-verification challenge or ping; ``None`` when the request is not one.
 
+        The echo is computed from the request. It does not call the chat app.
+        """
+
+    @pure
     @tenantless
     @abstractmethod
     async def parse_webhook(self, headers: Mapping[str, str], body: bytes) -> tuple[IncomingMessage, ...]:
-        """Turn a raw webhook into incoming messages, before the organisation is known."""
+        """Turn a raw webhook into incoming messages. Parsing does not call the chat app."""
 
     @abstractmethod
     async def connect(self, ctx: Context, connection: ChannelConnection, webhook_url: str) -> ConnectionCheck:

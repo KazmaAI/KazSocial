@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 
+from kazmax.kernel.base import is_pure
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.loader import find_builtin
 from kazmax.options.model import Area, Option, Status
@@ -261,29 +262,118 @@ def _decision_problems(cls: type, name: str, value: object) -> list[str]:
     return out
 
 
+class _RecordingHttp:
+    """Records requests. A stub must not call it before raising NotWired."""
+
+    def __init__(self) -> None:
+        self.calls: list[object] = []
+
+    async def request(self, ctx: object, request: object) -> object:
+        del ctx
+        self.calls.append(request)
+        return request
+
+
+def _marked_pure(cls: type, name: str) -> bool:
+    """True when a port in *cls*'s bases marks *name* with ``@pure``."""
+    for base in cls.__mro__:
+        func = base.__dict__.get(name)
+        if func is not None and is_pure(func):
+            return True
+    return False
+
+
+def _fixture_args(method: object) -> tuple[list[object], dict[str, object]]:
+    """Arguments a pure method can compute from. An empty secret is not a signature."""
+    args: list[object] = []
+    kwargs: dict[str, object] = {}
+    for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
+        if p.name == "self":
+            continue
+        value: object
+        if p.name == "body":
+            value = b""
+        elif p.name in {"headers", "query"}:
+            value = {}
+        elif p.name == "secret":
+            value = ""
+        else:
+            value = None
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            args.append(value)
+        elif p.kind is p.KEYWORD_ONLY:
+            kwargs[p.name] = value
+    return args, kwargs
+
+
+def _pure_result_problems(cls: type, name: str, value: object) -> list[str]:
+    """Problems when a pure method's result is the wrong shape."""
+    from kazmax.modules.channels.ports import WebhookReply
+    from kazmax.modules.conversations.ports import NetworkFloor
+
+    where = f"{cls.__module__}:{cls.__qualname__}.{name}"
+    if name in _DECISIONS:
+        if name == "floors" and isinstance(value, tuple) and (
+            not value or isinstance(value[0], NetworkFloor)
+        ):
+            declared = _floor_ids(cls)
+            got = [getattr(item, "id", None) for item in value]
+            if set(got) != declared or len(got) != len(set(got)):
+                return [f"{where}: floors do not match the declared ids"]
+            return []
+        return _decision_problems(cls, name, value)
+    if name == "verify_webhook":
+        if value is True:
+            return [f"{where}: accepted an empty webhook"]
+        if value is not False:
+            return [f"{where}: did not return false"]
+        return []
+    if name in {"receive", "parse_webhook"}:
+        if not isinstance(value, tuple):
+            return [f"{where}: did not return a tuple"]
+        return []
+    if name == "accept_challenge" and value is not None and not isinstance(value, str):
+        return [f"{where}: did not return a challenge or none"]
+    if name == "handshake" and value is not None and not isinstance(value, WebhookReply):
+        return [f"{where}: did not return a reply or none"]
+    return []
+
+
 def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option]) -> list[str]:
-    """Every stub adapter builds with no arguments and raises NotWired(its id) from every port method."""
+    """Check every adapter, stub or wired.
+
+    A pure method is called with a fixture and its result is checked. It is
+    not asked to raise ``NotWired``. Any other method of a stub raises
+    ``NotWired`` for its option id and does not call HTTP first. A wired
+    adapter is built and checked the same way. A method that returns is not
+    asked to raise.
+    """
     out = []
     loop = asyncio.new_event_loop()
     try:
         for cls in adapters:
             opt = options.get(getattr(cls, "option_id", ""))
-            if opt is None or opt.status is not Status.STUB:
+            if opt is None:
                 continue
+            wired = opt.status is Status.WIRED
             where = f"{cls.__module__}:{cls.__qualname__}"
+            http = _RecordingHttp()
             try:
-                inst = cls()
+                inst = cls({"http": http})
+            except TypeError:
+                try:
+                    inst = cls()
+                except Exception as exc:  # noqa: BLE001 - reported as a problem
+                    out.append(f"{where}: does not build with no arguments ({type(exc).__name__})")
+                    continue
             except Exception as exc:  # noqa: BLE001 - reported as a problem
                 out.append(f"{where}: does not build with no arguments ({type(exc).__name__})")
                 continue
             for name in _port_methods(cls):
                 method = getattr(inst, name)
-                args, kwargs = [], {}
-                for p in inspect.signature(method).parameters.values():
-                    if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
-                        args.append(None)
-                    elif p.kind is p.KEYWORD_ONLY:
-                        kwargs[p.name] = None
+                http.calls.clear()
+                marked = _marked_pure(cls, name)
+                args, kwargs = _fixture_args(method) if marked else _empty_args(method)
                 try:
                     result = method(*args, **kwargs)
                     if inspect.isasyncgen(result):
@@ -291,18 +381,40 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                     elif inspect.isawaitable(result):
                         result = loop.run_until_complete(result)
                 except NotWired as exc:
-                    if exc.option_id != cls.option_id:
+                    if http.calls:
+                        out.append(f"{where}.{name}: sent before raising NotWired")
+                    if marked:
+                        out.append(f"{where}.{name}: a pure method raised NotWired")
+                    elif not wired and exc.option_id != cls.option_id:
                         out.append(f"{where}.{name}: raised NotWired({exc.option_id})")
                 except Exception as exc:  # noqa: BLE001 - reported as a problem
-                    out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
+                    if http.calls:
+                        out.append(f"{where}.{name}: sent before raising {type(exc).__name__}")
+                    if not wired or marked:
+                        out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
                 else:
-                    if name in _DECISIONS:
-                        out.extend(_decision_problems(cls, name, result))
-                        continue
-                    out.append(f"{where}.{name}: returned instead of raising NotWired")
+                    if http.calls and (not wired or marked):
+                        out.append(f"{where}.{name}: sent from a stub")
+                    if marked:
+                        out.extend(_pure_result_problems(cls, name, result))
+                    elif not wired:
+                        out.append(f"{where}.{name}: returned instead of raising NotWired")
     finally:
         loop.close()
     return out
+
+
+def _empty_args(method: object) -> tuple[list[object], dict[str, object]]:
+    args: list[object] = []
+    kwargs: dict[str, object] = {}
+    for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
+        if p.name == "self":
+            continue
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            args.append(None)
+        elif p.kind is p.KEYWORD_ONLY:
+            kwargs[p.name] = None
+    return args, kwargs
 
 
 # -- source rules -----------------------------------------------------------

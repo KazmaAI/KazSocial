@@ -43,4 +43,5 @@ def demo_simulator() -> None:
         raise AssertionError("a one-time code was redeemed twice")
 
 
-demo_simulator()
+if __name__ == "guide_example":
+    demo_simulator()

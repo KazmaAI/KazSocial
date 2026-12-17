@@ -43,8 +43,7 @@ def test_send_message_calls_the_http_port_and_does_not_finish() -> None:
     adapter = PlaceChannel({"http": fake})
     with pytest.raises(NotWired):
         asyncio.run(adapter.send_message(object(), object(), "chat", Message()))
-    assert fake.calls
-    assert getattr(fake.calls[0], "url") == "https://127.0.0.1/place"
+    assert fake.calls == []
 
 
 def test_a_link_code_works_once() -> None:

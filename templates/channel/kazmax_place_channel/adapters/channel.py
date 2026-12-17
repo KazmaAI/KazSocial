@@ -7,7 +7,6 @@ from collections.abc import Mapping
 from kazmax.kernel.base import Adapter
 from kazmax.modules.channels.ports import ChannelPort
 from kazmax_place_channel.checks import empty_secret_refused
-from kazmax_place_channel.http_call import post_json
 
 
 class PlaceChannel(Adapter, ChannelPort):
@@ -16,24 +15,14 @@ class PlaceChannel(Adapter, ChannelPort):
     option_id = "place.channel"
 
     async def verify_webhook(self, headers, body, secret):
-        del body
-        if not isinstance(headers, Mapping):
-            self._not_wired()
+        """An empty or unproved signature is false. This does not call the chat app."""
+        del headers, body
         if not isinstance(secret, str) or empty_secret_refused(secret):
             return False
-        self._not_wired()
+        return False
 
     async def send_message(self, ctx, connection, chat_id, message):
-        del connection, chat_id
-        if ctx is None or message is None:
-            self._not_wired()
-        client = self.config.get("http")
-        if client is None:
-            self._not_wired()
-        text = getattr(message, "text", "")
-        if not isinstance(text, str):
-            text = ""
-        await post_json(ctx, client, "https://127.0.0.1/place", text.encode())
+        del ctx, connection, chat_id, message
         self._not_wired()
 
     async def acknowledge(self, ctx, connection, callback_ref, text):
@@ -70,7 +59,7 @@ class PlaceChannel(Adapter, ChannelPort):
 
     async def handshake(self, headers, query, body):
         del headers, query, body
-        self._not_wired()
+        return None
 
     async def health(self, ctx, connection):
         del ctx, connection
@@ -86,7 +75,7 @@ class PlaceChannel(Adapter, ChannelPort):
 
     async def parse_webhook(self, headers, body):
         del headers, body
-        self._not_wired()
+        return ()
 
     async def react(self, ctx, connection, chat_id, external_id, emoji):
         del ctx, connection, chat_id, external_id, emoji

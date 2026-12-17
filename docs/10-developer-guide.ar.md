@@ -130,7 +130,8 @@ def demo_kinds() -> None:
     assert floors[0].id.startswith("place.")
 
 
-demo_kinds()
+if __name__ == "guide_example":
+    demo_kinds()
 ```
 
 الملف يعلن أيضا `INTERACTION_KINDS` و `ACTION_KINDS` و `PUBLIC_ACTIONS` و
@@ -175,7 +176,8 @@ def demo_like() -> None:
     assert "." in like.id
 
 
-demo_like()
+if __name__ == "guide_example":
+    demo_like()
 ```
 
 طرق `NetworkPort` بأسماء معاملاتها:
@@ -259,7 +261,8 @@ def demo_secret() -> None:
     assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
-demo_secret()
+if __name__ == "guide_example":
+    demo_secret()
 ```
 
 الرأس الناقص ليس سرا فارغا. القالب يرفع `NotWired` عندما يغيب الرأس،
@@ -288,7 +291,8 @@ def demo_stub() -> None:
         raise AssertionError("a stub must raise NotWired")
 
 
-demo_stub()
+if __name__ == "guide_example":
+    demo_stub()
 ```
 
 HTTP الخارج يمر عبر `HttpClientPort` في
@@ -332,7 +336,8 @@ def demo_http() -> None:
     asyncio.run(run())
 
 
-demo_http()
+if __name__ == "guide_example":
+    demo_http()
 ```
 
 السر مرجع خزنة، `secret://...`. ليس إعدادا، ولا سطر سجل، ولا جزءا من عنوان
@@ -377,7 +382,8 @@ def demo_simulator() -> None:
     assert sim.posts == ["a reply"]
 
 
-demo_simulator()
+if __name__ == "guide_example":
+    demo_simulator()
 ```
 
 ### الترحيلات والحذف والأنواع الخاصة
@@ -475,7 +481,8 @@ def demo_journal() -> None:
     assert outward_action(permit, Ctx(), "place.publish", "place.network", "account") == "action"
 
 
-demo_journal()
+if __name__ == "guide_example":
+    demo_journal()
 ```
 
 `publish` ينادي `outward_action` قبل أن يلمس HTTP. انظر
@@ -623,7 +630,8 @@ def demo_simulator() -> None:
         raise AssertionError("a one-time code was redeemed twice")
 
 
-demo_simulator()
+if __name__ == "guide_example":
+    demo_simulator()
 ```
 
 مخزن الربط في الإنتاج هو `ChannelLinkStore` في

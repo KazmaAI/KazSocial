@@ -36,7 +36,7 @@ from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.permit import Permit
-from kazmax.kernel.base import Port, tenantless
+from kazmax.kernel.base import Port, pure, tenantless
 from kazmax.kernel.text import fold
 from kazmax.modules.effects.ports import EffectId
 
@@ -796,17 +796,20 @@ class NetworkPort(Port):
     journal before sending it.
     """
 
+    @pure
     @abstractmethod
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
-        """What the network and the account's plan allow."""
+        """What the network and the account's plan allow. No outside call."""
 
+    @pure
     @abstractmethod
     async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
-        """The network's own rules, which no setting can loosen."""
+        """The network's own rules, which no setting can loosen. No outside call."""
 
+    @pure
     @abstractmethod
     async def check(self, ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
-        """What each floor says about *proposed*; the governor refuses on any refusal."""
+        """What each floor says about *proposed*. No outside call. The governor refuses on any refusal."""
 
     @abstractmethod
     async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:
@@ -820,24 +823,30 @@ class NetworkPort(Port):
     async def disconnect(self, ctx: Context, account_id: ConnectedAccountId) -> None:
         """Revoke the tokens and stop all work for the account."""
 
+    @pure
     @tenantless
     @abstractmethod
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
-        """Whether a webhook really comes from the network, before the organisation is known."""
+        """Whether a webhook really comes from the network, before the organisation is known.
 
+        A signature check uses the secret and the body. It does not call the network.
+        An empty secret or a signature that cannot be proved is false.
+        """
+
+    @pure
     @tenantless
     @abstractmethod
     async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
-        """Echo a subscription challenge, or None when the token does not match.
+        """Echo a subscription challenge, or None when the request is not one.
 
-        Runs before the organisation is known. A network with no such handshake
-        leaves the method unwired.
+        Runs before the organisation is known. The echo is computed from the query.
         """
 
+    @pure
     @tenantless
     @abstractmethod
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
-        """Turn a verified webhook into interactions; the account they reach decides the organisation."""
+        """Turn a verified webhook into interactions. Parsing does not call the network."""
 
     @abstractmethod
     async def fetch_new(

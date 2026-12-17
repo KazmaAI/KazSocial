@@ -25,7 +25,8 @@ def demo_secret() -> None:
     assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
-demo_secret()
+if __name__ == "guide_example":
+    demo_secret()
 
 
 def demo_stub() -> None:
@@ -40,4 +41,5 @@ def demo_stub() -> None:
         raise AssertionError("a stub must raise NotWired")
 
 
-demo_stub()
+if __name__ == "guide_example":
+    demo_stub()

@@ -25,7 +25,8 @@ def demo_secret() -> None:
     assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
-demo_secret()
+if __name__ == "guide_example":
+    demo_secret()
 
 
 def demo_kinds() -> None:
@@ -45,7 +46,8 @@ def demo_kinds() -> None:
     assert floors[0].id.startswith("place.")
 
 
-demo_kinds()
+if __name__ == "guide_example":
+    demo_kinds()
 
 
 def demo_stub() -> None:
@@ -60,7 +62,8 @@ def demo_stub() -> None:
         raise AssertionError("a stub must raise NotWired")
 
 
-demo_stub()
+if __name__ == "guide_example":
+    demo_stub()
 
 
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
@@ -107,7 +110,8 @@ def demo_journal() -> None:
     assert outward_action(permit, Ctx(), "place.publish", "place.network", "account") == "action"
 
 
-demo_journal()
+if __name__ == "guide_example":
+    demo_journal()
 
 
 def demo_like() -> None:
@@ -120,7 +124,8 @@ def demo_like() -> None:
     assert "." in like.id
 
 
-demo_like()
+if __name__ == "guide_example":
+    demo_like()
 
 
 def demo_verdict() -> None:
@@ -136,7 +141,8 @@ def demo_verdict() -> None:
     assert proposed.text == ""
 
 
-demo_verdict()
+if __name__ == "guide_example":
+    demo_verdict()
 
 
 def demo_capabilities() -> None:
@@ -155,4 +161,5 @@ def demo_capabilities() -> None:
     assert caps.public_posts is True
 
 
-demo_capabilities()
+if __name__ == "guide_example":
+    demo_capabilities()

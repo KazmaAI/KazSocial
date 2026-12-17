@@ -1880,6 +1880,14 @@ Still before wiring anything:
     `Permit.allows` covers the tenant, the action, the network, the account
     and the expiry. A permit that does not cover the call raises `NotWired`
     before any HTTP call.
+    **Pure methods, 17 Dec 2026.** `@pure` marks a port method that only
+    computes from its inputs. `floors`, `check`, `capabilities`, a signature
+    check, a handshake echo and parsing an inbound payload are pure. A pure
+    method may answer while the option is a stub. The check calls it with a
+    fixture and checks the result. A method that would reach the platform
+    raises `NotWired` until the option is wired, and it does not send before
+    raising. `Status.WIRED` still runs those behaviour tests. The starters
+    do not run a demo at import and do not call HTTP before `NotWired`.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

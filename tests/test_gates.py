@@ -18,7 +18,7 @@ from kazmax.options import anchors, gates
 from kazmax.options.catalog_doc import render
 from kazmax.options.model import Area, Option, Status
 from kazmax.options.registry import AREA_MODULES, all_options, by_id
-from kazmax.kernel.base import Adapter, Port, tenantless
+from kazmax.kernel.base import Adapter, Port, pure, tenantless
 
 ROOT = gates.REPO_ROOT
 SRC = gates.PACKAGE_ROOT
@@ -153,6 +153,36 @@ def test_unregistered_adapter_is_caught() -> None:
 
 def test_every_stub_raises_not_wired_with_its_id(modules) -> None:
     assert gates.stub_problems(gates.adapter_classes(modules), by_id()) == []
+
+
+def test_a_pure_method_answers_and_a_send_before_not_wired_is_caught() -> None:
+    """A pure method is not asked to raise. An outward call must not send first."""
+
+    class SamplePort(Port):
+        @pure
+        @abstractmethod
+        async def verify_webhook(self, headers, body):
+            """A signature check."""
+
+        @abstractmethod
+        async def publish(self, ctx):
+            """An outward call."""
+
+    class Sample(Adapter, SamplePort):
+        option_id = "core.sample"
+
+        async def verify_webhook(self, headers, body):
+            del headers, body
+            self._not_wired()
+
+        async def publish(self, ctx):
+            await self.config["http"].request(ctx, object())
+            self._not_wired()
+
+    opt = Option("core.sample", Area.CORE, B, f"py:{__name__}:Sample", Status.STUB)
+    found = gates.stub_problems([Sample], {"core.sample": opt})
+    assert any("pure method raised NotWired" in item for item in found)
+    assert any("sent before raising NotWired" in item for item in found)
 
 
 def test_stub_that_does_not_raise_is_caught() -> None:

@@ -9,7 +9,6 @@ from kazmax.modules.conversations.ports import (
     FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort,
 )
 from kazmax_place_network.checks import empty_secret_refused, outward_action
-from kazmax_place_network.http_call import post_json
 from kazmax_place_network.kinds import FLOORS, INTAKE
 from kazmax_place_network.ports import PlacePort
 
@@ -20,27 +19,19 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
     option_id = "place.network"
 
     async def verify_webhook(self, headers, body):
+        """An empty or unproved signature is false. This does not call the network."""
         del body
-        if not isinstance(headers, Mapping) or "x-place-secret" not in headers:
-            self._not_wired()
-        secret = headers["x-place-secret"]
+        if not isinstance(headers, Mapping):
+            return False
+        secret = headers.get("x-place-secret", "")
         if not isinstance(secret, str) or empty_secret_refused(secret):
             return False
-        self._not_wired()
+        return False
 
     async def publish(self, ctx, permit, account_id, content):
         account = "" if account_id is None else str(account_id)
         if outward_action(permit, ctx, "place.publish", "place.network", account) == "refused":
             self._not_wired()
-        if ctx is None or content is None:
-            self._not_wired()
-        client = self.config.get("http")
-        if client is None:
-            self._not_wired()
-        text = getattr(content, "text", "")
-        if not isinstance(text, str):
-            text = ""
-        await post_json(ctx, client, "https://127.0.0.1/place", text.encode())
         self._not_wired()
 
     async def read_note(self, ctx, note_id):
@@ -49,7 +40,7 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
 
     async def accept_challenge(self, query):
         del query
-        self._not_wired()
+        return None
 
     async def capabilities(self, ctx, account_id):
         """What this network allows. No outside call."""
@@ -104,7 +95,7 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
 
     async def receive(self, headers, body):
         del headers, body
-        self._not_wired()
+        return ()
 
     async def reconcile(self, ctx, account_id, effect_id):
         del ctx, account_id, effect_id

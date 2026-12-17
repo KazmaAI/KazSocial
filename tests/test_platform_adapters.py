@@ -1,6 +1,6 @@
-"""Platform ports and adapters: every adapter is a stub that builds with no arguments and raises
-NotWired with its own option id from every port method; every port has an adapter; every adapter is an
-option anchored to it. Checkers run on the real code and on broken samples (negative controls).
+"""Platform ports and adapters: a stub builds with no arguments. A pure method answers.
+Any other port method raises NotWired with its own option id. Every port has an adapter.
+Every adapter is an option anchored to it. Checkers run on the real code and on broken samples.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from kazmax.kernel.options import Status
 from kazmax.options.registry import by_id
 from kazmax.options.areas.platform import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
+from kazmax.options.gates import _marked_pure
 
 #: The platform areas not yet moved into modules; each moved one is found among the modules below.
 LEGACY_PORTS: tuple[str, ...] = ()
@@ -94,14 +95,22 @@ def stub_problems(cls: type[Adapter]) -> list[str]:
                 args.append(_ctx() if p.name == "ctx" else None)
             elif p.kind is p.KEYWORD_ONLY and p.default is p.empty:
                 kwargs[p.name] = None
+        marked = _marked_pure(cls, name)
         try:
-            asyncio.run(method(*args, **kwargs))
-            out.append(f"{cls.__name__}.{name}: returned instead of raising NotWired")
+            result = asyncio.run(method(*args, **kwargs))
         except NotWired as exc:
+            if marked:
+                out.append(f"{cls.__name__}.{name}: a pure method raised NotWired")
+                continue
             if exc.option_id != cls.option_id:
                 out.append(f"{cls.__name__}.{name}: raised NotWired({exc.option_id})")
         except Exception as exc:  # noqa: BLE001 - reported
             out.append(f"{cls.__name__}.{name}: raised {type(exc).__name__}")
+        else:
+            if not marked:
+                out.append(f"{cls.__name__}.{name}: returned instead of raising NotWired")
+            elif name == "verify_webhook" and result is True:
+                out.append(f"{cls.__name__}.{name}: accepted an empty webhook")
     return out
 
 

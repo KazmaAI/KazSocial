@@ -38,4 +38,5 @@ def demo_http() -> None:
     asyncio.run(run())
 
 
-demo_http()
+if __name__ == "guide_example":
+    demo_http()

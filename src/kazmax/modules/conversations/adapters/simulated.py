@@ -21,6 +21,7 @@ from kazmax.modules.conversations.ports import (
     NetworkCapabilities,
     NetworkDeletion,
     NetworkFloor,
+    NetworkId,
     NetworkPort,
     OutgoingContent,
     PersonProfile,
@@ -37,13 +38,18 @@ class SimulatedNetwork(Adapter, NetworkPort):
     option_id = "conversations.network.simulated"
 
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
-        self._not_wired()
+        del ctx, account_id
+        return NetworkCapabilities(network=NetworkId(self.option_id))
 
     async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
-        self._not_wired()
+        del ctx
+        from ..kinds import FLOORS
+        return tuple(NetworkFloor(id=item.id, title=item.title, actions=()) for item in FLOORS)
 
     async def check(self, ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
-        self._not_wired()
+        del ctx, proposed
+        from ..kinds import FLOORS
+        return tuple(FloorVerdict(item.id, False) for item in FLOORS)
 
     async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:
         self._not_wired()
@@ -55,13 +61,16 @@ class SimulatedNetwork(Adapter, NetworkPort):
         self._not_wired()
 
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
-        self._not_wired()
+        del headers, body
+        return False
 
     async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
-        self._not_wired()
+        del query
+        return None
 
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
-        self._not_wired()
+        del headers, body
+        return ()
 
     async def fetch_new(
         self, ctx: Context, account_id: ConnectedAccountId, cursor: str | None,

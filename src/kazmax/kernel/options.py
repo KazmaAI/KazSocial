@@ -14,6 +14,16 @@ from kazmax.kernel.i18n import Bilingual
 
 
 class Status(StrEnum):
+    """Whether the option's class does its work.
+
+    ``STUB``: the class exists. A pure port method may already answer from
+    its inputs. A method that would reach another system raises ``NotWired``
+    and does not send. ``WIRED``: the option does its work. The check still
+    builds the class and runs the same behaviour tests. It no longer skips
+    the class, and it no longer demands ``NotWired`` from a method that
+    returns.
+    """
+
     WIRED = "wired"
     STUB = "stub"
 

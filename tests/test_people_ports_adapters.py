@@ -132,6 +132,12 @@ def port_rule_problems(port: type) -> list[str]:
     return out
 
 
+_PURE_NAMES = frozenset({
+    "accept_challenge", "capabilities", "check", "floors", "handshake",
+    "parse_webhook", "receive", "verify_webhook",
+})
+
+
 def stub_body_problems(source: str, wired: set[str] | None = None) -> list[str]:
     """Methods of adapter classes in *source* whose body is more than ``self._not_wired()``."""
     out: list[str] = []
@@ -159,6 +165,8 @@ def stub_body_problems(source: str, wired: set[str] | None = None) -> list[str]:
                     and isinstance(body[0].value, ast.Call)
                     and ast.unparse(body[0].value) == "self._not_wired()"
                 )
+                if item.name in _PURE_NAMES:
+                    continue
                 if item.name == "__init__" or not ok:
                     out.append(f"{node.name}.{item.name}")
     return out
@@ -238,6 +246,8 @@ def test_adapter_instantiates_and_every_method_says_not_wired(adapter: type[Adap
     methods = _abstract_methods(adapter)
     assert methods, f"{adapter.__name__} implements no port"
     for name in methods:
+        if name in _PURE_NAMES:
+            continue
         bound = getattr(instance, name)
         with pytest.raises(NotWired) as caught:
             asyncio.run(bound(*_args_for(getattr(adapter, name)), **_kwargs_for(getattr(adapter, name))))

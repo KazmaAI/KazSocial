@@ -61,7 +61,8 @@ class TelegramChannel(Adapter, ChannelPort):
     async def handshake(
         self, headers: Mapping[str, str], query: Mapping[str, str], body: bytes
     ) -> WebhookReply | None:
-        self._not_wired()
+        del headers, query, body
+        return None
 
     async def parse_webhook(self, headers: Mapping[str, str], body: bytes) -> tuple[IncomingMessage, ...]:
         import json

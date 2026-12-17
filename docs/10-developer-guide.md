@@ -138,7 +138,8 @@ def demo_kinds() -> None:
     assert floors[0].id.startswith("place.")
 
 
-demo_kinds()
+if __name__ == "guide_example":
+    demo_kinds()
 ```
 
 The file also declares `INTERACTION_KINDS`, `ACTION_KINDS`,
@@ -188,7 +189,8 @@ def demo_like() -> None:
     assert "." in like.id
 
 
-demo_like()
+if __name__ == "guide_example":
+    demo_like()
 ```
 
 `NetworkPort` methods, with their parameter names:
@@ -275,7 +277,8 @@ def demo_secret() -> None:
     assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
-demo_secret()
+if __name__ == "guide_example":
+    demo_secret()
 ```
 
 A missing header is not an empty secret. The starter raises `NotWired`
@@ -308,7 +311,8 @@ def demo_stub() -> None:
         raise AssertionError("a stub must raise NotWired")
 
 
-demo_stub()
+if __name__ == "guide_example":
+    demo_stub()
 ```
 
 Outbound HTTP goes through `HttpClientPort` in
@@ -352,7 +356,8 @@ def demo_http() -> None:
     asyncio.run(run())
 
 
-demo_http()
+if __name__ == "guide_example":
+    demo_http()
 ```
 
 A secret is a vault reference, `secret://...`. It is not a setting, not a
@@ -397,7 +402,8 @@ def demo_simulator() -> None:
     assert sim.posts == ["a reply"]
 
 
-demo_simulator()
+if __name__ == "guide_example":
+    demo_simulator()
 ```
 
 ### Migrations, deletions, and private kinds
@@ -502,7 +508,8 @@ def demo_journal() -> None:
     assert outward_action(permit, Ctx(), "place.publish", "place.network", "account") == "action"
 
 
-demo_journal()
+if __name__ == "guide_example":
+    demo_journal()
 ```
 
 `publish` calls `outward_action` before it touches HTTP. See
@@ -658,7 +665,8 @@ def demo_simulator() -> None:
         raise AssertionError("a one-time code was redeemed twice")
 
 
-demo_simulator()
+if __name__ == "guide_example":
+    demo_simulator()
 ```
 
 The production link store is `ChannelLinkStore` in

@@ -27,6 +27,18 @@ class _Entry:
         self.value = value
 
 
+_PURE_BODY = {
+    "accept_challenge": "return None",
+    "capabilities": "return NetworkCapabilities(network=NetworkId('sample.network'))",
+    "check": "return (FloorVerdict('sample.floor.rule', False),)",
+    "floors": "return (FloorVerdict('sample.floor.rule', False),)",
+    "handshake": "return None",
+    "parse_webhook": "return ()",
+    "receive": "return ()",
+    "verify_webhook": "return False",
+}
+
+
 def _methods(port: type, *, drop: str = "", extra: str = "", silent: str = "") -> str:
     lines = []
     for name in sorted(port.__abstractmethods__):
@@ -38,6 +50,8 @@ def _methods(port: type, *, drop: str = "", extra: str = "", silent: str = "") -
         lines.append(f"    async def {name}({', '.join(params)}):")
         if name == silent:
             lines.append("        return None")
+        elif name in _PURE_BODY:
+            lines.append("        " + _PURE_BODY[name])
         else:
             lines.append("        not_wired(self.option_id)")
     return "\n".join(lines)
@@ -102,7 +116,9 @@ def _network(root: Path, package: str, **breakage: object) -> None:
     (folder / "adapters" / "network.py").write_text(
         "from kazmax.kernel.base import Adapter\n"
         "from kazmax.kernel.errors import not_wired\n"
-        "from kazmax.modules.conversations.ports import NetworkPort\n"
+        "from kazmax.modules.conversations.ports import (\n"
+        "    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort,\n"
+        ")\n"
         + forbidden
         + "class SampleNetwork(Adapter, NetworkPort):\n"
         + "    option_id = \"sample.network\"\n"

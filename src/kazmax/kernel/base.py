@@ -8,7 +8,8 @@ Rules every port follows (``tests/test_gates.py`` checks them):
   resolving a sign-in or receiving a raw webhook).
 * Every adapter class sets ``option_id`` to its option in the catalogue,
   takes an optional config mapping and nothing else in its constructor, and,
-  while it is a stub, raises ``NotWired`` from every method.
+  while it is a stub, raises ``NotWired`` from every method that is not
+  ``@pure``. A pure method only computes from its inputs and may answer.
 """
 
 from __future__ import annotations
@@ -30,6 +31,21 @@ def tenantless(func: F) -> F:
 
 def is_tenantless(func: Callable[..., Any]) -> bool:
     return bool(getattr(func, "__kazmax_tenantless__", False))
+
+
+def pure(func: F) -> F:
+    """Mark a port method that only computes from its inputs.
+
+    It may be implemented while the option is still a stub. A method that
+    would reach the platform is not pure: it raises ``NotWired`` until the
+    option is wired, and it does not send before raising.
+    """
+    func.__kazmax_pure__ = True  # type: ignore[attr-defined]
+    return func
+
+
+def is_pure(func: Callable[..., Any]) -> bool:
+    return bool(getattr(func, "__kazmax_pure__", False))
 
 
 class Port(ABC):

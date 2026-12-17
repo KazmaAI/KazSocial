@@ -69,13 +69,18 @@ class InstagramNetwork(Adapter, NetworkPort):
     option_id = "instagram.network"
 
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
-        self._not_wired()
+        del ctx, account_id
+        return CAPABILITIES
 
     async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
-        self._not_wired()
+        del ctx
+        from ..kinds import FLOORS
+        return tuple(NetworkFloor(id=item.id, title=item.title, actions=()) for item in FLOORS)
 
     async def check(self, ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
-        self._not_wired()
+        del ctx, proposed
+        from ..kinds import FLOORS
+        return tuple(FloorVerdict(item.id, False) for item in FLOORS)
 
     async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:
         self._not_wired()
@@ -88,15 +93,18 @@ class InstagramNetwork(Adapter, NetworkPort):
 
     @tenantless
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
-        self._not_wired()
+        del headers, body
+        return False
 
     @tenantless
     async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
-        self._not_wired()
+        del query
+        return None
 
     @tenantless
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
-        self._not_wired()
+        del headers, body
+        return ()
 
     async def fetch_new(
         self, ctx: Context, account_id: ConnectedAccountId, cursor: str | None,

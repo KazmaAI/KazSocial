@@ -36,4 +36,5 @@ def demo_simulator() -> None:
     assert sim.posts == ["a reply"]
 
 
-demo_simulator()
+if __name__ == "guide_example":
+    demo_simulator()

@@ -47,7 +47,9 @@ class XNetwork(Adapter, NetworkPort):
     option_id = "x.network"
 
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
-        remaining = await _posts_remaining(self, ctx, account_id)
+        remaining = None
+        if self.config.get("database") is not None:
+            remaining = await _posts_remaining(self, ctx, account_id)
         extras = {} if remaining is None else {"posts_remaining": remaining}
         return NetworkCapabilities(
             network=NetworkId("x.network"), public_replies=True, private_messages=True,
@@ -56,9 +58,21 @@ class XNetwork(Adapter, NetworkPort):
 
     async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
         del ctx
-        return _FLOORS
+        known = {item.id: item for item in _FLOORS}
+        return tuple(
+            known.get(floor_id) or NetworkFloor(
+                id=floor_id, title=Bilingual("A floor of this network", "قاعدة من هذه الشبكة"),
+                actions=(),
+            )
+            for floor_id in _DECLARED_FLOORS
+        )
 
     async def check(self, ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
+        if not isinstance(proposed, ProposedAction):
+            return tuple(
+                _verdict(floor_id, False, "The proposal is missing.", "الاقتراح غير موجود.")
+                for floor_id in _DECLARED_FLOORS
+            )
         return await _check(self, ctx, proposed)
 
     async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:
@@ -94,15 +108,21 @@ class XNetwork(Adapter, NetworkPort):
 
     @tenantless
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
-        self._not_wired()
+        """An empty or unproved signature is false. This does not call X."""
+        del headers, body
+        return False
 
     @tenantless
     async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
-        self._not_wired()
+        """X's poll path has no handshake echo."""
+        del query
+        return None
 
     @tenantless
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
-        self._not_wired()
+        """No payload is parsed into an interaction. Nothing is invented."""
+        del headers, body
+        return ()
 
     async def fetch_new(
         self, ctx: Context, account_id: ConnectedAccountId, cursor: str | None,

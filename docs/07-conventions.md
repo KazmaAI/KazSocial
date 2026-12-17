@@ -51,7 +51,17 @@ A record's first docstring line names its table. `XAccountRecord` names
 `x_account_details`. `record_problems` checks the fields against the
 columns (`tests/test_kernel_gates.py`).
 
-A stub raises `NotWired`. It does not return a made-up value.
+A method marked `@pure` only computes from its inputs. A signature check,
+a replay window, a handshake echo, parsing an inbound payload, `floors`,
+`check`, `capabilities` and simple formatting are pure. A pure method may
+answer while the option is still a stub. The check calls it with a fixture
+and checks the result. It does not demand `NotWired`.
+
+A method that would reach the platform is not pure. A stub raises
+`NotWired` from it and does not send before raising. `Status.WIRED` means
+the option does its work. The check still builds the class and runs the
+same behaviour tests. It does not skip a wired adapter, and it does not
+demand `NotWired` from a method that returns.
 
 ## Migrations
 
