@@ -110,7 +110,7 @@ def on_network_deletion(
 ) -> None:
     """Handler for a deletion on a network. The payload has no content.
 
-    The row change is ``kazmax_memory_delete_derived``.
+    The row change is the trigger ``conv_network_deletions_memory``.
     """
     del ctx, network, account, external_id, kind, when
     not_wired("memory.forget.x_deletion_sync")

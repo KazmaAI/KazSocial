@@ -122,6 +122,15 @@ class DeletionKind(StrEnum):
     PERSON = "person"  # an account was deleted, suspended or made private
 
 
+class NetworkDeletionKind(StrEnum):
+    """Why the network removed it. The same four values for content and a person."""
+
+    DELETED = "deleted"
+    WITHHELD = "withheld"
+    PROTECTED = "protected"
+    SUSPENDED = "suspended"
+
+
 # -- records ------------------------------------------------------------------
 
 
@@ -465,6 +474,24 @@ class NetworkDeletion:
     kind: DeletionKind
     external_id: str
     deleted_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkDeletionRecord:
+    """``conv_network_deletions``: the tombstone of one deletion. No content.
+
+    Kept until the connected account is deleted.
+    """
+
+    id: UUID
+    account_id: ConnectedAccountId
+    external_id: str
+    subject: DeletionKind
+    kind: NetworkDeletionKind
+    network_at: datetime
+    received_at: datetime
+    handled_at: datetime | None = None
+    post_key: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -830,5 +857,11 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
     DeletionKind: {
         DeletionKind.CONTENT: B("Content", "محتوى"),
         DeletionKind.PERSON: B("Person", "شخص"),
+    },
+    NetworkDeletionKind: {
+        NetworkDeletionKind.DELETED: B("Deleted", "محذوف"),
+        NetworkDeletionKind.WITHHELD: B("Withheld", "محجوب"),
+        NetworkDeletionKind.PROTECTED: B("Protected", "محمي"),
+        NetworkDeletionKind.SUSPENDED: B("Suspended", "موقوف"),
     },
 }

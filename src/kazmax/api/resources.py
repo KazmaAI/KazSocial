@@ -2734,6 +2734,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_accounts": _NOT_YET,
     "conv_identity_links": _NOT_YET,
     "conv_intake_cursors": _NOT_YET,
+    "conv_network_deletions": "Tombstone of a network deletion. No content. Not exposed.",
     "conv_private_kinds": "Registered private interaction kinds. Not an organisation's rows.",
     "x_chat_state": "Encryption flag of one thread. The conversation is conv_threads.",
     "flows": "Not in the API yet: the flows module's routes come with the api module.",

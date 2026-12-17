@@ -237,7 +237,9 @@ table may reference a table of the legacy migrations.
    `tenant_routes` and `schema_migrations`. `tenancy` owns workspaces,
    members and the rest, and `identity` owns the global user tables.
 5. No SQL join reaches across modules. One module reads another's data only
-   through its port.
+   through its port. A module's SQL may use a table or a function only of
+   itself or of a module it requires, directly or indirectly, and it may
+   place a trigger on another module's table only on that same condition.
 6. **Every record matches its table:** each field of a port record has a
    column, and each enum field allows exactly the values of its column's
    SQL check. This is the gate that is missing today.
@@ -461,19 +463,43 @@ the account owner. The [Developer Guidelines](https://docs.x.com/developer-guide
 (Content deletion) set the same 24 hours when X asks, when the user asks, or
 when the content is suspended or removed, and 10 business days to delete all
 X data if API access ends. The job that checks the 24 hours is
-`x.workflow.compliance.deadline`.
+`conversations.job.deletion_deadline`. It reads `received_at` and
+`handled_at` on `conv_network_deletions`, for every network. X keeps only
+the compliance job it runs with X.
 
 A compliance job, an account activity event, or a lookup that returns
 deleted, withheld, protected or suspended is one event:
 `conversations.content_deleted_on_network` or
 `conversations.person_deleted_on_network`. The payload is network, account,
-external id, kind and when. It has no content. `kazmax_apply_network_deletion`
-clears the interaction text, removes the inbox item, and calls the module
-functions. A later correction does not restore the text.
+external id, kind and when. It has no content. The row is
+`conv_network_deletions`: subject is content or person, kind is deleted,
+withheld, protected or suspended, plus when the network said so, when it
+was received, when it was handled, and the keyed post digest the
+application computes. Unique per account, external id and subject. No
+content. The row is the tombstone. It is kept until the connected account
+is deleted, because a later fetch must not store the text again, and the
+24-hour job does not remove it. When the account is gone there is nothing
+left to re-ingest into. A second interaction with the same account and
+external id is refused by the unique key; the kept row cannot get its text
+back. An insert of that id when no interaction exists yet is stored with
+no text, and so is an `x_posts` row. A new interaction of a deleted person
+is stored with no text. A later correction does not restore the text.
 
-`memory` deletes episodes, facts and vectors derived only from that account
-and that external id. `flows` deletes the answer slot. `networks.x` deletes
-the `x_posts` row and the monitor matches that point at it.
+conversations clears its own rows in a trigger on that table. `memory`,
+`flows` and `networks.x` each add their own trigger, in their own
+migration. No function in conversations names another module.
+
+A fact that also cites another source is kept. Deleting the episode clears
+only that link. Its vectors stay. A fact whose only source is the deleted
+content is deleted, including the vectors of a fact found through
+`source_episode_id`. A summary is not one post. Summaries of the affected
+person, and summaries of that account with no person, are marked stale and
+their body is cleared. Other people's summaries stay. A person who is
+deleted, suspended or protected loses the text of their interactions,
+including private text, the memory about them, watches on them, and their
+handle and name. `conv_people.external_user_id` stays so they are not
+stored again.
+
 `analytics` holds nothing to delete on a network deletion.
 `scheduling` holds nothing to delete on a network deletion.
 `moderation` holds nothing to delete on a network deletion.
@@ -1238,9 +1264,10 @@ Still before wiring anything:
    **Tools and action kinds, 17 Dec 2026.** `tool.x.*` is gone. Shared tools
    are `conversations.tool.*`. X-only tools are `x.tool.*`. `ActionType` is
    gone. Action ids are `ACTION_KINDS`.
-   **Deletions, 17 Dec 2026.** One event, no content in the payload. The
-   24-hour job is `x.workflow.compliance.deadline`.
-   **Step 6a is complete.** Step 6b needs its own GO.
+   **Deletions, 17 Dec 2026.** The tombstone is `conv_network_deletions`.
+   Each module triggers on that table. The 24-hour job is
+   `conversations.job.deletion_deadline`.
+   Step 6a is not complete: registries still see only the built-in modules.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does

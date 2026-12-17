@@ -21,9 +21,9 @@ def test_conversations_catalogue_counts() -> None:
     """The X floor stays on X. Conversations has its own count."""
     py = sum(1 for opt in OPTIONS if opt.anchor.startswith("py:"))
     tables = sum(1 for opt in OPTIONS if opt.anchor.startswith("table:"))
-    # 11 options added: 4 shared tools and 7 approval kinds.
-    assert py == 55
-    assert tables == 12
+    # 11 options added for tools and approvals, plus the deletion-deadline job.
+    assert py == 56
+    assert tables == 13
 
 
 def test_the_inbox_service_is_not_wired() -> None:
@@ -123,6 +123,7 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
     })
     _each_method_raises_its_option(PrivateTextService(None), PrivateTextService, {  # type: ignore[arg-type]
         "clear_expired_private_text": "conversations.job.clear_expired_private_text",
+        "check_deletion_deadline": "conversations.job.deletion_deadline",
     })
 
 

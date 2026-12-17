@@ -394,6 +394,78 @@ def join_problems(modules: Sequence[ModuleInfo]) -> list[str]:
     return sorted(out)
 
 
+# -- SQL stays inside the dependency closure --------------------------------------
+
+_CREATE_FUNCTION = re.compile(
+    r"create\s+(?:or\s+replace\s+)?function\s+([a-z_][a-z0-9_]*)",
+    re.IGNORECASE,
+)
+_FUNCTION_CALL = re.compile(r"\b(kazmax_[a-z0-9_]+)\s*\(", re.IGNORECASE)
+_TRIGGER_ON = re.compile(
+    r"create\s+(?:constraint\s+)?trigger\s+[a-z_][a-z0-9_]*\b[^;]*?\bon\s+([a-z_][a-z0-9_]*)",
+    re.IGNORECASE,
+)
+_TABLE_USE = re.compile(
+    r"\b(?:from|join|into|references)\s+([a-z_][a-z0-9_]*)"
+    r"|\bupdate\s+(?!of\b|set\b)([a-z_][a-z0-9_]*)",
+    re.IGNORECASE,
+)
+
+
+def _strip_sql_comments(sql: str) -> str:
+    sql = re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL)
+    return re.sub(r"--[^\n]*", " ", sql)
+
+
+def _function_owners(modules: Sequence[ModuleInfo]) -> dict[str, str]:
+    """Function name -> the module whose migrations create it."""
+    out: dict[str, str] = {}
+    for module in modules:
+        sql = _strip_sql_comments(module_sql(module.path))
+        for name in _CREATE_FUNCTION.findall(sql):
+            out.setdefault(name.lower(), module.id)
+    return out
+
+
+def sql_dependency_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """A module's SQL uses only tables and functions of itself or of modules it requires.
+
+    The closure is direct and indirect ``requires``. A trigger on another
+    module's table is the same rule: the table's owner must be required.
+    A table or function that no module creates is left alone.
+    """
+    by_id = {m.id: m for m in modules}
+    owners = table_owners(modules)
+    functions = _function_owners(modules)
+    out: set[str] = set()
+    for module in modules:
+        allowed = _requires_closure(module, by_id) | {module.id}
+        sql = _strip_sql_comments(module_sql(module.path))
+        where = f"{module.id}: migrations"
+        calls = _strip_sql_comments(re.sub(
+            r"create\s+(?:or\s+replace\s+)?function\s+[a-z_][a-z0-9_]*\s*\(",
+            " ",
+            sql,
+            flags=re.IGNORECASE,
+        ))
+        for name in {n.lower() for n in _FUNCTION_CALL.findall(calls)}:
+            owner = functions.get(name)
+            if owner is not None and owner not in allowed:
+                out.add(f"{where} calls {name}, a function of {owner}")
+        tables: set[str] = set()
+        for match in _TABLE_USE.finditer(sql):
+            tables.add((match.group(1) or match.group(2)).lower())
+        for table in tables:
+            owner = owners.get(table)
+            if owner is not None and owner not in allowed:
+                out.add(f"{where} uses {table}, a table of {owner}")
+        for table in {t.lower() for t in _TRIGGER_ON.findall(sql)}:
+            owner = owners.get(table)
+            if owner is not None and owner not in allowed:
+                out.add(f"{where} places a trigger on {table}, a table of {owner}")
+    return sorted(out)
+
+
 # -- rule 6: every record matches its table ---------------------------------------
 
 def _split_columns(body: str) -> dict[str, str]:

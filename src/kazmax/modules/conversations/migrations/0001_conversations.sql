@@ -372,6 +372,26 @@ begin
         NEW.deleted_on_network_at := OLD.deleted_on_network_at;
         NEW.text := '';
     end if;
+    if exists (
+        select 1 from conv_network_deletions d
+        where d.tenant_id = NEW.tenant_id
+          and d.account_id = NEW.account_id
+          and d.subject = 'content'
+          and d.external_id = NEW.external_id
+    ) or exists (
+        select 1 from conv_network_deletions d
+        join conv_people p
+          on p.tenant_id = d.tenant_id and p.id = NEW.person_id
+        where NEW.person_id is not null
+          and d.tenant_id = NEW.tenant_id
+          and d.account_id = NEW.account_id
+          and d.subject = 'person'
+          and d.external_id = p.external_user_id
+    ) then
+        if NEW.deleted_on_network_at is null then
+            NEW.deleted_on_network_at := now();
+        end if;
+    end if;
     if NEW.deleted_on_network_at is not null then
         NEW.text := '';
     end if;
@@ -570,29 +590,164 @@ begin
 end;
 $$;
 
--- One deletion on a network. Clears this module's copy and asks the others.
--- A later correction cannot put the text back: the guard keeps the timestamp.
-create function kazmax_apply_network_deletion(
-    p_tenant uuid, p_account uuid, p_external text, p_at timestamptz)
-    returns void
+-- Tombstone of a deletion on a network. No content.
+-- Kept until the connected account is deleted (on delete cascade).
+-- The 24-hour job does not remove it. While the account exists, a later
+-- fetch of the same id must not store the text again. When the account
+-- goes, there is no row left to re-ingest into.
+-- post_key is the keyed digest the application computes. Empty for a person.
+create table conv_network_deletions (
+    id uuid primary key,
+    tenant_id uuid not null references tenants (id),
+    account_id uuid not null,
+    external_id text not null,
+    subject text not null check (subject in ('content', 'person')),
+    kind text not null check (kind in ('deleted', 'withheld', 'protected', 'suspended')),
+    network_at timestamptz not null,
+    received_at timestamptz not null default now(),
+    handled_at timestamptz,
+    post_key text not null default '',
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (tenant_id, id),
+    unique (tenant_id, account_id, external_id, subject),
+    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete cascade
+);
+create index conv_network_deletions_tenant_idx on conv_network_deletions (tenant_id, created_at);
+create trigger conv_network_deletions_touch before update on conv_network_deletions
+    for each row execute function kazmax_touch_updated_at();
+alter table conv_network_deletions enable row level security;
+alter table conv_network_deletions force row level security;
+create policy conv_network_deletions_tenant on conv_network_deletions using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+create function kazmax_network_deletion_exists(
+    p_tenant uuid, p_account uuid, p_external text, p_subject text)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1 from conv_network_deletions
+        where tenant_id = p_tenant
+          and account_id = p_account
+          and external_id = p_external
+          and subject = p_subject);
+$$;
+
+create function kazmax_person_by_external(p_tenant uuid, p_account uuid, p_external text)
+    returns uuid
+    language sql
+    stable
+    as $$
+    select id from conv_people
+    where tenant_id = p_tenant
+      and account_id = p_account
+      and external_user_id = p_external;
+$$;
+
+create function kazmax_interaction_ids(p_tenant uuid, p_account uuid, p_external text)
+    returns setof uuid
+    language sql
+    stable
+    as $$
+    select id from conv_interactions
+    where tenant_id = p_tenant
+      and account_id = p_account
+      and external_id = p_external;
+$$;
+
+create function kazmax_person_interaction_ids(
+    p_tenant uuid, p_account uuid, p_external text)
+    returns setof uuid
+    language sql
+    stable
+    as $$
+    select i.id
+    from conv_interactions i
+    join conv_people p
+      on p.tenant_id = i.tenant_id and p.id = i.person_id
+    where i.tenant_id = p_tenant
+      and i.account_id = p_account
+      and p.external_user_id = p_external;
+$$;
+
+-- Clears this module's copy only. Other modules trigger on this table themselves.
+create function kazmax_apply_network_deletion()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    person uuid;
+begin
+    if NEW.subject = 'content' then
+        update conv_interactions
+            set text = '',
+                deleted_on_network_at = coalesce(deleted_on_network_at, NEW.network_at)
+            where tenant_id = NEW.tenant_id
+              and account_id = NEW.account_id
+              and external_id = NEW.external_id;
+        delete from conv_inbox_items i
+            using conv_interactions n
+            where i.tenant_id = n.tenant_id
+              and i.interaction_id = n.id
+              and n.tenant_id = NEW.tenant_id
+              and n.account_id = NEW.account_id
+              and n.external_id = NEW.external_id;
+    elsif NEW.subject = 'person' then
+        person := kazmax_person_by_external(
+            NEW.tenant_id, NEW.account_id, NEW.external_id);
+        if person is not null then
+            update conv_people
+                set handle = '',
+                    display_name = '',
+                    deleted_on_network_at = coalesce(deleted_on_network_at, NEW.network_at)
+                where tenant_id = NEW.tenant_id and id = person;
+            delete from conv_handles where tenant_id = NEW.tenant_id and person_id = person;
+            update conv_interactions
+                set text = '',
+                    deleted_on_network_at = coalesce(deleted_on_network_at, NEW.network_at)
+                where tenant_id = NEW.tenant_id and person_id = person;
+        end if;
+    end if;
+    if NEW.handled_at is null then
+        NEW.handled_at := now();
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_network_deletions_apply
+    before insert on conv_network_deletions
+    for each row execute function kazmax_apply_network_deletion();
+
+-- A person who was deleted stays recognisable and unnamed.
+create function kazmax_guard_deleted_person()
+    returns trigger
     language plpgsql
     as $$
 begin
-    update conv_interactions
-        set deleted_on_network_at = p_at,
-            text = ''
-        where tenant_id = p_tenant
-          and account_id = p_account
-          and external_id = p_external;
-    delete from conv_inbox_items i
-        using conv_interactions n
-        where i.tenant_id = n.tenant_id
-          and i.interaction_id = n.id
-          and n.tenant_id = p_tenant
-          and n.account_id = p_account
-          and n.external_id = p_external;
-    perform kazmax_x_delete_post(p_tenant, p_account, p_external);
-    perform kazmax_memory_delete_derived(p_tenant, p_account, p_external);
-    perform kazmax_flows_delete_answer(p_tenant, p_account, p_external);
+    if exists (
+        select 1 from conv_network_deletions d
+        where d.tenant_id = NEW.tenant_id
+          and d.account_id = NEW.account_id
+          and d.subject = 'person'
+          and d.external_id = NEW.external_user_id
+    ) then
+        NEW.handle := '';
+        NEW.display_name := '';
+        if NEW.deleted_on_network_at is null then
+            NEW.deleted_on_network_at := now();
+        end if;
+    end if;
+    if TG_OP = 'UPDATE' and OLD.deleted_on_network_at is not null then
+        NEW.deleted_on_network_at := OLD.deleted_on_network_at;
+        NEW.handle := '';
+        NEW.display_name := '';
+    end if;
+    return NEW;
 end;
 $$;
+
+create trigger conv_people_deleted_on_network
+    before insert or update on conv_people
+    for each row execute function kazmax_guard_deleted_person();

@@ -10,19 +10,21 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed). Step 5 is complete. Step 6a is complete. Mismatch count 0. `core.text.fold` is wired. Steps 6b and 7 to 9 each need a separate GO.*
+*Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
+Step 5 is complete. Step 6a is not complete. Mismatch count 0.
+`core.text.fold` is wired. Steps 6b and 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,844 pass, including the schema load when
+- **Tests:** 1,847 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,624 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,625 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -143,8 +145,11 @@ trigger id. The agent does not import flows.
    `x_drafts.mention_id` points at `conv_interactions`. Direct messages and
    X Chat are `conv_threads`, `conv_interactions` and `conv_publications`.
    `x_chat_state` keeps `encrypted`. Mismatch count 0.
-   Step 6a is complete: the tools, `ActionType` and the deletion event.
-   Foreign keys that were left stay a debt. **Step 6b needs a separate GO.**
+   Deletions are `conv_network_deletions`. Each module clears its own rows
+   in its own trigger. The 24-hour job is `conversations.job.deletion_deadline`.
+   Rows stay until the account is deleted. Registries still see only the
+   built-in modules, so step 6a is not complete. Foreign keys that were
+   left stay a debt. **Step 6b needs a separate GO.**
    The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
@@ -237,6 +242,14 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, deletions without upward calls. The tombstone
+  is `conv_network_deletions`. conversations, memory, flows and networks.x
+  each trigger on it. No function in conversations names another module.
+  The 24-hour job reads that table for every network. A person deletion
+  clears text, memory, watches, the handle and the name, and keeps the
+  external id. A new gate checks that SQL stays inside `requires`.
+  1,847 tests. 2,625 options. Step 6a is not complete: registries still
+  see only the built-in modules. Next: installed registries and the shared tools.
 - **17 Dec 2026**, step 6a complete. A network deletion is one event with
   no content. The 24-hour job is `x.workflow.compliance.deadline`.
   1,844 tests. 2,624 options. Step 6b still needs its own GO.

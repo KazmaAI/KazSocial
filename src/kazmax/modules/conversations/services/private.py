@@ -86,3 +86,10 @@ class PrivateTextService:
     async def clear_expired_private_text(self, ctx: Context) -> int:
         """How many private texts were cleared. Flows asks the store port for the same work."""
         not_wired("conversations.job.clear_expired_private_text")
+
+    async def check_deletion_deadline(self, ctx: Context) -> int:
+        """Rows still unhandled, or handled more than 24 hours after they were received.
+
+        Every network. The count is from ``conv_network_deletions``.
+        """
+        not_wired("conversations.job.deletion_deadline")

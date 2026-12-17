@@ -276,15 +276,38 @@ begin
 end;
 $$;
 
--- A deletion on the network removes the slot, and the reply run that holds it.
-create function kazmax_flows_delete_answer(p_tenant uuid, p_account uuid, p_external text)
-    returns void
+-- Delete the slot by the digest on the deletion row, and the run of that
+-- interaction. The raw external id is not the digest.
+create function kazmax_flows_on_network_deletion()
+    returns trigger
     language plpgsql
     as $$
 begin
-    delete from flow_answers
-        where tenant_id = p_tenant
-          and account_id = p_account
-          and post_key = p_external;
+    if NEW.subject = 'content' and NEW.post_key <> '' then
+        delete from flow_answers
+            where tenant_id = NEW.tenant_id
+              and account_id = NEW.account_id
+              and post_key = NEW.post_key;
+    end if;
+    if NEW.subject = 'person' then
+        delete from flow_runs
+            where tenant_id = NEW.tenant_id
+              and interaction_id in (
+                  select kazmax_person_interaction_ids(
+                      NEW.tenant_id, NEW.account_id, NEW.external_id)
+              );
+    else
+        delete from flow_runs
+            where tenant_id = NEW.tenant_id
+              and interaction_id in (
+                  select kazmax_interaction_ids(
+                      NEW.tenant_id, NEW.account_id, NEW.external_id)
+              );
+    end if;
+    return NEW;
 end;
 $$;
+
+create trigger conv_network_deletions_flows
+    after insert on conv_network_deletions
+    for each row execute function kazmax_flows_on_network_deletion();

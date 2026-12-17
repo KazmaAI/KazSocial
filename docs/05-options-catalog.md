@@ -40,12 +40,12 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 67 | 2 | 65 |
+| conversations | 69 | 2 | 67 |
 | evals | 41 | 0 | 41 |
 | flows | 20 | 0 | 20 |
 | governor | 161 | 0 | 161 |
-| networks.x | 588 | 0 | 588 |
-| **all** | **2624** | **65** | **2559** |
+| networks.x | 587 | 0 | 587 |
+| **all** | **2625** | **65** | **2560** |
 
 ## core
 
@@ -1977,6 +1977,7 @@ calling it raises `NotWired`.
 | `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.set_status` |
 | `conversations.intake.advance` | Advance an intake cursor with the interactions it covers | تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.advance_intake` |
 | `conversations.job.clear_expired_private_text` | Clear expired private text | مسح النص الخاص المنتهي | stub | `py:kazmax.modules.conversations.services.private:PrivateTextService.clear_expired_private_text` |
+| `conversations.job.deletion_deadline` | Check the 24-hour deletion limit | فحص مهلة الحذف البالغة 24 ساعة | stub | `py:kazmax.modules.conversations.services.private:PrivateTextService.check_deletion_deadline` |
 | `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazmax.modules.conversations.adapters.simulated:SimulatedNetwork` |
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
 | `conversations.people.subject_digest` | Digest of a person for consent | بصمة الشخص للموافقة | stub | `py:kazmax.modules.conversations.services.private:PeopleService.subject_digest` |
@@ -1996,6 +1997,7 @@ calling it raises `NotWired`.
 | `conversations.table.inbox_items` | Table: inbox items | جدول: عناصر صندوق الوارد | stub | `table:conv_inbox_items` |
 | `conversations.table.intake_cursors` | Table: intake cursors | جدول: مؤشرات الاستقبال | stub | `table:conv_intake_cursors` |
 | `conversations.table.interactions` | Table: interactions | جدول: التفاعلات | stub | `table:conv_interactions` |
+| `conversations.table.network_deletions` | Table: network deletions | جدول: عمليات الحذف على المنصة | stub | `table:conv_network_deletions` |
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.private_kinds` | Table: private interaction kinds | جدول: أنواع التفاعل الخاص | stub | `table:conv_private_kinds` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
@@ -2643,7 +2645,6 @@ calling it raises `NotWired`.
 | `x.workflow.communities.track` | Keep a Community on the account's list | إضافة مجتمع إلى مجتمعات الحساب | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.track` |
 | `x.workflow.compliance.apply` | Apply deletions X reported | تطبيق عمليات الحذف التي أبلغت عنها X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.apply_job` |
 | `x.workflow.compliance.apply_event` | Apply one compliance event | تطبيق حدث امتثال واحد | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.apply_result` |
-| `x.workflow.compliance.deadline` | Check X's 24-hour deletion limit | فحص مهلة الحذف البالغة 24 ساعة لدى X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.check_deletion_deadline` |
 | `x.workflow.compliance.forget` | Send X deletions to the memory forget path | إحالة عمليات الحذف في X إلى مسار النسيان في الذاكرة | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.forget` |
 | `x.workflow.compliance.poll` | Follow compliance jobs to the end | متابعة مهام الامتثال حتى انتهائها | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.poll_jobs` |
 | `x.workflow.compliance.posts_job` | Check kept posts against X | مطابقة المنشورات المحفوظة مع X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.start_posts_job` |

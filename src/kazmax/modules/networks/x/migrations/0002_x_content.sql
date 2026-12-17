@@ -597,23 +597,54 @@ create constraint trigger x_monitors_recheck
     deferrable initially deferred
     for each row execute function kazmax_x_recheck_monitor();
 
--- Remove this account's copy of one post, and the monitor matches that point at it.
-create function kazmax_x_delete_post(p_tenant uuid, p_account uuid, p_external text)
-    returns void
+-- This account's copy of one post, and the monitor matches that point at it.
+-- A later insert of the same post is stored with no text.
+create function kazmax_x_on_network_deletion()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    person uuid;
+begin
+    if NEW.subject = 'content' then
+        delete from x_monitor_matches
+            where tenant_id = NEW.tenant_id
+              and post_id in (
+                  select id from x_posts
+                  where tenant_id = NEW.tenant_id
+                    and x_account_id = NEW.account_id
+                    and x_post_id = NEW.external_id
+              );
+        delete from x_posts
+            where tenant_id = NEW.tenant_id
+              and x_account_id = NEW.account_id
+              and x_post_id = NEW.external_id;
+    elsif NEW.subject = 'person' then
+        person := kazmax_person_by_external(
+            NEW.tenant_id, NEW.account_id, NEW.external_id);
+        perform kazmax_x_stop_account_watches(NEW.tenant_id, null, person);
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_network_deletions_x
+    after insert on conv_network_deletions
+    for each row execute function kazmax_x_on_network_deletion();
+
+create function kazmax_guard_deleted_post()
+    returns trigger
     language plpgsql
     as $$
 begin
-    delete from x_monitor_matches
-        where tenant_id = p_tenant
-          and post_id in (
-              select id from x_posts
-              where tenant_id = p_tenant
-                and x_account_id = p_account
-                and x_post_id = p_external
-          );
-    delete from x_posts
-        where tenant_id = p_tenant
-          and x_account_id = p_account
-          and x_post_id = p_external;
+    if kazmax_network_deletion_exists(
+        NEW.tenant_id, NEW.x_account_id, NEW.x_post_id, 'content') then
+        NEW.body := '';
+    end if;
+    return NEW;
 end;
 $$;
+
+create trigger x_posts_tombstone
+    before insert or update on x_posts
+    for each row execute function kazmax_guard_deleted_post();

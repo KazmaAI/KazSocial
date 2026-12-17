@@ -271,6 +271,31 @@ def test_join_checker_catches_reads_of_other_modules_tables(sample_tree: SampleT
     ]
 
 
+def test_sql_uses_only_required_modules(real_modules) -> None:
+    assert gates.sql_dependency_problems(real_modules) == []
+
+
+def test_sql_dependency_checker_catches_an_upward_call_and_trigger(sample_tree: SampleTree) -> None:
+    """The shape 19fc794 had: a lower module calls a higher module by name."""
+    sample_tree.add("networks.x", layer=6, requires=["conversations"], files={
+        "migrations/0001_x.sql":
+            "create table x_posts (id uuid primary key);\n"
+            "create function kazmax_x_delete_post() returns void language sql as $$ select 1 $$;\n",
+    })
+    sample_tree.add("conversations", layer=3, requires=["storage"], files={
+        "migrations/0001_conversations.sql":
+            "create table conv_network_deletions (id uuid primary key);\n"
+            "select kazmax_x_delete_post();\n"
+            "create trigger conv_x after insert on x_posts "
+            "for each row execute function kazmax_x_delete_post();\n",
+    })
+    found = gates.sql_dependency_problems(sample_tree.modules())
+    assert found == [
+        "conversations: migrations calls kazmax_x_delete_post, a function of networks.x",
+        "conversations: migrations places a trigger on x_posts, a table of networks.x",
+    ]
+
+
 # -- rule 6: every record matches its table ------------------------------------
 
 RECORDS = '''"""Ports."""

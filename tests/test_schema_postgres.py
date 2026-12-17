@@ -2197,16 +2197,53 @@ def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema:
                     '00000000-0000-7000-8000-00000000026f',
                     '00000000-0000-7000-8000-000000000271', 'post-del');
         insert into flow_answers (id, tenant_id, account_id, post_key)
-            values ('00000000-0000-7000-8000-000000000273', '{_TENANT}', '{_ACCOUNT}', 'post-del');
-        insert into memory_episodes (id, tenant_id, account_id, kind, source_kind, source_id,
-                                     occurred_at, speaker_kind, provenance, body)
+            values ('00000000-0000-7000-8000-000000000273', '{_TENANT}', '{_ACCOUNT}',
+                    'digest-aaa'),
+                   ('00000000-0000-7000-8000-000000000280', '{_TENANT}', '{_ACCOUNT}',
+                    'post-del');
+        insert into flow_runs (id, tenant_id, action_id, status, ask_kind,
+                               interaction_id, account_id)
+            values ('00000000-0000-7000-8000-000000000281', '{_TENANT}', 'flows.draft',
+                    'done', 'task', '00000000-0000-7000-8000-00000000026b', '{_ACCOUNT}');
+        insert into memory_episodes (id, tenant_id, account_id, person_id, kind, source_kind,
+                                     source_id, occurred_at, speaker_kind, provenance, body)
             values ('00000000-0000-7000-8000-000000000274', '{_TENANT}', '{_ACCOUNT}',
-                    'mention', 'interaction', 'post-del', now(), 'the_person', 'network_mention',
-                    'hello');
+                    '{_PERSON}', 'mention', 'interaction', 'post-del', now(), 'the_person',
+                    'network_mention', 'hello');
         insert into memory_facts (id, tenant_id, account_id, subject, predicate, object,
                                   provenance, speaker_kind, source_ref)
             values ('00000000-0000-7000-8000-000000000275', '{_TENANT}', '{_ACCOUNT}',
                     's', 'p', 'o', 'network_post', 'the_person', 'post-del');
+        insert into memory_facts (id, tenant_id, account_id, subject, predicate, object,
+                                  provenance, speaker_kind, source_episode_id)
+            values ('00000000-0000-7000-8000-000000000282', '{_TENANT}', '{_ACCOUNT}',
+                    's2', 'p', 'o', 'network_post', 'the_person',
+                    '00000000-0000-7000-8000-000000000274');
+        insert into memory_vectors (id, tenant_id, owner_kind, owner_id, account_id,
+                                    body, body_folded, model, dimensions, embedding)
+            values ('00000000-0000-7000-8000-000000000283', '{_TENANT}', 'fact',
+                    '00000000-0000-7000-8000-000000000282', '{_ACCOUNT}',
+                    'v', 'v', 'm', 3, '[0,0,0]');
+        insert into memory_facts (id, tenant_id, account_id, subject, predicate, object,
+                                  provenance, speaker_kind, source_ref, source_episode_id)
+            values ('00000000-0000-7000-8000-000000000284', '{_TENANT}', '{_ACCOUNT}',
+                    's3', 'p', 'o', 'network_post', 'the_person', 'still-here',
+                    '00000000-0000-7000-8000-000000000274');
+        insert into memory_vectors (id, tenant_id, owner_kind, owner_id, account_id,
+                                    body, body_folded, model, dimensions, embedding)
+            values ('00000000-0000-7000-8000-000000000285', '{_TENANT}', 'fact',
+                    '00000000-0000-7000-8000-000000000284', '{_ACCOUNT}',
+                    'v', 'v', 'm', 3, '[0,0,0]');
+        insert into memory_summaries (id, tenant_id, account_id, person_id, kind, body)
+            values ('00000000-0000-7000-8000-000000000286', '{_TENANT}', '{_ACCOUNT}',
+                    '{_PERSON}', 'person', 'quoted');
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
+                                 display_name, first_seen, last_seen)
+            values ('00000000-0000-7000-8000-000000000287', '{_TENANT}', '{_ACCOUNT}',
+                    'x.network', 'other-user', 'kept', 'Kept', now(), now());
+        insert into memory_summaries (id, tenant_id, account_id, person_id, kind, body)
+            values ('00000000-0000-7000-8000-000000000288', '{_TENANT}', '{_ACCOUNT}',
+                    '00000000-0000-7000-8000-000000000287', 'person', 'other-summary');
         insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
                                    connected_at)
             values ('{other_account}', '{_TENANT}', '{_WORKSPACE}', 'x.network', 'other-acct',
@@ -2234,15 +2271,32 @@ def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema:
             values ('00000000-0000-7000-8000-00000000027a', '{other_tenant}',
                     '00000000-0000-7000-8000-000000000279', 'x.network',
                     'conversations.mention', 'post-del', 'public', now(), now(), 'kept');
-        select kazmax_apply_network_deletion('{_TENANT}', '{_ACCOUNT}', 'post-del', now());
+        insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                            kind, network_at, post_key)
+            values ('00000000-0000-7000-8000-00000000028b', '{_TENANT}', '{_ACCOUNT}',
+                    'post-del', 'content', 'deleted', now(), 'digest-aaa');
         update conv_interactions
             set text = 'back', deleted_on_network_at = null
             where id = '00000000-0000-7000-8000-00000000026b';
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('00000000-0000-7000-8000-00000000028a', '{_TENANT}', '{_ACCOUNT}',
+                    'post-del', 'acct', 'again');
+        insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                            kind, network_at, post_key)
+            values ('00000000-0000-7000-8000-0000000002a0', '{_TENANT}', '{_ACCOUNT}',
+                    'post-late', 'content', 'withheld', now(), 'digest-late');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('00000000-0000-7000-8000-00000000029f', '{_TENANT}', '{_ACCOUNT}',
+                    'x.network', 'conversations.mention', 'post-late', 'public', now(), now(),
+                    'late-text');
         select case
             when (select text from conv_interactions
                   where id = '00000000-0000-7000-8000-00000000026b') <> '' then 'text-returned'
             when (select deleted_on_network_at from conv_interactions
                   where id = '00000000-0000-7000-8000-00000000026b') is null then 'stamp-cleared'
+            when (select body from x_posts
+                  where id = '00000000-0000-7000-8000-00000000028a') <> '' then 'replay-post'
             when exists (select 1 from conv_inbox_items
                          where id = '00000000-0000-7000-8000-00000000026c') then 'inbox-stayed'
             when exists (select 1 from x_posts
@@ -2251,16 +2305,154 @@ def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema:
                          where id = '00000000-0000-7000-8000-000000000272') then 'match-stayed'
             when exists (select 1 from flow_answers
                          where id = '00000000-0000-7000-8000-000000000273') then 'slot-stayed'
+            when not exists (select 1 from flow_answers
+                             where id = '00000000-0000-7000-8000-000000000280') then 'raw-slot-gone'
+            when exists (select 1 from flow_runs
+                         where id = '00000000-0000-7000-8000-000000000281') then 'run-stayed'
             when exists (select 1 from memory_episodes
                          where id = '00000000-0000-7000-8000-000000000274') then 'episode-stayed'
             when exists (select 1 from memory_facts
                          where id = '00000000-0000-7000-8000-000000000275') then 'fact-stayed'
+            when exists (select 1 from memory_facts
+                         where id = '00000000-0000-7000-8000-000000000282') then 'episode-fact-stayed'
+            when exists (select 1 from memory_vectors
+                         where id = '00000000-0000-7000-8000-000000000283') then 'episode-vector-stayed'
+            when not exists (select 1 from memory_facts
+                             where id = '00000000-0000-7000-8000-000000000284') then 'other-source-gone'
+            when not exists (select 1 from memory_vectors
+                             where id = '00000000-0000-7000-8000-000000000285') then 'other-vector-gone'
+            when (select body from memory_summaries
+                  where id = '00000000-0000-7000-8000-000000000286') <> '' then 'summary-kept'
+            when (select body from memory_summaries
+                  where id = '00000000-0000-7000-8000-000000000288') <> 'other-summary'
+                then 'other-summary'
+            when (select handled_at from conv_network_deletions
+                  where id = '00000000-0000-7000-8000-00000000028b') is null then 'unhandled'
             when not exists (select 1 from x_posts
                              where id = '00000000-0000-7000-8000-000000000276') then 'other-post-gone'
             when not exists (select 1 from memory_episodes
                              where id = '00000000-0000-7000-8000-000000000277') then 'other-episode-gone'
             when (select text from conv_interactions
                   where id = '00000000-0000-7000-8000-00000000027a') <> 'kept' then 'other-tenant'
+            when (select text from conv_interactions
+                  where id = '00000000-0000-7000-8000-00000000029f') <> '' then 'late-text'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_person_deleted_on_the_network_is_not_stored_again(loaded_schema: None) -> None:
+    """Text, private text, memory, the watch, the handle and the name go.
+
+    The external id stays. Another account and another tenant keep their copy.
+    """
+    assert loaded_schema is None
+    victim = "00000000-0000-7000-8000-00000000028c"
+    other_account = "00000000-0000-7000-8000-00000000028d"
+    other_person = "00000000-0000-7000-8000-00000000028e"
+    other_tenant = "00000000-0000-7000-8000-00000000028f"
+    consent = "00000000-0000-7000-8000-000000000290"
+    watch = "00000000-0000-7000-8000-000000000291"
+    other_watch = "00000000-0000-7000-8000-000000000292"
+    other_consent = "00000000-0000-7000-8000-000000000293"
+    result = _script(_FIXTURE + f"""
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
+                                 display_name, subject_key_hash, first_seen, last_seen)
+            values ('{victim}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'gone-user',
+                    'alice', 'Alice', {_OTHER}, now(), now());
+        insert into conv_handles (id, tenant_id, person_id, handle, seen_from)
+            values ('00000000-0000-7000-8000-000000000294', '{_TENANT}', '{victim}',
+                    'alice', now());
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id, text)
+            values ('00000000-0000-7000-8000-000000000295', '{_TENANT}', '{_ACCOUNT}',
+                    'x.network', 'conversations.mention', 'post-p', 'public', now(), now(),
+                    '{victim}', 'hello');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id,
+                                       text_expires_at, text)
+            values ('00000000-0000-7000-8000-000000000296', '{_TENANT}', '{_ACCOUNT}',
+                    'x.network', 'conversations.private_message', 'dm-p', 'private', now(), now(),
+                    '{victim}', now() + interval '1 day', 'secret');
+        insert into memory_episodes (id, tenant_id, account_id, person_id, kind, source_kind,
+                                     source_id, occurred_at, speaker_kind, provenance, body)
+            values ('00000000-0000-7000-8000-000000000297', '{_TENANT}', '{_ACCOUNT}',
+                    '{victim}', 'dm_in', 'interaction', 'gone-user', now(), 'the_person',
+                    'private_message', 'secret');
+        insert into memory_facts (id, tenant_id, account_id, person_id, subject, predicate,
+                                  object, provenance, speaker_kind, source_ref)
+            values ('00000000-0000-7000-8000-000000000298', '{_TENANT}', '{_ACCOUNT}',
+                    '{victim}', 's', 'p', 'o', 'private_message', 'the_person', 'gone-user');
+        {_consent(consent, _OTHER, purpose="account_watch")}
+        {_watch(watch, consent=consent, person=victim)}
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
+                                   connected_at)
+            values ('{other_account}', '{_TENANT}', '{_WORKSPACE}', 'x.network',
+                    'other-acct', 'other', now());
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
+                                 display_name, subject_key_hash, first_seen, last_seen)
+            values ('{other_person}', '{_TENANT}', '{other_account}', 'x.network', 'gone-user',
+                    'kept', 'Kept', {_DIGEST}, now(), now());
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id, text)
+            values ('00000000-0000-7000-8000-000000000299', '{_TENANT}', '{other_account}',
+                    'x.network', 'conversations.mention', 'post-p', 'public', now(), now(),
+                    '{other_person}', 'kept');
+        {_consent(other_consent, _DIGEST, purpose="account_watch")}
+        {_watch(other_watch, consent=other_consent, person=other_person)}
+        insert into tenants (id, slug, name_en, name_ar)
+            values ('{other_tenant}', 'other2', 'Other', 'Other');
+        insert into workspaces (id, tenant_id, slug, name_en, name_ar)
+            values ('00000000-0000-7000-8000-00000000029a', '{other_tenant}',
+                    'main', 'Main', 'Main');
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
+                                   connected_at)
+            values ('00000000-0000-7000-8000-00000000029b', '{other_tenant}',
+                    '00000000-0000-7000-8000-00000000029a', 'x.network', 'acct', 'repair', now());
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
+                                 display_name, first_seen, last_seen)
+            values ('00000000-0000-7000-8000-00000000029c', '{other_tenant}',
+                    '00000000-0000-7000-8000-00000000029b', 'x.network', 'gone-user',
+                    'tenant', 'Tenant', now(), now());
+        insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                            kind, network_at)
+            values ('00000000-0000-7000-8000-00000000029d', '{_TENANT}', '{_ACCOUNT}',
+                    'gone-user', 'person', 'suspended', now());
+        update conv_people set handle = 'alice', display_name = 'Alice' where id = '{victim}';
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id, text)
+            values ('00000000-0000-7000-8000-00000000029e', '{_TENANT}', '{_ACCOUNT}',
+                    'x.network', 'conversations.mention', 'post-new', 'public', now(), now(),
+                    '{victim}', 'again');
+        select case
+            when (select handle from conv_people where id = '{victim}') <> '' then 'handle-kept'
+            when (select display_name from conv_people where id = '{victim}') <> ''
+                then 'name-kept'
+            when (select external_user_id from conv_people where id = '{victim}') <> 'gone-user'
+                then 'id-lost'
+            when exists (select 1 from conv_handles
+                         where id = '00000000-0000-7000-8000-000000000294') then 'old-handle'
+            when (select text from conv_interactions
+                  where id = '00000000-0000-7000-8000-000000000295') <> '' then 'public-text'
+            when (select text from conv_interactions
+                  where id = '00000000-0000-7000-8000-000000000296') <> '' then 'private-text'
+            when (select text from conv_interactions
+                  where id = '00000000-0000-7000-8000-00000000029e') <> '' then 'replay-text'
+            when exists (select 1 from memory_episodes
+                         where id = '00000000-0000-7000-8000-000000000297') then 'episode'
+            when exists (select 1 from memory_facts
+                         where id = '00000000-0000-7000-8000-000000000298') then 'fact'
+            when (select active from x_monitors where id = '{watch}') then 'watch-active'
+            when (select handle from conv_people where id = '{other_person}') <> 'kept'
+                then 'other-account'
+            when (select text from conv_interactions
+                  where id = '00000000-0000-7000-8000-000000000299') <> 'kept'
+                then 'other-account-text'
+            when not (select active from x_monitors where id = '{other_watch}')
+                then 'other-watch'
+            when (select handle from conv_people
+                  where id = '00000000-0000-7000-8000-00000000029c') <> 'tenant'
+                then 'other-tenant'
             else 'ok' end;
     """)
     assert result == "ok"

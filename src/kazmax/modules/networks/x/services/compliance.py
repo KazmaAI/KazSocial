@@ -65,7 +65,3 @@ class XComplianceService:
     async def run_due(self, ctx: Context) -> int:
         """Start the jobs that are due."""
         not_wired("x.workflow.compliance.schedule")
-
-    async def check_deletion_deadline(self, ctx: Context) -> int:
-        """How many stored deletions are still unfinished after X's 24 hours."""
-        not_wired("x.workflow.compliance.deadline")

@@ -42,7 +42,7 @@ def on_network_deletion(
 ) -> None:
     """Handler for a deletion on a network. The payload has no content.
 
-    The row change is ``kazmax_flows_delete_answer``.
+    The row change is the trigger ``conv_network_deletions_flows``.
     """
     del ctx, network, account, external_id, kind, when
     not_wired("flows.deletion.answer")

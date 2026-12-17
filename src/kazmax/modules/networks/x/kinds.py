@@ -18,7 +18,7 @@ def on_network_deletion(
 ) -> None:
     """Handler for a deletion on X. The payload has no content.
 
-    The row change is ``kazmax_x_delete_post``.
+    The row change is the trigger ``conv_network_deletions_x``.
     """
     del ctx, network, account, external_id, kind, when
     not_wired("x.workflow.compliance.forget")

@@ -317,46 +317,78 @@ alter table forget_ledger enable row level security;
 alter table forget_ledger force row level security;
 create policy forget_ledger_tenant on forget_ledger using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- Memory that came only from one post or person on one account.
-create function kazmax_memory_delete_derived(p_tenant uuid, p_account uuid, p_external text)
-    returns void
+-- A fact that also cites another source is kept. Deleting the episode
+-- clears only source_episode_id. Its vectors stay.
+-- A summary is not one post. Summaries of the affected person, and summaries
+-- of this account with no person, are marked stale and their body cleared
+-- so deleted text is not kept inside them. Other people's summaries stay.
+create function kazmax_memory_on_network_deletion()
+    returns trigger
     language plpgsql
     as $$
+declare
+    episodes uuid[];
+    facts uuid[];
+    people uuid[];
+    person uuid;
 begin
-    delete from memory_fact_history
-        where fact_id in (
-            select id from memory_facts
-            where tenant_id = p_tenant
-              and account_id = p_account
-              and (source_ref = p_external or source_episode_id in (
-                  select id from memory_episodes
-                  where tenant_id = p_tenant
-                    and account_id = p_account
-                    and source_id = p_external
-              ))
-        );
+    if NEW.subject = 'content' then
+        select coalesce(array_agg(id), '{}'),
+               coalesce(array_agg(person_id) filter (where person_id is not null), '{}')
+            into episodes, people
+            from memory_episodes
+            where tenant_id = NEW.tenant_id
+              and account_id = NEW.account_id
+              and source_id = NEW.external_id;
+        select coalesce(array_agg(id), '{}') into facts
+            from memory_facts
+            where tenant_id = NEW.tenant_id
+              and account_id = NEW.account_id
+              and (
+                  source_ref = NEW.external_id
+                  or (
+                      source_episode_id = any (episodes)
+                      and (source_ref is null or source_ref = ''
+                           or source_ref = NEW.external_id)
+                  )
+              );
+    elsif NEW.subject = 'person' then
+        person := kazmax_person_by_external(
+            NEW.tenant_id, NEW.account_id, NEW.external_id);
+        people := case when person is null then '{}' else array[person] end;
+        select coalesce(array_agg(id), '{}') into episodes
+            from memory_episodes
+            where tenant_id = NEW.tenant_id
+              and account_id = NEW.account_id
+              and (source_id = NEW.external_id
+                   or (person is not null and person_id = person));
+        select coalesce(array_agg(id), '{}') into facts
+            from memory_facts
+            where tenant_id = NEW.tenant_id
+              and account_id = NEW.account_id
+              and (source_ref = NEW.external_id
+                   or source_episode_id = any (episodes)
+                   or (person is not null and person_id = person));
+    else
+        return NEW;
+    end if;
     delete from memory_vectors
-        where tenant_id = p_tenant
+        where tenant_id = NEW.tenant_id
           and (
-              (owner_kind = 'episode' and owner_id in (
-                  select id from memory_episodes
-                  where tenant_id = p_tenant and account_id = p_account and source_id = p_external
-              ))
-              or (owner_kind = 'fact' and owner_id in (
-                  select id from memory_facts
-                  where tenant_id = p_tenant and account_id = p_account and source_ref = p_external
-              ))
+              (owner_kind = 'episode' and owner_id = any (episodes))
+              or (owner_kind = 'fact' and owner_id = any (facts))
           );
-    delete from memory_facts
-        where tenant_id = p_tenant
-          and account_id = p_account
-          and (source_ref = p_external or source_episode_id in (
-              select id from memory_episodes
-              where tenant_id = p_tenant and account_id = p_account and source_id = p_external
-          ));
-    delete from memory_episodes
-        where tenant_id = p_tenant
-          and account_id = p_account
-          and source_id = p_external;
+    delete from memory_facts where tenant_id = NEW.tenant_id and id = any (facts);
+    delete from memory_episodes where tenant_id = NEW.tenant_id and id = any (episodes);
+    update memory_summaries
+        set stale = true, body = ''
+        where tenant_id = NEW.tenant_id
+          and account_id = NEW.account_id
+          and (person_id is null or person_id = any (people));
+    return NEW;
 end;
 $$;
+
+create trigger conv_network_deletions_memory
+    after insert on conv_network_deletions
+    for each row execute function kazmax_memory_on_network_deletion();
