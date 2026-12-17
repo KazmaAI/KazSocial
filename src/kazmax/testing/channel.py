@@ -14,6 +14,7 @@ from kazmax.modules.conversations.ports import NetworkPort
 from kazmax.testing.support import (
     adapter_subclasses,
     has_deletion_handler,
+    port_method_problems,
     private_kind_inserts,
     shared_problems,
 )
@@ -31,8 +32,11 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
 
     installed = tuple(find_builtin() if installed is None else installed)
     out = shared_problems(module, installed)
-    if not adapter_subclasses(module, ChannelPort):
+    adapters = adapter_subclasses(module, ChannelPort)
+    if not adapters:
         out.append(f"{module.id}: no adapter implements ChannelPort")
+    for cls in adapters:
+        out.extend(f"{module.id}: {item}" for item in port_method_problems(cls, ChannelPort))
     if adapter_subclasses(module, NetworkPort):
         out.append(f"{module.id}: a staff channel implements NetworkPort")
     if has_deletion_handler(module):

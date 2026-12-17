@@ -11,9 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
-Step 5 is complete. Step 6a is complete. Step 6b is under review repair
-(approval cards, lifts, the reply window and floors are repaired;
-conformance is not).
+Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Mismatch count 0.
 `core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
@@ -22,7 +20,7 @@ Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,884 pass, including the schema load when
+- **Tests:** 1,886 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -251,6 +249,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b complete after the review repairs. An outside module
+  passes `kazmax.testing` through the `kazmax.modules` entry-point path.
+  Each claimed check has a negative. `moderation` names `external_user_id`.
+  1,886 tests. 2,681 options. Next: step 7, the profiles.
 - **17 Dec 2026**, step 6b repair, floors. Instagram can publish. The missing
   feed on Messenger and WhatsApp is a capability. The WhatsApp Business
   Messaging Policy was opened. 1,884 tests. 2,681 options.

@@ -14,7 +14,6 @@ from kazmax.kernel.registry import RegistryKind, declarations, registry_problems
 from kazmax.kernel.sql import module_sql
 from kazmax.options.anchors import legacy_tables
 from kazmax.options.gates import adapter_registration_problems, stub_problems
-from kazmax.options.registry import by_id
 from kazmax.kernel.base import Adapter
 
 _PRIVATE = re.compile(
@@ -37,7 +36,7 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     out.extend(item for item in record_problems(installed) if item.startswith(f"{module.id}:"))
     out.extend(item for item in table_problems(installed, legacy_tables()) if item.startswith(f"{module.id}:")
                or item.startswith(tuple(f"{name}:" for name in _tables(module))))
-    out.extend(_not_wired(module))
+    out.extend(_not_wired(module, installed))
     return out
 
 
@@ -90,9 +89,50 @@ def _adapters(module: ModuleInfo) -> list[type[Adapter]]:
     return found
 
 
-def _not_wired(module: ModuleInfo) -> list[str]:
+def _option_index(installed: Sequence[ModuleInfo]) -> dict:
+    """Options of the installed modules, including one found through an entry point.
+
+    ``by_id`` knows the built-in modules only. A check of an outside module
+    uses the modules it was given.
+    """
+    from kazmax.kernel.registry import RegistryKind, declarations
+    from kazmax.options.model import Option
+    from kazmax.options.registry import area_options
+
+    opts = {opt.id: opt for opt in area_options()}
+    for module in installed:
+        items, problems = declarations(module)
+        if problems:
+            continue
+        for kind, item in items:
+            if kind is RegistryKind.OPTIONS and isinstance(item, Option):
+                opts[item.id] = item
+    return opts
+
+
+def port_method_problems(cls: type, port: type) -> list[str]:
+    """A missing port method, or one whose parameter names are not the port's."""
+    import inspect
+
+    out = []
+    for name in sorted(getattr(port, "__abstractmethods__", ())):
+        if name in getattr(cls, "__abstractmethods__", ()):
+            out.append(f"{cls.__name__} missing port method {name}")
+            continue
+        impl = getattr(cls, name, None)
+        original = getattr(port, name, None)
+        if impl is None or original is None:
+            continue
+        got = [p.name for p in inspect.signature(impl).parameters.values()]
+        want = [p.name for p in inspect.signature(original).parameters.values()]
+        if got != want:
+            out.append(f"{cls.__name__}.{name} wrong port signature")
+    return out
+
+
+def _not_wired(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
     classes = _adapters(module)
-    options = by_id()
+    options = _option_index(installed)
     out = adapter_registration_problems(classes, options)
     out.extend(stub_problems(classes, options))
     return [f"{module.id}: {item}" for item in out]

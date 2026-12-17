@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from kazmax.kernel.loader import ModuleInfo
+from kazmax.kernel.sql import module_sql
 from kazmax.modules.conversations.ports import NetworkPort
 from kazmax.testing.support import (
     adapter_subclasses,
     has_deletion_handler,
     interaction_kinds,
+    port_method_problems,
     private_kind_inserts,
     shared_problems,
+)
+
+_DELETION_TRIGGER = re.compile(
+    r"create\s+trigger\s+\w+\b[^;]*?\bon\s+conv_network_deletions\b",
+    re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -27,10 +35,15 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
 
     installed = tuple(find_builtin() if installed is None else installed)
     out = shared_problems(module, installed)
-    if not adapter_subclasses(module, NetworkPort):
+    adapters = adapter_subclasses(module, NetworkPort)
+    if not adapters:
         out.append(f"{module.id}: no adapter implements NetworkPort")
+    for cls in adapters:
+        out.extend(f"{module.id}: {item}" for item in port_method_problems(cls, NetworkPort))
     if not has_deletion_handler(module):
         out.append(f"{module.id}: no on_network_deletion")
+    if not _DELETION_TRIGGER.search(module_sql(module.path)):
+        out.append(f"{module.id}: no SQL trigger on conv_network_deletions")
     declared, read_problems = declarations(module)
     out.extend(f"{module.id}: {item}" for item in read_problems)
     if not any(kind is RegistryKind.NETWORKS for kind, _item in declared):

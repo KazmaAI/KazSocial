@@ -139,7 +139,7 @@ class ModerationInput:
     stage: ModerationStage
     text: str
     language: str | None = None
-    x_user_id: str | None = None
+    external_user_id: str | None = None
     account_id: ConnectedAccountId | None = None
     links: tuple[str, ...] = ()
     media: tuple[MediaRef, ...] = ()
@@ -216,7 +216,7 @@ class Blocklist:
 @dataclass(frozen=True, slots=True)
 class BlocklistEntry:
     list_id: BlocklistId
-    value: str  # folded text, an X user id, or a domain
+    value: str  # folded text, an external user id, or a domain
     note: str = ""
     expires_at: datetime | None = None
     added_by: MemberId | None = None
@@ -254,9 +254,9 @@ class InjectionFinding:
 
 @dataclass(frozen=True, slots=True)
 class AccountSignals:
-    """What X says about an account, for bot detection."""
+    """What a network says about an account, for bot detection."""
 
-    x_user_id: str
+    external_user_id: str
     created_at: datetime | None
     followers: int
     following: int
@@ -270,7 +270,7 @@ class AccountSignals:
 
 @dataclass(frozen=True, slots=True)
 class BotScore:
-    x_user_id: str
+    external_user_id: str
     score: float
     reasons: tuple[str, ...] = ()
 
@@ -373,7 +373,7 @@ class ModerationStorePort(Port):
 
     @abstractmethod
     async def match_blocklists(
-        self, ctx: Context, folded_text: str, x_user_id: str | None, domains: tuple[str, ...]
+        self, ctx: Context, folded_text: str, external_user_id: str | None, domains: tuple[str, ...]
     ) -> tuple[BlocklistHit, ...]:
         """Every entry that matches."""
 

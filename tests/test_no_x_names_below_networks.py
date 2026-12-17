@@ -24,6 +24,15 @@ KEPT_UNTIL = (
     ("src/kazmax/modules/tenancy/services/permissions.py", "x_account.view", "step 8"),
     ("src/kazmax/config/flags.py", "community_notes", "step 8"),
     ("src/kazmax/modules/observability/ports.py", "privacy.x_compliance_failed", "step 8"),
+    ("src/kazmax/modules/channels/notifiers/store_postgres.py", "x_account_id", "step 8"),
+    ("src/kazmax/modules/metering/services/service.py", "x_account_id", "step 8"),
+    ("src/kazmax/modules/scheduling/services/campaigns.py", "x_account_id", "step 8"),
+    ("src/kazmax/options/anchors.py", "X_OPERATIONS", "step 8"),
+    ("src/kazmax/options/anchors.py", "x_operation_ids", "step 8"),
+    ("src/kazmax/ui/pages.py", "x_compliance", "step 8"),
+    ("src/kazmax/ui/pages.py", "x_account", "step 8"),
+    ("src/kazmax/ui/pages.py", "x_quota", "step 8"),
+    ("src/kazmax/ui/pages.py", "x_apps", "step 8"),
 )
 
 _SCAN = ("modules", "kernel", "ports", "options", "ui", "api")
@@ -112,16 +121,49 @@ def _sql_hits(path: Path, text: str) -> list[str]:
     return hits
 
 
+def _kept(path: Path, token: str) -> bool:
+    try:
+        relative = path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return False
+    return any(relative == item[0] and token == item[1] for item in KEPT_UNTIL)
+
+
+def _identifier_hits(path: Path, text: str) -> list[str]:
+    """Python names, not only enum values. A field such as ``x_user_id`` is a name."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    where = path.relative_to(ROOT).as_posix() if path.is_absolute() else path.as_posix()
+    hits: list[str] = []
+    for node in ast.walk(tree):
+        tokens: list[tuple[str, int]] = []
+        if isinstance(node, ast.arg):
+            tokens.append((node.arg, node.lineno))
+        elif isinstance(node, ast.Name):
+            tokens.append((node.id, node.lineno))
+        elif isinstance(node, ast.Attribute):
+            tokens.append((node.attr, node.lineno))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            tokens.append((node.target.id, node.lineno))
+        for token, line in tokens:
+            if _x_idea(token) and not _kept(path, token):
+                hits.append(f"{where}:{line} name {token}")
+    return hits
+
+
 def x_names() -> list[str]:
-    """Enum values, check-constraint literals and columns that name an X idea."""
+    """Enum values, Python names, check-constraint literals and columns that name an X idea."""
     hits: list[str] = []
     for path in _sources():
         text = path.read_text(encoding="utf-8")
         if path.suffix == ".py":
             hits.extend(_enum_hits(path, text))
+            hits.extend(_identifier_hits(path, text))
         else:
             hits.extend(_sql_hits(path, text))
-    return sorted(hits)
+    return sorted(set(hits))
 
 
 def test_no_module_below_networks_x_names_x_in_a_closed_list() -> None:

@@ -62,6 +62,6 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         self._not_wired()
 
     async def match_blocklists(
-        self, ctx: Context, folded_text: str, x_user_id: str | None, domains: tuple[str, ...]
+        self, ctx: Context, folded_text: str, external_user_id: str | None, domains: tuple[str, ...]
     ) -> tuple[BlocklistHit, ...]:
         self._not_wired()

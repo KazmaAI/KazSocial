@@ -1466,7 +1466,11 @@ Still before wiring anything:
    floors, titles in both languages, the port signatures, tables and row
    security, the deletion handler, private kinds, records, imports and
    `NotWired`. The package may import the kernel, the options package and a
-   module's ports. The four networks and `channels` pass. Removing one network
+   module's ports. The check reads the options of the modules it was given,
+   so a package loaded through the `kazmax.modules` entry-point group passes
+   the same way. A network module needs a SQL trigger on `conv_network_deletions`;
+   a Python function of that name is not enough. Each claimed check has a
+   negative sample. The four networks and `channels` pass. Removing one network
    from the installed modules leaves the rest loading, with its registries
    and its schema. Removing `channels` also removes `networks.x`, because
    X requires it. The step 6b names in `KEPT_UNTIL` are gone:
@@ -1477,6 +1481,7 @@ Still before wiring anything:
    | `x_oauth1` | `oauth1_token` | `security` `TOKEN_SHAPE_NAMES` |
    | `requester_x_user_id` | `requester_external_user_id` | `TicketingPort.find_tickets` and `TicketDraft` |
    | `x_user_id` | `external_user_id` | `CrmPort.find_contact` and `CrmContact` |
+   | `x_user_id` | `external_user_id` | `moderation` `ModerationInput`, `AccountSignals`, `BotScore` and the blocklist lookup |
    | `x_post_id` | `external_post_id` | `CrmInteraction` |
 
    Moved, with the same signatures unless the line says otherwise:

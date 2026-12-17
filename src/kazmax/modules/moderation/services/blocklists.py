@@ -41,7 +41,7 @@ class BlocklistService:
         not_wired("moderation.blocklists.import")
 
     async def match(
-        self, ctx: Context, text: str, x_user_id: str | None, links: tuple[str, ...]
+        self, ctx: Context, text: str, external_user_id: str | None, links: tuple[str, ...]
     ) -> tuple[BlocklistHit, ...]:
         """Every entry *text*, the sender or the links match."""
         not_wired("moderation.blocklists.match")
