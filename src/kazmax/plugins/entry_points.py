@@ -12,7 +12,7 @@ from importlib.metadata import EntryPoint, entry_points
 
 from kazmax.kernel.errors import not_wired
 from kazmax.options.model import Option
-from kazmax.ports.plugins import ADAPTERS_GROUP, OPTIONS_GROUP
+from kazmax.modules.plugins.ports import ADAPTERS_GROUP, OPTIONS_GROUP
 
 logger = logging.getLogger(__name__)
 

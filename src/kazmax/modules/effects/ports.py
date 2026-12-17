@@ -4,8 +4,8 @@ Every action that changes something outside KazmaX (a post, a reply, a
 message, a webhook) is recorded before it runs and after it returns
 (docs/06-architecture.md, rules 3 and 4):
 
-1. the stop-all switch is checked (``kazmax.modules.governor.ports.KillSwitchPort.engaged_for``,
-   the one answer, owned by approvals);
+1. the stop-all switch is checked (the governor's ``KillSwitchPort.engaged_for``,
+   the one answer; the service takes that port and does not import the governor);
 2. an intent is written with its idempotency key (:meth:`EffectJournalPort.begin`);
 3. the action runs;
 4. its :class:`~kazmax.kernel.effects.EffectResult` is recorded (done, refused or unknown).

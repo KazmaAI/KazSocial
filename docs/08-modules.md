@@ -1698,6 +1698,8 @@ Still before wiring anything:
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)
    for modules, and run `scripts/gen_catalog.py --write`.
+   The leftovers named in docs/09 are settled first. The map is
+   "Step 8 leftovers" below. The doc rewrite follows that commit.
 9. The first working path: the Personal profile, X summons and mentions by
    polling, first on the simulator, then on a live account; a local model;
    approvals in Telegram; Postgres. A module's contract becomes `frozen`
@@ -1710,6 +1712,169 @@ Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
 options that change module (such as `behaviour.engagement.*`, which moves
 to `governor`) take the new module's prefix now.
+
+## Step 8 leftovers
+
+Settled on 17 Dec 2026. Nothing was wired. The web UI stack is still not
+chosen, so `kazmax.api` and `kazmax.ui` stay.
+
+### Events
+
+`kazmax.events.catalog.EVENT_TYPES` is now the event registry. Each module
+declares its types in `events.py`. A shared event carries the network in
+its payload. An event that only X has is declared by `networks.x`.
+
+| Old id | New home |
+|---|---|
+| `tenant.created` | `tenancy.organisation_created` |
+| `workspace.created` | `tenancy.workspace_created` |
+| `member.invited` | `tenancy.member_invited` |
+| `member.joined` | `tenancy.member_joined` |
+| `member.removed` | `tenancy.member_removed` |
+| `role.changed` | `tenancy.role_changed` |
+| `config.changed` | `tenancy.setting_changed` |
+| `feature_flag.changed` | `tenancy.feature_flag_changed` |
+| `sign_in.succeeded` | `identity.sign_in_succeeded` |
+| `sign_in.failed` | `identity.sign_in_failed` |
+| `api_key.created` | `identity.api_key_created` |
+| `api_key.revoked` | `identity.api_key_revoked` |
+| `x_account.connected` | `conversations.account_connected` |
+| `x_account.disconnected` | `conversations.account_disconnected` |
+| `x_account.restricted` | `conversations.account_restricted` |
+| `x_account.access_revoked` | `conversations.account_access_revoked` |
+| `draft.created` | `conversations.draft_created` |
+| `draft.updated` | `conversations.draft_updated` |
+| `post.published` | `conversations.publication_published` |
+| `post.failed` | `conversations.publication_failed` |
+| `post.outcome_unknown` | `conversations.publication_outcome_unknown` |
+| `post.deleted` | `conversations.publication_deleted` |
+| `reply.published` | `conversations.reply_published` |
+| `mention.received` | `conversations.mention_received` |
+| `dm.received` | `conversations.private_received` |
+| `dm.sent` | `conversations.private_sent` |
+| `audience.person_seen` | `conversations.person_seen` |
+| `x_compliance.deletion_applied` | `conversations.content_deleted_on_network` |
+| `x_token.refreshed` | `x.token_refreshed` |
+| `x_token.failed` | `x.token_failed` |
+| `chat.received` | `x.chat_received` |
+| `chat.sent` | `x.chat_sent` |
+| `monitor.matched` | `x.monitor_matched` |
+| `community_note.detected` | `x.community_note_detected` |
+| `approval.requested` | `approvals.requested` |
+| `approval.decided` | `approvals.decided` |
+| `approval.expired` | `approvals.expired` |
+| `kill_switch.engaged` | `governor.kill_switch_engaged` |
+| `kill_switch.released` | `governor.kill_switch_released` |
+| `escalation.raised` | `governor.escalation_raised` |
+| `post.scheduled` | `schedule.post_scheduled` |
+| `schedule.paused` | `schedule.paused` |
+| `schedule.resumed` | `schedule.resumed` |
+| `campaign.started` | `schedule.campaign_started` |
+| `campaign.paused` | `schedule.campaign_paused` |
+| `campaign.resumed` | `schedule.campaign_resumed` |
+| `campaign.cancelled` | `schedule.campaign_cancelled` |
+| `campaign.finished` | `schedule.campaign_finished` |
+| `quota.near_limit` | `metering.quota_near_limit` |
+| `quota.exhausted` | `metering.quota_exhausted` |
+| `plan.changed` | `metering.plan_changed` |
+| `invoice.issued` | `metering.invoice_issued` |
+| `model.budget_near_limit` | `model.budget_near_limit` |
+| `model.fallback_used` | `model.fallback_used` |
+| `memory.fact_added` | `memory.fact_added` |
+| `memory.fact_changed` | `memory.fact_changed` |
+| `memory.forgotten` | `memory.forgotten` |
+| `dsr.received` | `privacy.dsr_received` |
+| `dsr.completed` | `privacy.dsr_completed` |
+| `dsr.rejected` | `privacy.dsr_rejected` |
+| `legal_hold.placed` | `privacy.legal_hold_placed` |
+| `legal_hold.released` | `privacy.legal_hold_released` |
+| `retention.applied` | `privacy.retention_applied` |
+| `consent.recorded` | `privacy.consent_recorded` |
+| `consent.withdrawn` | `privacy.consent_withdrawn` |
+| `breach.recorded` | `privacy.breach_recorded` |
+| `tenant.offboarded` | `privacy.organisation_erased` |
+| `moderation.flagged` | `moderation.flagged` |
+| `webhook.failed` | `events.webhook_failed` |
+| `webhook.endpoint_disabled` | `events.webhook_endpoint_disabled` |
+| `alert.fired` | `observability.alert_fired` |
+| `alert.resolved` | `observability.alert_resolved` |
+| `plugin.installed` | `plugins.installed` |
+| `plugin.enabled` | `plugins.enabled` |
+| `plugin.disabled` | `plugins.disabled` |
+| `plugin.removed` | `plugins.removed` |
+| `job.dead_lettered` | `jobs.dead_lettered` |
+| `effect.outcome_unknown` | `effects.outcome_unknown` |
+| `effect.reconciled` | `effects.reconciled` |
+| `secret.rotated` | `security.secret_rotated` |
+| `encryption_key.rotated` | `security.encryption_key_rotated` |
+| `audit.exported` | `audit.exported` |
+| `audit.chain_broken` | `audit.chain_broken` |
+| `backup.completed` | `backups.completed` |
+| `backup.failed` | `backups.failed` |
+| `restore_drill.completed` | `backups.restore_drill_completed` |
+| `migration.applied` | `storage.migration_applied` |
+| `object.malware_found` | `objects.malware_found` |
+
+Flows already declared `flows.created`, `flows.updated`, `flows.paused`,
+`flows.run_started`, `flows.run_finished`, `flows.run_refused` and
+`flows.run_unknown`. Those ids did not change.
+
+### Flags, alerts, pages, permissions, operations
+
+| Old | New home |
+|---|---|
+| feature flag `community_notes` in `kazmax.config.flags` | `x.community_notes` in `kazmax.modules.networks.x.flags` (registry kind `flags`) |
+| alert `privacy.x_compliance_failed` | `privacy.network_compliance_failed` |
+| alert `x.token_failed` | `network.token_failed` |
+| page `x_accounts` `/x-accounts`, option `ui.page.x_accounts` | page `network_accounts` `/network-accounts`, option `ui.page.network_accounts` |
+| page `x_account` `/x-accounts/{x_account_id}`, option `ui.page.x_account` | page `network_account` `/network-accounts/{account_id}`, option `ui.page.network_account` |
+| page `x_quota` `/x-accounts/quota`, option `ui.page.x_quota` | page `network_quota` `/network-accounts/quota`, option `ui.page.network_quota` |
+| page `x_apps` `/x-accounts/apps`, option `ui.page.x_apps` | page `network_apps` `/network-accounts/apps`, option `ui.page.network_apps` |
+| page `x_compliance` `/governance/x-compliance`, option `ui.page.x_compliance` | page `network_compliance` `/governance/network-compliance`, option `ui.page.network_compliance` |
+| permission `x_account.view` | `network_account.view` |
+| permission `x_account.connect` | `network_account.connect` |
+| permission `x_account.manage` | `network_account.manage` |
+| permission `x_account.profile` | `network_account.profile` |
+| permission `x_app.view` | `network_app.view` |
+| permission `x_app.manage` | `network_app.manage` |
+| `X_OPERATIONS`, `x_operation_ids` in `kazmax.options.anchors` | `operation_ids` in the same file. It still reads `networks/x/adapters/operations.json`. Options cannot import that adapter. |
+| parameter `x_account_id` on notification rules, `rules_for`, `record_post` and `CampaignService.create` | `account_id`, the connected account. The campaigns table already uses that column name. |
+
+The X REST resources stay in `kazmax.api.resources`. `Resource` sits in the
+API package, and a module cannot import it. The accounts resource names
+`ACCOUNT_DETAILS_TABLE` from `kazmax.modules.networks.x.ports`, whose value
+is the table `x_account_details`. The pages stay in `kazmax.ui` for the same
+reason: `Page` lives there. Both packages stay until the UI stack is chosen.
+
+### What left the legacy tree
+
+| Old | New home |
+|---|---|
+| `kazmax.ports.plugins` (`PluginManifest`, `PluginRegistryPort`, `PluginInstallation`, `InstallStatus`) | `kazmax.modules.plugins.ports` |
+| `kazmax.adapters.storage.plugins.PostgresPluginRegistry` | `kazmax.modules.plugins.adapters.postgres.PostgresPluginRegistry` |
+| table `plugin_installations` in `kazmax/db/migrations/0022_plugins_backups.sql` | `kazmax.modules.plugins.migrations/0001_plugins.sql`. The legacy file stays as a stub so its version does not shift. |
+| options `plugins.*` in `kazmax.options.areas.platform` | `kazmax.modules.plugins.options`. The ids are unchanged. |
+| `kazmax.services.effects.service.EffectService` (`perform`, `dispatch_pending`, `reconcile_unknown`, `resolve_by_person`) | `kazmax.modules.effects.services.service.EffectService` |
+| `SUPPORT` name `kazmax.authz` | removed. There is no such package. Permissions and roles are tenancy's, under `authz.` |
+
+`kazmax.plugins` (discovery, compatibility, signatures, wiring) stays. Those
+functions are the loader, they are already wired, and docs/08 puts that
+loader with the kernel rather than in a product module. The plugins module
+is not named by any profile, so a profile does not turn it on. The table is
+still created. The loader does not ask the profile.
+
+`EffectService` takes two private protocols, `_StopSwitch` and `_Outbox`,
+in its own file. The governor's `KillSwitchPort` satisfies the stop switch.
+The events module's `OutboxPort` satisfies the outbox. Effects does not
+import either module: the governor is a higher layer, and events already
+requires effects. The stop switch is not redeclared as an effects port.
+
+The permission and role catalogues still live in tenancy's `services/`.
+Only the ids that named an X account or an X app changed. Moving every
+permission into `permissions.py` would rename the whole catalogue so each
+id sits under a module prefix. That rename is not part of this step.
+
+`KEPT_UNTIL` in `tests/test_no_x_names_below_networks.py` is empty.
 
 ## Open questions
 

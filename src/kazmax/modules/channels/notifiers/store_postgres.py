@@ -40,7 +40,7 @@ class PostgresNotificationStore(Adapter, NotificationStore):
         self._not_wired()
 
     async def rules_for(
-        self, ctx: Context, event_type: str, *, workspace_id: WorkspaceId | None, x_account_id: UUID | None
+        self, ctx: Context, event_type: str, *, workspace_id: WorkspaceId | None, account_id: UUID | None
     ) -> tuple[NotificationRule, ...]:
         self._not_wired()
 

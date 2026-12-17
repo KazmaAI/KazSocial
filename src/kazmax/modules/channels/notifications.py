@@ -92,7 +92,7 @@ class NotificationRule:
     urgency: Urgency = Urgency.NORMAL
     digest: DigestCadence = DigestCadence.NONE
     workspace_id: WorkspaceId | None = None
-    x_account_id: UUID | None = None
+    account_id: UUID | None = None
     #: Escalate to *escalate_to* when nobody has read it within this many minutes (0: never).
     escalate_after_minutes: int = 0
     escalate_to: tuple[RecipientRef, ...] = ()
@@ -217,7 +217,7 @@ class NotificationStore(Port):
 
     @abstractmethod
     async def rules_for(
-        self, ctx: Context, event_type: str, *, workspace_id: WorkspaceId | None, x_account_id: UUID | None
+        self, ctx: Context, event_type: str, *, workspace_id: WorkspaceId | None, account_id: UUID | None
     ) -> tuple[NotificationRule, ...]:
         """The rules an event matches."""
 

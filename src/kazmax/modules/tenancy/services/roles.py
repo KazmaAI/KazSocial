@@ -36,7 +36,7 @@ _READ_ONLY = frozenset(p for p in PERMISSIONS if p.endswith(".view")) - OPERATOR
 _VIEWER = SELF_PERMISSIONS | {
     "tenant.view",
     "workspace.view",
-    "x_account.view",
+    "network_account.view",
     "post.view",
     "draft.view",
     "schedule.view",

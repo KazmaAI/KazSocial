@@ -24,8 +24,8 @@ from kazmax.options.areas.platform import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
 
 #: The platform areas not yet moved into modules; each moved one is found among the modules below.
-LEGACY_PORTS = ("plugins",)
-LEGACY_ADAPTERS = ("storage",)
+LEGACY_PORTS: tuple[str, ...] = ()
+LEGACY_ADAPTERS: tuple[str, ...] = ()
 #: The platform's modules: layers 1 and 2 (docs/08-modules.md), and scheduling, which left the platform area.
 PLATFORM_MODULES = tuple(m for m in find_builtin() if m.manifest.layer <= 2 or m.manifest.id == "scheduling")
 PORT_MODULES = (*(f"{m.package}.ports" for m in PLATFORM_MODULES),

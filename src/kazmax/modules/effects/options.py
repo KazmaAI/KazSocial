@@ -42,22 +42,22 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "effects.outbox", _M,
         B("Run recorded actions after commit", "تنفيذ الإجراءات المسجّلة بعد الحفظ"),
-        "py:kazmax.services.effects.service:EffectService.dispatch_pending",
+        "py:kazmax.modules.effects.services.service:EffectService.dispatch_pending",
     ),
     Option(
         "effects.perform", _M, B("One door for every outward action", "باب واحد لكل إجراء خارجي"),
-        "py:kazmax.services.effects.service:EffectService.perform",
+        "py:kazmax.modules.effects.services.service:EffectService.perform",
         requires=("effects.journal.postgres",),
-        notes="Asks approvals' KillSwitchPort.engaged_for before acting, then journals the action.",
+        notes="Asks the governor's KillSwitchPort.engaged_for before acting, then journals the action.",
     ),
     Option(
         "effects.reconcile", _M, B("Reconcile unknown outcomes", "حسم النتائج غير المعروفة"),
-        "py:kazmax.services.effects.service:EffectService.reconcile_unknown",
+        "py:kazmax.modules.effects.services.service:EffectService.reconcile_unknown",
         notes="Checks the other side; never retries blindly.",
     ),
     Option(
         "effects.resolve_by_person", _M,
         B("A person decides an unknown outcome", "شخص يحسم نتيجة غير معروفة"),
-        "py:kazmax.services.effects.service:EffectService.resolve_by_person",
+        "py:kazmax.modules.effects.services.service:EffectService.resolve_by_person",
     ),
 )

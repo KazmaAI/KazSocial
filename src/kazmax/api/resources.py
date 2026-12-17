@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from kazmax.api.contract import HttpMethod, RateClass, RouteAuth
 from kazmax.kernel.i18n import Bilingual as B
+from kazmax.modules.networks.x.ports import ACCOUNT_DETAILS_TABLE
 
 
 @dataclass(frozen=True, slots=True)
@@ -834,33 +835,34 @@ RESOURCES: tuple[Resource, ...] = (
         "X developer apps",
         "تطبيق مطوّري إكس",
         "تطبيقات مطوّري إكس",
-        "x_app.view",
-        "x_app.manage",
+        "network_app.view",
+        "network_app.manage",
     ),
     R(
         "x-accounts",
-        "x_account_details",
+        ACCOUNT_DETAILS_TABLE,
         "x",
         "X account",
         "X accounts",
         "حساب إكس",
         "حسابات إكس",
-        "x_account.view",
-        "x_account.manage",
+        "network_account.view",
+        "network_account.manage",
         "LGUD",
-        delete="x_account.connect",
+        delete="network_account.connect",
         actions=(
-            _a(POST, "connect", "x_account.connect", "Connect an X account", "ربط حساب إكس", item=False),
-            _a(POST, "disconnect", "x_account.connect", "Disconnect an X account", "فصل حساب إكس"),
+            _a(POST, "connect", "network_account.connect", "Connect an X account",
+               "ربط حساب إكس", item=False),
+            _a(POST, "disconnect", "network_account.connect", "Disconnect an X account", "فصل حساب إكس"),
             _a(
                 POST,
                 "refresh-token",
-                "x_account.manage",
+                "network_account.manage",
                 "Renew the account's access",
                 "تجديد صلاحية وصول الحساب",
             ),
-            _a(GET, "capabilities", "x_account.view", "What the X plan allows", "ما تسمح به باقة إكس"),
-            _a(PUT, "profile", "x_account.profile", "Edit the X profile", "تعديل ملف إكس"),
+            _a(GET, "capabilities", "network_account.view", "What the X plan allows", "ما تسمح به باقة إكس"),
+            _a(PUT, "profile", "network_account.profile", "Edit the X profile", "تعديل ملف إكس"),
             _a(POST, "follow", "follow.manage", "Follow an account", "متابعة حساب"),
             _a(POST, "unfollow", "follow.manage", "Unfollow an account", "إلغاء متابعة حساب"),
             _a(POST, "block", "block.manage", "Block an account", "حظر حساب"),
@@ -1150,14 +1152,14 @@ RESOURCES: tuple[Resource, ...] = (
         "X webhook subscriptions",
         "اشتراك في خطاف إكس",
         "اشتراكات خطافات إكس",
-        "x_account.view",
-        "x_account.manage",
+        "network_account.view",
+        "network_account.manage",
         "LGCD",
         actions=(
             _a(
                 POST,
                 "validate",
-                "x_account.manage",
+                "network_account.manage",
                 "Ask X to validate the webhook",
                 "طلب التحقق من الخطاف من إكس",
             ),
@@ -1171,7 +1173,7 @@ RESOURCES: tuple[Resource, ...] = (
         "account activity events",
         "حدث نشاط حساب",
         "أحداث نشاط الحسابات",
-        "x_account.view",
+        "network_account.view",
         None,
         "LG",
     ),

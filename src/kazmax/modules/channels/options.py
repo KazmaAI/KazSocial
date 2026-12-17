@@ -280,7 +280,7 @@ OPTIONS = (
         B('Show who you are linked as', 'عرض الحساب المرتبط بك'),
         'py:kazmax.modules.channels.services.commands:Commands.whoami',),
     Option('channel.command.accounts', "channels",
-        B('Choose the X account to work on', 'اختيار حساب إكس للعمل عليه'),
+        B('Choose the connected account to work on', 'اختيار الحساب المتصل للعمل عليه'),
         'py:kazmax.modules.channels.services.commands:Commands.accounts',),
     Option('channel.command.queue', "channels",
         B('Show approvals waiting for you', 'عرض الاعتمادات التي تنتظرك'),

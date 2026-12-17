@@ -26,8 +26,8 @@ class Commands:
     whoami = CommandSpec("whoami", B("Show who you are linked as", "عرض الحساب المرتبط بك"))
     accounts = CommandSpec(
         "accounts",
-        B("Choose the X account to work on", "اختيار حساب إكس للعمل عليه"),
-        permission="x_account.view",
+        B("Choose the connected account to work on", "اختيار الحساب المتصل للعمل عليه"),
+        permission="network_account.view",
     )
     queue = CommandSpec(
         "queue", B("Show approvals waiting for you", "عرض الاعتمادات التي تنتظرك"), permission="approval.view"
@@ -71,7 +71,7 @@ class Commands:
     status = CommandSpec(
         "status",
         B("Show the accounts' status and quota", "عرض حالة الحسابات والحصة"),
-        permission="x_account.view",
+        permission="network_account.view",
     )
     stopall = CommandSpec(
         "stopall",

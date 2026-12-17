@@ -1,5 +1,8 @@
 """Plugins: packages that add adapters and options, and where each tenant turns them on.
 
+The installation record is ``plugin_installations``. Discovery and wiring stay in
+``kazmax.plugins``, which imports this contract.
+
 A plugin is a Python package. It publishes its adapters in the
 ``kazmax.adapters`` entry-point group (name: the option id, value:
 ``module:Class``) and its option declarations in ``kazmax.options`` (value:

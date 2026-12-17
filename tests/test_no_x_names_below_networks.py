@@ -15,25 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "kazmax"
 
 # (path relative to the repository, token, the step that removes it).
-# These are not enum values, check constraints or columns.
-KEPT_UNTIL = (
-    ("src/kazmax/ui/pages.py", "x_accounts", "step 8"),
-    ("src/kazmax/api/resources.py", "x_account_details", "step 8"),
-    ("src/kazmax/events/catalog.py", "x_account.connected", "step 8"),
-    ("src/kazmax/modules/channels/notifications.py", "x_account_id", "step 8"),
-    ("src/kazmax/modules/tenancy/services/permissions.py", "x_account.view", "step 8"),
-    ("src/kazmax/config/flags.py", "community_notes", "step 8"),
-    ("src/kazmax/modules/observability/ports.py", "privacy.x_compliance_failed", "step 8"),
-    ("src/kazmax/modules/channels/notifiers/store_postgres.py", "x_account_id", "step 8"),
-    ("src/kazmax/modules/metering/services/service.py", "x_account_id", "step 8"),
-    ("src/kazmax/modules/scheduling/services/campaigns.py", "x_account_id", "step 8"),
-    ("src/kazmax/options/anchors.py", "X_OPERATIONS", "step 8"),
-    ("src/kazmax/options/anchors.py", "x_operation_ids", "step 8"),
-    ("src/kazmax/ui/pages.py", "x_compliance", "step 8"),
-    ("src/kazmax/ui/pages.py", "x_account", "step 8"),
-    ("src/kazmax/ui/pages.py", "x_quota", "step 8"),
-    ("src/kazmax/ui/pages.py", "x_apps", "step 8"),
-)
+# Step 8 cleared this list. A later step adds a row only for a name it
+# cannot rename or move yet.
+KEPT_UNTIL: tuple[tuple[str, str, str], ...] = ()
 
 _SCAN = ("modules", "kernel", "ports", "options", "ui", "api")
 _IDEA = re.compile(

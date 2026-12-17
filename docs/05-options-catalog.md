@@ -954,7 +954,7 @@ calling it raises `NotWired`.
 | `channel.chat.broadcast` | Broadcast and server channels | قنوات البث والخوادم | stub | `py:kazmax.modules.channels.ports:ChatType.CHANNEL` |
 | `channel.chat.direct` | Direct chats | المحادثات الخاصة | stub | `py:kazmax.modules.channels.ports:ChatType.DIRECT` |
 | `channel.cli` | Command line | سطر الأوامر | stub | `py:kazmax.modules.channels.adapters.cli:CliChannel` |
-| `channel.command.accounts` | Choose the X account to work on | اختيار حساب إكس للعمل عليه | stub | `py:kazmax.modules.channels.services.commands:Commands.accounts` |
+| `channel.command.accounts` | Choose the connected account to work on | اختيار الحساب المتصل للعمل عليه | stub | `py:kazmax.modules.channels.services.commands:Commands.accounts` |
 | `channel.command.approve` | Approve a request | اعتماد طلب | stub | `py:kazmax.modules.channels.services.commands:Commands.approve` |
 | `channel.command.away` | Set out of office and who decides for you | تفعيل الغياب وتحديد من ينوب عنك | stub | `py:kazmax.modules.channels.services.commands:Commands.away` |
 | `channel.command.cancel` | Cancel what you are doing | إلغاء العملية الجارية | stub | `py:kazmax.modules.channels.services.commands:Commands.cancel` |
@@ -1161,10 +1161,10 @@ calling it raises `NotWired`.
 | `effects.idempotency_records` | Stored idempotency keys | مفاتيح منع التكرار المخزنة | stub | `table:idempotency_keys` |
 | `effects.journal.postgres` | Effect journal in Postgres | دفتر الإجراءات الخارجية في بوستغريس | stub | `py:kazmax.modules.effects.adapters.effects:PostgresEffectJournal` |
 | `effects.journal_records` | Effect journal records | سجلات دفتر الإجراءات | stub | `table:effect_journal` |
-| `effects.outbox` | Run recorded actions after commit | تنفيذ الإجراءات المسجّلة بعد الحفظ | stub | `py:kazmax.services.effects.service:EffectService.dispatch_pending` |
-| `effects.perform` | One door for every outward action | باب واحد لكل إجراء خارجي | stub | `py:kazmax.services.effects.service:EffectService.perform` |
-| `effects.reconcile` | Reconcile unknown outcomes | حسم النتائج غير المعروفة | stub | `py:kazmax.services.effects.service:EffectService.reconcile_unknown` |
-| `effects.resolve_by_person` | A person decides an unknown outcome | شخص يحسم نتيجة غير معروفة | stub | `py:kazmax.services.effects.service:EffectService.resolve_by_person` |
+| `effects.outbox` | Run recorded actions after commit | تنفيذ الإجراءات المسجّلة بعد الحفظ | stub | `py:kazmax.modules.effects.services.service:EffectService.dispatch_pending` |
+| `effects.perform` | One door for every outward action | باب واحد لكل إجراء خارجي | stub | `py:kazmax.modules.effects.services.service:EffectService.perform` |
+| `effects.reconcile` | Reconcile unknown outcomes | حسم النتائج غير المعروفة | stub | `py:kazmax.modules.effects.services.service:EffectService.reconcile_unknown` |
+| `effects.resolve_by_person` | A person decides an unknown outcome | شخص يحسم نتيجة غير معروفة | stub | `py:kazmax.modules.effects.services.service:EffectService.resolve_by_person` |
 
 ## security
 
@@ -1536,6 +1536,11 @@ calling it raises `NotWired`.
 | `ui.page.my_preferences` | Preferences | التفضيلات | stub | `py:kazmax.ui.pages:Pages.my_preferences` |
 | `ui.page.my_profile` | My profile | ملفي | stub | `py:kazmax.ui.pages:Pages.my_profile` |
 | `ui.page.my_security` | Sign-in and devices | الدخول والأجهزة | stub | `py:kazmax.ui.pages:Pages.my_security` |
+| `ui.page.network_account` | Connected account | حساب متصل | stub | `py:kazmax.ui.pages:Pages.network_account` |
+| `ui.page.network_accounts` | Connected accounts | الحسابات المتصلة | stub | `py:kazmax.ui.pages:Pages.network_accounts` |
+| `ui.page.network_apps` | Network developer apps | تطبيقات المطوّرين على المنصة | stub | `py:kazmax.ui.pages:Pages.network_apps` |
+| `ui.page.network_compliance` | Network compliance | الامتثال لقواعد المنصة | stub | `py:kazmax.ui.pages:Pages.network_compliance` |
+| `ui.page.network_quota` | Network plan and quota | باقة المنصة وحصتها | stub | `py:kazmax.ui.pages:Pages.network_quota` |
 | `ui.page.not_found` | Page not found | الصفحة غير موجودة | stub | `py:kazmax.ui.pages:Pages.not_found` |
 | `ui.page.notification_rules` | Notification rules | قواعد الإشعارات | stub | `py:kazmax.ui.pages:Pages.notification_rules` |
 | `ui.page.oauth_apps` | Connected apps | التطبيقات المرتبطة | stub | `py:kazmax.ui.pages:Pages.oauth_apps` |
@@ -1580,11 +1585,6 @@ calling it raises `NotWired`.
 | `ui.page.webhooks` | Webhooks | خطافات الويب | stub | `py:kazmax.ui.pages:Pages.webhooks` |
 | `ui.page.workspace_settings` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazmax.ui.pages:Pages.workspace_settings` |
 | `ui.page.workspaces` | Workspaces | مساحات العمل | stub | `py:kazmax.ui.pages:Pages.workspaces` |
-| `ui.page.x_account` | X account | حساب إكس | stub | `py:kazmax.ui.pages:Pages.x_account` |
-| `ui.page.x_accounts` | X accounts | حسابات إكس | stub | `py:kazmax.ui.pages:Pages.x_accounts` |
-| `ui.page.x_apps` | X developer apps | تطبيقات مطوّري إكس | stub | `py:kazmax.ui.pages:Pages.x_apps` |
-| `ui.page.x_compliance` | X compliance | الامتثال لقواعد إكس | stub | `py:kazmax.ui.pages:Pages.x_compliance` |
-| `ui.page.x_quota` | X API plan and quota | باقة واجهة إكس وحصتها | stub | `py:kazmax.ui.pages:Pages.x_quota` |
 | `ui.post_preview` | Preview a post as it will look on X | معاينة المنشور كما سيظهر على إكس | stub | `py:kazmax.ui.features:UiFeatures.post_preview` |
 | `ui.print_views` | Print and PDF views of approvals and reports | عروض للطباعة وPDF للاعتمادات والتقارير | stub | `py:kazmax.ui.features:UiFeatures.print_views` |
 | `ui.pwa` | Installable web app | تطبيق ويب قابل للتثبيت | stub | `py:kazmax.ui.features:UiFeatures.pwa` |
@@ -1939,10 +1939,10 @@ calling it raises `NotWired`.
 | `plugins.compatibility` | Version compatibility | توافق الإصدارات | stub | `py:kazmax.plugins.compatibility:is_compatible` |
 | `plugins.entry_points` | Plugin discovery by entry points | اكتشاف الإضافات عبر نقاط الدخول | wired | `py:kazmax.plugins.entry_points:discover` |
 | `plugins.installations` | Plugin installation records | سجلات تثبيت الإضافات | stub | `table:plugin_installations` |
-| `plugins.manifest` | Plugin manifest | بيان الإضافة | wired | `py:kazmax.ports.plugins:PluginManifest` |
+| `plugins.manifest` | Plugin manifest | بيان الإضافة | wired | `py:kazmax.modules.plugins.ports:PluginManifest` |
 | `plugins.manifest.load` | Read a plugin's manifest | قراءة بيان الإضافة | stub | `py:kazmax.plugins.manifest:load_manifest` |
 | `plugins.options` | Options declared by plugins | خيارات تعلنها الإضافات | stub | `py:kazmax.plugins.entry_points:plugin_options` |
-| `plugins.registry.postgres` | Plugin installations in Postgres | سجل تثبيت الإضافات في بوستغريس | stub | `py:kazmax.adapters.storage.plugins:PostgresPluginRegistry` |
+| `plugins.registry.postgres` | Plugin installations in Postgres | سجل تثبيت الإضافات في بوستغريس | stub | `py:kazmax.modules.plugins.adapters.postgres:PostgresPluginRegistry` |
 | `plugins.signatures` | Signed plugins | إضافات موقّعة | stub | `py:kazmax.plugins.manifest:verify_signature` |
 | `plugins.wiring` | Option to adapter wiring | ربط الخيارات بالمحوّلات | wired | `py:kazmax.plugins.wiring:adapter_class` |
 | `plugins.wiring.build` | Build a configured adapter | إنشاء محوّل مُعدّ | wired | `py:kazmax.plugins.wiring:build_adapter` |

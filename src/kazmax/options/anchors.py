@@ -19,7 +19,7 @@ from kazmax.options.model import Option, Status
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = PACKAGE_ROOT / "db" / "migrations"
-X_OPERATIONS = PACKAGE_ROOT / "modules" / "networks" / "x" / "adapters" / "operations.json"
+_OPERATIONS = PACKAGE_ROOT / "modules" / "networks" / "x" / "adapters" / "operations.json"
 
 ID_PATTERN = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
 _CREATE_TABLE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)", re.IGNORECASE)
@@ -41,11 +41,11 @@ def schema_tables(modules: tuple[ModuleInfo, ...] | None = None) -> frozenset[st
 
 
 @cache
-def x_operation_ids() -> frozenset[str]:
-    """Every X API operation id in the catalogue copied from X's OpenAPI document."""
-    if not X_OPERATIONS.exists():
+def operation_ids() -> frozenset[str]:
+    """Every operation id in the network operation list (X's operations.json)."""
+    if not _OPERATIONS.exists():
         return frozenset()
-    data = json.loads(X_OPERATIONS.read_text(encoding="utf-8"))
+    data = json.loads(_OPERATIONS.read_text(encoding="utf-8"))
     return frozenset(op["id"] for op in data["operations"])
 
 
@@ -73,7 +73,7 @@ def problems(
 ) -> list[str]:
     """Every way *options* break the rules; empty when they hold."""
     tables = schema_tables() if tables is None else tables
-    xops = x_operation_ids() if xops is None else xops
+    xops = operation_ids() if xops is None else xops
     out: list[str] = []
     seen: set[str] = set()
     options = list(options)

@@ -187,7 +187,7 @@ def test_pages_are_well_formed() -> None:
 @pytest.mark.parametrize(
     "page_id",
     ["dashboard", "compose", "calendar", "approvals", "inbox", "audience", "person", "memory", "knowledge",
-     "campaigns", "analytics", "reports", "monitors", "x_accounts", "channels", "members", "roles",
+     "campaigns", "analytics", "reports", "monitors", "network_accounts", "channels", "members", "roles",
      "settings", "audit_log", "privacy", "retention", "legal_holds", "models", "budgets", "webhooks",
      "api_keys", "plugins",
      "health", "alerts", "onboarding", "stop_all"],

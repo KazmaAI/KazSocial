@@ -1,6 +1,6 @@
-"""Options of the platform: secrets and security, jobs, effects, privacy, audit,
-events, observability, metering, config, deployment and plugins. Storage, vectors, objects
-and the cache moved to the storage module (``kazmax.modules.storage.options``).
+"""Options of the platform: secrets and security, jobs, privacy, audit,
+events, observability, metering, config and deployment. Storage, vectors, objects
+and the cache moved to the storage module. Effects and plugins moved to their modules.
 
 Each adapter option is anchored to its adapter class; every other option is anchored to the
 service method, port method, value type, setting or table that is the capability.
@@ -172,57 +172,5 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "deploy.windows_service", Area.DEPLOYMENT, B("Windows service", "خدمة ويندوز"),
         "py:kazmax.config.deployment:install_windows_service",
-    ),
-    # --- plugins --------------------------------------------------------------------------------------------
-    Option(
-        "plugins.allowlist", Area.PLUGINS, B("Allowed plugins", "الإضافات المسموح بها"),
-        "py:kazmax.plugins.manifest:is_allowed",
-    ),
-    Option(
-        "plugins.compatibility", Area.PLUGINS, B("Version compatibility", "توافق الإصدارات"),
-        "py:kazmax.plugins.compatibility:is_compatible",
-    ),
-    Option(
-        "plugins.entry_points", Area.PLUGINS,
-        B("Plugin discovery by entry points", "اكتشاف الإضافات عبر نقاط الدخول"),
-        "py:kazmax.plugins.entry_points:discover",
-        status=Status.WIRED,
-    ),
-    Option(
-        "plugins.installations", Area.PLUGINS, B("Plugin installation records", "سجلات تثبيت الإضافات"),
-        "table:plugin_installations",
-    ),
-    Option(
-        "plugins.manifest", Area.PLUGINS, B("Plugin manifest", "بيان الإضافة"),
-        "py:kazmax.ports.plugins:PluginManifest",
-        status=Status.WIRED,
-    ),
-    Option(
-        "plugins.manifest.load", Area.PLUGINS, B("Read a plugin's manifest", "قراءة بيان الإضافة"),
-        "py:kazmax.plugins.manifest:load_manifest",
-    ),
-    Option(
-        "plugins.options", Area.PLUGINS, B("Options declared by plugins", "خيارات تعلنها الإضافات"),
-        "py:kazmax.plugins.entry_points:plugin_options",
-    ),
-    Option(
-        "plugins.registry.postgres", Area.PLUGINS,
-        B("Plugin installations in Postgres", "سجل تثبيت الإضافات في بوستغريس"),
-        "py:kazmax.adapters.storage.plugins:PostgresPluginRegistry",
-        requires=("storage.postgres",),
-    ),
-    Option(
-        "plugins.signatures", Area.PLUGINS, B("Signed plugins", "إضافات موقّعة"),
-        "py:kazmax.plugins.manifest:verify_signature",
-    ),
-    Option(
-        "plugins.wiring", Area.PLUGINS, B("Option to adapter wiring", "ربط الخيارات بالمحوّلات"),
-        "py:kazmax.plugins.wiring:adapter_class",
-        status=Status.WIRED,
-    ),
-    Option(
-        "plugins.wiring.build", Area.PLUGINS, B("Build a configured adapter", "إنشاء محوّل مُعدّ"),
-        "py:kazmax.plugins.wiring:build_adapter",
-        status=Status.WIRED,
     ),
 )

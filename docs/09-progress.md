@@ -12,21 +12,23 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is complete. Mismatch count 0.
-`core.text.fold` is wired. Steps 8 and 9 each need a separate GO.*
+Step 7 is complete. Step 8 has a GO. The leftovers are in. The doc
+rewrite is next. Mismatch count 0.
+`core.text.fold` is wired. Step 9 needs its own GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,921 pass, including the schema load when
+- **Tests:** 1,924 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 32, in `src/kazmax/modules/`, with 2,695 options in the
-  catalogue. `profiles` holds the loader and the validator. `x.network`, `instagram.network`, `whatsapp.network`,
+- **Modules:** 33, in `src/kazmax/modules/`, with 2,695 options in the
+  catalogue. `profiles` holds the loader and the validator. `plugins` holds
+  the installation record. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -40,11 +42,10 @@ Step 7 is complete. Mismatch count 0.
 | 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazmax.testing` |
 | 7 | api, ui | step 8 (the UI stack is not decided yet) |
 
-Still legacy, outside `modules/`: `kazmax/ports/plugins.py`,
-`kazmax/services/effects`, `kazmax/adapters/storage`,
-the legacy migrations in `kazmax/db/migrations` that still
-create tables (X, channels and notifications, plugins),
-and `kazmax/api`, `kazmax/ui`.
+Still legacy, outside `modules/`: `kazmax/api`, `kazmax/ui`, and
+`kazmax/plugins` (discovery, compatibility, signatures and wiring).
+The legacy migrations no longer create tables. `0022_plugins_backups.sql`
+is a stub. The UI stack is still the owner's decision.
 
 ## What step 4 built
 
@@ -98,13 +99,13 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 8
+## Where to pick up: step 8, the doc rewrite
 
-Step 7 is complete. The rules fail closed. Nothing is wired. Next, only
-after a separate GO: step 8, rewrite docs/06, docs/07 and AGENTS.md for
-modules, and run `scripts/gen_catalog.py --write`. The web UI stack is
-still waiting on the owner. The open questions in docs/08 are still
-waiting on X.
+Step 7 is complete. Step 8 has a GO. The leftovers are settled (docs/08,
+"Step 8 leftovers"). Nothing is wired. Next: rewrite docs/06 for the
+modules as they are, then docs/07 and AGENTS.md, then mark step 8
+complete. The web UI stack is still waiting on the owner. The open
+questions in docs/08 are still waiting on X.
 
 Step 9, also after its own GO, starts by calling `install_rules` after
 `MigrationRunner.upgrade`. That call is `profiles.rules.install`. It reads
@@ -200,10 +201,12 @@ These are left for the steps named; none of them blocks step 5.
   reconcile it. Treat the contract as the source of truth, unless it is the
   poorer side.
 - **Closed lists that should be registries** (docs/08, "Closed lists become
-  registries"): `ActionType` is gone. Event types are still in the legacy
-  central catalogue. Step 8. Pages, API resources, permission ids and the
-  X token shapes stay until the step named in
-  `tests/test_no_x_names_below_networks.py`.
+  registries"): `ActionType` is gone. Event types are the registry
+  (`events.py` per module, read by `kazmax.events.catalog`). Feature flags
+  gained a `flags` registry kind; `x.community_notes` is the first entry.
+  `KEPT_UNTIL` is empty. Permission and role catalogues still live in
+  tenancy's `services/`. The X account and X app permission ids are now
+  `network_account.*` and `network_app.*`.
 - **The draft's agent:** `agent_runs.draft_id` points at `conv_drafts` and
   is set null when the draft is deleted. The persona stays `agent_runs.persona_id`.
 - **scheduling and the governor:** settled in the step 5 preparation. Scheduling
@@ -217,8 +220,9 @@ These are left for the steps named; none of them blocks step 5.
   `kazmax/api/resources.py`.
 - **Carried from step 3:** permission and role catalogues live in tenancy's
   `services/`, not declaration files. People enums have no bilingual-title
-  gate. `SUPPORT` in `kazmax/options/gates.py` still names `kazmax.authz`.
-  docs/06 and docs/07 describe the legacy layout (step 8).
+  gate. `kazmax.authz` is gone from `SUPPORT`. docs/06 still describes the
+  legacy layout apart from the event list. docs/07 and AGENTS.md still
+  describe it. The rewrite is the rest of step 8.
 - **Waiting on the owner:** the web UI stack. **Waiting on X:** the open
   questions in docs/08 (self-hosted installs, outside models, a public
   company account without consent, reading list members and Space hosts
@@ -261,6 +265,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 8, the leftovers. Event types are a registry.
+  X-only events, the Community Notes flag and the plugin installation
+  record live in their modules. Shared names are neutral. `kazmax.authz`
+  is gone from `SUPPORT`. 1,924 tests. 2,695 options. The schema loaded.
+  Nothing wired. The doc rewrite is next.
 - **17 Dec 2026**, step 7, truncate is refused. Row triggers do not see
   TRUNCATE, so each rule table and `conv_private_kinds` has a statement
   trigger. The install check also compares the stored digest with the live

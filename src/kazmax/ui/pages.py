@@ -230,11 +230,11 @@ class Pages:
         B("Record of processing", "سجل أنشطة المعالجة"),
         S.GOVERNANCE,
     )
-    x_compliance = P(
-        "x_compliance",
-        "/governance/x-compliance",
+    network_compliance = P(
+        "network_compliance",
+        "/governance/network-compliance",
         "compliance.view",
-        B("X compliance", "الامتثال لقواعد إكس"),
+        B("Network compliance", "الامتثال لقواعد المنصة"),
         S.GOVERNANCE,
     )
     access_reviews = P(
@@ -282,28 +282,32 @@ class Pages:
     workspaces = P(
         "workspaces", "/workspaces", "workspace.view", B("Workspaces", "مساحات العمل"), S.ORGANISATION
     )
-    x_accounts = P(
-        "x_accounts", "/x-accounts", "x_account.view", B("X accounts", "حسابات إكس"), S.ORGANISATION
-    )
-    x_account = P(
-        "x_account",
-        "/x-accounts/{x_account_id}",
-        "x_account.view",
-        B("X account", "حساب إكس"),
+    network_accounts = P(
+        "network_accounts",
+        "/network-accounts",
+        "network_account.view",
+        B("Connected accounts", "الحسابات المتصلة"),
         S.ORGANISATION,
     )
-    x_quota = P(
-        "x_quota",
-        "/x-accounts/quota",
+    network_account = P(
+        "network_account",
+        "/network-accounts/{account_id}",
+        "network_account.view",
+        B("Connected account", "حساب متصل"),
+        S.ORGANISATION,
+    )
+    network_quota = P(
+        "network_quota",
+        "/network-accounts/quota",
         "quota.view",
-        B("X API plan and quota", "باقة واجهة إكس وحصتها"),
+        B("Network plan and quota", "باقة المنصة وحصتها"),
         S.ORGANISATION,
     )
-    x_apps = P(
-        "x_apps",
-        "/x-accounts/apps",
-        "x_app.view",
-        B("X developer apps", "تطبيقات مطوّري إكس"),
+    network_apps = P(
+        "network_apps",
+        "/network-accounts/apps",
+        "network_app.view",
+        B("Network developer apps", "تطبيقات المطوّرين على المنصة"),
         S.ORGANISATION,
     )
     channels = P("channels", "/channels", "channel.view", B("Chat apps", "تطبيقات المحادثة"), S.ORGANISATION)

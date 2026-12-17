@@ -3,7 +3,7 @@
 Every change of state writes one domain event to ``domain_events`` in the
 same transaction as the change (the outbox). A dispatcher then hands events
 to internal subscribers, signed webhooks and any outside bus. The event types
-are catalogued in ``kazmax.events.catalog``.
+are declared by the module that writes them and read from ``kazmax.events.catalog``.
 """
 
 from __future__ import annotations

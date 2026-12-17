@@ -40,8 +40,8 @@ class MeteringService:
         """Count usage (idempotent by *ref* when given)."""
         not_wired("metering.record")
 
-    async def record_post(self, ctx: Context, *, kind: str, x_account_id: str) -> None:
-        """Count one post, reply or message sent on X."""
+    async def record_post(self, ctx: Context, *, kind: str, account_id: str) -> None:
+        """Count one post, reply or message sent on a network."""
         not_wired("metering.usage.posts")
 
     async def record_model_tokens(

@@ -1,6 +1,6 @@
 """The one door for every outward action: stop switch, journal, act, record.
 
-1. ``KillSwitchPort.engaged_for`` (approvals' one answer) is asked first; an engaged switch, or an
+1. ``StopSwitchPort.engaged_for`` (the governor's one answer) is asked first; an engaged switch, or an
    error while asking, refuses before anything is done.
 2. The intent is committed to the effect journal with its idempotency key; the same key returns the
    earlier record instead of acting twice.
@@ -13,28 +13,55 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Protocol
+from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
-from kazmax.modules.governor.ports import KillSwitchPort
+from kazmax.kernel.ids import WorkspaceId
 from kazmax.modules.effects.ports import (
     EffectId, EffectIntent, EffectJournalPort, EffectRecord, Reconciliation,
 )
-from kazmax.modules.events.ports import OutboxPort
 
 logger = logging.getLogger(__name__)
 
+
+class _StopSwitch(Protocol):
+    """What the service asks first. The governor's ``KillSwitchPort`` satisfies this.
+
+    It is not a port of this module. The stop switch belongs to the governor,
+    and effects does not import a higher layer.
+    """
+
+    async def engaged_for(
+        self, ctx: Context, *, workspace_id: WorkspaceId | None, account_id: UUID | None,
+        action: str, autonomous: bool,
+    ) -> object | None:
+        """The switch that stops this action, if any."""
+
+
+class _Outbox(Protocol):
+    """Events written with the action. The events ``OutboxPort`` satisfies this.
+
+    Events already requires effects, so this module does not import it.
+    """
+
+    async def append(self, ctx: Context, session: object, event: object) -> object:
+        """Write one event inside the caller's transaction."""
+
 #: The action itself: it receives the journal record and returns what happened.
 Action = Callable[[EffectRecord], Awaitable[EffectResult]]
-#: A check at the other side for an unknown outcome (did the post appear on X?).
+#: A check at the other side for an unknown outcome (did the action land?).
 Checker = Callable[[EffectRecord], Awaitable[Reconciliation]]
 
 
 class EffectService:
     """Runs outward actions through the stop switch and the effect journal."""
 
-    def __init__(self, journal: EffectJournalPort, kill_switches: KillSwitchPort, outbox: OutboxPort) -> None:
+    def __init__(
+        self, journal: EffectJournalPort, kill_switches: _StopSwitch, outbox: _Outbox,
+    ) -> None:
         self._journal = journal
         self._kill_switches = kill_switches
         self._outbox = outbox
@@ -45,7 +72,7 @@ class EffectService:
         """Check the stop switch, journal the intent, run *action*, record its outcome.
 
         Refused (``KillSwitchEngaged``) before anything is done when a switch is on for the
-        workspace, the X account, the kind of action, or autonomous actions.
+        workspace, the connected account, the kind of action, or autonomous actions.
         """
         not_wired("effects.perform")
 

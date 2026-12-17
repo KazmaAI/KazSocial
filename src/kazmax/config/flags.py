@@ -36,7 +36,6 @@ FLAGS: dict[str, FeatureFlag] = {f.key: f for f in (
     _f("x_chat", B("X Chat", "محادثات إكس")),
     _f("unified_inbox", B("Unified inbox", "صندوق الوارد الموحّد"), True),
     _f("monitors", B("Monitors of searches and keywords", "مراقبة عمليات البحث والكلمات"), True),
-    _f("community_notes", B("Community Notes", "ملاحظات المجتمع")),
     _f("campaigns", B("Campaigns", "الحملات"), True),
     _f("posting_slots", B("Posting slots", "مواعيد النشر"), True),
     _f("hijri_dates", B("Hijri dates beside Gregorian ones", "التواريخ الهجرية بجانب الميلادية"), True),

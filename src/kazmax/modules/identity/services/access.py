@@ -1,7 +1,7 @@
 """The one authorisation service every surface asks (docs/03-lessons.md, lesson 9).
 
-It lives with the identity services because ``kazmax.authz`` holds only the
-catalogue (permissions and built-in roles) and imports nothing but the core.
+It lives with the identity services. Permissions and built-in roles are
+tenancy's (the ``authz.`` prefix). There is no ``kazmax.authz`` package.
 """
 
 from __future__ import annotations

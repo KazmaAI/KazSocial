@@ -10,6 +10,7 @@ from pathlib import Path
 from kazmax.config.flags import FLAGS
 from kazmax.kernel.i18n import Bilingual
 from kazmax.events.catalog import EVENT_TYPES, is_known
+from kazmax.kernel.registry import RegistryKind, registries_at_start
 from kazmax.options.anchors import ID_PATTERN, problems
 from kazmax.options.areas.platform import OPTIONS
 from kazmax.options.registry import all_options
@@ -50,13 +51,13 @@ def test_event_types_are_dotted_and_bilingual() -> None:
     for name, title in EVENT_TYPES.items():
         assert ID_PATTERN.fullmatch(name), name
         assert isinstance(title, Bilingual), name
-    assert is_known("post.published") and not is_known("post.vanished")
+    assert is_known("conversations.publication_published") and not is_known("post.vanished")
 
 
 def test_negative_control_missing_event_is_reported() -> None:
     catalogue = dict(EVENT_TYPES)
-    del catalogue["chat.received"]
-    assert missing_events(catalogue) == ["chat.received"]
+    del catalogue["x.chat_received"]
+    assert missing_events(catalogue) == ["x.chat_received"]
 
 
 def test_alerts_and_flags_are_bilingual() -> None:
@@ -66,6 +67,8 @@ def test_alerts_and_flags_are_bilingual() -> None:
         assert isinstance(alert.title, Bilingual) and isinstance(alert.advice, Bilingual)
     for key, flag in FLAGS.items():
         assert flag.key == key and isinstance(flag.title, Bilingual)
+    assert "community_notes" not in FLAGS
+    assert "x.community_notes" in registries_at_start().ids(RegistryKind.FLAGS)
 
 
 def test_platform_options_hold() -> None:

@@ -1,0 +1,9 @@
+id = "plugins"
+version = "0.1.0"
+title_en = "Plugins"
+title_ar = "الإضافات"
+layer = 2
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy"]
+prefixes = ["plugins."]
+table_prefixes = ["plugin_"]

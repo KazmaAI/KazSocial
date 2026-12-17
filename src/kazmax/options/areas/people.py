@@ -1144,10 +1144,10 @@ _FROM_CODE: tuple[Option, ...] = (
         "py:kazmax.ui.pages:Pages.processing_records",
     ),
     _o(
-        "ui.page.x_compliance",
+        "ui.page.network_compliance",
         UI,
-        B("X compliance", "الامتثال لقواعد إكس"),
-        "py:kazmax.ui.pages:Pages.x_compliance",
+        B("Network compliance", "الامتثال لقواعد المنصة"),
+        "py:kazmax.ui.pages:Pages.network_compliance",
     ),
     _o(
         "ui.page.access_reviews",
@@ -1184,15 +1184,18 @@ _FROM_CODE: tuple[Option, ...] = (
         "py:kazmax.ui.pages:Pages.org_structure",
     ),
     _o("ui.page.workspaces", UI, B("Workspaces", "مساحات العمل"), "py:kazmax.ui.pages:Pages.workspaces"),
-    _o("ui.page.x_accounts", UI, B("X accounts", "حسابات إكس"), "py:kazmax.ui.pages:Pages.x_accounts"),
-    _o("ui.page.x_account", UI, B("X account", "حساب إكس"), "py:kazmax.ui.pages:Pages.x_account"),
+    _o("ui.page.network_accounts", UI, B("Connected accounts", "الحسابات المتصلة"),
+       "py:kazmax.ui.pages:Pages.network_accounts"),
+    _o("ui.page.network_account", UI, B("Connected account", "حساب متصل"),
+       "py:kazmax.ui.pages:Pages.network_account"),
     _o(
-        "ui.page.x_quota",
+        "ui.page.network_quota",
         UI,
-        B("X API plan and quota", "باقة واجهة إكس وحصتها"),
-        "py:kazmax.ui.pages:Pages.x_quota",
+        B("Network plan and quota", "باقة المنصة وحصتها"),
+        "py:kazmax.ui.pages:Pages.network_quota",
     ),
-    _o("ui.page.x_apps", UI, B("X developer apps", "تطبيقات مطوّري إكس"), "py:kazmax.ui.pages:Pages.x_apps"),
+    _o("ui.page.network_apps", UI, B("Network developer apps", "تطبيقات المطوّرين على المنصة"),
+       "py:kazmax.ui.pages:Pages.network_apps"),
     _o("ui.page.channels", UI, B("Chat apps", "تطبيقات المحادثة"), "py:kazmax.ui.pages:Pages.channels"),
     _o(
         "ui.page.notification_rules",
@@ -1861,7 +1864,7 @@ _FROM_CODE: tuple[Option, ...] = (
     _o(
         "channel.command.accounts",
         CH,
-        B("Choose the X account to work on", "اختيار حساب إكس للعمل عليه"),
+        B("Choose the connected account to work on", "اختيار الحساب المتصل للعمل عليه"),
         "py:kazmax.modules.channels.services.commands:Commands.accounts",
     ),
     _o(

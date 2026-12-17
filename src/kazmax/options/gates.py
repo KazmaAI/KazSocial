@@ -27,7 +27,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = PACKAGE_ROOT.parents[1]
 
 #: Which kazmax packages each package may import (besides itself).
-SUPPORT = ("kazmax.config", "kazmax.events", "kazmax.authz")
+SUPPORT = ("kazmax.config", "kazmax.events")
 LAYERS: dict[str, tuple[str, ...]] = {
     # The kernel (docs/08-modules.md) imports nothing but itself.
     "kazmax.kernel": (),
@@ -46,7 +46,6 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "kazmax.testing": ("kazmax.kernel", "kazmax.options"),
     "kazmax.config": ("kazmax.kernel",),
     "kazmax.events": ("kazmax.kernel",),
-    "kazmax.authz": ("kazmax.kernel",),
 }
 #: While the code moves, legacy packages may import a moved module's contract (its ``ports``), and
 #: nothing else of it (docs/08-modules.md).

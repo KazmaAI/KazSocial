@@ -5,7 +5,7 @@ kernel"): options in ``options.py``, event types in ``events.py``, permissions
 in ``permissions.py``, settings in ``settings.py``, API routes in ``api.py``,
 pages in ``ui.py``, profiles in ``profiles.py``, and tools, flow triggers and
 actions, action kinds, interaction kinds, networks, floors, held ids and metrics
-in ``kinds.py``. Each is a tuple of objects with a text ``id`` and a
+in ``kinds.py``, and feature flags in ``flags.py``. Each is a tuple of objects with a text ``id`` and a
 :class:`Bilingual` ``title``;
 :class:`Declaration` is the plain one. Tables are read from the module's
 migrations.
@@ -46,6 +46,7 @@ class RegistryKind(StrEnum):
     PUBLIC_ACTIONS = "public_actions"
     METRICS = "metrics"
     PROFILES = "profiles"
+    FLAGS = "flags"
 
 
 #: Where a module declares each kind: (file in the module, without ``.py``; tuple in that file).
@@ -57,6 +58,7 @@ SOURCES: Final[dict[RegistryKind, tuple[str, str]]] = {
     RegistryKind.ROUTES: ("api", "ROUTES"),
     RegistryKind.PAGES: ("ui", "PAGES"),
     RegistryKind.PROFILES: ("profiles", "PROFILES"),
+    RegistryKind.FLAGS: ("flags", "FLAGS"),
     RegistryKind.TOOLS: ("kinds", "TOOLS"),
     RegistryKind.FLOW_TRIGGERS: ("kinds", "FLOW_TRIGGERS"),
     RegistryKind.FLOW_ACTIONS: ("kinds", "FLOW_ACTIONS"),

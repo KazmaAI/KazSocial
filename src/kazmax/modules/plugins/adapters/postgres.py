@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.plugins import InstallStatus, PluginInstallation, PluginManifest, PluginRegistryPort
+from kazmax.modules.plugins.ports import (
+    InstallStatus, PluginInstallation, PluginManifest, PluginRegistryPort,
+)
 
 
 class PostgresPluginRegistry(Adapter, PluginRegistryPort):

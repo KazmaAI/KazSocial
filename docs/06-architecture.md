@@ -139,34 +139,32 @@ app's bot or app id, a webhook endpoint id, an API key's prefix. Each row is
 
 Every change of state writes one domain event to `domain_events` in the same
 transaction (the outbox). Webhooks, the audit log, notifications and
-analytics read from there. The catalogue of event types is
-`kazmax.events.catalog`:
+analytics read from there. Each module declares its event types in
+`events.py`. `kazmax.events.catalog` reads that registry:
 
-- **Tenancy:** `tenant.created`, `workspace.created`, `member.invited`, `member.joined`, `member.removed`, `role.changed`
-- **Identity:** `sign_in.succeeded`, `sign_in.failed`, `api_key.created`, `api_key.revoked`
-- **X accounts:** `x_account.connected`, `x_account.disconnected`, `x_account.restricted`, `x_account.access_revoked`, `x_token.refreshed`, `x_token.failed`
-- **Drafts and approvals:** `draft.created`, `draft.updated`, `approval.requested`, `approval.decided`, `approval.expired`
-- **Posts:** `post.scheduled`, `post.published`, `post.failed`, `post.outcome_unknown`, `post.deleted`, `reply.published`
-- **Incoming:** `mention.received`, `dm.received`, `dm.sent`, `chat.received`, `chat.sent`, `monitor.matched`, `community_note.detected`
-- **Limits:** `quota.near_limit`, `quota.exhausted`, `model.budget_near_limit`, `model.fallback_used`
-- **Stop switch:** `kill_switch.engaged`, `kill_switch.released`
-- **Memory:** `memory.fact_added`, `memory.fact_changed`, `memory.forgotten`, `audience.person_seen`
-- **Privacy:** `x_compliance.deletion_applied`, `dsr.received`, `dsr.completed`, `legal_hold.placed`, `legal_hold.released`, `retention.applied`
-- **Safety:** `moderation.flagged`, `escalation.raised`
-- **Operations:** `webhook.failed`, `alert.fired`, `alert.resolved`, `plugin.installed`
-- **Campaigns:** `campaign.started`, `campaign.finished`
+- **Tenancy:** `tenancy.organisation_created`, `tenancy.workspace_created`, `tenancy.member_invited`, `tenancy.member_joined`, `tenancy.member_removed`, `tenancy.role_changed`, `tenancy.setting_changed`, `tenancy.feature_flag_changed`
+- **Identity:** `identity.sign_in_succeeded`, `identity.sign_in_failed`, `identity.api_key_created`, `identity.api_key_revoked`
+- **Conversations:** `conversations.account_connected`, `conversations.account_disconnected`, `conversations.account_status_changed`, `conversations.account_restricted`, `conversations.account_access_revoked`, `conversations.interaction_received`, `conversations.content_deleted_on_network`, `conversations.person_deleted_on_network`, `conversations.identity_link_proposed`, `conversations.identity_link_confirmed`, `conversations.identity_link_revoked`, `conversations.draft_created`, `conversations.draft_updated`, `conversations.draft_state_changed`, `conversations.publication_published`, `conversations.publication_failed`, `conversations.publication_outcome_unknown`, `conversations.publication_deleted`, `conversations.reply_published`, `conversations.mention_received`, `conversations.private_received`, `conversations.private_sent`, `conversations.person_seen`, `conversations.inbox_item_updated`
+- **X only:** `x.token_refreshed`, `x.token_failed`, `x.chat_received`, `x.chat_sent`, `x.monitor_matched`, `x.community_note_detected`
+- **Approvals and the governor:** `approvals.requested`, `approvals.decided`, `approvals.expired`, `governor.kill_switch_engaged`, `governor.kill_switch_released`, `governor.escalation_raised`
+- **Flows:** `flows.created`, `flows.updated`, `flows.paused`, `flows.run_started`, `flows.run_finished`, `flows.run_refused`, `flows.run_unknown`
+- **Scheduling:** `schedule.post_scheduled`, `schedule.paused`, `schedule.resumed`, `schedule.campaign_started`, `schedule.campaign_paused`, `schedule.campaign_resumed`, `schedule.campaign_cancelled`, `schedule.campaign_finished`
+- **Metering and models:** `metering.quota_near_limit`, `metering.quota_exhausted`, `metering.plan_changed`, `metering.invoice_issued`, `model.budget_near_limit`, `model.fallback_used`
+- **Memory:** `memory.fact_added`, `memory.fact_changed`, `memory.forgotten`
+- **Privacy:** `privacy.dsr_received`, `privacy.dsr_completed`, `privacy.dsr_rejected`, `privacy.legal_hold_placed`, `privacy.legal_hold_released`, `privacy.retention_applied`, `privacy.consent_recorded`, `privacy.consent_withdrawn`, `privacy.breach_recorded`, `privacy.organisation_erased`
+- **Safety and operations:** `moderation.flagged`, `events.webhook_failed`, `events.webhook_endpoint_disabled`, `observability.alert_fired`, `observability.alert_resolved`, `plugins.installed`, `plugins.enabled`, `plugins.disabled`, `plugins.removed`, `jobs.dead_lettered`, `effects.outcome_unknown`, `effects.reconciled`, `security.secret_rotated`, `security.encryption_key_rotated`, `audit.exported`, `audit.chain_broken`, `backups.completed`, `backups.failed`, `backups.restore_drill_completed`, `storage.migration_applied`, `objects.malware_found`
 
 ## Main flows
 
 - **A mention arrives:**
   1. The X adapter receives it (polling, stream or webhook) and stores it as `conv_interactions`. The intake cursor moves in that same transaction.
-  2. `mention.received` is written.
+  2. `conversations.mention_received` is written.
   3. The agent reads the conversation and the audience memory, behind the data fence.
   4. It drafts a reply under the persona, stance and subject policy.
   5. Moderation checks the draft, then the approval policy decides whether it posts directly or asks.
   6. The approval card goes to the reviewer's chat app.
   7. Once approved, the X adapter publishes through the effect journal, after checking the stop-all switch and the quota ledger.
-  8. `post.published` (or `post.outcome_unknown`) is written.
+  8. `conversations.publication_published` (or `conversations.publication_outcome_unknown`) is written.
 - **A scheduled post:** the scheduler fires a job under the tenant, and the post follows the same path from the approval check.
 - **A forget:**
   1. The request is checked against legal holds and retention.

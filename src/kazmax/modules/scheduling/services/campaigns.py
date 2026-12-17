@@ -23,7 +23,7 @@ class CampaignService:
         self._outbox = outbox
 
     async def create(
-        self, ctx: Context, name: str, *, workspace_id: UUID, x_account_id: UUID | None = None
+        self, ctx: Context, name: str, *, workspace_id: UUID, account_id: UUID | None = None
     ) -> CampaignId:
         """A new campaign in draft."""
         not_wired("schedule.campaigns")

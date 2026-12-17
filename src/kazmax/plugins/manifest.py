@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 
 from kazmax.kernel.errors import not_wired
-from kazmax.ports.plugins import PluginManifest
+from kazmax.modules.plugins.ports import PluginManifest
 
 logger = logging.getLogger(__name__)
 

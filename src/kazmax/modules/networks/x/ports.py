@@ -48,6 +48,9 @@ from kazmax.kernel.base import Port, tenantless
 from kazmax.modules.conversations.ports import (
     PRIVATE_OPT_OUT_WORDS, ConversationId, DraftId, InteractionId,
 )
+
+#: What X alone stores for a connected account. The API names this constant.
+ACCOUNT_DETAILS_TABLE = "x_account_details"
 from kazmax.modules.effects.ports import EffectId
 
 # --------------------------------------------------------------------------

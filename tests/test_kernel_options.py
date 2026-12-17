@@ -8,7 +8,7 @@ from conftest import SampleTree
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.options import Option, Status
-from kazmax.options.anchors import schema_tables
+from kazmax.options.anchors import legacy_tables, schema_tables
 from kazmax.options.catalog_doc import render
 from kazmax.options.model import Area
 from kazmax.options.registry import module_options
@@ -56,5 +56,4 @@ def test_the_catalogue_lists_module_options_after_the_areas() -> None:
 def test_table_anchors_see_module_tables(sample_tree: SampleTree) -> None:
     sample_tree.add("memory", files={"migrations/0001_memory.sql": "create table memory_facts (id uuid);\n"})
     tables = schema_tables(sample_tree.modules())
-    assert "memory_facts" in tables
-    assert "plugin_installations" in tables
+    assert tables == frozenset({"memory_facts"}) | legacy_tables()
