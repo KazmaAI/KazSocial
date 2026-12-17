@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kazmax-bluesky-network"
+version = "0.1.0"
+description = "A KazmaX network module for Bluesky. Calls stay unwired."
+requires-python = ">=3.12"
+dependencies = ["kazmax"]
+
+[project.entry-points."kazmax.modules"]
+"bluesky.network" = "kazmax_bluesky_network"
+
+[tool.setuptools.packages.find]
+include = ["kazmax_bluesky_network*"]
+
+[tool.setuptools.package-data]
+kazmax_bluesky_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]
