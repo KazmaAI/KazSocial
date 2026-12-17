@@ -1,0 +1,41 @@
+id = "profiles.government"
+version = "1"
+extends = "profiles.corporate"
+title_en = "Government"
+title_ar = "حكومي"
+
+# Privacy is already required. Backups is the offline bundle: the legacy
+# option deploy.offline is not a module option, so this profile turns the
+# backups module on. Instagram, WhatsApp and Messenger stay off.
+modules = [
+    "privacy",
+    "backups",
+]
+
+options_on = [
+    "privacy.retention.rules",
+    "privacy.legal_holds",
+    "privacy.residency.enforce",
+    "governor.circuits",
+]
+
+[settings]
+# Every public action needs approval. The circuit is closed.
+# Data stays in the country: residency is enforced above.
+"governor.public_approval" = "required"
+"governor.circuit.default" = "closed"
+
+[[notices]]
+en = "Government use of the X API requires the Enterprise tier."
+ar = "الاستخدام الحكومي لواجهة X يتطلب فئة المؤسسات."
+source = "https://docs.x.com/developer-guidelines"
+
+[[notices]]
+en = "A government entity must use WhatsApp through a solution provider, and political, campaign, law-enforcement, military and intelligence use is prohibited."
+ar = "على الجهة الحكومية استخدام واتساب عبر مزوّد حلول، ويُحظر الاستخدام السياسي والحملات وإنفاذ القانون والجيش والاستخبارات."
+source = "https://whatsappbusiness.com/policy/"
+
+[[notices]]
+en = "The Messenger and Instagram messaging policy page that was opened does not state a rule for government use, so that use is unverified."
+ar = "صفحة سياسة مراسلة ماسنجر وإنستغرام التي فُتحت لا تذكر قاعدة للاستخدام الحكومي، لذلك هذا الاستخدام غير متحقَّق منه."
+source = "https://developers.facebook.com/docs/messenger-platform/policy-overview"

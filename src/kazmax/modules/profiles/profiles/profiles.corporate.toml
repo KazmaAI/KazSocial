@@ -1,0 +1,20 @@
+id = "profiles.corporate"
+version = "1"
+extends = "profiles.company"
+title_en = "Corporate"
+title_ar = "مؤسسي"
+
+# Single sign-on, audit export, metering and evals.
+# Identity, audit and metering are already required. Evals is new.
+# Roles and approval chains are the tenancy and governor modules already on.
+modules = [
+    "evals",
+]
+
+options_on = [
+    "identity.sso.connections",
+    "audit.export.csv",
+    "audit.export.json",
+    "metering.quota.enforce",
+    "eval.store.postgres",
+]

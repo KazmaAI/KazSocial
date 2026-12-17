@@ -539,6 +539,51 @@ choice afterwards. The rows are `profile_installs`, `profile_modules` and
 | Corporate | Small business, plus single sign-on, `audit` exports, `metering`, `evals` | Roles, approval chains, quotas per workspace |
 | Government | Corporate, plus `privacy` (retention, legal holds), the offline bundle | Approval for every public action, closed circuit, data kept in the country. Needs X's Enterprise tier and an approved use case |
 
+The files are `profiles/<id>.toml` in `kazmax.modules.profiles`. Company / Small
+business is the title of the second. Each file names the modules it adds.
+Applying also turns on what those modules require, and the floors of the
+modules that are on. The full resolved set is the test
+`test_the_four_profiles_match_their_declared_sets`.
+
+Personal names conversations, models, memory, governor, agent, flows,
+networks.x and channels. networks.x requires knowledge, tools, behaviour,
+moderation, scheduling, observability, identity, audit, metering and the
+layer 1 modules, so those are on too. i18n is not required by any of them,
+so it is not on. Options: a local model (`model.provider.ollama` and
+`model.policy.local_only`), Telegram, `x.network`, mention polling, summon
+detection and DM polling. Public approval is `none`. Private text is kept
+30 days, which is the floor, not past it. The 13 floors of conversations
+and X are on. An outside model is not on. The notice says the organisation
+may turn one on later.
+
+Company / Small business extends Personal and adds analytics and names
+knowledge. Options added: a knowledge collection, Postgres analytics, local
+sentiment, Teams and quiet hours. Public approval becomes `required`.
+
+Corporate extends that and adds evals. Options added: single sign-on, CSV
+and JSON audit export, quota enforcement and the eval store. Identity,
+audit and metering were already required.
+
+Government extends that and adds backups and names privacy. `deploy.offline`
+is still a legacy option, so the offline bundle is the backups module.
+Options added: retention rules, legal holds, residency enforcement and
+circuits. The default circuit is `closed`. Public approval stays `required`.
+
+Instagram, WhatsApp and Messenger are not on in any profile. They are
+installed and unwired. An organisation adds one later by enabling that
+module in `profile_modules` after the profile has been applied. That is the
+organisation's own choice. It does not change the profile file.
+
+Notices, checked on 17 Dec 2026, each one sentence. X's developer
+guidelines, special use cases: government use requires the Enterprise tier
+(https://docs.x.com/developer-guidelines). WhatsApp Business policy,
+government and political use: a government entity must use a solution
+provider, and political, campaign, law-enforcement, military and
+intelligence use is prohibited (https://whatsappbusiness.com/policy/).
+The Messenger and Instagram messaging policy page does not state a rule
+for government use, so that use is unverified
+(https://developers.facebook.com/docs/messenger-platform/policy-overview).
+
 ## X as the first network module
 
 `networks.x` holds `XApiPort` and its client, X sign-in (OAuth 2.0 with PKCE,

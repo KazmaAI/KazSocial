@@ -10,7 +10,12 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.loader import find_modules
 from kazmax.kernel.registry import registries_at_start
 from kazmax.modules.profiles.ports import Profile, ProfileRefused
-from kazmax.modules.profiles.services.profiles import apply_profile, examine, load_profile
+from kazmax.modules.profiles.services.profiles import (
+    apply_profile,
+    examine,
+    load_profile,
+    load_registered,
+)
 
 _MODULES = find_modules()
 _REGISTRIES = registries_at_start(_MODULES)
@@ -143,6 +148,94 @@ def test_an_outside_model_is_not_on_by_default() -> None:
         {}, _MODULES, _REGISTRIES)
     assert resolved is not None
     assert "model.provider.ollama" in resolved.options_on
+
+
+_PERSONAL_MODULES = (
+    "agent", "audit", "behaviour", "channels", "conversations", "effects", "events",
+    "flows", "governor", "identity", "jobs", "knowledge", "memory", "metering",
+    "models", "moderation", "networks.x", "observability", "privacy", "scheduling",
+    "security", "storage", "tenancy", "tools",
+)
+_COMPANY_MODULES = tuple(sorted((*_PERSONAL_MODULES, "analytics")))
+_CORPORATE_MODULES = tuple(sorted((*_COMPANY_MODULES, "evals")))
+_GOVERNMENT_MODULES = tuple(sorted((*_CORPORATE_MODULES, "backups")))
+_FLOORS = (
+    "conversations.floor.private_opt_out", "conversations.floor.reply_window",
+    "x.floor.automated_label", "x.floor.engaged_first", "x.floor.no_impersonation",
+    "x.floor.no_sensitive_event", "x.floor.no_uninvited_mention", "x.floor.one_reply",
+    "x.floor.private_after_contact", "x.floor.show_before_send",
+    "x.floor.user_initiated_follow", "x.floor.user_initiated_like",
+    "x.floor.user_initiated_list",
+)
+_PERSONAL_OPTIONS = tuple(sorted((
+    *_FLOORS,
+    "channel.telegram", "model.policy.local_only", "model.provider.ollama",
+    "x.network", "x.workflow.dm.poll", "x.workflow.mentions.poll",
+    "x.workflow.mentions.summon_detection",
+)))
+_COMPANY_OPTIONS = tuple(sorted((
+    *_PERSONAL_OPTIONS,
+    "analytics.sentiment.local", "analytics.store.postgres", "channel.teams",
+    "governor.quiet_hours", "knowledge.collections",
+)))
+_CORPORATE_OPTIONS = tuple(sorted((
+    *_COMPANY_OPTIONS,
+    "audit.export.csv", "audit.export.json", "eval.store.postgres",
+    "identity.sso.connections", "metering.quota.enforce",
+)))
+_GOVERNMENT_OPTIONS = tuple(sorted((
+    *_CORPORATE_OPTIONS,
+    "governor.circuits", "privacy.legal_holds", "privacy.residency.enforce",
+    "privacy.retention.rules",
+)))
+_OFF = (
+    "networks.instagram", "networks.whatsapp", "networks.messenger",
+)
+_HELD = (
+    "x.workflow.lists.members", "x.workflow.spaces.get",
+    "x.workflow.draft.from_link", "x.workflow.monitor.competitor",
+    "model.provider.openai",
+)
+
+
+def test_the_four_profiles_match_their_declared_sets() -> None:
+    """Each shipped profile resolves to the set named here, and to no other.
+
+    Instagram, WhatsApp and Messenger stay off. An outside model stays off.
+    The options that wait for X stay off. Private text stays at 30 days.
+    """
+    loaded = load_registered(_MODULES)
+    expect = {
+        "profiles.personal": (_PERSONAL_MODULES, _PERSONAL_OPTIONS, "none", "", 1),
+        "profiles.company": (_COMPANY_MODULES, _COMPANY_OPTIONS, "required", "", 1),
+        "profiles.corporate": (_CORPORATE_MODULES, _CORPORATE_OPTIONS, "required", "", 1),
+        "profiles.government": (
+            _GOVERNMENT_MODULES, _GOVERNMENT_OPTIONS, "required", "closed", 4),
+    }
+    for profile_id, (modules, options, approval, circuit, notices) in expect.items():
+        found, resolved = examine(loaded[profile_id], loaded, _MODULES, _REGISTRIES)
+        assert found == (), profile_id
+        assert resolved is not None
+        assert resolved.modules == modules
+        assert resolved.options_on == options
+        assert resolved.options_off == ()
+        settings = dict(resolved.settings)
+        assert settings["conversations.private_text.max_days"] == 30
+        assert settings["governor.public_approval"] == approval
+        assert settings.get("governor.circuit.default", "") == circuit
+        assert len(resolved.notices) == notices
+        for module_id in _OFF:
+            assert module_id not in resolved.modules
+        for option_id in _HELD:
+            assert option_id not in resolved.options_on
+        for notice in resolved.notices:
+            assert notice.text.en
+            assert notice.text.ar
+    government = loaded["profiles.government"]
+    sources = {notice.source for notice in government.notices}
+    assert "https://docs.x.com/developer-guidelines" in sources
+    assert "https://whatsappbusiness.com/policy/" in sources
+    assert "https://developers.facebook.com/docs/messenger-platform/policy-overview" in sources
 
 
 def test_a_broken_extends_chain_is_refused() -> None:

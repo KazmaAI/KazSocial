@@ -1,0 +1,45 @@
+id = "profiles.personal"
+version = "1"
+title_en = "Personal"
+title_ar = "شخصي"
+
+# One organisation. The modules below, plus what they require.
+# networks.x requires knowledge, the agent and channels, so those are on
+# because the module requires them. Instagram, WhatsApp and Messenger are
+# not named: they are not wired. An organisation adds one later by enabling
+# its module in profile_modules after this profile is applied.
+modules = [
+    "conversations",
+    "models",
+    "memory",
+    "governor",
+    "agent",
+    "flows",
+    "networks.x",
+    "channels",
+]
+
+# A local model first. An outside model is not on.
+# Telegram carries control and approvals.
+# X answers summons, mentions and direct messages. The floors still apply,
+# including a private message only after the person wrote.
+options_on = [
+    "model.provider.ollama",
+    "model.policy.local_only",
+    "channel.telegram",
+    "x.network",
+    "x.workflow.mentions.poll",
+    "x.workflow.mentions.summon_detection",
+    "x.workflow.dm.poll",
+]
+
+[settings]
+# The private-text floor is 30 days. This does not go beyond it.
+"conversations.private_text.max_days" = 30
+# Personal does not require an approval before a public action.
+"governor.public_approval" = "none"
+
+[[notices]]
+en = "An outside model is not on. The organisation may turn one on later, and X has not said whether X content may be sent to it."
+ar = "النموذج الخارجي غير مفعّل. يمكن للجهة تشغيله لاحقا، ولم يبيّن X إن كان يجوز إرسال محتوى X إليه."
+source = "docs/08-modules.md"

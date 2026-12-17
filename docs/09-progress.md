@@ -12,8 +12,8 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is in progress: the approval tally and the profile loader are in.
-The four profiles are next. Mismatch count 0.
+Step 7 is in progress: the approval tally, the loader and the four
+profiles are in. The database proof is next. Mismatch count 0.
 `core.text.fold` is wired. Steps 8 and 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
@@ -21,7 +21,7 @@ The four profiles are next. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,904 pass, including the schema load when
+- **Tests:** 1,905 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -101,15 +101,14 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up: step 7, the profiles
 
-The approval tally is in. The profile loader and validator are in
-`kazmax.modules.profiles`. Nothing is wired. Next, in order:
+The four profiles are in `kazmax.modules.profiles`. Nothing is wired.
+Next, in order:
 
-1. The four profiles: Personal, Company / Small business, Corporate,
-   Government, as `profiles/<id>.toml`. Check every default against the
-   floors. The options that wait for X stay off.
-2. Each profile loads, validates and applies on the test database. The
-   negative controls each have their own message. An outside module ships
-   a fifth profile through `kazmax.modules`. Then mark step 7 complete.
+1. Each profile loads, validates and applies on the test database, and
+   the rows match the set the test already lists.
+2. An outside module ships a fifth profile through `kazmax.modules` and
+   it validates like the others. Then mark step 7 complete in docs/08
+   and docs/09.
 
 ## Record of step 6, kept for the rules
 
@@ -262,6 +261,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 7, the four profiles. Personal, Company / Small
+  business, Corporate and Government. Floors stay on. The options that
+  wait for X stay off. An outside model stays off. Instagram, WhatsApp
+  and Messenger stay off. 1,905 tests. 2,688 options. Next: apply each
+  profile on the test database.
 - **17 Dec 2026**, step 7, what a profile is. The loader and the validator
   are `kazmax.modules.profiles`. A missing module, an unknown id, a floor
   turned off, a setting beyond its floor, an option waiting on X, an

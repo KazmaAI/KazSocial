@@ -1,0 +1,26 @@
+id = "profiles.company"
+version = "1"
+extends = "profiles.personal"
+title_en = "Company / Small business"
+title_ar = "شركة / منشأة صغيرة"
+
+# Knowledge is already required by the agent. It is named here because this
+# profile is the one that gives the agent a collection to quote.
+# Analytics is new. Teams is a second staff channel. Instagram, WhatsApp
+# and Messenger stay off.
+modules = [
+    "knowledge",
+    "analytics",
+]
+
+options_on = [
+    "knowledge.collections",
+    "analytics.store.postgres",
+    "analytics.sentiment.local",
+    "channel.teams",
+    "governor.quiet_hours",
+]
+
+[settings]
+# Approvals, in Telegram or Teams. The floors still run.
+"governor.public_approval" = "required"

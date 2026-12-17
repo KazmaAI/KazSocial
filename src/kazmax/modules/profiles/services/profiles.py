@@ -13,7 +13,7 @@ from pathlib import Path
 
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
-from kazmax.kernel.registry import RegistryKind, Registries
+from kazmax.kernel.registry import RegistryKind, Registries, declarations
 from kazmax.modules.profiles.ports import (
     Notice,
     Profile,
@@ -119,6 +119,32 @@ def _strings(value: object, key: str) -> tuple[str, ...]:
             f"Profile key '{key}' must be a list of text.",
             f"مفتاح الملف '{key}' يجب أن يكون قائمة نصوص.")))
     return tuple(value)
+
+
+def load_registered(modules: Sequence[ModuleInfo]) -> dict[str, Profile]:
+    """Every profile the installed modules register, keyed by id."""
+    loaded: dict[str, Profile] = {}
+    for module in modules:
+        items, read_problems = declarations(module)
+        if read_problems:
+            raise ProfileRefused(_problem("unknown_key", _say(
+                read_problems[0], "تعذّرت قراءة تصريحات الوحدة.")))
+        for kind, item in items:
+            if kind is not RegistryKind.PROFILES:
+                continue
+            path = module.path / "profiles" / f"{item.id}.toml"
+            if not path.is_file():
+                raise ProfileRefused(_problem("missing_module", _say(
+                    f"Profile '{item.id}' has no data file.",
+                    f"الملف '{item.id}' بلا ملف بيانات.")))
+            profile = load_profile(path)
+            title = getattr(item, "title", None)
+            if profile.id != item.id or profile.title != title:
+                raise ProfileRefused(_problem("unknown_id", _say(
+                    f"Profile '{item.id}' does not match its file.",
+                    f"الملف '{item.id}' لا يطابق ملفه.")))
+            loaded[profile.id] = profile
+    return loaded
 
 
 def load_profile(path: Path) -> Profile:

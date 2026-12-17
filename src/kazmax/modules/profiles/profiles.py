@@ -6,4 +6,12 @@ module registers its own in the same way.
 
 from __future__ import annotations
 
-PROFILES: tuple[object, ...] = ()
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.registry import Declaration
+
+PROFILES: tuple[Declaration, ...] = (
+    Declaration("profiles.personal", B("Personal", "شخصي")),
+    Declaration("profiles.company", B("Company / Small business", "شركة / منشأة صغيرة")),
+    Declaration("profiles.corporate", B("Corporate", "مؤسسي")),
+    Declaration("profiles.government", B("Government", "حكومي")),
+)
