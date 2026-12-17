@@ -45,7 +45,7 @@ class ZendeskTicketing(Adapter, ToolPort, TicketingPort):
         self._not_wired()
 
     async def find_tickets(
-        self, ctx: Context, requester_x_user_id: str, status: TicketStatus | None
+        self, ctx: Context, requester_external_user_id: str, status: TicketStatus | None
     ) -> tuple[Ticket, ...]:
         self._not_wired()
 
@@ -84,7 +84,7 @@ class FreshdeskTicketing(Adapter, ToolPort, TicketingPort):
         self._not_wired()
 
     async def find_tickets(
-        self, ctx: Context, requester_x_user_id: str, status: TicketStatus | None
+        self, ctx: Context, requester_external_user_id: str, status: TicketStatus | None
     ) -> tuple[Ticket, ...]:
         self._not_wired()
 
@@ -123,7 +123,7 @@ class ServiceNowTicketing(Adapter, ToolPort, TicketingPort):
         self._not_wired()
 
     async def find_tickets(
-        self, ctx: Context, requester_x_user_id: str, status: TicketStatus | None
+        self, ctx: Context, requester_external_user_id: str, status: TicketStatus | None
     ) -> tuple[Ticket, ...]:
         self._not_wired()
 
@@ -162,7 +162,7 @@ class JiraServiceManagementTicketing(Adapter, ToolPort, TicketingPort):
         self._not_wired()
 
     async def find_tickets(
-        self, ctx: Context, requester_x_user_id: str, status: TicketStatus | None
+        self, ctx: Context, requester_external_user_id: str, status: TicketStatus | None
     ) -> tuple[Ticket, ...]:
         self._not_wired()
 

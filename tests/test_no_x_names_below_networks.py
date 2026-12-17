@@ -17,10 +17,6 @@ SRC = ROOT / "src" / "kazmax"
 # (path relative to the repository, token, the step that removes it).
 # These are not enum values, check constraints or columns.
 KEPT_UNTIL = (
-    ("src/kazmax/modules/security/ports.py", "x_bearer", "step 6b"),
-    ("src/kazmax/modules/security/ports.py", "x_oauth1", "step 6b"),
-    ("src/kazmax/modules/tools/ports.py", "x_user_id", "step 6b"),
-    ("src/kazmax/modules/tools/ports.py", "x_post_id", "step 6b"),
     ("src/kazmax/ui/pages.py", "x_accounts", "step 8"),
     ("src/kazmax/api/resources.py", "x_account_details", "step 8"),
     ("src/kazmax/events/catalog.py", "x_account.connected", "step 8"),

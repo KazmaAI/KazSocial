@@ -42,6 +42,8 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "kazmax.evals": ("kazmax.kernel", "kazmax.ports", "kazmax.services", *SUPPORT),
     "kazmax.db": ("kazmax.kernel", "kazmax.ports", "kazmax.config"),
     "kazmax.plugins": ("kazmax.kernel", "kazmax.ports", "kazmax.options", "kazmax.config"),
+    # The conformance checks. Module ports are added below, with the other layers.
+    "kazmax.testing": ("kazmax.kernel", "kazmax.options"),
     "kazmax.config": ("kazmax.kernel",),
     "kazmax.events": ("kazmax.kernel",),
     "kazmax.authz": ("kazmax.kernel",),

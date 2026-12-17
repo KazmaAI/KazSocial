@@ -34,7 +34,9 @@ class SalesforceCrm(Adapter, ToolPort, CrmPort):
     async def invoke(self, ctx: Context, call: ToolCall) -> ToolResult:
         self._not_wired()
 
-    async def find_contact(self, ctx: Context, x_user_id: str, handle: str | None) -> CrmContact | None:
+    async def find_contact(
+        self, ctx: Context, external_user_id: str, handle: str | None,
+    ) -> CrmContact | None:
         self._not_wired()
 
     async def get_contact(self, ctx: Context, external_id: str) -> CrmContact:
@@ -63,7 +65,9 @@ class HubSpotCrm(Adapter, ToolPort, CrmPort):
     async def invoke(self, ctx: Context, call: ToolCall) -> ToolResult:
         self._not_wired()
 
-    async def find_contact(self, ctx: Context, x_user_id: str, handle: str | None) -> CrmContact | None:
+    async def find_contact(
+        self, ctx: Context, external_user_id: str, handle: str | None,
+    ) -> CrmContact | None:
         self._not_wired()
 
     async def get_contact(self, ctx: Context, external_id: str) -> CrmContact:
@@ -92,7 +96,9 @@ class Dynamics365Crm(Adapter, ToolPort, CrmPort):
     async def invoke(self, ctx: Context, call: ToolCall) -> ToolResult:
         self._not_wired()
 
-    async def find_contact(self, ctx: Context, x_user_id: str, handle: str | None) -> CrmContact | None:
+    async def find_contact(
+        self, ctx: Context, external_user_id: str, handle: str | None,
+    ) -> CrmContact | None:
         self._not_wired()
 
     async def get_contact(self, ctx: Context, external_id: str) -> CrmContact:
@@ -121,7 +127,9 @@ class ZohoCrm(Adapter, ToolPort, CrmPort):
     async def invoke(self, ctx: Context, call: ToolCall) -> ToolResult:
         self._not_wired()
 
-    async def find_contact(self, ctx: Context, x_user_id: str, handle: str | None) -> CrmContact | None:
+    async def find_contact(
+        self, ctx: Context, external_user_id: str, handle: str | None,
+    ) -> CrmContact | None:
         self._not_wired()
 
     async def get_contact(self, ctx: Context, external_id: str) -> CrmContact:

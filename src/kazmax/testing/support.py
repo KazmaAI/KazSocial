@@ -1,0 +1,98 @@
+"""Checks shared by a network module and a channel module."""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import re
+from collections.abc import Sequence
+
+from kazmax.kernel.gates import import_problems, record_problems, table_problems
+from kazmax.kernel.gates import module_files
+from kazmax.kernel.loader import ModuleInfo
+from kazmax.kernel.registry import RegistryKind, declarations, registry_problems
+from kazmax.kernel.sql import module_sql
+from kazmax.options.anchors import legacy_tables
+from kazmax.options.gates import adapter_registration_problems, stub_problems
+from kazmax.options.registry import by_id
+from kazmax.kernel.base import Adapter
+
+_PRIVATE = re.compile(
+    r"insert\s+into\s+conv_private_kinds\b[^;]*;",
+    re.IGNORECASE | re.DOTALL,
+)
+_QUOTED = re.compile(r"'([^']+)'")
+
+
+def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    """Manifest, ids, prefixes, titles, tables, records, imports and NotWired."""
+    out: list[str] = []
+    man = module.manifest
+    if not man.title.en or not man.title.ar or man.title.en == man.title.ar:
+        out.append(f"{module.id}: the manifest needs an English title and a different Arabic title")
+    if not man.prefixes:
+        out.append(f"{module.id}: no id prefix")
+    out.extend(item for item in registry_problems(installed, {}) if module.id in item)
+    out.extend(item for item in import_problems(installed) if item.startswith(module.package))
+    out.extend(item for item in record_problems(installed) if item.startswith(f"{module.id}:"))
+    out.extend(item for item in table_problems(installed, legacy_tables()) if item.startswith(f"{module.id}:")
+               or item.startswith(tuple(f"{name}:" for name in _tables(module))))
+    out.extend(_not_wired(module))
+    return out
+
+
+def interaction_kinds(module: ModuleInfo) -> set[str]:
+    """Interaction kind ids the module declares."""
+    found, problems = declarations(module)
+    if problems:
+        return set()
+    return {item.id for kind, item in found if kind is RegistryKind.INTERACTION_KINDS
+            and hasattr(item, "id")}
+
+
+def private_kind_inserts(module: ModuleInfo) -> set[str]:
+    """Kind ids inserted into ``conv_private_kinds`` by this module."""
+    found: set[str] = set()
+    for match in _PRIVATE.finditer(module_sql(module.path)):
+        found.update(item for item in _QUOTED.findall(match.group(0)) if "." in item)
+    return found
+
+
+def has_deletion_handler(module: ModuleInfo) -> bool:
+    """Whether some Python file of the module defines ``on_network_deletion``."""
+    for _name, path, _package in module_files(module, (module,)):
+        if "def on_network_deletion" in path.read_text(encoding="utf-8"):
+            return True
+    return False
+
+
+def adapter_subclasses(module: ModuleInfo, port: type) -> list[type]:
+    """Adapter classes in the module that implement *port*."""
+    return [cls for cls in _adapters(module) if issubclass(cls, port)]
+
+
+def _tables(module: ModuleInfo) -> set[str]:
+    from kazmax.kernel.sql import table_bodies
+
+    return set(table_bodies(module_sql(module.path)))
+
+
+def _adapters(module: ModuleInfo) -> list[type[Adapter]]:
+    found: list[type[Adapter]] = []
+    for path in sorted(module.path.rglob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        relative = path.relative_to(module.path).with_suffix("")
+        mod = importlib.import_module(module.package + "." + ".".join(relative.parts))
+        for obj in vars(mod).values():
+            if inspect.isclass(obj) and issubclass(obj, Adapter) and obj.__module__ == mod.__name__:
+                found.append(obj)
+    return found
+
+
+def _not_wired(module: ModuleInfo) -> list[str]:
+    classes = _adapters(module)
+    options = by_id()
+    out = adapter_registration_problems(classes, options)
+    out.extend(stub_problems(classes, options))
+    return [f"{module.id}: {item}" for item in out]

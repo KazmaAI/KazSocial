@@ -43,7 +43,7 @@ SECRET_KEY_FRAGMENTS: tuple[str, ...] = (
 
 #: Credentials recognised by their value. Each pattern must stay linear on hostile text.
 TOKEN_SHAPE_NAMES: tuple[str, ...] = (
-    "authorization_header", "x_bearer", "x_oauth1", "openai_key", "anthropic_key",
+    "authorization_header", "bearer_token", "oauth1_token", "openai_key", "anthropic_key",
     "slack_token", "telegram_bot_token", "discord_bot_token", "github_token",
     "google_api_key", "aws_access_key_id", "azure_connection_string", "stripe_key",
     "jwt", "pem_private_key", "url_password",

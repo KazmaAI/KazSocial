@@ -211,7 +211,7 @@ class TicketDraft:
     subject: str
     description: str
     priority: TicketPriority = TicketPriority.NORMAL
-    requester_x_user_id: str | None = None
+    requester_external_user_id: str | None = None
     requester_handle: str | None = None
     tags: tuple[str, ...] = ()
     fields: Mapping[str, str] = field(default_factory=dict)
@@ -242,7 +242,7 @@ class TicketEvent:
 class CrmContact:
     external_id: str
     name: str
-    x_user_id: str | None = None
+    external_user_id: str | None = None
     company: str | None = None
     owner: str | None = None
     url: str | None = None
@@ -254,7 +254,7 @@ class CrmInteraction:
     kind: str  # reply, dm, mention, escalation
     summary: str
     at: datetime
-    x_post_id: str | None = None
+    external_post_id: str | None = None
 
 
 # -- ports ------------------------------------------------------------------
@@ -380,9 +380,9 @@ class TicketingPort(Port):
 
     @abstractmethod
     async def find_tickets(
-        self, ctx: Context, requester_x_user_id: str, status: TicketStatus | None
+        self, ctx: Context, requester_external_user_id: str, status: TicketStatus | None
     ) -> tuple[Ticket, ...]:
-        """The tickets a person on X has."""
+        """The tickets one person on a network has."""
 
     @abstractmethod
     async def add_comment(
@@ -406,8 +406,10 @@ class CrmPort(Port):
     """A customer relationship management system."""
 
     @abstractmethod
-    async def find_contact(self, ctx: Context, x_user_id: str, handle: str | None) -> CrmContact | None:
-        """The contact that matches a person on X, by X user id first."""
+    async def find_contact(
+        self, ctx: Context, external_user_id: str, handle: str | None,
+    ) -> CrmContact | None:
+        """The contact that matches a person, by the network's user id first."""
 
     @abstractmethod
     async def get_contact(self, ctx: Context, external_id: str) -> CrmContact:
@@ -421,7 +423,7 @@ class CrmPort(Port):
     async def log_interaction(
         self, ctx: Context, external_id: str, interaction: CrmInteraction, idempotency_key: str
     ) -> EffectResult:
-        """Record an interaction on X against a contact."""
+        """Record an interaction on a network against a contact."""
 
 
 #: Every enum of this port, with its titles in English and Arabic.
