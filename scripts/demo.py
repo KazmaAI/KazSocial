@@ -164,6 +164,7 @@ async def _demo(admin: str) -> int:
         flow = FlowService(
             flows, store, started.registries, governor,
             EffectService(journal, PostgresKillSwitch(config), None), network, drafting,
+            modules=started.modules,
         )
         mentions = XMentionService(api, None, None, None, None, None, None, store)
         await api.sim_seed_account(ctx, "madeup")

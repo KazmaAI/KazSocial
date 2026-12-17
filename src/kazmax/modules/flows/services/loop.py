@@ -43,6 +43,7 @@ class FlowService:
         registries: object | None = None, governor: object | None = None,
         effects: object | None = None, network: object | None = None, drafting: object | None = None,
         approvals: object | None = None, adapters: object | None = None,
+        modules: object | None = None,
     ) -> None:
         self._store = store
         self._conversations = conversations
@@ -53,6 +54,7 @@ class FlowService:
         self._drafting = drafting
         self._approvals = approvals
         self._adapters = adapters
+        self._modules = modules
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
@@ -395,14 +397,26 @@ class FlowService:
         return self._network
 
     def _binding(self, network_id: str, action: str) -> tuple[str, str]:
-        """Method and role from the registry, or from that network module's kinds."""
+        """Method and role from the adapter registry, or from that module's package.
+
+        The package is the one ``build_registry`` imports. A module installed
+        from outside is not under ``kazmax.modules``, so this does not guess
+        that path. Without the registry and without the installed modules,
+        the binding is refused.
+        """
         if self._adapters is not None:
             return self._adapters.binding(network_id, action)
         if self._registries is None:
             raise ConfigError("Build the registries at start and pass them in.")
         owner = self._registries.get(RegistryKind.NETWORKS, network_id)
+        package = _package_of(self._modules, owner.module)
+        if package is None:
+            raise ConfigError(
+                "Pass the adapter registry or the installed modules. "
+                "مرّر سجل المحولات أو الوحدات المثبتة.",
+            )
         import importlib
-        kinds = importlib.import_module(f"kazmax.modules.{owner.module}.kinds")
+        kinds = importlib.import_module(package + ".kinds")
         for kind, method, role in getattr(kinds, "ACTION_METHODS", ()):
             if kind == action:
                 return method, role
@@ -410,6 +424,19 @@ class FlowService:
             "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
             policy_id="runtime.dispatch",
         )
+
+
+def _package_of(modules, module_id: str) -> str | None:
+    """The import package of an installed module, the same string ``build_registry`` uses."""
+    if modules is None or not isinstance(module_id, str) or not module_id:
+        return None
+    for module in modules:
+        if getattr(module, "id", None) != module_id:
+            continue
+        package = getattr(module, "package", None)
+        if isinstance(package, str) and package:
+            return package
+    return None
 
 
 def _trigger_matches(registries, network_id: str, trigger_id: str, kind: str) -> bool:

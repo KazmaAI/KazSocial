@@ -1916,6 +1916,20 @@ Still before wiring anything:
     the request's subject digest. The desk does not read that table.
     `channel.links.postgres` is wired. X's `fetch_new` stays unwired, so
     the step 9 mention poller still feeds that path.
+    **Repairs, 17 Dec 2026.** When an adapter registry is given, the
+    governor asks `account.network`'s adapter. The single injected adapter
+    remains the step 9 path. `ChannelLinkStore.issue_code` takes the
+    connection id as an argument. The store keeps no per-call connection
+    in config. One approval desk picks the channel adapter from the
+    registry by `connection.adapter`. `FlowService._binding` imports
+    `module.package + ".kinds"`, the same package `build_registry` uses.
+    It does not guess `kazmax.modules.<id>`. Without the registry and
+    without the installed modules, the binding is refused. The proof
+    assertion is not "src/kazmax contains no slack name". The built-in
+    catalogue already declares a Slack channel stub. The assertion is the
+    runtime module, flows, governor, effects, channels/services, the
+    kernel and `kazmax/__init__.py`, plus no collision between an
+    example option id and a built-in id.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -899,8 +899,13 @@ class ChannelLinkStore(Port):
     """Members' chat identities and link codes (``channel_links``)."""
 
     @abstractmethod
-    async def issue_code(self, ctx: Context, member_id: MemberId, kind: str) -> LinkCode:
-        """A one-time code for one chat app; it replaces the member's earlier one for that app."""
+    async def issue_code(
+        self, ctx: Context, member_id: MemberId, kind: str, connection_id: ChannelConnectionId,
+    ) -> LinkCode:
+        """A one-time code for one connection. It replaces that member's earlier code there.
+
+        The connection is an argument. The store keeps no per-call connection in its config.
+        """
 
     @abstractmethod
     async def redeem_code(

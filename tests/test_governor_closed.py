@@ -203,11 +203,12 @@ class _Log:
 
 
 def _governor(people=None, switches=None, network=None, circuits=None, policies=None,
-              moderation=None, registries=None, database=None, decisions=None):
+              moderation=None, registries=None, database=None, decisions=None, adapters=None):
     return Governor(
         circuits or _Circuits(), decisions or _Log(), switches or _Switches(),
         policies or _Policies(), None, people or _People(), network or _Network(),
         moderation or _Moderation(), registries if registries is not None else _Reg(), database,
+        adapters,
     )
 
 
@@ -488,6 +489,71 @@ def test_an_unknown_or_duplicate_floor_verdict_refuses() -> None:
         (FloorVerdict("sample.floor.one", True), FloorVerdict("sample.floor.one", True)),
     )
     assert duplicate is not None and duplicate.reason.en == "A floor has more than one verdict."
+
+
+class _Calls:
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = 0
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        self.calls += 1
+        return self.rows
+
+
+class _ByAccount:
+    def __init__(self, networks):
+        self.networks = networks
+
+    async def get_account(self, ctx, account_id):
+        del ctx
+        return SimpleNamespace(workspace_id=uuid4(), network=self.networks[account_id], handle="made")
+
+
+class _OwnAdapters:
+    def __init__(self, networks):
+        self.networks = networks
+
+    def network(self, network_id):
+        return self.networks[network_id]
+
+
+def test_each_account_is_checked_only_against_its_own_network() -> None:
+    """Two installed networks. A refusal on one does not ask the other.
+
+    The single injected adapter is the step 9 path. It is not used once a
+    registry is given.
+    """
+    account_a, account_b = uuid4(), uuid4()
+    reason = SimpleNamespace(en="no", ar="لا")
+    alpha = _Calls((FloorVerdict("alpha.floor.one", False, reason=reason),))
+    beta = _Calls((FloorVerdict("beta.floor.one", True),))
+    injected = _Calls((FloorVerdict("sample.floor.one", True),))
+    registries = _FloorReg(
+        ("alpha.floor.one",),
+        (
+            _FloorEntry(RegistryKind.NETWORKS, "beta.network", "beta"),
+            _FloorEntry(RegistryKind.FLOORS, "beta.floor.one", "beta"),
+        ),
+    )
+    registries.entries = (
+        _FloorEntry(RegistryKind.NETWORKS, "alpha.network", "alpha"),
+        _FloorEntry(RegistryKind.FLOORS, "alpha.floor.one", "alpha"),
+        _FloorEntry(RegistryKind.NETWORKS, "beta.network", "beta"),
+        _FloorEntry(RegistryKind.FLOORS, "beta.floor.one", "beta"),
+    )
+    governor = _governor(
+        people=_ByAccount({account_a: "alpha.network", account_b: "beta.network"}),
+        network=injected, registries=registries,
+        adapters=_OwnAdapters({"alpha.network": alpha, "beta.network": beta}),
+    )
+    denied = _run(governor.check_network_floors(_ctx(), _proposed(account_a)))
+    assert denied is not None and denied.floor_ids == ("alpha.floor.one",)
+    assert alpha.calls == 1 and beta.calls == 0 and injected.calls == 0
+    allowed = _run(governor.check_network_floors(_ctx(), _proposed(account_b)))
+    assert allowed is None
+    assert alpha.calls == 1 and beta.calls == 1 and injected.calls == 0
 
 
 def test_a_complete_floor_answer_allows_and_a_refusal_keeps_its_id() -> None:

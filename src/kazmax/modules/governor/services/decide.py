@@ -141,6 +141,7 @@ class Governor:
         moderation: ModerationStorePort,
         registries: object,
         database: object,
+        adapters: object | None = None,
     ) -> None:
         self._circuits = circuits
         self._decisions = decisions
@@ -152,6 +153,8 @@ class Governor:
         self._moderation = moderation
         self._registries = registries
         self._database = database
+        #: The step 9 path injects one adapter. A registry asks the account's own network.
+        self._adapters = adapters
 
     async def decide(self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None) -> Decision:
         """Every step of the check, in order; the decision is logged before it is returned."""
@@ -242,7 +245,8 @@ class Governor:
         try:
             account = await self._people.get_account(ctx, proposed.account_id)
             declared = _network_floors(self._registries, str(account.network))
-            verdicts = tuple(await self._network.check(ctx, proposed))
+            network = self._network_for(str(account.network))
+            verdicts = tuple(await network.check(ctx, proposed))
         except Exception:
             return self._deny(
                 ctx, proposed, None, CheckStep.NETWORK_FLOOR,
@@ -675,6 +679,12 @@ class Governor:
         if found is None:
             return None
         return int(found)
+
+    def _network_for(self, network_id: str):
+        """The account's adapter when a registry was given. One adapter is the step 9 path."""
+        if self._adapters is not None:
+            return self._adapters.network(network_id)
+        return self._network
 
     def _network_title(self, network_id: str):
         registries = self._registries

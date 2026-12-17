@@ -3,17 +3,74 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import NotWired
+from kazmax.kernel.errors import ConfigError, NotWired
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.loader import find_modules
-from kazmax.kernel.registry import registries_at_start
+from kazmax.kernel.registry import RegistryKind, registries_at_start
 from kazmax.modules.effects.ports import journal_reconciliation
+from kazmax.modules.flows.services.loop import FlowService
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.registry import build_registry
+from kazmax.options.registry import all_options
+
+ROOT = Path(__file__).resolve().parents[1]
+_EXAMPLE_NAME = re.compile(r"(?<![A-Za-z0-9_])(bluesky|slack)(?![A-Za-z0-9_])", re.IGNORECASE)
+_CORE = (
+    ROOT / "src" / "kazmax" / "modules" / "runtime",
+    ROOT / "src" / "kazmax" / "modules" / "flows",
+    ROOT / "src" / "kazmax" / "modules" / "governor",
+    ROOT / "src" / "kazmax" / "modules" / "effects",
+    ROOT / "src" / "kazmax" / "modules" / "channels" / "services",
+    ROOT / "src" / "kazmax" / "kernel",
+)
+
+
+def example_names_in_the_core() -> list[str]:
+    """bluesky or slack names in the runtime path. The rest of src/kazmax is not this list.
+
+    The built-in catalogue already declares a Slack channel stub, in
+    channels/options.py, channels/slack, ui/features.py, security/ports.py,
+    options/areas/people.py and options/gates.py. "src/kazmax contains no
+    slack name" is false. Weakening that sentence into a pass would hide
+    a core edit. This list is the runtime module, flows, governor, effects,
+    channels/services, the kernel and kazmax/__init__.py. A hit is an
+    identifier, a string or SQL. A docstring is included: those files must
+    not name the examples at all.
+    """
+    found = []
+    files = [ROOT / "src" / "kazmax" / "__init__.py"]
+    for folder in _CORE:
+        files.extend(path for path in folder.rglob("*") if path.suffix in {".py", ".sql"})
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for match in _EXAMPLE_NAME.finditer(text):
+            found.append(f"{path.relative_to(ROOT)}:{match.group(0)}")
+    return found
+
+
+def example_option_collisions() -> list[str]:
+    """Example option ids that are already a built-in id."""
+    builtin = {item.id for item in all_options()}
+    collisions = []
+    for folder, package in (
+        (ROOT / "examples" / "bluesky", "kazmax_bluesky_network"),
+        (ROOT / "examples" / "slack", "kazmax_slack_channel"),
+    ):
+        if str(folder) not in sys.path:
+            sys.path.insert(0, str(folder))
+        module = __import__(f"{package}.options", fromlist=["OPTIONS"])
+        for option in module.OPTIONS:
+            if option.id in builtin:
+                collisions.append(option.id)
+    return collisions
 
 
 def test_the_registry_binds_a_network_and_a_channel() -> None:
@@ -41,6 +98,46 @@ def test_reconciliation_maps_done_refused_and_unknown() -> None:
     assert done.happened is True and done.external_id == "post-1"
     assert refused.happened is False
     assert unknown.happened is None
+
+
+def test_the_core_path_does_not_name_bluesky_or_slack() -> None:
+    """The built-in catalogue already declares a Slack channel stub, so
+    "src/kazmax contains no slack name" is false and must not be weakened
+    into a pass.
+
+    This asserts the runtime module, flows, governor, effects,
+    channels/services, the kernel and kazmax/__init__.py contain no bluesky
+    or slack name, as an identifier, a string or SQL. The examples' option
+    ids do not collide with any built-in id.
+    """
+    assert example_names_in_the_core() == []
+    assert example_option_collisions() == []
+
+
+def test_binding_uses_an_outside_modules_own_package(tmp_path, monkeypatch) -> None:
+    """A module that is not under kazmax.modules still names its port method."""
+    package = "kx_out_bind"
+    folder = tmp_path / package
+    folder.mkdir()
+    (folder / "__init__.py").write_text("", encoding="utf-8")
+    (folder / "kinds.py").write_text(
+        "ACTION_METHODS = (('conversations.reply', 'reply', 'in_reply_to'),)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    module = SimpleNamespace(id="outbind.network", package=package)
+
+    class Registries:
+        def get(self, kind, entry_id):
+            assert kind is RegistryKind.NETWORKS
+            assert entry_id == "outbind.network"
+            return SimpleNamespace(module="outbind.network")
+
+    missing = FlowService(None, registries=Registries())  # type: ignore[arg-type]
+    with pytest.raises(ConfigError):
+        missing._binding("outbind.network", "conversations.reply")
+    bound = FlowService(None, registries=Registries(), modules=(module,))  # type: ignore[arg-type]
+    assert bound._binding("outbind.network", "conversations.reply") == ("reply", "in_reply_to")
 
 
 def test_stream_intake_is_unwired() -> None:

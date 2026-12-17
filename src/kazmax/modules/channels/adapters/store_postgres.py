@@ -83,16 +83,16 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
 
     The code is returned once and stored as a digest. A code seen in a group,
     on another connection, after it expired, or a second time, is burned.
-    ``config['connection_id']`` is the connection ``issue_code`` writes,
-    because the port names the app and the row needs one connection.
+    The connection is an argument of ``issue_code``. Config holds the database
+    only, never the connection of the call in progress.
     """
 
     option_id = "channel.links.postgres"
 
-    async def issue_code(self, ctx: Context, member_id: MemberId, kind: str) -> LinkCode:
-        del kind
-        connection_id = self.config.get("connection_id")
-        if connection_id is None:
+    async def issue_code(
+        self, ctx: Context, member_id: MemberId, kind: str, connection_id: ChannelConnectionId,
+    ) -> LinkCode:
+        if connection_id is None or not kind:
             raise ConfigError("The link store has no connection. متجر الربط بلا اتصال.")
         code = secrets.token_hex(4)
         digest = hashlib.sha256(code.encode()).digest()
@@ -114,7 +114,7 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
             )
 
         await self._db().transaction(ctx, work)
-        return LinkCode(code=code, kind=str(self.config.get("kind") or ""), expires_at=expires)
+        return LinkCode(code=code, kind=str(kind), expires_at=expires)
 
     async def redeem_code(
         self, ctx: Context, connection_id: ChannelConnectionId, code: str,

@@ -229,7 +229,10 @@ async def _walk(ready, ctx, base_url: str, seen: list[bytes]) -> None:
         ready.started.registries, ready.app,
     )
     effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
-    flow = FlowService(flows, store, ready.started.registries, governor, effects, network, drafting)
+    flow = FlowService(
+        flows, store, ready.started.registries, governor, effects, network, drafting,
+        modules=ready.started.modules,
+    )
     mentions = XMentionService(api, None, None, None, None, None, None, store)  # type: ignore[arg-type]
     messages = XDirectMessageService(
         api, None, None, None, None, None, None, None, store,  # type: ignore[arg-type]

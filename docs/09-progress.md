@@ -19,14 +19,18 @@ desk takes the channel id from the connection, and the network starter
 denies its floors and checks the permit. A pure method may answer while
 its option is a stub. An outward method raises `NotWired` and does not
 send first. The runtime module constructs an adapter per installed
-network and channel. The Bluesky and Slack proof is not run yet.*
+network and channel. Four review repairs are in: the governor asks the
+account's own network, the link store takes the connection as an
+argument, a flow binding uses the module's package, and the proof
+assertion names the files that must not say bluesky or slack. The
+Bluesky and Slack proof is not run yet.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,966 pass, including the schema load when
+- **Tests:** 1,970 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -118,8 +122,14 @@ Step 11, the proof. The runtime is in. Next, in order:
    Slack's HMAC v0 signing, the five-minute window and a constant-time
    compare, on its simulator.
 3. A test that installs both through the `kazmax.modules` entry points,
-   runs both paths, and asserts `src/kazmax` contains no bluesky or slack
-   name. The step 9 paths still pass through the same runtime.
+   runs both paths, and asserts the precise boundary: the runtime module,
+   flows, governor, effects, channels/services, the kernel and
+   `kazmax/__init__.py` contain no bluesky or slack name (an identifier,
+   a string or SQL). The examples' option ids do not collide with any
+   built-in id. `src/kazmax` as a whole does contain a Slack name, because
+   the built-in catalogue already declares a Slack channel stub. That
+   wider sentence must not be weakened into a pass. The step 9 paths
+   still pass through the same runtime.
 4. Mark step 11 complete. "Where to pick up: step 12" lists the Codex
    findings and both STUCK files this step did not settle.
 
@@ -346,6 +356,14 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 11 repairs. The governor asks the account's own
+  network when a registry is given. The link store takes the connection
+  as an argument and keeps none in config. One desk serves any chat app
+  from that registry. Flow binding imports the module's own package.
+  The proof assertion names the runtime path, not all of `src/kazmax`.
+  1,970 tests. 2,696 options. No option moved from stub to wired. The
+  schema loaded. `ChannelLinkStore.issue_code` gained a connection id.
+  Next: the Bluesky and Slack proof.
 - **17 Dec 2026**, step 11 runtime. The module `runtime` builds one adapter
   per installed network and channel. Intake polls or receives a webhook.
   Stream stays unwired. Flows dispatches from `ACTION_METHODS`. Unknown

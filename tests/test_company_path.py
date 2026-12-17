@@ -124,6 +124,15 @@ def test_a_link_code_burns_on_reuse_expiry_and_the_attempt_limit(ready: SimpleNa
     run(_link_codes(ready))
 
 
+def test_two_connections_keep_their_own_adapter_and_their_own_code(ready: SimpleNamespace) -> None:
+    """One desk, two chat apps. A code from one cannot be redeemed on the other.
+
+    Stale connection state in the store config is ignored. Each card leaves
+    through the adapter the connection names.
+    """
+    run(_two_channels(ready))
+
+
 async def _path(ready: SimpleNamespace) -> None:
     migrator = ready.migrator
     await migrator.execute(
@@ -210,6 +219,7 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
     )
     flow = FlowService(
         flows, store, ready.started.registries, governor, effects, network, drafting, desk,
+        modules=ready.started.modules,
     )
     mentions = XMentionService(api, None, None, None, None, None, None, store)  # type: ignore[arg-type]
     await api.sim_seed_account(ctx, "madeup")
@@ -494,18 +504,18 @@ async def _link_codes(ready: SimpleNamespace) -> None:
     ctx = Context(
         tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="codes",
     )
-    store = PostgresChannelLinks({"database": ready.app, "connection_id": first, "kind": "staff.desk"})
-    code = (await store.issue_code(ctx, member, "staff.desk")).code
+    store = PostgresChannelLinks({"database": ready.app, "connection_id": second, "kind": "other.desk"})
+    code = (await store.issue_code(ctx, member, "staff.desk", first)).code
     linked = await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT)
     assert linked is not None and linked.status.value == "active"
     assert await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT) is None
-    other = (await store.issue_code(ctx, member, "staff.desk")).code
+    other = (await store.issue_code(ctx, member, "staff.desk", first)).code
     assert await store.redeem_code(ctx, second, other, "sender-2", ChatType.DIRECT) is None
     assert await store.redeem_code(ctx, first, other, "sender-2", ChatType.DIRECT) is None
-    grouped = (await store.issue_code(ctx, member, "staff.desk")).code
+    grouped = (await store.issue_code(ctx, member, "staff.desk", first)).code
     assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.GROUP) is None
     assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.DIRECT) is None
-    expiring = (await store.issue_code(ctx, member, "staff.desk")).code
+    expiring = (await store.issue_code(ctx, member, "staff.desk", first)).code
     await ready.migrator.execute(
         "update channel_links set code_expires_at = now() - interval '1 minute' "
         "where verification_code_hash is not null"
@@ -514,7 +524,7 @@ async def _link_codes(ready: SimpleNamespace) -> None:
     for _ in range(5):
         assert await store.take_attempt(ctx, "staff.desk", "sender-5") is True
     assert await store.take_attempt(ctx, "staff.desk", "sender-5") is False
-    blocked = (await store.issue_code(ctx, member, "staff.desk")).code
+    blocked = (await store.issue_code(ctx, member, "staff.desk", first)).code
     assert await store.redeem_code(ctx, first, blocked, "sender-5", ChatType.DIRECT) is None
 
 
@@ -598,6 +608,123 @@ async def _mention(ready, api, mentions, ctx, account_id, handle, text):
         ready, ctx, "select id::text from conv_interactions where external_id = %s", (str(post.id),),
     )
     return UUID(str(found))
+
+
+async def _two_channels(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazmax.modules.channels.ports import ChatType, SentMessage
+    from kazmax.modules.conversations.ports import DraftId, InteractionId
+
+    tenant = "00000000-0000-7000-8000-0000000000c3"
+    user, member = new_id(), new_id()
+    alpha_id, beta_id = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'twoch', 'Two', 'اثنان', 'company') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'two@madeup.test', 'two@madeup.test', 'two') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{tenant}', '{user}', 'active', 'two') on conflict (id) do nothing"
+    )
+    for item, name, kind in ((alpha_id, "alpha", "channel.alpha"), (beta_id, "beta", "channel.beta")):
+        await ready.migrator.execute(
+            "insert into channel_connections (id, tenant_id, kind, name, status) values "
+            f"('{item}', '{tenant}', '{kind}', '{name}', 'disabled') on conflict (id) do nothing"
+        )
+    ctx = Context(
+        tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="two",
+    )
+    store = PostgresChannelLinks({
+        "database": ready.app, "connection_id": beta_id, "kind": "channel.beta",
+    })
+
+    class _App:
+        def __init__(self, name: str) -> None:
+            self.name = name
+            self.sent: list[str] = []
+            self.config: dict[str, object] = {"secrets": None}
+
+        async def send_card(self, ctx, connection, chat_id, card):
+            del ctx
+            self.sent.append(f"{connection.adapter}:{chat_id}:{card.body}")
+            return SentMessage(external_id=f"{self.name}-1", chat_id=chat_id)
+
+        async def verify_webhook(self, headers, body, secret):
+            del headers, body, secret
+            return False
+
+        async def parse_webhook(self, headers, body):
+            del headers, body
+            return ()
+
+    class _Reg:
+        def __init__(self, apps) -> None:
+            self._apps = apps
+
+        def channel(self, channel_id: str):
+            return self._apps[channel_id]
+
+    alpha, beta = _App("alpha"), _App("beta")
+    desk = ApprovalDesk(
+        _QuietDb(), None, _request, _done, links=store,
+        adapters=_Reg({"channel.alpha": alpha, "channel.beta": beta}),
+    )
+    desk.connection = ChannelConnection(
+        id=alpha_id, kind="channel.alpha", name="alpha", adapter="channel.alpha",
+    )
+    code = await desk.issue_code(ctx, member)
+    assert await store.redeem_code(ctx, beta_id, code, "beta-user", ChatType.DIRECT) is None
+    assert await store.redeem_code(ctx, alpha_id, code, "alpha-user", ChatType.DIRECT) is None
+    fresh = await desk.issue_code(ctx, member)
+    linked = await store.redeem_code(ctx, alpha_id, fresh, "alpha-user", ChatType.DIRECT)
+    assert linked is not None and str(linked.connection_id) == str(alpha_id)
+    await store.set_direct_chat(ctx, linked.id, "chat-alpha")
+    desk.connection = ChannelConnection(
+        id=beta_id, kind="channel.beta", name="beta", adapter="channel.beta",
+    )
+    other = await desk.issue_code(ctx, member)
+    other_link = await store.redeem_code(ctx, beta_id, other, "beta-user", ChatType.DIRECT)
+    assert other_link is not None and str(other_link.connection_id) == str(beta_id)
+    await store.set_direct_chat(ctx, other_link.id, "chat-beta")
+
+    draft = SimpleNamespace(id=DraftId(new_id()))
+    version = SimpleNamespace(number=1, text="approve this")
+    interaction = SimpleNamespace(account_id=new_id(), id=InteractionId(new_id()), person_id=None)
+    desk.connection = ChannelConnection(
+        id=alpha_id, kind="channel.alpha", name="alpha", adapter="channel.alpha",
+    )
+    await desk.open_card(ctx, interaction, draft, version, None)
+    desk.connection = ChannelConnection(
+        id=beta_id, kind="channel.beta", name="beta", adapter="channel.beta",
+    )
+    version = SimpleNamespace(number=1, text="the other card")
+    await desk.open_card(ctx, interaction, draft, version, None)
+    assert alpha.sent == ["channel.alpha:chat-alpha:approve this"]
+    assert beta.sent == ["channel.beta:chat-beta:the other card"]
+
+
+class _QuietDb:
+    async def transaction(self, ctx, work):
+        del ctx
+
+        class Session:
+            async def execute(self, sql, args):
+                del sql, args
+
+        return await work(Session())
+
+
+async def _request(ctx, proposed, draft_id, number):
+    del ctx, proposed, draft_id, number
+    return new_id()
+
+
+async def _done(ctx, request_id) -> None:
+    del ctx, request_id
 
 
 async def _value(ready, ctx, sql, params=()):

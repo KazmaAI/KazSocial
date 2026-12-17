@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.paging import PageRequest
 from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
@@ -17,35 +18,35 @@ from kazmax.modules.conversations.ports import ProposedAction
 class ApprovalDesk:
     """Links a member with a one-time code, sends a card, and accepts it."""
 
-    def __init__(self, database, channel, opener, executed, links=None) -> None:
+    def __init__(self, database, channel, opener, executed, links=None, adapters=None) -> None:
         self._database = database
         self._channel = channel
         self._opener = opener
         self._executed = executed
         self.connection: ChannelConnection | None = None
+        self._adapters = adapters
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
 
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
         connection = self._connection()
-        self._store.config["connection_id"] = connection.id
-        self._store.config["kind"] = connection.kind
-        issued = await self._store.issue_code(ctx, member_id, connection.kind)
+        issued = await self._store.issue_code(ctx, member_id, connection.kind, connection.id)
         return issued.code
 
     async def receive(self, ctx: Context, headers, body: bytes) -> None:
         """A verified webhook links a code or decides a card. A bad secret changes nothing."""
         connection = self._connection()
+        channel = self._adapter(connection)
         ref = connection.secret_refs.get("webhook_secret", "")
-        vault = self._channel.config.get("secrets")
+        vault = channel.config.get("secrets")
         if not ref or vault is None:
             return
         secret = await vault.reveal(ref)
         if not isinstance(secret, str) or not secret.strip():
             return
-        if not await self._channel.verify_webhook(headers, body, secret):
+        if not await channel.verify_webhook(headers, body, secret):
             return
-        for message in await self._channel.parse_webhook(headers, body):
+        for message in await channel.parse_webhook(headers, body):
             if message.kind is MessageKind.BUTTON_PRESS:
                 await self._press(ctx, message)
             elif message.text:
@@ -70,7 +71,7 @@ class ApprovalDesk:
                     Button(label="Reject", payload=f"reject:{card_id}"),
                 ),
             )
-            sent = await self._channel.send_card(
+            sent = await self._adapter(self._connection()).send_card(
                 ctx, self._connection(), str(link.direct_chat_id), card,
             )
             await self._note(ctx, link, sent.external_id, version.text, request_id)
@@ -83,11 +84,18 @@ class ApprovalDesk:
             raise RuntimeError("The channel is not connected.")
         return self.connection
 
+    def _adapter(self, connection: ChannelConnection):
+        """The connection's own chat app. One injected adapter is the step 9 path."""
+        if self._adapters is not None:
+            return self._adapters.channel(str(connection.adapter))
+        if self._channel is None:
+            raise ConfigError("No channel adapter is configured. لا محول قناة.")
+        return self._channel
+
     async def _link(self, ctx: Context, message) -> None:
         connection = self._connection()
         if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
             return
-        self._store.config["connection_id"] = connection.id
         link = await self._store.redeem_code(
             ctx, connection.id, message.text, message.sender_id, message.chat_type,
         )
