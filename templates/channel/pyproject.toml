@@ -3,17 +3,17 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kazmax-place-channel"
+name = "kazmax-desk-channel"
 version = "0.1.0"
 description = "A KazmaX staff-channel module. Copy it with scripts/new_module.py."
 requires-python = ">=3.12"
 dependencies = ["kazmax"]
 
 [project.entry-points."kazmax.modules"]
-"place.channel" = "kazmax_place_channel"
+"desk.channel" = "kazmax_desk_channel"
 
 [tool.setuptools.packages.find]
-include = ["kazmax_place_channel*"]
+include = ["kazmax_desk_channel*"]
 
 [tool.setuptools.package-data]
-kazmax_place_channel = ["module.toml", "migrations/*.sql", "profiles/*.toml"]
+kazmax_desk_channel = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

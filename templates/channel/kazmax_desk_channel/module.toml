@@ -1,9 +1,9 @@
-id = "place.channel"
+id = "desk.channel"
 version = "0.1.0"
-title_en = "Place channel"
+title_en = "Desk channel"
 title_ar = "قناة مكان"
 layer = 6
 kernel = ">=0.1,<1"
 requires = ["storage", "channels", "security"]
-prefixes = ["place."]
-table_prefixes = ["place_"]
+prefixes = ["desk."]
+table_prefixes = ["desk_"]

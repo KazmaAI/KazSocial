@@ -1972,6 +1972,14 @@ Still before wiring anything:
     It refuses at the socket, at name lookup, and on both event-loop
     classes, including ConnectEx, so asyncio and httpx cannot leave the
     machine. Loopback stays open for the check's own database.
+    **Commit 2, 18 Dec 2026, the starters.** `floors` returns
+    `NetworkFloor`. `check` returns `FloorVerdict`. A reply is a public
+    action. The channel starter's prefix is `desk.`, and a copy's default
+    prefix is `<name>ch.`, so the two packages do not share a prefix or a
+    profile id. The copy command replaces whole tokens, refuses a name, a
+    prefix or a title that would copy a broken package, and prints a uv
+    install line. A card has buttons. A setting exists only when the
+    platform states a maximum. `acknowledge` takes `text` as optional.
     Tombstone ids are new each run. A second row must survive. Text on an
     active tombstone is refused. Row security is tested for writes. A staff
     channel may not declare a network id, an interaction kind or a floor.

@@ -89,7 +89,7 @@ def test_a_literal_staff_code_is_refused(tmp_path) -> None:
     text = sim.read_text(encoding="utf-8")
     text = text.replace("code = uuid.uuid4().hex", 'code = "one-time"', 1)
     sim.write_text(text, encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brook.channel", "kazmax_brook_channel")
+    module, installed = _load(dest, "brookch.channel", "kazmax_brook_channel")
     found = channel_problems(module, installed)
     assert any("literal code" in item for item in found), found
 
@@ -102,12 +102,12 @@ def test_a_card_without_a_version_is_refused(tmp_path) -> None:
     sim = dest / "kazmax_brook_channel" / "simulator.py"
     text = sim.read_text(encoding="utf-8")
     text = text.replace(
-        "def send_card(self, text: str, draft_id: str, version: str) -> None:",
-        "def send_card(self, text: str) -> None:",
+        "self, text: str, draft_id: str, version: str, buttons: tuple[str, ...] = (),",
+        "self, text: str,",
         1,
     )
     sim.write_text(text, encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brook.channel", "kazmax_brook_channel")
+    module, installed = _load(dest, "brookch.channel", "kazmax_brook_channel")
     found = channel_problems(module, installed)
     assert any("not bound to a draft" in item for item in found), found
 

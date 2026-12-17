@@ -10,5 +10,5 @@ from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
 PROFILES = (
-    Declaration("place.profile", B("Place channel", "قناة مكان")),
+    Declaration("desk.profile", B("Desk channel", "قناة مكان")),
 )

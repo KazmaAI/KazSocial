@@ -10,10 +10,8 @@ modules = ["place.network"]
 options_on = [
     "place.network",
     "place.publish",
+    "place.reply",
 ]
-
-[settings]
-"place.reply.max_chars" = 200
 
 [[notices]]
 en = "Read the network's current terms before you turn a public action on."

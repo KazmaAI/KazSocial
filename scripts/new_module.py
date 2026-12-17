@@ -1,10 +1,18 @@
 """Copy a network or staff-channel starter and fill in the platform name.
 
 The starter stays in this repository. The copy is the developer's package.
+The two starters do not share a prefix or a profile id. A channel copy's
+default prefix is ``<name>ch.``, so it can be installed beside a network
+copy of the same name.
+
 Run it from the KazmaX repository:
 
-    python scripts/new_module.py network river --title-ar نهر --into river
-    python scripts/new_module.py channel river --prefix river. --title-ar نهر --into river
+    python scripts/new_module.py network river --title-ar نهر --into river-network
+    python scripts/new_module.py channel river --title-ar نهر --into river-channel
+
+Install the copy with uv when ``python -m pip`` is missing:
+
+    uv pip install --python python --no-deps river-network
 """
 
 from __future__ import annotations
@@ -17,12 +25,18 @@ import uuid
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
-_NAME = re.compile(r"[a-z][a-z0-9_]*")
+_NAME = re.compile(r"[a-z](?:[a-z0-9]|_[a-z0-9])*")
 _PREFIX = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.")
+_TABLE_PREFIX = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*_")
 _ARABIC = re.compile("[ء-ي]")
-_PLACE_CLASS = re.compile(r"\bPlace([A-Za-z0-9_]*)")
-_PLACE_WORD = re.compile(r"\bplace\b")
 _SAMPLE_UUID = "00000000-0000-7000-8000-00000000f101"
+_RESERVED = frozenset({
+    "place", "desk", "network", "channel", "port", "adapter",
+})
+_SAMPLES = {
+    "network": {"token": "place", "cls": "Place", "en": "Place", "ar": "مكان"},
+    "channel": {"token": "desk", "cls": "Desk", "en": "Desk channel", "ar": "قناة مكان"},
+}
 
 
 def _fail(message: str) -> None:
@@ -34,60 +48,116 @@ def _title(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
 
 
-def _rewrite(
-    text: str, kind: str, name: str, prefix: str, title_ar: str, private_uuid: str,
-) -> str:
-    """Replace every sample token: classes, the bare word, and the Arabic title."""
-    title = _title(name)
-    if kind == "network":
-        old_en, old_ar = "Place", "مكان"
-        en = title
-    else:
-        old_en, old_ar = "Place channel", "قناة مكان"
-        en = f"{title} channel"
-    text = text.replace(f'B("{old_en}", "{old_ar}")', f'B("{en}", "{title_ar}")')
-    text = text.replace(f'"{old_en}", "{old_ar}"', f'"{en}", "{title_ar}"')
-    text = text.replace(f'title_en = "{old_en}"', f'title_en = "{en}"')
-    text = text.replace(f'title_ar = "{old_ar}"', f'title_ar = "{title_ar}"')
-    text = _PLACE_CLASS.sub(lambda match: title + match.group(1), text)
-    text = text.replace("place_", f"{name}_")
-    text = text.replace("place.", prefix)
-    text = text.replace(_SAMPLE_UUID, private_uuid)
-    return _PLACE_WORD.sub(name, text)
+def _default_prefix(kind: str, name: str) -> str:
+    """A channel prefix does not sit under a network prefix of the same name."""
+    if kind == "channel":
+        return f"{name}ch."
+    return f"{name}."
 
 
-def fill(kind: str, name: str, dest: Path, prefix: str = "", title_ar: str = "") -> None:
-    """Copy templates/<kind> to *dest* with *name*, *prefix* and *title_ar* filled in."""
-    if kind not in {"network", "channel"}:
-        _fail("kind must be network or channel")
-    if not _NAME.fullmatch(name):
-        _fail("the platform name must be lowercase words, such as river")
+def _check_name(name: str) -> None:
+    if name in _RESERVED or _NAME.fullmatch(name) is None:
+        _fail(
+            "the platform name must be lowercase words, such as river. "
+            "It cannot be the sample name, end with _, contain __, "
+            "or be a port base (network, channel, port, adapter). "
+            "اسم المنصة كلمات لاتينية صغيرة، مثل river.")
+    if _TABLE_PREFIX.fullmatch(name + "_") is None:
+        _fail("the name does not make a valid table prefix")
+
+
+def _check_title(title_ar: str, token: str) -> None:
     if not title_ar or _ARABIC.search(title_ar) is None:
         _fail(
             "the Arabic title must contain an Arabic letter. "
             "العنوان العربي يجب أن يحوي حرفا عربيا.")
-    prefix = prefix or f"{name}."
+    if any(char in title_ar for char in "\"'\\`\n\r"):
+        _fail(
+            "the Arabic title cannot contain a quote or a backslash. "
+            "العنوان العربي لا يحوي علامة اقتباس.")
+    if re.search(rf"(?i)(?<![A-Za-z0-9_-]){token}(?![A-Za-z0-9_-])", title_ar):
+        _fail(
+            "the Arabic title cannot contain the sample name. "
+            "العنوان العربي لا يحوي اسم العينة.")
+
+
+def _check_prefix(prefix: str) -> str:
     if not prefix.endswith("."):
         prefix += "."
-    if not _PREFIX.fullmatch(prefix):
+    if _PREFIX.fullmatch(prefix) is None:
         _fail("the prefix must be lowercase and end with a dot, such as river.")
+    return prefix
+
+
+def _rewrite(
+    text: str, kind: str, name: str, prefix: str, title_ar: str, private_uuid: str,
+) -> str:
+    """Replace sample tokens. A hyphenated token such as ``x-place-secret`` stays."""
+    sample = _SAMPLES[kind]
+    token = sample["token"]
+    title = _title(name)
+    old_en = sample["en"]
+    en = title if kind == "network" else f"{title} channel"
+    old_ar = sample["ar"]
+    text = text.replace(f'B("{old_en}", "{old_ar}")', f'B("{en}", "{title_ar}")')
+    text = text.replace(f'"{old_en}", "{old_ar}"', f'"{en}", "{title_ar}"')
+    text = text.replace(f'title_en = "{old_en}"', f'title_en = "{en}"')
+    text = text.replace(f'title_ar = "{old_ar}"', f'title_ar = "{title_ar}"')
+    text = re.sub(
+        rf"\b{sample['cls']}([A-Za-z0-9_]*)",
+        lambda match: title + match.group(1),
+        text,
+    )
+    text = text.replace(f"kazmax-{token}-", f"kazmax-{name}-")
+    text = text.replace(f"kazmax_{token}_", f"kazmax_{name}_")
+    text = text.replace(f"{token}_", f"{name}_")
+    text = text.replace(f"{token}.", prefix)
+    text = re.sub(
+        rf"(?<![A-Za-z0-9_-]){token}(?![A-Za-z0-9_-])",
+        name,
+        text,
+    )
+    text = text.replace(_SAMPLE_UUID, private_uuid)
+    return text
+
+
+def _ignore(path: str, names: list[str]) -> set[str]:
+    del path
+    return {name for name in names if name == "__pycache__" or name.endswith((".pyc", ".egg-info"))}
+
+
+def fill(kind: str, name: str, dest: Path, prefix: str = "", title_ar: str = "") -> None:
+    """Copy templates/<kind> to *dest* with *name*, *prefix* and *title_ar* filled in."""
+    if kind not in _SAMPLES:
+        _fail("kind must be network or channel")
+    _check_name(name)
+    _check_title(title_ar, _SAMPLES[kind]["token"])
+    prefix = _check_prefix(prefix or _default_prefix(kind, name))
     source = _ROOT / "templates" / kind
     if not source.is_dir():
         _fail(f"missing starter: {source}")
     if dest.exists():
         _fail(f"{dest} already exists")
-    shutil.copytree(source, dest)
     private_uuid = str(uuid.uuid4())
-    files = [path for path in dest.rglob("*") if path.is_file()]
-    dirs = [path for path in dest.rglob("*") if path.is_dir()]
-    for path in files:
-        text = _rewrite(
-            path.read_text(encoding="utf-8"), kind, name, prefix, title_ar, private_uuid)
-        path.write_text(text, encoding="utf-8", newline="\n")
-    for path in sorted(files, key=lambda item: len(item.parts), reverse=True):
-        _rename(path, kind, name, prefix, title_ar, private_uuid)
-    for path in sorted(dirs, key=lambda item: len(item.parts), reverse=True):
-        _rename(path, kind, name, prefix, title_ar, private_uuid)
+    if private_uuid == _SAMPLE_UUID:
+        _fail("the generated uuid collided with the sample")
+    shutil.copytree(source, dest, ignore=_ignore)
+    try:
+        files = [path for path in dest.rglob("*") if path.is_file()]
+        dirs = [path for path in dest.rglob("*") if path.is_dir()]
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            text = _rewrite(text, kind, name, prefix, title_ar, private_uuid)
+            if _SAMPLE_UUID in text:
+                _fail("the sample private-kind uuid was still in the copy")
+            path.write_text(text, encoding="utf-8", newline="\n")
+        for path in sorted(files, key=lambda item: len(item.parts), reverse=True):
+            _rename(path, kind, name, prefix, title_ar, private_uuid)
+        for path in sorted(dirs, key=lambda item: len(item.parts), reverse=True):
+            _rename(path, kind, name, prefix, title_ar, private_uuid)
+    except BaseException:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
 
 
 def _rename(
@@ -106,17 +176,26 @@ def _utf8_stdio() -> None:
         stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _install_line(dest: Path) -> None:
+    print(
+        "Install with uv when python -m pip is missing. "
+        "ثبّت بـ uv عندما لا توجد وحدة pip.\n"
+        f"  uv pip install --python python --no-deps {dest}"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """The command line. ``--into`` is the new folder."""
     _utf8_stdio()
     parser = argparse.ArgumentParser(description="Copy a KazmaX module starter.")
     parser.add_argument("kind", choices=("network", "channel"))
     parser.add_argument("name", help="lowercase platform name, such as river")
-    parser.add_argument("--prefix", default="", help="id prefix, default <name>.")
+    parser.add_argument("--prefix", default="", help="id prefix; channel default is <name>ch.")
     parser.add_argument("--title-ar", required=True, help="Arabic title, with Arabic letters")
     parser.add_argument("--into", required=True, type=Path, help="new folder")
     args = parser.parse_args(argv)
     fill(args.kind, args.name, args.into, args.prefix, args.title_ar)
+    _install_line(args.into)
     return 0
 
 

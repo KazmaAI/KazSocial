@@ -10,7 +10,9 @@ from pathlib import Path
 
 from kazmax.testing.check import explain
 
-_TOKEN = re.compile(r"(?i)\bplace\b")
+# A hyphenated token such as x-place-secret is the sample header, not the
+# platform name. The copy command leaves it. A bare place is still a miss.
+_TOKEN = re.compile(r"(?i)(?<![A-Za-z0-9_-])place(?![A-Za-z0-9_-])")
 _TITLE_AR = "نهر"
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -43,7 +45,15 @@ def _filled(dest: Path, kind: str) -> None:
             assert _TOKEN.search(text) is None, path
             blob.append(text)
     joined = "\n".join(blob)
-    assert f'id = "river.{kind}"' in joined
+    if kind == "network":
+        assert 'id = "river.network"' in joined
+        assert 'prefixes = ["river."]' in joined
+        assert 'id = "river.profile"' in joined
+    else:
+        # A channel prefix is not under a network prefix of the same name.
+        assert 'id = "riverch.channel"' in joined
+        assert 'prefixes = ["riverch."]' in joined
+        assert 'id = "riverch.profile"' in joined
     assert _TITLE_AR in joined
 
 
@@ -96,14 +106,15 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
         assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
         dist = f"kazmax-river-{kind}"
         try:
+            module_id = "river.network" if kind == "network" else "riverch.channel"
             checked = _run(
-                [python, "-m", "kazmax.testing", f"river.{kind}"],
+                [python, "-m", "kazmax.testing", module_id],
                 _cp1252(env),
             )
             assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
             assert "No problems." in checked.stdout
             assert "لا مشكلات" in checked.stdout
-            assert f"Module loaded: river.{kind}." in checked.stdout
+            assert f"Module loaded: {module_id}." in checked.stdout
             assert "Migrations applied on kazmax-module-check-" in checked.stdout
             assert "Row security checked as a non-superuser." in checked.stdout
             assert "Profiles validated." in checked.stdout
@@ -147,6 +158,58 @@ def test_each_copy_gets_its_own_private_kind_uuid(tmp_path: Path) -> None:
         assert found
         uuids.append(found[0])
     assert uuids[0] != uuids[1]
+
+
+def test_a_header_token_is_not_rewritten(tmp_path: Path) -> None:
+    """place inside x-place-secret is not the sample word. placement stays too."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "river")
+    blob = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in dest.rglob("*") if path.is_file()
+    )
+    assert "x-place-secret" in blob
+    assert "x-river-secret" not in blob
+    assert "kazmax-river-network" in blob
+
+
+def test_the_two_starters_do_not_share_a_prefix(tmp_path: Path) -> None:
+    network = tmp_path / "network"
+    channel = tmp_path / "channel"
+    _copy(network, "network", "river")
+    _copy(channel, "channel", "river")
+    net = (network / "kazmax_river_network" / "module.toml").read_text(encoding="utf-8")
+    chan = (channel / "kazmax_river_channel" / "module.toml").read_text(encoding="utf-8")
+    assert 'prefixes = ["river."]' in net
+    assert 'prefixes = ["riverch."]' in chan
+    net_profiles = (network / "kazmax_river_network" / "profiles.py").read_text(encoding="utf-8")
+    chan_profiles = (channel / "kazmax_river_channel" / "profiles.py").read_text(encoding="utf-8")
+    assert 'Declaration("river.profile"' in net_profiles
+    assert 'Declaration("riverch.profile"' in chan_profiles
+
+
+def test_a_broken_copy_is_refused(tmp_path: Path) -> None:
+    """Names, prefixes and titles that would copy a broken package are refused."""
+    python = sys.executable
+    script = str(_ROOT / "scripts" / "new_module.py")
+
+    def run(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return _run([python, script, *args], _cp1252(dict(os.environ)))
+
+    cases = [
+        ["network", "network", "--title-ar", _TITLE_AR, "--into", str(tmp_path / "a")],
+        ["network", "river_", "--title-ar", _TITLE_AR, "--into", str(tmp_path / "b")],
+        ["network", "a__b", "--title-ar", _TITLE_AR, "--into", str(tmp_path / "c")],
+        ["network", "place", "--title-ar", _TITLE_AR, "--into", str(tmp_path / "d")],
+        ["network", "river", "--title-ar", 'نهر"', "--into", str(tmp_path / "e")],
+        ["network", "river", "--title-ar", "نهر place", "--into", str(tmp_path / "f")],
+        ["network", "river", "--prefix", "River.", "--title-ar", _TITLE_AR,
+         "--into", str(tmp_path / "g")],
+    ]
+    for args in cases:
+        result = run(args)
+        assert result.returncode != 0, args
+        assert not Path(args[args.index("--into") + 1]).exists()
 
 
 def test_an_arabic_title_is_required(tmp_path: Path) -> None:

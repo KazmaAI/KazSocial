@@ -30,7 +30,7 @@ OPTIONS = (
         "A public action. NetworkPort.publish."),
     _py("place.reply", "Reply", "رد",
         f"{_PKG}.kinds:ACTION_KINDS",
-        "NetworkPort.reply. Not a public action."),
+        "A public action. NetworkPort.reply."),
     _py("place.floor.one_rule", "One rule", "قاعدة واحدة",
         f"{_PKG}.kinds:FLOORS"),
     _py("place.held.until_terms",

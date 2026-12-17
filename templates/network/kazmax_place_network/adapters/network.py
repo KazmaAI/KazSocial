@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.ports import (
-    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort,
+    FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,
 )
 from kazmax_place_network.checks import empty_secret_refused, outward_action
 from kazmax_place_network.kinds import FLOORS, INTAKE
@@ -85,9 +85,12 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
         self._not_wired()
 
     async def floors(self, ctx):
-        """One refusal per declared floor until the developer implements it."""
+        """The declared floors. check() is what says allowed or refused."""
         del ctx
-        return tuple(FloorVerdict(item.id, False) for item in FLOORS)
+        return tuple(
+            NetworkFloor(item.id, item.title, ("place.publish", "place.reply"), item.notes)
+            for item in FLOORS
+        )
 
     async def lookup_person(self, ctx, account_id, external_user_id):
         del ctx, account_id, external_user_id

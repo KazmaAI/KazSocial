@@ -1,4 +1,8 @@
-"""How long a one-time link code stays valid. A profile may set fewer minutes."""
+"""Settings this channel owns.
+
+Add a Setting only when the platform's own documentation states a maximum.
+Do not invent a number. A profile may then set a lower value, not a higher one.
+"""
 
 from __future__ import annotations
 
@@ -19,12 +23,4 @@ class Setting:
     floor: str = ""
 
 
-SETTINGS = (
-    Setting(
-        "place.link.code_minutes",
-        Bilingual("Minutes a link code stays valid", "دقائق صلاحية رمز الربط"),
-        "At most 30. A profile may set fewer. It cannot set more.",
-        maximum=30,
-        minimum=1,
-    ),
-)
+SETTINGS: tuple[Setting, ...] = ()

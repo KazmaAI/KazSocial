@@ -28,14 +28,16 @@ def test_a_stub_method_raises_not_wired() -> None:
 
 
 def test_floors_check_and_capabilities_answer() -> None:
-    from kazmax.modules.conversations.ports import FloorVerdict, NetworkCapabilities, ProposedAction
+    from kazmax.modules.conversations.ports import (
+        FloorVerdict, NetworkCapabilities, NetworkFloor, ProposedAction,
+    )
 
     adapter = PlaceNetwork()
     floors = asyncio.run(adapter.floors(None))
-    assert isinstance(floors[0], FloorVerdict)
-    assert floors[0].floor_id == "place.floor.one_rule"
-    assert floors[0].allowed is False
+    assert isinstance(floors[0], NetworkFloor)
+    assert floors[0].id == "place.floor.one_rule"
     missing = asyncio.run(adapter.check(None, None))
+    assert isinstance(missing[0], FloorVerdict)
     assert missing[0].allowed is False
     seen = asyncio.run(adapter.check(None, ProposedAction("place.publish", "account")))
     assert seen[0].allowed is False

@@ -14,8 +14,8 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
-Step 12 commit 1 (the check) is in, and its isolation repair is in.
-Commits 2 to 4 of step 12 are not.
+Step 12 commits 1 and 2 are in, including the isolation repair.
+Commits 3 and 4 of step 12 are not.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. No core
 file was edited for that proof.*
@@ -25,7 +25,7 @@ file was edited for that proof.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,000 pass, including the schema load when
+- **Tests:** 2,003 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -107,7 +107,7 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 12, commit 2
+## Where to pick up: step 12, commit 3
 
 Step 11 is complete on the simulator. Step 12 commit 1 is the check.
 The review is `docs/reviews/2026-12-17-codex-guide-review.md`. Do not
@@ -154,21 +154,40 @@ the new check refuses the old literal code, and `tests/test_doc_paths.py`
 requires the fence to be copied from the starter. The rest of the starter
 work is commit 2.
 
+Commit 2 settled, in the starters and `scripts/new_module.py`:
+
+- D-b. `floors` returns `NetworkFloor`. `check` returns `FloorVerdict`.
+- Codex 17. The channel sample prefix is `desk.`. A channel copy defaults
+  to `<name>ch.`, so it does not share a prefix or a profile id with a
+  network copy of the same name.
+- Codex 29. `place.reply` is a public action, and the profile turns it on.
+- Codex 33. The copy command refuses a reserved or broken name, a bad
+  prefix, a title with a quote, and a title that contains the sample name.
+- Codex 34. `acknowledge` takes `text` as optional. The simulator does not
+  issue the literal code `one-time`.
+- Bluesky 7 and 16. The copy replaces the sample private-kind uuid.
+  `OutboundRequest` sets `allow_private` for the loopback sample and leaves
+  the other fields at the port defaults. The sample URL is `https://127.0.0.1/`.
+- Bluesky 18. The command prints a uv install line for an environment with
+  no `pip` module.
+- Slack 3, 6, 10, 19, 22, 25 and 29. A staff channel declares no floors.
+  The copy does not rewrite `place` inside a hyphenated token such as
+  `x-place-secret`. A card records buttons. `verify_webhook` treats
+  `secret` as the resolved value and refuses a `secret://` reference.
+  The starters declare no maximum the platform did not state.
+
 Codex findings still open, in the review's numbering:
 
-- 2. `floors` returns `NetworkFloor`. The guide and the starter say `FloorVerdict`. Commit 2.
 - 10. Installing a package and applying its profile are separate, and a second profile normally fails. Commit 3.
-- 11. A network profile alone does not set the governor's circuit and approval.
-- 12. Secret resolution and tenant routing are not a path a developer can follow.
-- 16. A profile cannot store an email address. The setting SQL accepts only `[A-Za-z0-9_.]+`.
-- 17. The two starter packages both use the prefix `river.` and the id `river.profile`. Commit 2.
-- 29. The starter's reply option says it is not public. The port says a reply is public. Commit 2.
-- 32. Profile validation accepts a profile that enables nothing. Commit 3.
-- 33. `scripts/new_module.py` accepts inputs that copy a broken package.
-- 34. `acknowledge` requires `text`. The port defaults it to none. The simulator code is always `one-time`.
-- 35. Installation, migration and publication instructions are incomplete.
-- 36. Four instructions have two readings.
-- 37. The English and Arabic guides differ outside the runnable blocks.
+- 11. A network profile alone does not set the governor's circuit and approval. Commit 3, with D-f.
+- 12. Secret resolution and tenant routing are not a path a developer can follow. Commit 3.
+- 16. A profile cannot store an email address. The setting SQL accepts only `[A-Za-z0-9_.]+`. Commit 3.
+- 32. Profile validation accepts a profile that enables nothing. Commit 3, D-g.
+- 35. Installation, migration and publication instructions are incomplete. Commit 3.
+- 36. Four instructions have two readings. Commit 4.
+- 37. The English and Arabic guides differ outside the runnable blocks. Commit 4, D-h.
+  The runnable fences were copied again in commit 2 because the test requires
+  the fence to match the starter. The surrounding prose is still commit 4.
 
 STUCK items still open. Both files keep the gap list. The new line at the
 top of each only says what the proof wired.
@@ -177,15 +196,7 @@ The check (`python -m kazmax.testing`, `src/kazmax/testing/`):
 
 - Settled in commit 1. Bluesky `accept_challenge`, `receive` and `verify_webhook` return `None`, `()` and false. Slack `handshake` returns `None` for an empty request and echoes `url_verification`. An empty webhook does not return true. The staff-channel rules are in the channel check.
 
-The starters (`templates/network`, `templates/channel`):
-
-- Bluesky 7 and 16: the copied private-kind uuid, and `OutboundRequest` only as the starter spells it.
-- Slack 3, 6, 19, 22, 25 and 29: floors of staff chat, the sample send, the invented `link.code_minutes`, the secret argument, the card with no buttons, and a maximum the platform did not state. Slack 24, the literal code, is settled in the starter simulator.
-
-`scripts/new_module.py`:
-
-- Slack 10: the copy rewrites the bare word `place`, so the sample header becomes `x-slack-secret`.
-- Bluesky 18: the copy command's install line. This environment has no `pip` module.
+The starters (`templates/network`, `templates/channel`) and `scripts/new_module.py` are settled in commit 2. See the list above.
 
 The guide, both languages (`docs/10-developer-guide.md`, `docs/10-developer-guide.ar.md`):
 
@@ -411,6 +422,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 12 commit 2, the starters and `scripts/new_module.py`.
+  `floors` returns `NetworkFloor`. The two starters do not share a prefix.
+  The copy command refuses a broken name, prefix or title, and does not
+  rewrite `place` inside a hyphenated token. 2,003 tests. 2,696 options.
+  No built-in option moved from stub to wired. The schema loaded.
+  Next: commit 3, the developer path.
 - **18 Dec 2026**, step 12 commit 1 repair. The socket guard now refuses
   asyncio on the proactor and selector loops, name lookup before DNS, and
   httpx. Loopback stays open. 2,000 tests. 2,696 options. No built-in

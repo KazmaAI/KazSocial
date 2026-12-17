@@ -6,18 +6,24 @@ from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
 from kazmax.modules.channels.ports import ChannelPort
-from kazmax_place_channel.checks import empty_secret_refused
+from kazmax_desk_channel.checks import empty_secret_refused
 
 
-class PlaceChannel(Adapter, ChannelPort):
+class DeskChannel(Adapter, ChannelPort):
     """A stub staff channel. Replace NotWired in one method when you wire it."""
 
-    option_id = "place.channel"
+    option_id = "desk.channel"
 
     async def verify_webhook(self, headers, body, secret):
-        """An empty or unproved signature is false. This does not call the chat app."""
+        """An empty or unproved signature is false. This does not call the chat app.
+
+        ``secret`` is the resolved value. A ``secret://`` reference is not the
+        secret: resolve it with SecretStorePort.resolve before this call.
+        """
         del headers, body
-        if not isinstance(secret, str) or empty_secret_refused(secret):
+        if not isinstance(secret, str) or secret.startswith("secret://"):
+            return False
+        if empty_secret_refused(secret):
             return False
         return False
 
@@ -25,7 +31,7 @@ class PlaceChannel(Adapter, ChannelPort):
         del ctx, connection, chat_id, message
         self._not_wired()
 
-    async def acknowledge(self, ctx, connection, callback_ref, text):
+    async def acknowledge(self, ctx, connection, callback_ref, text=None):
         del ctx, connection, callback_ref, text
         self._not_wired()
 

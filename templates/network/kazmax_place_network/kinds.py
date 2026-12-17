@@ -35,6 +35,7 @@ ACTION_KINDS = (
 
 PUBLIC_ACTIONS = (
     Declaration("place.publish", B("Publish", "نشر")),
+    Declaration("place.reply", B("Reply", "رد")),
 )
 
 FLOORS = (

@@ -7,7 +7,8 @@ async def post_json(ctx: object, client: object, url: str, body: bytes) -> objec
     """Send one POST. ``client`` is an HttpClientPort. This function opens no socket."""
     from kazmax.modules.security.ports import OutboundRequest
 
-    request = OutboundRequest(method="POST", url=url, body=body, timeout_s=10.0)
+    # allow_private: the sample URL is loopback. Other fields keep the port defaults.
+    request = OutboundRequest(method="POST", url=url, body=body, allow_private=True)
     return await client.request(ctx, request)  # type: ignore[attr-defined]
 
 
@@ -30,10 +31,11 @@ def demo_http() -> None:
 
     async def run() -> None:
         client = FakeHttp()
-        await post_json(object(), client, "https://127.0.0.1/place", b"{}")
+        await post_json(object(), client, "https://127.0.0.1/", b"{}")
         assert len(client.calls) == 1
         assert client.calls[0].method == "POST"
-        assert client.calls[0].url == "https://127.0.0.1/place"
+        assert client.calls[0].url == "https://127.0.0.1/"
+        assert client.calls[0].allow_private is True
 
     asyncio.run(run())
 

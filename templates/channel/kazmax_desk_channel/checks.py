@@ -34,9 +34,9 @@ def demo_stub() -> None:
     from kazmax.kernel.errors import NotWired, not_wired
 
     try:
-        not_wired("place.channel")
+        not_wired("desk.channel")
     except NotWired as exc:
-        assert exc.option_id == "place.channel"
+        assert exc.option_id == "desk.channel"
     else:
         raise AssertionError("a stub must raise NotWired")
 

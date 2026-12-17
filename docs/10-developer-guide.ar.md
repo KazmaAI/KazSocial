@@ -305,7 +305,8 @@ async def post_json(ctx: object, client: object, url: str, body: bytes) -> objec
     """Send one POST. ``client`` is an HttpClientPort. This function opens no socket."""
     from kazmax.modules.security.ports import OutboundRequest
 
-    request = OutboundRequest(method="POST", url=url, body=body, timeout_s=10.0)
+    # allow_private: the sample URL is loopback. Other fields keep the port defaults.
+    request = OutboundRequest(method="POST", url=url, body=body, allow_private=True)
     return await client.request(ctx, request)  # type: ignore[attr-defined]
 
 
@@ -328,10 +329,11 @@ def demo_http() -> None:
 
     async def run() -> None:
         client = FakeHttp()
-        await post_json(object(), client, "https://127.0.0.1/place", b"{}")
+        await post_json(object(), client, "https://127.0.0.1/", b"{}")
         assert len(client.calls) == 1
         assert client.calls[0].method == "POST"
-        assert client.calls[0].url == "https://127.0.0.1/place"
+        assert client.calls[0].url == "https://127.0.0.1/"
+        assert client.calls[0].allow_private is True
 
     asyncio.run(run())
 
@@ -590,18 +592,27 @@ python -m kazmax.testing river.network
   ليس مخزن الربط في الإنتاج. يُظهر القاعدة:
 
 ```python runnable
-class PlaceChannelSimulator:
+class DeskChannelSimulator:
     """Approval cards and a one-time link code. A code works once."""
 
     def __init__(self) -> None:
-        self.cards: list[dict[str, str]] = []
+        self.cards: list[dict[str, object]] = []
         self._codes: dict[str, str] = {}
 
-    def send_card(self, text: str, draft_id: str, version: str) -> None:
-        """Record one approval card bound to the draft version it shows."""
+    def send_card(
+        self, text: str, draft_id: str, version: str, buttons: tuple[str, ...] = (),
+    ) -> None:
+        """Record one approval card bound to the draft version it shows.
+
+        A card has buttons. The labels are the developer's. This records them.
+        """
         if not str(draft_id).strip() or not str(version).strip():
             raise ValueError("unbound card")
-        self.cards.append({"text": text, "draft_id": draft_id, "version": version})
+        if not buttons:
+            raise ValueError("card has no buttons")
+        self.cards.append({
+            "text": text, "draft_id": draft_id, "version": version, "buttons": buttons,
+        })
 
     def issue_code(self, member: str) -> str:
         """A fresh code for one member. Another member gets another code."""
@@ -625,9 +636,17 @@ class PlaceChannelSimulator:
 
 def demo_simulator() -> None:
     """A card stays here. A link code is spent on the first redeem."""
-    sim = PlaceChannelSimulator()
-    sim.send_card("approve", "draft-1", "1")
-    assert sim.cards == [{"text": "approve", "draft_id": "draft-1", "version": "1"}]
+    sim = DeskChannelSimulator()
+    sim.send_card("approve", "draft-1", "1", ("approve",))
+    assert sim.cards == [{
+        "text": "approve", "draft_id": "draft-1", "version": "1", "buttons": ("approve",),
+    }]
+    try:
+        sim.send_card("approve", "draft-1", "1")
+    except ValueError as exc:
+        assert str(exc) == "card has no buttons"
+    else:
+        raise AssertionError("a card with no buttons was accepted")
     try:
         sim.send_card("approve", "", "")
     except ValueError as exc:
