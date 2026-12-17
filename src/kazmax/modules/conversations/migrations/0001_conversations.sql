@@ -255,6 +255,23 @@ create function kazmax_draft_version(p_tenant uuid, p_draft uuid)
     as $$
     select current_version from conv_drafts where tenant_id = p_tenant and id = p_draft;
 $$;
+
+-- The account and the author of a draft. Governor reads these instead of this table.
+create function kazmax_draft_account(p_tenant uuid, p_draft uuid)
+    returns uuid
+    language sql
+    stable
+    as $$
+    select account_id from conv_drafts where tenant_id = p_tenant and id = p_draft;
+$$;
+
+create function kazmax_draft_author(p_tenant uuid, p_draft uuid)
+    returns uuid
+    language sql
+    stable
+    as $$
+    select created_by from conv_drafts where tenant_id = p_tenant and id = p_draft;
+$$;
 create trigger conv_drafts_touch before update on conv_drafts
     for each row execute function kazmax_touch_updated_at();
 alter table conv_drafts enable row level security;

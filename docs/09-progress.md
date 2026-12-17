@@ -11,7 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
-Step 5 is complete. Step 6a is complete. Step 6b is complete.
+Step 5 is complete. Step 6a is complete. Step 6b is under review repair
+(approval cards are repaired; lift, floors and conformance are not).
 Mismatch count 0.
 `core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
@@ -20,7 +21,7 @@ Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,880 pass, including the schema load when
+- **Tests:** 1,881 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -249,6 +250,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b repair, approval cards. An expired card, a scoped
+  role, an inactive member, a mismatched draft, a closed or expired request,
+  a rewritten or deleted decision, and a second link of the same member are
+  refused. A card of any subject writes `approval_decisions` in the same
+  statement. 1,881 tests. 2,661 options. Lift, floors and conformance remain.
 - **17 Dec 2026**, step 6b complete. `kazmax.testing.network` and
   `kazmax.testing.channel` check a module. Removing one network leaves the
   rest loading. Removing channels also removes networks.x, which requires

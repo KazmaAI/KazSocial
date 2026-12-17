@@ -143,7 +143,11 @@ class LinkStatus(StrEnum):
 
 
 class CardStatus(StrEnum):
-    """What an approval card is. ``void`` means the draft changed after it was shown."""
+    """What an approval card is.
+
+    ``void`` means the draft version changed, or the subject fingerprint changed
+    or could not be compared, after the card was shown.
+    """
 
     PENDING = "pending"
     ACCEPTED = "accepted"
@@ -154,19 +158,24 @@ class CardStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ApprovalCardRecord:
-    """``channel_approval_cards``: one card for one draft version and one linked member.
+    """``channel_approval_cards``: one card for one subject and one linked member.
 
-    Accepted once, by that member, for the version that was shown, before it expires.
+    A draft card keeps ``draft_id`` and ``draft_version``. Any other subject keeps
+    ``shown_digest``. Accepted once per member, before it expires. The card is not
+    the approval: accepting or rejecting it writes ``approval_decisions``.
     """
 
     id: UUID
     approval_request_id: UUID
     link_id: ChannelLinkId
     member_id: MemberId
-    draft_id: UUID
-    draft_version: int
     expires_at: datetime
     status: CardStatus
+    draft_id: UUID | None = None
+    draft_version: int | None = None
+    shown_digest: str = ""
+    channel: str = ""
+    channel_message_id: UUID | None = None
     decided_at: datetime | None = None
 
 

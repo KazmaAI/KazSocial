@@ -210,31 +210,40 @@ alter table push_subscriptions enable row level security;
 alter table push_subscriptions force row level security;
 create policy push_subscriptions_tenant on push_subscriptions using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- One card shows one draft version to one linked member.
--- Accepted once, by that member, before it expires, and only while the
--- draft version is still the one that was shown.
+-- One card shows one subject to one linked member.
+-- draft_key binds the card to the request's draft. A non-draft card stores
+-- shown_digest, the fingerprint of what was shown. Accepted once per member.
+-- The card is not the approval: deciding it inserts approval_decisions.
 create table channel_approval_cards (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
     approval_request_id uuid not null,
     link_id uuid not null,
     member_id uuid not null,
-    draft_id uuid not null,
-    draft_version integer not null,
+    draft_id uuid,
+    draft_version integer,
+    shown_digest text not null default '',
+    channel text not null default '',
+    channel_message_id uuid,
     expires_at timestamptz not null,
     status text not null default 'pending' check (status in ('pending', 'accepted', 'rejected', 'expired', 'void')),
     decided_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
+    draft_key text generated always as (coalesce(draft_id::text, '')) stored,
     unique (tenant_id, id),
     unique (tenant_id, approval_request_id, link_id),
-    foreign key (tenant_id, approval_request_id) references approval_requests (tenant_id, id) on delete cascade,
+    constraint channel_approval_cards_draft_version check (
+        (draft_id is null) = (draft_version is null)),
+    constraint channel_approval_cards_request_draft
+        foreign key (tenant_id, approval_request_id, draft_key)
+        references approval_requests (tenant_id, id, draft_key) on delete cascade,
     foreign key (tenant_id, link_id, member_id) references channel_links (tenant_id, id, member_id) on delete cascade,
     foreign key (tenant_id, draft_id) references conv_drafts (tenant_id, id) on delete cascade
 );
 create index channel_approval_cards_tenant_idx on channel_approval_cards (tenant_id, created_at);
 create unique index channel_approval_cards_once
-    on channel_approval_cards (tenant_id, approval_request_id)
+    on channel_approval_cards (tenant_id, approval_request_id, member_id)
     where status = 'accepted';
 create trigger channel_approval_cards_touch before update on channel_approval_cards
     for each row execute function kazmax_touch_updated_at();
@@ -248,44 +257,93 @@ create function kazmax_guard_approval_card()
     as $$
 declare
     link_ok boolean;
+    reason text;
+    digest text;
+    is_draft boolean;
 begin
-    if TG_OP = 'UPDATE' and OLD.status is distinct from 'pending'
-       and NEW.status is distinct from OLD.status then
-        raise exception 'the card is already decided';
+    if TG_OP = 'DELETE' then
+        if OLD.status <> 'pending' and pg_trigger_depth() = 1 then
+            raise exception 'a decided card cannot be deleted';
+        end if;
+        return OLD;
     end if;
-    if NEW.status = 'accepted' then
-        if NEW.decided_at is null or NEW.decided_at > NEW.expires_at then
-            raise exception 'the card has expired';
+    if TG_OP = 'UPDATE' then
+        if OLD.draft_id is distinct from NEW.draft_id
+           or OLD.draft_version is distinct from NEW.draft_version
+           or OLD.member_id is distinct from NEW.member_id
+           or OLD.link_id is distinct from NEW.link_id
+           or OLD.approval_request_id is distinct from NEW.approval_request_id
+           or OLD.shown_digest is distinct from NEW.shown_digest then
+            raise exception 'the card cannot change';
         end if;
-        select verified_at is not null and revoked_at is null into link_ok
-        from channel_links
-        where tenant_id = NEW.tenant_id and id = NEW.link_id and member_id = NEW.member_id;
-        if not coalesce(link_ok, false) then
-            raise exception 'the card is not from a linked member';
+        if OLD.status <> 'pending' then
+            if NEW.status is distinct from OLD.status then
+                raise exception 'the card is already decided';
+            end if;
+            if OLD.expires_at is distinct from NEW.expires_at
+               or OLD.decided_at is distinct from NEW.decided_at
+               or OLD.channel is distinct from NEW.channel
+               or OLD.channel_message_id is distinct from NEW.channel_message_id then
+                raise exception 'a decided card cannot change';
+            end if;
+            return NEW;
         end if;
-        if not (kazmax_member_may(NEW.tenant_id, NEW.member_id, 'approval.decide')
-                or kazmax_member_may(NEW.tenant_id, NEW.member_id, 'approval.edit_and_approve')) then
-            raise exception 'the member may not approve';
-        end if;
+    end if;
+    if NEW.status is distinct from 'accepted' and NEW.status is distinct from 'rejected' then
+        return NEW;
+    end if;
+    if now() >= NEW.expires_at then
+        raise exception 'the card has expired';
+    end if;
+    NEW.decided_at := now();
+    select verified_at is not null and revoked_at is null into link_ok
+    from channel_links
+    where tenant_id = NEW.tenant_id and id = NEW.link_id and member_id = NEW.member_id;
+    if not coalesce(link_ok, false) then
+        raise exception 'the card is not from a linked member';
+    end if;
+    reason := kazmax_approval_block(NEW.tenant_id, NEW.member_id, NEW.approval_request_id);
+    if reason is not null then
+        raise exception '%', reason;
+    end if;
+    is_draft := kazmax_request_has_draft(NEW.tenant_id, NEW.approval_request_id);
+    if is_draft then
         if kazmax_draft_version(NEW.tenant_id, NEW.draft_id) is distinct from NEW.draft_version then
             raise exception 'the card is void';
         end if;
-        if exists (
-            select 1 from channel_approval_cards
-            where tenant_id = NEW.tenant_id
-              and approval_request_id = NEW.approval_request_id
-              and status = 'accepted'
-              and id <> NEW.id
-        ) then
-            raise exception 'an approval is accepted once';
+    else
+        digest := kazmax_request_digest(NEW.tenant_id, NEW.approval_request_id);
+        if digest is null or digest = '' or digest is distinct from NEW.shown_digest then
+            raise exception 'the card is void';
         end if;
     end if;
+    if NEW.status = 'accepted' and exists (
+        select 1 from channel_approval_cards
+        where tenant_id = NEW.tenant_id
+          and approval_request_id = NEW.approval_request_id
+          and member_id = NEW.member_id
+          and status = 'accepted'
+          and id <> NEW.id
+    ) then
+        raise exception 'an approval is accepted once';
+    end if;
+    begin
+        insert into approval_decisions (
+            id, tenant_id, request_id, decided_by, decision,
+            channel, channel_message_id, decided_at)
+        values (
+            gen_random_uuid(), NEW.tenant_id, NEW.approval_request_id, NEW.member_id,
+            case when NEW.status = 'accepted' then 'approve' else 'reject' end,
+            NEW.channel, NEW.channel_message_id, NEW.decided_at);
+    exception when unique_violation then
+        raise exception 'the member already decided';
+    end;
     return NEW;
 end;
 $$;
 
 create trigger channel_approval_cards_guard
-    before insert or update on channel_approval_cards
+    before insert or update or delete on channel_approval_cards
     for each row execute function kazmax_guard_approval_card();
 
 -- A new draft version voids a card that showed the old one. Nothing is restored.
@@ -309,3 +367,26 @@ $$;
 create trigger conv_drafts_void_approval_cards
     after update of current_version on conv_drafts
     for each row execute function kazmax_void_approval_cards();
+
+-- A changed fingerprint voids a pending card for a subject that is not a draft.
+-- Draft cards follow the version trigger.
+create function kazmax_void_cards_on_digest()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    if NEW.subject_digest is distinct from OLD.subject_digest then
+        update channel_approval_cards
+            set status = 'void'
+            where tenant_id = NEW.tenant_id
+              and approval_request_id = NEW.id
+              and draft_id is null
+              and status = 'pending';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger approval_requests_void_approval_cards
+    after update of subject_digest on approval_requests
+    for each row execute function kazmax_void_cards_on_digest();

@@ -2643,7 +2643,8 @@ def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: 
     """The linked member who may approve accepts one card, for that draft version, before it expires.
 
     A draft change voids the card. A second acceptance, an old version, a revoked
-    link and a member without the permission are refused.
+    link and a member without the permission are refused. The member is set active:
+    an invited member cannot decide.
     """
     assert loaded_schema is None
     role = "00000000-0000-7000-8000-0000000002e0"
@@ -2664,6 +2665,7 @@ def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: 
     revoked = "00000000-0000-7000-8000-0000000002ef"
     request_4 = "00000000-0000-7000-8000-0000000002f0"
     result = _script(_FIXTURE + _confirmer() + f"""
+        update members set status = 'active' where id = '{_MEMBER}';
         insert into roles (id, tenant_id, key, name_en, name_ar)
             values ('{role}', '{_TENANT}', 'reviewer', 'Reviewer', 'مراجع');
         insert into role_permissions (id, tenant_id, role_id, permission)
@@ -2742,6 +2744,346 @@ def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: 
                 then 'new-version-refused'
             when (select draft_version from channel_approval_cards where id = '{card}') <> 1
                 then 'old-version-rewritten'
+            when (select count(*) from approval_decisions
+                  where request_id = '{request}' and decided_by = '{_MEMBER}'
+                    and decision = 'approve' and channel = '') <> 1
+                then 'decision-missing'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: None) -> None:
+    """Scope, status, expiry, fingerprint, immutability and a second member.
+
+    The database clock decides expiry. A decided card writes approval_decisions
+    in the same statement. One member accepts once, whatever distinct_approvers says.
+    """
+    assert loaded_schema is None
+    role = "00000000-0000-7000-8000-0000000003a0"
+    perm = "00000000-0000-7000-8000-0000000003a1"
+    grant = "00000000-0000-7000-8000-0000000003a2"
+    user2 = "00000000-0000-7000-8000-0000000003a3"
+    member2 = "00000000-0000-7000-8000-0000000003a4"
+    grant2 = "00000000-0000-7000-8000-0000000003a5"
+    user3 = "00000000-0000-7000-8000-0000000003a6"
+    member3 = "00000000-0000-7000-8000-0000000003a7"
+    grant3 = "00000000-0000-7000-8000-0000000003a8"
+    other_ws = "00000000-0000-7000-8000-0000000003a9"
+    unit = "00000000-0000-7000-8000-0000000003aa"
+    other_unit = "00000000-0000-7000-8000-0000000003ab"
+    other_account = "00000000-0000-7000-8000-0000000003ac"
+    connection = "00000000-0000-7000-8000-0000000003ad"
+    link = "00000000-0000-7000-8000-0000000003ae"
+    link2 = "00000000-0000-7000-8000-0000000003af"
+    link_b = "00000000-0000-7000-8000-0000000003b0"
+    link_c = "00000000-0000-7000-8000-0000000003b1"
+    revoked = "00000000-0000-7000-8000-0000000003b2"
+    draft = "00000000-0000-7000-8000-0000000003b3"
+    draft2 = "00000000-0000-7000-8000-0000000003b4"
+    policy = "00000000-0000-7000-8000-0000000003b5"
+    delegation = "00000000-0000-7000-8000-0000000003b6"
+    message = "00000000-0000-7000-8000-0000000003b7"
+    request_w = "00000000-0000-7000-8000-0000000003c0"
+    card_w = "00000000-0000-7000-8000-0000000003c1"
+    request_a = "00000000-0000-7000-8000-0000000003c2"
+    card_a = "00000000-0000-7000-8000-0000000003c3"
+    request_o = "00000000-0000-7000-8000-0000000003c4"
+    card_o = "00000000-0000-7000-8000-0000000003c5"
+    request_s = "00000000-0000-7000-8000-0000000003c6"
+    card_s = "00000000-0000-7000-8000-0000000003c7"
+    card_s2 = "00000000-0000-7000-8000-0000000003c8"
+    card_b = "00000000-0000-7000-8000-0000000003c9"
+    request_r = "00000000-0000-7000-8000-0000000003ca"
+    card_r = "00000000-0000-7000-8000-0000000003cb"
+    request_n = "00000000-0000-7000-8000-0000000003cc"
+    card_n = "00000000-0000-7000-8000-0000000003cd"
+    card_n2 = "00000000-0000-7000-8000-0000000003ce"
+    card_n3 = "00000000-0000-7000-8000-0000000003cf"
+    request_k = "00000000-0000-7000-8000-0000000003d0"
+    card_k = "00000000-0000-7000-8000-0000000003d1"
+    link_k = "00000000-0000-7000-8000-0000000003d2"
+    bad = "00000000-0000-7000-8000-0000000003d3"
+    card_rx = "00000000-0000-7000-8000-0000000003d4"
+    wrong = "insert or update on table \"channel_approval_cards\" violates foreign key " \
+            "constraint \"channel_approval_cards_request_draft\""
+    accept = (
+        "update channel_approval_cards set status = 'accepted', "
+        "decided_at = timestamp '2000-01-01'"
+    )
+    reject = (
+        "update channel_approval_cards set status = 'rejected', "
+        "decided_at = timestamp '2000-01-01'"
+    )
+    result = _script(_FIXTURE + _confirmer() + f"""
+        insert into users (id, email, email_folded)
+            values ('{user2}', 'two@repair.test', 'two@repair.test'),
+                   ('{user3}', 'three@repair.test', 'three@repair.test');
+        insert into members (id, tenant_id, user_id, status)
+            values ('{member2}', '{_TENANT}', '{user2}', 'active'),
+                   ('{member3}', '{_TENANT}', '{user3}', 'active');
+        insert into workspaces (id, tenant_id, slug, name_en, name_ar)
+            values ('{other_ws}', '{_TENANT}', 'other', 'Other', 'أخرى');
+        insert into org_units (id, tenant_id, name_en, name_ar)
+            values ('{unit}', '{_TENANT}', 'Desk', 'مكتب'),
+                   ('{other_unit}', '{_TENANT}', 'Other', 'آخر');
+        update workspaces set org_unit_id = '{unit}' where id = '{_WORKSPACE}';
+        insert into roles (id, tenant_id, key, name_en, name_ar)
+            values ('{role}', '{_TENANT}', 'reviewer-b', 'Reviewer', 'مراجع');
+        insert into role_permissions (id, tenant_id, role_id, permission)
+            values ('{perm}', '{_TENANT}', '{role}', 'approval.decide');
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant}', '{_TENANT}', '{_MEMBER}', '{role}');
+        insert into channel_connections (id, tenant_id, workspace_id, kind, name)
+            values ('{connection}', '{_TENANT}', '{_WORKSPACE}', 'channels.telegram', 'desk-b');
+        insert into channel_links (id, tenant_id, member_id, connection_id, external_user_id,
+                                   verified_at)
+            values ('{link}', '{_TENANT}', '{_MEMBER}', '{connection}', 'staff-1', now()),
+                   ('{link2}', '{_TENANT}', '{_MEMBER}', '{connection}', 'staff-2', now()),
+                   ('{link_b}', '{_TENANT}', '{member2}', '{connection}', 'staff-b', now()),
+                   ('{link_c}', '{_TENANT}', '{member3}', '{connection}', 'staff-c', now()),
+                   ('{link_k}', '{_TENANT}', '{_MEMBER}', '{connection}', 'staff-k', now());
+        insert into channel_links (id, tenant_id, member_id, connection_id, external_user_id,
+                                   verified_at, revoked_at)
+            values ('{revoked}', '{_TENANT}', '{member3}', '{connection}', 'staff-x', now(), now());
+        insert into conv_drafts (id, tenant_id, account_id, action, created_by)
+            values ('{draft}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', '{_MEMBER}'),
+                   ('{draft2}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', null);
+        insert into approval_policies (id, tenant_id, action, second_approver, distinct_approvers)
+            values ('{policy}', '{_TENANT}', 'conversations.reply', false, false);
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id, expires_at)
+            values ('{request_w}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 2, '{policy}', now() + interval '1 day'),
+                   ('{request_a}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 1, '{policy}', now() + interval '1 day'),
+                   ('{request_o}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 1, '{policy}', now() + interval '1 day'),
+                   ('{request_s}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 2, '{policy}', now() + interval '1 day'),
+                   ('{request_r}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 1, '{policy}', now() + interval '1 day'),
+                   ('{request_k}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 1, '{policy}', now() + interval '1 day');
+        insert into channel_approval_cards (
+                id, tenant_id, approval_request_id, link_id, member_id, draft_id, draft_version,
+                expires_at, channel, channel_message_id)
+            values ('{card_w}', '{_TENANT}', '{request_w}', '{link}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day', 'channels.telegram', '{message}'),
+                   ('{card_a}', '{_TENANT}', '{request_a}', '{link}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day', '', null),
+                   ('{card_o}', '{_TENANT}', '{request_o}', '{link}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day', '', null),
+                   ('{card_s}', '{_TENANT}', '{request_s}', '{link}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day', 'channels.telegram', '{message}'),
+                   ('{card_s2}', '{_TENANT}', '{request_s}', '{link2}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day', '', null),
+                   ('{card_r}', '{_TENANT}', '{request_r}', '{link_c}', '{member3}', '{draft}', 1,
+                    now() + interval '1 day', 'channels.telegram', '{message}'),
+                   ('{card_rx}', '{_TENANT}', '{request_r}', '{revoked}', '{member3}', '{draft}', 1,
+                    now() + interval '1 day', '', null),
+                   ('{card_k}', '{_TENANT}', '{request_k}', '{link_k}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day', '', null);
+    """ + _fail(f"{accept} where id = '{card_w}'", "the member is not active") + f"""
+        update members set status = 'suspended' where id = '{_MEMBER}';
+    """ + _fail(f"{accept} where id = '{card_w}'", "the member is not active") + f"""
+        update members set status = 'removed' where id = '{_MEMBER}';
+    """ + _fail(f"{accept} where id = '{card_w}'", "the member is not active") + f"""
+        update members set status = 'active' where id = '{_MEMBER}';
+        update member_roles set scope_kind = 'workspace', scope_id = '{other_ws}'
+            where id = '{grant}';
+    """ + _fail(f"{accept} where id = '{card_w}'", "the member may not approve") + f"""
+        update member_roles set scope_kind = 'workspace', scope_id = '{_WORKSPACE}'
+            where id = '{grant}';
+        {accept} where id = '{card_w}';
+        update member_roles set conditions = '[\"never\"]'::jsonb, scope_kind = 'tenant',
+            scope_id = null where id = '{grant}';
+    """ + _fail(f"{accept} where id = '{card_a}'", "the member may not approve") + f"""
+        update member_roles set conditions = '[]'::jsonb, scope_kind = 'account',
+            scope_id = '{other_account}' where id = '{grant}';
+    """ + _fail(f"{accept} where id = '{card_a}'", "the member may not approve") + f"""
+        update member_roles set scope_id = '{_ACCOUNT}' where id = '{grant}';
+        {accept} where id = '{card_a}';
+        update member_roles set scope_kind = 'org_unit', scope_id = '{other_unit}'
+            where id = '{grant}';
+    """ + _fail(f"{accept} where id = '{card_o}'", "the member may not approve") + f"""
+        update member_roles set scope_id = '{unit}' where id = '{grant}';
+        {accept} where id = '{card_o}';
+        delete from member_roles where id = '{grant}';
+        insert into delegations (
+                id, tenant_id, from_member_id, to_member_id, role_id, starts_at, ends_at)
+            values ('{delegation}', '{_TENANT}', '{member2}', '{_MEMBER}', null,
+                    now() - interval '1 day', now() + interval '1 day');
+    """ + _fail(f"{accept} where id = '{card_s}'", "the member may not approve") + f"""
+        update delegations set role_id = '{role}', revoked_at = now() where id = '{delegation}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the member may not approve") + f"""
+        update delegations set revoked_at = null, ends_at = now() - interval '1 minute',
+            starts_at = now() - interval '1 day' where id = '{delegation}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the member may not approve") + f"""
+        update delegations set starts_at = now() + interval '1 hour',
+            ends_at = now() + interval '2 hours' where id = '{delegation}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the member may not approve") + f"""
+        update delegations set starts_at = now() - interval '1 day',
+            ends_at = now() + interval '1 day', workspace_id = '{other_ws}'
+            where id = '{delegation}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the member may not approve") + f"""
+        update delegations set workspace_id = null where id = '{delegation}';
+        update approval_requests set requested_by = '{_MEMBER}' where id = '{request_s}';
+    """ + _fail(
+        f"{accept} where id = '{card_s}'",
+        "the member may not approve their own request") + f"""
+        update approval_requests set requested_by = null where id = '{request_s}';
+        update approval_policies set second_approver = true where id = '{policy}';
+    """ + _fail(
+        f"{accept} where id = '{card_s}'",
+        "the member may not approve their own request") + f"""
+        update approval_policies set second_approver = false where id = '{policy}';
+        update conv_drafts set created_by = null where id = '{draft}';
+        update approval_requests set status = 'cancelled' where id = '{request_s}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
+        update approval_requests set status = 'rejected' where id = '{request_s}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
+        update approval_requests set status = 'approved' where id = '{request_s}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
+        update approval_requests set status = 'expired' where id = '{request_s}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
+        update approval_requests set status = 'pending', expires_at = now() - interval '1 minute'
+            where id = '{request_s}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the request has expired") + f"""
+        update approval_requests set expires_at = now() + interval '1 day' where id = '{request_s}';
+        update channel_approval_cards set expires_at = now() - interval '1 minute'
+            where id = '{card_s}';
+    """ + _fail(f"{accept} where id = '{card_s}'", "the card has expired") + f"""
+        update channel_approval_cards set expires_at = now() + interval '1 day'
+            where id = '{card_s}';
+    """ + _fail(
+        f"""insert into channel_approval_cards (
+                id, tenant_id, approval_request_id, link_id, member_id, draft_id, draft_version,
+                expires_at)
+            values ('{bad}', '{_TENANT}', '{request_s}', '{link_k}', '{_MEMBER}', '{draft2}', 1,
+                    now() + interval '1 day')""",
+        wrong) + _fail(
+        f"update channel_approval_cards set draft_version = 2 where id = '{card_s}'",
+        "the card cannot change") + _fail(
+        f"update channel_approval_cards set shown_digest = 'later' where id = '{card_s}'",
+        "the card cannot change") + f"""
+        {accept} where id = '{card_s}';
+    """ + _fail(
+        f"update channel_approval_cards set member_id = '{member2}' where id = '{card_s}'",
+        "the card cannot change") + _fail(
+        f"update channel_approval_cards set expires_at = now() + interval '2 days' "
+        f"where id = '{card_s}'",
+        "a decided card cannot change") + _fail(
+        f"delete from channel_approval_cards where id = '{card_s}'",
+        "a decided card cannot be deleted") + f"""
+        update channel_links set revoked_at = now() where id = '{link}';
+        update channel_approval_cards set updated_at = now() where id = '{card_s}';
+        update channel_links set revoked_at = null where id = '{link}';
+    """ + _fail(f"{accept} where id = '{card_s2}'", "an approval is accepted once") + f"""
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant2}', '{_TENANT}', '{member2}', '{role}');
+        insert into channel_approval_cards (
+                id, tenant_id, approval_request_id, link_id, member_id, draft_id, draft_version,
+                expires_at, channel, channel_message_id)
+            values ('{card_b}', '{_TENANT}', '{request_s}', '{link_b}', '{member2}', '{draft}', 1,
+                    now() + interval '1 day', 'channels.telegram', '{message}');
+        {accept} where id = '{card_b}';
+        update members set status = 'invited' where id = '{member3}';
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant3}', '{_TENANT}', '{member3}', '{role}');
+    """ + _fail(f"{reject} where id = '{card_r}'", "the member is not active") + f"""
+        update members set status = 'active' where id = '{member3}';
+        delete from member_roles where id = '{grant3}';
+    """ + _fail(f"{reject} where id = '{card_r}'", "the member may not approve") + f"""
+        insert into member_roles (id, tenant_id, member_id, role_id, scope_kind, scope_id)
+            values ('{grant3}', '{_TENANT}', '{member3}', '{role}', 'workspace', '{other_ws}');
+    """ + _fail(f"{reject} where id = '{card_r}'", "the member may not approve") + f"""
+        update member_roles set scope_kind = 'tenant', scope_id = null where id = '{grant3}';
+    """ + _fail(f"{reject} where id = '{card_rx}'", "the card is not from a linked member") + f"""
+        update channel_approval_cards set expires_at = now() - interval '1 minute'
+            where id = '{card_r}';
+    """ + _fail(f"{reject} where id = '{card_r}'", "the card has expired") + f"""
+        update channel_approval_cards set expires_at = now() + interval '1 day'
+            where id = '{card_r}';
+        update approval_requests set status = 'cancelled' where id = '{request_r}';
+    """ + _fail(f"{reject} where id = '{card_r}'", "the request is closed") + f"""
+        update approval_requests set status = 'pending' where id = '{request_r}';
+        {reject} where id = '{card_r}';
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, requested_by_kind,
+                expires_at, subject_digest)
+            values ('{request_n}', '{_TENANT}', '{_WORKSPACE}', 'action', '{draft}',
+                    'agent', now() + interval '1 day', '');
+        insert into channel_approval_cards (
+                id, tenant_id, approval_request_id, link_id, member_id, shown_digest, expires_at)
+            values ('{card_n}', '{_TENANT}', '{request_n}', '{link}', '{_MEMBER}', '',
+                    now() + interval '1 day');
+    """ + _fail(f"{accept} where id = '{card_n}'", "the card is void") + f"""
+        update approval_requests set subject_digest = 'shown-1' where id = '{request_n}';
+        insert into channel_approval_cards (
+                id, tenant_id, approval_request_id, link_id, member_id, shown_digest, expires_at)
+            values ('{card_n2}', '{_TENANT}', '{request_n}', '{link2}', '{_MEMBER}', 'shown-1',
+                    now() + interval '1 day');
+        update approval_requests set subject_digest = 'shown-2' where id = '{request_n}';
+    """ + _fail(f"{accept} where id = '{card_n2}'", "the card is already decided") + f"""
+        insert into channel_approval_cards (
+                id, tenant_id, approval_request_id, link_id, member_id, shown_digest, expires_at)
+            values ('{card_n3}', '{_TENANT}', '{request_n}', '{link_k}', '{_MEMBER}', 'shown-1',
+                    now() + interval '1 day');
+    """ + _fail(f"{accept} where id = '{card_n3}'", "the card is void") + _fail(
+        f"update channel_approval_cards set shown_digest = 'shown-2' where id = '{card_n3}'",
+        "the card cannot change") + f"""
+        delete from channel_approval_cards where id = '{card_n3}';
+        insert into channel_approval_cards (
+                id, tenant_id, approval_request_id, link_id, member_id, shown_digest, expires_at,
+                channel, channel_message_id)
+            values ('{card_n3}', '{_TENANT}', '{request_n}', '{link_k}', '{_MEMBER}', 'shown-2',
+                    now() + interval '1 day', 'channels.telegram', '{message}');
+        {accept} where id = '{card_n3}';
+        {accept} where id = '{card_k}';
+        do $$
+        begin
+            if (select count(*) from approval_decisions
+                where request_id = '{request_s}') <> 2 then
+                raise exception 'two-members';
+            end if;
+            if (select status from channel_approval_cards where id = '{card_s2}')
+                is distinct from 'pending' then
+                raise exception 'second-link';
+            end if;
+        end $$;
+        delete from channel_links where id = '{link_k}';
+        delete from approval_requests where id = '{request_s}';
+        select case
+            when (select decided_at from channel_approval_cards where id = '{card_w}')
+                < now() - interval '5 minutes' then 'clock-ignored'
+            when (select channel from approval_decisions
+                  where request_id = '{request_w}' and decided_by = '{_MEMBER}')
+                is distinct from 'channels.telegram' then 'channel-missing'
+            when (select channel_message_id from approval_decisions
+                  where request_id = '{request_w}' and decided_by = '{_MEMBER}')
+                is distinct from '{message}' then 'message-missing'
+            when (select count(*) from approval_decisions where request_id = '{request_s}') <> 0
+                then 'cascade-left-decisions'
+            when exists (select 1 from channel_approval_cards where id = '{card_s}')
+                then 'cascade-left-card'
+            when exists (select 1 from channel_approval_cards where id = '{card_k}')
+                then 'link-cascade-left-card'
+            when (select decision from approval_decisions
+                  where request_id = '{request_r}' and decided_by = '{member3}')
+                is distinct from 'reject' then 'reject-missing'
+            when (select decision from approval_decisions
+                  where request_id = '{request_n}' and decided_by = '{_MEMBER}')
+                is distinct from 'approve' then 'subject-missing'
+            when (select status from channel_approval_cards where id = '{card_n2}')
+                is distinct from 'void' then 'digest-not-void'
+            when (select status from approval_requests where id = '{request_w}')
+                is distinct from 'pending' then 'request-closed-by-card'
+            when (select count(*) from approval_decisions where request_id = '{request_a}') <> 1
+                then 'account-scope-refused'
+            when (select count(*) from approval_decisions where request_id = '{request_o}') <> 1
+                then 'org-scope-refused'
             else 'ok' end;
     """)
     assert result == "ok"

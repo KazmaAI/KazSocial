@@ -47,9 +47,12 @@ create table approval_requests (
     expires_at timestamptz,
     decided_at timestamptz,
     summary text,
+    subject_digest text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
+    draft_key text generated always as (coalesce(draft_id::text, '')) stored,
     unique (tenant_id, id),
+    unique (tenant_id, id, draft_key),
     foreign key (tenant_id, policy_id) references approval_policies (tenant_id, id) on delete set null (policy_id),
     foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) on delete restrict,
     foreign key (tenant_id, draft_id) references conv_drafts (tenant_id, id) on delete set null (draft_id),
@@ -177,3 +180,115 @@ create trigger kill_switches_touch before update on kill_switches
 alter table kill_switches enable row level security;
 alter table kill_switches force row level security;
 create policy kill_switches_tenant on kill_switches using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- A lent role counts only while the delegation is in force and not revoked.
+-- A null role cannot be evaluated and does not count. The workspace on the
+-- delegation is its only scope: null covers every workspace. Tenancy does not
+-- read this table, so the check lives here.
+create function kazmax_delegated_approval(p_tenant uuid, p_member uuid, p_workspace uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1
+        from delegations d
+        where d.tenant_id = p_tenant
+          and d.to_member_id = p_member
+          and d.role_id is not null
+          and d.revoked_at is null
+          and d.starts_at <= now()
+          and now() < d.ends_at
+          and (d.workspace_id is null or d.workspace_id = p_workspace)
+          and (kazmax_role_may(d.tenant_id, d.role_id, 'approval.decide')
+               or kazmax_role_may(d.tenant_id, d.role_id, 'approval.edit_and_approve'))
+    );
+$$;
+
+-- Null when the member may decide this request now. Otherwise a reason.
+-- Own request: requested_by is this member (error.self_approval).
+-- When the policy sets second_approver, the draft's author cannot decide either
+-- (four eyes: never the author alone). distinct_approvers is not read: one member
+-- already counts once, on approval_decisions and on the card.
+-- The account is the draft's account when the request names a draft, otherwise
+-- the policy's account. An org-unit grant matches the workspace's org unit only.
+create function kazmax_approval_block(p_tenant uuid, p_member uuid, p_request uuid)
+    returns text
+    language plpgsql
+    stable
+    as $$
+declare
+    ws uuid;
+    draft uuid;
+    policy uuid;
+    req_status text;
+    req_expires timestamptz;
+    requester uuid;
+    account uuid;
+    org_unit uuid;
+    author uuid;
+    second boolean := false;
+begin
+    select workspace_id, draft_id, policy_id, status, expires_at, requested_by
+        into ws, draft, policy, req_status, req_expires, requester
+    from approval_requests
+    where tenant_id = p_tenant and id = p_request;
+    if not found then
+        return 'the request is closed';
+    end if;
+    if not kazmax_member_active(p_tenant, p_member) then
+        return 'the member is not active';
+    end if;
+    if requester = p_member then
+        return 'the member may not approve their own request';
+    end if;
+    if policy is not null then
+        select p.account_id, p.second_approver into account, second
+        from approval_policies p
+        where p.tenant_id = p_tenant and p.id = policy;
+    end if;
+    if draft is not null then
+        author := kazmax_draft_author(p_tenant, draft);
+        account := kazmax_draft_account(p_tenant, draft);
+    end if;
+    if coalesce(second, false) and author = p_member then
+        return 'the member may not approve their own request';
+    end if;
+    org_unit := kazmax_workspace_org_unit(p_tenant, ws);
+    if not (kazmax_member_may(p_tenant, p_member, 'approval.decide', ws, account, org_unit)
+            or kazmax_member_may(
+                p_tenant, p_member, 'approval.edit_and_approve', ws, account, org_unit)
+            or kazmax_delegated_approval(p_tenant, p_member, ws)) then
+        return 'the member may not approve';
+    end if;
+    if req_status <> 'pending' then
+        return 'the request is closed';
+    end if;
+    if req_expires is not null and req_expires <= now() then
+        return 'the request has expired';
+    end if;
+    return null;
+end;
+$$;
+
+-- The fingerprint stored on the request. Empty when the subject cannot be compared.
+create function kazmax_request_digest(p_tenant uuid, p_request uuid)
+    returns text
+    language sql
+    stable
+    as $$
+    select subject_digest from approval_requests
+    where tenant_id = p_tenant and id = p_request;
+$$;
+
+-- True when the request names a draft. False when it does not, or the row is gone.
+create function kazmax_request_has_draft(p_tenant uuid, p_request uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select coalesce(
+        (select draft_id is not null from approval_requests
+         where tenant_id = p_tenant and id = p_request),
+        false);
+$$;

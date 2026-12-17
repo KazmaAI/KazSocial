@@ -1387,11 +1387,54 @@ Still before wiring anything:
    the others, or an entry in the `kazmax.modules` group. It does not edit
    `ChannelPort`.
    `channel_messages.approval_request_id` references `approval_requests`.
-   `channel_approval_cards` accepts one decision, from the linked member
-   who holds `approval.decide` or `approval.edit_and_approve`, for the draft
-   version that was shown, before `expires_at`. A later draft version voids
-   the pending card. Approval cards and alerts use the effect journal and
-   do not need a permit (`kazmax.modules.effects.permit.needs_permit`).
+   **Approval cards, repair 17 Dec 2026.** A card is not an approval. When
+   its status becomes `accepted` or `rejected`, the same statement inserts
+   `approval_decisions`: `decision` is `approve` or `reject`, `decided_by` is
+   the member, `channel` and `channel_message_id` are copied from the card,
+   and `decided_at` is `now()`. The client's `decided_at` is ignored. The
+   guard does not change `approvals_count` or the request status; a later
+   governor step counts the decision rows. `delegated_from` stays empty: a
+   delegation authorises the member and does not name the lender on the row.
+   The database refuses the decision when `now() >= expires_at` (the card)
+   or the request's `expires_at` has been reached. A request whose status is
+   not `pending` is closed.
+   `draft_key` is `coalesce(draft_id::text, '')` on the request and the card.
+   The foreign key `channel_approval_cards_request_draft` binds them, so a
+   card cannot name a different draft. A draft card still matches
+   `kazmax_draft_version`. Any other subject stores `shown_digest` and is
+   void when `subject_digest` is empty or different, including when that
+   column changes. A pending card cannot change what it shows (`draft_id`,
+   `draft_version`, `member_id`, `link_id`, `approval_request_id`,
+   `shown_digest`). A decided card cannot change those, nor its status,
+   expiry, decision time, channel or message. A later update that changes
+   none of them does not check the link again, so a link revoked after the
+   decision does not undo it. A direct delete of a decided card is refused.
+   A cascade delete still removes it (`pg_trigger_depth()` is greater than 1).
+   Once means once per member and request. Two chat links of one member are
+   one acceptance. `distinct_approvers` is not read: `approval_decisions` is
+   already unique per member, and a false value does not grant a second card.
+   `required_approvals` does not stop a second member.
+   `kazmax_member_may` takes the request's workspace, account and org unit.
+   A null argument matches no scoped grant. A tenant-wide grant matches.
+   The member must be active, the grant unexpired, and `conditions` exactly
+   `[]`; anything else is false, never null. The account is the draft's
+   account when the request names a draft, otherwise the policy's account.
+   The org unit is the workspace's org unit. `kazmax_delegated_approval`
+   lives in governor because governor owns `delegations`: the role is not
+   null, `starts_at <= now() < ends_at`, `revoked_at` is null, and the
+   delegation's workspace is null or the request's workspace. A null role
+   cannot be evaluated. The lender's own scope is not copied.
+   The member cannot decide when `requested_by` is themselves. When
+   `second_approver` is set, the draft's `created_by` cannot decide either
+   (four eyes: never the author alone). Both use one message. Reject uses
+   the same member, link, active, permission and expiry checks as accept.
+   `ApprovalCardRecord` was `(id, approval_request_id, link_id, member_id,
+   draft_id, draft_version, expires_at, status, decided_at=None)`. It is now
+   `(id, approval_request_id, link_id, member_id, expires_at, status,
+   draft_id=None, draft_version=None, shown_digest="", channel="",
+   channel_message_id=None, decided_at=None)`.
+   Approval cards and alerts use the effect journal and do not need a permit
+   (`kazmax.modules.effects.permit.needs_permit`).
    **6b, three networks, 17 Dec 2026.** `networks.instagram`,
    `networks.whatsapp` and `networks.messenger` are modules beside
    `networks.x`. `networks` stays a package, not a module. Each implements
