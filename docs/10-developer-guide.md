@@ -61,13 +61,16 @@ page and the date in the notes.
 From a checkout of KazmaX:
 
 ```text
-python scripts/new_module.py network river --into river
-python scripts/new_module.py channel river --prefix river. --into river-channel
+python scripts/new_module.py network river --title-ar نهر --into river
+python scripts/new_module.py channel river --prefix river. --title-ar نهر --into river-channel
 ```
 
-`river` is the platform name. The prefix defaults to `river.`. Every id
-you register must start with that prefix. The command copies the starter
-and replaces the sample name `place`.
+`river` is the platform name. `--title-ar` is required. The command
+refuses a title that has no Arabic letter. The prefix defaults to
+`river.`. Every id you register must start with that prefix. The command
+copies the starter and replaces every sample name: `PlacePort`, every
+other `Place` class, `place_` , `place.`, and the bare word `place` in a
+host or a path.
 
 KazmaX is not published on a package index. Install this checkout into a
 virtual environment, from the repository root. The environment may be one
@@ -128,8 +131,13 @@ demo_kinds()
 ```
 
 The file also declares `INTERACTION_KINDS`, `ACTION_KINDS`,
-`PUBLIC_ACTIONS`, and `HELD`. A public action id is also an action kind.
-A held id is also an option, and you do not list it under `options_on`.
+`PUBLIC_ACTIONS`, and `HELD`. One id may sit in more than one of these
+registries, and in `OPTIONS`. It must not be declared twice in the same
+registry. A public action id is also an action kind. A held id may also
+be an option. Do not list a held id under `options_on`. An interaction
+kind is not an action kind: what arrived is not the action that sends.
+The check refuses a public action that is not an action kind, and an id
+that is both an interaction kind and an action kind.
 
 ### Options, settings, and ports
 
@@ -292,10 +300,14 @@ after insert or update of kind, lifted_at on conv_network_deletions
 ```
 
 `kind` must be in that list. A trigger that listens only for `lifted_at`
-does not run when a statement sets `kind` alone. A lift is not a new
-deletion: when `lifted_at` becomes non-null, the trigger returns without
-writing the text back. Clearing your copy sets the text to empty. It does
-not delete the tombstone. The tombstone stays until the account is deleted.
+does not run when a statement sets `kind` alone. The check does not treat
+that column list as the proof. It applies your SQL, stores a row, sets
+only `kind` while `lifted_at` is still null, and requires your `body` to
+be cleared. A later lift must write nothing back. Return without clearing
+only when `NEW.lifted_at` is not null. Do not return because `OLD.lifted_at`
+is null: that row was never lifted, and the kind-only update must clear
+the copy. Clearing sets the text to empty. It does not delete the
+tombstone. The tombstone stays until the account is deleted.
 
 A private interaction kind is a row in `conv_private_kinds`. The kind must
 also be an `INTERACTION_KINDS` id. A public kind is not inserted. Keeping
@@ -324,8 +336,14 @@ Held ids are not listed there either. The sample is
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 The setting in that file is 200, under the maximum of 500.
 
-To register the profile, add a `PROFILES` tuple and the file
-`profiles/<id>.toml`. Until you do, the file is only an example.
+`PROFILES` lives in `profiles.py`, next to `kinds.py`. Each item is a
+`Declaration`: the id, and a title in English and Arabic. The id is the
+file `profiles/<id>.toml`. That file's `title_en` and `title_ar` are the
+declaration's title. The check loads the tuple and the files. A file that
+is not in the tuple is refused. A tuple item with no file is refused. A
+profile that turns a held id on, turns a floor off, names an unknown id,
+or sets a number past the maximum in `settings.py` is refused the same
+way as a built-in profile.
 
 ## 4. Testing
 
@@ -341,10 +359,19 @@ entry point beside the built-in modules, runs
 [src/kazmax/testing/channel.py](../src/kazmax/testing/channel.py), applies
 migrations on a new Postgres that listens on 127.0.0.1, and reads each of
 your tables as a role that is not a superuser. Docker must be able to run
-`pgvector/pgvector:pg18`. The container is removed at the end. No live
-network is called.
+`pgvector/pgvector:pg18`. The container is named `kazmax-module-check`
+and is removed at the end. No live network is called.
 
-Success is one line: `No problems. لا مشكلات.`
+The command prints each step it finished, in English and Arabic: the
+module loaded, migrations applied on `kazmax-module-check`, row security
+checked as a non-superuser, the deletion behaviour proved (a network
+module only), and profiles validated. It does not print a step it
+skipped. If Docker or the image is not available, it exits non-zero and
+prints the problem in both languages. It does not print `No problems`
+for that run.
+
+When every step that applies has finished and nothing was refused, the
+last line is `No problems. لا مشكلات.`
 
 A problem is four lines: `problem`, `المشكلة`, `what to do`, `ماذا تفعل`.
 The English line is the check's own text and names the id or the table.

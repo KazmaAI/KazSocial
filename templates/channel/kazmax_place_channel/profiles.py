@@ -1,0 +1,14 @@
+"""Profiles this module registers.
+
+Each item is a ``Declaration``: an id and a title in English and Arabic.
+The id is the file ``profiles/<id>.toml``. The file's titles are this title.
+"""
+
+from __future__ import annotations
+
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.registry import Declaration
+
+PROFILES = (
+    Declaration("place.profile", B("Place channel", "قناة مكان")),
+)

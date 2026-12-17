@@ -1820,6 +1820,21 @@ Still before wiring anything:
     `scripts/demo.py` write UTF-8 even when the console is cp1252.
     Subprocess output is decoded as UTF-8. The disposable database image
     is `pgvector/pgvector:pg18`, the same image as the other tests.
+    **Proof run 1, bugs, 17 Dec 2026.** A builder who used only the guide
+    and the starters recorded 22 gaps in `examples/bluesky/STUCK.md`.
+    The starter's deletion function no longer returns when `OLD.lifted_at`
+    is null, so a kind-only update clears the copy. The check proves that
+    on `kazmax-module-check`: it stores a row, sets only `kind`, and
+    requires `body` to be empty, then lifts and requires the text to stay.
+    The old function body fails that proof. `scripts/new_module.py` replaces
+    every sample name, including `PlacePort` and the bare word `place`, and
+    requires an Arabic title. `PROFILES` in `profiles.py` is a tuple of
+    declarations. The check refuses a file that is not registered and a
+    registration with no file, and it validates a profile the way the
+    built-in loader does. One id may sit in several registries. A public
+    action must also be an action kind. An interaction kind must not be an
+    action kind. The check prints each step it finished and exits non-zero,
+    in both languages, when Docker or the image is not available.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

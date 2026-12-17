@@ -25,7 +25,9 @@ create function kazmax_place_on_network_deletion()
     language plpgsql
     as $$
 begin
-    if TG_OP = 'UPDATE' and (NEW.lifted_at is not null or OLD.lifted_at is null) then
+    -- A lift writes nothing back. A kind-only update leaves lifted_at null,
+    -- including when the row was never lifted, and that update clears the copy.
+    if NEW.lifted_at is not null then
         return NEW;
     end if;
     update place_notes

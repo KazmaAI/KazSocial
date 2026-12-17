@@ -23,6 +23,32 @@ _PRIVATE = re.compile(
 _QUOTED = re.compile(r"'([^']+)'")
 
 
+def kind_overlap_problems(module: ModuleInfo) -> list[str]:
+    """One id may sit in several registries. These two overlaps are refused.
+
+    A public action id is also an action kind. An interaction kind is not an
+    action kind. The same id in two different registries is otherwise allowed,
+    including a held id that is also an option or an action kind.
+    """
+    found, problems = declarations(module)
+    if problems:
+        return []
+    ids: dict[RegistryKind, set[str]] = {}
+    for kind, item in found:
+        item_id = getattr(item, "id", None)
+        if isinstance(item_id, str):
+            ids.setdefault(kind, set()).add(item_id)
+    public = ids.get(RegistryKind.PUBLIC_ACTIONS, set())
+    actions = ids.get(RegistryKind.ACTION_KINDS, set())
+    interactions = ids.get(RegistryKind.INTERACTION_KINDS, set())
+    out: list[str] = []
+    for item_id in sorted(public - actions):
+        out.append(f"{module.id}: public action {item_id} is not an action kind")
+    for item_id in sorted(interactions & actions):
+        out.append(f"{module.id}: interaction kind {item_id} is also an action kind")
+    return out
+
+
 def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
     """Manifest, ids, prefixes, titles, tables, records, imports and NotWired."""
     out: list[str] = []
@@ -32,6 +58,7 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     if not man.prefixes:
         out.append(f"{module.id}: no id prefix")
     out.extend(item for item in registry_problems(installed, {}) if module.id in item)
+    out.extend(kind_overlap_problems(module))
     out.extend(item for item in import_problems(installed) if item.startswith(module.package))
     out.extend(item for item in record_problems(installed) if item.startswith(f"{module.id}:"))
     out.extend(item for item in table_problems(installed, legacy_tables()) if item.startswith(f"{module.id}:")

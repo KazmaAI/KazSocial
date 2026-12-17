@@ -188,6 +188,62 @@ _REMEDIES: tuple[tuple[str, str, str, str], ...] = (
      "الوحدة تعتمد على طبقة أعلى.",
      "Require a module in the same layer or a lower one.",
      "اجعل الاعتماد على وحدة في الطبقة نفسها أو طبقة أدنى."),
+    ("is not an action kind",
+     "الإجراء العلني ليس نوع إجراء.",
+     "Declare that id in ACTION_KINDS as well.",
+     "أعلن هذا المعرّف في ACTION_KINDS أيضا."),
+    ("is also an action kind",
+     "نوع التفاعل هو أيضا نوع إجراء.",
+     "Keep what arrived in INTERACTION_KINDS. Use another id for the action that sends.",
+     "أبق ما وصل في INTERACTION_KINDS. استخدم معرّفا آخر للإجراء الذي يرسل."),
+    ("is not registered",
+     "ملف تعريف غير مسجّل.",
+     "Add a Declaration for that file in profiles.py, or remove the file.",
+     "أضف Declaration لهذا الملف في profiles.py، أو احذف الملف."),
+    ("has no data file",
+     "تسجيل بلا ملف بيانات.",
+     "Add profiles/<id>.toml, or remove the Declaration.",
+     "أضف profiles/<id>.toml، أو احذف Declaration."),
+    ("does not match its file",
+     "التسجيل لا يطابق ملفه.",
+     "Use the same id and the same English and Arabic titles in both places.",
+     "استخدم المعرّف نفسه والعنوانين نفسهما في الموضعين."),
+    ("did not clear the copy",
+     "حذف يغيّر kind فقط لم يمسح النسخة.",
+     "Clear the copy when lifted_at is null. Do not return because the old value is null.",
+     "امسح النسخة عندما يكون lifted_at فارغا. لا ترجع لأن القيمة القديمة فارغة."),
+    ("wrote the copy back",
+     "الرفع أعاد كتابة النسخة.",
+     "When lifted_at is set, return without writing the text back.",
+     "عندما يُضبط lifted_at، ارجع من غير أن تعيد النص."),
+    ("no body column",
+     "لا عمود body لإثبات الحذف.",
+     "Store the copy in a column named body so the check can prove the deletion.",
+     "خزّن النسخة في عمود اسمه body حتى يثبت الفحص الحذف."),
+    ("Docker or the image",
+     "Docker أو الصورة غير متاحة.",
+     "Start Docker and make that image available, then run the check again.",
+     "شغّل Docker ووفّر هذه الصورة، ثم أعد الفحص."),
+    ("stays off",
+     "معرّف موقوف لا يُشغَّل.",
+     "Remove that id from options_on. A held id stays off.",
+     "احذف هذا المعرّف من options_on. المعرّف الموقوف يبقى متوقفا."),
+    ("is not a choice",
+     "القاعدة ليست خيارا.",
+     "Remove that id from options_off. A profile cannot turn a floor off.",
+     "احذف هذا المعرّف من options_off. الملف لا يستطيع إيقاف قاعدة."),
+    ("beyond its floor",
+     "الإعداد يتجاوز حدّه.",
+     "Set the number at or under the maximum in settings.py.",
+     "اجعل الرقم عند الحد في settings.py أو دونه."),
+    ("is not installed",
+     "الوحدة غير مثبّتة.",
+     "Name an installed module id in the profile.",
+     "سمِّ معرّف وحدة مثبّتة في الملف."),
+    ("Unknown id",
+     "معرّف غير معروف.",
+     "Declare the id, or remove it from the profile.",
+     "أعلن المعرّف أو احذفه من الملف."),
 )
 
 
@@ -272,9 +328,28 @@ def _utf8_stdio() -> None:
 
 
 def _docker(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["docker", *args], capture_output=True, check=False,
-        text=True, encoding="utf-8", errors="replace",
+    try:
+        return subprocess.run(
+            ["docker", *args], capture_output=True, check=False,
+            text=True, encoding="utf-8", errors="replace",
+        )
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(
+            ["docker", *args], 127, "", "Docker is not available.")
+
+
+def _done(en: str, ar: str) -> None:
+    """One step that finished. A skipped step is not printed."""
+    print(f"{en} {ar}", flush=True)
+
+
+def _docker_unavailable(detail: str) -> Explained:
+    text = " ".join(detail.split())[-300:]
+    return _item(
+        f"Docker or the image {_IMAGE} is not available. {text}",
+        f"Docker أو الصورة {_IMAGE} غير متاحة.",
+        "Start Docker and make that image available, then run the check again.",
+        "شغّل Docker ووفّر هذه الصورة، ثم أعد الفحص.",
     )
 
 
@@ -512,10 +587,50 @@ def _security(tables: Sequence[str]) -> list[Explained]:
     return out
 
 
+def _prove(modules: Sequence[ModuleInfo]) -> list[Explained]:
+    """Kind-only deletion clears the copy. A lift writes nothing back."""
+    from kazmax.testing.deletion import prove_deletion
+
+    networks = [module for module in modules if _kind(module) == "network"]
+    if not networks:
+        return []
+
+    def run(sql: str) -> str:
+        return _psql(_DATABASE, sql)
+
+    found: list[Explained] = []
+    for module in networks:
+        try:
+            problems = prove_deletion(run, module, _TENANT, _ACCOUNT)
+        except RuntimeError as exc:
+            return [_item(
+                f"{module.id}: the deletion proof could not run: {exc}",
+                f"{module.id}: تعذّر تشغيل إثبات الحذف: {exc}",
+                "Fix the migration. A kind-only update must clear the copy.",
+                "أصلح الترحيل. تحديث kind فقط يجب أن يمسح النسخة.",
+            )]
+        found.extend(explain(item) for item in problems)
+    if found:
+        return found
+    _done("Deletion behaviour proved.", "أُثبت سلوك الحذف.")
+    return []
+
+
 def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) -> list[Explained]:
-    """Apply migrations and read each module table as a non-superuser."""
-    _start()
-    _wait()
+    """Apply migrations, read each module table, and prove a network deletion."""
+    try:
+        _start()
+    except RuntimeError as exc:
+        return [_docker_unavailable(str(exc))]
+    try:
+        _wait()
+    except RuntimeError as exc:
+        return [_item(
+            f"The check database did not answer. {exc}",
+            "قاعدة الفحص لم تجب.",
+            "Start Docker and run the check again. No later step is reported as done.",
+            "شغّل Docker ثم أعد الفحص. لا تُبلَّغ خطوة لاحقة كأنها تمت.",
+        )]
     name = _psql("postgres", "select current_database();").strip()
     if "test" in name:
         return [_item(
@@ -536,6 +651,10 @@ def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) ->
     failed = _apply(installed)
     if failed is not None:
         return [failed]
+    _done(
+        f"Migrations applied on {_CONTAINER}.",
+        f"طُبّقت الترحيلات على {_CONTAINER}.",
+    )
     _psql(_DATABASE, (
         f"do $$ begin if not exists (select 1 from pg_roles where rolname = '{_ROLE}') "
         f"then create role {_ROLE} nosuperuser nobypassrls; end if; end $$;\n"
@@ -556,7 +675,14 @@ def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) ->
                     "Make a row insertable with tenant_id and the columns you require.",
                     "اجعل الصف قابلا للإدراج مع tenant_id والأعمدة المطلوبة.",
                 )]
-    return _security([table for module in modules for table in _tables(module)])
+    secured = _security([table for module in modules for table in _tables(module)])
+    if secured:
+        return secured
+    _done(
+        "Row security checked as a non-superuser.",
+        "فُحص أمن الصفوف بدور ليس مستخدما فائقا.",
+    )
+    return _prove(modules)
 
 
 def check(wanted: Sequence[str]) -> list[Explained]:
@@ -587,11 +713,18 @@ def check(wanted: Sequence[str]) -> list[Explained]:
             "Install your package. The entry point name is the module id.",
             "ثبّت حزمتك. اسم المدخل هو معرّف الوحدة.",
         )]
+    from kazmax.testing.profiles import profile_problems
+
     installed = tuple(find_builtin()) + tuple(plugins)
     out: list[Explained] = []
     for module in plugins:
+        _done(f"Module loaded: {module.id}.", f"تم تحميل الوحدة: {module.id}.")
         out.extend(_contract(module, installed))
-    print("Checking the module on 127.0.0.1. فحص الوحدة على 127.0.0.1.", flush=True)
+        found = profile_problems(module, installed)
+        if found:
+            out.extend(explain(item) for item in found)
+        else:
+            _done("Profiles validated.", "تم التحقق من ملفات التعريف.")
     try:
         out.extend(_database(installed, plugins))
     finally:

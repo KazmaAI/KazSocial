@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 from kazmax.testing.check import explain
+
+_TOKEN = re.compile(r"(?i)\bplace\b")
+_TITLE_AR = "نهر"
 
 _ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,13 +35,16 @@ def test_a_known_problem_has_arabic_and_a_remedy() -> None:
 
 
 def _filled(dest: Path, kind: str) -> None:
-    text = "\n".join(
-        path.read_text(encoding="utf-8")
-        for path in dest.rglob("*") if path.is_file()
-    )
-    assert "place." not in text
-    assert "place_" not in text
-    assert f'id = "river.{kind}"' in text
+    blob = []
+    for path in dest.rglob("*"):
+        assert _TOKEN.search(path.name) is None, path.name
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            assert _TOKEN.search(text) is None, path
+            blob.append(text)
+    joined = "\n".join(blob)
+    assert f'id = "river.{kind}"' in joined
+    assert _TITLE_AR in joined
 
 
 def _cp1252(env: dict[str, str]) -> dict[str, str]:
@@ -80,7 +87,7 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
     for kind in ("network", "channel"):
         dest = tmp_path / kind
         copied = _run(
-            [python, script, kind, "river", "--into", str(dest)],
+            [python, script, kind, "river", "--title-ar", _TITLE_AR, "--into", str(dest)],
             _cp1252(dict(os.environ)),
         )
         assert copied.returncode == 0, copied.stderr
@@ -96,6 +103,14 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
             assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
             assert "No problems." in checked.stdout
             assert "لا مشكلات" in checked.stdout
+            assert f"Module loaded: river.{kind}." in checked.stdout
+            assert "Migrations applied on kazmax-module-check." in checked.stdout
+            assert "Row security checked as a non-superuser." in checked.stdout
+            assert "Profiles validated." in checked.stdout
+            if kind == "network":
+                assert "Deletion behaviour proved." in checked.stdout
+            else:
+                assert "Deletion behaviour proved." not in checked.stdout
             own = subprocess.run(
                 [python, "-m", "pytest", "tests", "-q"],
                 check=False, capture_output=True, text=True, env=env, cwd=dest,
@@ -103,3 +118,186 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
             assert own.returncode == 0, own.stdout + own.stderr
         finally:
             _run(_uninstall_command(python, dist))
+
+
+def _copy(dest: Path, kind: str, name: str) -> None:
+    python = sys.executable
+    script = str(_ROOT / "scripts" / "new_module.py")
+    copied = _run(
+        [python, script, kind, name, "--title-ar", _TITLE_AR, "--into", str(dest)],
+        _cp1252(dict(os.environ)),
+    )
+    assert copied.returncode == 0, copied.stderr
+
+
+def test_an_arabic_title_is_required(tmp_path: Path) -> None:
+    """The copy command refuses a title that has no Arabic letter."""
+    python = sys.executable
+    script = str(_ROOT / "scripts" / "new_module.py")
+    missing = _run(
+        [python, script, "network", "river", "--into", str(tmp_path / "missing")],
+        _cp1252(dict(os.environ)),
+    )
+    assert missing.returncode != 0
+    latin = _run(
+        [python, script, "network", "river", "--title-ar", "River",
+         "--into", str(tmp_path / "latin")],
+        _cp1252(dict(os.environ)),
+    )
+    assert latin.returncode != 0
+    assert "Arabic" in latin.stdout + latin.stderr
+    assert "عربي" in latin.stdout + latin.stderr
+
+
+def _load(dest: Path, module_id: str, package: str):
+    import importlib
+
+    from kazmax.kernel.loader import find_builtin, find_plugins
+
+    sys.path.insert(0, str(dest))
+    for key in list(sys.modules):
+        if key == package or key.startswith(package + "."):
+            del sys.modules[key]
+    importlib.invalidate_caches()
+
+    class _Entry:
+        def __init__(self) -> None:
+            self.name = module_id
+            self.value = package
+
+    found = find_plugins([_Entry()])
+    return found[0], tuple(find_builtin()) + found
+
+
+def test_an_interaction_kind_is_not_an_action_kind(tmp_path: Path) -> None:
+    from kazmax.testing.network import problems as network_problems
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "brook")
+    kinds = dest / "kazmax_brook_network" / "kinds.py"
+    text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(text.replace(
+        'ACTION_KINDS = (\n    Declaration("brook.publish"',
+        'ACTION_KINDS = (\n    Declaration("brook.mention", B("A mention", "إشارة")),\n'
+        '    Declaration("brook.publish"',
+        1,
+    ), encoding="utf-8", newline="\n")
+    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    found = network_problems(module, installed)
+    assert any("is also an action kind" in item for item in found), found
+
+
+def test_a_public_action_must_be_an_action_kind(tmp_path: Path) -> None:
+    from kazmax.testing.network import problems as network_problems
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "brook")
+    kinds = dest / "kazmax_brook_network" / "kinds.py"
+    text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(text.replace(
+        'PUBLIC_ACTIONS = (\n    Declaration("brook.publish"',
+        'PUBLIC_ACTIONS = (\n    Declaration("brook.solo", B("Solo", "منفرد")),\n'
+        '    Declaration("brook.publish"',
+        1,
+    ), encoding="utf-8", newline="\n")
+    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    found = network_problems(module, installed)
+    assert any("brook.solo" in item and "is not an action kind" in item for item in found), found
+
+
+def test_an_unregistered_profile_file_is_refused(tmp_path: Path) -> None:
+    from kazmax.testing.profiles import profile_problems
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "brook")
+    folder = dest / "kazmax_brook_network" / "profiles"
+    (folder / "brook.extra.toml").write_text('id = "brook.extra"\n', encoding="utf-8", newline="\n")
+    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    found = profile_problems(module, installed)
+    assert any("is not registered" in item for item in found), found
+
+
+def test_a_profile_registration_without_a_file_is_refused(tmp_path: Path) -> None:
+    from kazmax.testing.profiles import profile_problems
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "brook")
+    path = dest / "kazmax_brook_network" / "profiles.py"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace(
+        "PROFILES = (\n",
+        'PROFILES = (\n    Declaration("brook.missing", B("Missing", "ناقص")),\n',
+        1,
+    ), encoding="utf-8", newline="\n")
+    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    found = profile_problems(module, installed)
+    assert any("has no data file" in item for item in found), found
+
+
+def test_profile_rules_match_the_built_in_validator() -> None:
+    """The check refuses a profile for the same English reason as the built-in loader."""
+    from kazmax.kernel.i18n import Bilingual as B
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import examine
+    from kazmax.testing.profiles import examine_profile
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+
+    def one(**kwargs: object) -> Profile:
+        base: dict[str, object] = {"title": B("Trial", "تجربة"), "version": "1"}
+        base.update(kwargs)
+        return Profile("profiles.trial", **base)  # type: ignore[arg-type]
+
+    cases = (
+        one(modules=("i18n",)),
+        one(options_on=("no.such.option",)),
+        one(modules=("networks.missing",)),
+        one(options_off=("x.floor.engaged_first",)),
+        one(
+            modules=("conversations",),
+            settings=(("conversations.private_text.max_days", 31),),
+        ),
+        one(modules=("networks.x",), options_on=("x.workflow.lists.members",)),
+        one(modules=("models",), options_on=("model.provider.openai_compatible",)),
+    )
+    for profile in cases:
+        real, _resolved = examine(profile, {}, modules, registries)
+        got = examine_profile(profile, {}, modules, registries)
+        assert got == [item.message.en for item in real]
+
+
+_OLD_DELETION = (
+    "if TG_OP = 'UPDATE' and (NEW.lifted_at is not null or OLD.lifted_at is null) then"
+)
+
+
+def test_the_old_deletion_body_fails_the_check(tmp_path: Path) -> None:
+    """The starter body that returns when OLD.lifted_at is null does not clear the copy."""
+    python = sys.executable
+    dest = tmp_path / "network"
+    _copy(dest, "network", "creek")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "if NEW.lifted_at is not null then" in text
+    sql_path.write_text(
+        text.replace("if NEW.lifted_at is not null then", _OLD_DELETION, 1),
+        encoding="utf-8", newline="\n",
+    )
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    installed = _run(_install_command(python, dest))
+    assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
+    try:
+        checked = _run(
+            [python, "-m", "kazmax.testing", "creek.network"],
+            _cp1252(env),
+        )
+        assert checked.returncode != 0, checked.stdout
+        assert "did not clear the copy" in checked.stdout
+        assert "Deletion behaviour proved." not in checked.stdout
+        assert "No problems." not in checked.stdout
+    finally:
+        _run(_uninstall_command(python, "kazmax-creek-network"))
