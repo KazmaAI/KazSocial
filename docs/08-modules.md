@@ -1969,6 +1969,9 @@ Still before wiring anything:
     run created it. A socket to any address other than 127.0.0.1 or ::1
     fails the run. The guard lives in `security.adapters.isolate` because
     that package is the only one the socket gate allows to import `socket`.
+    It refuses at the socket, at name lookup, and on both event-loop
+    classes, including ConnectEx, so asyncio and httpx cannot leave the
+    machine. Loopback stays open for the check's own database.
     Tombstone ids are new each run. A second row must survive. Text on an
     active tombstone is refused. Row security is tested for writes. A staff
     channel may not declare a network id, an interaction kind or a floor.

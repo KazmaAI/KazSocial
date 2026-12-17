@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from abc import abstractmethod
 
@@ -109,6 +110,142 @@ def test_a_card_without_a_version_is_refused(tmp_path) -> None:
     module, installed = _load(dest, "brook.channel", "kazmax_brook_channel")
     found = channel_problems(module, installed)
     assert any("not bound to a draft" in item for item in found), found
+
+
+def _loops() -> tuple[type[asyncio.AbstractEventLoop], ...]:
+    kinds: list[type[asyncio.AbstractEventLoop]] = [asyncio.SelectorEventLoop]
+    proactor = getattr(asyncio, "ProactorEventLoop", None)
+    if proactor is not None:
+        kinds.insert(0, proactor)
+    return tuple(kinds)
+
+
+def _run(loop_type: type[asyncio.AbstractEventLoop], coro: object) -> None:
+    loop = loop_type()
+    try:
+        loop.run_until_complete(coro)  # type: ignore[arg-type]
+    finally:
+        loop.close()
+
+
+async def _open(host: str) -> None:
+    """Raise the guard's refusal at once. A timeout means the guard missed the path."""
+    try:
+        await asyncio.wait_for(asyncio.open_connection(host, 80), timeout=2)
+    except TimeoutError:
+        pytest.fail(f"{host} was not refused")
+    pytest.fail(f"{host} connected")
+
+
+@pytest.mark.parametrize("loop_type", _loops())
+def test_asyncio_refuses_an_address_that_reaches_no_one(loop_type) -> None:
+    with guard():
+        with pytest.raises(OutsideSocket) as caught:
+            _run(loop_type, _open("192.0.2.1"))
+    assert caught.value.host == "192.0.2.1"
+
+
+@pytest.mark.parametrize("loop_type", _loops())
+def test_asyncio_refuses_a_host_name_before_dns(loop_type) -> None:
+    seen: list[object] = []
+    real = socket.getaddrinfo
+
+    def spy(host: object, *args: object, **kwargs: object) -> list[object]:
+        seen.append(host)
+        return real(host, *args, **kwargs)  # type: ignore[arg-type]
+
+    socket.getaddrinfo = spy  # type: ignore[assignment]
+    try:
+        with guard():
+            with pytest.raises(OutsideSocket) as caught:
+                _run(loop_type, _open("example.invalid"))
+    finally:
+        socket.getaddrinfo = real
+    assert caught.value.host == "example.invalid"
+    assert "example.invalid" not in seen
+
+
+def test_name_lookup_of_another_host_is_refused() -> None:
+    seen: list[object] = []
+    real_addr = socket.getaddrinfo
+    real_name = socket.gethostbyname
+
+    def spy_addr(host: object, *args: object, **kwargs: object) -> list[object]:
+        seen.append(host)
+        return real_addr(host, *args, **kwargs)  # type: ignore[arg-type]
+
+    def spy_name(host: object) -> str:
+        seen.append(host)
+        return real_name(host)  # type: ignore[arg-type]
+
+    socket.getaddrinfo = spy_addr  # type: ignore[assignment]
+    socket.gethostbyname = spy_name  # type: ignore[assignment]
+    try:
+        with guard():
+            with pytest.raises(OutsideSocket) as looked:
+                socket.getaddrinfo("example.invalid", 80)
+            with pytest.raises(OutsideSocket) as named:
+                socket.gethostbyname("example.invalid")
+            found = socket.getaddrinfo("127.0.0.1", 1)
+    finally:
+        socket.getaddrinfo = real_addr
+        socket.gethostbyname = real_name
+    assert looked.value.host == "example.invalid"
+    assert named.value.host == "example.invalid"
+    assert "example.invalid" not in seen
+    assert found[0][4][0] == "127.0.0.1"
+
+
+def test_a_plain_socket_to_test_net_is_refused() -> None:
+    with guard():
+        opened = socket.socket()
+        try:
+            with pytest.raises(OutsideSocket) as caught:
+                opened.connect(("192.0.2.1", 80))
+        finally:
+            opened.close()
+    assert caught.value.host == "192.0.2.1"
+
+
+@pytest.mark.parametrize("loop_type", _loops())
+def test_httpx_refuses_an_address_that_reaches_no_one(loop_type) -> None:
+    import httpx
+
+    async def fetch() -> None:
+        try:
+            async with httpx.AsyncClient(timeout=2) as client:
+                await asyncio.wait_for(client.get("http://192.0.2.1/"), timeout=2)
+        except TimeoutError:
+            pytest.fail("httpx was not refused")
+        pytest.fail("httpx connected")
+
+    with guard():
+        with pytest.raises(OutsideSocket) as caught:
+            _run(loop_type, fetch())
+    assert caught.value.host == "192.0.2.1"
+
+
+@pytest.mark.parametrize("loop_type", _loops())
+def test_asyncio_loopback_still_connects(loop_type) -> None:
+    async def once(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.close()
+        await writer.wait_closed()
+
+    async def attempt() -> None:
+        server = await asyncio.start_server(once, "127.0.0.1", 0)
+        sockets = server.sockets
+        assert sockets is not None
+        port = sockets[0].getsockname()[1]
+        try:
+            _reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    with guard():
+        _run(loop_type, attempt())
 
 
 

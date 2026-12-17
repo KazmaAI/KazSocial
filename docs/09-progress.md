@@ -14,7 +14,8 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
-Step 12 commit 1 (the check) is in. Commits 2 to 4 of step 12 are not.
+Step 12 commit 1 (the check) is in, and its isolation repair is in.
+Commits 2 to 4 of step 12 are not.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. No core
 file was edited for that proof.*
@@ -24,7 +25,7 @@ file was edited for that proof.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,990 pass, including the schema load when
+- **Tests:** 2,000 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -127,7 +128,9 @@ Commit 1 settled, in the check:
 - D-d. The socket guard lives in `kazmax.modules.security.adapters.isolate`,
   the only package the socket gate allows to import `socket`. The testing
   layer may import that one module. Any other address fails the run in
-  both languages. 127.0.0.1 and ::1 stay open.
+  both languages. 127.0.0.1 and ::1 stay open. The repair covers plain
+  sockets, `getaddrinfo` and `gethostbyname`, both asyncio loops (including
+  ConnectEx), and httpx. A non-loopback name is refused before DNS.
 - D-e, Codex 19 and 21. Tombstone ids are new each run. The proof keeps a
   second row and fails a trigger that clears it. The network starter and
   Bluesky refuse text on an active tombstone. The proof fails a trigger
@@ -408,6 +411,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 12 commit 1 repair. The socket guard now refuses
+  asyncio on the proactor and selector loops, name lookup before DNS, and
+  httpx. Loopback stays open. 2,000 tests. 2,696 options. No built-in
+  option moved from stub to wired. The schema loaded. Next: commit 2, the
+  starters and `scripts/new_module.py`.
 - **18 Dec 2026**, step 12 commit 1, the check. Closed answers for a missing
   feature, a container the check did not create is left alone, sockets off
   127.0.0.1 fail the run, a tombstone cannot take text back, and the channel
