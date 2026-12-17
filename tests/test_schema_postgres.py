@@ -2171,3 +2171,97 @@ def test_an_active_monitor_needs_confirmation(loaded_schema: None) -> None:
         "a monitor needs confirmation") + " select 'ok';")
     assert result == "ok"
 
+
+def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema: None) -> None:
+    """The text, the inbox item, the x_posts row, the match, the slot and the memory go.
+
+    Another account and another tenant keep their copy. Writing the text back does nothing.
+    """
+    assert loaded_schema is None
+    other_account = "00000000-0000-7000-8000-00000000026e"
+    other_tenant = "00000000-0000-7000-8000-000000000270"
+    result = _script(_FIXTURE + _x_details("00000000-0000-7000-8000-00000000026d") + _watch(
+        "00000000-0000-7000-8000-00000000026f", kind="keyword", person="null") + f"""
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('00000000-0000-7000-8000-00000000026b', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'post-del', 'public', now(), now(), 'hello');
+        insert into conv_inbox_items (id, tenant_id, account_id, interaction_id, received_at)
+            values ('00000000-0000-7000-8000-00000000026c', '{_TENANT}', '{_ACCOUNT}',
+                    '00000000-0000-7000-8000-00000000026b', now());
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('00000000-0000-7000-8000-000000000271', '{_TENANT}', '{_ACCOUNT}',
+                    'post-del', 'acct', 'hello');
+        insert into x_monitor_matches (id, tenant_id, monitor_id, post_id, x_post_id)
+            values ('00000000-0000-7000-8000-000000000272', '{_TENANT}',
+                    '00000000-0000-7000-8000-00000000026f',
+                    '00000000-0000-7000-8000-000000000271', 'post-del');
+        insert into flow_answers (id, tenant_id, account_id, post_key)
+            values ('00000000-0000-7000-8000-000000000273', '{_TENANT}', '{_ACCOUNT}', 'post-del');
+        insert into memory_episodes (id, tenant_id, account_id, kind, source_kind, source_id,
+                                     occurred_at, speaker_kind, provenance, body)
+            values ('00000000-0000-7000-8000-000000000274', '{_TENANT}', '{_ACCOUNT}',
+                    'mention', 'interaction', 'post-del', now(), 'the_person', 'network_mention',
+                    'hello');
+        insert into memory_facts (id, tenant_id, account_id, subject, predicate, object,
+                                  provenance, speaker_kind, source_ref)
+            values ('00000000-0000-7000-8000-000000000275', '{_TENANT}', '{_ACCOUNT}',
+                    's', 'p', 'o', 'network_post', 'the_person', 'post-del');
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
+                                   connected_at)
+            values ('{other_account}', '{_TENANT}', '{_WORKSPACE}', 'x.network', 'other-acct',
+                    'other', now());
+        insert into x_account_details (id, tenant_id, x_app_id)
+            values ('{other_account}', '{_TENANT}', '00000000-0000-7000-8000-00000000026d');
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('00000000-0000-7000-8000-000000000276', '{_TENANT}', '{other_account}',
+                    'post-del', 'other-acct', 'kept');
+        insert into memory_episodes (id, tenant_id, account_id, kind, source_kind, source_id,
+                                     occurred_at, speaker_kind, provenance, body)
+            values ('00000000-0000-7000-8000-000000000277', '{_TENANT}', '{other_account}',
+                    'mention', 'interaction', 'post-del', now(), 'the_person', 'network_mention',
+                    'kept');
+        insert into tenants (id, slug, name_en, name_ar)
+            values ('{other_tenant}', 'other', 'Other', 'Other');
+        insert into workspaces (id, tenant_id, slug, name_en, name_ar)
+            values ('00000000-0000-7000-8000-000000000278', '{other_tenant}', 'main', 'Main', 'Main');
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
+                                   connected_at)
+            values ('00000000-0000-7000-8000-000000000279', '{other_tenant}',
+                    '00000000-0000-7000-8000-000000000278', 'x.network', 'acct', 'repair', now());
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('00000000-0000-7000-8000-00000000027a', '{other_tenant}',
+                    '00000000-0000-7000-8000-000000000279', 'x.network',
+                    'conversations.mention', 'post-del', 'public', now(), now(), 'kept');
+        select kazmax_apply_network_deletion('{_TENANT}', '{_ACCOUNT}', 'post-del', now());
+        update conv_interactions
+            set text = 'back', deleted_on_network_at = null
+            where id = '00000000-0000-7000-8000-00000000026b';
+        select case
+            when (select text from conv_interactions
+                  where id = '00000000-0000-7000-8000-00000000026b') <> '' then 'text-returned'
+            when (select deleted_on_network_at from conv_interactions
+                  where id = '00000000-0000-7000-8000-00000000026b') is null then 'stamp-cleared'
+            when exists (select 1 from conv_inbox_items
+                         where id = '00000000-0000-7000-8000-00000000026c') then 'inbox-stayed'
+            when exists (select 1 from x_posts
+                         where id = '00000000-0000-7000-8000-000000000271') then 'post-stayed'
+            when exists (select 1 from x_monitor_matches
+                         where id = '00000000-0000-7000-8000-000000000272') then 'match-stayed'
+            when exists (select 1 from flow_answers
+                         where id = '00000000-0000-7000-8000-000000000273') then 'slot-stayed'
+            when exists (select 1 from memory_episodes
+                         where id = '00000000-0000-7000-8000-000000000274') then 'episode-stayed'
+            when exists (select 1 from memory_facts
+                         where id = '00000000-0000-7000-8000-000000000275') then 'fact-stayed'
+            when not exists (select 1 from x_posts
+                             where id = '00000000-0000-7000-8000-000000000276') then 'other-post-gone'
+            when not exists (select 1 from memory_episodes
+                             where id = '00000000-0000-7000-8000-000000000277') then 'other-episode-gone'
+            when (select text from conv_interactions
+                  where id = '00000000-0000-7000-8000-00000000027a') <> 'kept' then 'other-tenant'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

@@ -275,3 +275,16 @@ begin
     delete from flow_answers where id = ans;
 end;
 $$;
+
+-- A deletion on the network removes the slot, and the reply run that holds it.
+create function kazmax_flows_delete_answer(p_tenant uuid, p_account uuid, p_external text)
+    returns void
+    language plpgsql
+    as $$
+begin
+    delete from flow_answers
+        where tenant_id = p_tenant
+          and account_id = p_account
+          and post_key = p_external;
+end;
+$$;

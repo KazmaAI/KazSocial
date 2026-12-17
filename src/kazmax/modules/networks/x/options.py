@@ -685,6 +685,9 @@ _DECLARED: tuple[Option, ...] = (
          "إحالة عمليات الحذف في X إلى مسار النسيان في الذاكرة", "compliance:XComplianceService.forget"),
     _svc("x.workflow.compliance.schedule", "Run compliance checks on schedule",
          "تشغيل فحوص الامتثال وفق الجدول", "compliance:XComplianceService.run_due", notes="A periodic job."),
+    _svc("x.workflow.compliance.deadline", "Check X's 24-hour deletion limit",
+         "فحص مهلة الحذف البالغة 24 ساعة لدى X", "compliance:XComplianceService.check_deletion_deadline",
+         notes="Read on docs.x.com on 17 Dec 2026. A stored deletion must be finished within 24 hours."),
 
     # -- XEngagementService (kazmax.modules.networks.x.services.engagement) ----------------------------------
     _svc("x.workflow.engage.like", "Like a post", "الإعجاب بمنشور", "engagement:XEngagementService.like",

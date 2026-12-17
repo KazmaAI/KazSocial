@@ -596,3 +596,24 @@ create constraint trigger x_monitors_recheck
     after insert or update on x_monitors
     deferrable initially deferred
     for each row execute function kazmax_x_recheck_monitor();
+
+-- Remove this account's copy of one post, and the monitor matches that point at it.
+create function kazmax_x_delete_post(p_tenant uuid, p_account uuid, p_external text)
+    returns void
+    language plpgsql
+    as $$
+begin
+    delete from x_monitor_matches
+        where tenant_id = p_tenant
+          and post_id in (
+              select id from x_posts
+              where tenant_id = p_tenant
+                and x_account_id = p_account
+                and x_post_id = p_external
+          );
+    delete from x_posts
+        where tenant_id = p_tenant
+          and x_account_id = p_account
+          and x_post_id = p_external;
+end;
+$$;

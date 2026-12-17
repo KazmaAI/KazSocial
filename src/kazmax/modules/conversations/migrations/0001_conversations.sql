@@ -368,6 +368,10 @@ declare
     expiry_changed boolean;
     has_right boolean;
 begin
+    if TG_OP = 'UPDATE' and OLD.deleted_on_network_at is not null then
+        NEW.deleted_on_network_at := OLD.deleted_on_network_at;
+        NEW.text := '';
+    end if;
     if NEW.deleted_on_network_at is not null then
         NEW.text := '';
     end if;
@@ -563,5 +567,32 @@ begin
           and i.visibility = 'private'
           and not kazmax_private_text_consented(
               i.tenant_id, i.consent_record_id, kazmax_person_digest(i.tenant_id, i.person_id));
+end;
+$$;
+
+-- One deletion on a network. Clears this module's copy and asks the others.
+-- A later correction cannot put the text back: the guard keeps the timestamp.
+create function kazmax_apply_network_deletion(
+    p_tenant uuid, p_account uuid, p_external text, p_at timestamptz)
+    returns void
+    language plpgsql
+    as $$
+begin
+    update conv_interactions
+        set deleted_on_network_at = p_at,
+            text = ''
+        where tenant_id = p_tenant
+          and account_id = p_account
+          and external_id = p_external;
+    delete from conv_inbox_items i
+        using conv_interactions n
+        where i.tenant_id = n.tenant_id
+          and i.interaction_id = n.id
+          and n.tenant_id = p_tenant
+          and n.account_id = p_account
+          and n.external_id = p_external;
+    perform kazmax_x_delete_post(p_tenant, p_account, p_external);
+    perform kazmax_memory_delete_derived(p_tenant, p_account, p_external);
+    perform kazmax_flows_delete_answer(p_tenant, p_account, p_external);
 end;
 $$;

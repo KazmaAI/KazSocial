@@ -316,3 +316,47 @@ create trigger forget_ledger_touch before update on forget_ledger
 alter table forget_ledger enable row level security;
 alter table forget_ledger force row level security;
 create policy forget_ledger_tenant on forget_ledger using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- Memory that came only from one post or person on one account.
+create function kazmax_memory_delete_derived(p_tenant uuid, p_account uuid, p_external text)
+    returns void
+    language plpgsql
+    as $$
+begin
+    delete from memory_fact_history
+        where fact_id in (
+            select id from memory_facts
+            where tenant_id = p_tenant
+              and account_id = p_account
+              and (source_ref = p_external or source_episode_id in (
+                  select id from memory_episodes
+                  where tenant_id = p_tenant
+                    and account_id = p_account
+                    and source_id = p_external
+              ))
+        );
+    delete from memory_vectors
+        where tenant_id = p_tenant
+          and (
+              (owner_kind = 'episode' and owner_id in (
+                  select id from memory_episodes
+                  where tenant_id = p_tenant and account_id = p_account and source_id = p_external
+              ))
+              or (owner_kind = 'fact' and owner_id in (
+                  select id from memory_facts
+                  where tenant_id = p_tenant and account_id = p_account and source_ref = p_external
+              ))
+          );
+    delete from memory_facts
+        where tenant_id = p_tenant
+          and account_id = p_account
+          and (source_ref = p_external or source_episode_id in (
+              select id from memory_episodes
+              where tenant_id = p_tenant and account_id = p_account and source_id = p_external
+          ));
+    delete from memory_episodes
+        where tenant_id = p_tenant
+          and account_id = p_account
+          and source_id = p_external;
+end;
+$$;

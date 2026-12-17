@@ -42,10 +42,10 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | conversations | 67 | 2 | 65 |
 | evals | 41 | 0 | 41 |
-| flows | 19 | 0 | 19 |
+| flows | 20 | 0 | 20 |
 | governor | 161 | 0 | 161 |
-| networks.x | 587 | 0 | 587 |
-| **all** | **2622** | **65** | **2557** |
+| networks.x | 588 | 0 | 588 |
+| **all** | **2624** | **65** | **2559** |
 
 ## core
 
@@ -2063,6 +2063,7 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `flows.archive` | Archive a flow | أرشفة تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.archive` |
 | `flows.create` | Create a flow | إنشاء تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.create` |
+| `flows.deletion.answer` | Drop the answer slot when the post is deleted | إسقاط خانة الإجابة عند حذف المنشور | stub | `py:kazmax.modules.flows.kinds:on_network_deletion` |
 | `flows.draft_from_brief` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_from_brief` |
 | `flows.draft_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_thread` |
 | `flows.draft_variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_variants` |
@@ -2642,6 +2643,7 @@ calling it raises `NotWired`.
 | `x.workflow.communities.track` | Keep a Community on the account's list | إضافة مجتمع إلى مجتمعات الحساب | stub | `py:kazmax.modules.networks.x.services.communities:XCommunityService.track` |
 | `x.workflow.compliance.apply` | Apply deletions X reported | تطبيق عمليات الحذف التي أبلغت عنها X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.apply_job` |
 | `x.workflow.compliance.apply_event` | Apply one compliance event | تطبيق حدث امتثال واحد | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.apply_result` |
+| `x.workflow.compliance.deadline` | Check X's 24-hour deletion limit | فحص مهلة الحذف البالغة 24 ساعة لدى X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.check_deletion_deadline` |
 | `x.workflow.compliance.forget` | Send X deletions to the memory forget path | إحالة عمليات الحذف في X إلى مسار النسيان في الذاكرة | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.forget` |
 | `x.workflow.compliance.poll` | Follow compliance jobs to the end | متابعة مهام الامتثال حتى انتهائها | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.poll_jobs` |
 | `x.workflow.compliance.posts_job` | Check kept posts against X | مطابقة المنشورات المحفوظة مع X | stub | `py:kazmax.modules.networks.x.services.compliance:XComplianceService.start_posts_job` |

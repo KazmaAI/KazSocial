@@ -452,6 +452,34 @@ What still names X, and the step that removes it, is the list
 when any other module names an X idea in an enum value, a check constraint
 or a column.
 
+### Deletion on a network
+
+Read on docs.x.com on 17 Dec 2026. The [Developer Policy](https://docs.x.com/developer-terms/policy)
+(Content compliance) says stored X content must be deleted or modified as
+soon as reasonably possible, or within 24 hours after a request from X or
+the account owner. The [Developer Guidelines](https://docs.x.com/developer-guidelines)
+(Content deletion) set the same 24 hours when X asks, when the user asks, or
+when the content is suspended or removed, and 10 business days to delete all
+X data if API access ends. The job that checks the 24 hours is
+`x.workflow.compliance.deadline`.
+
+A compliance job, an account activity event, or a lookup that returns
+deleted, withheld, protected or suspended is one event:
+`conversations.content_deleted_on_network` or
+`conversations.person_deleted_on_network`. The payload is network, account,
+external id, kind and when. It has no content. `kazmax_apply_network_deletion`
+clears the interaction text, removes the inbox item, and calls the module
+functions. A later correction does not restore the text.
+
+`memory` deletes episodes, facts and vectors derived only from that account
+and that external id. `flows` deletes the answer slot. `networks.x` deletes
+the `x_posts` row and the monitor matches that point at it.
+`analytics` holds nothing to delete on a network deletion.
+`scheduling` holds nothing to delete on a network deletion.
+`moderation` holds nothing to delete on a network deletion.
+`knowledge` holds nothing to delete on a network deletion.
+`evals` holds nothing to delete on a network deletion.
+
 ## Profiles
 
 A profile is a list of modules, options and default settings, kept as data
@@ -1209,8 +1237,10 @@ Still before wiring anything:
    only with `account_watch` consent. Mismatch count 0.
    **Tools and action kinds, 17 Dec 2026.** `tool.x.*` is gone. Shared tools
    are `conversations.tool.*`. X-only tools are `x.tool.*`. `ActionType` is
-   gone. Action ids are `ACTION_KINDS`. The deletion event is the remaining
-   part of 6a.
+   gone. Action ids are `ACTION_KINDS`.
+   **Deletions, 17 Dec 2026.** One event, no content in the payload. The
+   24-hour job is `x.workflow.compliance.deadline`.
+   **Step 6a is complete.** Step 6b needs its own GO.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does

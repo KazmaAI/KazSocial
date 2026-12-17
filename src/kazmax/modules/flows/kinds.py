@@ -7,6 +7,8 @@ registers extra triggers, such as ``x.summon``, in step 6.
 
 from __future__ import annotations
 
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
@@ -33,6 +35,17 @@ FLOW_ACTIONS = (
     Declaration("flows.handoff", B("Hand to a person", "إحالة إلى شخص")),
     Declaration("flows.notify", B("Notify a member", "إشعار أحد الأعضاء")),
 )
+
+
+def on_network_deletion(
+    ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,
+) -> None:
+    """Handler for a deletion on a network. The payload has no content.
+
+    The row change is ``kazmax_flows_delete_answer``.
+    """
+    del ctx, network, account, external_id, kind, when
+    not_wired("flows.deletion.answer")
 
 
 def require_flow_action(action_id: str) -> None:

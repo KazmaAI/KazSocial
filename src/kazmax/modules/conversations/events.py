@@ -15,9 +15,13 @@ EVENTS = (
     Declaration("conversations.account_status_changed", B("Account status changed", "تغيّرت حالة حساب")),
     Declaration("conversations.interaction_received", B("Interaction received", "وصل تفاعل")),
     Declaration("conversations.content_deleted_on_network",
-                B("Content deleted on the network", "حُذف محتوى على المنصة")),
+                B("Content deleted on the network", "حُذف محتوى على المنصة"),
+                "Payload: network, account, external_id, kind, at. "
+                "kind is deleted, withheld, protected or suspended. No content."),
     Declaration("conversations.person_deleted_on_network",
-                B("Person deleted on the network", "حُذف حساب شخص على المنصة")),
+                B("Person deleted on the network", "حُذف حساب شخص على المنصة"),
+                "Payload: network, account, external_id, kind, at. "
+                "kind is deleted, withheld, protected or suspended. No content."),
     Declaration("conversations.identity_link_proposed", B("Identity link proposed", "اقتُرح ربط هوية")),
     Declaration("conversations.identity_link_confirmed", B("Identity link consented", "وُوفق على ربط هوية")),
     Declaration("conversations.identity_link_revoked", B("Identity link revoked", "أُلغي ربط هوية")),

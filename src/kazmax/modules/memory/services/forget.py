@@ -103,3 +103,14 @@ class ForgetService:
     async def converge(self, ctx: Context) -> int:
         """Apply every ledger entry not yet applied, and remove any row the ledger refuses."""
         not_wired("memory.forget.converge")
+
+
+def on_network_deletion(
+    ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,
+) -> None:
+    """Handler for a deletion on a network. The payload has no content.
+
+    The row change is ``kazmax_memory_delete_derived``.
+    """
+    del ctx, network, account, external_id, kind, when
+    not_wired("memory.forget.x_deletion_sync")

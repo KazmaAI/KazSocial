@@ -5,10 +5,23 @@ A network id is dotted. ``x.network`` is the id. A bare ``x`` is not.
 
 from __future__ import annotations
 
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
 QUOTA_USED = "x.quota_used"
+
+
+def on_network_deletion(
+    ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,
+) -> None:
+    """Handler for a deletion on X. The payload has no content.
+
+    The row change is ``kazmax_x_delete_post``.
+    """
+    del ctx, network, account, external_id, kind, when
+    not_wired("x.workflow.compliance.forget")
 
 NETWORKS = (
     Declaration("x.network", B("X", "إكس")),
