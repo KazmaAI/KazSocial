@@ -102,7 +102,7 @@ modules/memory/
 Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 `EVENTS`, `PERMISSIONS`, `SETTINGS`, `ROUTES`, `PAGES`, `PROFILES`, and in
 `kinds.py` `TOOLS`, `FLOW_TRIGGERS`, `FLOW_ACTIONS`, `ACTION_KINDS`,
-`INTERACTION_KINDS`, `NETWORKS`, `METRICS`). Each entry has a text `id` and a
+`INTERACTION_KINDS`, `NETWORKS`, `FLOORS`, `HELD`, `METRICS`). Each entry has a text `id` and a
 `Bilingual` `title`; `kazmax.kernel.registry.Declaration` is the plain form.
 
 `module.toml`:
@@ -530,7 +530,24 @@ not import the modules a profile names: it checks their ids through the
 registries. Installing with a profile turns on its set; nothing in
 the code differs between profiles, and an organisation can change any
 choice afterwards. The rows are `profile_installs`, `profile_modules` and
-`profile_options`. Settings go to `tenant_settings`.
+`profile_options`. Settings go to `tenant_settings`. A floor is not a
+choice, so it is never a `profile_options` row. `kazmax_option_enabled`
+is true when the organisation turned the option on, or the option is a
+floor of a module that organisation has on.
+
+The same rules hold after install, not only while a profile is checked.
+`profile_locks`, `profile_module_requires` and `setting_bounds` are global
+tables, with no `tenant_id`, like `conv_private_kinds`. The installer
+`install_rules` fills them from the registries and the manifests: every
+`FLOORS` and `HELD` declaration, every direct `requires` edge, and every
+setting that declares a minimum or a maximum. An outside module reaches
+those tables by declaring the ids in its own files. `registries_at_start`
+includes the `kazmax.modules` entry points, and the next `install_rules`
+call inserts them. The migration does not name those ids. A held option
+cannot be turned on, and a floor cannot be written as a row, in the
+database and in the service. A module cannot be turned off while an
+enabled module requires it. A setting beyond the floor the validator
+uses is refused where it is written. The private-text read cap stays.
 
 | Profile | Turns on | Defaults |
 |---|---|---|
@@ -1630,11 +1647,16 @@ Still before wiring anything:
    it. `Governor.permit` is still the only issuer of a permit, and it is
    not wired. A role revoked after the decision does not rewrite the
    status; the permit becomes false, so `executed_at` cannot be set.
-   **Done 17 Dec 2026.** The loader and the validator are
+   **17 Dec 2026, still open.** The loader and the validator are
    `kazmax.modules.profiles`. The four profiles load, validate and apply
-   on the test database, and the rows match the set the test lists.
-   An outside module can ship a fifth profile through `kazmax.modules`.
-   Nothing is wired.
+   on the test database. An outside module can ship a fifth profile
+   through `kazmax.modules`. The rules now also hold after install:
+   floors are not rows, held options and a loosened floor are refused
+   in the database and in the service, a required module stays on, and
+   a setting beyond its floor is refused where it is written. Still to
+   repair: applying a second time, a local model declared by its
+   provider, the government residency input, public-action auto-approval,
+   and the "one X account" claim. Nothing is wired.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)
    for modules, and run `scripts/gen_catalog.py --write`.

@@ -29,4 +29,19 @@ OPTIONS: tuple[Option, ...] = (
         B("Table: enabled options", "جدول: الخيارات المفعّلة"),
         "table:profile_options",
     ),
+    Option(
+        _M + ".table.profile_locks", _M,
+        B("Table: locked options", "جدول: الخيارات المقفلة"),
+        "table:profile_locks",
+    ),
+    Option(
+        _M + ".table.profile_module_requires", _M,
+        B("Table: module requirements", "جدول: متطلبات الوحدات"),
+        "table:profile_module_requires",
+    ),
+    Option(
+        _M + ".table.setting_bounds", _M,
+        B("Table: setting floors", "جدول: حدود الإعدادات"),
+        "table:setting_bounds",
+    ),
 )

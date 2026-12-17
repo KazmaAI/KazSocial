@@ -86,3 +86,20 @@ FLOORS = (
                 "No monitor, stream rule, trend watch or spike alert tracks a protest, "
                 "a rally or an organising meeting."),
 )
+
+#: Options that stay off until X answers. The title is the reason, in both languages.
+#: The profiles installer copies these ids into the lock table. This file is the list.
+HELD = (
+    Declaration("x.workflow.monitor.competitor", B(
+        "A public company account is not watched without its consent until X answers.",
+        "لا يُراقَب حساب شركة عام دون موافقته حتى يجيب X.")),
+    Declaration("x.workflow.lists.members", B(
+        "The members of a list are read live and stored nowhere, until X answers.",
+        "يُقرأ أعضاء القائمة مباشرة ولا يُحفظون، حتى يجيب X.")),
+    Declaration("x.workflow.spaces.get", B(
+        "The host list of a Space is a live read of people, until X answers.",
+        "قائمة مضيفي المساحة قراءة مباشرة لأشخاص، حتى يجيب X.")),
+    Declaration("x.workflow.draft.from_link", B(
+        "A draft from one post opened by its link stays off until X answers.",
+        "مسودة من منشور يُفتح برابطه تبقى متوقفة حتى يجيب X.")),
+)

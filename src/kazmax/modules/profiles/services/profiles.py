@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 from kazmax.kernel.i18n import Bilingual
@@ -39,23 +39,6 @@ LOCAL_MODELS = frozenset({
     "model.provider.faster_whisper",
 })
 
-#: Options that stay off until X answers. One list, each with its reason.
-HELD_UNTIL_ANSWERED: tuple[tuple[str, Bilingual], ...] = (
-    ("x.workflow.monitor.competitor", Bilingual(
-        "A public company account is not watched without its consent until X answers.",
-        "لا يُراقَب حساب شركة عام دون موافقته حتى يجيب X.")),
-    ("x.workflow.lists.members", Bilingual(
-        "The members of a list are read live and stored nowhere, until X answers.",
-        "يُقرأ أعضاء القائمة مباشرة ولا يُحفظون، حتى يجيب X.")),
-    ("x.workflow.spaces.get", Bilingual(
-        "The host list of a Space is a live read of people, until X answers.",
-        "قائمة مضيفي المساحة قراءة مباشرة لأشخاص، حتى يجيب X.")),
-    ("x.workflow.draft.from_link", Bilingual(
-        "A draft from one post opened by its link stays off until X answers.",
-        "مسودة من منشور يُفتح برابطه تبقى متوقفة حتى يجيب X.")),
-)
-_HELD = dict(HELD_UNTIL_ANSWERED)
-
 
 def _say(en: str, ar: str) -> Bilingual:
     return Bilingual(en, ar)
@@ -78,8 +61,8 @@ def _missing(module_id: str) -> ProfileProblem:
 
 def _floor(entry_id: str) -> ProfileProblem:
     return _problem("floor_off", _say(
-        f"A profile cannot turn off the floor '{entry_id}'.",
-        f"لا يمكن للملف إيقاف القاعدة '{entry_id}'."))
+        f"A floor is not a choice: '{entry_id}'.",
+        f"القاعدة ليست خيارا: '{entry_id}'."))
 
 
 def _beyond(entry_id: str) -> ProfileProblem:
@@ -88,8 +71,7 @@ def _beyond(entry_id: str) -> ProfileProblem:
         f"الإعداد '{entry_id}' يتجاوز قاعدته."))
 
 
-def _held(entry_id: str) -> ProfileProblem:
-    reason = _HELD[entry_id]
+def _held(entry_id: str, reason: Bilingual) -> ProfileProblem:
     return _problem("held", _say(
         f"'{entry_id}' stays off until X answers. {reason.en}",
         f"'{entry_id}' يبقى متوقفا حتى يجيب X. {reason.ar}"))
@@ -111,6 +93,12 @@ def _needs(option_id: str, module_id: str) -> ProfileProblem:
     return _problem("needs_module", _say(
         f"Option '{option_id}' needs module '{module_id}'.",
         f"الخيار '{option_id}' يحتاج إلى الوحدة '{module_id}'."))
+
+
+def _module_required(module_id: str, by: str) -> ProfileProblem:
+    return _problem("module_required", _say(
+        f"Module '{module_id}' cannot be turned off while '{by}' requires it.",
+        f"لا يمكن إيقاف الوحدة '{module_id}' بينما الوحدة '{by}' تحتاج إليها."))
 
 
 def _strings(value: object, key: str) -> tuple[str, ...]:
@@ -266,6 +254,22 @@ def _known(registries: Registries, kind: RegistryKind) -> set[str]:
     return set(registries.ids(kind))
 
 
+def _held_map(registries: Registries) -> dict[str, Bilingual]:
+    """Held ids and the reason each owning module declared."""
+    found: dict[str, Bilingual] = {}
+    for entry in registries.entries:
+        if entry.kind is not RegistryKind.HELD:
+            continue
+        title = getattr(entry.value, "title", None)
+        if isinstance(title, Bilingual):
+            found[entry.id] = title
+    return found
+
+
+def _floor_ids(registries: Registries) -> set[str]:
+    return {entry.id for entry in registries.entries if entry.kind is RegistryKind.FLOORS}
+
+
 def _owner(registries: Registries, entry_id: str) -> str | None:
     for kind in (RegistryKind.OPTIONS, RegistryKind.FLOORS, RegistryKind.SETTINGS):
         try:
@@ -311,18 +315,16 @@ def examine(
     named, options, settings, notices = _merged(chain)
     by_id = {module.id: module for module in modules}
     enabled, missing = _closure(named, by_id)
-    floors = {
-        entry.id for entry in registries.entries
-        if entry.kind is RegistryKind.FLOORS
-    }
+    floors = _floor_ids(registries)
+    held = _held_map(registries)
     option_ids = _known(registries, RegistryKind.OPTIONS)
     setting_ids = _known(registries, RegistryKind.SETTINGS)
     found: list[ProfileProblem] = list(missing)
     on = sorted(option_id for option_id, enabled_flag in options.items() if enabled_flag)
     off = sorted(option_id for option_id, enabled_flag in options.items() if not enabled_flag)
     for option_id in on:
-        if option_id in _HELD:
-            found.append(_held(option_id))
+        if option_id in held:
+            found.append(_held(option_id, held[option_id]))
         elif _outside_model(option_id):
             found.append(_outside(option_id))
         elif option_id not in option_ids and option_id not in floors:
@@ -334,7 +336,7 @@ def examine(
             found.append(_unknown(option_id))
     present = {module_id for module_id in enabled if module_id in by_id}
     for option_id in on:
-        if option_id in _HELD or _outside_model(option_id):
+        if option_id in held or _outside_model(option_id):
             continue
         owner = _owner(registries, option_id)
         if owner is not None and owner not in present:
@@ -355,11 +357,13 @@ def examine(
     if found:
         return tuple(found), None
     resolved_on = tuple(sorted(set(on) | set(floor_on)))
+    stored_on = tuple(sorted(set(on) - floors))
     resolved = Resolved(
         profile.id,
         profile.version,
         tuple(sorted(present)),
         resolved_on,
+        stored_on,
         tuple(off),
         tuple(sorted(settings.items())),
         tuple(notices),
@@ -432,7 +436,7 @@ def application_sql(resolved: Resolved, tenant_id: str) -> str:
         if not _SAFE.fullmatch(value):
             raise ProfileRefused(_unknown(value))
     modules = _sql_list(resolved.modules)
-    turned_on = _sql_list(resolved.options_on)
+    turned_on = _sql_list(resolved.stored_options)
     turned_off = _sql_list(resolved.options_off)
     settings = _sql_settings(resolved.settings)
     return (
@@ -441,3 +445,183 @@ def application_sql(resolved: Resolved, tenant_id: str) -> str:
         f"'{resolved.version}', {modules}, {turned_on}, {turned_off}, {settings});\n"
         "end $$;"
     )
+
+
+def _tenant(tenant_id: str) -> None:
+    if not _UUID.fullmatch(tenant_id):
+        raise ProfileRefused(_problem("unknown_id", _say(
+            "The organisation id is not valid.", "معرّف الجهة غير صالح.")))
+
+
+def _lock_problem(registries: Registries, option_id: str, enabled: bool) -> ProfileProblem | None:
+    """A floor is never a stored choice. A held option cannot be turned on."""
+    if option_id in _floor_ids(registries):
+        return _floor(option_id)
+    held = _held_map(registries)
+    if enabled and option_id in held:
+        return _held(option_id, held[option_id])
+    return None
+
+
+def _required_problem(
+    modules: Sequence[ModuleInfo], enabled_ids: Collection[str], module_id: str, enabled: bool,
+) -> ProfileProblem | None:
+    """An enabled module keeps the modules it requires."""
+    if enabled:
+        return None
+    for module in modules:
+        if module.id == module_id or module.id not in enabled_ids:
+            continue
+        if module_id in module.manifest.requires:
+            return _module_required(module_id, module.id)
+    return None
+
+
+def choice_sql(registries: Registries, tenant_id: str, option_id: str, enabled: bool) -> str:
+    """SQL for one organisation option. A floor or a held option raises and writes nothing."""
+    _tenant(tenant_id)
+    if not _SAFE.fullmatch(option_id):
+        raise ProfileRefused(_unknown(option_id))
+    problem = _lock_problem(registries, option_id, enabled)
+    if problem is not None:
+        raise ProfileRefused(problem)
+    flag = "true" if enabled else "false"
+    return (
+        "insert into profile_options (id, tenant_id, option_id, enabled) "
+        f"values (gen_random_uuid(), '{tenant_id}', '{option_id}', {flag}) "
+        "on conflict (tenant_id, option_id) do update set enabled = excluded.enabled;"
+    )
+
+
+def module_choice_sql(
+    modules: Sequence[ModuleInfo],
+    enabled_ids: Collection[str],
+    tenant_id: str,
+    module_id: str,
+    enabled: bool,
+) -> str:
+    """SQL that turns one module on or off. A required module raises and writes nothing."""
+    _tenant(tenant_id)
+    if not _SAFE.fullmatch(module_id):
+        raise ProfileRefused(_unknown(module_id))
+    problem = _required_problem(modules, enabled_ids, module_id, enabled)
+    if problem is not None:
+        raise ProfileRefused(problem)
+    flag = "true" if enabled else "false"
+    return (
+        "update profile_modules set enabled = "
+        f"{flag} where tenant_id = '{tenant_id}' and module_id = '{module_id}';"
+    )
+
+
+def setting_choice_sql(registries: Registries, tenant_id: str, key: str, value: object) -> str:
+    """SQL for one organisation setting. A value beyond its floor raises and writes nothing."""
+    _tenant(tenant_id)
+    if not _SAFE.fullmatch(key):
+        raise ProfileRefused(_unknown(key))
+    if _beyond_value(registries, key, value):
+        raise ProfileRefused(_beyond(key))
+    if isinstance(value, bool):
+        literal = "to_jsonb(true)" if value else "to_jsonb(false)"
+    elif isinstance(value, int):
+        literal = f"to_jsonb({value})"
+    elif isinstance(value, str) and _SAFE.fullmatch(value):
+        literal = f"to_jsonb('{value}'::text)"
+    else:
+        raise ProfileRefused(_beyond(key))
+    return (
+        "insert into tenant_settings (id, tenant_id, key, value) "
+        f"values (gen_random_uuid(), '{tenant_id}', '{key}', {literal}) "
+        "on conflict (tenant_id, key) do update set value = excluded.value;"
+    )
+
+
+def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
+    """Replace the lock, requirement and bound rows from the registries and the manifests.
+
+    An outside module reaches those tables by declaring ``FLOORS`` and ``HELD``,
+    by naming ``requires`` in its manifest, and by setting ``minimum`` or
+    ``maximum`` on a setting. ``registries_at_start`` includes the
+    ``kazmax.modules`` entry points, and the next call inserts those ids.
+    The migration does not name them.
+    """
+    locks: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+    for entry in registries.entries:
+        if entry.kind is RegistryKind.FLOORS:
+            kind = "floor"
+        elif entry.kind is RegistryKind.HELD:
+            kind = "held"
+        else:
+            continue
+        if entry.id in seen:
+            continue
+        seen.add(entry.id)
+        locks.append((entry.id, entry.module, kind))
+    edges: list[tuple[str, str]] = []
+    seen_edges: set[tuple[str, str]] = set()
+    for module in modules:
+        for dep in module.manifest.requires:
+            edge = (module.id, dep)
+            if edge not in seen_edges:
+                seen_edges.add(edge)
+                edges.append(edge)
+    bounds: list[tuple[str, int | None, int | None]] = []
+    for entry in registries.entries:
+        if entry.kind is not RegistryKind.SETTINGS:
+            continue
+        minimum = getattr(entry.value, "minimum", None)
+        maximum = getattr(entry.value, "maximum", None)
+        if not isinstance(minimum, int):
+            minimum = None
+        if not isinstance(maximum, int):
+            maximum = None
+        if minimum is None and maximum is None:
+            continue
+        bounds.append((entry.id, minimum, maximum))
+    return _rules_sql(locks, edges, bounds)
+
+
+def _quoted(value: str) -> str:
+    if not _SAFE.fullmatch(value):
+        raise ProfileRefused(_unknown(value))
+    return f"'{value}'"
+
+
+def _rules_sql(
+    locks: Sequence[tuple[str, str, str]],
+    edges: Sequence[tuple[str, str]],
+    bounds: Sequence[tuple[str, int | None, int | None]],
+) -> str:
+    parts = [
+        "delete from profile_locks;",
+        "delete from profile_module_requires;",
+        "delete from setting_bounds;",
+    ]
+    if locks:
+        rows = ",\n".join(
+            f"    (gen_random_uuid(), {_quoted(entry)}, {_quoted(module)}, {_quoted(kind)})"
+            for entry, module, kind in sorted(locks)
+        )
+        parts.append(
+            "insert into profile_locks (id, entry_id, module_id, kind) values\n" + rows + ";"
+        )
+    if edges:
+        rows = ",\n".join(
+            f"    (gen_random_uuid(), {_quoted(module)}, {_quoted(dep)})"
+            for module, dep in sorted(edges)
+        )
+        parts.append(
+            "insert into profile_module_requires (id, module_id, requires_id) values\n" + rows + ";"
+        )
+    if bounds:
+        rows = []
+        for key, minimum, maximum in sorted(bounds, key=lambda item: item[0]):
+            low = "null" if minimum is None else str(minimum)
+            high = "null" if maximum is None else str(maximum)
+            rows.append(f"    (gen_random_uuid(), {_quoted(key)}, {low}, {high})")
+        parts.append(
+            "insert into setting_bounds (id, key, minimum, maximum) values\n"
+            + ",\n".join(rows) + ";"
+        )
+    return "\n".join(parts) + "\n"

@@ -2,7 +2,7 @@
 
 ``profile_installs`` records which profile and version an organisation applied.
 ``profile_modules`` and ``profile_options`` are the organisation's own choices
-after that, and it can change them.
+after that, and it can change them. A floor is not one of those rows.
 """
 
 from __future__ import annotations
@@ -58,12 +58,17 @@ class ProfileRefused(KazmaXError):
 
 @dataclass(frozen=True, slots=True)
 class Resolved:
-    """The set a profile applies: modules it names, plus what those require, plus floors."""
+    """The set a profile applies: modules it names, plus what those require.
+
+    ``options_on`` is the effective set, including the floors of enabled modules.
+    ``stored_options`` is what is written. Floors are not rows.
+    """
 
     id: str
     version: str
     modules: tuple[str, ...]
     options_on: tuple[str, ...]
+    stored_options: tuple[str, ...]
     options_off: tuple[str, ...]
     settings: tuple[tuple[str, object], ...]
     notices: tuple[Notice, ...]
@@ -98,3 +103,38 @@ class ProfileOption:
     tenant_id: UUID
     option_id: str
     enabled: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileLock:
+    """``profile_locks``: a floor or a held option. Not an organisation's row."""
+
+    id: UUID
+    entry_id: str
+    module_id: str
+    kind: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileModuleRequire:
+    """``profile_module_requires``: one module requires another."""
+
+    id: UUID
+    module_id: str
+    requires_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SettingBound:
+    """``setting_bounds``: the numeric floor of one setting."""
+
+    id: UUID
+    key: str
+    minimum: int | None
+    maximum: int | None
+    created_at: datetime
+    updated_at: datetime

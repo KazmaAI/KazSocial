@@ -79,6 +79,12 @@ def loaded_schema() -> None:
             apply_sql(migration.path.read_text(encoding="utf-8"))
         except AssertionError as exc:
             raise AssertionError(f"{migration.label} failed to apply:\n{exc}") from None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import install_rules
+
+    installed = find_modules()
+    apply_sql(install_rules(registries_at_start(installed), installed))
 
 
 def test_a_database_name_must_mark_a_test_database() -> None:
@@ -1589,9 +1595,9 @@ def test_an_organisation_may_shorten_the_private_text_cap_and_not_lengthen_it(
     """ + _fail(
         _private_row("00000000-0000-7000-8000-00000000021f",
                      expires="now() + interval '8 days'"),
-        "private text expiry exceeds the organisation setting") + f"""
-        update tenant_settings set value = to_jsonb(60) where id = '{short}';
-    """ + _fail(
+        "private text expiry exceeds the organisation setting") + _fail(
+        f"update tenant_settings set value = to_jsonb(60) where id = '{short}'",
+        "the setting is beyond its floor") + _fail(
         _private_row(long, expires="now() + interval '31 days'"),
         "private text expiry is past 30 days"))
     assert result == "ok"
@@ -1821,22 +1827,35 @@ def test_release_clears_text_unless_consent_is_valid(loaded_schema: None) -> Non
 
 
 def test_an_unreadable_private_text_setting_means_30_days(loaded_schema: None) -> None:
-    """A number bigger than an integer, or not a number, is the default. It does not raise."""
+    """A value beyond the floor is refused where it is written. A missing setting still means 30 days.
+
+    The reader still treats a non-number as missing. That path is a key with no
+    bound: this setting can no longer store one.
+    """
     assert loaded_schema is None
     setting = "00000000-0000-7000-8000-000000000242"
     huge = "00000000-0000-7000-8000-000000000243"
-    result = _script(_FIXTURE + f"""
-        insert into tenant_settings (id, tenant_id, key, value)
+    result = _script(_FIXTURE + _fail(
+        f"""insert into tenant_settings (id, tenant_id, key, value)
             values ('{setting}', '{_TENANT}', 'conversations.private_text.max_days',
+                    '100000000000000000000'::jsonb)""",
+        "the setting is beyond its floor") + _fail(
+        f"""insert into tenant_settings (id, tenant_id, key, value)
+            values ('{setting}', '{_TENANT}', 'conversations.private_text.max_days',
+                    '{{"days": 7}}'::jsonb)""",
+        "the setting is beyond its floor") + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{setting}', '{_TENANT}', 'not.a.bound',
                     '100000000000000000000'::jsonb);
         {_private_row(huge, expires="now() + interval '1 day'")}
     """ + _fail(
         _private_row("00000000-0000-7000-8000-000000000244",
                      expires="now() + interval '31 days'"),
         "private text expiry is past 30 days") + f"""
-        update tenant_settings set value = '{{"days": 7}}'::jsonb where id = '{setting}';
-        {_private_row("00000000-0000-7000-8000-000000000245", expires="now() + interval '1 day'")}
-        select 'ok';
+        select case
+            when kazmax_tenant_setting_int('{_TENANT}', 'not.a.bound') is not null
+                then 'unreadable-became-a-number'
+            else 'ok' end;
     """)
     assert result == "ok"
 
@@ -3877,8 +3896,8 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
     """Each shipped profile, on its own organisation, matches the set the test lists.
 
     The ids are listed in ``test_the_four_profiles_match_their_declared_sets``.
-    This checks the rows against that resolved set, including the floors and
-    the settings. Instagram, WhatsApp and Messenger are not written.
+    Stored rows are the choices. Floors are not rows: ``kazmax_option_enabled``
+    is true for them. Instagram, WhatsApp and Messenger are not written.
     """
     assert loaded_schema is None
     from kazmax.kernel.loader import find_modules
@@ -3912,7 +3931,7 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
     checks = []
     for tenant, resolved in expected:
         modules_sql = ",".join(resolved.modules)
-        options_sql = ",".join(resolved.options_on)
+        options_sql = ",".join(resolved.stored_options)
         checks.append(
             f"when (select string_agg(module_id, ',' order by module_id) "
             f"from profile_modules where tenant_id = '{tenant}' and enabled) "
@@ -3922,6 +3941,16 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
             f"when (select string_agg(option_id, ',' order by option_id) "
             f"from profile_options where tenant_id = '{tenant}' and enabled) "
             f"is distinct from '{options_sql}' then 'options-{tenant[-2:]}'"
+        )
+        checks.append(
+            f"when kazmax_option_enabled('{tenant}', 'x.floor.engaged_first') is not true "
+            f"then 'floor-{tenant[-2:]}'"
+        )
+        checks.append(
+            f"when exists (select 1 from profile_options as chosen "
+            f"join profile_locks as locked on locked.entry_id = chosen.option_id "
+            f"and locked.kind = 'floor' where chosen.tenant_id = '{tenant}') "
+            f"then 'floor-row-{tenant[-2:]}'"
         )
         checks.append(
             f"when (select profile_id || ':' || profile_version from profile_installs "
@@ -3945,6 +3974,56 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
             when (select value from tenant_settings
                   where tenant_id = '{_TENANT}' and key = 'conversations.private_text.max_days')
                 is distinct from '30'::jsonb then 'days'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_floor_a_held_option_and_a_bound_hold_after_install(loaded_schema: None) -> None:
+    """A profile's rules still hold after it has been applied.
+
+    A floor is not a row the organisation can switch off or delete. A held
+    option cannot be turned on. A module stays on while another enabled
+    module requires it. A setting cannot be stored beyond its floor.
+    """
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    written: list[str] = []
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, _TENANT, written.append)
+    floor = "x.floor.engaged_first"
+    held = "x.workflow.lists.members"
+    result = _script(_FIXTURE + written[0] + _fail(
+        f"update tenant_settings set value = to_jsonb(400) "
+        f"where tenant_id = '{_TENANT}' and key = 'conversations.private_text.max_days'",
+        "the setting is beyond its floor") + _fail(
+        f"insert into profile_options (id, tenant_id, option_id, enabled) "
+        f"values (gen_random_uuid(), '{_TENANT}', '{floor}', false)",
+        "a floor is not a choice") + _fail(
+        f"insert into profile_options (id, tenant_id, option_id, enabled) "
+        f"values (gen_random_uuid(), '{_TENANT}', '{held}', true)",
+        "this option stays off until X answers") + _fail(
+        f"update profile_modules set enabled = false "
+        f"where tenant_id = '{_TENANT}' and module_id = 'storage'",
+        "a module cannot be turned off while another module requires it") + f"""
+        update profile_options set enabled = false
+            where tenant_id = '{_TENANT}' and option_id = '{floor}';
+        delete from profile_options
+            where tenant_id = '{_TENANT}' and option_id = '{floor}';
+        select case
+            when exists (
+                select 1 from profile_options where tenant_id = '{_TENANT}' and option_id = '{floor}'
+            ) then 'floor-row'
+            when kazmax_option_enabled('{_TENANT}', '{floor}') is not true then 'floor-off'
+            when exists (
+                select 1 from profile_locks where entry_id = '{held}' and kind = 'held'
+            ) is not true then 'held-missing'
             else 'ok' end;
     """)
     assert result == "ok"

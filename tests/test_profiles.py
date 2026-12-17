@@ -282,6 +282,97 @@ def test_an_outside_module_ships_a_profile(tmp_path: Path, monkeypatch: pytest.M
     assert found[0].code == "floor_off"
 
 
+def test_an_organisation_cannot_store_a_floor_a_held_option_or_a_bound() -> None:
+    """The service refuses the same writes the database refuses, and writes nothing."""
+    from kazmax.modules.profiles.services.profiles import (
+        choice_sql, module_choice_sql, setting_choice_sql,
+    )
+
+    tenant = "00000000-0000-7000-8000-000000000010"
+    with pytest.raises(ProfileRefused) as caught:
+        choice_sql(_REGISTRIES, tenant, "x.floor.engaged_first", False)
+    assert caught.value.problem.code == "floor_off"
+    assert "x.floor.engaged_first" in caught.value.problem.message.ar
+    with pytest.raises(ProfileRefused) as caught:
+        choice_sql(_REGISTRIES, tenant, "x.floor.engaged_first", True)
+    assert caught.value.problem.code == "floor_off"
+    with pytest.raises(ProfileRefused) as caught:
+        choice_sql(_REGISTRIES, tenant, "x.workflow.lists.members", True)
+    assert caught.value.problem.code == "held"
+    assert "list" in caught.value.problem.message.en
+    assert "القائمة" in caught.value.problem.message.ar
+    held_off = choice_sql(_REGISTRIES, tenant, "x.workflow.lists.members", False)
+    assert "x.workflow.lists.members" in held_off
+    turned = choice_sql(_REGISTRIES, tenant, "channel.telegram", False)
+    assert "channel.telegram" in turned
+    with pytest.raises(ProfileRefused) as caught:
+        setting_choice_sql(_REGISTRIES, tenant, "conversations.private_text.max_days", 400)
+    assert caught.value.problem.code == "beyond_floor"
+    assert "7" in setting_choice_sql(
+        _REGISTRIES, tenant, "conversations.private_text.max_days", 7)
+    enabled = {module.id for module in _MODULES}
+    with pytest.raises(ProfileRefused) as caught:
+        module_choice_sql(_MODULES, enabled, tenant, "storage", False)
+    assert caught.value.problem.code == "module_required"
+    assert "storage" in caught.value.problem.message.en
+    assert "storage" in caught.value.problem.message.ar
+    assert "i18n" in module_choice_sql(_MODULES, enabled, tenant, "i18n", False)
+
+
+def test_applying_does_not_store_a_floor() -> None:
+    """Floors stay in the effective set and stay out of the statement that writes rows."""
+    from kazmax.modules.profiles.services.profiles import application_sql
+
+    _found, resolved = examine(
+        _profile(modules=("conversations",)), {}, _MODULES, _REGISTRIES)
+    assert resolved is not None
+    sql = application_sql(resolved, "00000000-0000-7000-8000-000000000010")
+    assert "conversations.floor.reply_window" in resolved.options_on
+    assert "conversations.floor.reply_window" not in resolved.stored_options
+    assert "conversations.floor.reply_window" not in sql
+
+
+def test_the_installer_copies_registries_and_an_outside_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Floors, held ids, requires and bounds come from the registries, including an outside module."""
+    from types import SimpleNamespace
+
+    from kazmax.kernel.loader import MODULES_PACKAGE, MODULES_ROOT, find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import install_rules
+
+    sql = install_rules(_REGISTRIES, _MODULES)
+    assert "'x.floor.engaged_first', 'networks.x', 'floor'" in sql
+    assert "'x.workflow.lists.members', 'networks.x', 'held'" in sql
+    assert "'x.workflow.monitor.competitor', 'networks.x', 'held'" in sql
+    assert "'conversations.private_text.max_days', null, 30" in sql
+    assert "'tenancy', 'storage'" in sql
+    monkeypatch.syspath_prepend(str(tmp_path))
+    folder = tmp_path / "outside_locks"
+    folder.mkdir()
+    (folder / "__init__.py").write_text('"""Outside."""\n', encoding="utf-8")
+    (folder / "module.toml").write_text(
+        'id = "outside"\nversion = "0.1.0"\ntitle_en = "Outside"\ntitle_ar = "خارج"\n'
+        'layer = 2\nkernel = ">=0.1,<1"\nrequires = ["storage"]\n',
+        encoding="utf-8",
+    )
+    (folder / "kinds.py").write_text(
+        '"""Kinds."""\n'
+        "from kazmax.kernel.i18n import Bilingual as B\n"
+        "from kazmax.kernel.registry import Declaration\n"
+        'FLOORS = (Declaration("outside.floor.keep", B("Keep", "أبق")),)\n'
+        'HELD = (Declaration("outside.held.wait", B("Wait", "انتظر")),)\n',
+        encoding="utf-8",
+    )
+    endpoint = SimpleNamespace(name="outside", value="outside_locks")
+    modules = find_modules(MODULES_ROOT, MODULES_PACKAGE, [endpoint])
+    outside = install_rules(registries_at_start(modules), modules)
+    assert "'outside.floor.keep', 'outside', 'floor'" in outside
+    assert "'outside.held.wait', 'outside', 'held'" in outside
+    assert "'outside', 'storage'" in outside
+
+
 def test_a_broken_extends_chain_is_refused() -> None:
     child = _profile("profiles.child", extends="profiles.parent")
     parent = _profile("profiles.parent", extends="profiles.child")
