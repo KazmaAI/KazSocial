@@ -20,12 +20,12 @@ Step 7 is complete. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,916 pass, including the schema load when
+- **Tests:** 1,918 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 32, in `src/kazmax/modules/`, with 2,693 options in the
+- **Modules:** 32, in `src/kazmax/modules/`, with 2,695 options in the
   catalogue. `profiles` holds the loader and the validator. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
@@ -100,10 +100,15 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up: step 8
 
-Step 7 is complete. Nothing is wired. Next, only after a separate GO:
-step 8, rewrite docs/06, docs/07 and AGENTS.md for modules, and run
-`scripts/gen_catalog.py --write`. The web UI stack is still waiting on
-the owner. The open questions in docs/08 are still waiting on X.
+Step 7 is complete. The rules fail closed. Nothing is wired. Next, only
+after a separate GO: step 8, rewrite docs/06, docs/07 and AGENTS.md for
+modules, and run `scripts/gen_catalog.py --write`. The web UI stack is
+still waiting on the owner. The open questions in docs/08 are still
+waiting on X.
+
+Step 9, also after its own GO, starts by calling `install_rules` after
+`MigrationRunner.upgrade`. That call is `profiles.rules.install`. It reads
+the registries, so it is not a pure database step, and the runner is unwired.
 
 ## Record of step 6, kept for the rules
 
@@ -256,6 +261,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 7, the rules fail closed. One row records the
+  install. A missing row or a direct change refuses the write, in English
+  and Arabic. An option is not treated as allowed, an action is not treated
+  as private, and private text is not given a cap. A stale module list
+  refuses apply. The start-up call is the first task of step 9. 1,918 tests.
+  2,695 options.
 - **17 Dec 2026**, step 7 complete after the second repair. Applying again
   is refused unless the caller resets, and the reset keeps the previous
   choices. A provider declares `local`. Government requires the residency

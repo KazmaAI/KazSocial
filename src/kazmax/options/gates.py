@@ -406,7 +406,7 @@ def long_lines(files: dict[str, str], limit: int = 110) -> list[str]:
 GLOBAL_TABLES = frozenset({"tenants", "users", "user_identities", "user_credentials", "user_sessions",
                            "schema_migrations", "tenant_routes", "conv_private_kinds",
                            "profile_locks", "profile_module_requires", "setting_bounds",
-                           "public_actions"})
+                           "public_actions", "profile_rule_installs"})
 #: Global tables that may name a tenant: the tenants themselves, and the routes
 #: that find a tenant for work arriving before one is known.
 TENANT_NAMING_GLOBALS = frozenset({"tenants", "tenant_routes"})

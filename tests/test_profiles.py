@@ -384,12 +384,14 @@ def test_the_installer_copies_registries_and_an_outside_module(
     from kazmax.modules.profiles.services.profiles import install_rules
 
     sql = install_rules(_REGISTRIES, _MODULES)
-    assert "'x.floor.engaged_first', 'networks.x', 'floor'" in sql
-    assert "'x.workflow.lists.members', 'networks.x', 'held'" in sql
-    assert "'x.workflow.monitor.competitor', 'networks.x', 'held'" in sql
-    assert "'conversations.private_text.max_days', null, 30" in sql
-    assert "'tenancy', 'storage'" in sql
-    assert "'conversations.reply', 'conversations'" in sql
+    assert "kazmax_install_rules" in sql
+    assert '"entry_id":"x.floor.engaged_first"' in sql
+    assert '"entry_id":"x.workflow.lists.members"' in sql
+    assert '"kind":"held"' in sql
+    assert '"key":"conversations.private_text.max_days"' in sql
+    assert '"maximum":30' in sql
+    assert '"module_id":"tenancy","requires_id":"storage"' in sql
+    assert '"action_id":"conversations.reply","module_id":"conversations"' in sql
     assert "x.bookmark" not in sql
     assert "conversations.send_private" not in sql
     assert "governor.role_grant" not in sql
@@ -413,9 +415,22 @@ def test_the_installer_copies_registries_and_an_outside_module(
     endpoint = SimpleNamespace(name="outside", value="outside_locks")
     modules = find_modules(MODULES_ROOT, MODULES_PACKAGE, [endpoint])
     outside = install_rules(registries_at_start(modules), modules)
-    assert "'outside.floor.keep', 'outside', 'floor'" in outside
-    assert "'outside.held.wait', 'outside', 'held'" in outside
-    assert "'outside', 'storage'" in outside
+    assert '"entry_id":"outside.floor.keep"' in outside
+    assert '"kind":"floor"' in outside
+    assert '"entry_id":"outside.held.wait"' in outside
+    assert '"module_id":"outside","requires_id":"storage"' in outside
+
+
+def test_a_start_does_not_install_the_rules_yet() -> None:
+    """The runner would call this after upgrade. The call is not wired."""
+    import asyncio
+
+    from kazmax.kernel.errors import NotWired
+    from kazmax.modules.profiles.services.profiles import install_rules_at_start
+
+    with pytest.raises(NotWired) as caught:
+        asyncio.run(install_rules_at_start())
+    assert caught.value.option_id == "profiles.rules.install"
 
 
 def test_a_broken_extends_chain_is_refused() -> None:

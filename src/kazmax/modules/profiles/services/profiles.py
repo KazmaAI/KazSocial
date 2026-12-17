@@ -12,6 +12,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
+from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.registry import RegistryKind, Registries, declarations
@@ -439,7 +440,7 @@ def apply_profile(
         merged = dict(resolved.settings)
         merged.update(given)
         resolved = replace(resolved, settings=tuple(sorted(merged.items())))
-    write(application_sql(resolved, tenant_id, reset))
+    write(application_sql(resolved, tenant_id, reset, modules))
     return resolved
 
 
@@ -472,10 +473,17 @@ def _sql_settings(settings: Sequence[tuple[str, object]]) -> str:
     return "'{" + ", ".join(parts) + "}'::jsonb"
 
 
-def application_sql(resolved: Resolved, tenant_id: str, reset: bool = False) -> str:
+def application_sql(
+    resolved: Resolved,
+    tenant_id: str,
+    reset: bool = False,
+    installed: Sequence[ModuleInfo] | None = None,
+) -> str:
     """The statement that records *resolved* for *tenant_id*. It does not run it.
 
     ``reset`` false refuses when an install is already there, and writes nothing.
+    ``installed`` is the modules the caller has. The database refuses when they
+    differ from the modules the rules were installed from.
     """
     if not _UUID.fullmatch(tenant_id):
         raise ProfileRefused(_problem("unknown_id", _say(
@@ -488,9 +496,11 @@ def application_sql(resolved: Resolved, tenant_id: str, reset: bool = False) -> 
     turned_off = _sql_list(resolved.options_off)
     settings = _sql_settings(resolved.settings)
     flag = "true" if reset else "false"
+    present = _installed_json(installed or ())
     return (
         f"select kazmax_apply_profile('{tenant_id}', '{resolved.id}', "
-        f"'{resolved.version}', {modules}, {turned_on}, {turned_off}, {settings}, {flag});"
+        f"'{resolved.version}', {modules}, {turned_on}, {turned_off}, "
+        f"{settings}, {flag}, {present});"
     )
 
 
@@ -583,6 +593,15 @@ def setting_choice_sql(registries: Registries, tenant_id: str, key: str, value: 
     )
 
 
+async def install_rules_at_start():
+    """Where a real start installs the rules: after the migration runner upgrades.
+
+    The runner is unwired. This call reads the registries, so it is not a pure
+    database step. It is the first task of step 9.
+    """
+    not_wired("profiles.rules.install")
+
+
 def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
     """Replace the lock, requirement and bound rows from the registries and the manifests.
 
@@ -631,65 +650,72 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
         for entry in registries.entries
         if entry.kind is RegistryKind.PUBLIC_ACTIONS
     ]
-    return _rules_sql(locks, edges, bounds, public)
+    return _rules_sql(locks, edges, bounds, public, modules)
 
 
-def _quoted(value: str) -> str:
+def _json_text(value: str) -> str:
     if not _SAFE.fullmatch(value):
         raise ProfileRefused(_unknown(value))
-    return f"'{value}'"
+    return '"' + value + '"'
+
+
+def _json_array(items: Sequence[str]) -> str:
+    return "'[" + ",".join(items) + "]'::jsonb"
+
+
+def _installed_json(modules: Sequence[ModuleInfo]) -> str:
+    items = []
+    for module in sorted(modules, key=lambda item: item.id):
+        items.append(
+            "{" + _json_text("id") + ":" + _json_text(module.id)
+            + "," + _json_text("version") + ":" + _json_text(module.manifest.version) + "}"
+        )
+    return _json_array(items)
 
 
 def _rules_sql(
     locks: Sequence[tuple[str, str, str]],
     edges: Sequence[tuple[str, str]],
     bounds: Sequence[tuple[str, int | None, int | None]],
-    public: Sequence[tuple[str, str]] = (),
+    public: Sequence[tuple[str, str]],
+    modules: Sequence[ModuleInfo],
 ) -> str:
-    parts = [
-        "delete from profile_locks;",
-        "delete from profile_module_requires;",
-        "delete from setting_bounds;",
-        "delete from public_actions;",
+    """One statement. The database replaces all four sets together or nothing."""
+    lock_items = [
+        "{" + _json_text("entry_id") + ":" + _json_text(entry)
+        + "," + _json_text("module_id") + ":" + _json_text(module)
+        + "," + _json_text("kind") + ":" + _json_text(kind) + "}"
+        for entry, module, kind in sorted(locks)
     ]
-    if locks:
-        rows = ",\n".join(
-            f"    (gen_random_uuid(), {_quoted(entry)}, {_quoted(module)}, {_quoted(kind)})"
-            for entry, module, kind in sorted(locks)
+    edge_items = [
+        "{" + _json_text("module_id") + ":" + _json_text(module)
+        + "," + _json_text("requires_id") + ":" + _json_text(dep) + "}"
+        for module, dep in sorted(edges)
+    ]
+    bound_items = []
+    for key, minimum, maximum in sorted(bounds, key=lambda item: item[0]):
+        low = "null" if minimum is None else str(minimum)
+        high = "null" if maximum is None else str(maximum)
+        bound_items.append(
+            "{" + _json_text("key") + ":" + _json_text(key)
+            + "," + _json_text("minimum") + ":" + low
+            + "," + _json_text("maximum") + ":" + high + "}"
         )
-        parts.append(
-            "insert into profile_locks (id, entry_id, module_id, kind) values\n" + rows + ";"
+    seen_public: set[str] = set()
+    public_items = []
+    for action_id, module_id in sorted(public):
+        if action_id in seen_public:
+            continue
+        seen_public.add(action_id)
+        public_items.append(
+            "{" + _json_text("action_id") + ":" + _json_text(action_id)
+            + "," + _json_text("module_id") + ":" + _json_text(module_id) + "}"
         )
-    if edges:
-        rows = ",\n".join(
-            f"    (gen_random_uuid(), {_quoted(module)}, {_quoted(dep)})"
-            for module, dep in sorted(edges)
-        )
-        parts.append(
-            "insert into profile_module_requires (id, module_id, requires_id) values\n" + rows + ";"
-        )
-    if bounds:
-        rows = []
-        for key, minimum, maximum in sorted(bounds, key=lambda item: item[0]):
-            low = "null" if minimum is None else str(minimum)
-            high = "null" if maximum is None else str(maximum)
-            rows.append(f"    (gen_random_uuid(), {_quoted(key)}, {low}, {high})")
-        parts.append(
-            "insert into setting_bounds (id, key, minimum, maximum) values\n"
-            + ",\n".join(rows) + ";"
-        )
-    if public:
-        seen_public: set[str] = set()
-        rows = []
-        for action_id, module_id in sorted(public):
-            if action_id in seen_public:
-                continue
-            seen_public.add(action_id)
-            rows.append(
-                f"    (gen_random_uuid(), {_quoted(action_id)}, {_quoted(module_id)})"
-            )
-        parts.append(
-            "insert into public_actions (id, action_id, module_id) values\n"
-            + ",\n".join(rows) + ";"
-        )
-    return "\n".join(parts) + "\n"
+    return (
+        "select kazmax_install_rules("
+        + _json_array(lock_items) + ", "
+        + _json_array(edge_items) + ", "
+        + _json_array(bound_items) + ", "
+        + _json_array(public_items) + ", "
+        + _installed_json(modules) + ");\n"
+    )

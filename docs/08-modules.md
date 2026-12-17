@@ -549,6 +549,22 @@ database and in the service. A module cannot be turned off while an
 enabled module requires it. A setting beyond the floor the validator
 uses is refused where it is written. The private-text read cap stays.
 
+The rules fail closed. `profile_rule_installs` is one global row: the time,
+a digest of the locks, requirements, bounds and public actions, and the
+module ids and versions those sets came from. `install_rules` writes that
+row in the same statement that replaces the four sets. A direct insert,
+update or delete of those tables is refused, in English and Arabic, and so
+is a change of only one set. When the row is missing, every trigger and
+function that reads the sets refuses the write. `kazmax_option_enabled`
+raises and does not answer that the option is allowed. `kazmax_action_is_public`
+raises and does not answer that the action is private. The private-text cap
+raises and does not return an interval, so no private text is accepted.
+Applying a profile passes the caller's module ids and versions. The database
+refuses when they differ from the row, and it writes nothing. A real start
+calls `install_rules` after the migration runner upgrades. That call reads
+the registries, so it is not a pure database step. The runner is unwired.
+The call is `profiles.rules.install`, and it is the first task of step 9.
+
 Applying again is refused unless the caller passes a reset. A reset records
 the previous profile, version and the choices it replaced (`profile_resets`),
 then writes the new set. A refusal writes nothing. A model provider declares
@@ -1673,7 +1689,8 @@ Still before wiring anything:
    is refused unless the caller resets, and a reset keeps the previous
    choices. A provider declares whether it is local. Government requires
    the residency region. A public action is not auto-approved while
-   approval is required. Nothing is wired.
+   approval is required. The rules fail closed when they were not installed
+   or were changed aside. Nothing is wired.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)
    for modules, and run `scripts/gen_catalog.py --write`.
@@ -1681,6 +1698,9 @@ Still before wiring anything:
    polling, first on the simulator, then on a live account; a local model;
    approvals in Telegram; Postgres. A module's contract becomes `frozen`
    only once a working path runs through it.
+   **First task.** After `MigrationRunner.upgrade` applies the migrations,
+   call `install_rules`. The call is `profiles.rules.install`. It reads the
+   registries, so it is not a pure database step, and the runner is unwired.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -70,6 +70,7 @@ TABLES: dict[str, TableInfo] = {
     "setting_bounds": _g("profiles", D.SYSTEM),
     "profile_resets": _t("profiles", D.ORGANISATION),
     "public_actions": _g("profiles", D.SYSTEM),
+    "profile_rule_installs": _g("profiles", D.SYSTEM),
     "member_preferences": _t("tenancy", D.MEMBERS, True),
     "service_accounts": _t("identity", D.CREDENTIALS),
     "workload_identities": _t("identity", D.CREDENTIALS),

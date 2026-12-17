@@ -4078,6 +4078,112 @@ def test_applying_again_keeps_the_organisations_choices(loaded_schema: None) -> 
     assert result == "ok"
 
 
+def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: None) -> None:
+    """A guard refuses when the rules were not installed, or were changed aside.
+
+    Empty tables, a deleted lock, a partial replace and a stale module list
+    each refuse. The ordinary path still holds.
+    """
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    written: list[str] = []
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, _TENANT, written.append,
+        supplied=None)
+    stale = written[0].replace("0.1.0", "9.9.9")
+    missing = "the rules are not installed. القواعد غير مثبتة."
+    changed = "the rules are changed only by installing them. لا تغير القواعد إلا بتثبيتها."
+    other = "the rules were installed for other modules. ثبتت القواعد لوحدات أخرى."
+    floor = "x.floor.engaged_first"
+    held = "x.workflow.lists.members"
+    result = _script(_FIXTURE + written[0] + _fail(
+        f"delete from profile_locks where entry_id = '{floor}'",
+        changed) + f"""
+        do $$
+        begin
+            if (select count(*) from profile_rule_installs) <> 1 then
+                raise exception 'install-count';
+            end if;
+            if (select installed_at from profile_rule_installs) is null then
+                raise exception 'install-time';
+            end if;
+            if (select digest from profile_rule_installs) is distinct from kazmax_rules_digest() then
+                raise exception 'digest';
+            end if;
+            if not (select modules from profile_rule_installs)
+                @> '[{{"id":"storage","version":"0.1.0"}}]'::jsonb then
+                raise exception 'modules';
+            end if;
+            if kazmax_option_enabled('{_TENANT}', '{floor}') is not true then
+                raise exception 'floor-off';
+            end if;
+            if kazmax_action_is_public('conversations.reply') is not true then
+                raise exception 'reply-private';
+            end if;
+            if kazmax_action_is_public('governor.role_grant') is not false then
+                raise exception 'grant-public';
+            end if;
+        end $$;
+    """ + _fail(
+        f"update tenant_settings set value = to_jsonb(400) "
+        f"where tenant_id = '{_TENANT}' and key = 'conversations.private_text.max_days'",
+        "the setting is beyond its floor") + _fail(
+        f"insert into profile_options (id, tenant_id, option_id, enabled) "
+        f"values (gen_random_uuid(), '{_TENANT}', '{held}', true)",
+        "this option stays off until X answers") + _fail(
+        f"delete from profile_locks where entry_id = '{floor}'",
+        changed) + _fail(
+        "delete from setting_bounds",
+        changed) + _fail(
+        "insert into profile_locks (id, entry_id, module_id, kind) "
+        "values (gen_random_uuid(), 'x.floor.extra', 'networks.x', 'floor')",
+        changed) + _fail(
+        "delete from public_actions where action_id = 'conversations.reply'",
+        changed) + _fail(stale, other) + f"""
+        do $$
+        begin
+            if (select profile_id from profile_installs where tenant_id = '{_TENANT}')
+                is distinct from 'profiles.personal' then
+                raise exception 'stale-wrote';
+            end if;
+            if (select count(*) from profile_resets where tenant_id = '{_TENANT}') <> 0 then
+                raise exception 'stale-reset';
+            end if;
+            if not exists (select 1 from profile_locks where entry_id = '{floor}') then
+                raise exception 'lock-gone';
+            end if;
+        end $$;
+    """ + """
+        set local session_replication_role = replica;
+        delete from profile_rule_installs;
+        delete from profile_locks;
+        delete from profile_module_requires;
+        delete from setting_bounds;
+        delete from public_actions;
+        set local session_replication_role = origin;
+    """ + _fail(
+        f"insert into profile_options (id, tenant_id, option_id, enabled) "
+        f"values (gen_random_uuid(), '{_TENANT}', '{held}', true)",
+        missing) + _fail(
+        f"insert into tenant_settings (id, tenant_id, key, value) "
+        f"values (gen_random_uuid(), '{_TENANT}', 'conversations.private_text.max_days', "
+        f"to_jsonb(400))",
+        missing) + _fail(
+        f"select kazmax_option_enabled('{_TENANT}', '{floor}')",
+        missing) + _fail(
+        "select kazmax_action_is_public('conversations.reply')",
+        missing) + _fail(
+        _private_row("00000000-0000-7000-8000-0000000008a0"),
+        missing))
+    assert result == "ok"
+
+
 def test_a_public_action_is_not_auto_approved_when_approval_is_required(
     loaded_schema: None,
 ) -> None:

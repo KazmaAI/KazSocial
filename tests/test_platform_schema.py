@@ -20,7 +20,7 @@ SQL = schema_sql()
 GLOBAL = frozenset({"tenants", "users", "user_identities", "user_credentials", "user_sessions",
                     "schema_migrations", "tenant_routes", "conv_private_kinds",
                     "profile_locks", "profile_module_requires", "setting_bounds",
-                    "public_actions"})
+                    "public_actions", "profile_rule_installs"})
 POLICY = ("create policy {t}_tenant on {t} using (tenant_id = current_setting('kazmax.tenant_id')::uuid) "
           "with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);")
 _TABLE = re.compile(r"^create table ([a-z_][a-z0-9_]*) \(", re.MULTILINE)

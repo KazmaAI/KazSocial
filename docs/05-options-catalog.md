@@ -48,8 +48,8 @@ calling it raises `NotWired`.
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 0 | 587 |
-| profiles | 11 | 0 | 11 |
-| **all** | **2693** | **65** | **2628** |
+| profiles | 13 | 0 | 13 |
+| **all** | **2695** | **65** | **2630** |
 
 ## core
 
@@ -2924,12 +2924,14 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `profiles.apply` | Apply a profile | تطبيق ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:apply_profile` |
 | `profiles.load` | Load a profile | تحميل ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:load_profile` |
+| `profiles.rules.install` | Install the rules at start | تثبيت القواعد عند البدء | stub | `py:kazmax.modules.profiles.services.profiles:install_rules_at_start` |
 | `profiles.table.profile_installs` | Table: profile installs | جدول: تطبيقات الملفات | stub | `table:profile_installs` |
 | `profiles.table.profile_locks` | Table: locked options | جدول: الخيارات المقفلة | stub | `table:profile_locks` |
 | `profiles.table.profile_module_requires` | Table: module requirements | جدول: متطلبات الوحدات | stub | `table:profile_module_requires` |
 | `profiles.table.profile_modules` | Table: enabled modules | جدول: الوحدات المفعّلة | stub | `table:profile_modules` |
 | `profiles.table.profile_options` | Table: enabled options | جدول: الخيارات المفعّلة | stub | `table:profile_options` |
 | `profiles.table.profile_resets` | Table: profile resets | جدول: إعادات ضبط الملفات | stub | `table:profile_resets` |
+| `profiles.table.profile_rule_installs` | Table: installed rules | جدول: القواعد المثبّتة | stub | `table:profile_rule_installs` |
 | `profiles.table.public_actions` | Table: public actions | جدول: الأفعال العلنية | stub | `table:public_actions` |
 | `profiles.table.setting_bounds` | Table: setting floors | جدول: حدود الإعدادات | stub | `table:setting_bounds` |
 | `profiles.validate` | Check a profile | التحقق من ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:problems` |

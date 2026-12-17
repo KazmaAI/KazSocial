@@ -6,6 +6,6 @@ layer = 3
 kernel = ">=0.1,<1"
 # It will also require events and security once they
 # become modules (docs/08-modules.md, step 3). Until then it uses their legacy contracts.
-requires = ["storage", "effects", "tenancy", "privacy"]
+requires = ["storage", "effects", "tenancy", "privacy", "profiles"]
 table_prefixes = ["conv_"]
 global_tables = ["conv_private_kinds"]

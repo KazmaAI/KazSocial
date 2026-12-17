@@ -2753,4 +2753,5 @@ INTERNAL_TABLES: dict[str, str] = {
     "setting_bounds": "The numeric floor of a setting. Not an organisation's rows.",
     "profile_resets": "Not in the API yet: the profiles module's routes come with the api module.",
     "public_actions": "Action kinds that are public. Not an organisation's rows.",
+    "profile_rule_installs": "The one row that records the installed rules. Not an organisation's rows.",
 }

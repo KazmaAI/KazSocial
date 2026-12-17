@@ -165,3 +165,16 @@ class PublicAction:
     module_id: str
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileRuleInstall:
+    """``profile_rule_installs``: the one row that records an install of the rules."""
+
+    id: UUID
+    installed_at: datetime
+    digest: str
+    modules: list[object]
+    single: bool
+    created_at: datetime
+    updated_at: datetime

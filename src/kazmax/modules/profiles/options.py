@@ -15,6 +15,11 @@ OPTIONS: tuple[Option, ...] = (
     Option(_M + ".validate", _M, B("Check a profile", "التحقق من ملف تعريف"), _CHECK),
     Option(_M + ".apply", _M, B("Apply a profile", "تطبيق ملف تعريف"), _APPLY),
     Option(
+        _M + ".rules.install", _M,
+        B("Install the rules at start", "تثبيت القواعد عند البدء"),
+        "py:kazmax.modules.profiles.services.profiles:install_rules_at_start",
+    ),
+    Option(
         _M + ".table.profile_installs", _M,
         B("Table: profile installs", "جدول: تطبيقات الملفات"),
         "table:profile_installs",
@@ -53,5 +58,10 @@ OPTIONS: tuple[Option, ...] = (
         _M + ".table.public_actions", _M,
         B("Table: public actions", "جدول: الأفعال العلنية"),
         "table:public_actions",
+    ),
+    Option(
+        _M + ".table.profile_rule_installs", _M,
+        B("Table: installed rules", "جدول: القواعد المثبّتة"),
+        "table:profile_rule_installs",
     ),
 )
