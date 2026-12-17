@@ -12,8 +12,7 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is complete. Step 8 has a GO. The leftovers are in. The doc
-rewrite is next. Mismatch count 0.
+Step 7 is complete. Step 8 is complete. Mismatch count 0.
 `core.text.fold` is wired. Step 9 needs its own GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
@@ -35,12 +34,12 @@ rewrite is next. Mismatch count 0.
 |---|---|---|
 | 0 | `kazmax.kernel` | done (step 1) |
 | 1 | storage, backups, security, events, effects, jobs, audit, observability, i18n | done (step 3) |
-| 2 | tenancy, identity, privacy, metering | done (step 3) |
+| 2 | tenancy, identity, privacy, metering, profiles, plugins | done (steps 3 and 8) |
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
 | 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazmax.testing` |
-| 7 | api, ui | step 8 (the UI stack is not decided yet) |
+| 7 | api, ui | stay in `kazmax.api` and `kazmax.ui` (the UI stack is not decided) |
 
 Still legacy, outside `modules/`: `kazmax/api`, `kazmax/ui`, and
 `kazmax/plugins` (discovery, compatibility, signatures and wiring).
@@ -99,18 +98,20 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 8, the doc rewrite
+## Where to pick up: step 9
 
-Step 7 is complete. Step 8 has a GO. The leftovers are settled (docs/08,
-"Step 8 leftovers"). docs/06, docs/07 and AGENTS.md are rewritten for the modules.
-`tests/test_doc_paths.py` checks the paths they name. Nothing is
-wired. Next: mark step 8 complete.
-The web UI stack is still waiting on the owner. The open questions in
-docs/08 are still waiting on X.
+Step 8 is complete. Nothing is wired. Step 9 needs its own GO. The web UI
+stack is still waiting on the owner. The open questions in docs/08 are
+still waiting on X.
 
-Step 9, also after its own GO, starts by calling `install_rules` after
-`MigrationRunner.upgrade`. That call is `profiles.rules.install`. It reads
-the registries, so it is not a pure database step, and the runner is unwired.
+**First task.** After `MigrationRunner.upgrade` applies the migrations,
+call `install_rules`. The call is `profiles.rules.install`. It reads the
+registries, so it is not a pure database step, and the runner is unwired.
+
+The rest of step 9, from docs/08: the first working path is the Personal
+profile, X summons and mentions by polling, first on the simulator, then
+on a live account; a local model; approvals in Telegram; Postgres. A
+module's contract becomes `frozen` only once a working path runs through it.
 
 ## Record of step 6, kept for the rules
 
@@ -221,9 +222,8 @@ These are left for the steps named; none of them blocks step 5.
   `kazmax/api/resources.py`.
 - **Carried from step 3:** permission and role catalogues live in tenancy's
   `services/`, not declaration files. People enums have no bilingual-title
-  gate. `kazmax.authz` is gone from `SUPPORT`. docs/06 still describes the
-  legacy layout apart from the event list. docs/07 and AGENTS.md still
-  describe it. The rewrite is the rest of step 8.
+  gate. `kazmax.authz` is gone from `SUPPORT`. docs/06, docs/07 and
+  AGENTS.md describe the modules.
 - **Waiting on the owner:** the web UI stack. **Waiting on X:** the open
   questions in docs/08 (self-hosted installs, outside models, a public
   company account without consent, reading list members and Space hosts
@@ -277,6 +277,9 @@ Two things to know about the tools:
 - **17 Dec 2026**, step 8, docs/07 and AGENTS.md rewritten for the modules.
   `tests/test_doc_paths.py` fails when a path or a `kazmax` module they
   name is gone. 1,925 tests. 2,695 options. The schema loaded.
+- **17 Dec 2026**, step 8 complete. docs/06, docs/07 and AGENTS.md match
+  the modules. Next, after its own GO: step 9, `profiles.rules.install`
+  after `MigrationRunner.upgrade`. 1,925 tests. 2,695 options.
 - **17 Dec 2026**, step 7, truncate is refused. Row triggers do not see
   TRUNCATE, so each rule table and `conv_private_kinds` has a statement
   trigger. The install check also compares the stored digest with the live

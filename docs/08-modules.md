@@ -1698,8 +1698,10 @@ Still before wiring anything:
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)
    for modules, and run `scripts/gen_catalog.py --write`.
-   The leftovers named in docs/09 are settled first. The map is
-   "Step 8 leftovers" below. The doc rewrite follows that commit.
+   **Done 17 Dec 2026.** The leftovers are mapped under "Step 8 leftovers".
+   The three documents describe the modules. `tests/test_doc_paths.py`
+   checks the paths they name. `kazmax.api` and `kazmax.ui` stay. The web
+   UI stack was not chosen. Nothing is wired.
 9. The first working path: the Personal profile, X summons and mentions by
    polling, first on the simulator, then on a live account; a local model;
    approvals in Telegram; Postgres. A module's contract becomes `frozen`
