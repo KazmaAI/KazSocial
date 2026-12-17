@@ -14,15 +14,15 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 has started.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
-through psycopg. The Personal path and the Company approval path run
-on the simulator. The one command is next.*
+through psycopg. Step 9 is complete on the simulator. The live
+account is the owner's task.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,935 pass, including the schema load when
+- **Tests:** 1,936 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -129,9 +129,15 @@ card on a simulated Telegram API at 127.0.0.1. The member links with a
 one-time code. The tally approves the request. The permit is issued only
 when `kazmax_request_permits` is true, and the reply goes out once.
 
-**Next.** One command that runs the Personal path against disposable
-Postgres and the simulators, prints each step in English and Arabic, and
-the record that step 9 is complete on the simulator.
+**Step 9 is complete on the simulator.** `python scripts/demo.py` runs
+the Personal path, prints each step in English and Arabic, and removes
+its container. The contracts that path ran through, and those still
+unproven, are in docs/08, step 9. A live run still needs, from the
+owner, an X developer app and its keys, the X account and its automated
+label, a Telegram bot token, a local Ollama with a named model, and a
+Postgres. Open questions 1 to 6 in docs/08 still apply to that live run.
+
+**Next.** A live account, which is the owner's task, or step 10.
 
 ## Record of step 6, kept for the rules
 
@@ -286,6 +292,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 9 complete on the simulator. `python scripts/demo.py`
+  runs the Personal path, prints each step in English and Arabic, and
+  removes its container. The contracts the path ran through may be frozen;
+  a live X account, XDK, and the unwired ports stay unproven. 1,936 tests.
+  2,695 options. The schema loaded. Next: the owner's live run, or step 10.
 - **17 Dec 2026**, step 9, Company approvals in Telegram. A linked member
   approves a card on a simulated bot. The tally approves the request, the
   permit uses `kazmax_request_permits`, and the reply is sent once. An

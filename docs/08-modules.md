@@ -1744,8 +1744,36 @@ Still before wiring anything:
    chat user, a member without `approval.decide`, a forged webhook, an
    expired card, a draft edited after the card, and one approval of a
    two-person request do not post. The bot token is a vault reference and
-   is not part of the request URL. The one command is next. The live
-   account is still the owner's task.
+   is not part of the request URL. **Step 9 is complete on the simulator.**
+   `python scripts/demo.py` runs the Personal
+   path on disposable Postgres published at 127.0.0.1, the X simulator and
+   a loopback model, prints each step in English and Arabic, and removes
+   the container. A test runs that command.
+
+   The path ran through these contracts, which may now be frozen:
+   `kazmax.start` (registries, migrations, `profiles.rules.install`);
+   `DatabasePort.transaction` on the psycopg adapter; profile apply for
+   Personal and Company; the conversation store methods the path calls
+   (accounts, people, intake, drafts, versions, publications); the effect
+   journal's begin, finish, perform and reconcile; `FlowService.run` and
+   the answer slot; `Governor.decide` and `Governor.permit`, including
+   `kazmax_request_permits`; `NetworkPort` capabilities, floors, check,
+   connect, reply, send_private and reconcile, on the X simulator; the
+   fence and `draft_reply`; the Telegram adapter's webhook check, parse
+   and card send, and the approval card tables.
+
+   Still unproven, so not frozen: the XDK client and a live X account;
+   `NetworkPort.fetch_new`, delete, publish and webhooks; subject
+   classification and moderation classifiers; memory and knowledge;
+   the HTTP API and the UI; a connection pool; every chat app except
+   the simulated Telegram bot; a live Telegram bot.
+
+   A live run needs, from the owner: an X developer app and its keys,
+   the X account and its automated label, a Telegram bot token, a local
+   Ollama with a named model, and a Postgres. Open questions 1 to 6
+   below still apply to that live run. Question 8 applies if the model
+   is Grok through the xAI API. Question 7 does not. The live account
+   remains the owner's task.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
@@ -1913,7 +1941,9 @@ Only the ids that named an X account or an X app changed. Moving every
 permission into `permissions.py` would rename the whole catalogue so each
 id sits under a module prefix. That rename is not part of this step.
 
-`KEPT_UNTIL` in `tests/test_no_x_names_below_networks.py` is empty.
+`KEPT_UNTIL` in `tests/test_no_x_names_below_networks.py` holds catalogue
+copy that still names a platform. Step 10, when the developer guide
+renames that copy, clears it.
 
 ## Open questions
 
