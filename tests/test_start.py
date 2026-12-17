@@ -41,6 +41,9 @@ class MemoryVault:
         self._values = values
 
     async def reveal_connection(self, ref: str) -> str:
+        return await self.reveal(ref)
+
+    async def reveal(self, ref: str) -> str:
         try:
             return self._values[ref]
         except KeyError as exc:

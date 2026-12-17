@@ -14,15 +14,15 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 has started.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
-through psycopg. The Personal path runs on the simulator. The governor
-fails closed and names no platform. The Company path is next.*
+through psycopg. The Personal path and the Company approval path run
+on the simulator. The one command is next.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,933 pass, including the schema load when
+- **Tests:** 1,935 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -124,10 +124,14 @@ error, an unknown circuit mode. Public actions come from
 `kazmax_action_is_public`. The post quota is the floor `x.floor.post_quota`.
 Contracts stay unfrozen until the demo command records which ones that path used.
 
-**Next.** The Company profile on the simulator: the same reply, with
-approval required. A card goes to a staff member through the Telegram
-channel adapter and a simulated Telegram API on 127.0.0.1. Then one
-command that runs the Personal path.
+The Company path now runs on the simulator. A public reply waits for a
+card on a simulated Telegram API at 127.0.0.1. The member links with a
+one-time code. The tally approves the request. The permit is issued only
+when `kazmax_request_permits` is true, and the reply goes out once.
+
+**Next.** One command that runs the Personal path against disposable
+Postgres and the simulators, prints each step in English and Arabic, and
+the record that step 9 is complete on the simulator.
 
 ## Record of step 6, kept for the rules
 
@@ -282,6 +286,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 9, Company approvals in Telegram. A linked member
+  approves a card on a simulated bot. The tally approves the request, the
+  permit uses `kazmax_request_permits`, and the reply is sent once. An
+  unlinked user, a member without the right, a forged webhook, an expired
+  card, a superseded draft and a single approval of a two-person request
+  do not post. The bot token stays in the vault. 1,935 tests. 2,695 options.
+  The schema loaded. Next: the one command.
 - **17 Dec 2026**, step 9, the governor fails closed. A missing database, a
   missing profile setting, a read error and an unknown circuit mode each
   refuse with their own reason. Public actions come from the registry.

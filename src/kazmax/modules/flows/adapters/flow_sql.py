@@ -144,6 +144,17 @@ async def _insert_run(session, ctx, run: FlowRun) -> None:
     )
 
 
+async def finish_waiting(adapter, ctx, run_id, decision_id) -> None:
+    async def work(session):
+        await session.execute(
+            "update flow_runs set status = 'done', decision_id = %s "
+            "where id = %s and status = 'waiting_for_approval'",
+            (decision_id, run_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
 async def release_answer(adapter, ctx, account_id, post_key: str) -> None:
     async def work(session):
         await session.execute(

@@ -98,6 +98,7 @@ def test_wired_options_are_few_and_real() -> None:
     )
     assert wired_adapters == [
         "approvals.kill_switch.postgres",
+        "channel.telegram",
         "conversations.store.postgres",
         "effects.journal.postgres",
         "flows.store.postgres",

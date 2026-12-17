@@ -296,6 +296,18 @@ async def _insert_version(session, ctx, version: DraftVersion) -> None:
     )
 
 
+async def add_version(adapter, ctx, version: DraftVersion) -> int:
+    async def work(session):
+        await _insert_version(session, ctx, version)
+        await session.execute(
+            "update conv_drafts set current_version = %s where id = %s",
+            (version.number, version.draft_id),
+        )
+        return version.number
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def get_draft(adapter, ctx, draft_id: DraftId) -> Draft:
     async def work(session):
         row = await session.fetch_one("select * from conv_drafts where id = %s", (draft_id,))

@@ -21,7 +21,7 @@ calling it raises `NotWired`.
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 0 | 80 |
-| channels | 100 | 1 | 99 |
+| channels | 100 | 2 | 98 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 13 | 1 | 12 |
-| **all** | **2695** | **104** | **2591** |
+| **all** | **2695** | **105** | **2590** |
 
 ## core
 
@@ -1034,7 +1034,7 @@ calling it raises `NotWired`.
 | `channel.table.channel_messages` | Table: chat messages | جدول: رسائل المحادثات | stub | `table:channel_messages` |
 | `channel.table.channel_outbox` | Table: chat outbox | جدول: صندوق صادر المحادثات | stub | `table:channel_outbox` |
 | `channel.teams` | Microsoft Teams | مايكروسوفت تيمز | stub | `py:kazmax.modules.channels.teams.adapters.teams:TeamsChannel` |
-| `channel.telegram` | Telegram | تيليجرام | stub | `py:kazmax.modules.channels.telegram.adapters.telegram:TelegramChannel` |
+| `channel.telegram` | Telegram | تيليجرام | wired | `py:kazmax.modules.channels.telegram.adapters.telegram:TelegramChannel` |
 | `channel.threads` | Replies in threads | الردود داخل السلاسل | stub | `py:kazmax.modules.channels.services.service:ChannelService.reply_in_thread` |
 | `channel.threema` | Threema Work | ثريما للأعمال | stub | `py:kazmax.modules.channels.adapters.threema:ThreemaChannel` |
 | `channel.viber` | Viber | فايبر | stub | `py:kazmax.modules.channels.adapters.viber:ViberChannel` |

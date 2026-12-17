@@ -418,6 +418,20 @@ class Governor:
         if setting == "none":
             return None
         if setting == "required":
+            try:
+                request_id = await self._permitting_request(ctx, proposed)
+            except _NoDatabase:
+                return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
+            except Exception:
+                return self._deny(
+                    ctx, proposed, None, CheckStep.APPROVAL,
+                    "The approval could not be read.", "تعذّر قراءة الاعتماد.",
+                )
+            if request_id is not None:
+                return self._decision(
+                    ctx, proposed, None, Outcome.ALLOW, None, None, (),
+                    approval_request_id=request_id,
+                )
             return self._decision(
                 ctx, proposed, None, Outcome.ASK, CheckStep.APPROVAL,
                 _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."), (),
@@ -426,6 +440,47 @@ class Governor:
             ctx, proposed, None, CheckStep.APPROVAL,
             "Public approval is not a known value.", "قيمة اعتماد العلن غير معروفة.",
         )
+
+    async def _open_request(self, ctx: Context, proposed: ProposedAction, draft_id, version: int):
+        """Open one approval request for the live draft. The tally approves it, not this method."""
+        account = await self._people.get_account(ctx, proposed.account_id)
+        request_id = new_id()
+        now = datetime.now(timezone.utc)
+
+        async def work(session):
+            policy = await session.fetch_one(
+                "select id, required_approvals, expires_after_s from approval_policies "
+                "where action = %s and active order by priority desc, id limit 1",
+                (proposed.action,),
+            )
+            required = 1 if policy is None else int(policy["required_approvals"])
+            seconds = 86400 if policy is None else int(policy["expires_after_s"])
+            policy_id = None if policy is None else policy["id"]
+            await session.execute(
+                "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
+                "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
+                "required_approvals, expires_at, summary) "
+                "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s)",
+                (
+                    request_id, ctx.tenant_id, policy_id, account.workspace_id,
+                    proposed.interaction_id, draft_id, version, required,
+                    now + timedelta(seconds=seconds), "A public reply is waiting.",
+                ),
+            )
+            return request_id
+
+        return await self._database.transaction(ctx, work)
+
+    async def _mark_executed(self, ctx: Context, request_id) -> None:
+        """Record that the approved request was sent. A second permit then fails."""
+
+        async def work(session):
+            await session.execute(
+                "update approval_requests set executed_at = now() where id = %s and executed_at is null",
+                (request_id,),
+            )
+
+        await self._database.transaction(ctx, work)
 
     async def save_circuit(self, ctx: Context, circuit: Circuit) -> None:
         """Add or change a circuit; the change is audited."""
@@ -550,6 +605,7 @@ class Governor:
     def _decision(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None, outcome: Outcome,
         step: CheckStep | None, reason: Bilingual | None, floors: tuple[str, ...],
+        approval_request_id=None,
     ) -> Decision:
         del ctx
         return Decision(
@@ -563,8 +619,26 @@ class Governor:
             use=use,
             interaction_id=proposed.interaction_id,
             person_id=proposed.person_id,
+            approval_request_id=approval_request_id,
             floor_ids=floors,
         )
+
+    async def _permitting_request(self, ctx: Context, proposed: ProposedAction):
+        if proposed.interaction_id is None:
+            return None
+
+        async def work(session):
+            rows = await session.fetch_all(
+                "select id from approval_requests where subject_id = %s and status = 'approved' "
+                "and executed_at is null order by created_at",
+                (proposed.interaction_id,),
+            )
+            return [row["id"] for row in rows]
+
+        for request_id in await self._database.transaction(ctx, work):
+            if await self._request_permits(ctx, request_id):
+                return request_id
+        return None
 
     def _deny(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None, step: CheckStep,

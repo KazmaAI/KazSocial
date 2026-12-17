@@ -130,7 +130,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         return await store_sql.create_draft(self, ctx, draft, first)
 
     async def add_version(self, ctx: Context, version: DraftVersion) -> int:
-        self._not_wired()
+        return await store_sql.add_version(self, ctx, version)
 
     async def get_draft(self, ctx: Context, draft_id: DraftId) -> Draft:
         return await store_sql.get_draft(self, ctx, draft_id)

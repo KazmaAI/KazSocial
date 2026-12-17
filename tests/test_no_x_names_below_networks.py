@@ -21,9 +21,9 @@ SRC = ROOT / "src" / "kazmax"
 # (path relative to the repository, token, the step that removes it).
 # Step 8 cleared this list. A later step adds a row only for a name it
 # cannot rename or move yet.
-# Catalogue titles and notes still name a platform. This step does not rename
-# published copy. A new string in a service, including the governor, is not here.
-_STEP = "step 9 keeps catalogue copy until it moves"
+# Catalogue titles and notes still name a platform. Step 10 renames that copy
+# in the developer guide. A new string in a service is not here.
+_STEP = "step 10, when the developer guide renames copy"
 KEPT_UNTIL: tuple[tuple[str, str, str], ...] = (
     ("src/kazmax/modules/behaviour/options.py", "X", _STEP),
     ("src/kazmax/modules/conversations/options.py", "X", _STEP),

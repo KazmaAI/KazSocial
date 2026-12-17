@@ -326,7 +326,7 @@ async def _slot_held(adapter, ctx, interaction_id) -> bool:
     flows = adapter.config.get("flows")
     if flows is None:
         return False
-    holding = {"queued", "running", "waiting_for_approval", "done", "unknown"}
+    holding = {"queued", "running", "done", "unknown"}
     actions = {"flows.answer", "flows.send_private"}
     runs = await flows.runs_for_interaction(ctx, interaction_id)
     return any(run.action_id in actions and run.status.value in holding for run in runs)

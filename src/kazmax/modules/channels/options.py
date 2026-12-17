@@ -161,6 +161,7 @@ OPTIONS = (
     Option('channel.telegram', "channels",
         B('Telegram', 'تيليجرام'),
         'py:kazmax.modules.channels.telegram.adapters.telegram:TelegramChannel',
+        status=Status.WIRED,
         notes="Port from Kazma's gw/adapters/telegram_*.py (receive, parse, send, keyboards, speech).",),
     Option('channel.discord', "channels",
         B('Discord', 'ديسكورد'),

@@ -1734,8 +1734,18 @@ Still before wiring anything:
    written above. An unknown mode refuses. Public actions are read with
    `kazmax_action_is_public`, the same list as `public_actions`. The governor
    does not name a platform: the feature check uses the account's network,
-   and the post quota is the floor `x.floor.post_quota`. The Company path
-   is next. The live account is still the owner's task.
+   and the post quota is the floor `x.floor.post_quota`. **Company path,
+   done 17 Dec 2026, on the simulator.** The same reply with
+   `governor.public_approval` required sends a card through the Telegram
+   adapter to a simulated bot on 127.0.0.1. The member is linked with a
+   one-time code. Accepting the card writes `approval_decisions`, the tally
+   sets the request approved, and `Governor.permit` refuses unless
+   `kazmax_request_permits` is true. The reply is sent once. An unlinked
+   chat user, a member without `approval.decide`, a forged webhook, an
+   expired card, a draft edited after the card, and one approval of a
+   two-person request do not post. The bot token is a vault reference and
+   is not part of the request URL. The one command is next. The live
+   account is still the owner's task.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

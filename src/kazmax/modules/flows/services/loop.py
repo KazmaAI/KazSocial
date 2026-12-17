@@ -41,6 +41,7 @@ class FlowService:
         self, store: FlowStorePort, conversations: ConversationStorePort | None = None,
         registries: object | None = None, governor: object | None = None,
         effects: object | None = None, network: object | None = None, drafting: object | None = None,
+        approvals: object | None = None,
     ) -> None:
         self._store = store
         self._conversations = conversations
@@ -49,6 +50,7 @@ class FlowService:
         self._effects = effects
         self._network = network
         self._drafting = drafting
+        self._approvals = approvals
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
@@ -236,6 +238,8 @@ class FlowService:
             person_id=audience, text=version.text,
         )
         decision = await self._governor.decide(ctx, proposed, use)
+        if decision.outcome is GovernorOutcome.ASK:
+            return await self._wait(ctx, interaction, draft, version, flow, flow_action, audience, decision)
         if decision.outcome is not GovernorOutcome.ALLOW:
             await self._store.start_run(ctx, FlowRun(
                 id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id,
@@ -250,6 +254,97 @@ class FlowService:
                 "The governor refused this. رفض الضابط هذا.", policy_id=floor,
             )
         permit = await self._governor.permit(ctx, decision.id)
+        _ignored, result = await self._deliver(
+            ctx, interaction, draft, version, network_action, audience, permit,
+        )
+        if result.outcome is Outcome.UNKNOWN:
+            status = FlowRunStatus.UNKNOWN
+        elif result.outcome is Outcome.DONE:
+            status = FlowRunStatus.DONE
+        else:
+            status = FlowRunStatus.FAILED
+        run = FlowRun(
+            id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id, action_id=flow_action,
+            status=status, ask_kind=AskKind.QUESTION, interaction_id=interaction.id,
+            account_id=interaction.account_id, person_id=audience, draft_id=draft.id,
+            decision_id=decision.id,
+        )
+        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+            await self._store.start_run(ctx, run)
+            return run.id, result
+        key = hashlib.sha256(f"{interaction.account_id}:{interaction.external_id}".encode()).hexdigest()
+        answer = FlowAnswer(id=new_id(), account_id=interaction.account_id, post_key=key)
+        run = FlowRun(
+            id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
+            ask_kind=run.ask_kind, interaction_id=run.interaction_id, account_id=run.account_id,
+            person_id=run.person_id, draft_id=run.draft_id, decision_id=run.decision_id,
+            answer_id=answer.id,
+        )
+        await self._store.start_reply(ctx, run, answer)
+        if decision.approval_request_id is not None and self._approvals is not None:
+            await self._approvals.mark_sent(ctx, decision.approval_request_id)
+        return run.id, result
+
+    async def _publish_approved(self, ctx: Context, interaction_id: InteractionId) -> EffectResult:
+        """Send the reply that an approved request now permits. One send."""
+        runs = await self._store.runs_for_interaction(ctx, interaction_id)
+        waiting = next(
+            (run for run in runs if run.status is FlowRunStatus.WAITING_FOR_APPROVAL), None,
+        )
+        if waiting is None or waiting.draft_id is None:
+            raise PolicyRefused(
+                "Nothing is waiting for approval. لا شيء ينتظر الاعتماد.", policy_id="approval",
+            )
+        interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        draft = await self._conversations.get_draft(ctx, waiting.draft_id)
+        version = (await self._conversations.versions(ctx, waiting.draft_id))[-1]
+        use = UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
+        proposed = ProposedAction(
+            action="conversations.reply", account_id=interaction.account_id,
+            interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
+        )
+        decision = await self._governor.decide(ctx, proposed, use)
+        if decision.outcome is not GovernorOutcome.ALLOW or decision.approval_request_id is None:
+            raise PolicyRefused(
+                "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
+                policy_id="approval",
+            )
+        permit = await self._governor.permit(ctx, decision.id)
+        _run_id, result = await self._deliver(
+            ctx, interaction, draft, version, "conversations.reply", interaction.person_id, permit,
+        )
+        await self._store.finish_waiting(ctx, waiting.id, decision.id)
+        if self._approvals is not None:
+            await self._approvals.mark_sent(ctx, decision.approval_request_id)
+        return result
+
+    async def _wait(self, ctx, interaction, draft, version, flow, flow_action, audience, decision):
+        if self._approvals is None:
+            raise PolicyRefused(
+                "A person must approve this first. يجب أن يعتمد شخص هذا أولا.", policy_id="approval",
+            )
+        runs = await self._store.runs_for_interaction(ctx, interaction.id)
+        if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
+            raise PolicyRefused(
+                "This reply is already waiting. هذا الرد ينتظر بالفعل.", policy_id="approval",
+            )
+        await self._approvals.open_card(ctx, interaction, draft, version, decision)
+        run_id = FlowRunId(new_id())
+        answer = FlowAnswer(
+            id=new_id(), account_id=interaction.account_id,
+            post_key=hashlib.sha256(
+                f"{interaction.account_id}:{interaction.external_id}".encode(),
+            ).hexdigest(),
+        )
+        await self._store.start_reply(ctx, FlowRun(
+            id=run_id, flow_id=None if flow is None else flow.id, action_id=flow_action,
+            status=FlowRunStatus.WAITING_FOR_APPROVAL, ask_kind=AskKind.QUESTION,
+            interaction_id=interaction.id, account_id=interaction.account_id, person_id=audience,
+            draft_id=draft.id, decision_id=decision.id, answer_id=answer.id,
+        ), answer)
+        return run_id, None
+
+    async def _deliver(self, ctx, interaction, draft, version, network_action, audience, permit):
         account = await self._conversations.get_account(ctx, interaction.account_id)
         now = datetime.now(timezone.utc)
         publication_id = new_id()
@@ -290,32 +385,7 @@ class FlowService:
             )
             return result
 
-        result = await self._effects.perform(ctx, intent, act, autonomous=True)
-        if result.outcome is Outcome.UNKNOWN:
-            status = FlowRunStatus.UNKNOWN
-        elif result.outcome is Outcome.DONE:
-            status = FlowRunStatus.DONE
-        else:
-            status = FlowRunStatus.FAILED
-        run = FlowRun(
-            id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id, action_id=flow_action,
-            status=status, ask_kind=AskKind.QUESTION, interaction_id=interaction.id,
-            account_id=interaction.account_id, person_id=audience, draft_id=draft.id,
-            decision_id=decision.id,
-        )
-        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
-            await self._store.start_run(ctx, run)
-            return run.id, result
-        key = hashlib.sha256(f"{interaction.account_id}:{interaction.external_id}".encode()).hexdigest()
-        answer = FlowAnswer(id=new_id(), account_id=interaction.account_id, post_key=key)
-        run = FlowRun(
-            id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
-            ask_kind=run.ask_kind, interaction_id=run.interaction_id, account_id=run.account_id,
-            person_id=run.person_id, draft_id=run.draft_id, decision_id=run.decision_id,
-            answer_id=answer.id,
-        )
-        await self._store.start_reply(ctx, run, answer)
-        return run.id, result
+        return None, await self._effects.perform(ctx, intent, act, autonomous=True)
 
 
 def _trigger_matches(registries, network_id: str, trigger_id: str, kind: str) -> bool:
