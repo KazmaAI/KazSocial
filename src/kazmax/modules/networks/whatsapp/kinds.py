@@ -73,8 +73,44 @@ FLOORS = (
           "طلب الإيقاف ينهي الإرسال"),
         "The shared opt-out words apply. A stop made off WhatsApp is honoured too."),
     Declaration(
-        "whatsapp.floor.no_public_post",
-        B("No public feed post",
-          "لا منشور في خلاصة عامة"),
-        "Publish stays on NetworkPort for a network that has a feed. This module does not."),
+        "whatsapp.floor.no_impersonation",
+        B("Do not impersonate another business",
+          "لا انتحال لعمل آخر"),
+        "Business Messaging Policy, 23 Sep 2026, section 1."),
+    Declaration(
+        "whatsapp.floor.human_escalation",
+        B("Automation has a way to reach a person",
+          "للأتمتة طريق إلى شخص"),
+        "Section 2: in-chat transfer, phone, email, web, a store, or a support form."),
+    Declaration(
+        "whatsapp.floor.data_for_messaging",
+        B("Use WhatsApp data only to message that person",
+          "بيانات واتساب للمراسلة مع ذلك الشخص فقط"),
+        "Section 3: other than the thread, only what the conversation needs."),
+    Declaration(
+        "whatsapp.floor.no_sensitive_identifiers",
+        B("Do not ask for a full card, account or identity number",
+          "لا طلب لرقم بطاقة أو حساب أو هوية كامل"),
+        "Section 3."),
+    Declaration(
+        "whatsapp.floor.no_health",
+        B("No health information where the law forbids it",
+          "لا معلومات صحية حيث يمنعها النظام"),
+        "Section 3: no telemedicine or health data where the rules forbid it."),
+    Declaration(
+        "whatsapp.floor.no_forward_chat",
+        B("Do not forward one customer's chat to another",
+          "لا إعادة توجيه محادثة عميل إلى عميل آخر"),
+        "Section 3."),
+    Declaration(
+        "whatsapp.floor.prohibited_use",
+        B("No prohibited organisation, activity or good",
+          "لا جهة أو نشاط أو سلعة محظورة"),
+        "Section 4, including the listed goods. Section 5 is the narrow exception."),
+    Declaration(
+        "whatsapp.floor.government_use",
+        B("Political and security use is refused",
+          "الاستخدام السياسي والأمني مرفوض"),
+        "A government entity uses a Solution Provider. Parties, campaigns, "
+        "law enforcement, the military and intelligence are prohibited."),
 )

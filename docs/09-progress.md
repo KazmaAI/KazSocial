@@ -12,8 +12,8 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is under review repair
-(approval cards, lifts and the reply window are repaired; floors and
-conformance are not).
+(approval cards, lifts, the reply window and floors are repaired;
+conformance is not).
 Mismatch count 0.
 `core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
@@ -22,12 +22,12 @@ Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,882 pass, including the schema load when
+- **Tests:** 1,884 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 31, in `src/kazmax/modules/`, with 2,661 options in the
+- **Modules:** 31, in `src/kazmax/modules/`, with 2,681 options in the
   catalogue. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
@@ -251,6 +251,9 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b repair, floors. Instagram can publish. The missing
+  feed on Messenger and WhatsApp is a capability. The WhatsApp Business
+  Messaging Policy was opened. 1,884 tests. 2,681 options.
 - **17 Dec 2026**, step 6b repair, lifts and the reply window. Deleted content
   stays deleted. A lift is not in the future. A private send is true or false,
   and an unknown window refuses. `none` and `timed` are different. A template

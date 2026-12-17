@@ -615,9 +615,10 @@ Shared contract changes, because the conversations shape was X-shaped:
 | `OutgoingContent.template_id` (`MessageTemplateId`) | The approved template a send uses. |
 | `NetworkPort.accept_challenge` | Echo a subscription challenge before the organisation is known. `XNetwork` and `SimulatedNetwork` implement it and raise `NotWired`. |
 
-`publish` stays on `NetworkPort`. These three modules do not publish a public
-feed post (`*.floor.no_public_post`). A later module can own Instagram
-publishing without editing this one. The account id on the network is
+`publish` stays on `NetworkPort`. Instagram has a public feed
+(`CAPABILITIES.public_posts` is true). Messenger and WhatsApp do not
+(`public_posts` is false). That is a capability, not a floor. The account id
+on the network is
 `conv_accounts.external_id`. The details table stores only the extra id:
 Instagram `page_id` (empty when there is no Page), WhatsApp
 `messaging_account_id`. Messenger's Page id is the external id, so its
@@ -650,7 +651,10 @@ was found beyond these.
 | Say that a reply is automated, at the start, after a long gap, and when a person hands the chat to automation. California and Germany are called out on the page | `instagram.floor.disclosure` |
 | One private reply to a comment, within 7 days. A live comment only during the broadcast. The conversation continues only after the person answers, and then inside the standard window | `instagram.floor.one_private_reply` |
 | News messaging, sponsored messages and one-time notifications are not on the Instagram Messaging API | `instagram.floor.no_news_or_sponsor` |
-| This module does not publish a public feed post | `instagram.floor.no_public_post` |
+| Content Publishing, updated 20 Oct 2026. Image, carousel (up to 20, counts as one post), reel (`REELS`) and story (`STORIES`) are published through the API. The Rate Limit section says 100 API-published posts in a 24-hour moving period. The carousel limitations on the same page say 50. A send checks `content_publishing_limit`. JPEG only. No shopping tags and no filters | `instagram.floor.publishing_limit`. The publishes are stubs: `instagram.publish.image`, `instagram.publish.carousel`, `instagram.publish.reel`, `instagram.publish.story` |
+| Comment moderation, updated 8 Dec 2026. A public reply, hide, and delete are outward stubs. Do not reply to a hidden comment. Do not reply in public to a live comment. A reply to a reply is attached to the top-level comment | `instagram.floor.no_hidden_reply`, `instagram.floor.no_live_public_reply`. Kinds: `instagram.comment.reply`, `instagram.comment.hide`, `instagram.comment.delete` |
+| A mention in a comment or a caption is delivered by the mentions webhook. Story mentions and story replies are delivered by the messaging webhook. Do not store or cache story-mention media. The mentions edge does not cover stories | `instagram.floor.no_story_media_cache`. Interaction kinds: `instagram.mention.comment`, `instagram.mention.caption`, `instagram.story.mention`, `instagram.story.reply`. `instagram.mention.reply` is the outward reply |
+| Media and account insights are readable. Story metrics last about 24 hours. That is an API fact, not a floor | Stubs `instagram.insights.media` and `instagram.insights.account` |
 
 **WhatsApp.** Pages read: [Service messages](https://developers.facebook.com/docs/whatsapp/conversation-types/)
 (updated 4 Nov 2026),
@@ -658,12 +662,15 @@ was found beyond these.
 (updated 16 Jun 2026), and the
 [AI Providers pricing policy](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/ai-providers.md)
 (terms updated 15 Jan 2026; the page notes a UK update on 15 Dec 2026).
-The Business Messaging Policy at business.whatsapp.com/policy was not opened
-as a full page: unverified. The opt-in clause in the developer page and the
-Help Center article (a person writing first is not opt-in for a later
-proactive message) are the strict reading. The Commerce Policy was not read:
-unverified, and no commerce feature is declared. Policy enforcement (updated
-21 May 2026) describes penalties. It adds no send rule.
+The Business Messaging Policy was opened on 17 Dec 2026 at
+https://whatsappbusiness.com/policy/ (business.whatsapp.com/policy redirects
+there). Last updated 23 Sep 2026. The opt-in, 24-hour window, approved
+template, stop, impersonation, escalation, data, sensitive identifiers,
+health, forwarding, prohibited use and government rules below are from that
+page. The Commerce section of the same page says a catalog must follow the
+Meta Commerce Policy. That policy's own page was not opened: unverified, and
+no commerce feature is declared. Policy enforcement (updated 21 May 2026)
+describes penalties. It adds no send rule.
 
 | Rule | Floor |
 |---|---|
@@ -672,7 +679,11 @@ unverified, and no commerce feature is declared. Policy enforcement (updated
 | Outside the window, only a template the network approved | `whatsapp.floor.template_approved` |
 | Honour a stop, including one made off WhatsApp. The shared opt-out words also apply | `whatsapp.floor.opt_out` |
 | AI Providers may offer a general-purpose assistant only where Meta is legally required to allow it. Whether a self-hosted business agent is an AI Provider is not settled on the page. KazmaX does not offer a general-purpose assistant. A business answering its own customers, with opt-in, inside the window or by an approved template, is the service-message case | `whatsapp.floor.no_general_assistant` |
-| This module does not publish a public feed post | `whatsapp.floor.no_public_post` |
+| Do not impersonate another business | `whatsapp.floor.no_impersonation` |
+| Automation inside the window needs a prompt path to a person: in-chat transfer, phone, email, web, a store, or a support form | `whatsapp.floor.human_escalation` |
+| Data from WhatsApp, other than the thread, is used only to message that person. Do not ask for a full card, account or identity number. No health information where the law forbids it. Do not forward one customer's chat to another | `whatsapp.floor.data_for_messaging`, `whatsapp.floor.no_sensitive_identifiers`, `whatsapp.floor.no_health`, `whatsapp.floor.no_forward_chat` |
+| Section 4 prohibits listed organisations, activities and goods. Section 5 is the narrow country exception | `whatsapp.floor.prohibited_use` |
+| A government entity uses a Solution Provider. Political parties, campaigns, law enforcement, the military and intelligence are prohibited | `whatsapp.floor.government_use` |
 
 **Messenger.** The same policy page as Instagram, read in full. Private
 replies on that page: one message within 7 days of a comment or a visitor
@@ -688,7 +699,7 @@ not hybrid and not the Get Started button.
 | An automated bot answers within 30 seconds | `messenger.floor.respond_quickly` |
 | One private reply within 7 days of a comment or a visitor post | `messenger.floor.one_private_reply` |
 | One follow-up after the person asks. The token is used once and expires within a year | `messenger.floor.one_time_notice` |
-| This module does not publish a public feed post | `messenger.floor.no_public_post` |
+| Messenger has no public feed. That is `CAPABILITIES.public_posts` false, not a floor | |
 
 ## X tables, table by table
 

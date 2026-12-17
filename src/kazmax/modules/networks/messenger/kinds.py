@@ -82,9 +82,4 @@ FLOORS = (
         B("One follow-up after the person asks",
           "متابعة واحدة بعد أن يطلب الشخص"),
         "The token is used once and expires within a year. Not available on Instagram."),
-    Declaration(
-        "messenger.floor.no_public_post",
-        B("No public feed post",
-          "لا منشور في خلاصة عامة"),
-        "Publish stays on NetworkPort for a network that has a feed. This module does not."),
 )

@@ -36,6 +36,44 @@ def _ctx() -> Context:
     return Context(tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="test")
 
 
+def test_a_missing_feed_is_a_capability() -> None:
+    from kazmax.modules.networks.instagram.adapters.network import CAPABILITIES as instagram
+    from kazmax.modules.networks.messenger.adapters.network import CAPABILITIES as messenger
+    from kazmax.modules.networks.whatsapp.adapters.network import CAPABILITIES as whatsapp
+
+    floors = set(build_registries(find_builtin()).ids(RegistryKind.FLOORS))
+    assert instagram.public_posts is True
+    assert messenger.public_posts is False
+    assert whatsapp.public_posts is False
+    assert "instagram.floor.no_public_post" not in floors
+    assert "messenger.floor.no_public_post" not in floors
+    assert "whatsapp.floor.no_public_post" not in floors
+    assert "instagram.floor.publishing_limit" in floors
+    assert "whatsapp.floor.government_use" in floors
+
+
+def test_instagram_publish_and_comment_stubs_are_not_wired() -> None:
+    from kazmax.modules.networks.instagram import kinds
+
+    cases = (
+        (kinds.publish_image, "instagram.publish.image", ("a", "https://example.test/a.jpg")),
+        (kinds.publish_carousel, "instagram.publish.carousel", ("a", "child")),
+        (kinds.publish_reel, "instagram.publish.reel", ("a", "https://example.test/a.mp4")),
+        (kinds.publish_story, "instagram.publish.story", ("a", "https://example.test/a.jpg", "IMAGE")),
+        (kinds.publishing_limit, "instagram.publishing_limit", ("a",)),
+        (kinds.reply_comment, "instagram.comment.reply", ("a", "comment", "text")),
+        (kinds.hide_comment, "instagram.comment.hide", ("a", "comment", True)),
+        (kinds.delete_comment, "instagram.comment.delete", ("a", "comment")),
+        (kinds.reply_mention, "instagram.mention.reply", ("a", "media", "text")),
+        (kinds.read_media_insights, "instagram.insights.media", ("a", "media")),
+        (kinds.read_account_insights, "instagram.insights.account", ("a",)),
+    )
+    for fn, option_id, args in cases:
+        with pytest.raises(NotWired) as caught:
+            fn(_ctx(), *args)
+        assert caught.value.option_id == option_id
+
+
 def test_each_network_is_registered_with_its_private_kinds_and_its_floors() -> None:
     reg = build_registries(find_builtin())
     for module_id, network in zip(_MODULES, _NETWORKS, strict=True):

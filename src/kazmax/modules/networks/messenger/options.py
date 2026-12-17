@@ -65,8 +65,4 @@ OPTIONS = (
        "One follow-up after the person asks",
        "متابعة واحدة بعد أن يطلب الشخص",
        "kazmax.modules.networks.messenger.kinds:FLOORS"),
-    _o("messenger.floor.no_public_post",
-       "No public feed post",
-       "لا منشور في خلاصة عامة",
-       "kazmax.modules.networks.messenger.kinds:FLOORS"),
 )

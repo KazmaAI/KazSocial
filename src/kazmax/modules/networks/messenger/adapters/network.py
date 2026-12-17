@@ -25,6 +25,7 @@ from kazmax.modules.conversations.ports import (
     NetworkCapabilities,
     NetworkDeletion,
     NetworkFloor,
+    NetworkId,
     NetworkPort,
     OutgoingContent,
     PersonProfile,
@@ -43,6 +44,15 @@ def hub_signature_matches(secret: bytes, body: bytes, header: str) -> bool:
     if len(presented) != len(digest):
         return False
     return hmac.compare_digest(digest, presented)
+
+
+# Messaging only. No public feed. capabilities() is unwired and does not return this.
+CAPABILITIES = NetworkCapabilities(
+    network=NetworkId("messenger.network"),
+    public_posts=False,
+    private_messages=True,
+    reply_window=True,
+)
 
 
 class MessengerNetwork(Adapter, NetworkPort):

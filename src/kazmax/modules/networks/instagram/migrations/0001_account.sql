@@ -24,7 +24,9 @@ create policy instagram_account_details_tenant on instagram_account_details usin
 -- Private interaction kinds of this network. A public kind is not inserted.
 insert into conv_private_kinds (id, kind)
     values
-        ('00000000-0000-7000-8000-0000000000d1', 'instagram.private_message');
+        ('00000000-0000-7000-8000-0000000000d1', 'instagram.private_message'),
+        ('00000000-0000-7000-8000-0000000000d7', 'instagram.story.mention'),
+        ('00000000-0000-7000-8000-0000000000d9', 'instagram.story.reply');
 
 -- This module stores no content copy. The trigger handles the event and
 -- does not write text back. Conversations clears the shared rows.
