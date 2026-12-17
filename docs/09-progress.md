@@ -23,7 +23,7 @@ file was edited for that proof.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,971 pass, including the schema load when
+- **Tests:** 1,973 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -31,7 +31,9 @@ file was edited for that proof.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,696 options in the
-  catalogue. `profiles` holds the loader and the validator. `plugins` holds
+  catalogue. No built-in option moved from stub to wired. The examples
+  gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
+  and `slack.send_card`. `profiles` holds the loader and the validator. `plugins` holds
   the installation record. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
@@ -105,8 +107,11 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up: step 12
 
-Step 11 is complete on the simulator. Step 12 is the Codex findings this
-step did not settle, then the STUCK lists. The review is
+Step 11 is complete on the simulator. The three review defects on
+`6e29dae` and `ab6f719` are closed: a send before `NotWired` is caught,
+the working example methods are their own wired options, and a second
+Slack button press inside five minutes changes nothing. Step 12 is the
+Codex findings this step did not settle, then the STUCK lists. The review is
 `docs/reviews/2026-12-17-codex-guide-review.md`. Do not weaken a gate to
 close one.
 
@@ -141,6 +146,7 @@ top of each only says what the proof wired.
 
 The check (`python -m kazmax.testing`, `src/kazmax/testing/`):
 
+- Bluesky `accept_challenge`, `receive` and `verify_webhook`, and Slack `handshake`, raise `NotWired` while the port marks them pure. The check reports that. It reported the same four lines on `ab6f719`.
 - Bluesky 1 and 5: the check wants `NotWired` from a stub, and the prose wants a verdict and a capabilities object.
 - Slack 11 and 35: an empty webhook must not return true, and the check does not apply the staff-channel rules the guide states.
 
@@ -378,6 +384,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 11 review repairs. The check reaches a send that a
+  `None` guard used to hide. `publish` and `send_message` raise before any
+  request. `fetch_new`, `reply` and `send_card` are their own wired options,
+  aimed at the simulator through `base_url`. A second signed Slack button
+  press inside five minutes adds no decision and no execution.
+  1,973 tests. 2,696 options. No built-in option moved from stub to wired.
+  The schema loaded. Next: step 12.
 - **17 Dec 2026**, step 11 complete. Bluesky polls and replies on
   127.0.0.1. Slack verifies the v0 signature and sends the card on
   127.0.0.1. One test installs both entry points and runs both paths

@@ -101,7 +101,9 @@ def test_spam_and_size_floors_refuse() -> None:
     assert _allowed(private, "bluesky.floor.private_consent") is False
 
 
-def test_publish_calls_the_http_port_and_does_not_finish() -> None:
+def test_publish_raises_before_any_request() -> None:
+    """A stub publish raises NotWired and records no request."""
+
     class Fake:
         def __init__(self) -> None:
             self.calls: list[object] = []
@@ -115,14 +117,43 @@ def test_publish_calls_the_http_port_and_does_not_finish() -> None:
         text = "hello from a made-up test"
 
     fake = Fake()
-    adapter = BlueskyNetwork({"http": fake})
+    adapter = BlueskyNetwork({"http": fake, "base_url": "http://127.0.0.1"})
     with pytest.raises(NotWired):
         asyncio.run(adapter.publish(object(), object(), object(), Content()))
-    assert fake.calls
-    assert getattr(fake.calls[0], "url") == "https://127.0.0.1/bluesky"
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.publish(object(), None, object(), Content()))
-    assert len(fake.calls) == 1
+    assert fake.calls == []
+
+
+def test_covers_uses_permit_allows() -> None:
+    """The reply permit check is Permit.allows: tenant, action, network, account, expiry."""
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from kazmax.kernel.ids import TenantId
+    from kazmax.kernel.permit import Permit
+    from kazmax_bluesky_network.adapters.network import _covers
+
+    tenant = TenantId(uuid4())
+    now = datetime.now(timezone.utc)
+    ctx = SimpleNamespace(tenant_id=tenant)
+
+    def permit(**changed: object) -> Permit:
+        fields: dict[str, object] = {
+            "id": uuid4(), "tenant_id": tenant, "action": "conversations.reply",
+            "network": "bluesky.network", "account": "acct", "decision_id": uuid4(),
+            "issued_at": now, "expires_at": now + timedelta(seconds=20),
+        }
+        fields.update(changed)
+        return Permit(**fields)  # type: ignore[arg-type]
+
+    assert _covers(ctx, permit(), "acct") is True
+    assert _covers(ctx, permit(tenant_id=TenantId(uuid4())), "acct") is False
+    assert _covers(ctx, permit(action="conversations.publish"), "acct") is False
+    assert _covers(ctx, permit(network="other.network"), "acct") is False
+    assert _covers(ctx, permit(), "other") is False
+    old = now - timedelta(seconds=40)
+    assert _covers(ctx, permit(issued_at=old, expires_at=old + timedelta(seconds=20)), "acct") is False
+    assert _covers(ctx, None, "acct") is False
 
 
 def test_the_simulator_keeps_text_inside_the_process() -> None:

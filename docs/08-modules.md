@@ -1942,6 +1942,23 @@ Still before wiring anything:
     through the `kazmax.modules` entry points and runs both paths in the
     same process as the step 9 X and Telegram paths. The assertion is
     the one named above, not "src/kazmax contains no slack name".
+    **Repairs, 17 Dec 2026.** The check calls every method that is not
+    pure with a recording HTTP client, the safe config keys that module
+    reads (`base_url`, `allow_private`, `now`, `timeout_s`), and present
+    arguments. A guard on `None` cannot hide a send. A request recorded
+    before `NotWired` fails. The negative control has the same shape as
+    the example `publish` and `send_message`. A stub method that returns
+    once that path is open fails too. A method is wired when an option
+    anchored at that method is wired. Otherwise the class option decides.
+    `bluesky.fetch_new`, `bluesky.reply.send` and `slack.send_card` are
+    wired. The simulator address is `base_url` in the adapter
+    configuration. The class options stay stubs, so `publish` and
+    `send_message` raise before any request. `BlueskyNetwork._covers`
+    calls `Permit.allows` with the tenant, the action, the network, the
+    account and the time. A second delivery of the same signed Slack
+    button press, inside the five-minute window, adds no approval
+    decision, no governor decision, no publication and no effect. The
+    card is already accepted, so the desk returns before another write.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -262,16 +262,47 @@ def _decision_problems(cls: type, name: str, value: object) -> list[str]:
     return out
 
 
+class _Recorded:
+    """A successful JSON answer. It opens no socket."""
+
+    status = 200
+    body = (
+        b'{"external_id":"made-up","ts":"1","ok":true,'
+        b'"result":{"message_id":"1"},"items":[]}'
+    )
+
+
 class _RecordingHttp:
     """Records requests. A stub must not call it before raising NotWired."""
 
     def __init__(self) -> None:
         self.calls: list[object] = []
 
-    async def request(self, ctx: object, request: object) -> object:
+    async def request(self, ctx: object, request: object) -> _Recorded:
         del ctx
         self.calls.append(request)
-        return request
+        return _Recorded()
+
+
+class _Arg:
+    """A present argument. It is not a secret and it has no address of its own."""
+
+    text = "made-up"
+    title = "title"
+    body = "body"
+    buttons = ()
+    extras: dict[str, object] = {}
+    language = "en"
+    tenant_id = None
+
+
+#: Config values that keep a send on the loopback address and do not open a store.
+_SAFE_CONFIG = {
+    "base_url": "http://127.0.0.1",
+    "allow_private": True,
+    "now": 1_700_000_000,
+    "timeout_s": 10.0,
+}
 
 
 def _marked_pure(cls: type, name: str) -> bool:
@@ -339,14 +370,86 @@ def _pure_result_problems(cls: type, name: str, value: object) -> list[str]:
     return []
 
 
+def _is_config(node: ast.AST) -> bool:
+    if isinstance(node, ast.Attribute) and node.attr == "config":
+        return True
+    return isinstance(node, ast.Name) and node.id == "config"
+
+
+def _config_keys(cls: type) -> set[str]:
+    """Config keys the adapter's module reads. A comment is not a read."""
+    module = sys.modules.get(cls.__module__)
+    try:
+        source = inspect.getsource(module) if module is not None else ""
+    except (OSError, TypeError):
+        return set()
+    if not source:
+        return set()
+    keys: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr != "get" or not _is_config(node.func.value) or not node.args:
+                continue
+            key = node.args[0]
+        elif isinstance(node, ast.Subscript) and _is_config(node.value):
+            key = node.slice
+        else:
+            continue
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            keys.add(key.value)
+    return keys
+
+
+def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
+    """A recording client, plus every safe dependency this module reads."""
+    config: dict[str, object] = {"http": http}
+    for key in _config_keys(cls):
+        if key in _SAFE_CONFIG:
+            config[key] = _SAFE_CONFIG[key]
+    return config
+
+
+def _method_wired(cls: type, name: str, options: dict[str, Option], class_wired: bool) -> bool:
+    """A method option anchored at the method wins. Otherwise the class option."""
+    anchor = f"py:{cls.__module__}:{cls.__qualname__}.{name}"
+    found = [opt for opt in options.values() if opt.anchor == anchor]
+    if found:
+        return all(opt.status is Status.WIRED for opt in found)
+    return class_wired
+
+
+def _reachable_args(method: object) -> tuple[list[object], dict[str, object]]:
+    """Present arguments, so a guard on None does not hide a later send."""
+    args: list[object] = []
+    kwargs: dict[str, object] = {}
+    for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
+        if p.name == "self":
+            continue
+        if p.name == "body":
+            value: object = b"{}"
+        elif p.name in {"headers", "query"}:
+            value = {}
+        elif p.name == "secret":
+            value = ""
+        else:
+            value = _Arg()
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            args.append(value)
+        elif p.kind is p.KEYWORD_ONLY:
+            kwargs[p.name] = value
+    return args, kwargs
+
+
 def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option]) -> list[str]:
     """Check every adapter, stub or wired.
 
     A pure method is called with a fixture and its result is checked. It is
-    not asked to raise ``NotWired``. Any other method of a stub raises
-    ``NotWired`` for its option id and does not call HTTP first. A wired
-    adapter is built and checked the same way. A method that returns is not
-    asked to raise.
+    not asked to raise ``NotWired``. Any other method is called with a
+    recording HTTP client and the safe config keys its module reads, and with
+    present arguments, so a send is reachable. A stub raises ``NotWired`` for
+    its option id and does not call HTTP first. A method whose own option is
+    wired, or whose class option is wired, may return. A request recorded
+    before ``NotWired`` is a problem either way.
     """
     out = []
     loop = asyncio.new_event_loop()
@@ -355,11 +458,11 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
             opt = options.get(getattr(cls, "option_id", ""))
             if opt is None:
                 continue
-            wired = opt.status is Status.WIRED
+            class_wired = opt.status is Status.WIRED
             where = f"{cls.__module__}:{cls.__qualname__}"
             http = _RecordingHttp()
             try:
-                inst = cls({"http": http})
+                inst = cls(_adapter_config(cls, http))
             except TypeError:
                 try:
                     inst = cls()
@@ -373,7 +476,8 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                 method = getattr(inst, name)
                 http.calls.clear()
                 marked = _marked_pure(cls, name)
-                args, kwargs = _fixture_args(method) if marked else _empty_args(method)
+                wired = _method_wired(cls, name, options, class_wired)
+                args, kwargs = _fixture_args(method) if marked else _reachable_args(method)
                 try:
                     result = method(*args, **kwargs)
                     if inspect.isasyncgen(result):
@@ -402,19 +506,6 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
     finally:
         loop.close()
     return out
-
-
-def _empty_args(method: object) -> tuple[list[object], dict[str, object]]:
-    args: list[object] = []
-    kwargs: dict[str, object] = {}
-    for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
-        if p.name == "self":
-            continue
-        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
-            args.append(None)
-        elif p.kind is p.KEYWORD_ONLY:
-            kwargs[p.name] = None
-    return args, kwargs
 
 
 # -- source rules -----------------------------------------------------------

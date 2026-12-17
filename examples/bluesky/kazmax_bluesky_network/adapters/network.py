@@ -1,8 +1,8 @@
 """The network adapter. Stub methods raise NotWired. HTTP uses HttpClientPort.
 
-Bluesky does not call this process. Intake is polling (``fetch_new``), which
-stays unwired so this package does not call Bluesky. There is no documented
-inbound webhook header and no subscription handshake.
+Bluesky does not call this process. Intake is polling (``fetch_new``).
+``fetch_new`` and ``reply`` post to ``base_url`` from configuration. There is
+no documented inbound webhook header and no subscription handshake.
 """
 
 from __future__ import annotations
@@ -13,9 +13,8 @@ from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.ports import (
     FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort, ProposedAction,
 )
-from kazmax_bluesky_network.checks import empty_secret_refused, outward_action
+from kazmax_bluesky_network.checks import empty_secret_refused
 from kazmax_bluesky_network.kinds import FLOORS, INTAKE
-from kazmax_bluesky_network.http_call import post_json
 from kazmax_bluesky_network.ports import BlueskyPort
 
 
@@ -40,18 +39,7 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def publish(self, ctx, permit, account_id, content):
-        del account_id
-        if outward_action(permit) == "refused":
-            self._not_wired()
-        if ctx is None or content is None:
-            self._not_wired()
-        client = self.config.get("http")
-        if client is None:
-            self._not_wired()
-        text = getattr(content, "text", "")
-        if not isinstance(text, str):
-            text = ""
-        await post_json(ctx, client, "https://127.0.0.1/bluesky", text.encode())
+        del ctx, permit, account_id, content
         self._not_wired()
 
     async def read_note(self, ctx, note_id):

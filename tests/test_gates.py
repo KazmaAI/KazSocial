@@ -185,6 +185,79 @@ def test_a_pure_method_answers_and_a_send_before_not_wired_is_caught() -> None:
     assert any("sent before raising NotWired" in item for item in found)
 
 
+def test_a_guarded_send_before_not_wired_is_caught() -> None:
+    """The same shape as the example adapters: None raises, a client then sends."""
+
+    class Outward(Port):
+        @abstractmethod
+        async def publish(self, ctx, permit, account_id, content):
+            """An outward call."""
+
+        @abstractmethod
+        async def send_message(self, ctx, connection, chat_id, message):
+            """An outward call."""
+
+    class Early(Adapter, Outward):
+        option_id = "core.sample"
+
+        async def publish(self, ctx, permit, account_id, content):
+            del permit, account_id
+            if ctx is None or content is None:
+                self._not_wired()
+            client = self.config.get("http")
+            if client is None:
+                self._not_wired()
+            await client.request(ctx, object())
+            self._not_wired()
+
+        async def send_message(self, ctx, connection, chat_id, message):
+            del connection, chat_id
+            if ctx is None or message is None:
+                self._not_wired()
+            client = self.config.get("http")
+            if client is None:
+                self._not_wired()
+            await client.request(ctx, object())
+            self._not_wired()
+
+    opt = Option("core.sample", Area.CORE, B, f"py:{__name__}:Early", Status.STUB)
+    found = gates.stub_problems([Early], {"core.sample": opt})
+    assert any("publish: sent before raising NotWired" in item for item in found)
+    assert any("send_message: sent before raising NotWired" in item for item in found)
+
+
+def test_a_stub_that_returns_once_the_send_is_reachable_is_caught() -> None:
+    """A stub that returns only when the client and the address are present."""
+
+    class Poll(Port):
+        @abstractmethod
+        async def fetch_new(self, ctx, account_id, cursor):
+            """An outward call."""
+
+    class Returns(Adapter, Poll):
+        option_id = "core.sample"
+
+        async def fetch_new(self, ctx, account_id, cursor):
+            del cursor
+            if ctx is None or account_id is None:
+                self._not_wired()
+            client = self.config.get("http")
+            if client is None or not self.config.get("base_url"):
+                self._not_wired()
+            await client.request(ctx, object())
+            return "fetched"
+
+    stub = Option("core.sample", Area.CORE, B, f"py:{__name__}:Returns", Status.STUB)
+    found = gates.stub_problems([Returns], {"core.sample": stub})
+    assert any("returned instead of raising NotWired" in item for item in found)
+    wired = Option(
+        "core.sample.fetch_new", Area.CORE, B,
+        f"py:{Returns.__module__}:{Returns.__qualname__}.fetch_new", Status.WIRED,
+    )
+    allowed = gates.stub_problems([Returns], {"core.sample": stub, wired.id: wired})
+    assert not any("fetch_new" in item for item in allowed)
+
+
 def test_stub_that_does_not_raise_is_caught() -> None:
     opt = Option("core.sample", Area.CORE, B, f"py:{__name__}:_ReturningStub", Status.STUB)
     found = gates.stub_problems([_ReturningStub], {"core.sample": opt})

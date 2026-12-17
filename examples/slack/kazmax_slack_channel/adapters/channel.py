@@ -7,11 +7,10 @@ from collections.abc import Mapping
 from kazmax.kernel.base import Adapter
 from kazmax.modules.channels.ports import ChannelPort
 from kazmax_slack_channel.checks import slack_signature_ok, text_within_limit
-from kazmax_slack_channel.http_call import post_json
 
 
 class SlackChannel(Adapter, ChannelPort):
-    """A stub staff channel. Replace NotWired in one method when you wire it."""
+    """Staff channel. A stub method raises NotWired. send_card posts to base_url."""
 
     option_id = "slack.channel"
 
@@ -28,18 +27,7 @@ class SlackChannel(Adapter, ChannelPort):
         return slack_signature_ok(headers if isinstance(headers, Mapping) else {}, payload, secret, now)
 
     async def send_message(self, ctx, connection, chat_id, message):
-        del connection, chat_id
-        if ctx is None or message is None:
-            self._not_wired()
-        client = self.config.get("http")
-        if client is None:
-            self._not_wired()
-        text = getattr(message, "text", "")
-        if not isinstance(text, str):
-            text = ""
-        if not text_within_limit(text):
-            self._not_wired()
-        await post_json(ctx, client, "https://127.0.0.1/slack", text.encode())
+        del ctx, connection, chat_id, message
         self._not_wired()
 
     async def acknowledge(self, ctx, connection, callback_ref, text):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _AREA = "slack.channel"
 _PKG = "kazmax_slack_channel"
@@ -22,4 +22,9 @@ OPTIONS = (
            B("Card bound to the shown version", "بطاقة مربوطة بالإصدار المعروض"),
            f"py:{_PKG}.checks:version_shown",
            notes="An approval matches only the draft version on the card. The governor owns the decision."),
+    Option("slack.send_card", _AREA,
+           B("Send an approval card", "إرسال بطاقة اعتماد"),
+           f"py:{_PKG}.adapters.channel:SlackChannel.send_card",
+           status=Status.WIRED,
+           notes="Wired. The simulator address is base_url in the adapter configuration."),
 )

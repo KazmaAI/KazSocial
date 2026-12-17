@@ -101,14 +101,13 @@ def test_handshake_stays_unwired() -> None:
         asyncio.run(adapter.handshake({}, {}, b""))
 
 
-def test_send_message_calls_the_http_port_and_does_not_finish() -> None:
+def test_send_message_raises_before_any_request() -> None:
+    """A stub send raises NotWired and records no request."""
     fake = _FakeHttp()
-    adapter = SlackChannel({"http": fake})
+    adapter = SlackChannel({"http": fake, "base_url": "http://127.0.0.1"})
     with pytest.raises(NotWired):
         asyncio.run(adapter.send_message(object(), object(), "chat", _Message("hello from the desk")))
-    assert fake.calls
-    assert getattr(fake.calls[0], "url") == "https://127.0.0.1/slack"
-    assert b"secret://" not in getattr(fake.calls[0], "body")
+    assert fake.calls == []
 
 
 def test_a_long_message_is_not_sent() -> None:

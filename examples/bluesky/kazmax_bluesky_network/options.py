@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _AREA = "bluesky.network"
 _PKG = "kazmax_bluesky_network"
 
 
-def _py(option_id: str, en: str, ar: str, anchor: str, notes: str = "") -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes)
+def _py(
+    option_id: str, en: str, ar: str, anchor: str, notes: str = "",
+    status: Status = Status.STUB,
+) -> Option:
+    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, status=status, notes=notes)
 
 
 _KINDS = f"{_PKG}.kinds"
@@ -37,6 +40,14 @@ OPTIONS = (
     _py("bluesky.reply", "Reply", "رد",
         f"{_KINDS}:PUBLIC_ACTIONS",
         "A public reply. NetworkPort.reply."),
+    _py("bluesky.fetch_new", "Poll for new posts", "استطلاع المنشورات الجديدة",
+        f"{_PKG}.adapters.network:BlueskyNetwork.fetch_new",
+        "Wired. The simulator address is base_url in the adapter configuration.",
+        Status.WIRED),
+    _py("bluesky.reply.send", "Send a reply", "إرسال رد",
+        f"{_PKG}.adapters.network:BlueskyNetwork.reply",
+        "Wired. The simulator address is base_url. A permit must cover the call.",
+        Status.WIRED),
     _py("bluesky.quote", "Quote", "اقتباس",
         f"{_KINDS}:PUBLIC_ACTIONS"),
     _py("bluesky.repost", "Repost", "إعادة نشر",

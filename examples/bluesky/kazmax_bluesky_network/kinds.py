@@ -3,8 +3,7 @@
 Intake is polling. Bluesky's HTTP API is request and response. The firehose
 and Jetstream are websockets this module would open. The Jetstream webhooks
 page is this process calling out. Bluesky does not call the module, and no
-inbound webhook header is documented. ``fetch_new`` is the polling path and
-stays unwired.
+inbound webhook header is documented. ``fetch_new`` polls ``base_url``.
 """
 
 from __future__ import annotations
