@@ -14,16 +14,16 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 has started.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
-through psycopg. Outbound HTTP goes through the pinned client. The
-empty webhook secret is the remaining check. The live account is the
-owner's task.*
+through psycopg. Outbound HTTP goes through the pinned client. An
+empty webhook secret refuses the update. Step 9 is complete on the
+simulator. The live account is the owner's task.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,942 pass, including the schema load when
+- **Tests:** 1,943 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -136,11 +136,16 @@ loopback, and private addresses only when `allow_private` is set, and
 refuses a public address. The Telegram token is in the Bot API path, as
 read on 17 Dec 2026, and the client masks it. `python scripts/demo.py`
 runs the Personal path, prints each step in English and Arabic, and
-removes its container.
+removes its container. An empty or missing webhook secret refuses every
+update. A connection without one stays disabled and cannot be set active.
 
-**Next.** An empty webhook secret must refuse every update, and a
-connection without one must not be activated. Then step 9 is complete
-on the simulator.
+**Step 9 is complete on the simulator.** A live run still needs, from
+the owner, an X developer app and its keys, the X account and its
+automated label, a Telegram bot token, a local Ollama with a named
+model, and a Postgres. Open questions 1 to 6 in docs/08 still apply to
+that live run.
+
+**Next.** A live account, which is the owner's task, or step 10.
 
 ## Record of step 6, kept for the rules
 
@@ -295,6 +300,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 9 complete on the simulator. An empty webhook
+  secret refuses every update, on Telegram and on every other webhook
+  and signature check. A connection without one stays disabled. 1,943
+  tests. 2,695 options. The schema loaded. Next: the owner's live run,
+  or step 10.
 - **17 Dec 2026**, step 9, one HTTP client. Telegram and Ollama call
   `HttpClientPort`. httpx 0.29.0 (BSD-3-Clause) is pinned in
   `kazmax.modules.security.adapters`. `check_address` allows Ollama's

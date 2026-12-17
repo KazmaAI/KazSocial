@@ -44,7 +44,13 @@ class ApprovalDesk:
     async def receive(self, ctx: Context, headers, body: bytes) -> None:
         """A verified webhook links a code or decides a card. A bad secret changes nothing."""
         connection = self._connection()
-        secret = await self._channel.config["secrets"].reveal(connection.secret_refs["webhook_secret"])
+        ref = connection.secret_refs.get("webhook_secret", "")
+        vault = self._channel.config.get("secrets")
+        if not ref or vault is None:
+            return
+        secret = await vault.reveal(ref)
+        if not isinstance(secret, str) or not secret.strip():
+            return
         if not await self._channel.verify_webhook(headers, body, secret):
             return
         for message in await self._channel.parse_webhook(headers, body):

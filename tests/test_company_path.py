@@ -348,6 +348,20 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         raise
     except Exception as exc:
         assert _TOKEN not in str(exc)
+    bare = new_id()
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, workspace_id, kind, name) values "
+        f"('{bare}', '{_TENANT}', '{_WORKSPACE}', 'channel.telegram', 'bare')"
+    )
+    status = await ready.migrator.fetch_text(
+        f"select status from channel_connections where id = '{bare}'"
+    )
+    assert status == "disabled"
+    with pytest.raises(Exception) as caught:
+        await ready.migrator.execute(
+            f"update channel_connections set status = 'active' where id = '{bare}'"
+        )
+    assert "channel_connections_secret_to_activate" in str(caught.value)
 
 
 def _hook(secret: str) -> dict[str, str]:
@@ -441,8 +455,9 @@ async def _connection(ready):
     )
     await ready.migrator.execute(
         "insert into channel_connections (id, tenant_id, workspace_id, kind, name, "
-        "bot_token_ref_id, signing_secret_ref_id) values "
-        f"('{connection}', '{_TENANT}', '{_WORKSPACE}', 'channel.telegram', 'desk', '{bot}', '{hook}')"
+        "bot_token_ref_id, signing_secret_ref_id, status) values "
+        f"('{connection}', '{_TENANT}', '{_WORKSPACE}', 'channel.telegram', 'desk', "
+        f"'{bot}', '{hook}', 'active')"
     )
     return bot, hook, connection
 

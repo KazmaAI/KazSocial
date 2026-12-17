@@ -46,11 +46,16 @@ class TelegramChannel(Adapter, ChannelPort):
         import hmac
 
         del body
+        # An empty secret must not compare equal to a missing header.
+        if not secret or not secret.strip():
+            return False
         found = ""
         for key, value in headers.items():
             if key.lower() == "x-telegram-bot-api-secret-token":
                 found = value
                 break
+        if not found or len(found) != len(secret):
+            return False
         return hmac.compare_digest(found, secret)
 
     async def handshake(
@@ -92,6 +97,11 @@ class TelegramChannel(Adapter, ChannelPort):
         ),)
 
     async def connect(self, ctx: Context, connection: ChannelConnection, webhook_url: str) -> ConnectionCheck:
+        del ctx, webhook_url
+        if not await _webhook_secret(self, connection):
+            return ConnectionCheck(
+                ok=False, problems=("The webhook secret is missing. سر الويب هوك غير موجود.",),
+            )
         self._not_wired()
 
     async def disconnect(self, ctx: Context, connection: ChannelConnection) -> None:
@@ -231,6 +241,18 @@ async def _post(adapter, ctx: Context, connection: ChannelConnection, method: st
         return str(data["result"]["message_id"])
     except (KeyError, TypeError):
         raise ConfigError("The channel refused the send. رفضت القناة الإرسال.") from None
+
+
+async def _webhook_secret(adapter, connection: ChannelConnection) -> str:
+    """The configured webhook secret, or empty when it is missing."""
+    ref = connection.secret_refs.get("webhook_secret", "")
+    vault = adapter.config.get("secrets")
+    if not ref or vault is None:
+        return ""
+    revealed = await vault.reveal(ref)
+    if not isinstance(revealed, str) or not revealed.strip():
+        return ""
+    return revealed
 
 
 async def _token(adapter, connection: ChannelConnection) -> str:

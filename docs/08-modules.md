@@ -1760,7 +1760,9 @@ Still before wiring anything:
    `python scripts/demo.py` runs the Personal path on disposable Postgres
    published at 127.0.0.1, the X simulator and a loopback model, prints
    each step in English and Arabic, and removes the container. A test runs
-   that command. The empty webhook secret is the remaining check.
+   that command. An empty or missing webhook secret refuses every update.
+   A connection without one stays disabled and cannot be set active.
+   **Step 9 is complete on the simulator.**
 
    The path ran through these contracts, which may now be frozen:
    `kazmax.start` (registries, migrations, `profiles.rules.install`);
@@ -1772,14 +1774,15 @@ Still before wiring anything:
    `kazmax_request_permits`; `NetworkPort` capabilities, floors, check,
    connect, reply, send_private and reconcile, on the X simulator; the
    fence and `draft_reply`; the Telegram adapter's webhook check, parse
-   and card send, and the approval card tables.
+   and card send, and the approval card tables; `security.http.pinned`
+   (httpx 0.29.0, BSD-3-Clause), including the address check and the
+   masked bot token; an empty webhook secret, which refuses the update.
 
    Still unproven, so not frozen: the XDK client and a live X account;
    `NetworkPort.fetch_new`, delete, publish and webhooks; subject
    classification and moderation classifiers; memory and knowledge;
    the HTTP API and the UI; a connection pool; every chat app except
-   the simulated Telegram bot; a live Telegram bot; an empty webhook
-   secret, which still compares equal to a missing header.
+   the simulated Telegram bot; a live Telegram bot.
 
    A live run needs, from the owner: an X developer app and its keys,
    the X account and its automated label, a Telegram bot token, a local
