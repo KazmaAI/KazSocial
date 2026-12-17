@@ -1,0 +1,21 @@
+id = "place.profile"
+version = "1"
+title_en = "Place"
+title_ar = "مكان"
+
+# Naming the module turns on the modules it requires.
+modules = ["place.network"]
+
+# Floors are not listed. Held ids are not listed. Both stay as declared.
+options_on = [
+    "place.network",
+    "place.publish",
+]
+
+[settings]
+"place.reply.max_chars" = 200
+
+[[notices]]
+en = "Read the network's current terms before you turn a public action on."
+ar = "اقرأ شروط الشبكة الحالية قبل تشغيل إجراء علني."
+source = "docs/08-modules.md"

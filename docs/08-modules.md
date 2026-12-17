@@ -1790,6 +1790,26 @@ Still before wiring anything:
    below still apply to that live run. Question 8 applies if the model
    is Grok through the xAI API. Question 7 does not. The live account
    remains the owner's task.
+10. A starter and a guide, so an outside developer can build a module for
+    any platform without editing KazmaX.
+    **Part 1, done 17 Dec 2026.** `templates/network` and
+    `templates/channel` are complete packages: a manifest, ports, kinds,
+    options in English and Arabic, settings, a stub adapter, a webhook
+    check that refuses an empty secret, outbound HTTP through
+    `HttpClientPort`, migrations with `tenant_id` and forced row security,
+    a simulator, and tests. A network migration also inserts private kinds
+    and a trigger `after insert or update of kind, lifted_at` on
+    `conv_network_deletions`. `scripts/new_module.py` copies one starter
+    into a new folder and fills in the platform name and the id prefix.
+    `python -m kazmax.testing` loads the installed package through the
+    `kazmax.modules` entry point, beside the built-in modules, and runs
+    `kazmax.testing.network` or `kazmax.testing.channel`. It then applies
+    that module's migrations on a disposable Postgres listening on
+    127.0.0.1, next to the built-in schema, and reads each of the module's
+    tables as a role that is not a superuser and does not bypass row
+    security. Each problem is printed in English and Arabic, with what to
+    do. The container is removed at the end. Nothing calls a live network.
+    **Part 2** is the developer guide, in English and in Arabic.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

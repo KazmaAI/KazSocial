@@ -1,0 +1,16 @@
+id = "place.profile"
+version = "1"
+title_en = "Place channel"
+title_ar = "قناة مكان"
+
+modules = ["place.channel"]
+
+options_on = ["place.channel"]
+
+[settings]
+"place.link.code_minutes" = 10
+
+[[notices]]
+en = "A staff channel has no public interactions. Link a member with a one-time code."
+ar = "قناة الموظفين بلا تفاعلات علنية. اربط العضو برمز يستخدم مرة واحدة."
+source = "src/kazmax/modules/channels/ports.py"

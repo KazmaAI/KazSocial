@@ -1,0 +1,610 @@
+"""Check one outside module and print each problem in English and Arabic.
+
+``python -m kazmax.testing`` checks every module offered through the
+``kazmax.modules`` entry points. A module id argument checks that module only.
+The database is a new Postgres on 127.0.0.1. The container is removed at the end.
+No live network is called.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import time
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from kazmax.kernel.loader import ModuleInfo
+
+_IMAGE = "pgvector/pgvector:pg16"
+_CONTAINER = "kazmax-module-check"
+_DATABASE = "kazmax_check_test"
+_TENANT = "00000000-0000-7000-8000-0000000000c1"
+_OTHER = "00000000-0000-7000-8000-0000000000c2"
+_WORKSPACE = "00000000-0000-7000-8000-0000000000c3"
+_ACCOUNT = "00000000-0000-7000-8000-0000000000c4"
+_SKIP = object()
+_ROLE = "kazmax_check_probe"
+
+
+@dataclass(frozen=True, slots=True)
+class Explained:
+    """One problem, and what the developer does about it, in both languages."""
+
+    en: str
+    ar: str
+    do_en: str
+    do_ar: str
+
+
+def _item(en: str, ar: str, do_en: str, do_ar: str) -> Explained:
+    return Explained(en, ar, do_en, do_ar)
+
+
+# (needle, Arabic statement, what to do in English, what to do in Arabic)
+_REMEDIES: tuple[tuple[str, str, str, str], ...] = (
+    ("different Arabic",
+     "العنوان العربي ناقص أو يطابق الإنجليزي.",
+     "Give the manifest an English title and a different Arabic title.",
+     "امنح البيان عنوانا إنجليزيا وعنوانا عربيا مختلفا."),
+    ("no id prefix",
+     "الوحدة بلا بادئة لمعرّفاتها.",
+     "Set prefixes in module.toml. Every id must start with one of them.",
+     "ضع prefixes في module.toml. كل معرّف يبدأ بإحداها."),
+    ("not under its prefixes",
+     "معرّف خارج بادئات الوحدة.",
+     "Change the id so it starts with a prefix in module.toml.",
+     "غيّر المعرّف ليبدأ ببادئة في module.toml."),
+    ("not dotted lowercase",
+     "المعرّف ليس أحرفا صغيرة بنقاط.",
+     "Use lowercase words separated by dots, such as river.network.",
+     "استخدم كلمات صغيرة تفصلها نقاط، مثل river.network."),
+    ("is declared by",
+     "المعرّف معلن في أكثر من وحدة.",
+     "Keep the id in one module.",
+     "أبق المعرّف في وحدة واحدة."),
+    ("no tuple",
+     "ملف التصريح بلا الصف المطلوب.",
+     "Add the missing tuple in that file.",
+     "أضف الصف الناقص في ذلك الملف."),
+    ("cannot be imported",
+     "تعذّر استيراد ملف من الوحدة.",
+     "Fix the import error named in the English line.",
+     "أصلح خطأ الاستيراد المذكور في السطر الإنجليزي."),
+    ("imports ",
+     "الوحدة تستورد ما لا يجوز لها.",
+     "Import the kernel, your package, or the ports of a module you require.",
+     "استورد النواة أو حزمتك أو منافذ وحدة تذكرها في requires."),
+    ("has no column",
+     "حقل في السجل بلا عمود في الجدول.",
+     "Add the column, or remove the field. The docstring names the table.",
+     "أضف العمود أو احذف الحقل. سطر التوثيق الأول يسمي الجدول."),
+    ("no 'tenant_id uuid not null'",
+     "الجدول بلا tenant_id uuid not null.",
+     "Add tenant_id uuid not null to the table.",
+     "أضف tenant_id uuid not null إلى الجدول."),
+    ("row level security not enabled",
+     "أمن الصفوف غير مفعّل.",
+     "Enable row level security on the table.",
+     "فعّل أمن الصفوف على الجدول."),
+    ("row level security not forced",
+     "أمن الصفوف غير مفروض.",
+     "Force row level security on the table.",
+     "افرض أمن الصفوف على الجدول."),
+    ("no row security policy",
+     "الجدول بلا سياسة أمن صفوف.",
+     "Add one policy that matches kazmax.tenant_id.",
+     "أضف سياسة تطابق kazmax.tenant_id."),
+    ("does not start with",
+     "اسم الجدول لا يبدأ ببادئة الوحدة.",
+     "Rename the table so it starts with a table_prefix.",
+     "أعد تسمية الجدول ليبدأ ببادئة الجداول."),
+    ("missing port method",
+     "المحوّل لا ينفّذ طريقة من المنفذ.",
+     "Add the method with the port's parameter names.",
+     "أضف الطريقة بأسماء معاملات المنفذ."),
+    ("wrong port signature",
+     "أسماء معاملات الطريقة لا تطابق المنفذ.",
+     "Copy the port's parameter names, in the same order.",
+     "انسخ أسماء معاملات المنفذ بالترتيب نفسه."),
+    ("no option_id",
+     "المحوّل بلا option_id.",
+     "Set option_id to an option you declare.",
+     "اجعل option_id خيارا تعلنه."),
+    ("is not declared",
+     "option_id بلا خيار معلن.",
+     "Declare that option in options.py.",
+     "أعلن هذا الخيار في options.py."),
+    ("is anchored to",
+     "رابط الخيار لا يشير إلى هذا الصنف.",
+     "Point the option anchor at py:<module>:<Class>.",
+     "وجّه رابط الخيار إلى py:<module>:<Class>."),
+    ("returned instead of raising NotWired",
+     "طريقة وهمية أعادت قيمة بدل NotWired.",
+     "Raise NotWired(option_id) from every stub method.",
+     "ارفع NotWired(option_id) من كل طريقة وهمية."),
+    ("raised NotWired",
+     "NotWired استخدم معرّفا غير option_id.",
+     "Raise NotWired with this class's option_id.",
+     "ارفع NotWired بمعرّف option_id لهذا الصنف."),
+    ("not NotWired",
+     "الطريقة الوهمية رفعت استثناء آخر.",
+     "Raise NotWired, including when the check passes empty arguments.",
+     "ارفع NotWired، حتى عندما يمرر الفحص وسائط فارغة."),
+    ("does not build with no arguments",
+     "المحوّل لا يُبنى بلا وسائط.",
+     "Keep the constructor's arguments optional.",
+     "اجعل وسائط المنشئ اختيارية."),
+    ("no adapter implements NetworkPort",
+     "لا محوّل ينفّذ NetworkPort.",
+     "Add an Adapter in adapters/ that subclasses NetworkPort.",
+     "أضف Adapter في adapters/ يرث NetworkPort."),
+    ("no adapter implements ChannelPort",
+     "لا محوّل ينفّذ ChannelPort.",
+     "Add an Adapter in adapters/ that subclasses ChannelPort.",
+     "أضف Adapter في adapters/ يرث ChannelPort."),
+    ("no on_network_deletion",
+     "لا دالة on_network_deletion.",
+     "Define on_network_deletion in the module.",
+     "عرّف on_network_deletion في الوحدة."),
+    ("no SQL trigger",
+     "لا محفّز SQL على conv_network_deletions.",
+     "Add a trigger on conv_network_deletions in the migration.",
+     "أضف محفّزا على conv_network_deletions في الترحيل."),
+    ("does not fire on kind",
+     "المحفّز لا يعمل عند تغيّر kind.",
+     "Listen for update of kind, lifted_at. Do not listen for lifted_at alone.",
+     "استمع إلى update of kind, lifted_at. لا تكتف بـ lifted_at."),
+    ("no network id",
+     "لا معرّف شبكة.",
+     "Add NETWORKS in kinds.py.",
+     "أضف NETWORKS في kinds.py."),
+    ("no floors",
+     "لا قواعد (floors).",
+     "Add FLOORS in kinds.py. A profile cannot turn a floor off.",
+     "أضف FLOORS في kinds.py. الملف لا يستطيع إيقاف قاعدة."),
+    ("is not an interaction kind",
+     "نوع خاص غير معلن كنوع تفاعل.",
+     "Declare the kind in INTERACTION_KINDS before inserting it.",
+     "أعلن النوع في INTERACTION_KINDS قبل إدراجه."),
+    ("implements NetworkPort",
+     "قناة موظفين تنفّذ NetworkPort.",
+     "Implement ChannelPort. A staff channel is not a public network.",
+     "نفّذ ChannelPort. قناة الموظفين ليست شبكة عامة."),
+    ("handles a network deletion",
+     "قناة موظفين تعالج حذفا على شبكة.",
+     "Remove on_network_deletion. Staff chat has no network deletion.",
+     "احذف on_network_deletion. دردشة الموظفين بلا حذف شبكة."),
+    ("private interaction kind",
+     "قناة موظفين تسجّل نوع تفاعل خاص.",
+     "Do not insert into conv_private_kinds.",
+     "لا تدرج في conv_private_kinds."),
+    ("no ports.py",
+     "الوحدة بلا ports.py.",
+     "Add ports.py. A record's first docstring line names its table.",
+     "أضف ports.py. السطر الأول في توثيق السجل يسمي جدوله."),
+    ("higher layer",
+     "الوحدة تعتمد على طبقة أعلى.",
+     "Require a module in the same layer or a lower one.",
+     "اجعل الاعتماد على وحدة في الطبقة نفسها أو طبقة أدنى."),
+)
+
+
+def explain(raw: str) -> Explained:
+    """The English problem, an Arabic statement, and what to do in both."""
+    for needle, ar, do_en, do_ar in _REMEDIES:
+        if needle in raw:
+            return _item(raw, ar, do_en, do_ar)
+    return _item(
+        raw,
+        "لا يطابق هذا العقد. راجع السطر الإنجليزي.",
+        "Open the file named in the English line and fix that check.",
+        "افتح الملف المذكور في السطر الإنجليزي وأصلح هذا الفحص.",
+    )
+
+
+def _print(item: Explained) -> None:
+    print(f"problem: {item.en}")
+    print(f"المشكلة: {item.ar}")
+    print(f"what to do: {item.do_en}")
+    print(f"ماذا تفعل: {item.do_ar}")
+    print()
+
+
+def _kind(module: ModuleInfo) -> str:
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
+    from kazmax.testing.support import adapter_subclasses
+
+    networks = adapter_subclasses(module, NetworkPort)
+    channels = adapter_subclasses(module, ChannelPort)
+    if channels and not networks:
+        return "channel"
+    if module.id.endswith(".channel") and not networks:
+        return "channel"
+    return "network"
+
+
+def _contract(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[Explained]:
+    from kazmax.testing.channel import problems as channel_problems
+    from kazmax.testing.network import problems as network_problems
+
+    try:
+        if _kind(module) == "channel":
+            found = channel_problems(module, installed)
+        else:
+            found = network_problems(module, installed)
+    except Exception as exc:  # shown to the developer, not hidden
+        found = [f"{module.id}: {type(exc).__name__}: {exc}"]
+    return [explain(item) for item in found]
+
+
+def ordered_migrations(modules: Sequence[ModuleInfo]) -> list[tuple[str, object]]:
+    """Migration files in discover() order. Labels match that order."""
+    from pathlib import Path
+
+    from kazmax.kernel.loader import dependency_order
+    from kazmax.kernel.sql import migration_files
+
+    legacy = Path(__file__).resolve().parents[1] / "db" / "migrations"
+    ordered = dependency_order(tuple(modules))
+    early = [item for item in ordered if item.manifest.layer <= 2]
+    late = [item for item in ordered if item.manifest.layer > 2]
+    found: list[tuple[str, Path]] = []
+    for module in (*early,):
+        for path in migration_files(module.path):
+            found.append((f"{module.id}/{path.stem}", path))
+    for path in sorted(legacy.glob("*.sql")):
+        found.append((path.stem, path))
+    for module in late:
+        for path in migration_files(module.path):
+            found.append((f"{module.id}/{path.stem}", path))
+    return found
+
+
+def _docker(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["docker", *args], capture_output=True, text=True, check=False,
+    )
+
+
+def _start() -> None:
+    """Start Postgres and require its port to be on 127.0.0.1."""
+    _docker("rm", "-f", _CONTAINER)
+    started = _docker(
+        "run", "-d", "--name", _CONTAINER, "--rm",
+        "-p", "127.0.0.1::5432",
+        "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
+        "-e", "POSTGRES_USER=postgres",
+        "-e", "POSTGRES_DB=postgres",
+        _IMAGE,
+    )
+    if started.returncode != 0:
+        detail = (started.stderr or started.stdout or "docker run failed")[-400:]
+        raise RuntimeError(detail)
+    mapped = _docker("port", _CONTAINER, "5432")
+    binding = mapped.stdout.strip().splitlines()[0] if mapped.stdout.strip() else ""
+    if not binding.startswith("127.0.0.1:"):
+        raise RuntimeError(f"the database port is not on 127.0.0.1: {binding!r}")
+
+
+def _psql(database: str, sql: str) -> str:
+    """Run *sql* inside the local container. psql is not a Python import."""
+    proc = subprocess.run(
+        ["docker", "exec", "-i", _CONTAINER, "psql", "-v", "ON_ERROR_STOP=1",
+         "-U", "postgres", "-d", database, "-q", "-t", "-A"],
+        input=sql.encode("utf-8"), capture_output=True, check=False,
+    )
+    err = proc.stderr.decode("utf-8", "replace")
+    out = proc.stdout.decode("utf-8", "replace")
+    if proc.returncode != 0:
+        raise RuntimeError((err or out)[-500:])
+    return out
+
+
+def _wait() -> None:
+    last = "the database did not answer"
+    for _ in range(120):
+        try:
+            _psql("postgres", "select 1;")
+        except RuntimeError as exc:
+            last = str(exc)
+            time.sleep(0.5)
+            continue
+        return
+    logs = _docker("logs", "--tail", "20", _CONTAINER)
+    detail = (logs.stderr or logs.stdout or "")[-300:]
+    raise RuntimeError(f"{last[-300:]} {detail}")
+
+
+def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
+    from kazmax.kernel.errors import ConfigError
+
+    try:
+        files = ordered_migrations(installed)
+    except ConfigError as exc:
+        return explain(str(exc))
+    for label, path in files:
+        try:
+            _psql(_DATABASE, path.read_text(encoding="utf-8"))  # type: ignore[attr-defined]
+        except RuntimeError as exc:
+            return _item(
+                f"{label} failed: {exc}",
+                f"فشل الترحيل {label}: {exc}",
+                "Fix that migration and run the check again.",
+                "أصلح هذا الترحيل ثم أعد الفحص.",
+            )
+    return None
+
+
+def _network_id(module: ModuleInfo) -> str:
+    from kazmax.kernel.registry import RegistryKind, declarations
+
+    found, problems = declarations(module)
+    if not problems:
+        for kind, item in found:
+            if kind is RegistryKind.NETWORKS and hasattr(item, "id"):
+                return str(item.id)
+    return module.id
+
+
+def _sql_text(value: object) -> str:
+    if isinstance(value, uuid.UUID):
+        return "'" + str(value) + "'"
+    if isinstance(value, str):
+        return "'" + value.replace("'", "''") + "'"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    raise TypeError(type(value))
+
+
+def _columns(table: str) -> list[tuple[str, str, str, str]]:
+    query = (
+        "select column_name || '|' || is_nullable || '|' || "
+        "coalesce(column_default, '') || '|' || udt_name "
+        "from information_schema.columns "
+        f"where table_schema = 'public' and table_name = '{table}' "
+        "order by ordinal_position;"
+    )
+    rows = []
+    for line in _psql(_DATABASE, query).splitlines():
+        line = line.strip()
+        if not line or "|" not in line:
+            continue
+        name, nullable, default, udt = line.split("|", 3)
+        rows.append((name, nullable, default, udt))
+    return rows
+
+
+def _cell(name: str, nullable: str, default: str, udt: str) -> object:
+    if name == "tenant_id":
+        return uuid.UUID(_TENANT)
+    if name == "account_id":
+        return uuid.UUID(_ACCOUNT)
+    if name == "workspace_id":
+        return uuid.UUID(_WORKSPACE)
+    if name == "id" and udt == "uuid":
+        return uuid.uuid4()
+    if default or nullable == "YES":
+        return _SKIP
+    if udt == "uuid":
+        return uuid.uuid4()
+    if udt in {"text", "varchar"}:
+        return "check"
+    if udt in {"int2", "int4", "int8"}:
+        return 0
+    if udt == "bool":
+        return False
+    return _SKIP
+
+
+def _insert_sql(table: str) -> str | Explained:
+    if not table.isidentifier():
+        return _item(
+            f"{table}: the table name is not an identifier",
+            f"{table}: اسم الجدول ليس معرّفا",
+            "Name the table with lowercase letters and underscores.",
+            "سمّ الجدول بأحرف صغيرة وشرطات سفلية.",
+        )
+    columns = _columns(table)
+    if not columns:
+        return _item(
+            f"{table}: the migration did not create the table",
+            f"{table}: الترحيل لم ينشئ الجدول",
+            "Create the table in migrations/.",
+            "أنشئ الجدول في migrations/.",
+        )
+    names: list[str] = []
+    values: list[str] = []
+    for name, nullable, default, udt in columns:
+        value = _cell(name, nullable, default, udt)
+        if value is _SKIP:
+            continue
+        if not name.isidentifier():
+            continue
+        names.append(name)
+        values.append(_sql_text(value))
+    return f"insert into {table} ({', '.join(names)}) values ({', '.join(values)});"
+
+
+def _fixture_sql(module: ModuleInfo) -> str:
+    network = _network_id(module).replace("'", "")
+    return (
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{_TENANT}', 'modulecheck', 'Check', 'فحص');\n"
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_WORKSPACE}', '{_TENANT}', 'main', 'Main', 'رئيسي');\n"
+        "insert into conv_accounts (id, tenant_id, workspace_id, network, "
+        "external_id, handle, connected_at) values "
+        f"('{_ACCOUNT}', '{_TENANT}', '{_WORKSPACE}', '{network}', "
+        "'check', 'check', now());\n"
+    )
+
+
+def _tables(module: ModuleInfo) -> list[str]:
+    from kazmax.kernel.sql import module_sql, table_bodies
+
+    return sorted(table_bodies(module_sql(module.path)))
+
+
+def _security(tables: Sequence[str]) -> list[Explained]:
+    """Read *tables* as a role that is not a superuser."""
+    out: list[Explained] = []
+    for table in tables:
+        if not table.isidentifier():
+            continue
+        script = (
+            f"grant select on table {table} to {_ROLE};\n"
+            "do $$\n"
+            "declare leaked int;\n"
+            "declare seen int;\n"
+            "begin\n"
+            f"  set local role {_ROLE};\n"
+            f"  perform set_config('kazmax.tenant_id', '{_OTHER}', true);\n"
+            f"  select count(*) into leaked from {table};\n"
+            f"  perform set_config('kazmax.tenant_id', '{_TENANT}', true);\n"
+            f"  select count(*) into seen from {table};\n"
+            "  if leaked <> 0 then\n"
+            "    raise exception 'leaked';\n"
+            "  end if;\n"
+            "  if seen <> 1 then\n"
+            "    raise exception 'hidden';\n"
+            "  end if;\n"
+            "end $$;\n"
+        )
+        try:
+            _psql(_DATABASE, script)
+        except RuntimeError as exc:
+            text = str(exc)
+            if "leaked" in text:
+                out.append(_item(
+                    f"{table}: a row was visible to another organisation",
+                    f"{table}: ظهر صف لمنظمة أخرى",
+                    "The policy must hide rows whose tenant_id is not kazmax.tenant_id.",
+                    "يجب أن تخفي السياسة الصفوف التي لا يطابق tenant_id فيها kazmax.tenant_id.",
+                ))
+            elif "hidden" in text:
+                out.append(_item(
+                    f"{table}: the owning organisation could not see its row",
+                    f"{table}: المنظمة المالكة لم تر صفها",
+                    "The same policy must show the row when kazmax.tenant_id matches.",
+                    "السياسة نفسها يجب أن تُظهر الصف عندما يطابق kazmax.tenant_id.",
+                ))
+            else:
+                out.append(_item(
+                    f"{table}: row security could not be read: {exc}",
+                    f"{table}: تعذّرت قراءة أمن الصفوف: {exc}",
+                    "The probe role is not a superuser and does not bypass row security.",
+                    "دور الفحص ليس مستخدما فائقا ولا يتجاوز أمن الصفوف.",
+                ))
+    return out
+
+
+def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) -> list[Explained]:
+    """Apply migrations and read each module table as a non-superuser."""
+    _start()
+    _wait()
+    name = _psql("postgres", "select current_database();").strip()
+    if "test" in name:
+        return [_item(
+            f"Refusing to change {name!r}: that is not the disposable check database.",
+            f"رفض تغيير {name!r}: هذه ليست قاعدة الفحص المؤقتة.",
+            "The check creates kazmax_check_test and does not reuse another database.",
+            "الفحص ينشئ kazmax_check_test ولا يعيد استخدام قاعدة أخرى.",
+        )]
+    _psql("postgres", f"drop database if exists {_DATABASE};\ncreate database {_DATABASE};")
+    current = _psql(_DATABASE, "select current_database();").strip()
+    if "test" not in current:
+        return [_item(
+            f"Refusing to change {current!r}: the database name must contain test.",
+            f"رفض تغيير {current!r}: اسم قاعدة البيانات يجب أن يحتوي test.",
+            "Use a database whose name contains test.",
+            "استخدم قاعدة بيانات يحتوي اسمها على test.",
+        )]
+    failed = _apply(installed)
+    if failed is not None:
+        return [failed]
+    _psql(_DATABASE, (
+        f"do $$ begin if not exists (select 1 from pg_roles where rolname = '{_ROLE}') "
+        f"then create role {_ROLE} nosuperuser nobypassrls; end if; end $$;\n"
+        f"grant usage on schema public to {_ROLE};"
+    ))
+    _psql(_DATABASE, _fixture_sql(modules[0]))
+    for module in modules:
+        for table in _tables(module):
+            statement = _insert_sql(table)
+            if isinstance(statement, Explained):
+                return [statement]
+            try:
+                _psql(_DATABASE, statement)
+            except RuntimeError as exc:
+                return [_item(
+                    f"{table}: could not place a row to test row security: {exc}",
+                    f"{table}: تعذّر وضع صف لفحص أمن الصفوف: {exc}",
+                    "Make a row insertable with tenant_id and the columns you require.",
+                    "اجعل الصف قابلا للإدراج مع tenant_id والأعمدة المطلوبة.",
+                )]
+    return _security([table for module in modules for table in _tables(module)])
+
+
+def check(wanted: Sequence[str]) -> list[Explained]:
+    """Problems for the named plugin modules, or every plugin module."""
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.loader import find_builtin, find_plugins
+
+    try:
+        plugins = find_plugins()
+    except ConfigError as exc:
+        return [explain(str(exc))]
+    chosen = set(wanted)
+    if chosen:
+        have = {item.id for item in plugins}
+        missing = sorted(chosen - have)
+        if missing:
+            return [_item(
+                f"No installed module has the id {missing[0]!r}.",
+                f"لا وحدة مثبّتة بالمعرّف {missing[0]!r}.",
+                "Install the package so its kazmax.modules entry point is visible.",
+                "ثبّت الحزمة حتى يظهر مدخل kazmax.modules.",
+            )]
+        plugins = tuple(item for item in plugins if item.id in chosen)
+    elif not plugins:
+        return [_item(
+            "No module is installed through the kazmax.modules entry points.",
+            "لا وحدة مثبّتة عبر مداخل kazmax.modules.",
+            "Install your package. The entry point name is the module id.",
+            "ثبّت حزمتك. اسم المدخل هو معرّف الوحدة.",
+        )]
+    installed = tuple(find_builtin()) + tuple(plugins)
+    out: list[Explained] = []
+    for module in plugins:
+        out.extend(_contract(module, installed))
+    print("Checking the module on 127.0.0.1. فحص الوحدة على 127.0.0.1.", flush=True)
+    try:
+        out.extend(_database(installed, plugins))
+    finally:
+        _docker("rm", "-f", _CONTAINER)
+    return out
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Print problems and return 0 when there are none."""
+    try:
+        found = check(() if argv is None else argv)
+    except Exception as exc:  # a failure of the check itself, still in both languages
+        found = [_item(
+            f"The check stopped: {type(exc).__name__}: {exc}",
+            f"توقف الفحص: {type(exc).__name__}: {exc}",
+            "Fix the cause named above and run the check again.",
+            "أصلح السبب المذكور أعلاه ثم أعد الفحص.",
+        )]
+    if not found:
+        print("No problems. لا مشكلات.")
+        return 0
+    for item in found:
+        _print(item)
+    return 1
+
+

@@ -12,18 +12,19 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is complete. Step 8 is complete. Step 9 has started.
+Step 7 is complete. Step 8 is complete. Step 9 is complete on the
+simulator. Step 10 part 1 is done: the starters and the check command.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
 through psycopg. Outbound HTTP goes through the pinned client. An
-empty webhook secret refuses the update. Step 9 is complete on the
-simulator. The live account is the owner's task.*
+empty webhook secret refuses the update. The live account is the
+owner's task.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,943 pass, including the schema load when
+- **Tests:** 1,946 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -103,7 +104,19 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 9
+## Where to pick up: step 10, part 2
+
+Part 1 is done. `templates/network` and `templates/channel` are the
+starters. `scripts/new_module.py` copies one and fills in the name and
+the prefix. `python -m kazmax.testing` is the check: entry point, the
+conformance functions, migrations on a disposable Postgres at 127.0.0.1,
+and row security as a non-superuser. Problems are printed in English and
+Arabic. The next work is the guide, `docs/10-developer-guide.md` and
+`docs/10-developer-guide.ar.md`, then the proof in which a fresh builder
+writes an example platform module using only that guide. The catalogue
+copy that still names a platform stays in `KEPT_UNTIL` until that guide.
+
+## Where step 9 finished
 
 Step 8 is complete. Step 9 has its GO, on the simulator only. The first
 task is done: `kazmax.start` builds the registries from the installed
@@ -145,7 +158,8 @@ automated label, a Telegram bot token, a local Ollama with a named
 model, and a Postgres. Open questions 1 to 6 in docs/08 still apply to
 that live run.
 
-**Next.** A live account, which is the owner's task, or step 10.
+**Next.** Step 10 part 2, the developer guide. A live account remains
+the owner's task.
 
 ## Record of step 6, kept for the rules
 
@@ -300,6 +314,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 10 part 1. Starters for a network module and a
+  staff-channel module, `scripts/new_module.py`, and
+  `python -m kazmax.testing`. A copied package installs and the check
+  reports no problems. 1,946 tests. 2,695 options. The schema loaded
+  with the suite. Next: the developer guide.
 - **17 Dec 2026**, step 9 complete on the simulator. An empty webhook
   secret refuses every update, on Telegram and on every other webhook
   and signature check. A connection without one stays disabled. 1,943

@@ -1,0 +1,53 @@
+"""The network id, kinds, public actions, floors and held ids."""
+
+from __future__ import annotations
+
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.registry import Declaration
+
+
+async def on_network_deletion(
+    ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,
+) -> None:
+    """The row change is the SQL trigger. This handler stores no content."""
+    del ctx, network, account, external_id, kind, when
+    not_wired("place.deletion")
+
+
+NETWORKS = (
+    Declaration("place.network", B("Place", "مكان")),
+)
+
+INTERACTION_KINDS = (
+    Declaration("place.mention", B("A mention", "إشارة")),
+    Declaration("place.private_note", B("A private note", "ملاحظة خاصة")),
+)
+
+ACTION_KINDS = (
+    Declaration("place.publish", B("Publish", "نشر")),
+    Declaration("place.reply", B("Reply", "رد")),
+)
+
+PUBLIC_ACTIONS = (
+    Declaration("place.publish", B("Publish", "نشر")),
+)
+
+FLOORS = (
+    Declaration(
+        "place.floor.one_rule",
+        B("One rule", "قاعدة واحدة"),
+        "A stated rule of this network. A profile cannot turn it off.",
+    ),
+)
+
+HELD = (
+    Declaration(
+        "place.held.until_terms",
+        B(
+            "This action stays off until the network's terms are recorded.",
+            "يبقى هذا الإجراء متوقفا حتى تُسجَّل شروط الشبكة.",
+        ),
+    ),
+)
