@@ -126,7 +126,8 @@ create policy consent_records_tenant on consent_records using (tenant_id = curre
 -- The caller passes the digest. This function does not read another module.
 create function kazmax_private_text_consented(
     p_tenant uuid, p_consent uuid, p_digest bytea,
-    p_purpose text default 'store_private_text')
+    p_purpose text default 'store_private_text',
+    p_not_before timestamptz default null)
     returns boolean
     language sql
     stable
@@ -141,6 +142,7 @@ create function kazmax_private_text_consented(
           and c.purpose = p_purpose
           and c.subject_kind = 'audience_person'
           and c.subject_key_hash = p_digest
+          and (p_not_before is null or c.recorded_at >= p_not_before)
     );
 $$;
 

@@ -480,7 +480,9 @@ class NetworkDeletion:
 class NetworkDeletionRecord:
     """``conv_network_deletions``: the tombstone of one deletion. No content.
 
-    Kept until the connected account is deleted.
+    The row stays until the connected account is deleted. ``lifted_at`` is
+    when the network made the person or the content available again. Deleted
+    content has no lift. Old text is not written back.
     """
 
     id: UUID
@@ -491,6 +493,7 @@ class NetworkDeletionRecord:
     network_at: datetime
     received_at: datetime
     handled_at: datetime | None = None
+    lifted_at: datetime | None = None
     post_key: str = ""
 
 

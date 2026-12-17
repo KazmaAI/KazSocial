@@ -283,6 +283,9 @@ create function kazmax_flows_on_network_deletion()
     language plpgsql
     as $$
 begin
+    if TG_OP = 'UPDATE' and (NEW.lifted_at is not null or OLD.lifted_at is null) then
+        return NEW;
+    end if;
     if NEW.subject = 'content' and NEW.post_key <> '' then
         delete from flow_answers
             where tenant_id = NEW.tenant_id
@@ -309,5 +312,5 @@ end;
 $$;
 
 create trigger conv_network_deletions_flows
-    after insert on conv_network_deletions
+    after insert or update of lifted_at on conv_network_deletions
     for each row execute function kazmax_flows_on_network_deletion();

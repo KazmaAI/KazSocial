@@ -332,6 +332,9 @@ declare
     people uuid[];
     person uuid;
 begin
+    if TG_OP = 'UPDATE' and (NEW.lifted_at is not null or OLD.lifted_at is null) then
+        return NEW;
+    end if;
     if NEW.subject = 'content' then
         select coalesce(array_agg(id), '{}'),
                coalesce(array_agg(person_id) filter (where person_id is not null), '{}')
@@ -390,5 +393,5 @@ end;
 $$;
 
 create trigger conv_network_deletions_memory
-    after insert on conv_network_deletions
+    after insert or update of lifted_at on conv_network_deletions
     for each row execute function kazmax_memory_on_network_deletion();

@@ -477,16 +477,26 @@ deleted, withheld, protected or suspended is one event:
 external id, kind and when. It has no content. The row is
 `conv_network_deletions`: subject is content or person, kind is deleted,
 withheld, protected or suspended, plus when the network said so, when it
-was received, when it was handled, and the keyed post digest the
-application computes. Unique per account, external id and subject. No
-content. The row is the tombstone. It is kept until the connected account
-is deleted, because a later fetch must not store the text again, and the
-24-hour job does not remove it. When the account is gone there is nothing
-left to re-ingest into. A second interaction with the same account and
-external id is refused by the unique key; the kept row cannot get its text
-back. An insert of that id when no interaction exists yet is stored with
-no text, and so is an `x_posts` row. A new interaction of a deleted person
-is stored with no text. A later correction does not restore the text.
+was received, when it was handled, when it was lifted, and the keyed post
+digest the application computes. Unique per account, external id and
+subject. No content. The row is the tombstone. It stays until the
+connected account is deleted. The 24-hour job does not remove it. When
+the account is gone there is nothing left to re-ingest into.
+`deleted_on_network_at` is never cleared.
+
+`lifted_at` is set when the network reports that the person or the content
+is available again. Suspended, protected and withheld can be lifted.
+`deleted` can be lifted only for a person, when the network reports that
+the account was reactivated. Deleted content cannot be lifted. A lift is
+an update, not an insert, and the time is not moved earlier. Clearing
+`lifted_at` means the network hid it again, and the clears run again.
+Old text is never written back: a row that already has
+`deleted_on_network_at` stays empty. Text from after the lift may be
+stored, including a first copy of content that was not stored while the
+tombstone was active. A current handle may be stored after a person is
+lifted. Consent recorded before `lifted_at` does not authorise private
+text or an account watch. It must be given again. The old consent row is
+not turned back on.
 
 conversations clears its own rows in a trigger on that table. `memory`,
 `flows` and `networks.x` each add their own trigger, in their own
@@ -1269,7 +1279,10 @@ Still before wiring anything:
    `ActionType` is gone. Action ids are `ACTION_KINDS`.
    **Deletions, 17 Dec 2026.** The tombstone is `conv_network_deletions`.
    Each module triggers on that table. The 24-hour job is
-   `conversations.job.deletion_deadline`.
+   `conversations.job.deletion_deadline`. A later update sets `lifted_at`
+   when the network makes a reversible hide available again. Deleted
+   content cannot be lifted. Old text is not written back, and consent
+   from before the return does not come back.
    **Registries, 17 Dec 2026.** `require` uses the registries of the modules
    that are installed and enabled, from the `kazmax.modules` entry-point
    group. Step 6a is complete.

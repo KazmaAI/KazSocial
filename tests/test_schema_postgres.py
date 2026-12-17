@@ -2457,3 +2457,184 @@ def test_a_person_deleted_on_the_network_is_not_stored_again(loaded_schema: None
     """)
     assert result == "ok"
 
+
+def test_a_lifted_tombstone_stores_new_text_and_keeps_the_old(loaded_schema: None) -> None:
+    """A reversible hide can lift. Deleted content cannot.
+
+    The old row stays empty. Text stored after the lift is kept, and a new
+    hide clears that text. Consent from before the return does not count.
+    """
+    assert loaded_schema is None
+    dead = "00000000-0000-7000-8000-0000000002b0"
+    dead_row = "00000000-0000-7000-8000-0000000002b1"
+    opened = "00000000-0000-7000-8000-0000000002b2"
+    opened_row = "00000000-0000-7000-8000-0000000002b3"
+    held = "00000000-0000-7000-8000-0000000002b4"
+    held_row = "00000000-0000-7000-8000-0000000002b5"
+    post = "00000000-0000-7000-8000-0000000002b6"
+    post_row = "00000000-0000-7000-8000-0000000002b7"
+    replay = "00000000-0000-7000-8000-0000000002b8"
+    old_consent = "00000000-0000-7000-8000-0000000002b9"
+    watch_consent = "00000000-0000-7000-8000-0000000002ba"
+    public = "00000000-0000-7000-8000-0000000002bb"
+    private = "00000000-0000-7000-8000-0000000002bc"
+    watch = "00000000-0000-7000-8000-0000000002bd"
+    person_row = "00000000-0000-7000-8000-0000000002be"
+    fresh = "00000000-0000-7000-8000-0000000002bf"
+    new_consent = "00000000-0000-7000-8000-0000000002c0"
+    fresh_private = "00000000-0000-7000-8000-0000000002c1"
+    episode = "00000000-0000-7000-8000-0000000002c2"
+    early = "00000000-0000-7000-8000-0000000002c3"
+    new_watch = "00000000-0000-7000-8000-0000000002c5"
+    result = _script(_FIXTURE + _x_details("00000000-0000-7000-8000-0000000002c4") + f"""
+        update conv_people
+            set subject_key_hash = {_OTHER}, handle = 'alice', display_name = 'Alice'
+            where id = '{_PERSON}';
+        insert into consent_records (id, tenant_id, subject_kind, subject_key_hash, purpose,
+                                     granted, recorded_at)
+            values ('{old_consent}', '{_TENANT}', 'audience_person', {_OTHER},
+                    'store_private_text', true, now() - interval '2 hours'),
+                   ('{watch_consent}', '{_TENANT}', 'audience_person', {_OTHER},
+                    'account_watch', true, now() - interval '2 hours');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('{dead}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'conversations.mention',
+                    'post-dead', 'public', now(), now(), 'gone'),
+                   ('{held}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'conversations.mention',
+                    'post-held', 'public', now(), now(), 'hidden');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id, text)
+            values ('{public}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'conversations.mention',
+                    'post-person', 'public', now(), now(), '{_PERSON}', 'hello');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id,
+                                       consent_record_id, text)
+            values ('{private}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.private_message', 'dm-old', 'private', now(), now(),
+                    '{_PERSON}', '{old_consent}', 'secret');
+        {_watch(watch, consent=watch_consent)}
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{post}', '{_TENANT}', '{_ACCOUNT}', 'post-x', 'acct', 'hello');
+        insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                            kind, network_at)
+            values ('{dead_row}', '{_TENANT}', '{_ACCOUNT}', 'post-dead', 'content', 'deleted',
+                    now() - interval '1 hour'),
+                   ('{held_row}', '{_TENANT}', '{_ACCOUNT}', 'post-held', 'content', 'suspended',
+                    now() - interval '1 hour'),
+                   ('{post_row}', '{_TENANT}', '{_ACCOUNT}', 'post-x', 'content', 'withheld',
+                    now() - interval '1 hour'),
+                   ('{opened}', '{_TENANT}', '{_ACCOUNT}', 'post-open', 'content', 'protected',
+                    now() - interval '1 hour'),
+                   ('{person_row}', '{_TENANT}', '{_ACCOUNT}', 'user', 'person', 'deleted',
+                    now() - interval '1 hour');
+        insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
+            values ('{replay}', '{_TENANT}', '{_ACCOUNT}', 'post-x', 'acct', 'again');
+    """ + _fail(
+        f"""update conv_network_deletions set lifted_at = now() - interval '30 minutes'
+            where id = '{dead_row}'""",
+        "deleted content cannot be lifted") + _fail(
+        f"""insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                               kind, network_at, lifted_at)
+            values ('{early}', '{_TENANT}', '{_ACCOUNT}', 'post-early', 'content', 'suspended',
+                    now() - interval '1 hour', now() - interval '30 minutes')""",
+        "a deletion is lifted by a later update") + f"""
+        update conv_network_deletions
+            set lifted_at = now() - interval '30 minutes'
+            where id in ('{held_row}', '{post_row}', '{opened}', '{person_row}');
+        update conv_interactions set text = 'back' where id = '{held}';
+        update conv_people set handle = 'alice2', display_name = 'Alice Two' where id = '{_PERSON}';
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, text)
+            values ('{opened_row}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.mention', 'post-open', 'public', now(), now(), 'now-visible');
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id, text)
+            values ('{fresh}', '{_TENANT}', '{_ACCOUNT}', 'x.network', 'conversations.mention',
+                    'post-new', 'public', now(), now(), '{_PERSON}', 'served');
+        update x_posts set body = 'visible' where id = '{replay}';
+    """ + _fail(
+        f"""insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                          visibility, occurred_at, received_at, person_id,
+                                          consent_record_id, text)
+            values ('{fresh_private}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.private_message', 'dm-new', 'private', now(), now(),
+                    '{_PERSON}', '{old_consent}', 'nope')""",
+        "private text needs consent or expiry") + _fail(
+        f"""update x_monitors set active = true where id = '{watch}'""",
+        "an account watch needs consent") + _fail(
+        f"""update conv_network_deletions
+            set lifted_at = now() - interval '20 minutes' where id = '{opened}'""",
+        "a lift is not moved") + f"""
+        insert into consent_records (id, tenant_id, subject_kind, subject_key_hash, purpose,
+                                     granted)
+            values ('{new_consent}', '{_TENANT}', 'audience_person', {_OTHER},
+                    'store_private_text', true),
+                   ('{new_watch}', '{_TENANT}', 'audience_person', {_OTHER},
+                    'account_watch', true);
+        update x_monitors
+            set active = true, consent_record_id = '{new_watch}'
+            where id = '{watch}';
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at, person_id,
+                                       consent_record_id, text)
+            values ('{fresh_private}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
+                    'conversations.private_message', 'dm-new', 'private', now(), now(),
+                    '{_PERSON}', '{new_consent}', 'again');
+        insert into memory_episodes (id, tenant_id, account_id, person_id, kind, source_kind,
+                                     source_id, occurred_at, speaker_kind, provenance, body)
+            values ('{episode}', '{_TENANT}', '{_ACCOUNT}', '{_PERSON}', 'mention', 'interaction',
+                    'post-new', now(), 'the_person', 'network_mention', 'served');
+        do $$
+        begin
+            if (select text from conv_interactions where id = '{fresh}') is distinct from 'served'
+                then raise exception 'new-text-missing'; end if;
+            if (select text from conv_interactions where id = '{fresh_private}')
+                is distinct from 'again' then raise exception 'new-private-missing'; end if;
+            if (select text from conv_interactions where id = '{opened_row}')
+                is distinct from 'now-visible' then raise exception 'opened-text-missing'; end if;
+            if (select deleted_on_network_at from conv_interactions where id = '{opened_row}')
+                is not null then raise exception 'opened-was-stamped'; end if;
+            if (select body from x_posts where id = '{replay}') is distinct from 'visible'
+                then raise exception 'new-post-missing'; end if;
+            if (select handle from conv_people where id = '{_PERSON}') is distinct from 'alice2'
+                then raise exception 'new-handle-missing'; end if;
+            if not exists (select 1 from memory_episodes where id = '{episode}')
+                then raise exception 'new-episode-missing'; end if;
+            if not (select active from x_monitors where id = '{watch}')
+                then raise exception 'watch-not-restarted'; end if;
+        end $$;
+        update conv_network_deletions set lifted_at = null
+            where id in ('{person_row}', '{post_row}');
+        select case
+            when (select text from conv_interactions where id = '{dead}') <> '' then 'dead-text'
+            when (select text from conv_interactions where id = '{held}') <> '' then 'old-text'
+            when (select deleted_on_network_at from conv_interactions where id = '{held}')
+                is null then 'stamp-cleared'
+            when (select text from conv_interactions where id = '{public}') <> '' then 'person-old'
+            when (select text from conv_interactions where id = '{private}') <> '' then 'old-private'
+            when (select text from conv_interactions where id = '{fresh}') <> '' then 'rehide-text'
+            when (select text from conv_interactions where id = '{fresh_private}') <> ''
+                then 'rehide-private'
+            when (select deleted_on_network_at from conv_interactions where id = '{fresh}')
+                is null then 'rehide-unstamped'
+            when (select handle from conv_people where id = '{_PERSON}') <> '' then 'rehide-handle'
+            when (select deleted_on_network_at from conv_people where id = '{_PERSON}')
+                is null then 'person-stamp-cleared'
+            when (select external_user_id from conv_people where id = '{_PERSON}') <> 'user'
+                then 'id-lost'
+            when exists (select 1 from memory_episodes where id = '{episode}') then 'episode-back'
+            when exists (select 1 from x_posts where id = '{post}') then 'original-post'
+            when exists (select 1 from x_posts where id = '{replay}') then 'replay-post'
+            when (select text from conv_interactions where id = '{opened_row}')
+                is distinct from 'now-visible' then 'opened-lost'
+            when (select lifted_at from conv_network_deletions where id = '{dead_row}')
+                is not null then 'dead-lifted'
+            when (select lifted_at from conv_network_deletions where id = '{opened}')
+                is null then 'open-not-lifted'
+            when not exists (select 1 from conv_network_deletions where id = '{person_row}')
+                then 'tombstone-deleted'
+            when (select active from x_monitors where id = '{watch}') then 'watch-restarted'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

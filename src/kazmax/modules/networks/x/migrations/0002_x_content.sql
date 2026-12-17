@@ -513,7 +513,8 @@ begin
           and not coalesce(kazmax_private_text_consented(
               NEW.tenant_id, NEW.id,
               kazmax_person_digest(NEW.tenant_id, m.person_id),
-              'account_watch'), false);
+              'account_watch',
+              kazmax_person_returned_at(NEW.tenant_id, m.person_id)), false);
         if bad is not null then
             perform kazmax_x_stop_account_watches(NEW.tenant_id, null, null, bad);
         end if;
@@ -564,7 +565,8 @@ begin
       and not coalesce(kazmax_private_text_consented(
           NEW.tenant_id, m.consent_record_id,
           kazmax_person_digest(NEW.tenant_id, m.person_id),
-          'account_watch'), false);
+          'account_watch',
+          kazmax_person_returned_at(NEW.tenant_id, m.person_id)), false);
     if bad is not null then
         perform kazmax_x_stop_account_watches(NEW.tenant_id, null, null, bad);
     end if;
@@ -585,7 +587,8 @@ begin
     if NEW.kind = 'account' and NEW.active and not coalesce(kazmax_private_text_consented(
         NEW.tenant_id, NEW.consent_record_id,
         kazmax_person_digest(NEW.tenant_id, NEW.person_id),
-        'account_watch'), false) then
+        'account_watch',
+        kazmax_person_returned_at(NEW.tenant_id, NEW.person_id)), false) then
         perform kazmax_x_stop_account_watches(NEW.tenant_id, null, null, array[NEW.id]);
     end if;
     return null;
@@ -598,7 +601,7 @@ create constraint trigger x_monitors_recheck
     for each row execute function kazmax_x_recheck_monitor();
 
 -- This account's copy of one post, and the monitor matches that point at it.
--- A later insert of the same post is stored with no text.
+-- While the tombstone is active, a later insert of the same post has no text.
 create function kazmax_x_on_network_deletion()
     returns trigger
     language plpgsql
@@ -606,6 +609,9 @@ create function kazmax_x_on_network_deletion()
 declare
     person uuid;
 begin
+    if TG_OP = 'UPDATE' and (NEW.lifted_at is not null or OLD.lifted_at is null) then
+        return NEW;
+    end if;
     if NEW.subject = 'content' then
         delete from x_monitor_matches
             where tenant_id = NEW.tenant_id
@@ -629,7 +635,7 @@ end;
 $$;
 
 create trigger conv_network_deletions_x
-    after insert on conv_network_deletions
+    after insert or update of lifted_at on conv_network_deletions
     for each row execute function kazmax_x_on_network_deletion();
 
 create function kazmax_guard_deleted_post()
@@ -637,7 +643,7 @@ create function kazmax_guard_deleted_post()
     language plpgsql
     as $$
 begin
-    if kazmax_network_deletion_exists(
+    if kazmax_network_deletion_active(
         NEW.tenant_id, NEW.x_account_id, NEW.x_post_id, 'content') then
         NEW.body := '';
     end if;

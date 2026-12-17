@@ -356,6 +356,33 @@ create function kazmax_person_digest(p_tenant uuid, p_person uuid)
     where tenant_id = p_tenant and id = p_person;
 $$;
 
+-- When the person was made available again, or null when they were not.
+-- Consent recorded before this time does not authorise new text.
+create function kazmax_person_returned_at(p_tenant uuid, p_person uuid)
+    returns timestamptz
+    language plpgsql
+    stable
+    as $$
+declare
+    found timestamptz;
+begin
+    if p_person is null then
+        return null;
+    end if;
+    select max(d.lifted_at) into found
+    from conv_people p
+    join conv_network_deletions d
+      on d.tenant_id = p.tenant_id
+     and d.account_id = p.account_id
+     and d.subject = 'person'
+     and d.external_id = p.external_user_id
+     and d.lifted_at is not null
+    where p.tenant_id = p_tenant
+      and p.id = p_person;
+    return found;
+end;
+$$;
+
 create function kazmax_guard_private_text()
     returns trigger
     language plpgsql
@@ -378,6 +405,7 @@ begin
           and d.account_id = NEW.account_id
           and d.subject = 'content'
           and d.external_id = NEW.external_id
+          and d.lifted_at is null
     ) or exists (
         select 1 from conv_network_deletions d
         join conv_people p
@@ -387,6 +415,7 @@ begin
           and d.account_id = NEW.account_id
           and d.subject = 'person'
           and d.external_id = p.external_user_id
+          and d.lifted_at is null
     ) then
         if NEW.deleted_on_network_at is null then
             NEW.deleted_on_network_at := now();
@@ -442,7 +471,10 @@ begin
                       and NEW.text_expires_at <= base + interval '30 days'
                       and NEW.text_expires_at <= base + cap)
             or kazmax_private_text_consented(
-                NEW.tenant_id, NEW.consent_record_id, kazmax_person_digest(NEW.tenant_id, NEW.person_id));
+                NEW.tenant_id, NEW.consent_record_id,
+                kazmax_person_digest(NEW.tenant_id, NEW.person_id),
+                'store_private_text',
+                kazmax_person_returned_at(NEW.tenant_id, NEW.person_id));
         if not has_right then
             if writing_text then
                 raise exception 'private text needs consent or expiry';
@@ -591,10 +623,12 @@ end;
 $$;
 
 -- Tombstone of a deletion on a network. No content.
--- Kept until the connected account is deleted (on delete cascade).
--- The 24-hour job does not remove it. While the account exists, a later
--- fetch of the same id must not store the text again. When the account
--- goes, there is no row left to re-ingest into.
+-- The row stays until the connected account is deleted (on delete cascade).
+-- lifted_at is set when the network says the person or the content is
+-- available again. Deleted content cannot be lifted. A deleted person can,
+-- when the account is reactivated. Old text is never written back.
+-- The 24-hour job does not remove the row. When the account goes, there
+-- is no row left to re-ingest into.
 -- post_key is the keyed digest the application computes. Empty for a person.
 create table conv_network_deletions (
     id uuid primary key,
@@ -606,11 +640,16 @@ create table conv_network_deletions (
     network_at timestamptz not null,
     received_at timestamptz not null default now(),
     handled_at timestamptz,
+    lifted_at timestamptz,
     post_key text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     unique (tenant_id, account_id, external_id, subject),
+    constraint conv_network_deletions_lift_kind check (
+        lifted_at is null or subject = 'person' or kind <> 'deleted'),
+    constraint conv_network_deletions_lift_time check (
+        lifted_at is null or lifted_at >= network_at),
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete cascade
 );
 create index conv_network_deletions_tenant_idx on conv_network_deletions (tenant_id, created_at);
@@ -632,6 +671,22 @@ create function kazmax_network_deletion_exists(
           and account_id = p_account
           and external_id = p_external
           and subject = p_subject);
+$$;
+
+-- The tombstone still blocks new text. A lifted row does not.
+create function kazmax_network_deletion_active(
+    p_tenant uuid, p_account uuid, p_external text, p_subject text)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1 from conv_network_deletions
+        where tenant_id = p_tenant
+          and account_id = p_account
+          and external_id = p_external
+          and subject = p_subject
+          and lifted_at is null);
 $$;
 
 create function kazmax_person_by_external(p_tenant uuid, p_account uuid, p_external text)
@@ -679,6 +734,24 @@ create function kazmax_apply_network_deletion()
 declare
     person uuid;
 begin
+    if TG_OP = 'INSERT' and NEW.lifted_at is not null then
+        raise exception 'a deletion is lifted by a later update';
+    end if;
+    if TG_OP = 'UPDATE' and NEW.lifted_at is not null then
+        if OLD.lifted_at is not null and NEW.lifted_at is distinct from OLD.lifted_at then
+            raise exception 'a lift is not moved';
+        end if;
+        if OLD.lifted_at is null and NEW.subject = 'content' and NEW.kind = 'deleted' then
+            raise exception 'deleted content cannot be lifted';
+        end if;
+        if OLD.lifted_at is null and NEW.lifted_at < NEW.network_at then
+            raise exception 'a lift is not before the deletion';
+        end if;
+        return NEW;
+    end if;
+    if TG_OP = 'UPDATE' and OLD.lifted_at is null then
+        return NEW;
+    end if;
     if NEW.subject = 'content' then
         update conv_interactions
             set text = '',
@@ -717,7 +790,7 @@ end;
 $$;
 
 create trigger conv_network_deletions_apply
-    before insert on conv_network_deletions
+    before insert or update on conv_network_deletions
     for each row execute function kazmax_apply_network_deletion();
 
 -- A person who was deleted stays recognisable and unnamed.
@@ -732,6 +805,7 @@ begin
           and d.account_id = NEW.account_id
           and d.subject = 'person'
           and d.external_id = NEW.external_user_id
+          and d.lifted_at is null
     ) then
         NEW.handle := '';
         NEW.display_name := '';
@@ -741,8 +815,17 @@ begin
     end if;
     if TG_OP = 'UPDATE' and OLD.deleted_on_network_at is not null then
         NEW.deleted_on_network_at := OLD.deleted_on_network_at;
-        NEW.handle := '';
-        NEW.display_name := '';
+        if not exists (
+            select 1 from conv_network_deletions d
+            where d.tenant_id = NEW.tenant_id
+              and d.account_id = NEW.account_id
+              and d.subject = 'person'
+              and d.external_id = NEW.external_user_id
+              and d.lifted_at is not null
+        ) then
+            NEW.handle := '';
+            NEW.display_name := '';
+        end if;
     end if;
     return NEW;
 end;

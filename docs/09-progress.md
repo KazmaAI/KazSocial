@@ -11,15 +11,16 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
-Step 5 is complete. Step 6a is complete. Mismatch count 0.
-`core.text.fold` is wired. Steps 6b and 7 to 9 each need a separate GO.*
+Step 5 is complete. Step 6a is complete. Step 6b is in progress: the
+deletion lift is in. Mismatch count 0.
+`core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,848 pass, including the schema load when
+- **Tests:** 1,849 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -35,7 +36,7 @@ Step 5 is complete. Step 6a is complete. Mismatch count 0.
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
-| 6 | networks.x, future networks, channels | `networks.x` moved, unwired; 6b not started |
+| 6 | networks.x, future networks, channels | `networks.x` moved; 6b started, deletion lift in |
 | 7 | api, ui | step 8 (the UI stack is not decided yet) |
 
 Still legacy, outside `modules/`: `kazmax/ports/{channels,notifications,plugins}.py`,
@@ -244,6 +245,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b, a deletion can be lifted. `conv_network_deletions`
+  stays. `lifted_at` is set when the network makes a person or content
+  available again. Deleted content cannot be lifted. A deleted person can,
+  when the account is reactivated. Old text stays empty. Text from after
+  the lift may be stored. Consent recorded before the lift does not
+  authorise private text or an account watch. Clearing `lifted_at` hides
+  it again. Next: the channels module.
 - **17 Dec 2026**, step 6a complete. `require` uses the registries of the
   installed and enabled modules, including a `kazmax.modules` entry point.
   The four shared tools are `tool.read`, `tool.person`, `tool.draft_reply`

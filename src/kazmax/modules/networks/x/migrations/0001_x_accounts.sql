@@ -203,7 +203,8 @@ begin
         ok := kazmax_private_text_consented(
             NEW.tenant_id, NEW.consent_record_id,
             kazmax_person_digest(NEW.tenant_id, NEW.person_id),
-            'account_watch');
+            'account_watch',
+            kazmax_person_returned_at(NEW.tenant_id, NEW.person_id));
         if not coalesce(ok, false) then
             raise exception 'an account watch needs consent';
         end if;
