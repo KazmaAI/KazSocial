@@ -6,7 +6,7 @@ Moved from ``kazmax/options/areas/intelligence.py`` (areas agent); the ids keep 
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "agent"
 
@@ -128,6 +128,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Reply drafts', 'مسودات الردود'),
         'py:kazmax.modules.agent.services.drafting:DraftingService.draft_reply',
+        status=Status.WIRED,
         notes="Port from Kazma's x_api/reply.py and conversation_pack.py.",
     ),
     Option(
@@ -183,6 +184,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Data fence for outside text', 'حاجز البيانات للنصوص الخارجية'),
         'py:kazmax.modules.agent.services.fence:DataFence.fence',
+        status=Status.WIRED,
         notes="Port from Kazma's safety/prompt_fence.py.",
     ),
     Option(
@@ -190,12 +192,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Fence marker neutralising', 'تحييد علامات الحاجز'),
         'py:kazmax.modules.agent.services.fence:DataFence.neutralise_markers',
+        status=Status.WIRED,
     ),
     Option(
         'agent.fence.audit',
         _M,
         B('Unfenced text check before every call', 'فحص النص غير المحجوز قبل كل طلب'),
         'py:kazmax.modules.agent.services.fence:DataFence.holds_unfenced_outside_text',
+        status=Status.WIRED,
     ),
     Option(
         'agent.grounding.claims',

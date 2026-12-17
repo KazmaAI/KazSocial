@@ -171,6 +171,8 @@ def test_the_brief_is_covered() -> None:
 def test_titles_are_bilingual_and_not_copies() -> None:
     for opt in OPTIONS:
         assert opt.title.ar != opt.title.en, opt.id
+        if opt.status is Status.WIRED:
+            continue
         assert opt.status is Status.STUB, opt.id
 
 

@@ -1,0 +1,420 @@
+"""The conversation rows the Personal path reads and writes.
+
+The adapter class stays the option. These functions are the statements.
+A method the path does not call stays on the class and raises NotWired.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+
+from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.ids import new_id
+from kazmax.modules.conversations.kinds import require_stored_action
+from kazmax.modules.conversations.ports import (
+    AccountStatus,
+    ConnectedAccount,
+    ConnectedAccountId,
+    Draft,
+    DraftId,
+    DraftState,
+    DraftVersion,
+    IntakeCursor,
+    IntakeReceive,
+    Interaction,
+    InteractionId,
+    NetworkId,
+    NetworkPerson,
+    NetworkPersonId,
+    Publication,
+    PublicationId,
+    PublicationState,
+    ReplyWindow,
+    Visibility,
+)
+
+
+def _db(adapter: object):
+    found = getattr(adapter, "config", {}).get("database")
+    if found is None:
+        raise ConfigError("The database is not configured. قاعدة البيانات غير مهيأة.")
+    return found
+
+
+def _missing(what: str) -> ConfigError:
+    return ConfigError(f"The {what} is not stored. غير مخزن: {what}.")
+
+
+def _account(row: dict) -> ConnectedAccount:
+    return ConnectedAccount(
+        id=ConnectedAccountId(row["id"]),
+        workspace_id=row["workspace_id"],
+        network=NetworkId(str(row["network"])),
+        external_id=str(row["external_id"]),
+        handle=str(row["handle"]),
+        status=AccountStatus(str(row["status"])),
+        connected_at=row["connected_at"],
+        display_name=str(row["display_name"] or ""),
+        reply_window=ReplyWindow(str(row["reply_window"])),
+    )
+
+
+def _person(row: dict) -> NetworkPerson:
+    tags = row["tags"] or ()
+    return NetworkPerson(
+        id=NetworkPersonId(row["id"]),
+        account_id=ConnectedAccountId(row["account_id"]),
+        network=NetworkId(str(row["network"])),
+        external_user_id=str(row["external_user_id"]),
+        handle=str(row["handle"]),
+        first_seen=row["first_seen"],
+        last_seen=row["last_seen"],
+        display_name=str(row["display_name"] or ""),
+        language=row["language"],
+        verified=bool(row["verified"]),
+        suspected_bot=bool(row["suspected_bot"]),
+        followers=row["followers"],
+        tags=tuple(tags),
+        restricted=bool(row["restricted"]),
+        subject_key_hash=row["subject_key_hash"],
+        deleted_on_network_at=row["deleted_on_network_at"],
+    )
+
+
+def _interaction(row: dict) -> Interaction:
+    return Interaction(
+        id=InteractionId(row["id"]),
+        account_id=ConnectedAccountId(row["account_id"]),
+        network=NetworkId(str(row["network"])),
+        kind=str(row["kind"]),
+        external_id=str(row["external_id"]),
+        visibility=Visibility(str(row["visibility"])),
+        occurred_at=row["occurred_at"],
+        received_at=row["received_at"],
+        person_id=NetworkPersonId(row["person_id"]) if row["person_id"] else None,
+        conversation_id=row["conversation_id"],
+        text=str(row["text"] or ""),
+        consent_record_id=row["consent_record_id"],
+        text_expires_at=row["text_expires_at"],
+        language=row["language"],
+        in_reply_to_external_id=row["in_reply_to_external_id"],
+        deleted_on_network_at=row["deleted_on_network_at"],
+    )
+
+
+def _draft(row: dict) -> Draft:
+    return Draft(
+        id=DraftId(row["id"]),
+        account_id=ConnectedAccountId(row["account_id"]),
+        action=str(row["action"]),
+        state=DraftState(str(row["state"])),
+        created_at=row["created_at"],
+        current_version=int(row["current_version"]),
+        in_reply_to=InteractionId(row["in_reply_to_id"]) if row["in_reply_to_id"] else None,
+        conversation_id=row["conversation_id"],
+        created_by=row["created_by"],
+    )
+
+
+def _version(row: dict) -> DraftVersion:
+    extras = row["extras"] if isinstance(row["extras"], dict) else {}
+    return DraftVersion(
+        id=row["id"],
+        draft_id=DraftId(row["draft_id"]),
+        number=int(row["number"]),
+        text=str(row["text"]),
+        language=str(row["language"]),
+        written_at=row["written_at"],
+        written_by=row["written_by"],
+        by_agent=bool(row["by_agent"]),
+        extras=extras,
+        note=str(row["note"] or ""),
+    )
+
+
+def _publication(row: dict) -> Publication:
+    return Publication(
+        id=PublicationId(row["id"]),
+        account_id=ConnectedAccountId(row["account_id"]),
+        action=str(row["action"]),
+        state=PublicationState(str(row["state"])),
+        created_at=row["created_at"],
+        draft_id=DraftId(row["draft_id"]) if row["draft_id"] else None,
+        external_id=row["external_id"],
+        effect_id=row["effect_id"],
+        permit_id=row["permit_id"],
+        published_at=row["published_at"],
+        detail=str(row["detail"] or ""),
+    )
+
+
+async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAccountId:
+    async def work(session):
+        row = await session.fetch_one(
+            "insert into conv_accounts (id, tenant_id, workspace_id, network, reply_window, "
+            "external_id, handle, display_name, status, connected_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, network, external_id) do update set "
+            "handle = excluded.handle, display_name = excluded.display_name, "
+            "status = excluded.status, reply_window = excluded.reply_window "
+            "returning id",
+            (
+                account.id, ctx.tenant_id, account.workspace_id, str(account.network),
+                account.reply_window.value, account.external_id, account.handle,
+                account.display_name, account.status.value, account.connected_at,
+            ),
+        )
+        return ConnectedAccountId(row["id"])
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def get_account(adapter, ctx, account_id: ConnectedAccountId) -> ConnectedAccount:
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_accounts where id = %s", (account_id,),
+        )
+        if row is None:
+            raise _missing("account")
+        return _account(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def find_person(adapter, ctx, account_id, external_user_id: str):
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_people where account_id = %s and external_user_id = %s",
+            (account_id, external_user_id),
+        )
+        return None if row is None else _person(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
+    async def work(session):
+        row = await session.fetch_one(
+            "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+            "handle, display_name, language, verified, suspected_bot, followers, tags, "
+            "restricted, subject_key_hash, first_seen, last_seen, deleted_on_network_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, account_id, external_user_id) do update set "
+            "handle = excluded.handle, display_name = excluded.display_name, "
+            "language = excluded.language, tags = excluded.tags, restricted = excluded.restricted, "
+            "last_seen = excluded.last_seen, deleted_on_network_at = excluded.deleted_on_network_at "
+            "returning id",
+            (
+                person.id, ctx.tenant_id, person.account_id, str(person.network),
+                person.external_user_id, person.handle, person.display_name, person.language,
+                person.verified, person.suspected_bot, person.followers, list(person.tags),
+                person.restricted, person.subject_key_hash, person.first_seen, person.last_seen,
+                person.deleted_on_network_at,
+            ),
+        )
+        found = row["id"]
+        await session.execute(
+            "insert into conv_handles (id, tenant_id, person_id, handle, seen_from) "
+            "select %s, %s, %s, %s, %s where not exists ("
+            "select 1 from conv_handles where person_id = %s and handle = %s and seen_to is null)",
+            (new_id(), ctx.tenant_id, found, person.handle, person.last_seen, found, person.handle),
+        )
+        return NetworkPersonId(found)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def get_person(adapter, ctx, person_id: NetworkPersonId) -> NetworkPerson:
+    async def work(session):
+        row = await session.fetch_one("select * from conv_people where id = %s", (person_id,))
+        if row is None:
+            raise _missing("person")
+        return _person(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def person_interactions(adapter, ctx, person_id, kinds: frozenset[str]) -> int:
+    async def work(session):
+        if kinds:
+            found = await session.fetch_value(
+                "select count(*) from conv_interactions where person_id = %s and kind = any(%s)",
+                (person_id, list(kinds)),
+            )
+        else:
+            found = await session.fetch_value(
+                "select count(*) from conv_interactions where person_id = %s", (person_id,),
+            )
+        return int(found or 0)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def get_interaction(adapter, ctx, interaction_id: InteractionId) -> Interaction:
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_interactions where id = %s", (interaction_id,),
+        )
+        if row is None:
+            raise _missing("interaction")
+        return _interaction(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def create_draft(adapter, ctx, draft: Draft, first: DraftVersion) -> DraftId:
+    require_stored_action(adapter.registries, draft)
+
+    async def work(session):
+        await session.execute(
+            "insert into conv_drafts (id, tenant_id, account_id, action, state, current_version, "
+            "in_reply_to_id, conversation_id, created_by, created_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                draft.id, ctx.tenant_id, draft.account_id, draft.action, draft.state.value,
+                first.number, draft.in_reply_to, draft.conversation_id, draft.created_by,
+                draft.created_at,
+            ),
+        )
+        await _insert_version(session, ctx, first)
+        return draft.id
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def _insert_version(session, ctx, version: DraftVersion) -> None:
+    await session.execute(
+        "insert into conv_draft_versions (id, tenant_id, draft_id, number, text, language, "
+        "written_at, written_by, by_agent, extras, note) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
+        (
+            version.id, ctx.tenant_id, version.draft_id, version.number, version.text,
+            version.language, version.written_at, version.written_by, version.by_agent,
+            json.dumps(dict(version.extras)), version.note,
+        ),
+    )
+
+
+async def get_draft(adapter, ctx, draft_id: DraftId) -> Draft:
+    async def work(session):
+        row = await session.fetch_one("select * from conv_drafts where id = %s", (draft_id,))
+        if row is None:
+            raise _missing("draft")
+        return _draft(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def versions(adapter, ctx, draft_id: DraftId) -> tuple[DraftVersion, ...]:
+    async def work(session):
+        rows = await session.fetch_all(
+            "select * from conv_draft_versions where draft_id = %s order by number",
+            (draft_id,),
+        )
+        return tuple(_version(row) for row in rows)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def record_publication(adapter, ctx, publication: Publication) -> PublicationId:
+    require_stored_action(adapter.registries, publication)
+
+    async def work(session):
+        await session.execute(
+            "insert into conv_publications (id, tenant_id, account_id, action, state, draft_id, "
+            "external_id, effect_id, permit_id, published_at, detail, created_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                publication.id, ctx.tenant_id, publication.account_id, publication.action,
+                publication.state.value, publication.draft_id, publication.external_id,
+                publication.effect_id, publication.permit_id, publication.published_at,
+                publication.detail, publication.created_at,
+            ),
+        )
+        return publication.id
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def set_publication_state(
+    adapter, ctx, publication_id, state: PublicationState, external_id, detail: str,
+) -> None:
+    published = datetime.now(timezone.utc) if state is PublicationState.PUBLISHED else None
+
+    async def work(session):
+        count = await session.execute(
+            "update conv_publications set state = %s, external_id = coalesce(%s, external_id), "
+            "detail = %s, published_at = coalesce(%s, published_at) where id = %s",
+            (state.value, external_id, detail, published, publication_id),
+        )
+        if count == 0:
+            raise _missing("publication")
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def get_publication(adapter, ctx, publication_id: PublicationId) -> Publication:
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_publications where id = %s", (publication_id,),
+        )
+        if row is None:
+            raise _missing("publication")
+        return _publication(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def intake_cursor(adapter, ctx, account_id, stream: str):
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_intake_cursors where account_id = %s and stream = %s",
+            (account_id, stream),
+        )
+        if row is None:
+            return None
+        return IntakeCursor(
+            id=row["id"],
+            account_id=ConnectedAccountId(row["account_id"]),
+            stream=str(row["stream"]),
+            receive_via=IntakeReceive(str(row["receive_via"])),
+            cursor=row["cursor"],
+            last_polled_at=row["last_polled_at"],
+            last_error_code=str(row["last_error_code"] or ""),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...]):
+    async def work(session):
+        for item in interactions:
+            await session.execute(
+                "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+                "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
+                "text, consent_record_id, text_expires_at, language, in_reply_to_external_id) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, account_id, external_id) do nothing",
+                (
+                    item.id, ctx.tenant_id, item.account_id, str(item.network), item.kind,
+                    item.external_id, item.visibility.value, item.occurred_at, item.received_at,
+                    item.person_id, item.conversation_id, item.text, item.consent_record_id,
+                    item.text_expires_at, item.language, item.in_reply_to_external_id,
+                ),
+            )
+        await session.execute(
+            "insert into conv_intake_cursors (id, tenant_id, account_id, stream, cursor, "
+            "last_polled_at, last_error_code, receive_via) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, account_id, stream) do update set "
+            "cursor = excluded.cursor, last_polled_at = excluded.last_polled_at, "
+            "last_error_code = excluded.last_error_code, receive_via = excluded.receive_via",
+            (
+                cursor.id, ctx.tenant_id, cursor.account_id, cursor.stream, cursor.cursor,
+                cursor.last_polled_at, cursor.last_error_code, cursor.receive_via.value,
+            ),
+        )
+        return cursor
+
+    return await _db(adapter).transaction(ctx, work)

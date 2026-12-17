@@ -6,7 +6,7 @@ Moved from ``kazmax/options/areas/intelligence.py`` (areas models); the ids keep
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "models"
 
@@ -187,7 +187,8 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Ollama (local)', 'Ollama (محلي)'),
         'py:kazmax.modules.models.adapters.ollama:OllamaProvider',
-        notes='The Ollama REST API (/api/chat, /api/embed) or its OpenAI-compatible endpoint.',
+        status=Status.WIRED,
+        notes='The Ollama REST API (/api/chat). This step calls loopback only.',
         local=True,
     ),
     Option(

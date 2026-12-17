@@ -37,6 +37,7 @@ from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.permit import Permit
 from kazmax.kernel.base import Port, tenantless
+from kazmax.kernel.text import fold
 from kazmax.modules.effects.ports import EffectId
 
 #: A network's registered id (``kinds.py`` of its module).
@@ -95,6 +96,29 @@ class TemplateStatus(StrEnum):
 PRIVATE_OPT_OUT_WORDS: Final[frozenset[str]] = frozenset({
     "stop", "unsubscribe", "cancel", "الغاء", "إلغاء", "توقف", "إيقاف", "ايقاف",
 })
+
+
+def is_opt_out(text: str) -> bool:
+    """True when *text* is an opt-out word, or starts with one.
+
+    Compared after :func:`kazmax.kernel.text.fold`. A sentence that only
+    contains the word does not match. The next character must not be a
+    letter or a digit, so ``stopwatch`` is not ``stop``.
+    """
+    folded = fold(text)
+    if not folded:
+        return False
+    for word in {fold(item) for item in PRIVATE_OPT_OUT_WORDS}:
+        if not word:
+            continue
+        if folded == word:
+            return True
+        if not folded.startswith(word):
+            continue
+        nxt = folded[len(word):len(word) + 1]
+        if not nxt.isalnum():
+            return True
+    return False
 
 
 class LinkState(StrEnum):

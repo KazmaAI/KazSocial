@@ -7,14 +7,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 from kazmax.kernel.base import Adapter, tenantless
 from kazmax.kernel.context import Context
-from kazmax.kernel.effects import EffectResult
-from kazmax.kernel.ids import WorkspaceId
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.kernel.permit import Permit
+from kazmax.kernel.text import fold
 from kazmax.modules.conversations.ports import (
+    AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
     ConnectStart,
@@ -23,34 +28,66 @@ from kazmax.modules.conversations.ports import (
     NetworkCapabilities,
     NetworkDeletion,
     NetworkFloor,
+    NetworkId,
     NetworkPort,
     OutgoingContent,
     PersonProfile,
     ProposedAction,
     ReceivedInteraction,
+    ReplyWindow,
+    is_opt_out,
 )
+from kazmax.modules.networks.x.ports import XDmMessage, XPostRef, XPostRequest, XUserRef
 from kazmax.modules.effects.ports import EffectId
 
 
 class XNetwork(Adapter, NetworkPort):
-    """X, behind NetworkPort. Stub: every method raises NotWired."""
+    """X, behind NetworkPort. The Personal path's methods run; the rest raise NotWired."""
 
     option_id = "x.network"
 
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
-        self._not_wired()
+        remaining = await _posts_remaining(self, ctx, account_id)
+        extras = {} if remaining is None else {"posts_remaining": remaining}
+        return NetworkCapabilities(
+            network=NetworkId("x.network"), public_replies=True, private_messages=True,
+            public_posts=True, extras=extras,
+        )
 
     async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
-        self._not_wired()
+        del ctx
+        return _FLOORS
 
     async def check(self, ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
-        self._not_wired()
+        return await _check(self, ctx, proposed)
 
     async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:
-        self._not_wired()
+        del ctx, redirect_uri
+        state = str(new_id())
+        self.config.setdefault("states", {})[state] = workspace_id
+        return ConnectStart(
+            authorization_url=f"http://127.0.0.1/sim/{state}", state=state,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        )
 
     async def finish_connect(self, ctx: Context, state: str, code: str) -> ConnectedAccount:
-        self._not_wired()
+        del code
+        workspace_id = self.config.get("states", {}).get(state)
+        if workspace_id is None:
+            raise ConfigError("The connect state is unknown. حالة الربط غير معروفة.")
+        owner = getattr(self.config.get("api"), "_sim", {}).get("owner")
+        if owner is None:
+            raise ConfigError("Seed the simulator account first. ازرع حساب المحاكي أولا.")
+        account = ConnectedAccount(
+            id=ConnectedAccountId(new_id()), workspace_id=workspace_id, network=NetworkId("x.network"),
+            external_id=str(owner.id), handle=owner.username, status=AccountStatus.CONNECTED,
+            connected_at=datetime.now(timezone.utc), display_name=owner.name,
+            reply_window=ReplyWindow.UNKNOWN,
+        )
+        saved = await self.config["store"].save_account(ctx, account)
+        account = await self.config["store"].get_account(ctx, saved)
+        await _x_details(self, ctx, account)
+        return account
 
     async def disconnect(self, ctx: Context, account_id: ConnectedAccountId) -> None:
         self._not_wired()
@@ -86,13 +123,27 @@ class XNetwork(Adapter, NetworkPort):
         self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, in_reply_to_external_id: str,
         content: OutgoingContent,
     ) -> EffectResult:
-        self._not_wired()
+        _require_permit(ctx, permit, "conversations.reply", account_id)
+        effect_id = content.extras.get("effect_id")
+        if effect_id is None:
+            raise ConfigError("The reply has no effect id. الرد بلا معرّف إجراء.")
+        return await self.config["api"].reply_to_post(
+            ctx, account_id, XPostRef(in_reply_to_external_id), XPostRequest(text=content.text),
+            effect_id=effect_id,
+        )
 
     async def send_private(
         self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, conversation_external_id: str,
         content: OutgoingContent,
     ) -> EffectResult:
-        self._not_wired()
+        _require_permit(ctx, permit, "conversations.send_private", account_id)
+        effect_id = content.extras.get("effect_id")
+        if effect_id is None:
+            raise ConfigError("The message has no effect id. الرسالة بلا معرّف إجراء.")
+        return await self.config["api"].send_dm(
+            ctx, account_id, XUserRef(conversation_external_id), XDmMessage(text=content.text),
+            effect_id=effect_id,
+        )
 
     async def delete(
         self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, external_id: str,
@@ -102,7 +153,14 @@ class XNetwork(Adapter, NetworkPort):
     async def reconcile(
         self, ctx: Context, account_id: ConnectedAccountId, effect_id: EffectId,
     ) -> EffectResult:
-        self._not_wired()
+        record = await self.config["journal"].get(ctx, effect_id)
+        external = None if record is None else record.external_id
+        if external is None:
+            return EffectResult(Outcome.UNKNOWN, effect_id, detail="Still unknown. ما زالت غير معروفة.")
+        post = await self.config["api"].get_post(ctx, account_id, XPostRef(external))
+        if post is None:
+            return EffectResult(Outcome.REFUSED, effect_id, detail="The post is absent. المنشور غير موجود.")
+        return EffectResult(Outcome.DONE, effect_id, external_id=external)
 
     async def lookup_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
@@ -113,3 +171,159 @@ class XNetwork(Adapter, NetworkPort):
         self, ctx: Context, account_id: ConnectedAccountId, since: datetime,
     ) -> tuple[NetworkDeletion, ...]:
         self._not_wired()
+
+
+def _require_permit(ctx: Context, permit: Permit, action: str, account_id: ConnectedAccountId) -> None:
+    now = datetime.now(timezone.utc)
+    if permit.allows(ctx.tenant_id, action, "x.network", str(account_id), now):
+        return
+    raise PolicyRefused("The permit does not cover this. التصريح لا يغطي هذا.", policy_id="governor.permit")
+
+
+def _effect(value: object) -> EffectId:
+    return EffectId(UUID(str(value)))
+
+
+def _verdict(floor_id: str, allowed: bool, en: str, ar: str) -> FloorVerdict:
+    reason = None if allowed else Bilingual(en, ar)
+    return FloorVerdict(floor_id=floor_id, allowed=allowed, reason=reason)
+
+
+def _floor(floor_id: str, en: str, ar: str, actions: tuple[str, ...]) -> NetworkFloor:
+    return NetworkFloor(id=floor_id, title=Bilingual(en, ar), actions=actions)
+
+
+_FLOORS = (
+    _floor("x.floor.engaged_first", "Reply only after the person engaged",
+           "الرد فقط بعد أن يبدأ الشخص", ("conversations.reply",)),
+    _floor("x.floor.one_reply", "One reply per interaction", "رد واحد لكل تفاعل",
+           ("conversations.reply",)),
+    _floor("x.floor.automated_label", "The account is labelled as automated",
+           "الحساب موسوم بأنه آلي", ("conversations.reply", "conversations.send_private")),
+    _floor("x.floor.no_uninvited_mention", "No uninvited mention", "لا إشارة بدون دعوة",
+           ("conversations.reply",)),
+    _floor("x.floor.private_after_contact", "A private message only after they wrote",
+           "رسالة خاصة فقط بعد أن يكتب الشخص", ("conversations.send_private",)),
+    _floor("conversations.floor.private_opt_out", "Opt-out words stop private messages",
+           "كلمات إيقاف الرسائل الخاصة توقفها", ("conversations.send_private",)),
+)
+
+_ENGAGED = frozenset({
+    "conversations.mention", "conversations.summon", "conversations.public_reply",
+})
+_AT = __import__("re").compile(r"@([^\s@]+)")
+
+
+def _db(adapter):
+    found = adapter.config.get("database")
+    if found is None:
+        raise ConfigError("The database is not configured. قاعدة البيانات غير مهيأة.")
+    return found
+
+
+async def _posts_remaining(adapter, ctx, account_id):
+    async def work(session):
+        return await session.fetch_value(
+            "select remaining from x_quota_ledger where x_account_id = %s and kind = 'post_cap' "
+            "and window_end > now() order by window_end limit 1",
+            (account_id,),
+        )
+
+    found = await _db(adapter).transaction(ctx, work)
+    return None if found is None else int(found)
+
+
+async def _x_details(adapter, ctx, account: ConnectedAccount) -> None:
+    label = str(adapter.config.get("automated_label", "present"))
+    checked = None if label == "unknown" else datetime.now(timezone.utc)
+    app_id = new_id()
+
+    async def work(session):
+        await session.execute(
+            "insert into x_apps (id, tenant_id, name, workspace_id, environment, api_plan) "
+            "values (%s, %s, %s, %s, 'development', 'basic')",
+            (app_id, ctx.tenant_id, f"sim-{account.id}", account.workspace_id),
+        )
+        await session.execute(
+            "insert into x_account_details (id, tenant_id, network, x_app_id, automated_label, "
+            "label_checked_at) values (%s, %s, 'x.network', %s, %s, %s)",
+            (account.id, ctx.tenant_id, app_id, label, checked),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
+    store = adapter.config["store"]
+    if proposed.action == "conversations.send_private":
+        wrote = await _wrote(adapter, ctx, proposed.person_id)
+        opted = False
+        if proposed.person_id is not None:
+            person = await store.get_person(ctx, proposed.person_id)
+            opted = "never_reply" in person.tags or is_opt_out(proposed.text)
+        return (
+            _verdict("x.floor.private_after_contact", wrote,
+                     "A private message only after they wrote.", "رسالة خاصة فقط بعد أن يكتب الشخص."),
+            _verdict("conversations.floor.private_opt_out", not opted,
+                     "Opt-out words stop private messages.", "كلمات إيقاف الرسائل الخاصة توقفها."),
+            await _label(adapter, ctx, proposed.account_id),
+        )
+    interaction = None
+    if proposed.interaction_id is not None:
+        interaction = await store.get_interaction(ctx, proposed.interaction_id)
+    engaged = interaction is not None and interaction.kind in _ENGAGED
+    held = await _slot_held(adapter, ctx, proposed.interaction_id)
+    handles = set()
+    account = await store.get_account(ctx, proposed.account_id)
+    handles.add(fold(account.handle))
+    if interaction is not None and interaction.person_id is not None:
+        person = await store.get_person(ctx, interaction.person_id)
+        handles.add(fold(person.handle))
+    return (
+        _verdict("x.floor.engaged_first", engaged,
+                 "Reply only after the person engaged.", "الرد فقط بعد أن يبدأ الشخص."),
+        _verdict("x.floor.one_reply", not held, "One reply per interaction.", "رد واحد لكل تفاعل."),
+        await _label(adapter, ctx, proposed.account_id),
+        _uninvited(proposed.text, handles),
+    )
+
+
+def _uninvited(text: str, allowed: set[str]) -> FloorVerdict:
+    bad = any(fold(handle) not in allowed for handle in _AT.findall(text))
+    return _verdict(
+        "x.floor.no_uninvited_mention", not bad, "No uninvited mention.", "لا إشارة بدون دعوة.",
+    )
+
+
+async def _label(adapter, ctx, account_id) -> FloorVerdict:
+    async def work(session):
+        return await session.fetch_value(
+            "select automated_label from x_account_details where id = %s", (account_id,),
+        )
+
+    found = await _db(adapter).transaction(ctx, work)
+    return _verdict(
+        "x.floor.automated_label", found == "present",
+        "The account is labelled as automated.", "الحساب موسوم بأنه آلي.",
+    )
+
+
+async def _slot_held(adapter, ctx, interaction_id) -> bool:
+    if interaction_id is None:
+        return False
+    flows = adapter.config.get("flows")
+    if flows is None:
+        return False
+    holding = {"queued", "running", "waiting_for_approval", "done", "unknown"}
+    actions = {"flows.answer", "flows.send_private"}
+    runs = await flows.runs_for_interaction(ctx, interaction_id)
+    return any(run.action_id in actions and run.status.value in holding for run in runs)
+
+
+async def _wrote(adapter, ctx, person_id) -> bool:
+    if person_id is None:
+        return False
+    count = await adapter.config["store"].person_interactions(
+        ctx, person_id, frozenset({"conversations.private_message"}),
+    )
+    return count > 0

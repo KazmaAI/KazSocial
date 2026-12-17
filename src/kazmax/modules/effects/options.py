@@ -6,7 +6,7 @@ Moved from ``kazmax/options/areas/platform.py``; the ids keep their prefixes.
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "effects"
 
@@ -33,6 +33,7 @@ OPTIONS: tuple[Option, ...] = (
         "effects.journal.postgres", _M,
         B("Effect journal in Postgres", "دفتر الإجراءات الخارجية في بوستغريس"),
         "py:kazmax.modules.effects.adapters.effects:PostgresEffectJournal",
+        status=Status.WIRED,
         requires=("storage.postgres",),
     ),
     Option(
@@ -47,12 +48,14 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "effects.perform", _M, B("One door for every outward action", "باب واحد لكل إجراء خارجي"),
         "py:kazmax.modules.effects.services.service:EffectService.perform",
+        status=Status.WIRED,
         requires=("effects.journal.postgres",),
         notes="Asks the governor's KillSwitchPort.engaged_for before acting, then journals the action.",
     ),
     Option(
         "effects.reconcile", _M, B("Reconcile unknown outcomes", "حسم النتائج غير المعروفة"),
         "py:kazmax.modules.effects.services.service:EffectService.reconcile_unknown",
+        status=Status.WIRED,
         notes="Checks the other side; never retries blindly.",
     ),
     Option(

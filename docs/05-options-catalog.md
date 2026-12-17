@@ -14,18 +14,18 @@ calling it raises `NotWired`.
 | core | 19 | 17 | 2 |
 | tenancy | 139 | 14 | 125 |
 | identity | 146 | 0 | 146 |
-| agent | 74 | 0 | 74 |
+| agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
-| models | 93 | 0 | 93 |
+| models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 0 | 80 |
 | channels | 100 | 1 | 99 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
-| effects | 9 | 0 | 9 |
+| effects | 9 | 3 | 6 |
 | security | 58 | 2 | 56 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
@@ -40,16 +40,16 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 66 | 2 | 64 |
+| conversations | 66 | 4 | 62 |
 | evals | 41 | 0 | 41 |
-| flows | 20 | 0 | 20 |
-| governor | 161 | 0 | 161 |
+| flows | 20 | 6 | 14 |
+| governor | 161 | 14 | 147 |
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
-| networks.x | 587 | 0 | 587 |
+| networks.x | 587 | 5 | 582 |
 | profiles | 13 | 1 | 12 |
-| **all** | **2695** | **69** | **2626** |
+| **all** | **2695** | **104** | **2591** |
 
 ## core
 
@@ -394,7 +394,7 @@ calling it raises `NotWired`.
 | `agent.draft.dm` | Direct message drafts | مسودات الرسائل الخاصة | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_dm` |
 | `agent.draft.post` | Post drafts | مسودات المنشورات | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_post` |
 | `agent.draft.quote` | Quote drafts | مسودات الاقتباسات | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_quote` |
-| `agent.draft.reply` | Reply drafts | مسودات الردود | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_reply` |
+| `agent.draft.reply` | Reply drafts | مسودات الردود | wired | `py:kazmax.modules.agent.services.drafting:DraftingService.draft_reply` |
 | `agent.draft.rewrite` | Rewrite after findings | إعادة الصياغة بعد الملاحظات | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.rewrite` |
 | `agent.draft.staff_answer` | Answers to members | إجابات الأعضاء | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.answer_member` |
 | `agent.draft.structured` | Structured draft output | مخرجات المسودة المنظَّمة | stub | `py:kazmax.modules.agent.services.drafting:DraftingService.parse_structured` |
@@ -404,9 +404,9 @@ calling it raises `NotWired`.
 | `agent.engine.openai_agents` | OpenAI Agents SDK engine | محرك OpenAI Agents SDK | stub | `py:kazmax.modules.agent.adapters.engines:OpenAIAgentsEngine` |
 | `agent.engine.pydantic_ai` | Pydantic AI engine | محرك Pydantic AI | stub | `py:kazmax.modules.agent.adapters.engines:PydanticAIEngine` |
 | `agent.engine.semantic_kernel` | Microsoft Semantic Kernel engine | محرك Semantic Kernel من مايكروسوفت | stub | `py:kazmax.modules.agent.adapters.engines:SemanticKernelEngine` |
-| `agent.fence` | Data fence for outside text | حاجز البيانات للنصوص الخارجية | stub | `py:kazmax.modules.agent.services.fence:DataFence.fence` |
-| `agent.fence.audit` | Unfenced text check before every call | فحص النص غير المحجوز قبل كل طلب | stub | `py:kazmax.modules.agent.services.fence:DataFence.holds_unfenced_outside_text` |
-| `agent.fence.markers` | Fence marker neutralising | تحييد علامات الحاجز | stub | `py:kazmax.modules.agent.services.fence:DataFence.neutralise_markers` |
+| `agent.fence` | Data fence for outside text | حاجز البيانات للنصوص الخارجية | wired | `py:kazmax.modules.agent.services.fence:DataFence.fence` |
+| `agent.fence.audit` | Unfenced text check before every call | فحص النص غير المحجوز قبل كل طلب | wired | `py:kazmax.modules.agent.services.fence:DataFence.holds_unfenced_outside_text` |
+| `agent.fence.markers` | Fence marker neutralising | تحييد علامات الحاجز | wired | `py:kazmax.modules.agent.services.fence:DataFence.neutralise_markers` |
 | `agent.fence.sources` | Outside text sources | مصادر النصوص الخارجية | stub | `py:kazmax.modules.agent.ports:FenceSource` |
 | `agent.grounding` | Grounding check against knowledge | التحقق من الاستناد إلى المعرفة | stub | `py:kazmax.modules.agent.services.grounding:GroundingChecker.check` |
 | `agent.grounding.claims` | Claim finding | استخراج الادعاءات | stub | `py:kazmax.modules.agent.services.grounding:GroundingChecker.claims` |
@@ -767,7 +767,7 @@ calling it raises `NotWired`.
 | `model.provider.mistral` | Mistral AI | نماذج Mistral AI | stub | `py:kazmax.modules.models.adapters.mistral:MistralProvider` |
 | `model.provider.nvidia_nim` | NVIDIA NIM | خدمات NVIDIA NIM | stub | `py:kazmax.modules.models.adapters.nvidia_nim:NvidiaNimProvider` |
 | `model.provider.oci_genai` | Oracle Cloud Generative AI | خدمة Oracle Cloud للذكاء التوليدي | stub | `py:kazmax.modules.models.adapters.oci_genai:OciGenerativeAIProvider` |
-| `model.provider.ollama` | Ollama (local) | Ollama (محلي) | stub | `py:kazmax.modules.models.adapters.ollama:OllamaProvider` |
+| `model.provider.ollama` | Ollama (local) | Ollama (محلي) | wired | `py:kazmax.modules.models.adapters.ollama:OllamaProvider` |
 | `model.provider.openai` | OpenAI | نماذج OpenAI | stub | `py:kazmax.modules.models.adapters.openai:OpenAIProvider` |
 | `model.provider.openai_compatible` | Any OpenAI-compatible endpoint | أي خدمة متوافقة مع واجهة OpenAI | stub | `py:kazmax.modules.models.adapters.openai_compatible:OpenAICompatibleProvider` |
 | `model.provider.openrouter` | OpenRouter | منصة OpenRouter | stub | `py:kazmax.modules.models.adapters.openrouter:OpenRouterProvider` |
@@ -1159,11 +1159,11 @@ calling it raises `NotWired`.
 | `effects.api_idempotency` | Idempotency-Key on the API | مفتاح منع التكرار في الواجهة البرمجية | stub | `py:kazmax.modules.effects.services.idempotency:IdempotencyService.run` |
 | `effects.idempotency.postgres` | Idempotency keys in Postgres | مفاتيح منع التكرار في بوستغريس | stub | `py:kazmax.modules.effects.adapters.effects:PostgresIdempotencyStore` |
 | `effects.idempotency_records` | Stored idempotency keys | مفاتيح منع التكرار المخزنة | stub | `table:idempotency_keys` |
-| `effects.journal.postgres` | Effect journal in Postgres | دفتر الإجراءات الخارجية في بوستغريس | stub | `py:kazmax.modules.effects.adapters.effects:PostgresEffectJournal` |
+| `effects.journal.postgres` | Effect journal in Postgres | دفتر الإجراءات الخارجية في بوستغريس | wired | `py:kazmax.modules.effects.adapters.effects:PostgresEffectJournal` |
 | `effects.journal_records` | Effect journal records | سجلات دفتر الإجراءات | stub | `table:effect_journal` |
 | `effects.outbox` | Run recorded actions after commit | تنفيذ الإجراءات المسجّلة بعد الحفظ | stub | `py:kazmax.modules.effects.services.service:EffectService.dispatch_pending` |
-| `effects.perform` | One door for every outward action | باب واحد لكل إجراء خارجي | stub | `py:kazmax.modules.effects.services.service:EffectService.perform` |
-| `effects.reconcile` | Reconcile unknown outcomes | حسم النتائج غير المعروفة | stub | `py:kazmax.modules.effects.services.service:EffectService.reconcile_unknown` |
+| `effects.perform` | One door for every outward action | باب واحد لكل إجراء خارجي | wired | `py:kazmax.modules.effects.services.service:EffectService.perform` |
+| `effects.reconcile` | Reconcile unknown outcomes | حسم النتائج غير المعروفة | wired | `py:kazmax.modules.effects.services.service:EffectService.reconcile_unknown` |
 | `effects.resolve_by_person` | A person decides an unknown outcome | شخص يحسم نتيجة غير معروفة | stub | `py:kazmax.modules.effects.services.service:EffectService.resolve_by_person` |
 
 ## security
@@ -1990,12 +1990,12 @@ calling it raises `NotWired`.
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
 | `conversations.people.subject_digest` | Digest of a person for consent | بصمة الشخص للموافقة | stub | `py:kazmax.modules.conversations.services.private:PeopleService.subject_digest` |
 | `conversations.person_counts` | How often a person interacted, by kind | عدد تفاعلات الشخص حسب النوع | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.person_interactions` |
-| `conversations.private.opt_out` | Honour a request to stop private messages | احترام طلب إيقاف الرسائل الخاصة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.opt_out` |
+| `conversations.private.opt_out` | Honour a request to stop private messages | احترام طلب إيقاف الرسائل الخاصة | wired | `py:kazmax.modules.conversations.services.private:ThreadService.opt_out` |
 | `conversations.private.release_text` | Release one interaction's private text | تحرير نص تفاعل واحد | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.release_interaction_text` |
 | `conversations.publication.get` | Show a publication | عرض سجل نشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publication` |
 | `conversations.publication.list` | List publications | عرض سجلات النشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publications` |
 | `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazmax.modules.conversations.adapters.in_memory:InMemoryConversationStore` |
-| `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | stub | `py:kazmax.modules.conversations.adapters.postgres:PostgresConversationStore` |
+| `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | wired | `py:kazmax.modules.conversations.adapters.postgres:PostgresConversationStore` |
 | `conversations.store_contract` | The shared store of every network's conversations | المخزن المشترك لمحادثات كل المنصات | wired | `py:kazmax.modules.conversations.ports:ConversationStorePort` |
 | `conversations.table.accounts` | Table: connected accounts | جدول: الحسابات المرتبطة | stub | `table:conv_accounts` |
 | `conversations.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:conv_draft_versions` |
@@ -2069,20 +2069,20 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `flows.archive` | Archive a flow | أرشفة تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.archive` |
-| `flows.create` | Create a flow | إنشاء تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.create` |
+| `flows.create` | Create a flow | إنشاء تدفق | wired | `py:kazmax.modules.flows.services.loop:FlowService.create` |
 | `flows.deletion.answer` | Drop the answer slot when the post is deleted | إسقاط خانة الإجابة عند حذف المنشور | stub | `py:kazmax.modules.flows.kinds:on_network_deletion` |
 | `flows.draft_from_brief` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_from_brief` |
 | `flows.draft_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_thread` |
 | `flows.draft_variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_variants` |
-| `flows.match` | Match flows to an interaction | مطابقة التدفقات لتفاعل | stub | `py:kazmax.modules.flows.services.loop:FlowService.match` |
+| `flows.match` | Match flows to an interaction | مطابقة التدفقات لتفاعل | wired | `py:kazmax.modules.flows.services.loop:FlowService.match` |
 | `flows.pause` | Pause a flow | إيقاف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.pause` |
 | `flows.quote_now` | Quote now with an approved template | الاقتباس الآن بقالب معتمد | stub | `py:kazmax.modules.flows.services.loop:FlowService.quote_now` |
-| `flows.reply_now` | Reply now with an approved template | الرد الآن بقالب معتمد | stub | `py:kazmax.modules.flows.services.loop:FlowService.reply_now` |
+| `flows.reply_now` | Reply now with an approved template | الرد الآن بقالب معتمد | wired | `py:kazmax.modules.flows.services.loop:FlowService.reply_now` |
 | `flows.reply_private` | Send a private reply after a permit | إرسال رد خاص بعد تصريح | stub | `py:kazmax.modules.flows.services.loop:FlowService.reply_private` |
 | `flows.resume` | Resume a flow | استئناف تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.resume` |
-| `flows.run` | Run the matching flows | تشغيل التدفقات المطابقة | stub | `py:kazmax.modules.flows.services.loop:FlowService.run` |
-| `flows.send_private` | Send a private message after a permit | إرسال رسالة خاصة بعد تصريح | stub | `py:kazmax.modules.flows.services.loop:FlowService.send_private` |
-| `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | stub | `py:kazmax.modules.flows.adapters.postgres:PostgresFlowStore` |
+| `flows.run` | Run the matching flows | تشغيل التدفقات المطابقة | wired | `py:kazmax.modules.flows.services.loop:FlowService.run` |
+| `flows.send_private` | Send a private message after a permit | إرسال رسالة خاصة بعد تصريح | wired | `py:kazmax.modules.flows.services.loop:FlowService.send_private` |
+| `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | wired | `py:kazmax.modules.flows.adapters.postgres:PostgresFlowStore` |
 | `flows.table.answers` | Table: answer slots | جدول: خانات الإجابة | stub | `table:flow_answers` |
 | `flows.table.flows` | Table: flows | جدول: التدفقات | stub | `table:flows` |
 | `flows.table.runs` | Table: flow runs | جدول: تشغيل التدفقات | stub | `table:flow_runs` |
@@ -2132,7 +2132,7 @@ calling it raises `NotWired`.
 | `approvals.kill_switch.chat_command` | Stop all from a chat app | الإيقاف الشامل من تطبيق المحادثة | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.engage_from_chat` |
 | `approvals.kill_switch.check` | Stop-all check before every outward action | فحص الإيقاف الشامل قبل كل إجراء خارجي | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.check` |
 | `approvals.kill_switch.engage` | Engage the stop-all switch | تفعيل مفتاح الإيقاف الشامل | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.engage` |
-| `approvals.kill_switch.postgres` | Stop-all switch in Postgres | مفتاح الإيقاف الشامل في Postgres | stub | `py:kazmax.modules.governor.adapters.approvals_postgres:PostgresKillSwitch` |
+| `approvals.kill_switch.postgres` | Stop-all switch in Postgres | مفتاح الإيقاف الشامل في Postgres | wired | `py:kazmax.modules.governor.adapters.approvals_postgres:PostgresKillSwitch` |
 | `approvals.kill_switch.release` | Release the stop-all switch | إلغاء الإيقاف الشامل | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.release` |
 | `approvals.kill_switch.scope.account` | Stop all for one connected account | الإيقاف الشامل لحساب مرتبط | stub | `py:kazmax.modules.governor.ports:KillScope.ACCOUNT` |
 | `approvals.kill_switch.scope.action` | Stop one kind of action everywhere | إيقاف نوع واحد من الإجراءات في كل مكان | stub | `py:kazmax.modules.governor.ports:KillScope.ACTION_TYPE` |
@@ -2178,14 +2178,14 @@ calling it raises `NotWired`.
 | `governor.blackout.national_mourning` | Blackout: National mourning | إيقاف النشر: حداد وطني | stub | `py:kazmax.modules.governor.ports:BlackoutReason.NATIONAL_MOURNING` |
 | `governor.blackout.sensitive_date` | Blackout: Sensitive date | إيقاف النشر: تاريخ حساس | stub | `py:kazmax.modules.governor.ports:BlackoutReason.SENSITIVE_DATE` |
 | `governor.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_blackout` |
-| `governor.check.approval` | Check: approval | فحص: الاعتماد | stub | `py:kazmax.modules.governor.services.decide:Governor.check_approval` |
-| `governor.check.circuit` | Check: circuit | فحص: الدائرة | stub | `py:kazmax.modules.governor.services.decide:Governor.check_circuit` |
-| `governor.check.feature` | Check: feature switched on | فحص: تفعيل الميزة | stub | `py:kazmax.modules.governor.services.decide:Governor.check_feature` |
-| `governor.check.moderation` | Check: moderation | فحص: الإشراف على المحتوى | stub | `py:kazmax.modules.governor.services.decide:Governor.check_moderation` |
-| `governor.check.network_floor` | Check: the network's own rules | فحص: قواعد المنصة | stub | `py:kazmax.modules.governor.services.decide:Governor.check_network_floors` |
-| `governor.check.quota` | Check: quotas, caps and timing | فحص: الحصص والحدود والتوقيت | stub | `py:kazmax.modules.governor.services.decide:Governor.check_quota` |
-| `governor.check.stop_all` | Check: stop-all switch | فحص: مفتاح الإيقاف الشامل | stub | `py:kazmax.modules.governor.services.decide:Governor.check_stop_all` |
-| `governor.check.subject` | Check: subject policy | فحص: سياسة الموضوعات | stub | `py:kazmax.modules.governor.services.decide:Governor.check_subject` |
+| `governor.check.approval` | Check: approval | فحص: الاعتماد | wired | `py:kazmax.modules.governor.services.decide:Governor.check_approval` |
+| `governor.check.circuit` | Check: circuit | فحص: الدائرة | wired | `py:kazmax.modules.governor.services.decide:Governor.check_circuit` |
+| `governor.check.feature` | Check: feature switched on | فحص: تفعيل الميزة | wired | `py:kazmax.modules.governor.services.decide:Governor.check_feature` |
+| `governor.check.moderation` | Check: moderation | فحص: الإشراف على المحتوى | wired | `py:kazmax.modules.governor.services.decide:Governor.check_moderation` |
+| `governor.check.network_floor` | Check: the network's own rules | فحص: قواعد المنصة | wired | `py:kazmax.modules.governor.services.decide:Governor.check_network_floors` |
+| `governor.check.quota` | Check: quotas, caps and timing | فحص: الحصص والحدود والتوقيت | wired | `py:kazmax.modules.governor.services.decide:Governor.check_quota` |
+| `governor.check.stop_all` | Check: stop-all switch | فحص: مفتاح الإيقاف الشامل | wired | `py:kazmax.modules.governor.services.decide:Governor.check_stop_all` |
+| `governor.check.subject` | Check: subject policy | فحص: سياسة الموضوعات | wired | `py:kazmax.modules.governor.services.decide:Governor.check_subject` |
 | `governor.circuit.mode.allowlist` | Allowlist circuit | دائرة القائمة المسموحة | stub | `py:kazmax.modules.governor.ports:CircuitMode.ALLOWLIST` |
 | `governor.circuit.mode.closed` | Closed circuit | دائرة مغلقة | stub | `py:kazmax.modules.governor.ports:CircuitMode.CLOSED` |
 | `governor.circuit.mode.open` | Open circuit | دائرة مفتوحة | stub | `py:kazmax.modules.governor.ports:CircuitMode.OPEN` |
@@ -2194,8 +2194,8 @@ calling it raises `NotWired`.
 | `governor.circuit.use.mention` | Circuit for mentions | دائرة الإشارات | stub | `py:kazmax.modules.governor.ports:UseKind.MENTION` |
 | `governor.circuit.use.private_message` | Circuit for private messages | دائرة الرسائل الخاصة | stub | `py:kazmax.modules.governor.ports:UseKind.PRIVATE_MESSAGE` |
 | `governor.circuit.use.summon` | Circuit for summons | دائرة الاستدعاء | stub | `py:kazmax.modules.governor.ports:UseKind.SUMMON` |
-| `governor.circuits` | Circuits: who may use the agent | الدوائر: من يمكنه استخدام الوكيل | stub | `py:kazmax.modules.governor.services.decide:Governor.save_circuit` |
-| `governor.circuits.postgres` | Circuits in Postgres | الدوائر في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresCircuitStore` |
+| `governor.circuits` | Circuits: who may use the agent | الدوائر: من يمكنه استخدام الوكيل | wired | `py:kazmax.modules.governor.services.decide:Governor.save_circuit` |
+| `governor.circuits.postgres` | Circuits in Postgres | الدوائر في Postgres | wired | `py:kazmax.modules.governor.adapters.postgres:PostgresCircuitStore` |
 | `governor.crisis` | Crisis mode | وضع الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.current` |
 | `governor.crisis.declare` | Declare a crisis | إعلان أزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.declare` |
 | `governor.crisis.holding_statement` | Crisis holding statement | البيان المؤقت في الأزمة | stub | `py:kazmax.modules.governor.services.crisis:CrisisService.holding_statement` |
@@ -2210,8 +2210,8 @@ calling it raises `NotWired`.
 | `governor.data.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `table:quiet_hours` |
 | `governor.data.subject_policies` | Subject policies | سياسات الموضوعات | stub | `table:subject_policies` |
 | `governor.data.tool_policies` | Tool policies | سياسات الأدوات | stub | `table:tool_policies` |
-| `governor.decide` | May this action happen now? | هل يُسمح بهذا الإجراء الآن؟ | stub | `py:kazmax.modules.governor.services.decide:Governor.decide` |
-| `governor.decisions.postgres` | Decisions in Postgres | القرارات في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresDecisionLog` |
+| `governor.decide` | May this action happen now? | هل يُسمح بهذا الإجراء الآن؟ | wired | `py:kazmax.modules.governor.services.decide:Governor.decide` |
+| `governor.decisions.postgres` | Decisions in Postgres | القرارات في Postgres | wired | `py:kazmax.modules.governor.adapters.postgres:PostgresDecisionLog` |
 | `governor.engagement` | Who to engage | من يُتفاعَل معه | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.should_engage` |
 | `governor.engagement.ignore_bots` | Ignore bots | تجاهل الحسابات الآلية | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.passes_bot_check` |
 | `governor.engagement.reply_rate` | Replies per person per day | عدد الردود لكل شخص يوميًا | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.within_reply_rate` |
@@ -2235,7 +2235,7 @@ calling it raises `NotWired`.
 | `governor.escalation.trigger.threat` | Escalation: Threat | التصعيد: تهديد | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.THREAT` |
 | `governor.escalation.trigger.vip` | Escalation: Important person | التصعيد: شخصية مهمة | stub | `py:kazmax.modules.governor.ports:EscalationTrigger.VIP` |
 | `governor.never_reply` | Never-reply list | قائمة عدم الرد | stub | `py:kazmax.modules.governor.services.engagement:EngagementService.on_never_reply_list` |
-| `governor.permit` | Permits for allowed actions | تصاريح للإجراءات المسموحة | stub | `py:kazmax.modules.governor.services.decide:Governor.permit` |
+| `governor.permit` | Permits for allowed actions | تصاريح للإجراءات المسموحة | wired | `py:kazmax.modules.governor.services.decide:Governor.permit` |
 | `governor.posting_caps` | Posting frequency caps | حدود عدد المنشورات | stub | `py:kazmax.modules.governor.services.timing:TimingService.within_caps` |
 | `governor.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_quiet_hours` |
 | `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresPolicyStore` |
@@ -2681,13 +2681,13 @@ calling it raises `NotWired`.
 | `x.auth.oauth2_pkce` | Sign in with X (OAuth 2.0 with PKCE) | تسجيل الدخول عبر X (OAuth 2.0 مع PKCE) | stub | `py:kazmax.modules.networks.x.adapters.oauth2_pkce:OAuth2PkceAuth` |
 | `x.auth.request_signing` | Sign every request in one place | توقيع كل طلب في موضع واحد | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.authorization_header` |
 | `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.oauth2_revoke` |
-| `x.network` | X | إكس | stub | `py:kazmax.modules.networks.x.adapters.network:XNetwork` |
+| `x.network` | X | إكس | wired | `py:kazmax.modules.networks.x.adapters.network:XNetwork` |
 | `x.quota_used` | X quota used | المستهلك من حصة إكس | stub | `py:kazmax.modules.networks.x.kinds:QUOTA_USED` |
 | `x.sim.account_status` | Simulated suspension and lock | تعليق وإقفال محاكيان | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_set_account_status` |
 | `x.sim.cassettes` | Save and load recorded cassettes | حفظ التسجيلات وتحميلها | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_save_cassette` |
 | `x.sim.clock` | Simulated clock | ساعة محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_advance_clock` |
 | `x.sim.delete_on_x` | Simulated deletion on X | حذف محاكى على X | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_delete_on_x` |
-| `x.sim.fake_x` | X simulator (a fake X) | محاكي X (منصة X وهمية) | stub | `py:kazmax.modules.networks.x.adapters.simulator:FakeX` |
+| `x.sim.fake_x` | X simulator (a fake X) | محاكي X (منصة X وهمية) | wired | `py:kazmax.modules.networks.x.adapters.simulator:FakeX` |
 | `x.sim.faults` | Fault injection: timeouts, errors, limits | حقن الأعطال: انتهاء المهلة والأخطاء والحدود | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_fail_next` |
 | `x.sim.inject_activity` | Simulated webhook events | أحداث خطاف ويب محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_inject_activity` |
 | `x.sim.inject_chat` | Simulated X Chat messages | رسائل دردشة X محاكاة | stub | `py:kazmax.modules.networks.x.ports:XSimulatorPort.sim_inject_chat_message` |
@@ -2732,7 +2732,7 @@ calling it raises `NotWired`.
 | `x.workflow.dm.group` | Start a group DM | بدء محادثة جماعية برسائل مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.start_group` |
 | `x.workflow.dm.ingest` | Receive a direct message | استقبال رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.ingest` |
 | `x.workflow.dm.media` | Download a DM's media | تنزيل وسائط رسالة مباشرة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.download_media` |
-| `x.workflow.dm.poll` | Fetch new direct messages | جلب الرسائل المباشرة الجديدة | stub | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.poll` |
+| `x.workflow.dm.poll` | Fetch new direct messages | جلب الرسائل المباشرة الجديدة | wired | `py:kazmax.modules.networks.x.services.messages:XDirectMessageService.poll` |
 | `x.workflow.draft.from_link` | Draft from one post opened by its link | صياغة مسودة من منشور يُفتح برابطه | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.from_link` |
 | `x.workflow.draft.native_import` | Import drafts kept on X | استيراد المسودات المحفوظة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.import_native_drafts` |
 | `x.workflow.draft.native_save` | Save a draft on X | حفظ مسودة على X | stub | `py:kazmax.modules.networks.x.services.drafting:XDraftingService.save_to_x` |
@@ -2795,10 +2795,10 @@ calling it raises `NotWired`.
 | `x.workflow.mentions.from_webhook` | Mentions from Account Activity | الإشارات من نشاط الحساب | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.from_webhook` |
 | `x.workflow.mentions.ingest` | Receive a mention | استقبال إشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.ingest` |
 | `x.workflow.mentions.list` | List mentions | عرض الإشارات | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.mentions` |
-| `x.workflow.mentions.poll` | Fetch new mentions on a timer | جلب الإشارات الجديدة دوريًا | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.poll` |
+| `x.workflow.mentions.poll` | Fetch new mentions on a timer | جلب الإشارات الجديدة دوريًا | wired | `py:kazmax.modules.networks.x.services.mentions:XMentionService.poll` |
 | `x.workflow.mentions.reply` | Reply to a mention once approved | الرد على إشارة بعد الموافقة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.reply` |
 | `x.workflow.mentions.skip` | Skip a mention, with the reason | تخطي إشارة مع ذكر السبب | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.skip` |
-| `x.workflow.mentions.summon_detection` | Notice when the account is called into a thread | ملاحظة استدعاء الحساب إلى سلسلة محادثة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.is_summon` |
+| `x.workflow.mentions.summon_detection` | Notice when the account is called into a thread | ملاحظة استدعاء الحساب إلى سلسلة محادثة | wired | `py:kazmax.modules.networks.x.services.mentions:XMentionService.is_summon` |
 | `x.workflow.mentions.triage` | Decide whether to answer a mention | تحديد ما إذا كان يُرد على الإشارة | stub | `py:kazmax.modules.networks.x.services.mentions:XMentionService.triage` |
 | `x.workflow.metrics.analytics` | Post analytics | تحليلات المنشورات | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.post_analytics` |
 | `x.workflow.metrics.collect_due` | Collect metrics on schedule after posting | جمع المقاييس وفق جدول بعد النشر | stub | `py:kazmax.modules.networks.x.services.metrics:XMetricsService.collect_due` |

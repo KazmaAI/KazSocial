@@ -41,19 +41,19 @@ from kazmax.modules.conversations.ports import (
     PublicationState,
 )
 from kazmax.kernel.base import Adapter
-from kazmax.modules.conversations.kinds import require_stored_action
+from kazmax.modules.conversations.adapters import store_sql
 
 
 class PostgresConversationStore(Adapter, ConversationStorePort):
-    """Conversations kept in Postgres. Stub: every method raises NotWired."""
+    """Conversations kept in Postgres. The Personal path's methods run; the rest raise NotWired."""
 
     option_id = "conversations.store.postgres"
 
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
-        self._not_wired()
+        return await store_sql.save_account(self, ctx, account)
 
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
-        self._not_wired()
+        return await store_sql.get_account(self, ctx, account_id)
 
     async def accounts(
         self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
@@ -68,13 +68,13 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def find_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
     ) -> NetworkPerson | None:
-        self._not_wired()
+        return await store_sql.find_person(self, ctx, account_id, external_user_id)
 
     async def upsert_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
-        self._not_wired()
+        return await store_sql.upsert_person(self, ctx, person)
 
     async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:
-        self._not_wired()
+        return await store_sql.get_person(self, ctx, person_id)
 
     async def people(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
@@ -103,7 +103,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self._not_wired()
 
     async def get_interaction(self, ctx: Context, interaction_id: InteractionId) -> Interaction:
-        self._not_wired()
+        return await store_sql.get_interaction(self, ctx, interaction_id)
 
     async def interactions(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, kinds: frozenset[str],
@@ -113,7 +113,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def person_interactions(
         self, ctx: Context, person_id: NetworkPersonId, kinds: frozenset[str],
     ) -> int:
-        self._not_wired()
+        return await store_sql.person_interactions(self, ctx, person_id, kinds)
 
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
@@ -127,33 +127,33 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self._not_wired()
 
     async def create_draft(self, ctx: Context, draft: Draft, first: DraftVersion) -> DraftId:
-        require_stored_action(self.registries, draft)
-        self._not_wired()
+        return await store_sql.create_draft(self, ctx, draft, first)
 
     async def add_version(self, ctx: Context, version: DraftVersion) -> int:
         self._not_wired()
 
     async def get_draft(self, ctx: Context, draft_id: DraftId) -> Draft:
-        self._not_wired()
+        return await store_sql.get_draft(self, ctx, draft_id)
 
     async def versions(self, ctx: Context, draft_id: DraftId) -> tuple[DraftVersion, ...]:
-        self._not_wired()
+        return await store_sql.versions(self, ctx, draft_id)
 
     async def set_draft_state(self, ctx: Context, draft_id: DraftId, state: DraftState) -> None:
         self._not_wired()
 
     async def record_publication(self, ctx: Context, publication: Publication) -> PublicationId:
-        require_stored_action(self.registries, publication)
-        self._not_wired()
+        return await store_sql.record_publication(self, ctx, publication)
 
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
         detail: str,
     ) -> None:
-        self._not_wired()
+        await store_sql.set_publication_state(
+            self, ctx, publication_id, state, external_id, detail,
+        )
 
     async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:
-        self._not_wired()
+        return await store_sql.get_publication(self, ctx, publication_id)
 
     async def publication_by_external_id(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
@@ -178,7 +178,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def intake_cursor(
         self, ctx: Context, account_id: ConnectedAccountId, stream: str,
     ) -> IntakeCursor | None:
-        self._not_wired()
+        return await store_sql.intake_cursor(self, ctx, account_id, stream)
 
     async def clear_expired_private_text(self, ctx: Context) -> int:
         self._not_wired()
@@ -189,4 +189,4 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     ) -> IntakeCursor:
-        self._not_wired()
+        return await store_sql.advance_intake(self, ctx, cursor, interactions)

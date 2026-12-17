@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.paging import PageOf, PageRequest
@@ -74,7 +76,11 @@ class ThreadService:
         self, ctx: Context, account_id: ConnectedAccountId, person_id: NetworkPersonId,
     ) -> None:
         """Stop private messages to this person. The opt-out words are the floor."""
-        not_wired("conversations.private.opt_out")
+        del account_id
+        person = await self._store.get_person(ctx, person_id)
+        if "never_reply" in person.tags:
+            return
+        await self._store.upsert_person(ctx, replace(person, tags=(*person.tags, "never_reply")))
 
 
 class PrivateTextService:

@@ -1717,7 +1717,17 @@ Still before wiring anything:
    file is one transaction on the connection that holds the advisory lock.
    A failing file is rolled back, not recorded, and the lock is released.
    The application role is not a superuser and does not bypass row security.
-   The Personal path is next.
+   **Personal path, done 17 Dec 2026, on the simulator.** A made-up
+   organisation applies Personal, connects the X simulator, and by polling
+   stores a summon and a mention once each. A flow drafts through the data
+   fence and a loopback model, the governor checks the floors in order, and
+   the reply goes out through the effect journal with a permit. Personal
+   needs no human approval. The negatives refuse at the stop switch, at
+   one reply, at engaged-first, at the automated label, at an uninvited
+   mention, at the X quota, at a private message the person did not start,
+   at the opt-out words, and at an unknown outcome that is reconciled and
+   not retried. The Company path is next. The live account is still the
+   owner's task.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

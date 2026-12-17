@@ -28,6 +28,8 @@ import pytest
 import kazmax
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
+from kazmax.kernel.options import Status
+from kazmax.options.registry import all_options
 from kazmax.kernel.ids import TenantId
 from conftest import PEOPLE_MODULES, allowed_import
 
@@ -130,11 +132,21 @@ def port_rule_problems(port: type) -> list[str]:
     return out
 
 
-def stub_body_problems(source: str) -> list[str]:
+def stub_body_problems(source: str, wired: set[str] | None = None) -> list[str]:
     """Methods of adapter classes in *source* whose body is more than ``self._not_wired()``."""
     out: list[str] = []
+    wired = wired or set()
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, ast.ClassDef):
+            continue
+        option_id = ""
+        for item in node.body:
+            if isinstance(item, ast.Assign):
+                for target in item.targets:
+                    if isinstance(target, ast.Name) and target.id == "option_id" and isinstance(
+                            item.value, ast.Constant):
+                        option_id = str(item.value.value)
+        if option_id in wired:
             continue
         for item in node.body:
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -215,7 +227,12 @@ def test_people_adapters_exist() -> None:
     assert len(_adapters()) >= 100
 
 
-@pytest.mark.parametrize("adapter", _adapters(), ids=lambda a: a.__name__)
+def _stub_adapters() -> list[type[Adapter]]:
+    wired = {opt.id for opt in all_options() if opt.status is Status.WIRED}
+    return [adapter for adapter in _adapters() if adapter.option_id not in wired]
+
+
+@pytest.mark.parametrize("adapter", _stub_adapters(), ids=lambda a: a.__name__)
 def test_adapter_instantiates_and_every_method_says_not_wired(adapter: type[Adapter]) -> None:
     instance = adapter()
     methods = _abstract_methods(adapter)
@@ -241,7 +258,8 @@ def test_adapter_constructor_is_adapters_own() -> None:
 @pytest.mark.parametrize("name", _adapter_modules())
 def test_adapter_stub_bodies_are_only_not_wired(name: str) -> None:
     source = Path(importlib.import_module(name).__file__).read_text(encoding="utf-8")
-    assert stub_body_problems(source) == []
+    wired = {opt.id for opt in all_options() if opt.status is Status.WIRED}
+    assert stub_body_problems(source, wired) == []
 
 
 @pytest.mark.parametrize("name", _adapter_modules())

@@ -1,0 +1,190 @@
+"""Flow rows for the Personal path."""
+
+from __future__ import annotations
+
+from kazmax.kernel.errors import ConfigError
+from kazmax.modules.flows.ports import (
+    AskKind,
+    Flow,
+    FlowAnswer,
+    FlowApproval,
+    FlowId,
+    FlowRun,
+    FlowRunId,
+    FlowRunStatus,
+    FlowStatus,
+    LimitScope,
+)
+
+
+def _db(adapter: object):
+    found = getattr(adapter, "config", {}).get("database")
+    if found is None:
+        raise ConfigError("The database is not configured. قاعدة البيانات غير مهيأة.")
+    return found
+
+
+def _flow(row: dict) -> Flow:
+    return Flow(
+        id=FlowId(row["id"]),
+        name=str(row["name"]),
+        status=FlowStatus(str(row["status"])),
+        trigger_id=str(row["trigger_id"]),
+        action_id=str(row["action_id"]),
+        approval=FlowApproval(str(row["approval"])),
+        network_id=str(row["network_id"] or ""),
+        interaction_kind=str(row["interaction_kind"] or ""),
+        circuit_scope=LimitScope(str(row["circuit_scope"])),
+        circuit_id=row["circuit_id"],
+        person_scope=LimitScope(str(row["person_scope"])),
+        person_id=row["person_id"],
+        group_ref=str(row["group_ref"] or ""),
+        subject=str(row["subject"] or ""),
+        language=str(row["language"] or ""),
+        active_from=row["active_from"],
+        active_until=row["active_until"],
+        active_timezone=str(row["active_timezone"] or "UTC"),
+        approval_policy_id=row["approval_policy_id"],
+        stopped=str(row["stopped"] or ""),
+        workspace_scope=LimitScope(str(row["workspace_scope"])),
+        workspace_id=row["workspace_id"],
+    )
+
+
+def _run(row: dict) -> FlowRun:
+    return FlowRun(
+        id=FlowRunId(row["id"]),
+        flow_id=FlowId(row["flow_id"]) if row["flow_id"] else None,
+        action_id=str(row["action_id"]),
+        status=FlowRunStatus(str(row["status"])),
+        ask_kind=AskKind(str(row["ask_kind"])),
+        interaction_id=row["interaction_id"],
+        account_id=row["account_id"],
+        person_id=row["person_id"],
+        draft_id=row["draft_id"],
+        decision_id=row["decision_id"],
+        answer_id=row["answer_id"],
+    )
+
+
+async def create_flow(adapter, ctx, flow: Flow) -> FlowId:
+    async def work(session):
+        await session.execute(
+            "insert into flows (id, tenant_id, workspace_id, workspace_scope, name, status, "
+            "trigger_id, action_id, approval, network_id, interaction_kind, circuit_scope, "
+            "circuit_id, person_scope, person_id, group_ref, subject, language, active_from, "
+            "active_until, active_timezone, approval_policy_id, stopped) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+            "%s, %s, %s, %s, %s)",
+            (
+                flow.id, ctx.tenant_id, flow.workspace_id, flow.workspace_scope.value, flow.name,
+                flow.status.value, flow.trigger_id, flow.action_id, flow.approval.value,
+                flow.network_id, flow.interaction_kind, flow.circuit_scope.value, flow.circuit_id,
+                flow.person_scope.value, flow.person_id, flow.group_ref, flow.subject, flow.language,
+                flow.active_from, flow.active_until, flow.active_timezone, flow.approval_policy_id,
+                flow.stopped,
+            ),
+        )
+        return flow.id
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def get_flow(adapter, ctx, flow_id):
+    async def work(session):
+        row = await session.fetch_one("select * from flows where id = %s", (flow_id,))
+        return None if row is None else _flow(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def list_flows(adapter, ctx, *, status: FlowStatus | None = None) -> list[Flow]:
+    async def work(session):
+        if status is None:
+            rows = await session.fetch_all("select * from flows order by created_at")
+        else:
+            rows = await session.fetch_all(
+                "select * from flows where status = %s order by created_at", (status.value,),
+            )
+        return [_flow(row) for row in rows]
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def start_run(adapter, ctx, run: FlowRun) -> FlowRunId:
+    async def work(session):
+        await _insert_run(session, ctx, run)
+        return run.id
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def start_reply(adapter, ctx, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
+    async def work(session):
+        await session.execute(
+            "insert into flow_answers (id, tenant_id, account_id, post_key) values (%s, %s, %s, %s)",
+            (answer.id, ctx.tenant_id, answer.account_id, answer.post_key),
+        )
+        await _insert_run(session, ctx, run)
+        return run.id
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def _insert_run(session, ctx, run: FlowRun) -> None:
+    await session.execute(
+        "insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, "
+        "interaction_id, answer_id, account_id, person_id, draft_id, decision_id) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            run.id, ctx.tenant_id, run.flow_id, run.action_id, run.status.value, run.ask_kind.value,
+            run.interaction_id, run.answer_id, run.account_id, run.person_id, run.draft_id,
+            run.decision_id,
+        ),
+    )
+
+
+async def release_answer(adapter, ctx, account_id, post_key: str) -> None:
+    async def work(session):
+        await session.execute(
+            "delete from flow_answers where account_id = %s and post_key = %s "
+            "and not exists (select 1 from flow_runs where answer_id = flow_answers.id "
+            "and status in ('queued', 'running', 'waiting_for_approval', 'done', 'unknown'))",
+            (account_id, post_key),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def get_run(adapter, ctx, run_id):
+    async def work(session):
+        row = await session.fetch_one("select * from flow_runs where id = %s", (run_id,))
+        return None if row is None else _run(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def runs_for_interaction(adapter, ctx, interaction_id) -> list[FlowRun]:
+    async def work(session):
+        rows = await session.fetch_all(
+            "select * from flow_runs where interaction_id = %s order by created_at",
+            (interaction_id,),
+        )
+        return [_run(row) for row in rows]
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def answer_held(adapter, ctx, interaction_id) -> bool:
+    """True when a reply run already holds the slot for this interaction."""
+
+    async def work(session):
+        found = await session.fetch_value(
+            "select count(*) from flow_runs where interaction_id = %s "
+            "and action_id in ('flows.answer', 'flows.send_private') "
+            "and status in ('queued', 'running', 'waiting_for_approval', 'done', 'unknown')",
+            (interaction_id,),
+        )
+        return int(found or 0) > 0
+
+    return await _db(adapter).transaction(ctx, work)

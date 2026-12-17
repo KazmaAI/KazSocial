@@ -72,10 +72,15 @@ def test_the_agent_does_not_import_flows() -> None:
 
 
 def test_the_run_loop_is_not_wired() -> None:
+    from kazmax.kernel.options import Status
+
     declared = {opt.id for opt in all_options()}
+    wired = {opt.id for opt in all_options() if opt.status is Status.WIRED}
     service = FlowService(None)  # type: ignore[arg-type]
     for name, func in vars(FlowService).items():
         if name.startswith("_") or not inspect.iscoroutinefunction(func):
+            continue
+        if f"flows.{name}" in wired:
             continue
         method = getattr(service, name)
         args = [None] * (len(inspect.signature(method).parameters))

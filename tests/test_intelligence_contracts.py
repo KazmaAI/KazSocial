@@ -24,6 +24,7 @@ from conftest import INTELLIGENCE_MODULES, contract_module, intelligence_options
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import NotWired, not_wired
+from kazmax.kernel.options import Status
 from kazmax.options import gates
 from kazmax.options.anchors import resolve_py
 from kazmax.kernel.base import Adapter, Port
@@ -119,6 +120,10 @@ def service_problems(classes: Iterable[type], declared: dict) -> tuple[list[str]
     """Problems of service stubs, and the id each method raises (``module:Class.method`` -> id)."""
     problems: list[str] = []
     raised: dict[str, str] = {}
+    wired = {
+        opt.anchor.removeprefix("py:") for opt in declared.values()
+        if getattr(opt, "status", None) is Status.WIRED
+    }
     loop = asyncio.new_event_loop()
     try:
         for cls in classes:
@@ -133,6 +138,8 @@ def service_problems(classes: Iterable[type], declared: dict) -> tuple[list[str]
                     problems.append(f"{where}: not async")
                 if list(inspect.signature(func).parameters)[1:2] != ["ctx"]:
                     problems.append(f"{where}: ctx is not first")
+                if where in wired:
+                    continue
                 oid = _call(getattr(inst, name), loop)
                 if oid is None:
                     problems.append(f"{where}: returned instead of raising NotWired")
@@ -156,6 +163,8 @@ def test_service_and_eval_stubs_raise_declared_ids(service_modules) -> None:
 def test_options_anchored_to_methods_raise_their_own_id(service_modules) -> None:
     _problems, raised = service_problems(service_classes(service_modules), BY_ID)
     for opt in OPTIONS:
+        if opt.status is Status.WIRED:
+            continue
         target = opt.anchor.removeprefix("py:")
         if target.startswith(("kazmax.services.", "kazmax.evals.")) or ".services." in target:
             assert callable(resolve_py(target)), opt.id

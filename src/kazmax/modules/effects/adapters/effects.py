@@ -6,6 +6,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.ids import TenantId
 from kazmax.kernel.base import Adapter
+from kazmax.modules.effects.adapters import journal_sql
 from kazmax.modules.effects.ports import (
     EffectId,
     EffectIntent,
@@ -19,7 +20,7 @@ from kazmax.modules.effects.ports import (
 
 
 class PostgresEffectJournal(Adapter, EffectJournalPort):
-    """Effect journal in Postgres. Stub: every method raises NotWired.
+    """Effect journal in Postgres. The path's methods run; the rest raise NotWired.
 
     effect_journal rows with a unique (tenant_id, idempotency_key); the intent is committed before the
     action runs, and the outcome after it returns.
@@ -28,27 +29,27 @@ class PostgresEffectJournal(Adapter, EffectJournalPort):
     option_id = "effects.journal.postgres"
 
     async def begin(self, ctx: Context, intent: EffectIntent) -> EffectRecord:
-        self._not_wired()
+        return await journal_sql.begin(self, ctx, intent)
 
     async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:
-        self._not_wired()
+        return await journal_sql.finish(self, ctx, effect_id, result)
 
     async def get(self, ctx: Context, effect_id: EffectId) -> EffectRecord | None:
-        self._not_wired()
+        return await journal_sql.get(self, ctx, effect_id)
 
     async def find(self, ctx: Context, idempotency_key: str) -> EffectRecord | None:
-        self._not_wired()
+        return await journal_sql.find(self, ctx, idempotency_key)
 
     async def list_unknown(
         self, ctx: Context, *, older_than_s: float = 0.0, limit: int = 100
     ) -> list[EffectRecord]:
-        self._not_wired()
+        return await journal_sql.list_unknown(self, ctx, older_than_s=older_than_s, limit=limit)
 
     async def list_pending(self, ctx: Context, *, limit: int = 100) -> list[EffectRecord]:
         self._not_wired()
 
     async def reconcile(self, ctx: Context, effect_id: EffectId, finding: Reconciliation) -> EffectRecord:
-        self._not_wired()
+        return await journal_sql.reconcile(self, ctx, effect_id, finding)
 
     async def abandon(self, ctx: Context, effect_id: EffectId, *, reason: str) -> EffectRecord:
         self._not_wired()

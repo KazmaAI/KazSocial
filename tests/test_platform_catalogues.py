@@ -96,7 +96,19 @@ def test_wired_options_are_few_and_real() -> None:
         opt.id for opt in all_options()
         if opt.status is Status.WIRED and ".adapters." in opt.anchor
     )
-    assert wired_adapters == ["storage.migrations.postgres", "storage.postgres"]
+    assert wired_adapters == [
+        "approvals.kill_switch.postgres",
+        "conversations.store.postgres",
+        "effects.journal.postgres",
+        "flows.store.postgres",
+        "governor.circuits.postgres",
+        "governor.decisions.postgres",
+        "model.provider.ollama",
+        "storage.migrations.postgres",
+        "storage.postgres",
+        "x.network",
+        "x.sim.fake_x",
+    ]
 
 
 def test_law_profiles_must_be_verified_before_wiring() -> None:

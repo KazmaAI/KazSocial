@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "flows"
 _P = "py:kazmax.modules.flows"
@@ -15,10 +15,10 @@ def _table(option_id: str, table: str, en: str, ar: str) -> Option:
 
 OPTIONS: tuple[Option, ...] = (
     Option("flows.store.postgres", _M, B("Flows in Postgres", "التدفقات في Postgres"),
-           f"{_P}.adapters.postgres:PostgresFlowStore",
+           f"{_P}.adapters.postgres:PostgresFlowStore", status=Status.WIRED,
            notes="flows, flow_runs and flow_answers. One answer per interaction."),
     Option("flows.create", _M, B("Create a flow", "إنشاء تدفق"),
-           f"{_P}.services.loop:FlowService.create"),
+           f"{_P}.services.loop:FlowService.create", status=Status.WIRED),
     Option("flows.update", _M, B("Update a flow", "تحديث تدفق"),
            f"{_P}.services.loop:FlowService.update"),
     Option("flows.pause", _M, B("Pause a flow", "إيقاف تدفق"),
@@ -28,14 +28,14 @@ OPTIONS: tuple[Option, ...] = (
     Option("flows.archive", _M, B("Archive a flow", "أرشفة تدفق"),
            f"{_P}.services.loop:FlowService.archive"),
     Option("flows.match", _M, B("Match flows to an interaction", "مطابقة التدفقات لتفاعل"),
-           f"{_P}.services.loop:FlowService.match",
+           f"{_P}.services.loop:FlowService.match", status=Status.WIRED,
            notes="Any network. The network id is a condition, empty means any."),
     Option("flows.run", _M, B("Run the matching flows", "تشغيل التدفقات المطابقة"),
-           f"{_P}.services.loop:FlowService.run",
+           f"{_P}.services.loop:FlowService.run", status=Status.WIRED,
            notes="Asks the governor. Automatic approval does not skip it."),
     Option("flows.reply_now", _M,
            B("Reply now with an approved template", "الرد الآن بقالب معتمد"),
-           f"{_P}.services.loop:FlowService.reply_now",
+           f"{_P}.services.loop:FlowService.reply_now", status=Status.WIRED,
            notes="Sends. Flows asks the governor, then the network. Any network."),
     Option("flows.quote_now", _M,
            B("Quote now with an approved template", "الاقتباس الآن بقالب معتمد"),
@@ -47,7 +47,7 @@ OPTIONS: tuple[Option, ...] = (
            notes="Any network. The draft is the wording. Asks conversations to clear expired text."),
     Option("flows.send_private", _M,
            B("Send a private message after a permit", "إرسال رسالة خاصة بعد تصريح"),
-           f"{_P}.services.loop:FlowService.send_private",
+           f"{_P}.services.loop:FlowService.send_private", status=Status.WIRED,
            notes="Only after the person wrote. The opt-out floor applies to every network."),
     Option("flows.draft_from_brief", _M,
            B("Draft a post from a brief", "صياغة منشور من موجز"),

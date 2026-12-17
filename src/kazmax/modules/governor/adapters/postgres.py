@@ -6,6 +6,7 @@ from datetime import datetime
 
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.context import Context
+from kazmax.modules.governor.adapters import rule_sql
 from kazmax.kernel.ids import MemberId, WorkspaceId
 from kazmax.modules.conversations.ports import ConnectedAccountId
 from kazmax.modules.governor.ports import (
@@ -97,24 +98,24 @@ class PostgresPolicyStore(Adapter, PolicyStorePort):
 
 
 class PostgresCircuitStore(Adapter, CircuitStorePort):
-    """Circuits in Postgres (``governor_circuits``). Stub: every method raises NotWired."""
+    """Circuits in Postgres (``governor_circuits``)."""
 
     option_id = "governor.circuits.postgres"
 
     async def circuits(self, ctx: Context, account_id: ConnectedAccountId) -> tuple[Circuit, ...]:
-        self._not_wired()
+        return await rule_sql.circuits(self, ctx, account_id)
 
     async def save_circuit(self, ctx: Context, circuit: Circuit) -> CircuitId:
-        self._not_wired()
+        return await rule_sql.save_circuit(self, ctx, circuit)
 
 
 class PostgresDecisionLog(Adapter, DecisionLogPort):
-    """Decisions in Postgres (``governor_decisions``), kept before anything acts. Stub: raises NotWired."""
+    """Decisions in Postgres (``governor_decisions``), kept before anything acts."""
 
     option_id = "governor.decisions.postgres"
 
     async def record(self, ctx: Context, decision: Decision) -> DecisionId:
-        self._not_wired()
+        return await rule_sql.record_decision(self, ctx, decision)
 
     async def get(self, ctx: Context, decision_id: DecisionId) -> Decision:
-        self._not_wired()
+        return await rule_sql.get_decision(self, ctx, decision_id)

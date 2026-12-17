@@ -8,6 +8,7 @@ import inspect
 import pytest
 
 from kazmax.kernel.errors import NotWired
+from kazmax.kernel.options import Status
 from kazmax.modules.conversations.options import OPTIONS
 from kazmax.modules.conversations.services.drafts import DraftService
 from kazmax.modules.conversations.services.inbox import InboxService
@@ -56,9 +57,12 @@ def test_the_inbox_service_is_not_wired() -> None:
 
 def _each_method_raises_its_option(service: object, cls: type, expected: dict[str, str]) -> None:
     declared = {opt.id for opt in all_options()}
+    wired = {opt.id for opt in all_options() if opt.status is Status.WIRED}
     seen = []
     for name, func in vars(cls).items():
         if name.startswith("_") or not inspect.iscoroutinefunction(func):
+            continue
+        if expected[name] in wired:
             continue
         seen.append(name)
         method = getattr(service, name)
@@ -71,7 +75,7 @@ def _each_method_raises_its_option(service: object, cls: type, expected: dict[st
             asyncio.run(method(*args))
         assert caught.value.option_id == expected[name]
         assert caught.value.option_id in declared
-    assert sorted(seen) == sorted(expected)
+    assert sorted(seen) == sorted(name for name, option_id in expected.items() if option_id not in wired)
 
 
 def test_every_draft_and_flow_method_raises_not_wired() -> None:

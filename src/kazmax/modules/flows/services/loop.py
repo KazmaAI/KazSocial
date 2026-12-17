@@ -7,16 +7,30 @@ is required for every outward action. The store records ids, not message text.
 
 from __future__ import annotations
 
+import hashlib
+from datetime import datetime, timezone
+
 from kazmax.kernel.context import Context
-from kazmax.kernel.effects import EffectResult
-from kazmax.kernel.errors import not_wired
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import PolicyRefused, not_wired
+from kazmax.kernel.fence import FenceSource, FencedText
 from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import new_id
+from kazmax.modules.agent.ports import AgentRequest
+from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, ConversationId, ConversationStorePort, DraftBrief, DraftId, DraftVersion,
-    InteractionId, NetworkPersonId,
+    ConnectedAccountId, ConversationId, ConversationStorePort, Draft, DraftBrief, DraftId,
+    DraftState, DraftVersion, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
+    Publication, PublicationState,
 )
+from kazmax.modules.effects.ports import EffectIntent
 from kazmax.modules.flows.kinds import require_flow_action
-from kazmax.modules.flows.ports import Flow, FlowId, FlowRunId, FlowStorePort
+from kazmax.modules.flows.ports import (
+    AskKind, Flow, FlowAnswer, FlowId, FlowRun, FlowRunId, FlowRunStatus, FlowStatus,
+    FlowStorePort,
+)
+from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+from kazmax.modules.governor.ports import UseKind
 
 
 class FlowService:
@@ -24,17 +38,22 @@ class FlowService:
 
     def __init__(
         self, store: FlowStorePort, conversations: ConversationStorePort | None = None,
-        registries: object | None = None,
+        registries: object | None = None, governor: object | None = None,
+        effects: object | None = None, network: object | None = None, drafting: object | None = None,
     ) -> None:
         self._store = store
         self._conversations = conversations
         self._registries = registries
+        self._governor = governor
+        self._effects = effects
+        self._network = network
+        self._drafting = drafting
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
         if isinstance(flow, Flow):
             require_flow_action(self._registries, flow.action_id)
-        not_wired("flows.create")
+        return await self._store.create_flow(ctx, flow)
 
     async def update(self, ctx: Context, flow: Flow) -> None:
         """Replace a flow's trigger, conditions, action and approval."""
@@ -56,7 +75,20 @@ class FlowService:
 
     async def match(self, ctx: Context, interaction_id: InteractionId) -> list[FlowId]:
         """Flows whose trigger and conditions match this interaction. Any network."""
-        not_wired("flows.match")
+        interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        account = await self._conversations.get_account(ctx, interaction.account_id)
+        found = []
+        for flow in await self._store.list_flows(ctx, status=FlowStatus.ACTIVE):
+            if flow.trigger_id not in {"flows.interaction", "x.summon"}:
+                continue
+            if flow.network_id and flow.network_id != str(account.network):
+                continue
+            if flow.interaction_kind and flow.interaction_kind != interaction.kind:
+                continue
+            if flow.trigger_id == "x.summon" and interaction.kind != "conversations.summon":
+                continue
+            found.append(flow.id)
+        return found
 
     async def run(self, ctx: Context, interaction_id: InteractionId) -> FlowRunId:
         """Match, classify, ask the governor, and record one run.
@@ -70,7 +102,36 @@ class FlowService:
         A refused or dismissed reply asks
         ``ConversationStorePort.release_interaction_text``.
         """
-        not_wired("flows.run")
+        interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        matched = await self.match(ctx, interaction_id)
+        if not matched:
+            raise PolicyRefused(
+                "No flow matches this interaction. لا تدفق يطابق هذا التفاعل.",
+                policy_id="flows.match",
+            )
+        flow = await self._store.get_flow(ctx, matched[0])
+        outside = FencedText(
+            FenceSource.NETWORK_MENTION, interaction.text, origin=interaction.external_id,
+            language=interaction.language,
+        )
+        output = await self._drafting.draft_reply(ctx, AgentRequest(
+            trigger=flow.trigger_id, kind=DraftKind.REPLY, outside=(outside,),
+            account_id=interaction.account_id, language=interaction.language,
+        ))
+        now = datetime.now(timezone.utc)
+        draft = Draft(
+            id=DraftId(new_id()), account_id=interaction.account_id, action="conversations.reply",
+            state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
+        )
+        version = DraftVersion(
+            id=new_id(), draft_id=draft.id, number=1, text=output.text,
+            language=output.language or "en", written_at=now, by_agent=True,
+        )
+        await self._conversations.create_draft(ctx, draft, version)
+        run_id, _result = await self._send(
+            ctx, interaction, draft, version, flow, "flows.answer", "conversations.reply",
+        )
+        return run_id
 
     async def reply_now(
         self, ctx: Context, interaction_id: InteractionId, draft_id: DraftId,
@@ -82,7 +143,15 @@ class FlowService:
         reply asks ``ConversationStorePort.release_interaction_text``. The job
         ``clear_expired_private_text`` still clears rows whose expiry passed.
         """
-        not_wired("flows.reply_now")
+        interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        version = (await self._conversations.versions(ctx, draft_id))[-1]
+        matched = await self.match(ctx, interaction_id)
+        flow = await self._store.get_flow(ctx, matched[0]) if matched else None
+        _run_id, result = await self._send(
+            ctx, interaction, draft, version, flow, "flows.answer", "conversations.reply",
+        )
+        return result
 
     async def draft_from_brief(
         self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
@@ -137,4 +206,112 @@ class FlowService:
         The wording is the draft. The result is what the network did. Expired
         private text stays the job ``clear_expired_private_text``.
         """
-        not_wired("flows.send_private")
+        del account_id
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        if draft.in_reply_to is None:
+            raise PolicyRefused(
+                "A private send names the message it answers. الإرسال الخاص يسمّي الرسالة التي يرد عليها.",
+                policy_id="x.floor.private_after_contact",
+            )
+        interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
+        version = (await self._conversations.versions(ctx, draft_id))[-1]
+        _run_id, result = await self._send(
+            ctx, interaction, draft, version, None, "flows.send_private",
+            "conversations.send_private", person_id=person_id,
+        )
+        return result
+
+    async def _send(
+        self, ctx, interaction, draft, version, flow, flow_action: str, network_action: str,
+        person_id=None,
+    ):
+        """Ask the governor, then send through the effect journal. A refusal is recorded."""
+        use = UseKind.PRIVATE_MESSAGE if network_action == "conversations.send_private" else (
+            UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
+        )
+        audience = person_id or interaction.person_id
+        proposed = ProposedAction(
+            action=network_action, account_id=interaction.account_id, interaction_id=interaction.id,
+            person_id=audience, text=version.text,
+        )
+        decision = await self._governor.decide(ctx, proposed, use)
+        if decision.outcome is not GovernorOutcome.ALLOW:
+            await self._store.start_run(ctx, FlowRun(
+                id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id,
+                action_id=flow_action, status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
+                interaction_id=interaction.id, account_id=interaction.account_id,
+                person_id=audience, draft_id=draft.id, decision_id=decision.id,
+            ))
+            floor = decision.floor_ids[0] if decision.floor_ids else (
+                decision.step.value if decision.step else "governor.decide"
+            )
+            raise PolicyRefused(
+                "The governor refused this. رفض الضابط هذا.", policy_id=floor,
+            )
+        permit = await self._governor.permit(ctx, decision.id)
+        account = await self._conversations.get_account(ctx, interaction.account_id)
+        now = datetime.now(timezone.utc)
+        publication_id = new_id()
+        intent = EffectIntent(
+            kind=network_action, target=str(interaction.account_id),
+            idempotency_key=f"{network_action}:{interaction.id}:{version.number}",
+            request_digest=hashlib.sha256(version.text.encode()).hexdigest(),
+            summary="A reply through the effect journal.",
+            workspace_id=account.workspace_id,
+        )
+
+        async def act(record):
+            content = OutgoingContent(
+                text=version.text, language=version.language, extras={"effect_id": record.id},
+            )
+            await self._conversations.record_publication(ctx, Publication(
+                id=publication_id, account_id=interaction.account_id, action=network_action,
+                state=PublicationState.PENDING, created_at=now, draft_id=draft.id,
+                effect_id=record.id, permit_id=permit.id,
+            ))
+            if network_action == "conversations.reply":
+                result = await self._network.reply(
+                    ctx, permit, interaction.account_id, interaction.external_id, content,
+                )
+            else:
+                person = await self._conversations.get_person(ctx, audience)
+                result = await self._network.send_private(
+                    ctx, permit, interaction.account_id, person.external_user_id, content,
+                )
+            if result.outcome is Outcome.DONE:
+                state = PublicationState.PUBLISHED
+            elif result.outcome is Outcome.UNKNOWN:
+                state = PublicationState.OUTCOME_UNKNOWN
+            else:
+                state = PublicationState.FAILED
+            await self._conversations.set_publication_state(
+                ctx, publication_id, state, result.external_id, result.detail,
+            )
+            return result
+
+        result = await self._effects.perform(ctx, intent, act, autonomous=True)
+        if result.outcome is Outcome.UNKNOWN:
+            status = FlowRunStatus.UNKNOWN
+        elif result.outcome is Outcome.DONE:
+            status = FlowRunStatus.DONE
+        else:
+            status = FlowRunStatus.FAILED
+        run = FlowRun(
+            id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id, action_id=flow_action,
+            status=status, ask_kind=AskKind.QUESTION, interaction_id=interaction.id,
+            account_id=interaction.account_id, person_id=audience, draft_id=draft.id,
+            decision_id=decision.id,
+        )
+        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+            await self._store.start_run(ctx, run)
+            return run.id, result
+        key = hashlib.sha256(f"{interaction.account_id}:{interaction.external_id}".encode()).hexdigest()
+        answer = FlowAnswer(id=new_id(), account_id=interaction.account_id, post_key=key)
+        run = FlowRun(
+            id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
+            ask_kind=run.ask_kind, interaction_id=run.interaction_id, account_id=run.account_id,
+            person_id=run.person_id, draft_id=run.draft_id, decision_id=run.decision_id,
+            answer_id=answer.id,
+        )
+        await self._store.start_reply(ctx, run, answer)
+        return run.id, result

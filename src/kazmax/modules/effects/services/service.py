@@ -17,14 +17,35 @@ from typing import Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.effects import EffectResult
-from kazmax.kernel.errors import not_wired
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import KillSwitchEngaged, not_wired
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.modules.effects.ports import (
-    EffectId, EffectIntent, EffectJournalPort, EffectRecord, Reconciliation,
+    EffectId, EffectIntent, EffectJournalPort, EffectRecord, EffectStatus, Reconciliation,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _account_of(target: str):
+    """The connected account, when *target* is its id. A bad target is no account."""
+    from uuid import UUID
+
+    try:
+        return UUID(target)
+    except ValueError:
+        return None
+
+
+def _result_of(record: EffectRecord) -> EffectResult:
+    """The outcome already stored. Unknown stays unknown and is not run again."""
+    if record.status in (EffectStatus.DONE, EffectStatus.RECONCILED_DONE):
+        outcome = Outcome.DONE
+    elif record.status in (EffectStatus.REFUSED, EffectStatus.RECONCILED_ABSENT, EffectStatus.ABANDONED):
+        outcome = Outcome.REFUSED
+    else:
+        outcome = Outcome.UNKNOWN
+    return EffectResult(outcome, record.id, record.external_id, record.detail)
 
 
 class _StopSwitch(Protocol):
@@ -73,8 +94,31 @@ class EffectService:
 
         Refused (``KillSwitchEngaged``) before anything is done when a switch is on for the
         workspace, the connected account, the kind of action, or autonomous actions.
+        An unknown outcome is returned as it was recorded. It is not run again.
         """
-        not_wired("effects.perform")
+        account = _account_of(intent.target)
+        try:
+            switch = await self._kill_switches.engaged_for(
+                ctx, workspace_id=intent.workspace_id, account_id=account, action=intent.kind,
+                autonomous=autonomous,
+            )
+        except Exception as exc:
+            raise KillSwitchEngaged("unknown") from exc
+        if switch is not None:
+            raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
+        record = await self._journal.begin(ctx, intent)
+        if record.status is not EffectStatus.PENDING:
+            return _result_of(record)
+        try:
+            result = await action(record)
+        except Exception:
+            result = EffectResult(
+                Outcome.UNKNOWN, record.id, detail="The outcome is unknown. النتيجة غير معروفة.",
+            )
+        if result.effect_id != record.id:
+            result = EffectResult(result.outcome, record.id, result.external_id, result.detail)
+        finished = await self._journal.finish(ctx, record.id, result)
+        return _result_of(finished)
 
     async def dispatch_pending(self, ctx: Context, actions: dict[str, Action], *, limit: int = 100) -> int:
         """Run deferred intents whose transaction committed (the effect outbox)."""
@@ -82,7 +126,16 @@ class EffectService:
 
     async def reconcile_unknown(self, ctx: Context, checkers: dict[str, Checker], *, limit: int = 100) -> int:
         """Ask the other side about unknown outcomes; what still cannot be told goes to a person."""
-        not_wired("effects.reconcile")
+        rows = await self._journal.list_unknown(ctx, limit=limit)
+        done = 0
+        for record in rows:
+            checker = checkers.get(record.kind)
+            if checker is None:
+                continue
+            finding = await checker(record)
+            await self._journal.reconcile(ctx, record.id, finding)
+            done += 1
+        return done
 
     async def resolve_by_person(
         self, ctx: Context, effect_id: EffectId, *, happened: bool, note: str

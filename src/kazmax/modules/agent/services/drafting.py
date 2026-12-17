@@ -10,10 +10,13 @@ Port from Kazma (same author, docs/01-from-kazma.md):
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.errors import not_wired
+from kazmax.kernel.errors import PolicyRefused, not_wired
 from kazmax.modules.behaviour.ports import DraftKind, ReviewFinding
 from kazmax.modules.agent.ports import AgentRequest, DraftOutput
-from kazmax.modules.models.ports import ChatModelPort, ChatResponse
+from kazmax.modules.agent.services.fence import DataFence
+from kazmax.modules.models.ports import (
+    ChatMessage, ChatModelPort, ChatRequest, ChatResponse, ContentPart, MessageRole, PartKind,
+)
 from kazmax.modules.agent.services.runtime import AgentRuntime
 
 
@@ -26,7 +29,26 @@ class DraftingService:
 
     async def draft_reply(self, ctx: Context, request: AgentRequest) -> DraftOutput:
         """A reply to a mention or a reply, under the account's persona and policies."""
-        not_wired("agent.draft.reply")
+        fence = DataFence()
+        blocks = [await fence.fence(ctx, item) for item in request.outside]
+        prompt = request.instructions
+        if blocks:
+            prompt = (prompt + "\n" if prompt else "") + "\n".join(blocks)
+        if await fence.holds_unfenced_outside_text(ctx, prompt, request.outside):
+            raise PolicyRefused(
+                "Outside text was not inside the data fence. النص الخارجي ليس داخل حاجز البيانات.",
+                policy_id="agent.fence.audit",
+            )
+        response = await self._models.complete(ctx, ChatRequest(
+            messages=(ChatMessage(
+                role=MessageRole.USER, parts=(ContentPart(kind=PartKind.TEXT, text=prompt),),
+            ),),
+            model=str(getattr(self._models, "config", {}).get("model", "")),
+            role=None,
+        ))
+        return DraftOutput(
+            kind=request.kind, text=response.text, language=request.language or "en",
+        )
 
     async def draft_post(self, ctx: Context, request: AgentRequest) -> DraftOutput:
         """A post of the account's own."""

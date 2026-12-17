@@ -18,6 +18,7 @@ import kazmax.modules.networks.x.adapters as x_adapters
 import kazmax.modules.networks.x.ports as x_ports
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
+from kazmax.kernel.options import Status
 from kazmax.kernel.ids import TenantId
 from kazmax.modules.networks.x.options import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
@@ -104,7 +105,12 @@ def test_adapter_builds_with_no_arguments(cls: type[Adapter]) -> None:
     assert "__init__" not in vars(cls), "a stub keeps Adapter's own constructor"
 
 
-@pytest.mark.parametrize("cls", _adapters(), ids=lambda c: c.__name__)
+_WIRED = {opt.id for opt in OPTIONS if opt.status is Status.WIRED}
+
+
+@pytest.mark.parametrize(
+    "cls", [c for c in _adapters() if c.option_id not in _WIRED], ids=lambda c: c.__name__,
+)
 def test_every_port_method_raises_not_wired_with_the_option_id(cls: type[Adapter]) -> None:
     adapter = cls()
     ports = [base for base in cls.__mro__ if issubclass(base, Port) and base is not Port]
@@ -133,11 +139,21 @@ def test_every_adapter_option_is_anchored_to_its_class() -> None:
         assert anchors.get(cls.option_id) == f"py:{cls.__module__}:{cls.__qualname__}", cls.__name__
 
 
-def _impure_stubs(source: str) -> list[str]:
+def _impure_stubs(source: str, wired: set[str] | None = None) -> list[str]:
     """Methods of Adapter subclasses whose body is anything but ``self._not_wired()``."""
     out = []
+    wired = wired or set()
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, ast.ClassDef):
+            continue
+        option_id = ""
+        for item in node.body:
+            if isinstance(item, ast.Assign):
+                for target in item.targets:
+                    if isinstance(target, ast.Name) and target.id == "option_id" and isinstance(
+                            item.value, ast.Constant):
+                        option_id = str(item.value.value)
+        if option_id in wired:
             continue
         for item in node.body:
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -151,7 +167,7 @@ def _impure_stubs(source: str) -> list[str]:
 
 def test_adapter_stub_bodies_only_raise_not_wired() -> None:
     for module in _modules():
-        assert _impure_stubs(inspect.getsource(module)) == [], module.__name__
+        assert _impure_stubs(inspect.getsource(module), _WIRED) == [], module.__name__
 
 
 def test_impure_stub_check_catches_a_real_body() -> None:

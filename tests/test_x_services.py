@@ -17,6 +17,7 @@ import pytest
 import kazmax.modules.networks.x.services as x_services
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
+from kazmax.kernel.options import Status
 from kazmax.kernel.ids import TenantId
 from kazmax.modules.networks.x.adapters.client_xdk import XdkApiClient
 from kazmax.modules.networks.x.options import OPTIONS
@@ -100,6 +101,10 @@ def test_there_are_services_with_methods() -> None:
 @pytest.mark.parametrize("cls", _service_classes(), ids=lambda c: c.__name__)
 def test_every_service_method_raises_not_wired_with_its_own_option(cls: type) -> None:
     by_target = _service_options()
+    wired = {
+        opt.anchor[len(_PREFIX):] for opt in OPTIONS
+        if opt.status is Status.WIRED and opt.anchor.startswith(_PREFIX)
+    }
     service = _build(cls)
     module = cls.__module__.rsplit(".", 1)[1]
     for name in _methods(cls):
@@ -107,6 +112,8 @@ def test_every_service_method_raises_not_wired_with_its_own_option(cls: type) ->
         assert target in by_target, f"{target} has no option"
         params = list(inspect.signature(getattr(cls, name)).parameters)
         assert params[:2] == ["self", "ctx"], f"{target}: ctx must come first"
+        if target in wired:
+            continue
         exc = _raised(_call(getattr(service, name)))
         assert isinstance(exc, NotWired), f"{target} raised {exc!r}"
         assert exc.option_id == by_target[target], target
@@ -138,6 +145,8 @@ def _non_port_params(cls: type, siblings: set[type]) -> list[str]:
     for name, kind in typing.get_type_hints(cls.__init__).items():
         if name == "return":
             continue
+        if typing.get_args(kind):
+            kind = next((item for item in typing.get_args(kind) if item is not type(None)), kind)
         home = getattr(kind, "__module__", "")
         module_port = home.startswith("kazmax.modules.") and home.endswith(".ports")
         is_port = (inspect.isclass(kind) and issubclass(kind, Port)

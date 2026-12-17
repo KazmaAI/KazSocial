@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _MODULE = "networks.x"
 _X_ADAPTERS = Path(__file__).resolve().parent / "adapters"
@@ -62,15 +62,17 @@ def _area(option_id: str) -> str:
 
 
 def _o(option_id: str, en: str, ar: str, anchor: str, *, notes: str = "",
-       requires: tuple[str, ...] = ()) -> Option:
-    return Option(option_id, _area(option_id), B(en, ar), anchor, requires=requires, notes=notes)
+       requires: tuple[str, ...] = (), status: Status = Status.STUB) -> Option:
+    return Option(
+        option_id, _area(option_id), B(en, ar), anchor, status=status, requires=requires, notes=notes,
+    )
 
 
 def _svc(option_id: str, en: str, ar: str, target: str, *, notes: str = "",
-         requires: tuple[str, ...] = ()) -> Option:
+         requires: tuple[str, ...] = (), status: Status = Status.STUB) -> Option:
     """A method of an X service. *target* is ``<module>:<Class>.<method>``."""
     return _o(option_id, en, ar, f"py:kazmax.modules.networks.x.services.{target}",
-              notes=notes, requires=requires)
+              notes=notes, requires=requires, status=status)
 
 
 def _table(option_id: str, table: str, en: str, ar: str) -> Option:
@@ -141,7 +143,7 @@ _DECLARED: tuple[Option, ...] = (
     _o("x.api.records.postgres", "Store of X integration state", "مخزن حالة التكامل مع X",
        "py:kazmax.modules.networks.x.adapters.records:PostgresXIntegrationRecords"),
     _o("x.sim.fake_x", "X simulator (a fake X)", "محاكي X (منصة X وهمية)",
-       "py:kazmax.modules.networks.x.adapters.simulator:FakeX",
+       "py:kazmax.modules.networks.x.adapters.simulator:FakeX", status=Status.WIRED,
        notes="For development and tests: no network, no account, no cost."),
     _o("x.sim.replay", "Recorded X answers replayed in tests", "إعادة تشغيل ردود X المسجّلة في الاختبارات",
        "py:kazmax.modules.networks.x.adapters.replay:ReplayX"),
@@ -453,7 +455,8 @@ _DECLARED: tuple[Option, ...] = (
 
     # -- XMentionService (kazmax.modules.networks.x.services.mentions) ---------------------------------------
     _svc("x.workflow.mentions.poll", "Fetch new mentions on a timer", "جلب الإشارات الجديدة دوريًا",
-         "mentions:XMentionService.poll", notes="Port design from Kazma's x_api/mentions_fire.py."),
+         "mentions:XMentionService.poll", status=Status.WIRED,
+         notes="Port design from Kazma's x_api/mentions_fire.py."),
     _svc("x.workflow.mentions.backfill", "Fetch mentions missed during downtime",
          "جلب الإشارات الفائتة أثناء التوقف", "mentions:XMentionService.backfill"),
     _svc("x.workflow.mentions.ingest", "Receive a mention", "استقبال إشارة",
@@ -468,7 +471,8 @@ _DECLARED: tuple[Option, ...] = (
          "تحديد ما إذا كان يُرد على الإشارة", "mentions:XMentionService.triage",
          requires=("x.workflow.policy.reply",)),
     _svc("x.workflow.mentions.summon_detection", "Notice when the account is called into a thread",
-         "ملاحظة استدعاء الحساب إلى سلسلة محادثة", "mentions:XMentionService.is_summon"),
+         "ملاحظة استدعاء الحساب إلى سلسلة محادثة", "mentions:XMentionService.is_summon",
+         status=Status.WIRED),
     _svc("x.workflow.mentions.skip", "Skip a mention, with the reason", "تخطي إشارة مع ذكر السبب",
          "mentions:XMentionService.skip"),
     _svc("x.workflow.mentions.draft_reply", "Draft a reply to a mention", "صياغة رد على إشارة",
@@ -479,7 +483,7 @@ _DECLARED: tuple[Option, ...] = (
 
     # -- XDirectMessageService (kazmax.modules.networks.x.services.messages) ---------------------------------
     _svc("x.workflow.dm.poll", "Fetch new direct messages", "جلب الرسائل المباشرة الجديدة",
-         "messages:XDirectMessageService.poll"),
+         "messages:XDirectMessageService.poll", status=Status.WIRED),
     _svc("x.workflow.dm.ingest", "Receive a direct message", "استقبال رسالة مباشرة",
          "messages:XDirectMessageService.ingest"),
     _svc("x.workflow.dm.group", "Start a group DM", "بدء محادثة جماعية برسائل مباشرة",
@@ -789,7 +793,7 @@ _DECLARED: tuple[Option, ...] = (
     _svc("x.workflow.live.moderate", "Mute or time out a viewer", "كتم مشاهد أو إيقافه مؤقتًا",
          "live:XLiveService.moderate"),
     _o("x.network", "X", "إكس", "py:kazmax.modules.networks.x.adapters.network:XNetwork",
-       notes="NetworkPort for X. Unwired. The id is x.network."),
+       status=Status.WIRED, notes="NetworkPort for X. The id is x.network."),
     _o("x.quota_used", "X quota used", "المستهلك من حصة إكس",
        "py:kazmax.modules.networks.x.kinds:QUOTA_USED",
        notes="A metric of this network, not a shared analytics metric."),

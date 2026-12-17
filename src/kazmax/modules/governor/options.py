@@ -6,7 +6,7 @@ Moved from ``kazmax/options/areas/people.py`` (areas approvals); the ids keep th
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "governor"
 
@@ -482,6 +482,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Stop-all switch in Postgres', 'مفتاح الإيقاف الشامل في Postgres'),
         'py:kazmax.modules.governor.adapters.approvals_postgres:PostgresKillSwitch',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.bridge.servicenow',
@@ -841,6 +842,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('May this action happen now?', 'هل يُسمح بهذا الإجراء الآن؟'),
         'py:kazmax.modules.governor.services.decide:Governor.decide',
+        status=Status.WIRED,
         notes='Every step of CHECK_ORDER, in order; the first refusal ends it.',
     ),
     Option(
@@ -848,6 +850,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Permits for allowed actions', 'تصاريح للإجراءات المسموحة'),
         'py:kazmax.modules.governor.services.decide:Governor.permit',
+        status=Status.WIRED,
         notes='The only place a Permit is created; it lasts seconds.',
     ),
     Option(
@@ -855,54 +858,63 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Check: stop-all switch', 'فحص: مفتاح الإيقاف الشامل'),
         'py:kazmax.modules.governor.services.decide:Governor.check_stop_all',
+        status=Status.WIRED,
     ),
     Option(
         'governor.check.network_floor',
         _M,
         B("Check: the network's own rules", 'فحص: قواعد المنصة'),
         'py:kazmax.modules.governor.services.decide:Governor.check_network_floors',
+        status=Status.WIRED,
     ),
     Option(
         'governor.check.circuit',
         _M,
         B('Check: circuit', 'فحص: الدائرة'),
         'py:kazmax.modules.governor.services.decide:Governor.check_circuit',
+        status=Status.WIRED,
     ),
     Option(
         'governor.check.feature',
         _M,
         B('Check: feature switched on', 'فحص: تفعيل الميزة'),
         'py:kazmax.modules.governor.services.decide:Governor.check_feature',
+        status=Status.WIRED,
     ),
     Option(
         'governor.check.quota',
         _M,
         B('Check: quotas, caps and timing', 'فحص: الحصص والحدود والتوقيت'),
         'py:kazmax.modules.governor.services.decide:Governor.check_quota',
+        status=Status.WIRED,
     ),
     Option(
         'governor.check.subject',
         _M,
         B('Check: subject policy', 'فحص: سياسة الموضوعات'),
         'py:kazmax.modules.governor.services.decide:Governor.check_subject',
+        status=Status.WIRED,
     ),
     Option(
         'governor.check.moderation',
         _M,
         B('Check: moderation', 'فحص: الإشراف على المحتوى'),
         'py:kazmax.modules.governor.services.decide:Governor.check_moderation',
+        status=Status.WIRED,
     ),
     Option(
         'governor.check.approval',
         _M,
         B('Check: approval', 'فحص: الاعتماد'),
         'py:kazmax.modules.governor.services.decide:Governor.check_approval',
+        status=Status.WIRED,
     ),
     Option(
         'governor.circuits',
         _M,
         B('Circuits: who may use the agent', 'الدوائر: من يمكنه استخدام الوكيل'),
         'py:kazmax.modules.governor.services.decide:Governor.save_circuit',
+        status=Status.WIRED,
     ),
     Option(
         'governor.circuit.mode.open',
@@ -975,12 +987,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Circuits in Postgres', 'الدوائر في Postgres'),
         'py:kazmax.modules.governor.adapters.postgres:PostgresCircuitStore',
+        status=Status.WIRED,
     ),
     Option(
         'governor.decisions.postgres',
         _M,
         B('Decisions in Postgres', 'القرارات في Postgres'),
         'py:kazmax.modules.governor.adapters.postgres:PostgresDecisionLog',
+        status=Status.WIRED,
     ),
     Option(
         'governor.data.circuits',

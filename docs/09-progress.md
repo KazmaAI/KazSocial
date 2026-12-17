@@ -14,14 +14,15 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 has started.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
-through psycopg. The Personal path is next.*
+through psycopg. The Personal path runs on the simulator. The Company
+path is next.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,935 pass, including the schema load when
+- **Tests:** 1,922 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -117,12 +118,13 @@ The rest of step 9, from docs/08: the first working path is the Personal
 profile, X summons and mentions by polling, first on the simulator, then
 on a live account; a local model; approvals in Telegram; Postgres. A
 module's contract becomes `frozen` only once a working path runs through it.
+The Personal path now runs on the simulator. Contracts stay unfrozen until
+the demo command records which ones that path used.
 
-**Next.** The Personal profile on the simulator: a made-up organisation,
-a simulated X account, polling a summon and a mention once each, a fenced
-draft from the local model, the governor's floors in order, a permit, and
-the reply through the effect journal. Then the Company profile with
-Telegram approval. Then one command that runs the Personal path.
+**Next.** The Company profile on the simulator: the same reply, with
+approval required. A card goes to a staff member through the Telegram
+channel adapter and a simulated Telegram API on 127.0.0.1. Then one
+command that runs the Personal path.
 
 ## Record of step 6, kept for the rules
 
@@ -277,6 +279,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 9, the Personal path on the simulator. A made-up
+  organisation polls a summon and a mention once, drafts through the data
+  fence and a loopback model, and publishes with a permit. The negatives
+  refuse at the governor or the effect journal. 1,922 tests. 2,695 options.
+  The schema loaded. Next: Company approvals in Telegram.
 - **17 Dec 2026**, step 9, the database driver. psycopg 3.3.10 (LGPL-3.0-only)
   replaces the psql child. The connection is a vault reference. A failing
   migration rolls back, records nothing and frees the lock. The application

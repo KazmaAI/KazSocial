@@ -14,6 +14,7 @@ from datetime import datetime
 
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.context import Context
+from kazmax.modules.flows.adapters import flow_sql
 from kazmax.modules.conversations.ports import ConnectedAccountId, InteractionId
 from kazmax.modules.flows.ports import (
     Flow,
@@ -28,39 +29,39 @@ from kazmax.modules.privacy.ports import DataClass, DataSubject, ErasurePort, Er
 
 
 class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
-    """Flows in Postgres. Stub: every method raises NotWired."""
+    """Flows in Postgres. The path's methods run; the rest raise NotWired."""
 
     option_id = "flows.store.postgres"
 
     async def create_flow(self, ctx: Context, flow: Flow) -> FlowId:
-        self._not_wired()
+        return await flow_sql.create_flow(self, ctx, flow)
 
     async def get_flow(self, ctx: Context, flow_id: FlowId) -> Flow | None:
-        self._not_wired()
+        return await flow_sql.get_flow(self, ctx, flow_id)
 
     async def list_flows(self, ctx: Context, *, status: FlowStatus | None = None) -> list[Flow]:
-        self._not_wired()
+        return await flow_sql.list_flows(self, ctx, status=status)
 
     async def set_status(self, ctx: Context, flow_id: FlowId, status: FlowStatus) -> None:
         self._not_wired()
 
     async def start_run(self, ctx: Context, run: FlowRun) -> FlowRunId:
-        self._not_wired()
+        return await flow_sql.start_run(self, ctx, run)
 
     async def start_reply(self, ctx: Context, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
-        self._not_wired()
+        return await flow_sql.start_reply(self, ctx, run, answer)
 
     async def release_answer(self, ctx: Context, account_id: ConnectedAccountId, post_key: str) -> None:
-        self._not_wired()
+        await flow_sql.release_answer(self, ctx, account_id, post_key)
 
     async def forget_answer(self, ctx: Context, post_key: str) -> int:
         self._not_wired()
 
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:
-        self._not_wired()
+        return await flow_sql.get_run(self, ctx, run_id)
 
     async def runs_for_interaction(self, ctx: Context, interaction_id: InteractionId) -> list[FlowRun]:
-        self._not_wired()
+        return await flow_sql.runs_for_interaction(self, ctx, interaction_id)
 
     async def count(self, ctx: Context, subject: DataSubject) -> list[ErasureReport]:
         self._not_wired()

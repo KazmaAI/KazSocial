@@ -16,13 +16,18 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.fence import FencedText
 
+_OPEN = "<<<OUTSIDE"
+_END = "<<<END OUTSIDE>>>"
+
 
 class DataFence:
     """Wraps outside text as data, and checks that nothing slipped past."""
 
     async def fence(self, ctx: Context, item: FencedText) -> str:
         """*item* inside the fence, labelled with its source, in a form every model reads as data."""
-        not_wired("agent.fence")
+        body = await self.neutralise_markers(ctx, item.text)
+        origin = item.origin or ""
+        return f"{_OPEN} source={item.source.value} origin={origin}>>>\n{body}\n{_END}"
 
     async def fence_all(self, ctx: Context, items: tuple[FencedText, ...]) -> str:
         """Several items, each in its own fence."""
@@ -30,10 +35,23 @@ class DataFence:
 
     async def neutralise_markers(self, ctx: Context, text: str) -> str:
         """*text* with anything that imitates the fence's markers made harmless."""
-        not_wired("agent.fence.markers")
+        del ctx
+        return text.replace("<<<", "< < <")
 
     async def holds_unfenced_outside_text(
         self, ctx: Context, prompt: str, outside: tuple[FencedText, ...]
     ) -> bool:
         """Whether outside text appears in *prompt* outside a fence: the check before every call."""
-        not_wired("agent.fence.audit")
+        del ctx
+        covered = prompt
+        while _OPEN in covered and _END in covered:
+            start = covered.find(_OPEN)
+            end = covered.find(_END, start)
+            if end < 0:
+                break
+            covered = covered[:start] + covered[end + len(_END):]
+        for item in outside:
+            body = item.text.replace("<<<", "< < <")
+            if body and body in covered:
+                return True
+        return False

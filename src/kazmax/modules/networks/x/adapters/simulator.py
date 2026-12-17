@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.ids import TenantId
 from kazmax.kernel.base import Adapter, tenantless
 from kazmax.modules.effects.ports import EffectId
@@ -21,7 +21,8 @@ from kazmax.modules.networks.x.ports import (
     XDeveloperAccount, XDmConversationRef, XDmEvent, XDmEventRef, XDmMessage, XFieldSet, XListInfo, XListRef,
     XListSpec, XMediaCategory, XMediaInfo, XMediaKey, XMediaMetadata, XMediaRef, XNativeDraft,
     XNativeDraftRef, XNewsRef, XNewsStory, XNoteInfo, XNoteRef, XNoteRequest, XPage, XPollInfo, XPollSpec,
-    XPost, XPostAnalytics, XPostRef, XPostRequest, XReadOptions, XSecretRef, XSimFault, XSimulatorPort,
+    XPost, XPostAnalytics, XPostRef, XPostRequest, XReadOptions, XReferencedPost, XSecretRef,
+    XSimFault, XSimulatorPort,
     XSpaceInfo, XSpaceRef, XStreamConnection, XStreamConnectionRef, XStreamEvent, XStreamPort, XStreamRule,
     XStreamRuleChange, XStreamRuleRef, XTokenGrant, XTrend, XTrendLocation, XUploadSession, XUsage,
     XUsageCredits, XUser, XUserRef, XWebhookEvent, XWebhookInfo, XWebhookPort, XWebhookRef, XWoeid,
@@ -77,7 +78,7 @@ class FakeX(
         self, ctx: Context, account_id: XAccountId, in_reply_to: XPostRef, post: XPostRequest,
         *, effect_id: EffectId,
     ) -> EffectResult:
-        self._not_wired()
+        return _reply(self, account_id, in_reply_to, post, effect_id)
 
     async def quote_post(
         self, ctx: Context, account_id: XAccountId, quoted: XPostRef, post: XPostRequest,
@@ -104,7 +105,8 @@ class FakeX(
     async def get_post(
         self, ctx: Context, account_id: XAccountId, post_ref: XPostRef, *, fields: XFieldSet | None = None,
     ) -> XPost | None:
-        self._not_wired()
+        del ctx, account_id, fields
+        return _box(self)["posts"].get(str(post_ref))
 
     async def get_posts(
         self, ctx: Context, account_id: XAccountId, refs: Sequence[XPostRef],
@@ -197,7 +199,8 @@ class FakeX(
     async def mentions(
         self, ctx: Context, account_id: XAccountId, user: XUserRef, *, opts: XReadOptions | None = None,
     ) -> XPage[XPost]:
-        self._not_wired()
+        del ctx, user
+        return _page(self, account_id, "mentions", opts)
 
     async def home_timeline(
         self, ctx: Context, account_id: XAccountId, *, opts: XReadOptions | None = None,
@@ -538,7 +541,13 @@ class FakeX(
     async def dm_events(
         self, ctx: Context, account_id: XAccountId, *, opts: XReadOptions | None = None,
     ) -> XPage[XDmEvent]:
-        self._not_wired()
+        del ctx
+        since = None if opts is None or opts.since_id is None else str(opts.since_id)
+        events = [
+            event for event in _box(self)["dms"].get(str(account_id), [])
+            if since is None or str(event.id) > since
+        ]
+        return XPage(items=tuple(events))
 
     async def dm_events_with(
         self, ctx: Context, account_id: XAccountId, participant: XUserRef, *,
@@ -559,7 +568,14 @@ class FakeX(
         self, ctx: Context, account_id: XAccountId, participant: XUserRef, message: XDmMessage,
         *, effect_id: EffectId,
     ) -> EffectResult:
-        self._not_wired()
+        del ctx, participant
+        box = _box(self)
+        event = XDmEvent(
+            id=XDmEventRef(_next_id(box, "d")), kind="MessageCreate", text=message.text,
+            created_at=datetime.now(timezone.utc),
+        )
+        box["dms"].setdefault(str(account_id), []).append(event)
+        return EffectResult(Outcome.DONE, effect_id, external_id=str(event.id))
 
     async def send_dm_to_conversation(
         self, ctx: Context, account_id: XAccountId, conversation: XDmConversationRef,
@@ -1127,19 +1143,36 @@ class FakeX(
     async def sim_seed_account(
         self, ctx: Context, username: str, *, plan: XApiPlan = XApiPlan.BASIC,
     ) -> XUser:
-        self._not_wired()
+        del ctx, plan
+        box = _box(self)
+        user = XUser(id=XUserRef(_next_id(box, "u")), username=username, name=username)
+        box["users"][str(user.id)] = user
+        box["owner"] = user
+        return user
 
     async def sim_inject_mention(
         self, ctx: Context, account_id: XAccountId, author: str, text: str, *,
         in_reply_to: XPostRef | None = None,
     ) -> XPost:
-        self._not_wired()
+        del ctx
+        return _inject_post(self, account_id, author, text, in_reply_to, into="mentions")
 
     async def sim_inject_post(self, ctx: Context, author: str, text: str) -> XPost:
-        self._not_wired()
+        del ctx
+        return _inject_post(self, None, author, text, None, into=None)
 
     async def sim_inject_dm(self, ctx: Context, account_id: XAccountId, sender: str, text: str) -> XDmEvent:
-        self._not_wired()
+        del ctx
+        box = _box(self)
+        author = _user(box, sender)
+        event = XDmEvent(
+            id=XDmEventRef(_next_id(box, "d")), kind="MessageCreate",
+            sender=author.id, text=text, created_at=datetime.now(timezone.utc),
+            raw={"handle": sender},
+        )
+        box["dms"].setdefault(str(account_id), []).append(event)
+        box["handles"][str(author.id)] = sender
+        return event
 
     async def sim_inject_chat_message(
         self, ctx: Context, account_id: XAccountId, sender: str, text: str,
@@ -1169,13 +1202,16 @@ class FakeX(
     async def sim_fail_next(
         self, ctx: Context, operation_id: str, fault: XSimFault, *, times: int = 1,
     ) -> None:
-        self._not_wired()
+        del ctx
+        _box(self)["faults"].setdefault(operation_id, []).extend([fault] * times)
 
     async def sim_advance_clock(self, ctx: Context, by: timedelta) -> None:
         self._not_wired()
 
     async def sim_published(self, ctx: Context, account_id: XAccountId) -> tuple[XPost, ...]:
-        self._not_wired()
+        del ctx
+        box = _box(self)
+        return tuple(box["posts"][item] for item in box["published"].get(str(account_id), []))
 
     async def sim_reset(self, ctx: Context) -> None:
         self._not_wired()
@@ -1185,3 +1221,79 @@ class FakeX(
 
     async def sim_save_cassette(self, ctx: Context, name: str) -> None:
         self._not_wired()
+
+
+def _box(adapter: FakeX) -> dict:
+    """The simulator's memory. It is not a secret and it is not a child process."""
+    box = getattr(adapter, "_sim", None)
+    if box is None:
+        box = {
+            "n": 0, "users": {}, "posts": {}, "mentions": {}, "dms": {}, "published": {},
+            "faults": {}, "handles": {}, "owner": None,
+        }
+        adapter._sim = box
+    return box
+
+
+def _next_id(box: dict, prefix: str) -> str:
+    box["n"] += 1
+    return f"{prefix}{box['n']:04d}"
+
+
+def _user(box: dict, username: str) -> XUser:
+    for user in box["users"].values():
+        if user.username == username:
+            return user
+    user = XUser(id=XUserRef(_next_id(box, "u")), username=username, name=username)
+    box["users"][str(user.id)] = user
+    box["handles"][str(user.id)] = username
+    return user
+
+
+def _inject_post(adapter, account_id, author: str, text: str, in_reply_to, *, into: str | None) -> XPost:
+    box = _box(adapter)
+    user = _user(box, author)
+    referenced = () if in_reply_to is None else (XReferencedPost(kind="replied_to", post=in_reply_to),)
+    post = XPost(
+        id=XPostRef(_next_id(box, "p")), text=text, author=user.id,
+        created_at=datetime.now(timezone.utc), referenced=referenced, raw={"handle": author},
+    )
+    box["posts"][str(post.id)] = post
+    if into is not None and account_id is not None:
+        box[into].setdefault(str(account_id), []).append(str(post.id))
+    return post
+
+
+def _page(adapter, account_id, kind: str, opts) -> XPage:
+    box = _box(adapter)
+    since = None if opts is None or opts.since_id is None else str(opts.since_id)
+    posts = []
+    for post_id in box[kind].get(str(account_id), []):
+        if since is None or post_id > since:
+            posts.append(box["posts"][post_id])
+    return XPage(items=tuple(posts))
+
+
+def _reply(adapter, account_id, in_reply_to, post: XPostRequest, effect_id) -> EffectResult:
+    box = _box(adapter)
+    fault = None
+    waiting = box["faults"].get("reply")
+    if waiting:
+        fault = waiting.pop(0)
+    if fault is XSimFault.TIMEOUT_BEFORE_SEND:
+        return EffectResult(
+            Outcome.REFUSED, effect_id, detail="The simulator refused before sending. رُفض قبل الإرسال.",
+        )
+    made = XPost(
+        id=XPostRef(_next_id(box, "p")), text=post.text, author=None,
+        created_at=datetime.now(timezone.utc),
+        referenced=(XReferencedPost(kind="replied_to", post=in_reply_to),),
+    )
+    box["posts"][str(made.id)] = made
+    box["published"].setdefault(str(account_id), []).append(str(made.id))
+    if fault is XSimFault.TIMEOUT_AFTER_SEND:
+        return EffectResult(
+            Outcome.UNKNOWN, effect_id, external_id=str(made.id),
+            detail="The simulator timed out after sending. انتهت المهلة بعد الإرسال.",
+        )
+    return EffectResult(Outcome.DONE, effect_id, external_id=str(made.id))

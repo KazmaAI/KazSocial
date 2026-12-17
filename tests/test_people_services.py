@@ -27,6 +27,7 @@ from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
 from kazmax.options.anchors import resolve_py
 from kazmax.options.model import Status
+from kazmax.options.registry import all_options
 
 #: The people options, with those that moved into the people modules.
 OPTIONS = people_options()
@@ -179,6 +180,9 @@ def test_service_classes_exist() -> None:
 
 @pytest.mark.parametrize("cls", _service_classes(), ids=lambda c: c.__name__)
 def test_every_service_method_is_async_and_not_wired(cls: type) -> None:
+    wired = {
+        opt.anchor.removeprefix("py:") for opt in all_options() if opt.status is Status.WIRED
+    }
     instance = _instance(cls)
     for name, fn in vars(cls).items():
         if name.startswith("_") or not inspect.isfunction(fn):
@@ -187,6 +191,8 @@ def test_every_service_method_is_async_and_not_wired(cls: type) -> None:
         params = list(inspect.signature(fn).parameters)
         if f"{cls.__name__}.{name}" not in TENANTLESS_SERVICE_METHODS:
             assert params[1:2] == ["ctx"], f"{cls.__name__}.{name} does not take ctx first"
+        if f"{cls.__module__}:{cls.__qualname__}.{name}" in wired:
+            continue
         with pytest.raises(NotWired) as caught:
             _call(fn, getattr(instance, name))
         assert caught.value.option_id in OPTIONS_BY_ID

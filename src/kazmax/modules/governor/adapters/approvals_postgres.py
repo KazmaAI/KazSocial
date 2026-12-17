@@ -30,6 +30,7 @@ from kazmax.modules.governor.ports import (
     RiskLevel,
 )
 from kazmax.kernel.base import Adapter
+from kazmax.modules.governor.adapters import rule_sql
 
 
 class PostgresApprovalStore(Adapter, ApprovalStore):
@@ -112,7 +113,7 @@ class PostgresApprovalStore(Adapter, ApprovalStore):
 class PostgresKillSwitch(Adapter, KillSwitchPort):
     """The stop-all switch in kill_switches, read on every outward action and failing closed.
 
-    Stub: every method raises ``NotWired`` until it is wired.
+    Engage, release and the lookup run. The list and the history still raise NotWired.
     """
 
     option_id = "approvals.kill_switch.postgres"
@@ -126,10 +127,12 @@ class PostgresKillSwitch(Adapter, KillSwitchPort):
         scope_id: UUID | None = None,
         action: str | None = None,
     ) -> KillSwitch:
-        self._not_wired()
+        return await rule_sql.engage(
+            self, ctx, scope, reason, scope_id=scope_id, action=action,
+        )
 
     async def release(self, ctx: Context, switch_id: KillSwitchId, reason: str) -> KillSwitch:
-        self._not_wired()
+        return await rule_sql.release(self, ctx, switch_id, reason)
 
     async def engaged_for(
         self,
@@ -140,7 +143,10 @@ class PostgresKillSwitch(Adapter, KillSwitchPort):
         action: str,
         autonomous: bool,
     ) -> KillSwitch | None:
-        self._not_wired()
+        return await rule_sql.engaged_for(
+            self, ctx, workspace_id=workspace_id, account_id=account_id, action=action,
+            autonomous=autonomous,
+        )
 
     async def list_switches(self, ctx: Context) -> tuple[KillSwitch, ...]:
         self._not_wired()

@@ -6,18 +6,28 @@ does not keep an ``x_mentions`` table.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import new_id
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.modules.behaviour.ports import BehaviourStorePort
-from kazmax.modules.conversations.ports import InboxStatus, Interaction, InteractionId
+from kazmax.modules.conversations.ports import (
+    ConversationStorePort,
+    InboxStatus,
+    IntakeCursor,
+    IntakeReceive,
+    Interaction,
+    InteractionId,
+    NetworkPerson,
+    Visibility,
+)
 from kazmax.modules.events.ports import OutboxPort
 from kazmax.modules.networks.x.ports import (
     XAccountId, XAccountRecordsPort, XApiPort, XContentRecordsPort, XConversation, XDraftId, XDraftRecord,
-    XIntakeMode, XPost, XSkipReason, XStreamEvent, XWebhookEvent,
+    XIntakeMode, XPost, XPostRef, XReadOptions, XSkipReason, XStreamEvent, XUserRef, XWebhookEvent,
 )
 from kazmax.modules.networks.x.services.drafting import XDraftingService
 from kazmax.modules.networks.x.services.publishing import XPublishingService
@@ -36,7 +46,7 @@ class XMentionService:
     def __init__(
         self, api: XApiPort, records: XContentRecordsPort, accounts: XAccountRecordsPort,
         behaviour: BehaviourStorePort, drafting: XDraftingService, publishing: XPublishingService,
-        outbox: OutboxPort,
+        outbox: OutboxPort, conversations: ConversationStorePort | None = None,
     ) -> None:
         self._api = api
         self._records = records
@@ -45,6 +55,7 @@ class XMentionService:
         self._drafting = drafting
         self._publishing = publishing
         self._outbox = outbox
+        self._conversations = conversations
 
     async def poll(self, ctx: Context, account_id: XAccountId) -> int:
         """Read mentions since the cursor and store them with the new cursor; the number new.
@@ -52,7 +63,35 @@ class XMentionService:
         The interactions and the cursor move in one transaction. The cursor does
         not move on its own.
         """
-        not_wired("x.workflow.mentions.poll")
+        store = self._conversations
+        account = await store.get_account(ctx, account_id)
+        current = await store.intake_cursor(ctx, account.id, "mentions")
+        since = None if current is None or not current.cursor else XPostRef(current.cursor)
+        page = await self._api.mentions(
+            ctx, account_id, XUserRef(account.external_id), opts=XReadOptions(since_id=since),
+        )
+        interactions = []
+        last = None if current is None else current.cursor
+        now = datetime.now(timezone.utc)
+        for post in page.items:
+            person_id = await _person(
+                store, ctx, account, str(post.author), str(post.raw.get("handle", "")),
+            )
+            kind = "conversations.summon" if post.referenced else "conversations.mention"
+            reply_to = str(post.referenced[0].post) if post.referenced else None
+            interactions.append(Interaction(
+                id=InteractionId(new_id()), account_id=account.id, network=account.network,
+                kind=kind, external_id=str(post.id), visibility=Visibility.PUBLIC,
+                occurred_at=post.created_at or now, received_at=now, person_id=person_id,
+                text=post.text, language=post.lang, in_reply_to_external_id=reply_to,
+            ))
+            last = str(post.id)
+        cursor = IntakeCursor(
+            id=current.id if current else new_id(), account_id=account.id, stream="mentions",
+            receive_via=IntakeReceive.POLLING, cursor=last, last_polled_at=now,
+        )
+        await store.advance_intake(ctx, cursor, tuple(interactions))
+        return len(interactions)
 
     async def backfill(self, ctx: Context, account_id: XAccountId, since: datetime) -> int:
         """Read mentions from *since*, skipping those already kept."""
@@ -86,7 +125,8 @@ class XMentionService:
 
     async def is_summon(self, ctx: Context, interaction_id: InteractionId) -> bool:
         """Whether the mention asks the account to answer someone else's post."""
-        not_wired("x.workflow.mentions.summon_detection")
+        item = await self._conversations.get_interaction(ctx, interaction_id)
+        return item.kind == "conversations.summon"
 
     async def skip(self, ctx: Context, interaction_id: InteractionId, reason: XSkipReason) -> None:
         """Record why the mention gets no reply. The reason is the flow run."""
@@ -106,3 +146,21 @@ class XMentionService:
     ) -> PageOf[Interaction]:
         """Mentions, newest first. Status, when set, is the inbox item's status."""
         not_wired("x.workflow.mentions.list")
+
+
+async def _person(store, ctx, account, external_user_id: str, handle: str):
+    """The person who wrote, created once and updated when they write again."""
+    found = await store.find_person(ctx, account.id, external_user_id)
+    now = datetime.now(timezone.utc)
+    person = NetworkPerson(
+        id=found.id if found else new_id(),
+        account_id=account.id,
+        network=account.network,
+        external_user_id=external_user_id,
+        handle=handle or external_user_id,
+        first_seen=found.first_seen if found else now,
+        last_seen=now,
+        tags=found.tags if found else (),
+        display_name=found.display_name if found else handle,
+    )
+    return await store.upsert_person(ctx, person)

@@ -1,0 +1,479 @@
+"""The Personal path on the simulator. No live X, Telegram or model host.
+
+A disposable pgvector Postgres 18 publishes its port on 127.0.0.1, unless
+KAZMAX_TEST_DATABASE names one. The model is a fake Ollama on 127.0.0.1.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from uuid import UUID, uuid4
+
+import pytest
+
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.effects import Outcome
+from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.ids import TenantId, new_id
+from kazmax.modules.agent.services.drafting import DraftingService
+from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazmax.modules.conversations.ports import Draft, DraftId, DraftState, DraftVersion
+from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
+from kazmax.modules.effects.ports import EffectIntent, Reconciliation
+from kazmax.modules.effects.services.service import EffectService
+from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
+from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazmax.modules.flows.services.loop import FlowService
+from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+from kazmax.modules.governor.ports import KillScope
+from kazmax.modules.governor.services.decide import Governor
+from kazmax.modules.models.adapters.ollama import OllamaProvider
+from kazmax.modules.networks.x.adapters.network import XNetwork
+from kazmax.modules.networks.x.adapters.simulator import FakeX
+from kazmax.modules.networks.x.ports import XAccountId, XPostRef
+from kazmax.modules.networks.x.services.mentions import XMentionService
+from kazmax.modules.networks.x.services.messages import XDirectMessageService
+from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
+
+_CONTAINER = "kazmax-pg18-path"
+_REF = "secret://00000000-0000-7000-8000-0000000000e1"
+_APP_REF = "secret://00000000-0000-7000-8000-0000000000e2"
+_TENANT = "00000000-0000-7000-8000-0000000000c1"
+_WORKSPACE = "00000000-0000-7000-8000-0000000000c2"
+
+
+def _listen() -> SimpleNamespace:
+    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    if named:
+        return SimpleNamespace(admin=named, container=None, owned=False)
+    password = "kazmax-test-password"
+    subprocess.run(["docker", "rm", "-f", _CONTAINER], capture_output=True, check=False)
+    proc = subprocess.run(
+        [
+            "docker", "run", "-d", "--name", _CONTAINER, "--rm", "-p", "127.0.0.1::5432",
+            "-e", f"POSTGRES_PASSWORD={password}", "pgvector/pgvector:pg18",
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    if proc.returncode != 0:
+        raise AssertionError((proc.stderr or proc.stdout)[-500:])
+    mapped = subprocess.run(
+        ["docker", "port", _CONTAINER, "5432"], capture_output=True, text=True, check=False,
+    )
+    binding = mapped.stdout.strip().splitlines()[0]
+    if not binding.startswith("127.0.0.1:"):
+        raise AssertionError(f"the database port is not bound to 127.0.0.1 only: {binding}")
+    port = binding.rsplit(":", 1)[1]
+    admin = _conninfo("127.0.0.1", port, "postgres", "postgres", password)
+    return SimpleNamespace(admin=admin, container=_CONTAINER, owned=True)
+
+
+@pytest.fixture(scope="module")
+def ready():
+    from kazmax import start
+
+    target = _listen()
+    database = run(_wait_and_create(target.admin))
+    vault = MemoryVault({_REF: database})
+    migrator_config = {"dsn_ref": _REF, "secrets": vault}
+    from kazmax.modules.storage.adapters.postgres import PostgresMigrator
+
+    migrator = PostgresMigrator(migrator_config)
+    try:
+        started = run(start(migrator, migrator))
+        app_password = "app-password-not-in-config"
+        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'"))
+        role = (
+            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            if exists == "1"
+            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+        )
+        run(migrator.execute(role))
+        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute(
+            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+        ))
+        run(migrator.execute("grant execute on all functions in schema public to kazmax_app"))
+        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
+        app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
+        yield SimpleNamespace(migrator=migrator, started=started, app=app)
+    finally:
+        if target.owned:
+            subprocess.run(["docker", "stop", target.container], capture_output=True, check=False)
+
+
+def _ctx() -> Context:
+    return Context(
+        tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="personal", workspace_id=UUID(_WORKSPACE),
+    )
+
+
+def test_the_personal_path_on_the_simulator(ready: SimpleNamespace) -> None:
+    """Poll once, draft through the fence, permit, publish, then refuse the negatives."""
+    run(_path(ready))
+
+
+async def _path(ready: SimpleNamespace) -> None:
+    migrator = ready.migrator
+    role = await migrator.fetch_text(
+        "select case when rolsuper or rolbypassrls then 'bad' else 'ok' end "
+        "from pg_roles where rolname = 'kazmax_app'"
+    )
+    assert role == "ok"
+    await migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'madeup', 'Made Up', 'وهمية', 'individual') on conflict (id) do nothing"
+    )
+    await migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_WORKSPACE}', '{_TENANT}', 'home', 'Home', 'البيت') on conflict (id) do nothing"
+    )
+    sqls: list[str] = []
+    profiles = load_registered(ready.started.modules)
+    apply_profile(
+        profiles["profiles.personal"], profiles, ready.started.modules, ready.started.registries,
+        _TENANT, sqls.append,
+    )
+    await migrator.execute(sqls[0])
+    ctx = _ctx()
+    setting = await ready.app.transaction(
+        ctx, lambda session: session.fetch_value(
+            "select kazmax_tenant_setting_text(%s, 'governor.public_approval')", (ctx.tenant_id,),
+        ),
+    )
+    assert setting == "none"
+
+    seen: list[bytes] = []
+
+    async def handle(reader, writer):
+        seen.append(await reader.read(65536))
+        body = b'{"message":{"role":"assistant","content":"A fixed local answer."},"done":true}'
+        head = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
+        writer.write(head + body)
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        await _walk(ready, ctx, f"http://127.0.0.1:{port}", seen)
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+async def _walk(ready, ctx, base_url: str, seen: list[bytes]) -> None:
+    config = {"database": ready.app}
+    store = PostgresConversationStore(config, registries=ready.started.registries)
+    journal = PostgresEffectJournal(config)
+    flows = PostgresFlowStore(config)
+    decisions = PostgresDecisionLog(config)
+    circuits = PostgresCircuitStore(config)
+    switches = PostgresKillSwitch(config)
+    api = FakeX()
+    network = XNetwork({
+        "database": ready.app, "store": store, "api": api, "journal": journal, "flows": flows,
+    })
+    ollama = OllamaProvider({"base_url": base_url, "model": "local"})
+    drafting = DraftingService(None, ollama)  # type: ignore[arg-type]
+    governor = Governor(
+        circuits, decisions, switches, None, None, store, network,  # type: ignore[arg-type]
+        ready.started.registries, ready.app,
+    )
+    effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
+    flow = FlowService(flows, store, ready.started.registries, governor, effects, network, drafting)
+    mentions = XMentionService(api, None, None, None, None, None, None, store)  # type: ignore[arg-type]
+    messages = XDirectMessageService(
+        api, None, None, None, None, None, None, None, store,  # type: ignore[arg-type]
+    )
+    await api.sim_seed_account(ctx, "madeup")
+    started = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
+    account = await network.finish_connect(ctx, started.state, "sim")
+    account_id = XAccountId(account.id)
+    await flow.create(ctx, Flow(
+        id=FlowId(new_id()), name="Answer people", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer", approval=FlowApproval.AUTOMATIC,
+        network_id="x.network",
+    ))
+    other = await api.sim_inject_post(ctx, "sam", "a post by someone else")
+    await api.sim_inject_mention(
+        ctx, account_id, "alice", "please answer this @madeup", in_reply_to=XPostRef(str(other.id)),
+    )
+    await api.sim_inject_mention(ctx, account_id, "beth", "hello @madeup")
+    assert await mentions.poll(ctx, account_id) == 2
+    assert await mentions.poll(ctx, account_id) == 0
+    stored = await _value(ready, ctx, "select count(*) from conv_interactions")
+    assert int(stored) == 2
+    rows = await ready.app.transaction(
+        ctx, lambda session: session.fetch_all(
+            "select id, kind from conv_interactions order by external_id",
+        ),
+    )
+    kinds = {row["kind"] for row in rows}
+    assert kinds == {"conversations.mention", "conversations.summon"}
+    for row in rows:
+        assert await mentions.is_summon(ctx, row["id"]) is (row["kind"] == "conversations.summon")
+        await flow.run(ctx, row["id"])
+    assert len(await api.sim_published(ctx, account_id)) == 2
+    assert b"<<<OUTSIDE" in seen[0]
+    assert b"please answer this @madeup" in seen[0] or b"hello @madeup" in seen[0]
+    answer = await _value(
+        ready, ctx, "select text from conv_draft_versions where by_agent order by written_at limit 1",
+    )
+    assert answer == "A fixed local answer."
+    slots = await _value(ready, ctx, "select count(*) from flow_answers")
+    assert int(slots) == 2
+    published = await _value(
+        ready, ctx, "select count(*) from conv_publications where state = 'published'",
+    )
+    assert int(published) == 2
+    with pytest.raises(PolicyRefused) as again:
+        await flow.run(ctx, rows[0]["id"])
+    assert again.value.policy_id == "x.floor.one_reply"
+    assert len(await api.sim_published(ctx, account_id)) == 2
+
+    await _refuses(
+        ready, ctx, api, account, account_id, mentions, messages, flow, effects, network, switches,
+    )
+
+
+async def _refuses(
+    ready, ctx, api, account, account_id, mentions, messages, flow, effects, network, switches,
+):
+    reaction = await _interaction(ready, ctx, account, "carol", "conversations.reaction", "r1", "hi")
+    with pytest.raises(PolicyRefused) as engaged:
+        await flow.run(ctx, reaction)
+    assert engaged.value.policy_id == "x.floor.engaged_first"
+
+    mention = await api.sim_inject_mention(ctx, account_id, "erin", "look @madeup")
+    await mentions.poll(ctx, account_id)
+    item = await _interaction_id(ready, ctx, str(mention.id))
+    draft_id = await _draft(ready, ctx, account.id, item, "hello @stranger")
+    with pytest.raises(PolicyRefused) as uninvited:
+        await flow.reply_now(ctx, item, draft_id)
+    assert uninvited.value.policy_id == "x.floor.no_uninvited_mention"
+
+    await ready.app.transaction(
+        ctx, lambda session: session.execute(
+            "update x_account_details set automated_label = 'absent' where id = %s", (account.id,),
+        ),
+    )
+    await ready.app.transaction(
+        ctx, lambda session: session.execute(
+            "insert into x_quota_ledger (id, tenant_id, x_account_id, endpoint, kind, "
+            "window_start, window_end, used, quota, remaining) values "
+            "(%s, %s, %s, 'post', 'post_cap', now() - interval '1 hour', now() + interval '1 hour', "
+            "1, 1, 0)",
+            (new_id(), ctx.tenant_id, account.id),
+        ),
+    )
+    labelled = await api.sim_inject_mention(ctx, account_id, "fay", "label @madeup")
+    await mentions.poll(ctx, account_id)
+    labelled_id = await _interaction_id(ready, ctx, str(labelled.id))
+    with pytest.raises(PolicyRefused) as label:
+        await flow.run(ctx, labelled_id)
+    assert label.value.policy_id == "x.floor.automated_label"
+    await ready.app.transaction(
+        ctx, lambda session: session.execute(
+            "update x_account_details set automated_label = 'present' where id = %s", (account.id,),
+        ),
+    )
+    quota_post = await api.sim_inject_mention(ctx, account_id, "gus", "quota @madeup")
+    await mentions.poll(ctx, account_id)
+    quota_id = await _interaction_id(ready, ctx, str(quota_post.id))
+    with pytest.raises(PolicyRefused) as quota:
+        await flow.run(ctx, quota_id)
+    assert quota.value.policy_id == "quota"
+    await ready.app.transaction(
+        ctx, lambda session: session.execute(
+            "delete from x_quota_ledger where x_account_id = %s", (account.id,),
+        ),
+    )
+
+    await switches.engage(ctx, KillScope.TENANT, "stop")
+    try:
+        stopped = await api.sim_inject_mention(ctx, account_id, "hal", "stop @madeup")
+        await mentions.poll(ctx, account_id)
+        stopped_id = await _interaction_id(ready, ctx, str(stopped.id))
+        before = len(await api.sim_published(ctx, account_id))
+        with pytest.raises(PolicyRefused) as stop:
+            await flow.run(ctx, stopped_id)
+        assert stop.value.policy_id == "stop_all"
+        assert len(await api.sim_published(ctx, account_id)) == before
+    finally:
+        row = await ready.app.transaction(
+            ctx, lambda session: session.fetch_one(
+                "select id from kill_switches where engaged and scope = 'tenant'",
+            ),
+        )
+        await switches.release(ctx, row["id"], "go")
+
+    stranger = await _interaction(ready, ctx, account, "ivy", "conversations.mention", "ivy1", "not a dm")
+    draft_id = await _draft(ready, ctx, account.id, stranger, "hello")
+    person = await _value(
+        ready, ctx, "select person_id::text from conv_interactions where external_id = 'ivy1'",
+    )
+    with pytest.raises(PolicyRefused) as private:
+        await flow.send_private(ctx, account.id, UUID(person), draft_id)
+    assert private.value.policy_id == "x.floor.private_after_contact"
+
+    injected = []
+    for word, handle in (("stop", "jade"), ("إيقاف", "kira")):
+        injected.append(await api.sim_inject_dm(ctx, account_id, handle, word))
+    assert await messages_polled(messages, ctx, account_id) == 2
+    for event in injected:
+        item = await _interaction_id(ready, ctx, str(event.id))
+        draft_id = await _draft(ready, ctx, account.id, item, "another note")
+        person = await _value(
+            ready, ctx,
+            "select person_id::text from conv_interactions where external_id = %s",
+            (str(event.id),),
+        )
+        with pytest.raises(PolicyRefused) as opted:
+            await flow.send_private(ctx, account.id, UUID(person), draft_id)
+        assert opted.value.policy_id == "conversations.floor.private_opt_out"
+
+    await api.sim_fail_next(ctx, "reply", __import__(
+        "kazmax.modules.networks.x.ports", fromlist=["XSimFault"],
+    ).XSimFault.TIMEOUT_AFTER_SEND)
+    timed = await api.sim_inject_mention(ctx, account_id, "leo", "timeout @madeup")
+    await mentions.poll(ctx, account_id)
+    timed_id = await _interaction_id(ready, ctx, str(timed.id))
+    before = len(await api.sim_published(ctx, account_id))
+    await flow.run(ctx, timed_id)
+    assert len(await api.sim_published(ctx, account_id)) == before + 1
+    effect = await _value(
+        ready, ctx,
+        "select effect_id::text from conv_publications where state = 'outcome_unknown' "
+        "order by created_at desc limit 1",
+    )
+    status = await _value(
+        ready, ctx, f"select status from effect_journal where id = '{effect}'",
+    )
+    assert status == "unknown"
+    intent = EffectIntent(
+        kind="conversations.reply", target=str(account.id),
+        idempotency_key=f"conversations.reply:{timed_id}:1",
+        request_digest="again", summary="retry",
+    )
+
+    async def boom(_record):
+        raise AssertionError("an unknown outcome was retried")
+
+    result = await effects.perform(ctx, intent, boom, autonomous=True)
+    assert result.outcome is Outcome.UNKNOWN
+    assert len(await api.sim_published(ctx, account_id)) == before + 1
+
+    async def check(record):
+        found = await network.reconcile(ctx, account.id, record.id)
+        return Reconciliation(
+            happened=found.outcome is Outcome.DONE, checked_by="simulator",
+            external_id=found.external_id,
+        )
+
+    assert await effects.reconcile_unknown(ctx, {"conversations.reply": check}) >= 1
+    settled = await _value(
+        ready, ctx, f"select status from effect_journal where id = '{effect}'",
+    )
+    assert settled == "reconciled_done"
+
+    await migrator_other(ready, ctx)
+    hidden = await _value(
+        ready, ctx, "select count(*) from conv_interactions where external_id = 'other-org'",
+    )
+    assert int(hidden) == 0
+
+
+async def messages_polled(messages, ctx, account_id) -> int:
+    return await messages.poll(ctx, account_id)
+
+
+async def _value(ready, ctx, sql: str, params=()):
+    return await ready.app.transaction(ctx, lambda session: session.fetch_value(sql, params))
+
+
+async def _interaction(ready, ctx, account, handle: str, kind: str, external: str, text: str):
+    from kazmax.modules.conversations.ports import (
+        IntakeCursor, IntakeReceive, Interaction, InteractionId, NetworkPerson, Visibility,
+    )
+
+    now = datetime.now(timezone.utc)
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    person = await store.upsert_person(ctx, NetworkPerson(
+        id=new_id(), account_id=account.id, network=account.network, external_user_id=external,
+        handle=handle, first_seen=now, last_seen=now,
+    ))
+    item = Interaction(
+        id=InteractionId(new_id()), account_id=account.id, network=account.network, kind=kind,
+        external_id=external, visibility=Visibility.PUBLIC, occurred_at=now, received_at=now,
+        person_id=person, text=text,
+    )
+    cursor = IntakeCursor(
+        id=new_id(), account_id=account.id, stream=f"extra-{external}",
+        receive_via=IntakeReceive.POLLING, cursor=external, last_polled_at=now,
+    )
+    await store.advance_intake(ctx, cursor, (item,))
+    return item.id
+
+
+async def _interaction_id(ready, ctx, external: str):
+    found = await _value(
+        ready, ctx, "select id::text from conv_interactions where external_id = %s", (external,),
+    )
+    return UUID(str(found))
+
+
+async def _draft(ready, ctx, account_id, interaction_id, text: str):
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    draft = Draft(
+        id=DraftId(new_id()), account_id=account_id, action="conversations.reply",
+        state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction_id,
+    )
+    version = DraftVersion(
+        id=new_id(), draft_id=draft.id, number=1, text=text, language="en", written_at=now,
+        by_agent=False,
+    )
+    await store.create_draft(ctx, draft, version)
+    return draft.id
+
+
+async def migrator_other(ready, ctx) -> None:
+    del ctx
+    other = "00000000-0000-7000-8000-0000000000c9"
+    workspace = "00000000-0000-7000-8000-0000000000ca"
+    account = "00000000-0000-7000-8000-0000000000cb"
+    person = "00000000-0000-7000-8000-0000000000cc"
+    interaction = "00000000-0000-7000-8000-0000000000cd"
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{other}', 'otherorg', 'Other', 'أخرى') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{other}', 'other', 'Other', 'أخرى') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle, "
+        f"connected_at) values ('{account}', '{other}', '{workspace}', 'x.network', 'other-user', "
+        "'other', now()) on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle, "
+        f"first_seen, last_seen) values ('{person}', '{other}', '{account}', 'x.network', "
+        "'other-person', 'opal', now(), now()) on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id, "
+        f"visibility, occurred_at, received_at, person_id, text) values ('{interaction}', '{other}', "
+        f"'{account}', 'x.network', 'conversations.mention', 'other-org', 'public', now(), now(), "
+        f"'{person}', 'hidden') on conflict (id) do nothing"
+    )
