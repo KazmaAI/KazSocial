@@ -3,6 +3,10 @@
 Shared words are not X ideas: post, reply, like, follow, delete, block, mute,
 pin, bookmark, thread, poll, quote, account, chat. An X idea is a token such
 as ``x_account``, ``tweet``, ``cashtag``, ``dm_event`` or ``community_note``.
+
+A lower module also does not put a platform name or a platform id in a string
+value. A docstring is not scanned: it is not a value the program sends or
+compares. A message, an id and a default are.
 """
 
 from __future__ import annotations
@@ -17,7 +21,28 @@ SRC = ROOT / "src" / "kazmax"
 # (path relative to the repository, token, the step that removes it).
 # Step 8 cleared this list. A later step adds a row only for a name it
 # cannot rename or move yet.
-KEPT_UNTIL: tuple[tuple[str, str, str], ...] = ()
+# Catalogue titles and notes still name a platform. This step does not rename
+# published copy. A new string in a service, including the governor, is not here.
+_STEP = "step 9 keeps catalogue copy until it moves"
+KEPT_UNTIL: tuple[tuple[str, str, str], ...] = (
+    ("src/kazmax/modules/behaviour/options.py", "X", _STEP),
+    ("src/kazmax/modules/conversations/options.py", "X", _STEP),
+    ("src/kazmax/modules/identity/options.py", "WhatsApp", _STEP),
+    ("src/kazmax/modules/identity/options.py", "X", _STEP),
+    ("src/kazmax/modules/identity/options.py", "إكس", _STEP),
+    ("src/kazmax/modules/identity/ports.py", "whatsapp", _STEP),
+    ("src/kazmax/modules/memory/options.py", "X", _STEP),
+    ("src/kazmax/modules/memory/options.py", "x_deletions", _STEP),
+    ("src/kazmax/modules/moderation/options.py", "X", _STEP),
+    ("src/kazmax/modules/moderation/ports.py", "X", _STEP),
+    ("src/kazmax/modules/observability/ports.py", "x.quota_exhausted", _STEP),
+    ("src/kazmax/modules/observability/ports.py", "X", _STEP),
+    ("src/kazmax/modules/observability/ports.py", "إكس", _STEP),
+    ("src/kazmax/modules/tenancy/services/permissions.py", "X", _STEP),
+    ("src/kazmax/modules/tenancy/services/permissions.py", "إكس", _STEP),
+    ("src/kazmax/modules/tenancy/services/permissions.py", "community_note", _STEP),
+    ("src/kazmax/modules/tenancy/services/roles.py", "community_note", _STEP),
+)
 
 _SCAN = ("modules", "kernel", "ports", "options", "ui", "api")
 _IDEA = re.compile(
@@ -35,6 +60,20 @@ _CHECK_IN = re.compile(
 )
 _QUOTED = re.compile(r"'([^']*)'")
 _SKIP_LINE = re.compile(r"^\s*(constraint|primary|foreign|unique|check|exclude)\b", re.IGNORECASE)
+_PLATFORM_ID = re.compile(
+    r"(?<![A-Za-z0-9_.])((?:x|instagram|whatsapp|messenger)\.[a-z][a-z0-9_.]*)"
+)
+_PLATFORM_BARE = re.compile(
+    r"(?<![A-Za-z0-9_.])(instagram|whatsapp|messenger)(?![A-Za-z0-9_.])"
+)
+_PLATFORM_NAME = re.compile(
+    r"(?<![A-Za-z\u0600-\u06FF])(X|Instagram|WhatsApp|Messenger|\u0625\u0643\u0633)"
+    r"(?![A-Za-z\u0600-\u06FF])"
+)
+_IDEA_WORD = re.compile(
+    r"(?<![A-Za-z0-9])(tweets?|twitter|cashtag|community_notes?|dm_event|move_to_dm)(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
 
 
 def _x_idea(token: str) -> bool:
@@ -137,14 +176,62 @@ def _identifier_hits(path: Path, text: str) -> list[str]:
     return hits
 
 
+def _lower_module(path: Path) -> bool:
+    """A module under the networks layer. A network module may name its platform."""
+    parts = path.parts
+    return "modules" in parts and "networks" not in parts and "channels" not in parts
+
+
+def _docstring_ids(tree: ast.AST) -> set[int]:
+    found: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        body = getattr(node, "body", None)
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            found.add(id(body[0].value))
+    return found
+
+
+def _literal_hits(path: Path, text: str) -> list[str]:
+    """Platform names and ids in string values. Shared words such as reply are not hits."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return [f"{path}: does not parse"]
+    where = path.relative_to(ROOT).as_posix() if path.is_absolute() else path.as_posix()
+    skip = _docstring_ids(tree)
+    hits: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+            continue
+        if id(node) in skip:
+            continue
+        tokens: list[str] = []
+        tokens.extend(_PLATFORM_ID.findall(node.value))
+        tokens.extend(_PLATFORM_BARE.findall(node.value))
+        tokens.extend(_PLATFORM_NAME.findall(node.value))
+        tokens.extend(_IDEA_WORD.findall(node.value))
+        idea = _IDEA.search(node.value)
+        if idea is not None:
+            tokens.append(idea.group(2))
+        for token in tokens:
+            if _kept(path, token):
+                continue
+            hits.append(f"{where}:{node.lineno} string {token}")
+    return hits
+
+
 def x_names() -> list[str]:
-    """Enum values, Python names, check-constraint literals and columns that name an X idea."""
+    """Enum values, Python names, check-constraint literals, columns and string values."""
     hits: list[str] = []
     for path in _sources():
         text = path.read_text(encoding="utf-8")
         if path.suffix == ".py":
             hits.extend(_enum_hits(path, text))
             hits.extend(_identifier_hits(path, text))
+            if _lower_module(path):
+                hits.extend(_literal_hits(path, text))
         else:
             hits.extend(_sql_hits(path, text))
     return sorted(set(hits))
@@ -152,6 +239,20 @@ def x_names() -> list[str]:
 
 def test_no_module_below_networks_x_names_x_in_a_closed_list() -> None:
     assert x_names() == []
+
+
+def test_the_checker_catches_a_platform_name_in_a_string() -> None:
+    """A platform id or name in a string is a hit. The shared word reply is not."""
+    sample = ROOT / "sample.py"
+    assert any("x.network" in hit for hit in _literal_hits(sample, 'MESSAGE = "x.network"\n'))
+    named = 'MESSAGE = "X is switched off."\n'
+    assert any("string X" in hit for hit in _literal_hits(sample, named))
+    assert any("tweet" in hit for hit in _literal_hits(sample, 'MESSAGE = "a tweet"\n'))
+    image = 'MESSAGE = "instagram.publish.image"\n'
+    assert any("instagram.publish.image" in hit for hit in _literal_hits(sample, image))
+    assert _literal_hits(sample, 'MESSAGE = "reply"\n') == []
+    documented = '"""x.network in a docstring."""\nMESSAGE = "reply"\n'
+    assert _literal_hits(sample, documented) == []
 
 
 def test_the_checker_catches_an_x_enum_and_a_check() -> None:

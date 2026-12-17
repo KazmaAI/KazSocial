@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -21,7 +22,7 @@ from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import TenantId, new_id
 from kazmax.modules.agent.services.drafting import DraftingService
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
-from kazmax.modules.conversations.ports import Draft, DraftId, DraftState, DraftVersion
+from kazmax.modules.conversations.ports import Draft, DraftId, DraftState, DraftVersion, ProposedAction
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
 from kazmax.modules.effects.ports import EffectIntent, Reconciliation
 from kazmax.modules.effects.services.service import EffectService
@@ -30,7 +31,10 @@ from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazmax.modules.flows.services.loop import FlowService
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
-from kazmax.modules.governor.ports import KillScope
+from kazmax.modules.governor.ports import (
+    CheckStep, Circuit, CircuitId, CircuitMode, CrisisLevel, CrisisMode, KillScope,
+    Outcome as DecisionOutcome, UseKind,
+)
 from kazmax.modules.governor.services.decide import Governor
 from kazmax.modules.models.adapters.ollama import OllamaProvider
 from kazmax.modules.networks.x.adapters.network import XNetwork
@@ -109,6 +113,38 @@ def ready():
             subprocess.run(["docker", "stop", target.container], capture_output=True, check=False)
 
 
+class _Rules:
+    """Empty subject, quota, moderation and blocklist answers. A gap is not an answer."""
+
+    async def subject_policies(self, ctx):
+        del ctx
+        return ()
+
+    async def posting_caps(self, ctx, account_id):
+        del ctx, account_id
+        return None
+
+    async def quiet_hours(self, ctx):
+        del ctx
+        return ()
+
+    async def blackout_periods(self, ctx, since):
+        del ctx, since
+        return ()
+
+    async def crisis_mode(self, ctx, workspace_id):
+        del ctx
+        return CrisisMode(workspace_id, CrisisLevel.NONE)
+
+    async def policies(self, ctx, stage):
+        del ctx, stage
+        return ()
+
+    async def match_blocklists(self, ctx, folded_text, external_user_id, domains):
+        del ctx, folded_text, external_user_id, domains
+        return ()
+
+
 def _ctx() -> Context:
     return Context(
         tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
@@ -184,8 +220,9 @@ async def _walk(ready, ctx, base_url: str, seen: list[bytes]) -> None:
     })
     ollama = OllamaProvider({"base_url": base_url, "model": "local"})
     drafting = DraftingService(None, ollama)  # type: ignore[arg-type]
+    rules = _Rules()
     governor = Governor(
-        circuits, decisions, switches, None, None, store, network,  # type: ignore[arg-type]
+        circuits, decisions, switches, rules, None, store, network, rules,  # type: ignore[arg-type]
         ready.started.registries, ready.app,
     )
     effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
@@ -242,11 +279,13 @@ async def _walk(ready, ctx, base_url: str, seen: list[bytes]) -> None:
 
     await _refuses(
         ready, ctx, api, account, account_id, mentions, messages, flow, effects, network, switches,
+        governor, circuits,
     )
 
 
 async def _refuses(
     ready, ctx, api, account, account_id, mentions, messages, flow, effects, network, switches,
+    governor, circuits,
 ):
     reaction = await _interaction(ready, ctx, account, "carol", "conversations.reaction", "r1", "hi")
     with pytest.raises(PolicyRefused) as engaged:
@@ -291,7 +330,7 @@ async def _refuses(
     quota_id = await _interaction_id(ready, ctx, str(quota_post.id))
     with pytest.raises(PolicyRefused) as quota:
         await flow.run(ctx, quota_id)
-    assert quota.value.policy_id == "quota"
+    assert quota.value.policy_id == "x.floor.post_quota"
     await ready.app.transaction(
         ctx, lambda session: session.execute(
             "delete from x_quota_ledger where x_account_id = %s", (account.id,),
@@ -385,11 +424,84 @@ async def _refuses(
     )
     assert settled == "reconciled_done"
 
+    quote = await _value(ready, ctx, "select kazmax_action_is_public(%s)", ("x.quote",))
+    image = await _value(ready, ctx, "select kazmax_action_is_public(%s)", ("instagram.publish.image",))
+    private_flag = await _value(
+        ready, ctx, "select kazmax_action_is_public(%s)", ("conversations.send_private",),
+    )
+    assert quote is True
+    assert image is True
+    assert private_flag is False
+    await _circuits(ready, ctx, governor, circuits, api, mentions, account, account_id)
+
     await migrator_other(ready, ctx)
     hidden = await _value(
         ready, ctx, "select count(*) from conv_interactions where external_id = 'other-org'",
     )
     assert int(hidden) == 0
+
+
+async def _circuits(ready, ctx, governor, circuits, api, mentions, account, account_id) -> None:
+    """Allowlist and the closed default are rows. A missing default refuses."""
+    listed = await api.sim_inject_mention(ctx, account_id, "ned", "circuit @madeup")
+    await mentions.poll(ctx, account_id)
+    listed_id = await _interaction_id(ready, ctx, str(listed.id))
+    named = UUID(str(await _value(
+        ready, ctx, "select person_id::text from conv_interactions where id = %s", (listed_id,),
+    )))
+    await circuits.save_circuit(ctx, Circuit(
+        id=CircuitId(new_id()), account_id=account.id, use=UseKind.MENTION,
+        mode=CircuitMode.ALLOWLIST, allowed_people=(named,),
+    ))
+    proposed = ProposedAction(
+        action="conversations.reply", account_id=account.id, interaction_id=listed_id,
+        person_id=named, text="hello",
+    )
+    allowed = await governor.decide(ctx, proposed, UseKind.MENTION)
+    assert allowed.outcome is DecisionOutcome.ALLOW
+    await _interaction(ready, ctx, account, "opal", "conversations.mention", "opal1", "hi")
+    other = UUID(str(await _value(
+        ready, ctx, "select person_id::text from conv_interactions where external_id = 'opal1'",
+    )))
+    outsider = ProposedAction(
+        action="conversations.reply", account_id=account.id, interaction_id=listed_id,
+        person_id=other, text="hello",
+    )
+    refused = await governor.decide(ctx, outsider, UseKind.MENTION)
+    assert refused.outcome is DecisionOutcome.DENY
+    assert refused.step is CheckStep.CIRCUIT
+    assert refused.reason is not None and refused.reason.en == "This person is outside the circuit."
+
+    await _sql(ready, ctx, "delete from governor_circuits where account_id = %s", (account.id,))
+    await _sql(
+        ready, ctx,
+        "update tenant_settings set value = %s::jsonb where tenant_id = %s and key = %s",
+        ('"closed"', ctx.tenant_id, "governor.circuit.default"),
+    )
+    closed = await governor.decide(ctx, proposed, UseKind.MENTION)
+    assert closed.step is CheckStep.CIRCUIT
+    assert closed.reason is not None and closed.reason.en == "This person is outside the circuit."
+    member = replace(ctx, actor=Actor(ActorKind.MEMBER, uuid4()))
+    opened = await governor.decide(member, proposed, UseKind.MENTION)
+    assert opened.outcome is DecisionOutcome.ALLOW
+
+    await _sql(
+        ready, ctx,
+        "update tenant_settings set value = %s::jsonb where tenant_id = %s and key = %s",
+        ('"wide"', ctx.tenant_id, "governor.circuit.default"),
+    )
+    unknown = await governor.decide(ctx, proposed, UseKind.MENTION)
+    assert unknown.reason is not None and unknown.reason.en == "The circuit mode is not known."
+    await _sql(
+        ready, ctx, "delete from tenant_settings where tenant_id = %s and key = %s",
+        (ctx.tenant_id, "governor.circuit.default"),
+    )
+    missing = await governor.decide(ctx, proposed, UseKind.MENTION)
+    assert missing.reason is not None and missing.reason.en == "The circuit default is not set."
+
+
+async def _sql(ready, ctx, sql: str, params) -> None:
+    await ready.app.transaction(ctx, lambda session: session.execute(sql, params))
 
 
 async def messages_polled(messages, ctx, account_id) -> int:

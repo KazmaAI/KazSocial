@@ -11,6 +11,7 @@ import hashlib
 from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused, not_wired
 from kazmax.kernel.fence import FenceSource, FencedText
@@ -79,13 +80,13 @@ class FlowService:
         account = await self._conversations.get_account(ctx, interaction.account_id)
         found = []
         for flow in await self._store.list_flows(ctx, status=FlowStatus.ACTIVE):
-            if flow.trigger_id not in {"flows.interaction", "x.summon"}:
+            if not _trigger_matches(
+                self._registries, str(account.network), flow.trigger_id, interaction.kind,
+            ):
                 continue
             if flow.network_id and flow.network_id != str(account.network):
                 continue
             if flow.interaction_kind and flow.interaction_kind != interaction.kind:
-                continue
-            if flow.trigger_id == "x.summon" and interaction.kind != "conversations.summon":
                 continue
             found.append(flow.id)
         return found
@@ -211,7 +212,7 @@ class FlowService:
         if draft.in_reply_to is None:
             raise PolicyRefused(
                 "A private send names the message it answers. الإرسال الخاص يسمّي الرسالة التي يرد عليها.",
-                policy_id="x.floor.private_after_contact",
+                policy_id="flows.send_private",
             )
         interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
         version = (await self._conversations.versions(ctx, draft_id))[-1]
@@ -315,3 +316,23 @@ class FlowService:
         )
         await self._store.start_reply(ctx, run, answer)
         return run.id, result
+
+
+def _trigger_matches(registries, network_id: str, trigger_id: str, kind: str) -> bool:
+    """A shared interaction trigger, or a summon trigger registered for this network.
+
+    The network id is data on the account. The trigger id is data on the flow.
+    Neither is written here as a platform name.
+    """
+    if trigger_id == "flows.interaction":
+        return True
+    if kind != "conversations.summon" or registries is None:
+        return False
+    label = network_id.split(".", 1)[0]
+    if not label or not trigger_id.startswith(label + "."):
+        return False
+    try:
+        registries.get(RegistryKind.FLOW_TRIGGERS, trigger_id)
+    except (KeyError, AttributeError):
+        return False
+    return True

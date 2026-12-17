@@ -3,37 +3,54 @@
 Every step runs in the fixed order of ``CHECK_ORDER`` and the first refusal ends the check. The
 decision is logged before anything acts on it. Only an allowed decision becomes a ``Permit``, and
 this module is the only place that creates one (``tests/test_kernel_gates.py`` checks it).
+
+A step that cannot read what it needs refuses. It does not treat the gap as permission.
+The database is a required dependency. A profile's missing setting is a refusal of its own.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-from kazmax.kernel.context import Context
+from kazmax.kernel.context import ActorKind, Context
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.permit import Permit
+from kazmax.kernel.registry import RegistryKind
+from kazmax.kernel.text import fold
 from kazmax.modules.conversations.ports import ConversationStorePort, NetworkPort, ProposedAction
 from kazmax.modules.governor.kinds import require_action
 from kazmax.modules.governor.ports import (
     ApprovalStore,
     CheckStep,
     Circuit,
+    CircuitMode,
     CircuitStorePort,
+    CrisisLevel,
     Decision,
     DecisionId,
     DecisionLogPort,
     KillSwitchPort,
     Outcome,
     PolicyStorePort,
+    QuietAction,
+    SubjectLevel,
     UseKind,
 )
+from kazmax.modules.governor.services.subjects import SubjectPolicyService
+from kazmax.modules.moderation.ports import ModerationStage, ModerationStorePort
 
-_PUBLIC = frozenset({
-    "conversations.publish", "conversations.reply", "conversations.delete",
-    "conversations.react", "conversations.repost", "conversations.follow",
-})
+_MODES = {CircuitMode.OPEN.value, CircuitMode.ALLOWLIST.value, CircuitMode.CLOSED.value}
+_NO_DATABASE = (
+    "The database is not configured.",
+    "قاعدة البيانات غير مهيأة.",
+)
+
+
+class _NoDatabase(Exception):
+    """The governor was built without the database it requires."""
 
 
 def _say(en: str, ar: str) -> Bilingual:
@@ -52,8 +69,9 @@ class Governor:
         approvals: ApprovalStore,
         people: ConversationStorePort,
         network: NetworkPort,
-        registries: object | None = None,
-        database: object | None = None,
+        moderation: ModerationStorePort,
+        registries: object,
+        database: object,
     ) -> None:
         self._circuits = circuits
         self._decisions = decisions
@@ -62,6 +80,7 @@ class Governor:
         self._approvals = approvals
         self._people = people
         self._network = network
+        self._moderation = moderation
         self._registries = registries
         self._database = database
 
@@ -124,24 +143,33 @@ class Governor:
 
     async def check_stop_all(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
         """Step 1: an engaged stop-all switch for the organisation, workspace, account or action refuses."""
-        account = await self._people.get_account(ctx, proposed.account_id)
         try:
+            account = await self._people.get_account(ctx, proposed.account_id)
             switch = await self._switches.engaged_for(
                 ctx, workspace_id=account.workspace_id, account_id=proposed.account_id,
                 action=proposed.action, autonomous=True,
             )
         except Exception:
-            switch = object()
+            return self._deny(
+                ctx, proposed, None, CheckStep.STOP_ALL,
+                "The stop-all switch could not be read.", "تعذّر قراءة مفتاح الإيقاف الشامل.",
+            )
         if switch is None:
             return None
-        return self._decision(
-            ctx, proposed, None, Outcome.DENY, CheckStep.STOP_ALL,
-            _say("The stop-all switch is on.", "مفتاح الإيقاف الشامل يعمل."), (),
+        return self._deny(
+            ctx, proposed, None, CheckStep.STOP_ALL,
+            "The stop-all switch is on.", "مفتاح الإيقاف الشامل يعمل.",
         )
 
     async def check_network_floors(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
         """Step 2: the network's own rules, which no organisation setting can loosen."""
-        verdicts = await self._network.check(ctx, proposed)
+        try:
+            verdicts = await self._network.check(ctx, proposed)
+        except Exception:
+            return self._deny(
+                ctx, proposed, None, CheckStep.NETWORK_FLOOR,
+                "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
+            )
         for verdict in verdicts:
             if verdict.allowed:
                 continue
@@ -154,78 +182,370 @@ class Governor:
     async def check_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None
     ) -> Decision | None:
-        """Step 3: whether this person may use the agent for this use, and how much it may do alone."""
+        """Step 3: who may use the agent for this use. No row uses the organisation's default."""
         if use is None:
-            return None
-        rows = await self._circuits.circuits(ctx, proposed.account_id)
+            return self._deny(
+                ctx, proposed, None, CheckStep.CIRCUIT,
+                "The circuit use is not known.", "نوع الاستخدام في الدائرة غير معروف.",
+            )
+        try:
+            rows = await self._circuits.circuits(ctx, proposed.account_id)
+        except Exception:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The circuit could not be read.", "تعذّر قراءة الدائرة.",
+            )
         match = next((row for row in rows if row.use is use and not row.archived), None)
-        if match is None or match.mode.value != "closed":
-            return None
-        if proposed.person_id in match.allowed_people:
-            return None
-        return self._decision(
-            ctx, proposed, use, Outcome.DENY, CheckStep.CIRCUIT,
-            _say("This person is outside the circuit.", "هذا الشخص خارج الدائرة."), (),
-        )
+        if match is None:
+            try:
+                setting = await self._setting(ctx, "governor.circuit.default")
+            except _NoDatabase:
+                return self._deny(ctx, proposed, use, CheckStep.CIRCUIT, *_NO_DATABASE)
+            except Exception:
+                return self._deny(
+                    ctx, proposed, use, CheckStep.CIRCUIT,
+                    "The circuit default could not be read.", "تعذّر قراءة الوضع الافتراضي للدائرة.",
+                )
+            if setting is None:
+                return self._deny(
+                    ctx, proposed, use, CheckStep.CIRCUIT,
+                    "The circuit default is not set.", "الوضع الافتراضي للدائرة غير مضبوط.",
+                )
+            mode = setting
+            circuit = None
+        else:
+            mode = match.mode.value
+            circuit = match
+        if mode not in _MODES:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The circuit mode is not known.", "وضع الدائرة غير معروف.",
+            )
+        if mode == CircuitMode.OPEN.value:
+            return await self._open_circuit(ctx, proposed, use, circuit)
+        return await self._named_circuit(ctx, proposed, use, circuit, mode)
 
     async def check_feature(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 4: whether the feature is switched on for the organisation and the account."""
-        enabled = await self._option_enabled(ctx, "x.network")
+        """Step 4: the option of the network this account belongs to. The registry holds its name."""
+        try:
+            account = await self._people.get_account(ctx, proposed.account_id)
+        except Exception:
+            return self._deny(
+                ctx, proposed, None, CheckStep.FEATURE,
+                "The account could not be read.", "تعذّر قراءة الحساب.",
+            )
+        network_id = str(account.network)
+        title = self._network_title(network_id)
+        if title is None:
+            en = "The network registry is not available." if self._registries is None else (
+                "The account's network is not registered."
+            )
+            ar = "سجل الشبكات غير متاح." if self._registries is None else "شبكة الحساب غير مسجّلة."
+            return self._deny(ctx, proposed, None, CheckStep.FEATURE, en, ar)
+        try:
+            enabled = await self._option_enabled(ctx, network_id)
+        except _NoDatabase:
+            return self._deny(ctx, proposed, None, CheckStep.FEATURE, *_NO_DATABASE)
+        except Exception:
+            enabled = None
+        if enabled is None:
+            return self._deny(
+                ctx, proposed, None, CheckStep.FEATURE,
+                "The feature could not be read.", "تعذّر قراءة الميزة.",
+            )
         if enabled is False:
-            return self._decision(
-                ctx, proposed, None, Outcome.DENY, CheckStep.FEATURE,
-                _say("X is switched off.", "إكس متوقف."), (),
+            return self._deny(
+                ctx, proposed, None, CheckStep.FEATURE,
+                f"{title.en} is switched off.", f"{title.ar} متوقف.",
             )
         return None
 
     async def check_quota(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 5: quotas, rate limits, posting caps, quiet hours, blackouts and crisis mode."""
-        caps = await self._network.capabilities(ctx, proposed.account_id)
-        remaining = caps.extras.get("posts_remaining")
-        if remaining == 0:
-            return self._decision(
-                ctx, proposed, None, Outcome.DENY, CheckStep.QUOTA,
-                _say("The X quota is used up.", "حصة إكس نفدت."), (),
+        """Step 5: posting caps, quiet hours, blackouts and crisis mode.
+
+        A network's own quota is that network's floor. This step reads only the
+        organisation's rules. Empty rules are an answer. A missing read is not.
+        """
+        try:
+            caps = await self._policies.posting_caps(ctx, proposed.account_id)
+            quiet = await self._policies.quiet_hours(ctx)
+            now = datetime.now(timezone.utc)
+            blackouts = await self._policies.blackout_periods(ctx, now)
+            account = await self._people.get_account(ctx, proposed.account_id)
+            crisis = await self._policies.crisis_mode(ctx, account.workspace_id)
+        except Exception:
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "The quota rules could not be read.", "تعذّر قراءة قواعد الحصة.",
             )
-        return None
+        if _cap_set(caps):
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "The posting cap could not be counted.", "تعذّر عدّ سقف النشر.",
+            )
+        found = _quiet(quiet, proposed.account_id, now)
+        if found == "unread":
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "The quiet hours could not be read.", "تعذّر قراءة ساعات الهدوء.",
+            )
+        if found == "hold":
+            return self._decision(
+                ctx, proposed, None, Outcome.HOLD, CheckStep.QUOTA,
+                _say("Quiet hours hold this.", "ساعات الهدوء تؤجّل هذا."), (),
+            )
+        if found == "deny":
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "Quiet hours do not allow this.", "ساعات الهدوء لا تسمح بهذا.",
+            )
+        for period in blackouts:
+            if getattr(period, "archived", False):
+                continue
+            if period.account_ids and proposed.account_id not in period.account_ids:
+                continue
+            if period.start <= now < period.end:
+                return self._deny(
+                    ctx, proposed, None, CheckStep.QUOTA,
+                    "A blackout period is in force.", "فترة التعتيم سارية.",
+                )
+        if crisis is None:
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "The crisis mode is not known.", "وضع الأزمة غير معروف.",
+            )
+        level = crisis.level
+        if level is CrisisLevel.NONE:
+            return None
+        if level is CrisisLevel.WATCH:
+            return self._decision(
+                ctx, proposed, None, Outcome.ASK, CheckStep.QUOTA,
+                _say("Crisis watch needs a person.", "وضع المراقبة يحتاج إلى شخص."), (),
+            )
+        if level is CrisisLevel.ACTIVE:
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "Crisis mode allows a holding statement only.", "وضع الأزمة يسمح ببيان التثبيت فقط.",
+            )
+        return self._deny(
+            ctx, proposed, None, CheckStep.QUOTA,
+            "The crisis mode is not known.", "وضع الأزمة غير معروف.",
+        )
 
     async def check_subject(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 6: the subject policies: allowed, careful or forbidden.
-
-        No stored subject policy means the subject is allowed. A policy is a
-        later store; this step still runs, and it does not call an unwired port.
-        """
-        del ctx, proposed
-        return None
+        """Step 6: subject policies. No policy is an answer. A policy the service cannot class refuses."""
+        try:
+            policies = await self._policies.subject_policies(ctx)
+        except Exception:
+            return self._deny(
+                ctx, proposed, None, CheckStep.SUBJECT,
+                "The subject rules could not be read.", "تعذّر قراءة قواعد الموضوع.",
+            )
+        active = tuple(item for item in policies if not item.archived)
+        if not active:
+            return None
+        try:
+            level = await SubjectPolicyService(self._policies, None).decide(  # type: ignore[arg-type]
+                ctx, proposed.account_id, proposed.text, True,
+            )
+        except Exception:
+            return self._deny(
+                ctx, proposed, None, CheckStep.SUBJECT,
+                "The subject could not be classified.", "تعذّر تصنيف الموضوع.",
+            )
+        if level is SubjectLevel.FORBIDDEN:
+            return self._deny(
+                ctx, proposed, None, CheckStep.SUBJECT,
+                "The subject is forbidden.", "الموضوع ممنوع.",
+            )
+        if level is SubjectLevel.CAREFUL:
+            return self._decision(
+                ctx, proposed, None, Outcome.ASK, CheckStep.SUBJECT,
+                _say("The subject needs a person.", "الموضوع يحتاج إلى شخص."), (),
+            )
+        if level is SubjectLevel.ALLOWED:
+            return None
+        return self._deny(
+            ctx, proposed, None, CheckStep.SUBJECT,
+            "The subject could not be classified.", "تعذّر تصنيف الموضوع.",
+        )
 
     async def check_moderation(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 7: the outgoing moderation checks.
-
-        No moderation rule is stored on this path, so nothing is refused here.
-        """
-        del ctx, proposed
-        return None
+        """Step 7: outgoing moderation. No policy is an answer. A policy with no classification refuses."""
+        try:
+            policies = await self._moderation.policies(ctx, ModerationStage.BEFORE_PUBLISH)
+        except Exception:
+            return self._deny(
+                ctx, proposed, None, CheckStep.MODERATION,
+                "Moderation could not be read.", "تعذّر قراءة المراجعة.",
+            )
+        if not policies:
+            return None
+        return self._deny(
+            ctx, proposed, None, CheckStep.MODERATION,
+            "Moderation could not classify the text.", "تعذّر على المراجعة تصنيف النص.",
+        )
 
     async def check_approval(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 8: whether a person must approve first.
-
-        Personal sets ``governor.public_approval`` to ``none``, so a public
-        action is allowed here. ``required`` asks. Opening the request is the
-        Company path.
-        """
-        if proposed.action not in _PUBLIC:
+        """Step 8: a public action needs the profile's approval setting. The list is the registry's."""
+        try:
+            public = await self._flag(ctx, "select kazmax_action_is_public(%s)", (proposed.action,))
+        except _NoDatabase:
+            return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
+        except Exception:
+            public = None
+        if public is None:
+            return self._deny(
+                ctx, proposed, None, CheckStep.APPROVAL,
+                "The action's visibility could not be read.", "تعذّر قراءة ظهور الإجراء.",
+            )
+        if public is False:
             return None
-        setting = await self._setting(ctx, "governor.public_approval")
-        if setting != "required":
+        try:
+            setting = await self._setting(ctx, "governor.public_approval")
+        except _NoDatabase:
+            return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
+        except Exception:
+            return self._deny(
+                ctx, proposed, None, CheckStep.APPROVAL,
+                "Public approval could not be read.", "تعذّر قراءة اعتماد العلن.",
+            )
+        if setting is None:
+            return self._deny(
+                ctx, proposed, None, CheckStep.APPROVAL,
+                "Public approval is not set.", "اعتماد العلن غير مضبوط.",
+            )
+        if setting == "none":
             return None
-        return self._decision(
-            ctx, proposed, None, Outcome.ASK, CheckStep.APPROVAL,
-            _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."), (),
+        if setting == "required":
+            return self._decision(
+                ctx, proposed, None, Outcome.ASK, CheckStep.APPROVAL,
+                _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."), (),
+            )
+        return self._deny(
+            ctx, proposed, None, CheckStep.APPROVAL,
+            "Public approval is not a known value.", "قيمة اعتماد العلن غير معروفة.",
         )
 
     async def save_circuit(self, ctx: Context, circuit: Circuit) -> None:
         """Add or change a circuit; the change is audited."""
         await self._circuits.save_circuit(ctx, circuit)
+
+    async def _open_circuit(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind, circuit: Circuit | None,
+    ) -> Decision | None:
+        blocked = await self._blocked(ctx, proposed)
+        if blocked is None:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The blocklist could not be read.", "تعذّر قراءة قائمة الحظر.",
+            )
+        if blocked:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "This person is on the blocklist.", "هذا الشخص في قائمة الحظر.",
+            )
+        limit = None if circuit is None else circuit.per_person_per_day
+        if limit is None:
+            return None
+        if proposed.person_id is None:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The daily limit could not be read.", "تعذّر قراءة الحد اليومي.",
+            )
+        count = await self._asks_today(ctx, proposed.person_id)
+        if count is None:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The daily limit could not be read.", "تعذّر قراءة الحد اليومي.",
+            )
+        if count >= limit:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "This person is past the daily limit.", "تجاوز هذا الشخص الحد اليومي.",
+            )
+        return None
+
+    async def _named_circuit(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind, circuit: Circuit | None, mode: str,
+    ) -> Decision | None:
+        people = () if circuit is None else circuit.allowed_people
+        tags = () if circuit is None else circuit.allowed_tags
+        lists = () if circuit is None else circuit.allowed_lists
+        members = True if circuit is None else circuit.members_allowed
+        if proposed.person_id is not None and proposed.person_id in people:
+            return None
+        person_tags = await self._tags(ctx, proposed.person_id) if tags else ()
+        if tags and person_tags is None:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The person's groups could not be read.", "تعذّر قراءة مجموعات الشخص.",
+            )
+        if person_tags and set(person_tags) & set(tags):
+            return None
+        if mode == CircuitMode.CLOSED.value and members and ctx.actor.kind is ActorKind.MEMBER:
+            return None
+        if lists:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The network list could not be read.", "تعذّر قراءة قائمة الشبكة.",
+            )
+        return self._deny(
+            ctx, proposed, use, CheckStep.CIRCUIT,
+            "This person is outside the circuit.", "هذا الشخص خارج الدائرة.",
+        )
+
+    async def _blocked(self, ctx: Context, proposed: ProposedAction) -> bool | None:
+        external = None
+        if proposed.person_id is not None:
+            try:
+                person = await self._people.get_person(ctx, proposed.person_id)
+                external = person.external_user_id
+            except Exception:
+                return None
+        try:
+            hits = await self._moderation.match_blocklists(
+                ctx, fold(proposed.text or ""), external, (),
+            )
+        except Exception:
+            return None
+        return bool(hits)
+
+    async def _tags(self, ctx: Context, person_id) -> tuple[str, ...] | None:
+        if person_id is None:
+            return ()
+        try:
+            person = await self._people.get_person(ctx, person_id)
+        except Exception:
+            return None
+        return tuple(person.tags)
+
+    async def _asks_today(self, ctx: Context, person_id) -> int | None:
+        try:
+            found = await self._value(
+                ctx,
+                "select count(*) from governor_decisions where person_id = %s "
+                "and outcome = 'allow' and decided_at >= now() - interval '1 day'",
+                (person_id,),
+            )
+        except Exception:
+            return None
+        if found is None:
+            return None
+        return int(found)
+
+    def _network_title(self, network_id: str):
+        registries = self._registries
+        if registries is None or not hasattr(registries, "get"):
+            return None
+        try:
+            found = registries.get(RegistryKind.NETWORKS, network_id)
+        except (KeyError, TypeError):
+            return None
+        title = getattr(getattr(found, "value", None), "title", None)
+        if title is None or not getattr(title, "en", "") or not getattr(title, "ar", ""):
+            return None
+        return title
 
     def _decision(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None, outcome: Outcome,
@@ -246,36 +566,88 @@ class Governor:
             floor_ids=floors,
         )
 
+    def _deny(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None, step: CheckStep,
+        en: str, ar: str,
+    ) -> Decision:
+        return self._decision(ctx, proposed, use, Outcome.DENY, step, _say(en, ar), ())
+
     async def _option_enabled(self, ctx: Context, option_id: str):
-        if self._database is None:
-            return None
-
-        async def work(session):
-            return await session.fetch_value(
-                "select kazmax_option_enabled(%s, %s)", (ctx.tenant_id, option_id),
-            )
-
-        return await self._database.transaction(ctx, work)
+        found = await self._value(ctx, "select kazmax_option_enabled(%s, %s)", (ctx.tenant_id, option_id))
+        if found is True or found is False:
+            return found
+        return None
 
     async def _setting(self, ctx: Context, key: str) -> str | None:
-        if self._database is None:
-            return None
-
-        async def work(session):
-            return await session.fetch_value(
-                "select kazmax_tenant_setting_text(%s, %s)", (ctx.tenant_id, key),
-            )
-
-        found = await self._database.transaction(ctx, work)
+        found = await self._value(
+            ctx, "select kazmax_tenant_setting_text(%s, %s)", (ctx.tenant_id, key),
+        )
         return None if found is None else str(found)
+
+    async def _flag(self, ctx: Context, sql: str, args: tuple) -> bool | None:
+        found = await self._value(ctx, sql, args)
+        if found is True or found is False:
+            return found
+        return None
 
     async def _request_permits(self, ctx: Context, request_id) -> bool:
         if self._database is None:
             return False
+        try:
+            found = await self._value(
+                ctx, "select kazmax_request_permits(%s, %s)", (ctx.tenant_id, request_id),
+            )
+        except Exception:
+            return False
+        return bool(found)
+
+    async def _value(self, ctx: Context, sql: str, args: tuple):
+        if self._database is None:
+            raise _NoDatabase()
 
         async def work(session):
-            return await session.fetch_value(
-                "select kazmax_request_permits(%s, %s)", (ctx.tenant_id, request_id),
-            )
+            return await session.fetch_value(sql, args)
 
-        return bool(await self._database.transaction(ctx, work))
+        return await self._database.transaction(ctx, work)
+
+
+def _cap_set(caps) -> bool:
+    if caps is None:
+        return False
+    limits = (
+        caps.posts_per_hour, caps.posts_per_day, caps.replies_per_hour,
+        caps.replies_per_day, caps.dms_per_day,
+    )
+    return any(item is not None for item in limits) or caps.min_gap_minutes > 0
+
+
+def _quiet(rows, account_id, now: datetime) -> str:
+    """``allow``, ``hold``, ``deny`` or ``unread`` when a clock cannot be read."""
+    for quiet in rows:
+        if getattr(quiet, "archived", False):
+            continue
+        if quiet.account_id is not None and quiet.account_id != account_id:
+            continue
+        inside = _inside(quiet, now)
+        if inside is None:
+            return "unread"
+        if not inside:
+            continue
+        if quiet.action is QuietAction.HOLD:
+            return "hold"
+        return "deny"
+    return "allow"
+
+
+def _inside(quiet, now: datetime) -> bool | None:
+    try:
+        local = now.astimezone(ZoneInfo(quiet.time_zone))
+    except Exception:
+        return None
+    if local.weekday() not in quiet.weekdays:
+        return False
+    current = local.timetz().replace(tzinfo=None)
+    start, end = quiet.start, quiet.end
+    if start <= end:
+        return start <= current < end
+    return current >= start or current < end

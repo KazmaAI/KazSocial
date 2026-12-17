@@ -66,8 +66,8 @@ def _beyond(entry_id: str) -> ProfileProblem:
 
 def _held(entry_id: str, reason: Bilingual) -> ProfileProblem:
     return _problem("held", _say(
-        f"'{entry_id}' stays off until X answers. {reason.en}",
-        f"'{entry_id}' يبقى متوقفا حتى يجيب X. {reason.ar}"))
+        f"'{entry_id}' stays off until the network answers. {reason.en}",
+        f"'{entry_id}' يبقى متوقفا حتى تجيب الشبكة. {reason.ar}"))
 
 
 def _outside(entry_id: str) -> ProfileProblem:

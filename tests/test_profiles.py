@@ -200,7 +200,7 @@ _FLOORS = (
     "conversations.floor.private_opt_out", "conversations.floor.reply_window",
     "x.floor.automated_label", "x.floor.engaged_first", "x.floor.no_impersonation",
     "x.floor.no_sensitive_event", "x.floor.no_uninvited_mention", "x.floor.one_reply",
-    "x.floor.private_after_contact", "x.floor.show_before_send",
+    "x.floor.post_quota", "x.floor.private_after_contact", "x.floor.show_before_send",
     "x.floor.user_initiated_follow", "x.floor.user_initiated_like",
     "x.floor.user_initiated_list",
 )
@@ -243,9 +243,9 @@ def test_the_four_profiles_match_their_declared_sets() -> None:
     """
     loaded = load_registered(_MODULES)
     expect = {
-        "profiles.personal": (_PERSONAL_MODULES, _PERSONAL_OPTIONS, "none", "", 1),
-        "profiles.company": (_COMPANY_MODULES, _COMPANY_OPTIONS, "required", "", 1),
-        "profiles.corporate": (_CORPORATE_MODULES, _CORPORATE_OPTIONS, "required", "", 1),
+        "profiles.personal": (_PERSONAL_MODULES, _PERSONAL_OPTIONS, "none", "open", 1),
+        "profiles.company": (_COMPANY_MODULES, _COMPANY_OPTIONS, "required", "open", 1),
+        "profiles.corporate": (_CORPORATE_MODULES, _CORPORATE_OPTIONS, "required", "open", 1),
         "profiles.government": (
             _GOVERNMENT_MODULES, _GOVERNMENT_OPTIONS, "required", "closed", 4),
     }

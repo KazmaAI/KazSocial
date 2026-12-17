@@ -198,6 +198,8 @@ _FLOORS = (
            "الرد فقط بعد أن يبدأ الشخص", ("conversations.reply",)),
     _floor("x.floor.one_reply", "One reply per interaction", "رد واحد لكل تفاعل",
            ("conversations.reply",)),
+    _floor("x.floor.post_quota", "The post quota is not used up", "حصة المنشورات لم تنفد",
+           ("conversations.reply", "conversations.send_private")),
     _floor("x.floor.automated_label", "The account is labelled as automated",
            "الحساب موسوم بأنه آلي", ("conversations.reply", "conversations.send_private")),
     _floor("x.floor.no_uninvited_mention", "No uninvited mention", "لا إشارة بدون دعوة",
@@ -267,6 +269,7 @@ async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, 
             _verdict("conversations.floor.private_opt_out", not opted,
                      "Opt-out words stop private messages.", "كلمات إيقاف الرسائل الخاصة توقفها."),
             await _label(adapter, ctx, proposed.account_id),
+            await _quota(adapter, ctx, proposed.account_id),
         )
     interaction = None
     if proposed.interaction_id is not None:
@@ -284,6 +287,7 @@ async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, 
                  "Reply only after the person engaged.", "الرد فقط بعد أن يبدأ الشخص."),
         _verdict("x.floor.one_reply", not held, "One reply per interaction.", "رد واحد لكل تفاعل."),
         await _label(adapter, ctx, proposed.account_id),
+        await _quota(adapter, ctx, proposed.account_id),
         _uninvited(proposed.text, handles),
     )
 
@@ -292,6 +296,14 @@ def _uninvited(text: str, allowed: set[str]) -> FloorVerdict:
     bad = any(fold(handle) not in allowed for handle in _AT.findall(text))
     return _verdict(
         "x.floor.no_uninvited_mention", not bad, "No uninvited mention.", "لا إشارة بدون دعوة.",
+    )
+
+
+async def _quota(adapter, ctx, account_id) -> FloorVerdict:
+    remaining = await _posts_remaining(adapter, ctx, account_id)
+    return _verdict(
+        "x.floor.post_quota", remaining is None or remaining > 0,
+        "The post quota is used up.", "حصة المنشورات نفدت.",
     )
 
 

@@ -38,6 +38,8 @@ options_on = [
 "conversations.private_text.max_days" = 30
 # Personal does not require an approval before a public action.
 "governor.public_approval" = "none"
+# No circuit row uses this mode. A missing row is a refusal, not an open circuit.
+"governor.circuit.default" = "open"
 
 [[notices]]
 en = "An outside model is not on. The organisation may turn one on later, and X has not said whether X content may be sent to it."

@@ -71,6 +71,8 @@ FLOORS = (
                                            "الرد فقط بعد أن يبدأ الشخص"),
                 "A summon or a mention qualifies. A watch does not."),
     Declaration("x.floor.one_reply", B("One reply per interaction", "رد واحد لكل تفاعل")),
+    Declaration("x.floor.post_quota", B("The post quota is not used up", "حصة المنشورات لم تنفد"),
+                "A remaining count of zero refuses. No ledger row means no local cap."),
     Declaration("x.floor.no_uninvited_mention", B("No uninvited mention", "لا إشارة بدون دعوة")),
     Declaration("x.floor.private_after_contact", B("A private message only after they wrote",
                                                    "رسالة خاصة فقط بعد أن يكتب الشخص"),

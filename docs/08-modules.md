@@ -1724,10 +1724,18 @@ Still before wiring anything:
    the reply goes out through the effect journal with a permit. Personal
    needs no human approval. The negatives refuse at the stop switch, at
    one reply, at engaged-first, at the automated label, at an uninvited
-   mention, at the X quota, at a private message the person did not start,
+   mention, at the post-quota floor, at a private message the person did not start,
    at the opt-out words, and at an unknown outcome that is reconciled and
-   not retried. The Company path is next. The live account is still the
-   owner's task.
+   not retried. **Governor, closed 17 Dec 2026.** A check that cannot answer
+   refuses. The database is required. A missing `governor.public_approval`
+   or `governor.circuit.default` refuses. Personal, Company and Corporate
+   set the circuit default to `open`; Government keeps `closed`. No circuit
+   row uses that default. `open`, `allowlist` and `closed` are applied as
+   written above. An unknown mode refuses. Public actions are read with
+   `kazmax_action_is_public`, the same list as `public_actions`. The governor
+   does not name a platform: the feature check uses the account's network,
+   and the post quota is the floor `x.floor.post_quota`. The Company path
+   is next. The live account is still the owner's task.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
