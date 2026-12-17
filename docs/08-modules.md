@@ -1503,7 +1503,11 @@ Still before wiring anything:
    `NotWired`. The package may import the kernel, the options package and a
    module's ports. The check reads the options of the modules it was given,
    so a package loaded through the `kazmax.modules` entry-point group passes
-   the same way. A network module needs a SQL trigger on `conv_network_deletions`;
+   the same way. The sample network names `storage` and `conversations`:
+   its table references `tenants` and `conv_accounts`. `tenancy` is already
+   required by `conversations`, so the manifest does not name it again.
+   `discover` applies that migration on the test database next to the
+   built-in modules. A network module needs a SQL trigger on `conv_network_deletions`;
    a Python function of that name is not enough. Each claimed check has a
    negative sample. The four networks and `channels` pass. Removing one network
    from the installed modules leaves the rest loading, with its registries

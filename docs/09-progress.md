@@ -11,9 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
-Step 5 is complete. Step 6a is complete. Step 6b is under a second review repair:
-approvals, deletions and Instagram's actions are repaired. The outside
-database sample remains.
+Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Mismatch count 0.
 `core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
@@ -22,7 +20,7 @@ Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,890 pass, including the schema load when
+- **Tests:** 1,891 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -251,6 +249,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b complete after the second review. An outside network
+  and channel load through `discover` on the test database. The sample
+  references `tenants` and `conv_accounts`. Its deletion trigger runs, and
+  row security hides the row from another tenant. 1,891 tests. 2,682 options.
+  Next: step 7, the profiles.
 - **17 Dec 2026**, step 6b repair, Instagram actions. Publish, reply and delete
   go through `NetworkPort` with typed extras. Hide, the publishing limit and
   insights are `InstagramPort`. A module-level stub must be async. 1,890 tests.

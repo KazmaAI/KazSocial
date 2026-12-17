@@ -64,7 +64,7 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         title_ar = "{title_ar}"
         layer = 6
         kernel = ">=0.1,<1"
-        requires = ["conversations"]
+        requires = ["storage", "conversations"]
         prefixes = ["sample."]
         table_prefixes = ["sample_"]
     """), encoding="utf-8")
@@ -83,8 +83,8 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         from kazmax.kernel.errors import not_wired
         from kazmax.kernel.i18n import Bilingual as B
         from kazmax.kernel.registry import Declaration
-        def on_network_deletion(ctx: Context, network: str, account: str,
-                                external_id: str, kind: str, when: str) -> None:
+        async def on_network_deletion(ctx: Context, network: str, account: str,
+                                external_id: str, kind: str, when: str):
             del ctx, network, account, external_id, kind, when
             not_wired("sample.deletion")
         NETWORKS = (Declaration("sample.network", B("Sample", "عينة")),)
@@ -108,20 +108,50 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         + methods + "\n",
         encoding="utf-8",
     )
-    tenant = "" if breakage.get("tenant") else "    tenant_id uuid not null,\n"
-    event = "update of lifted_at" if breakage.get("lifted") else "update"
-    trigger = "" if breakage.get("trigger") else textwrap.dedent(f"""\
-        create function kazmax_sample_on_network_deletion()
-            returns trigger language plpgsql as $$ begin return NEW; end; $$;
-        create trigger sample_network_deletions
-            after insert or {event} on conv_network_deletions
-            for each row execute function kazmax_sample_on_network_deletion();
-    """)
+    tenant = "" if breakage.get("tenant") else (
+        "    tenant_id uuid not null references tenants (id),\n"
+    )
+    account_fk = "" if breakage.get("tenant") else (
+        "    foreign key (tenant_id, account_id)"
+        " references conv_accounts (tenant_id, id),\n"
+    )
+    if breakage.get("trigger"):
+        trigger = ""
+    elif breakage.get("lifted"):
+        trigger = textwrap.dedent("""\
+            create function kazmax_sample_on_network_deletion()
+                returns trigger language plpgsql as $$ begin return NEW; end; $$;
+            create trigger sample_network_deletions
+                after insert or update of lifted_at on conv_network_deletions
+                for each row execute function kazmax_sample_on_network_deletion();
+        """)
+    else:
+        trigger = textwrap.dedent("""\
+            create function kazmax_sample_on_network_deletion()
+                returns trigger language plpgsql as $$
+            begin
+                if TG_OP = 'UPDATE' and (NEW.lifted_at is not null
+                   or OLD.lifted_at is null) then
+                    return NEW;
+                end if;
+                update sample_notes
+                    set body = '', cleared_at = now()
+                    where tenant_id = NEW.tenant_id and account_id = NEW.account_id;
+                return NEW;
+            end $$;
+            create trigger sample_network_deletions
+                after insert or update of kind, lifted_at on conv_network_deletions
+                for each row execute function kazmax_sample_on_network_deletion();
+        """)
     (folder / "migrations" / "0001_sample.sql").write_text(
         "create table sample_notes (\n"
         "    id uuid primary key,\n"
         + tenant
-        + "    body text not null default ''\n"
+        + "    account_id uuid not null,\n"
+        + "    body text not null default '',\n"
+        + "    cleared_at timestamptz,\n"
+        + account_fk
+        + "    unique (tenant_id, id)\n"
         + ");\n"
         + "alter table sample_notes enable row level security;\n"
         + "alter table sample_notes force row level security;\n"
@@ -173,7 +203,7 @@ def _channel(root: Path, package: str) -> None:
         title_ar = "قناة عينة"
         layer = 6
         kernel = ">=0.1,<1"
-        requires = ["channels"]
+        requires = ["storage", "channels"]
         prefixes = ["sample."]
         table_prefixes = ["sample_"]
     """), encoding="utf-8")
@@ -198,8 +228,9 @@ def _channel(root: Path, package: str) -> None:
     (folder / "migrations" / "0001_sample.sql").write_text(
         "create table sample_chats (\n"
         "    id uuid primary key,\n"
-        "    tenant_id uuid not null,\n"
-        "    body text not null default ''\n"
+        "    tenant_id uuid not null references tenants (id),\n"
+        "    body text not null default '',\n"
+        "    unique (tenant_id, id)\n"
         ");\n"
         "alter table sample_chats enable row level security;\n"
         "alter table sample_chats force row level security;\n"
@@ -208,6 +239,97 @@ def _channel(root: Path, package: str) -> None:
         "(tenant_id = current_setting('kazmax.tenant_id')::uuid);\n",
         encoding="utf-8",
     )
+
+
+def test_an_outside_module_loads_beside_the_built_in_modules(tmp_path: Path) -> None:
+    """The same loader and migration order install an outside network and channel.
+
+    The network names storage because its table references tenants, and
+    conversations because it references conv_accounts. Tenancy is already
+    required by conversations, so the manifest does not name it again.
+    """
+    from kazmax.modules.storage.services.migrations import discover
+    from tests.test_schema_postgres import _FIXTURE, _script, apply_sql, fresh_schema
+
+    _network(tmp_path, "kx_live_net")
+    _channel(tmp_path, "kx_live_chan")
+    if str(tmp_path) not in sys.path:
+        sys.path.insert(0, str(tmp_path))
+    importlib.invalidate_caches()
+    found = find_plugins([
+        _Entry("sample.network", "kx_live_net"),
+        _Entry("sample.channel", "kx_live_chan"),
+    ])
+    installed = tuple(find_builtin()) + tuple(found)
+    files = discover(modules=installed)
+    sources = {item.source for item in files}
+    assert "sample.network" in sources and "sample.channel" in sources
+    fresh_schema()
+    for migration in files:
+        apply_sql(migration.path.read_text(encoding="utf-8"))
+    apply_sql("drop role if exists kx_rls_probe;")
+    apply_sql("create role kx_rls_probe nosuperuser nobypassrls;")
+    try:
+        account = "00000000-0000-7000-8000-0000000006a0"
+        note = "00000000-0000-7000-8000-0000000006a1"
+        talk = "00000000-0000-7000-8000-0000000006a2"
+        deletion = "00000000-0000-7000-8000-0000000006a3"
+        chat = "00000000-0000-7000-8000-0000000006a4"
+        tenant = "00000000-0000-7000-8000-000000000010"
+        other = "00000000-0000-7000-8000-000000000099"
+        result = _script(_FIXTURE + f"""
+            insert into conv_accounts (id, tenant_id, workspace_id, network, external_id,
+                                       handle, connected_at)
+                values ('{account}', '{tenant}', '00000000-0000-7000-8000-000000000011',
+                        'sample.network', 'outside', 'out', now());
+            insert into sample_notes (id, tenant_id, account_id, body)
+                values ('{note}', '{tenant}', '{account}', 'kept');
+            insert into sample_chats (id, tenant_id, body)
+                values ('{chat}', '{tenant}', 'chat');
+            insert into conv_interactions (id, tenant_id, account_id, network, kind,
+                                           external_id, visibility, occurred_at, received_at)
+                values ('{talk}', '{tenant}', '{account}', 'sample.network',
+                        'sample.private_note', 'out-note', 'private', now(), now());
+            insert into conv_network_deletions (id, tenant_id, account_id, external_id,
+                                                subject, kind, network_at)
+                values ('{deletion}', '{tenant}', '{account}', 'out-post', 'content',
+                        'deleted', now());
+            grant usage on schema public to kx_rls_probe;
+            grant select on sample_notes, sample_chats to kx_rls_probe;
+            set role kx_rls_probe;
+            select set_config('kazmax.tenant_id', '{other}', true);
+            do $$
+            begin
+                if (select count(*) from sample_notes) <> 0 then
+                    raise exception 'notes-leaked';
+                end if;
+                if (select count(*) from sample_chats) <> 0 then
+                    raise exception 'chats-leaked';
+                end if;
+            end $$;
+            select set_config('kazmax.tenant_id', '{tenant}', true);
+            do $$
+            begin
+                if (select count(*) from sample_notes) <> 1 then
+                    raise exception 'notes-hidden';
+                end if;
+                if (select count(*) from sample_chats) <> 1 then
+                    raise exception 'chats-hidden';
+                end if;
+            end $$;
+            reset role;
+            select case
+                when (select body from sample_notes where id = '{note}') <> ''
+                    then 'trigger-missed'
+                when (select cleared_at from sample_notes where id = '{note}') is null
+                    then 'trigger-missed'
+                when (select count(*) from conv_interactions where id = '{talk}') <> 1
+                    then 'interaction-missing'
+                else 'ok' end;
+        """)
+        assert result == "ok"
+    finally:
+        apply_sql("drop role if exists kx_rls_probe;")
 
 
 def test_each_claimed_check_has_a_negative(tmp_path: Path) -> None:
