@@ -1,3 +1,5 @@
+17 Dec 2026: demos no longer run at import, so the runtime can construct this adapter. The gaps below are unchanged.
+
 # Where the module guide did not say what to do
 
 This commit settles items 1, 2, 3, 4, 5, 7, 11, and 17.

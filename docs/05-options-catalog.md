@@ -21,7 +21,7 @@ calling it raises `NotWired`.
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 0 | 80 |
-| channels | 100 | 2 | 98 |
+| channels | 101 | 3 | 98 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 13 | 1 | 12 |
-| **all** | **2695** | **106** | **2589** |
+| **all** | **2696** | **107** | **2589** |
 
 ## core
 
@@ -1009,7 +1009,7 @@ calling it raises `NotWired`.
 | `channel.lark` | Lark (Feishu) | لارك (فيشو) | stub | `py:kazmax.modules.channels.adapters.lark:LarkChannel` |
 | `channel.line` | LINE | لاين | stub | `py:kazmax.modules.channels.adapters.line:LineChannel` |
 | `channel.links.code` | Link codes | رموز الربط | stub | `py:kazmax.modules.channels.services.service:ChannelService.issue_link_code` |
-| `channel.links.postgres` | Chat identity links in Postgres | روابط هويات المحادثة في Postgres | stub | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelLinks` |
+| `channel.links.postgres` | Chat identity links in Postgres | روابط هويات المحادثة في Postgres | wired | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelLinks` |
 | `channel.links.redeem` | Link a chat account with a code | ربط حساب محادثة برمز | stub | `py:kazmax.modules.channels.services.service:ChannelService.redeem_link_code` |
 | `channel.links.unlink` | Unlink a chat account | إلغاء ربط حساب محادثة | stub | `py:kazmax.modules.channels.services.service:ChannelService.unlink` |
 | `channel.matrix` | Matrix (Element) | ماتريكس (إليمنت) | stub | `py:kazmax.modules.channels.adapters.matrix:MatrixChannel` |
@@ -1030,6 +1030,7 @@ calling it raises `NotWired`.
 | `channel.sms.unifonic` | SMS (Unifonic) | الرسائل النصية (يونيفونك) | stub | `py:kazmax.modules.channels.adapters.sms_unifonic:UnifonicSmsChannel` |
 | `channel.store.postgres` | Chat connections and message log in Postgres | اتصالات المحادثة وسجل الرسائل في Postgres | stub | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelStore` |
 | `channel.table.channel_connections` | Table: chat-app connections | جدول: اتصالات تطبيقات المحادثة | stub | `table:channel_connections` |
+| `channel.table.channel_link_attempts` | Table: link-code attempts | جدول: محاولات رمز الربط | stub | `table:channel_link_attempts` |
 | `channel.table.channel_links` | Table: members' chat identities | جدول: هويات المحادثة للأعضاء | stub | `table:channel_links` |
 | `channel.table.channel_messages` | Table: chat messages | جدول: رسائل المحادثات | stub | `table:channel_messages` |
 | `channel.table.channel_outbox` | Table: chat outbox | جدول: صندوق صادر المحادثات | stub | `table:channel_outbox` |

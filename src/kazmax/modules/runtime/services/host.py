@@ -1,0 +1,117 @@
+"""One intake loop for every network, and one place that settles an unknown send.
+
+Polling calls ``fetch_new`` with the stored cursor. A webhook calls
+``verify_webhook`` and then ``receive``. The tenant is the one on ``ctx``,
+already routed from the account. Stream is declared and stays unwired: it
+raises NotWired and opens nothing. Matching interactions are handed to the
+flow service that was injected.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from kazmax.kernel.errors import ConfigError, NotWired, PolicyRefused
+from kazmax.kernel.ids import new_id
+from kazmax.modules.conversations.ports import (
+    ConnectedAccountId, IntakeCursor, IntakeReceive, Interaction, InteractionId, NetworkId,
+    NetworkPerson, NetworkPersonId, Visibility,
+)
+
+_STREAM = "intake"
+
+
+class Host:
+    """Routes an account to its network adapter and stores what that adapter reports."""
+
+    def __init__(self, registry, conversations, flows, effects=None, clock=None) -> None:
+        self._registry = registry
+        self._conversations = conversations
+        self._flows = flows
+        self._effects = effects
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+
+    async def poll(self, ctx, account_id) -> int:
+        """Read new interactions for one account. How many were handed to flows."""
+        account = await self._conversations.get_account(ctx, account_id)
+        mode = self._guard(str(account.network))
+        if mode != "polling":
+            return 0
+        adapter = self._registry.network(str(account.network))
+        previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
+        cursor = None if previous is None else previous.cursor
+        fetched = await adapter.fetch_new(ctx, account.id, cursor)
+        return await self._keep(
+            ctx, account, fetched.interactions, fetched.cursor, IntakeReceive.POLLING, previous,
+        )
+
+    async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
+        """Verify a webhook, parse it, and store it. A bad signature stores nothing."""
+        account = await self._conversations.get_account(ctx, account_id)
+        mode = self._guard(str(account.network))
+        if mode != "webhook":
+            raise PolicyRefused(
+                "This network does not receive webhooks. هذه الشبكة لا تستقبل خطافات.",
+                policy_id="runtime.intake",
+            )
+        adapter = self._registry.network(str(account.network))
+        if not await adapter.verify_webhook(headers, body):
+            return 0
+        received = await adapter.receive(headers, body)
+        previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
+        last = received[-1].external_id if received else (None if previous is None else previous.cursor)
+        return await self._keep(ctx, account, received, last, IntakeReceive.WEBHOOK, previous)
+
+    async def settle(self, ctx, network_id: str, account_id, effect_id):
+        """Ask the network, then map its answer onto the journal. Not a retry."""
+        if self._effects is None:
+            raise ConfigError("The effect journal is not configured. سجل الإجراءات غير مهيأ.")
+        adapter = self._registry.network(network_id)
+        result = await adapter.reconcile(ctx, account_id, effect_id)
+        return await self._effects.record_reconciliation(
+            ctx, effect_id, result, checked_by=str(network_id),
+        )
+
+    def _guard(self, network_id: str) -> str:
+        mode = self._registry.intake(network_id)
+        if mode == "stream":
+            raise NotWired("runtime.intake.stream")
+        return mode
+
+    async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
+        now = self._clock()
+        stored = []
+        for item in received:
+            if item.external_account_id != account.external_id:
+                continue
+            person_id = await self._conversations.upsert_person(ctx, NetworkPerson(
+                id=NetworkPersonId(new_id()), account_id=account.id,
+                network=NetworkId(str(account.network)), external_user_id=item.external_user_id,
+                handle=item.handle or item.external_user_id, first_seen=item.occurred_at,
+                last_seen=item.occurred_at, display_name=item.display_name, language=item.language,
+            ))
+            expires = now + timedelta(days=1) if item.visibility is Visibility.PRIVATE else None
+            stored.append(Interaction(
+                id=InteractionId(new_id()), account_id=ConnectedAccountId(account.id),
+                network=NetworkId(str(account.network)), kind=item.kind, external_id=item.external_id,
+                visibility=item.visibility, occurred_at=item.occurred_at, received_at=now,
+                person_id=person_id, text=item.text, language=item.language,
+                in_reply_to_external_id=item.in_reply_to_external_id, text_expires_at=expires,
+            ))
+        cursor_id = new_id() if previous is None else previous.id
+        await self._conversations.advance_intake(ctx, IntakeCursor(
+            id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
+            cursor=cursor, last_polled_at=now,
+        ), tuple(stored))
+        handed = 0
+        for item in stored:
+            try:
+                await self._conversations.get_interaction(ctx, item.id)
+            except ConfigError:
+                continue
+            try:
+                await self._flows.run(ctx, item.id)
+            except PolicyRefused:
+                continue
+            handed += 1
+        return handed

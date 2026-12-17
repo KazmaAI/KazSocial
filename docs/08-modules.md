@@ -1888,6 +1888,34 @@ Still before wiring anything:
     raises `NotWired` until the option is wired, and it does not send before
     raising. `Status.WIRED` still runs those behaviour tests. The starters
     do not run a demo at import and do not call HTTP before `NotWired`.
+    **Runtime, 17 Dec 2026.** The runtime is the module `runtime` (layer 7).
+    It is the one place that can see a network port and a channel port, and
+    its source names no platform. At start it constructs every installed
+    network adapter and channel adapter from the catalogue, with the
+    database, the vault, the HTTP client and the clock injected when the
+    caller supplied them. An account names a network; a connection names a
+    channel. `INTAKE` in the network's `kinds.py` is `polling`, `webhook`
+    or `stream`. Polling calls `fetch_new` with the stored cursor. A
+    webhook calls `verify_webhook` then `receive`, for the tenant already
+    routed from the account. Both store the interactions, resolve the
+    person, skip a duplicate, advance the cursor and hand a new interaction
+    to flows. A missing `INTAKE` means polling. `stream` raises `NotWired`
+    and opens nothing. `ACTION_METHODS` is `(action, method, role)`. The
+    role `person` passes the person's id on that network. The role
+    `conversation` passes the private thread's id and refuses when the
+    thread has none. The dispatcher in flows asks the governor, takes a
+    permit, journals the call, calls that method and records the
+    publication. An unknown result stays unknown. `journal_reconciliation`
+    in the effect journal is the only map onto `Reconciliation`: done
+    happened, refused did not, unknown still cannot tell.
+    `EffectService.record_reconciliation` writes that map. It is not a
+    retry. The approval desk is still the one desk. It takes whatever
+    channel adapter the connection names, links through `ChannelLinkStore`
+    (attempt limit 5, burn on a group, another connection, expiry or reuse)
+    and binds the card to the draft version. The decision trigger copies
+    the request's subject digest. The desk does not read that table.
+    `channel.links.postgres` is wired. X's `fetch_new` stays unwired, so
+    the step 9 mention poller still feeds that path.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

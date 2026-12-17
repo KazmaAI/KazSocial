@@ -1,3 +1,5 @@
+17 Dec 2026: demos no longer run at import, so the runtime can construct this adapter. The gaps below are unchanged.
+
 # Where the developer guide did not say what to do
 
 The module is a Slack staff channel under `examples/slack`. The check

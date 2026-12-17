@@ -24,7 +24,7 @@ from typing import NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.effects import EffectResult
+from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.ids import TenantId, WorkspaceId
 from kazmax.kernel.base import Port, tenantless
 
@@ -91,6 +91,25 @@ class Reconciliation:
     checked_by: str
     external_id: str | None = None
     detail: str = ""
+
+
+def journal_reconciliation(result: EffectResult, *, checked_by: str) -> Reconciliation:
+    """Map a network ``reconcile`` result onto this journal.
+
+    ``DONE`` happened. ``REFUSED`` did not. ``UNKNOWN`` still cannot tell, and
+    it is not a reason to send again. This is the only mapping. ``perform``
+    does not call it: an unknown send stays unknown until a later check.
+    """
+    if result.outcome is Outcome.DONE:
+        happened: bool | None = True
+    elif result.outcome is Outcome.REFUSED:
+        happened = False
+    else:
+        happened = None
+    return Reconciliation(
+        happened=happened, checked_by=checked_by,
+        external_id=result.external_id, detail=result.detail,
+    )
 
 
 @dataclass(frozen=True, slots=True)

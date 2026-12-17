@@ -22,6 +22,7 @@ from kazmax.kernel.errors import KillSwitchEngaged, not_wired
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.modules.effects.ports import (
     EffectId, EffectIntent, EffectJournalPort, EffectRecord, EffectStatus, Reconciliation,
+    journal_reconciliation,
 )
 
 logger = logging.getLogger(__name__)
@@ -123,6 +124,14 @@ class EffectService:
     async def dispatch_pending(self, ctx: Context, actions: dict[str, Action], *, limit: int = 100) -> int:
         """Run deferred intents whose transaction committed (the effect outbox)."""
         not_wired("effects.outbox")
+
+    async def record_reconciliation(
+        self, ctx: Context, effect_id: EffectId, result: EffectResult, *, checked_by: str,
+    ) -> EffectRecord:
+        """Write one network check through :func:`journal_reconciliation`. Not a retry."""
+        return await self._journal.reconcile(
+            ctx, effect_id, journal_reconciliation(result, checked_by=checked_by),
+        )
 
     async def reconcile_unknown(self, ctx: Context, checkers: dict[str, Checker], *, limit: int = 100) -> int:
         """Ask the other side about unknown outcomes; what still cannot be told goes to a person."""

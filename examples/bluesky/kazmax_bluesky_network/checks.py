@@ -310,7 +310,8 @@ def demo_secret() -> None:
     assert header_absent({"x-example-secret": ""}, "x-example-secret") is False
 
 
-demo_secret()
+if __name__ == "__main__":
+    demo_secret()
 
 
 def demo_kinds() -> None:
@@ -330,7 +331,8 @@ def demo_kinds() -> None:
     assert floors[0].id.startswith("bluesky.")
 
 
-demo_kinds()
+if __name__ == "__main__":
+    demo_kinds()
 
 
 def demo_stub() -> None:
@@ -345,7 +347,8 @@ def demo_stub() -> None:
         raise AssertionError("a stub must raise NotWired")
 
 
-demo_stub()
+if __name__ == "__main__":
+    demo_stub()
 
 
 def demo_journal() -> None:
@@ -354,7 +357,8 @@ def demo_journal() -> None:
     assert outward_action(object()) == "action"
 
 
-demo_journal()
+if __name__ == "__main__":
+    demo_journal()
 
 
 def demo_like() -> None:
@@ -367,7 +371,8 @@ def demo_like() -> None:
     assert "." in like.id
 
 
-demo_like()
+if __name__ == "__main__":
+    demo_like()
 
 
 def demo_verdicts() -> None:
@@ -391,4 +396,5 @@ def demo_verdicts() -> None:
     assert limits_match_settings()
 
 
-demo_verdicts()
+if __name__ == "__main__":
+    demo_verdicts()

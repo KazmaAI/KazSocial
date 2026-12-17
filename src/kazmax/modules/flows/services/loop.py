@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from kazmax.kernel.context import Context
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import PolicyRefused, not_wired
+from kazmax.kernel.errors import ConfigError, PolicyRefused, not_wired
 from kazmax.kernel.fence import FenceSource, FencedText
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
@@ -26,6 +26,7 @@ from kazmax.modules.conversations.ports import (
 )
 from kazmax.modules.effects.ports import EffectIntent
 from kazmax.modules.flows.kinds import require_flow_action
+from kazmax.modules.flows.services.dispatch import perform_network
 from kazmax.modules.flows.ports import (
     AskKind, Flow, FlowAnswer, FlowId, FlowRun, FlowRunId, FlowRunStatus, FlowStatus,
     FlowStorePort,
@@ -41,7 +42,7 @@ class FlowService:
         self, store: FlowStorePort, conversations: ConversationStorePort | None = None,
         registries: object | None = None, governor: object | None = None,
         effects: object | None = None, network: object | None = None, drafting: object | None = None,
-        approvals: object | None = None,
+        approvals: object | None = None, adapters: object | None = None,
     ) -> None:
         self._store = store
         self._conversations = conversations
@@ -51,6 +52,7 @@ class FlowService:
         self._network = network
         self._drafting = drafting
         self._approvals = approvals
+        self._adapters = adapters
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
@@ -365,15 +367,12 @@ class FlowService:
                 state=PublicationState.PENDING, created_at=now, draft_id=draft.id,
                 effect_id=record.id, permit_id=permit.id,
             ))
-            if network_action == "conversations.reply":
-                result = await self._network.reply(
-                    ctx, permit, interaction.account_id, interaction.external_id, content,
-                )
-            else:
-                person = await self._conversations.get_person(ctx, audience)
-                result = await self._network.send_private(
-                    ctx, permit, interaction.account_id, person.external_user_id, content,
-                )
+            adapter = self._adapter_for(str(account.network))
+            method, role = self._binding(str(account.network), network_action)
+            result = await perform_network(
+                adapter, method, role, ctx, permit, interaction, audience, content,
+                self._conversations,
+            )
             if result.outcome is Outcome.DONE:
                 state = PublicationState.PUBLISHED
             elif result.outcome is Outcome.UNKNOWN:
@@ -386,6 +385,31 @@ class FlowService:
             return result
 
         return None, await self._effects.perform(ctx, intent, act, autonomous=True)
+
+    def _adapter_for(self, network_id: str):
+        """The account's adapter. A registry wins. One injected adapter is the step 9 path."""
+        if self._adapters is not None:
+            return self._adapters.network(network_id)
+        if self._network is None:
+            raise ConfigError("No network adapter is configured. لا محول شبكة.")
+        return self._network
+
+    def _binding(self, network_id: str, action: str) -> tuple[str, str]:
+        """Method and role from the registry, or from that network module's kinds."""
+        if self._adapters is not None:
+            return self._adapters.binding(network_id, action)
+        if self._registries is None:
+            raise ConfigError("Build the registries at start and pass them in.")
+        owner = self._registries.get(RegistryKind.NETWORKS, network_id)
+        import importlib
+        kinds = importlib.import_module(f"kazmax.modules.{owner.module}.kinds")
+        for kind, method, role in getattr(kinds, "ACTION_METHODS", ()):
+            if kind == action:
+                return method, role
+        raise PolicyRefused(
+            "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
+            policy_id="runtime.dispatch",
+        )
 
 
 def _trigger_matches(registries, network_id: str, trigger_id: str, kind: str) -> bool:

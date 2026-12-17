@@ -39,6 +39,8 @@ class Started:
     registries: object
     modules: tuple[object, ...]
     applied: tuple[object, ...]
+    #: Network and channel adapters constructed from the installed modules.
+    adapters: object | None = None
 
 
 async def start(migrations: object, db: object) -> Started:
@@ -69,4 +71,7 @@ async def start(migrations: object, db: object) -> Started:
         await install_rules_at_start(db, modules)
     except Exception as exc:
         raise StartRefused(_RULES) from exc
-    return Started(registries, tuple(modules), tuple(applied))
+    from kazmax.modules.runtime.services.registry import build_registry
+
+    adapters = build_registry(tuple(modules), registries, {"database": db})
+    return Started(registries, tuple(modules), tuple(applied), adapters)

@@ -2,44 +2,36 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.ids import new_id
-from kazmax.modules.channels.ports import Button, ChannelConnection, MessageKind, OutgoingCard
+from kazmax.kernel.paging import PageRequest
+from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+from kazmax.modules.channels.ports import (
+    Button, ChannelConnection, LinkStatus, MessageKind, OutgoingCard,
+)
 from kazmax.modules.conversations.ports import ProposedAction
 
 
 class ApprovalDesk:
     """Links a member with a one-time code, sends a card, and accepts it."""
 
-    def __init__(self, database, channel, opener, executed) -> None:
+    def __init__(self, database, channel, opener, executed, links=None) -> None:
         self._database = database
         self._channel = channel
         self._opener = opener
         self._executed = executed
         self.connection: ChannelConnection | None = None
+        self._store = links if links is not None else PostgresChannelLinks({"database": database})
 
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
-        import secrets
-
-        code = secrets.token_hex(4)
-        digest = hashlib.sha256(code.encode()).digest()
-        link_id = new_id()
         connection = self._connection()
-
-        async def work(session):
-            await session.execute(
-                "insert into channel_links (id, tenant_id, member_id, connection_id, "
-                "external_user_id, verification_code_hash) values (%s, %s, %s, %s, %s, %s)",
-                (link_id, ctx.tenant_id, member_id, connection.id, f"pending-{link_id}", digest),
-            )
-
-        await self._database.transaction(ctx, work)
-        return code
+        self._store.config["connection_id"] = connection.id
+        self._store.config["kind"] = connection.kind
+        issued = await self._store.issue_code(ctx, member_id, connection.kind)
+        return issued.code
 
     async def receive(self, ctx: Context, headers, body: bytes) -> None:
         """A verified webhook links a code or decides a card. A bad secret changes nothing."""
@@ -68,7 +60,9 @@ class ApprovalDesk:
         ), draft.id, version.number)
         for link in await self._links(ctx):
             card_id = new_id()
-            await self._insert_card(ctx, request_id, link, draft.id, version.number, card_id)
+            await self._insert_card(
+                ctx, request_id, link, draft.id, version.number, card_id,
+            )
             card = OutgoingCard(
                 title="Approve the reply", body=version.text,
                 buttons=(
@@ -77,7 +71,7 @@ class ApprovalDesk:
                 ),
             )
             sent = await self._channel.send_card(
-                ctx, self._connection(), str(link["external_chat_id"]), card,
+                ctx, self._connection(), str(link.direct_chat_id), card,
             )
             await self._note(ctx, link, sent.external_id, version.text, request_id)
 
@@ -90,26 +84,15 @@ class ApprovalDesk:
         return self.connection
 
     async def _link(self, ctx: Context, message) -> None:
-        digest = hashlib.sha256(message.text.strip().encode()).digest()
         connection = self._connection()
-
-        async def work(session):
-            rows = await session.fetch_all(
-                "select id, verification_code_hash from channel_links "
-                "where connection_id = %s and verified_at is null and revoked_at is null",
-                (connection.id,),
-            )
-            for row in rows:
-                stored = bytes(row["verification_code_hash"] or b"")
-                if stored and hmac.compare_digest(stored, digest):
-                    await session.execute(
-                        "update channel_links set external_user_id = %s, external_chat_id = %s, "
-                        "verified_at = now() where id = %s",
-                        (message.sender_id, message.chat_id, row["id"]),
-                    )
-                    return
-
-        await self._database.transaction(ctx, work)
+        if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
+            return
+        self._store.config["connection_id"] = connection.id
+        link = await self._store.redeem_code(
+            ctx, connection.id, message.text, message.sender_id, message.chat_type,
+        )
+        if link is not None and message.chat_id:
+            await self._store.set_direct_chat(ctx, link.id, message.chat_id)
 
     async def _press(self, ctx: Context, message) -> None:
         payload = message.button_payload or ""
@@ -152,15 +135,12 @@ class ApprovalDesk:
 
     async def _links(self, ctx: Context):
         connection = self._connection()
-
-        async def work(session):
-            return await session.fetch_all(
-                "select id, member_id, external_chat_id from channel_links "
-                "where connection_id = %s and verified_at is not null and revoked_at is null",
-                (connection.id,),
-            )
-
-        return await self._database.transaction(ctx, work)
+        page = await self._store.list_links(ctx, PageRequest(limit=200), connection.kind)
+        return tuple(
+            link for link in page.items
+            if str(link.connection_id) == str(connection.id) and link.status is LinkStatus.ACTIVE
+            and link.direct_chat_id
+        )
 
     async def _insert_card(self, ctx, request_id, link, draft_id, number, card_id) -> None:
         async def work(session):
@@ -170,7 +150,7 @@ class ApprovalDesk:
                 "member_id, draft_id, draft_version, channel, expires_at) "
                 "values (%s, %s, %s, %s, %s, %s, %s, %s, now() + interval '1 day')",
                 (
-                    card_id, ctx.tenant_id, request_id, link["id"], link["member_id"],
+                    card_id, ctx.tenant_id, request_id, link.id, link.member_id,
                     draft_id, number, channel_id,
                 ),
             )
@@ -187,8 +167,8 @@ class ApprovalDesk:
                 "approval_request_id, sent_at) "
                 "values (%s, %s, %s, 'outbound', %s, %s, %s, 'card', %s, %s, now())",
                 (
-                    new_id(), ctx.tenant_id, connection.id, str(link["external_chat_id"]),
-                    external_id, link["member_id"], text, request_id,
+                    new_id(), ctx.tenant_id, connection.id, str(link.direct_chat_id),
+                    external_id, link.member_id, text, request_id,
                 ),
             )
 

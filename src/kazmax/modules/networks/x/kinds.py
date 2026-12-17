@@ -118,3 +118,13 @@ HELD = (
         "A draft from one post opened by its link stays off until X answers.",
         "مسودة من منشور يُفتح برابطه تبقى متوقفة حتى يجيب X.")),
 )
+
+#: The port path polls. ``fetch_new`` stays unwired; the mention service is the
+#: step 9 poller. A module that declares ``stream`` is not opened by the runtime.
+INTAKE = "polling"
+
+#: (action id, NetworkPort method, argument role). The runtime dispatches from this.
+ACTION_METHODS = (
+    ("conversations.reply", "reply", "in_reply_to"),
+    ("conversations.send_private", "send_private", "person"),
+)

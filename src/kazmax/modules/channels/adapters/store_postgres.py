@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import hashlib
+import hmac
+import secrets
+from datetime import datetime, timedelta, timezone
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.ids import MemberId, TenantId
+from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.ids import MemberId, TenantId, new_id
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Adapter
 from kazmax.modules.channels.ports import (
@@ -23,6 +27,7 @@ from kazmax.modules.channels.ports import (
     DeliveryState,
     IncomingMessage,
     LinkCode,
+    LinkStatus,
     OutboxId,
     OutboxItem,
 )
@@ -67,46 +72,201 @@ class PostgresChannelStore(Adapter, ChannelStore):
         self._not_wired()
 
 
-class PostgresChannelLinks(Adapter, ChannelLinkStore):
-    """Members' chat identities and link codes (as digests), in channel_links.
+#: A sender may try this many codes. The next attempt is refused.
+ATTEMPT_LIMIT = 5
+#: A code lasts this long. After that, redeeming it burns it.
+CODE_TTL = timedelta(minutes=15)
 
-    Stub: every method raises ``NotWired`` until it is wired.
+
+class PostgresChannelLinks(Adapter, ChannelLinkStore):
+    """Members' chat identities and one-time codes, in channel_links.
+
+    The code is returned once and stored as a digest. A code seen in a group,
+    on another connection, after it expired, or a second time, is burned.
+    ``config['connection_id']`` is the connection ``issue_code`` writes,
+    because the port names the app and the row needs one connection.
     """
 
     option_id = "channel.links.postgres"
 
-    async def issue_code(self, ctx: Context, member_id: MemberId, kind: ChannelKind) -> LinkCode:
-        self._not_wired()
+    async def issue_code(self, ctx: Context, member_id: MemberId, kind: str) -> LinkCode:
+        del kind
+        connection_id = self.config.get("connection_id")
+        if connection_id is None:
+            raise ConfigError("The link store has no connection. متجر الربط بلا اتصال.")
+        code = secrets.token_hex(4)
+        digest = hashlib.sha256(code.encode()).digest()
+        link_id = new_id()
+        expires = datetime.now(timezone.utc) + CODE_TTL
+
+        async def work(session):
+            await session.execute(
+                "update channel_links set revoked_at = now(), verification_code_hash = null "
+                "where member_id = %s and connection_id = %s and verified_at is null "
+                "and revoked_at is null",
+                (member_id, connection_id),
+            )
+            await session.execute(
+                "insert into channel_links (id, tenant_id, member_id, connection_id, "
+                "external_user_id, verification_code_hash, code_expires_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s)",
+                (link_id, ctx.tenant_id, member_id, connection_id, f"pending-{link_id}", digest, expires),
+            )
+
+        await self._db().transaction(ctx, work)
+        return LinkCode(code=code, kind=str(self.config.get("kind") or ""), expires_at=expires)
 
     async def redeem_code(
-        self,
-        ctx: Context,
-        connection_id: ChannelConnectionId,
-        code: str,
-        chat_user_id: str,
-        chat_type: ChatType,
+        self, ctx: Context, connection_id: ChannelConnectionId, code: str,
+        chat_user_id: str, chat_type: ChatType,
     ) -> ChannelLink | None:
-        self._not_wired()
+        digest = hashlib.sha256(code.strip().encode()).digest()
+        direct = chat_type == ChatType.DIRECT
 
-    async def take_attempt(self, ctx: Context, kind: ChannelKind, chat_user_id: str) -> bool:
-        self._not_wired()
+        async def work(session):
+            kind_row = await session.fetch_one(
+                "select kind from channel_connections where id = %s", (connection_id,),
+            )
+            if kind_row is None:
+                return None
+            if not await _within(session, str(kind_row["kind"]), chat_user_id):
+                return None
+            rows = await session.fetch_all(
+                "select id, connection_id, member_id, verification_code_hash, code_expires_at "
+                "from channel_links where verified_at is null and revoked_at is null "
+                "and verification_code_hash is not null",
+            )
+            match = None
+            for row in rows:
+                stored = bytes(row["verification_code_hash"] or b"")
+                if len(stored) == len(digest) and hmac.compare_digest(stored, digest):
+                    match = row
+                    break
+            if match is None:
+                return None
+            same = str(match["connection_id"]) == str(connection_id)
+            fresh = _fresh(match["code_expires_at"])
+            if not same or not direct or not fresh:
+                await _burn(session, match["id"])
+                return None
+            await session.execute(
+                "update channel_links set external_user_id = %s, external_chat_id = %s, "
+                "verified_at = now(), verification_code_hash = null where id = %s",
+                (chat_user_id, chat_user_id, match["id"]),
+            )
+            row = await session.fetch_one("select * from channel_links where id = %s", (match["id"],))
+            return _link(row, str(kind_row["kind"]))
 
-    async def member_for(self, ctx: Context, kind: ChannelKind, chat_user_id: str) -> MemberId | None:
-        self._not_wired()
+        return await self._db().transaction(ctx, work)
+
+    async def take_attempt(self, ctx: Context, kind: str, chat_user_id: str) -> bool:
+        async def work(session):
+            row = await session.fetch_one(
+                "insert into channel_link_attempts (id, tenant_id, kind, chat_user_id, attempts) "
+                "values (%s, %s, %s, %s, 1) on conflict (tenant_id, kind, chat_user_id) "
+                "do update set attempts = channel_link_attempts.attempts + 1 returning attempts",
+                (new_id(), ctx.tenant_id, kind, chat_user_id),
+            )
+            return int(row["attempts"]) <= ATTEMPT_LIMIT
+
+        return await self._db().transaction(ctx, work)
+
+    async def member_for(self, ctx: Context, kind: str, chat_user_id: str) -> MemberId | None:
+        async def work(session):
+            row = await session.fetch_one(
+                "select l.member_id from channel_links l "
+                "join channel_connections c on c.tenant_id = l.tenant_id and c.id = l.connection_id "
+                "where c.kind = %s and l.external_user_id = %s and l.verified_at is not null "
+                "and l.revoked_at is null",
+                (kind, chat_user_id),
+            )
+            return None if row is None else MemberId(row["member_id"])
+
+        return await self._db().transaction(ctx, work)
 
     async def links_of(self, ctx: Context, member_id: MemberId) -> tuple[ChannelLink, ...]:
-        self._not_wired()
+        page = await self.list_links(ctx, PageRequest(limit=200))
+        return tuple(item for item in page.items if str(item.member_id) == str(member_id))
 
     async def list_links(
-        self, ctx: Context, page: PageRequest, kind: ChannelKind | None = None
+        self, ctx: Context, page: PageRequest, kind: str | None = None,
     ) -> PageOf[ChannelLink]:
-        self._not_wired()
+        offset = int(page.cursor or 0)
+
+        async def work(session):
+            rows = await session.fetch_all(
+                "select l.*, c.kind from channel_links l "
+                "join channel_connections c on c.tenant_id = l.tenant_id and c.id = l.connection_id "
+                "where (cast(%s as text) is null or c.kind = cast(%s as text)) "
+                "order by l.created_at, l.id offset %s limit %s",
+                (kind, kind, offset, page.limit),
+            )
+            return tuple(_link(row, str(row["kind"])) for row in rows)
+
+        items = await self._db().transaction(ctx, work)
+        nxt = None if len(items) < page.limit else str(offset + page.limit)
+        return PageOf(items, nxt)
 
     async def unlink(self, ctx: Context, link_id: ChannelLinkId) -> None:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "update channel_links set revoked_at = now() where id = %s", (link_id,),
+            )
+
+        await self._db().transaction(ctx, work)
 
     async def set_direct_chat(self, ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> None:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "update channel_links set external_chat_id = %s where id = %s and revoked_at is null",
+                (direct_chat_id, link_id),
+            )
+
+        await self._db().transaction(ctx, work)
+
+    def _db(self):
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError("The link store has no database. متجر الربط بلا قاعدة.")
+        return database
+
+
+def _fresh(expires) -> bool:
+    if expires is None:
+        return False
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    return expires > datetime.now(timezone.utc)
+
+
+async def _burn(session, link_id) -> None:
+    await session.execute(
+        "update channel_links set verification_code_hash = null, revoked_at = now() where id = %s",
+        (link_id,),
+    )
+
+
+async def _within(session, kind: str, chat_user_id: str) -> bool:
+    row = await session.fetch_one(
+        "select attempts from channel_link_attempts where kind = %s and chat_user_id = %s",
+        (kind, chat_user_id),
+    )
+    return row is None or int(row["attempts"]) <= ATTEMPT_LIMIT
+
+
+def _link(row, kind: str) -> ChannelLink:
+    if row["revoked_at"] is not None:
+        status = LinkStatus.REVOKED
+    elif row["verified_at"] is not None:
+        status = LinkStatus.ACTIVE
+    else:
+        status = LinkStatus.PENDING
+    return ChannelLink(
+        id=row["id"], member_id=row["member_id"], kind=kind,
+        chat_user_id=str(row["external_user_id"]), status=status,
+        linked_at=row["verified_at"], connection_id=row["connection_id"],
+        direct_chat_id=None if row["external_chat_id"] is None else str(row["external_chat_id"]),
+    )
 
 
 class PostgresChannelOutbox(Adapter, ChannelOutbox):

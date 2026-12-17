@@ -205,6 +205,7 @@ TABLES: dict[str, TableInfo] = {
     "blocklist_entries": _t("moderation", D.MODERATION),
     "channel_connections": _t("channels", D.CHAT_MESSAGES),
     "channel_links": _t("channels", D.MEMBERS, True),
+    "channel_link_attempts": _t("channels", D.MEMBERS, True),
     "channel_messages": _t("channels", D.CHAT_MESSAGES, True),
     "channel_outbox": _t("channels", D.CHAT_MESSAGES, True),
     "channel_approval_cards": _t("channels", D.APPROVALS, True),

@@ -117,7 +117,8 @@ def demo_secret() -> None:
     assert header_text({"x-slack-signature": ""}, SIGNATURE_HEADER) == ""
 
 
-demo_secret()
+if __name__ == "__main__":
+    demo_secret()
 
 
 def demo_rules() -> None:
@@ -136,7 +137,8 @@ def demo_rules() -> None:
     assert is_vault_reference("not-a-real-secret") is False
 
 
-demo_rules()
+if __name__ == "__main__":
+    demo_rules()
 
 
 def demo_stub() -> None:
@@ -151,4 +153,5 @@ def demo_stub() -> None:
         raise AssertionError("a stub must raise NotWired")
 
 
-demo_stub()
+if __name__ == "__main__":
+    demo_stub()

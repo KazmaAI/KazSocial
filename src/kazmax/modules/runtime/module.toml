@@ -1,0 +1,9 @@
+id = "runtime"
+version = "0.1.0"
+title_en = "Runtime"
+title_ar = "التشغيل"
+layer = 7
+kernel = ">=0.1,<1"
+requires = ["conversations", "channels"]
+prefixes = ["runtime."]
+table_prefixes = ["runtime_"]

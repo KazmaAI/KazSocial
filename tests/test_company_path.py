@@ -119,6 +119,11 @@ def test_the_company_path_approves_in_telegram(ready: SimpleNamespace) -> None:
     run(_path(ready))
 
 
+def test_a_link_code_burns_on_reuse_expiry_and_the_attempt_limit(ready: SimpleNamespace) -> None:
+    """Five tries are allowed. A group, another connection, expiry or reuse burns the code."""
+    run(_link_codes(ready))
+
+
 async def _path(ready: SimpleNamespace) -> None:
     migrator = ready.migrator
     await migrator.execute(
@@ -460,6 +465,57 @@ async def _connection(ready):
         f"'{bot}', '{hook}', 'active')"
     )
     return bot, hook, connection
+
+
+async def _link_codes(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazmax.modules.channels.ports import ChatType
+
+    tenant = "00000000-0000-7000-8000-0000000000c1"
+    user, member = new_id(), new_id()
+    first, second = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'codes', 'Codes', 'رموز', 'company') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'codes@madeup.test', 'codes@madeup.test', 'codes') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{tenant}', '{user}', 'active', 'codes') on conflict (id) do nothing"
+    )
+    for item, name in ((first, "codes-a"), (second, "codes-b")):
+        await ready.migrator.execute(
+            "insert into channel_connections (id, tenant_id, kind, name, status) values "
+            f"('{item}', '{tenant}', 'staff.desk', '{name}', 'disabled') on conflict (id) do nothing"
+        )
+    ctx = Context(
+        tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="codes",
+    )
+    store = PostgresChannelLinks({"database": ready.app, "connection_id": first, "kind": "staff.desk"})
+    code = (await store.issue_code(ctx, member, "staff.desk")).code
+    linked = await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT)
+    assert linked is not None and linked.status.value == "active"
+    assert await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT) is None
+    other = (await store.issue_code(ctx, member, "staff.desk")).code
+    assert await store.redeem_code(ctx, second, other, "sender-2", ChatType.DIRECT) is None
+    assert await store.redeem_code(ctx, first, other, "sender-2", ChatType.DIRECT) is None
+    grouped = (await store.issue_code(ctx, member, "staff.desk")).code
+    assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.GROUP) is None
+    assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.DIRECT) is None
+    expiring = (await store.issue_code(ctx, member, "staff.desk")).code
+    await ready.migrator.execute(
+        "update channel_links set code_expires_at = now() - interval '1 minute' "
+        "where verification_code_hash is not null"
+    )
+    assert await store.redeem_code(ctx, first, expiring, "sender-4", ChatType.DIRECT) is None
+    for _ in range(5):
+        assert await store.take_attempt(ctx, "staff.desk", "sender-5") is True
+    assert await store.take_attempt(ctx, "staff.desk", "sender-5") is False
+    blocked = (await store.issue_code(ctx, member, "staff.desk")).code
+    assert await store.redeem_code(ctx, first, blocked, "sender-5", ChatType.DIRECT) is None
 
 
 async def telegram_send_refused(channel, connection) -> None:

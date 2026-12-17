@@ -116,3 +116,10 @@ FLOORS = (
         "A government entity uses a Solution Provider. Parties, campaigns, "
         "law enforcement, the military and intelligence are prohibited."),
 )
+
+INTAKE = "polling"
+
+ACTION_METHODS = (
+    ("conversations.reply", "reply", "in_reply_to"),
+    ("conversations.send_private", "send_private", "person"),
+)

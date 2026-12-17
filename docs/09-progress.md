@@ -18,21 +18,22 @@ slice is in: the governor refuses a partial floor answer, the approval
 desk takes the channel id from the connection, and the network starter
 denies its floors and checks the permit. A pure method may answer while
 its option is a stub. An outward method raises `NotWired` and does not
-send first. The runtime that installs an adapter is not built yet.*
+send first. The runtime module constructs an adapter per installed
+network and channel. The Bluesky and Slack proof is not run yet.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,963 pass, including the schema load when
+- **Tests:** 1,966 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
   pgvector Postgres 18 container published on 127.0.0.1, or
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 33, in `src/kazmax/modules/`, with 2,695 options in the
+- **Modules:** 34, in `src/kazmax/modules/`, with 2,696 options in the
   catalogue. `profiles` holds the loader and the validator. `plugins` holds
   the installation record. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
@@ -45,8 +46,8 @@ send first. The runtime that installs an adapter is not built yet.*
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
-| 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazmax.testing` |
-| 7 | api, ui | stay in `kazmax.api` and `kazmax.ui` (the UI stack is not decided) |
+| 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazmax.testing`. `channel.links.postgres` is wired |
+| 7 | runtime | the adapter registry, intake and settlement. api and ui stay outside |
 
 Still legacy, outside `modules/`: `kazmax/api`, `kazmax/ui`, and
 `kazmax/plugins` (discovery, compatibility, signatures and wiring).
@@ -107,13 +108,20 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 11, the runtime. The safety slice and the pure-method boundary are
-done. Next, in order:
+Step 11, the proof. The runtime is in. Next, in order:
 
-1. The runtime: an adapter registry built at start, account and connection
-   routing, one intake loop, one action dispatcher, one staff desk. Replace
-   the hand-wired X and Telegram path. Keep the step 9 tests passing.
-2. Prove it with `examples/bluesky` and `examples/slack` and no core edit.
+1. `examples/bluesky`: a simulator on 127.0.0.1 and the Personal path
+   through the runtime (poll a mention, a flow answers, Bluesky's own
+   floors refuse what they forbid, the reply goes through the journal with
+   a permit, the deletion trigger clears the copy).
+2. `examples/slack`: the Company approval path through the runtime, with
+   Slack's HMAC v0 signing, the five-minute window and a constant-time
+   compare, on its simulator.
+3. A test that installs both through the `kazmax.modules` entry points,
+   runs both paths, and asserts `src/kazmax` contains no bluesky or slack
+   name. The step 9 paths still pass through the same runtime.
+4. Mark step 11 complete. "Where to pick up: step 12" lists the Codex
+   findings and both STUCK files this step did not settle.
 
 The Codex review is `docs/reviews/2026-12-17-codex-guide-review.md`.
 The outside gap lists stay in `examples/slack/STUCK.md` and
@@ -338,6 +346,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 11 runtime. The module `runtime` builds one adapter
+  per installed network and channel. Intake polls or receives a webhook.
+  Stream stays unwired. Flows dispatches from `ACTION_METHODS`. Unknown
+  stays unknown until `journal_reconciliation`. The desk links through
+  `ChannelLinkStore`. `channel.links.postgres` moved from stub to wired.
+  One new table option, `channel.table.channel_link_attempts`. 1,966 tests.
+  2,696 options. The schema loaded. Next: the Bluesky and Slack proof.
 - **17 Dec 2026**, step 11 pure methods. `@pure` marks a method that only
   computes from its inputs. The check calls it with a fixture. An outward
   method raises `NotWired` and does not send first. A wired adapter is

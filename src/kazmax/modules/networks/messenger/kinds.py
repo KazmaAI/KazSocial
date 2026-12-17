@@ -85,3 +85,10 @@ FLOORS = (
           "متابعة واحدة بعد أن يطلب الشخص"),
         "The token is used once and expires within a year. Not available on Instagram."),
 )
+
+INTAKE = "polling"
+
+ACTION_METHODS = (
+    ("conversations.reply", "reply", "in_reply_to"),
+    ("conversations.send_private", "send_private", "person"),
+)

@@ -34,7 +34,7 @@ def test_the_channels_module_matches_the_contract() -> None:
         ("networks.instagram", frozenset()),
         ("networks.whatsapp", frozenset()),
         ("networks.messenger", frozenset()),
-        ("channels", frozenset({"networks.x"})),
+        ("channels", frozenset({"networks.x", "runtime"})),
     ],
 )
 def test_removing_a_module_leaves_the_rest(module_id: str, dependents: frozenset[str]) -> None:

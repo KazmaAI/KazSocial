@@ -156,3 +156,10 @@ FLOORS = (
           "لا تخزين لوسائط إشارة القصة"),
         "Story Mention: do not store or cache the media. The CDN URL may be kept."),
 )
+
+INTAKE = "polling"
+
+ACTION_METHODS = (
+    ("conversations.reply", "reply", "in_reply_to"),
+    ("conversations.send_private", "send_private", "person"),
+)
