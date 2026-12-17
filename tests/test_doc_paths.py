@@ -16,11 +16,14 @@ DOCS = (
     ROOT / "AGENTS.md",
     ROOT / "docs" / "06-architecture.md",
     ROOT / "docs" / "07-conventions.md",
+    ROOT / "docs" / "10-developer-guide.md",
+    ROOT / "docs" / "10-developer-guide.ar.md",
 )
 _TICK = re.compile(r"`([^`\n]+)`")
-_PATH = re.compile(r"^(?:src|docs|tests|scripts|deploy)/[A-Za-z0-9_./-]+$")
+_PATH = re.compile(r"^(?:src|docs|tests|scripts|deploy|templates)/[A-Za-z0-9_./-]+$")
 _MODULE = re.compile(r"^kazmax(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
-_LINK = re.compile(r"\(((?:\.\./)?(?:src|docs|tests|scripts|deploy)/[^)\s]+)\)")
+_LINK = re.compile(r"\(((?:\.\./)?(?:src|docs|tests|scripts|deploy|templates)/[^)\s]+)\)")
+_FENCE = re.compile(r"```python runnable\n(.*?)```", re.DOTALL)
 
 
 def _tokens() -> list[tuple[str, str]]:
@@ -53,6 +56,21 @@ def _module_ok(token: str) -> bool:
             obj = getattr(obj, attr)
         return True
     return False
+
+
+def test_guide_examples_run_and_come_from_the_templates() -> None:
+    """Each runnable Python fence is copied from a starter and runs."""
+    bodies = [
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "templates").rglob("*.py")
+    ]
+    for guide in (ROOT / "docs" / "10-developer-guide.md",
+                  ROOT / "docs" / "10-developer-guide.ar.md"):
+        blocks = _FENCE.findall(guide.read_text(encoding="utf-8"))
+        assert blocks, guide.name
+        for block in blocks:
+            assert any(block in body for body in bodies), block[:60]
+            exec(block, {"__name__": "guide_example"})
 
 
 def test_doc_paths_and_module_paths_exist() -> None:

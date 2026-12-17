@@ -1809,7 +1809,13 @@ Still before wiring anything:
     tables as a role that is not a superuser and does not bypass row
     security. Each problem is printed in English and Arabic, with what to
     do. The container is removed at the end. Nothing calls a live network.
-    **Part 2** is the developer guide, in English and in Arabic.
+    **Part 2, done 17 Dec 2026.** [docs/10-developer-guide.md](10-developer-guide.md)
+    and [docs/10-developer-guide.ar.md](10-developer-guide.ar.md) are the
+    same guide. The Arabic is a translation, not a summary. Every runnable
+    Python example is copied from the starters and is executed by
+    `tests/test_doc_paths.py`. That test also checks that every path the
+    two guides name exists. Catalogue copy in lower modules no longer
+    names a platform. `KEPT_UNTIL` is empty.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
@@ -1977,9 +1983,8 @@ Only the ids that named an X account or an X app changed. Moving every
 permission into `permissions.py` would rename the whole catalogue so each
 id sits under a module prefix. That rename is not part of this step.
 
-`KEPT_UNTIL` in `tests/test_no_x_names_below_networks.py` holds catalogue
-copy that still names a platform. Step 10, when the developer guide
-renames that copy, clears it.
+`KEPT_UNTIL` in `tests/test_no_x_names_below_networks.py` is empty. Step 10
+renamed the catalogue copy so a lower module does not name a platform.
 
 ## Open questions
 

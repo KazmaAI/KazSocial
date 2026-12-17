@@ -21,28 +21,8 @@ SRC = ROOT / "src" / "kazmax"
 # (path relative to the repository, token, the step that removes it).
 # Step 8 cleared this list. A later step adds a row only for a name it
 # cannot rename or move yet.
-# Catalogue titles and notes still name a platform. Step 10 renames that copy
-# in the developer guide. A new string in a service is not here.
-_STEP = "step 10, when the developer guide renames copy"
-KEPT_UNTIL: tuple[tuple[str, str, str], ...] = (
-    ("src/kazmax/modules/behaviour/options.py", "X", _STEP),
-    ("src/kazmax/modules/conversations/options.py", "X", _STEP),
-    ("src/kazmax/modules/identity/options.py", "WhatsApp", _STEP),
-    ("src/kazmax/modules/identity/options.py", "X", _STEP),
-    ("src/kazmax/modules/identity/options.py", "إكس", _STEP),
-    ("src/kazmax/modules/identity/ports.py", "whatsapp", _STEP),
-    ("src/kazmax/modules/memory/options.py", "X", _STEP),
-    ("src/kazmax/modules/memory/options.py", "x_deletions", _STEP),
-    ("src/kazmax/modules/moderation/options.py", "X", _STEP),
-    ("src/kazmax/modules/moderation/ports.py", "X", _STEP),
-    ("src/kazmax/modules/observability/ports.py", "x.quota_exhausted", _STEP),
-    ("src/kazmax/modules/observability/ports.py", "X", _STEP),
-    ("src/kazmax/modules/observability/ports.py", "إكس", _STEP),
-    ("src/kazmax/modules/tenancy/services/permissions.py", "X", _STEP),
-    ("src/kazmax/modules/tenancy/services/permissions.py", "إكس", _STEP),
-    ("src/kazmax/modules/tenancy/services/permissions.py", "community_note", _STEP),
-    ("src/kazmax/modules/tenancy/services/roles.py", "community_note", _STEP),
-)
+# Empty. A later step adds a row only for a name it cannot rename yet.
+KEPT_UNTIL: tuple[tuple[str, str, str], ...] = ()
 
 _SCAN = ("modules", "kernel", "ports", "options", "ui", "api")
 _IDEA = re.compile(

@@ -118,7 +118,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         'identity.code.whatsapp',
         _M,
-        B('One-time codes by WhatsApp', 'رموز لمرة واحدة عبر واتساب'),
+        B('One-time codes by a chat app', 'رموز لمرة واحدة عبر تطبيق محادثة'),
         'py:kazmax.modules.identity.ports:CodeDelivery.WHATSAPP',
         requires=('channel.whatsapp',),
     ),
@@ -796,7 +796,7 @@ OPTIONS: tuple[Option, ...] = (
         B('UAE PASS', 'الهوية الرقمية الإماراتية (UAE PASS)'),
         'py:kazmax.modules.identity.adapters.national_ae_uae_pass:UaePass',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.sa_nafath',
@@ -804,7 +804,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Nafath (Saudi Arabia)', 'نفاذ (المملكة العربية السعودية)'),
         'py:kazmax.modules.identity.adapters.national_sa_nafath:Nafath',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.kw_mobile_id',
@@ -812,7 +812,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Kuwait Mobile ID', 'الهوية المدنية عبر الجوال (الكويت)'),
         'py:kazmax.modules.identity.adapters.national_kw_mobile_id:KuwaitMobileId',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.bh_ekey',
@@ -820,7 +820,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Bahrain eKey', 'المفتاح الإلكتروني (البحرين)'),
         'py:kazmax.modules.identity.adapters.national_bh_ekey:BahrainEKey',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.qa_nas',
@@ -828,7 +828,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Qatar national authentication', 'نظام التوثيق الوطني (قطر)'),
         'py:kazmax.modules.identity.adapters.national_qa_nas:QatarNationalAuth',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.om_eid',
@@ -836,7 +836,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Oman eID', 'الهوية الإلكترونية (سلطنة عُمان)'),
         'py:kazmax.modules.identity.adapters.national_om_eid:OmanEid',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.eu_eidas',
@@ -844,7 +844,7 @@ OPTIONS: tuple[Option, ...] = (
         B('EU eIDAS and EUDI Wallet', 'الهوية الأوروبية eIDAS ومحفظة الهوية الرقمية'),
         'py:kazmax.modules.identity.adapters.national_eu_eidas:EidasIdentity',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.sg_singpass',
@@ -852,7 +852,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Singpass (Singapore)', 'سينغباس (سنغافورة)'),
         'py:kazmax.modules.identity.adapters.national_sg_singpass:Singpass',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.uk_one_login',
@@ -860,7 +860,7 @@ OPTIONS: tuple[Option, ...] = (
         B('GOV.UK One Login', 'الدخول الموحّد للحكومة البريطانية (GOV.UK One Login)'),
         'py:kazmax.modules.identity.adapters.national_uk_one_login:GovUkOneLogin',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.national.us_login_gov',
@@ -868,7 +868,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Login.gov (United States)', 'Login.gov (الولايات المتحدة)'),
         'py:kazmax.modules.identity.adapters.national_us_login_gov:LoginGov',
         notes=('National identity provider: verify protocol and onboarding before wiring. Staff '
-               'sign-in only; never used to identify the people the agent talks to on X.'),
+               'sign-in only; never used to identify the people the agent talks to on a network.'),
     ),
     Option(
         'identity.social.google',
@@ -897,7 +897,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         'identity.social.x',
         _M,
-        B('Sign in with X', 'الدخول بحساب إكس'),
+        B('Sign in with a public network', 'الدخول بحساب شبكة عامة'),
         'py:kazmax.modules.identity.adapters.social_x:XSignIn',
     ),
     Option(

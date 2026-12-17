@@ -242,7 +242,7 @@ calling it raises `NotWired`.
 | `identity.code.email` | One-time codes by email | رموز لمرة واحدة عبر البريد | stub | `py:kazmax.modules.identity.ports:CodeDelivery.EMAIL` |
 | `identity.code.sms` | One-time codes by SMS | رموز لمرة واحدة عبر الرسائل النصية | stub | `py:kazmax.modules.identity.ports:CodeDelivery.SMS` |
 | `identity.code.voice` | One-time codes by voice call | رموز لمرة واحدة عبر مكالمة صوتية | stub | `py:kazmax.modules.identity.ports:CodeDelivery.VOICE` |
-| `identity.code.whatsapp` | One-time codes by WhatsApp | رموز لمرة واحدة عبر واتساب | stub | `py:kazmax.modules.identity.ports:CodeDelivery.WHATSAPP` |
+| `identity.code.whatsapp` | One-time codes by a chat app | رموز لمرة واحدة عبر تطبيق محادثة | stub | `py:kazmax.modules.identity.ports:CodeDelivery.WHATSAPP` |
 | `identity.devices` | Device management | إدارة الأجهزة | stub | `py:kazmax.modules.identity.services.sessions:SessionService.devices` |
 | `identity.directory.entra_graph` | Microsoft Entra directory sync | مزامنة دليل مايكروسوفت إنترا | stub | `py:kazmax.modules.identity.adapters.directory_entra:EntraDirectory` |
 | `identity.directory.google` | Google Workspace directory sync | مزامنة دليل جوجل ورك سبيس | stub | `py:kazmax.modules.identity.adapters.directory_google:GoogleDirectory` |
@@ -342,7 +342,7 @@ calling it raises `NotWired`.
 | `identity.social.google` | Sign in with Google | الدخول بحساب جوجل | stub | `py:kazmax.modules.identity.adapters.social_google:GoogleSignIn` |
 | `identity.social.linkedin` | Sign in with LinkedIn | الدخول بحساب لينكدإن | stub | `py:kazmax.modules.identity.adapters.social_linkedin:LinkedInSignIn` |
 | `identity.social.microsoft` | Sign in with Microsoft | الدخول بحساب مايكروسوفت | stub | `py:kazmax.modules.identity.adapters.social_microsoft:MicrosoftAccountSignIn` |
-| `identity.social.x` | Sign in with X | الدخول بحساب إكس | stub | `py:kazmax.modules.identity.adapters.social_x:XSignIn` |
+| `identity.social.x` | Sign in with a public network | الدخول بحساب شبكة عامة | stub | `py:kazmax.modules.identity.adapters.social_x:XSignIn` |
 | `identity.sso.connections` | Single sign-on connections | اتصالات الدخول الموحّد | stub | `py:kazmax.modules.identity.services.sso:SsoService.add_connection` |
 | `identity.sso.enforcement` | Require single sign-on | فرض الدخول الموحّد | stub | `py:kazmax.modules.identity.services.policies:AccessPolicyService.enforce_sso` |
 | `identity.sso.group_mapping` | Directory groups to roles | ربط مجموعات الدليل بالأدوار | stub | `py:kazmax.modules.identity.services.sso:SsoService.map_groups` |
@@ -550,7 +550,7 @@ calling it raises `NotWired`.
 | `memory.forget.person` | Forget a person | نسيان شخص | stub | `py:kazmax.modules.memory.services.forget:ForgetService.forget_person` |
 | `memory.forget.preview` | Forget preview by form | معاينة النسيان حسب الصيغة | stub | `py:kazmax.modules.memory.services.forget:ForgetService.preview_text` |
 | `memory.forget.text` | Forget by text | النسيان حسب النص | stub | `py:kazmax.modules.memory.services.forget:ForgetService.forget_text` |
-| `memory.forget.x_deletion_sync` | X deletion sync | مزامنة الحذف من X | stub | `py:kazmax.modules.memory.services.forget:ForgetService.apply_network_deletions` |
+| `memory.forget.x_deletion_sync` | Network deletion sync | مزامنة الحذف من الشبكة | stub | `py:kazmax.modules.memory.services.forget:ForgetService.apply_network_deletions` |
 | `memory.graph.apache_age` | Entity graph with Apache AGE | مخطط الكيانات عبر Apache AGE | stub | `py:kazmax.modules.memory.adapters.age_graph:ApacheAgeGraph` |
 | `memory.index` | Memory index | فهرس الذاكرة | stub | `py:kazmax.modules.memory.services.writer:MemoryWriter.index` |
 | `memory.notes` | Staff notes | ملاحظات الموظفين | stub | `py:kazmax.modules.memory.services.audience:AudienceService.add_note` |
@@ -564,7 +564,7 @@ calling it raises `NotWired`.
 | `memory.quality.check.orphan_vectors` | Memory check: Orphan vectors | فحص الذاكرة: متجهات يتيمة | stub | `py:kazmax.modules.memory.ports:QualityCheck.ORPHAN_VECTORS` |
 | `memory.quality.check.sensitive_leak` | Memory check: Sensitive data stored | فحص الذاكرة: بيانات حساسة مخزنة | stub | `py:kazmax.modules.memory.ports:QualityCheck.SENSITIVE_LEAK` |
 | `memory.quality.check.stale_summaries` | Memory check: Out-of-date summaries | فحص الذاكرة: ملخصات قديمة | stub | `py:kazmax.modules.memory.ports:QualityCheck.STALE_SUMMARIES` |
-| `memory.quality.check.unsynced_x_deletions` | Memory check: X deletions not applied | فحص الذاكرة: عمليات حذف من X لم تُطبَّق | stub | `py:kazmax.modules.memory.ports:QualityCheck.UNSYNCED_NETWORK_DELETIONS` |
+| `memory.quality.check.unsynced_network_deletions` | Memory check: network deletions not applied | فحص الذاكرة: عمليات حذف من الشبكة لم تُطبَّق | stub | `py:kazmax.modules.memory.ports:QualityCheck.UNSYNCED_NETWORK_DELETIONS` |
 | `memory.quality.check.wrong_speaker` | Memory check: Wrong speaker | فحص الذاكرة: نسبة القول لغير قائله | stub | `py:kazmax.modules.memory.ports:QualityCheck.WRONG_SPEAKER` |
 | `memory.quality.repair` | Memory repair | إصلاح الذاكرة | stub | `py:kazmax.modules.memory.services.quality:MemoryQualityService.repair` |
 | `memory.recall` | Memory recall | استرجاع الذاكرة | stub | `py:kazmax.modules.memory.services.recall:RecallService.recall` |

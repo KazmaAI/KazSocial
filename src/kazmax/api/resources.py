@@ -1267,8 +1267,8 @@ RESOURCES: tuple[Resource, ...] = (
         "Community Notes",
         "ملاحظة مجتمعية",
         "الملاحظات المجتمعية",
-        "community_note.view",
-        "community_note.write",
+        "network_note.view",
+        "network_note.write",
         "LGC",
     ),
     # --- behaviour -------------------------------------------------------------------------------

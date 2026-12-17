@@ -108,7 +108,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Automated account notice', 'التنويه بأن الحساب آلي'),
         'py:kazmax.modules.behaviour.services.profile:BehaviourService.automation_disclosure',
-        notes="X's automation rules ask automated accounts to say so.",
+        notes="The network's automation rules ask automated accounts to say so.",
     ),
     Option(
         'behaviour.stances',

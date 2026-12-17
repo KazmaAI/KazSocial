@@ -122,7 +122,7 @@ class CodeDelivery(StrEnum):
 
     EMAIL = "email"
     SMS = "sms"
-    WHATSAPP = "whatsapp"
+    WHATSAPP = "messaging_app"
     VOICE = "voice"
 
 

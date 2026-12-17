@@ -169,7 +169,8 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Bot signals', 'مؤشرات الحسابات الآلية'),
         'py:kazmax.modules.moderation.adapters.bots:HeuristicBotDetector',
-        notes="Account age, default picture, follow ratio and posting rate from X's user fields; no model.",
+        notes=("Account age, default picture, follow ratio and posting rate "
+               "from the network's user fields; no model."),
     ),
     Option(
         'moderation.bots.model',

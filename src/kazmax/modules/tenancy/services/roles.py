@@ -74,7 +74,7 @@ _DRAFTER = _VIEWER | {
     "moderation.view",
     "monitor.view",
     "quota.view",
-    "community_note.view",
+    "network_note.view",
 }
 
 _REVIEWER = _VIEWER | {

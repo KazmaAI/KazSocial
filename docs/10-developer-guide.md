@@ -1,0 +1,485 @@
+# Building a module
+
+This guide is for a developer who has KazmaX installed and wants to add a
+platform without editing KazmaX. The platform can be a public network or a
+staff channel. The package is yours. KazmaX loads it through the entry-point
+group `kazmax.modules`.
+
+The starters are [templates/network](../templates/network) and
+[templates/channel](../templates/channel). Copy one with
+[scripts/new_module.py](../scripts/new_module.py). Do not edit the starters
+in this repository. Edit the copy.
+
+## 1. What KazmaX is
+
+KazmaX is a framework. An organisation runs an agent that reads and answers
+on networks, and that staff control from chat apps. The organisation is the
+boundary of every row. English and Arabic are equals.
+
+The layers, from the bottom:
+
+1. The kernel: manifests, the loader, registries, `Permit`, and the gates.
+   See [docs/06-architecture.md](06-architecture.md).
+2. Modules the product ships: storage, security, conversations, the
+   governor, flows, and the networks that are already here.
+3. Your module, installed beside those, never inside them.
+
+A module may import the kernel, its own package, and the `ports` of a
+module it names in `requires`. It may not import another module's adapter,
+service, or options. It may not import a third-party package except inside
+an adapter method, and only when that package is that module's SDK. The
+core is not edited because a new platform is data: ids, titles, tables, and
+one adapter. The registries are filled from the installed modules. There
+is no central list to patch.
+
+## 2. Before you write code
+
+Read the platform's current developer terms. Record each rule with the page
+and the date you read it. Decide which rules are floors.
+
+A **floor** is a rule no profile, setting, or organisation can turn off.
+A **held** id stays off until you record a decision. A profile that lists
+it is refused. A **capability** is one option: a stable id, an English
+title, an Arabic title, and an anchor. A **public action** is an action
+the audience can see. The governor treats it as public. A private reply is
+not a public action.
+
+Worked examples, recorded in [docs/08-modules.md](08-modules.md):
+
+- X, under "X's rules as floors". Reply only after the person engaged,
+  one reply per interaction, no uninvited mention, a DM only after the
+  person wrote, no training on the platform's content.
+- Instagram, WhatsApp, and Messenger, under "Instagram, WhatsApp and
+  Messenger as floors". A reply window, an approved template where the
+  network requires one, and a path to a person.
+
+Your module records its own floors the same way, in `kinds.py`, with the
+page and the date in the notes.
+
+## 3. Start from the template
+
+From a checkout of KazmaX:
+
+```text
+python scripts/new_module.py network river --into river
+python scripts/new_module.py channel river --prefix river. --into river-channel
+```
+
+`river` is the platform name. The prefix defaults to `river.`. Every id
+you register must start with that prefix. The command copies the starter
+and replaces the sample name `place`.
+
+Install KazmaX first, then your package:
+
+```text
+pip install -e river
+```
+
+The entry point name is the module id. For the network starter that id is
+`river.network`. It must match `id` in `module.toml`.
+
+### Ids, the manifest, and kinds
+
+The manifest is `module.toml`. `layer` for a network or a staff channel is
+6. `requires` names modules whose `ports` you import. A network starter
+requires `storage`, `conversations`, and `security`. A channel starter
+requires `storage`, `channels`, and `security`.
+
+`kinds.py` holds the tuples the registries read. This block is the sample.
+It runs:
+
+```python runnable
+def demo_kinds() -> None:
+    """A network id is a dotted id under the module prefix."""
+    from kazmax.kernel.i18n import Bilingual as B
+    from kazmax.kernel.registry import Declaration
+
+    networks = (Declaration("place.network", B("Place", "مكان")),)
+    floors = (
+        Declaration(
+            "place.floor.one_rule",
+            B("One rule", "قاعدة واحدة"),
+            "A stated rule of this network.",
+        ),
+    )
+    assert networks[0].id == "place.network"
+    assert floors[0].id.startswith("place.")
+
+
+demo_kinds()
+```
+
+The file also declares `INTERACTION_KINDS`, `ACTION_KINDS`,
+`PUBLIC_ACTIONS`, and `HELD`. A public action id is also an action kind.
+A held id is also an option, and you do not list it under `options_on`.
+
+### Options, settings, and ports
+
+`options.py` is one `Option` per capability. The title is a `Bilingual`.
+The anchor is `py:<module>:<Class>`, `py:<module>:<name>`, or
+`table:<name>`. The class anchor must be the class's real module path.
+
+`settings.py` declares a maximum the profile cannot raise. The sample
+setting `place.reply.max_chars` has maximum 500.
+
+`ports.py` holds records and any port that is yours alone. Publish, reply,
+and delete stay on `NetworkPort` in
+[src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
+The first line of a record's docstring names the table in double
+backticks. Every field is a column.
+
+### The adapter, the secret, and HTTP
+
+The adapter subclasses `Adapter` and the port. It builds with no required
+arguments. A stub method raises `NotWired` for its `option_id`, including
+when the check calls it with empty arguments.
+
+An empty webhook secret is refused. A missing header is not equal to an
+empty secret:
+
+```python runnable
+def empty_secret_refused(secret: str) -> bool:
+    """True when a webhook secret is missing or blank."""
+    return not bool(secret and secret.strip())
+
+
+def demo_secret() -> None:
+    """An empty secret is refused. A real secret is not treated as empty."""
+    assert empty_secret_refused("") is True
+    assert empty_secret_refused("   ") is True
+    assert empty_secret_refused("s3cret") is False
+
+
+demo_secret()
+```
+
+A stub does not pretend to be wired:
+
+```python runnable
+def demo_stub() -> None:
+    """A stub raises NotWired for its option id."""
+    from kazmax.kernel.errors import NotWired, not_wired
+
+    try:
+        not_wired("place.network")
+    except NotWired as exc:
+        assert exc.option_id == "place.network"
+    else:
+        raise AssertionError("a stub must raise NotWired")
+
+
+demo_stub()
+```
+
+Outbound HTTP goes through `HttpClientPort` in
+[src/kazmax/modules/security/ports.py](../src/kazmax/modules/security/ports.py).
+Pass the client in the adapter config under `http`. Do not import `httpx`.
+The sample does not open a socket:
+
+```python runnable
+async def post_json(ctx: object, client: object, url: str, body: bytes) -> object:
+    """Send one POST. ``client`` is an HttpClientPort. This function opens no socket."""
+    from kazmax.modules.security.ports import OutboundRequest
+
+    request = OutboundRequest(method="POST", url=url, body=body, timeout_s=10.0)
+    return await client.request(ctx, request)  # type: ignore[attr-defined]
+
+
+def demo_http() -> None:
+    """A fake client records the request. Nothing is sent."""
+    import asyncio
+
+    from kazmax.modules.security.ports import OutboundRequest
+
+    class FakeHttp:
+        """Stands in for HttpClientPort. It does not open a socket."""
+
+        def __init__(self) -> None:
+            self.calls: list[OutboundRequest] = []
+
+        async def request(self, ctx: object, request: OutboundRequest) -> OutboundRequest:
+            del ctx
+            self.calls.append(request)
+            return request
+
+    async def run() -> None:
+        client = FakeHttp()
+        await post_json(object(), client, "https://127.0.0.1/place", b"{}")
+        assert len(client.calls) == 1
+        assert client.calls[0].method == "POST"
+        assert client.calls[0].url == "https://127.0.0.1/place"
+
+    asyncio.run(run())
+
+
+demo_http()
+```
+
+A secret is a vault reference, `secret://...`. It is not a setting, not a
+log line, and not part of a URL you store.
+
+### The simulator
+
+The simulator stays in the process. It is not an `Adapter`, so the stub
+check does not treat it as a wired port. Content in tests is made up.
+
+```python runnable
+class PlaceSimulator:
+    """Posts and incoming texts for tests. Content here is made up."""
+
+    def __init__(self) -> None:
+        self.incoming: list[str] = []
+        self.posts: list[str] = []
+
+    def inject(self, text: str) -> None:
+        """Queue one made-up incoming text. A later fetch takes it once."""
+        self.incoming.append(text)
+
+    def fetch(self) -> tuple[str, ...]:
+        """The queued texts, then the queue is empty."""
+        found = tuple(self.incoming)
+        self.incoming = []
+        return found
+
+    def publish(self, text: str) -> str:
+        """Record one made-up post and return its id. Nothing is sent."""
+        self.posts.append(text)
+        return "made-up-1"
+
+
+def demo_simulator() -> None:
+    """Inject once, fetch once, and publish without leaving the process."""
+    sim = PlaceSimulator()
+    sim.inject("hello")
+    assert sim.fetch() == ("hello",)
+    assert sim.fetch() == ()
+    assert sim.publish("a reply") == "made-up-1"
+    assert sim.posts == ["a reply"]
+
+
+demo_simulator()
+```
+
+### Migrations, deletions, and private kinds
+
+A tenant table has `tenant_id uuid not null`, row-level security enabled
+and forced, and one policy on the setting kazmax.tenant_id. The sample is
+[templates/network/kazmax_place_network/migrations/0001_notes.sql](../templates/network/kazmax_place_network/migrations/0001_notes.sql).
+
+A deletion on the network is a tombstone in `conv_network_deletions`. It
+stores no content. Your trigger is:
+
+```text
+after insert or update of kind, lifted_at on conv_network_deletions
+```
+
+`kind` must be in that list. A trigger that listens only for `lifted_at`
+does not run when a statement sets `kind` alone. A lift is not a new
+deletion: when `lifted_at` becomes non-null, the trigger returns without
+writing the text back. Clearing your copy sets the text to empty. It does
+not delete the tombstone. The tombstone stays until the account is deleted.
+
+A private interaction kind is a row in `conv_private_kinds`. The kind must
+also be an `INTERACTION_KINDS` id. A public kind is not inserted. Keeping
+private text needs a consent record. Do not infer or store a sensitive
+trait.
+
+### The effect journal, the permit, and the governor
+
+An outward action goes through the effect journal. The stop-all switch is
+checked first. If the outcome is unknown, do not retry. Reconcile.
+
+`Permit` is issued only by the governor. Your adapter receives a permit on
+`publish`, `reply`, `send_private`, and `delete`. It does not construct
+one. See [src/kazmax/kernel/permit.py](../src/kazmax/kernel/permit.py) and
+[src/kazmax/modules/effects/permit.py](../src/kazmax/modules/effects/permit.py).
+
+The governor reads your floors and your public actions. It does not import
+your adapter. A missing answer refuses. A profile cannot turn a floor off
+and cannot set a number past the maximum in `settings.py`.
+
+### Turning the module on
+
+A profile file lists the module id. The modules it requires come on
+because the manifest says so. Floors are not listed under `options_on`.
+Held ids are not listed there either. The sample is
+[templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
+The setting in that file is 200, under the maximum of 500.
+
+To register the profile, add a `PROFILES` tuple and the file
+`profiles/<id>.toml`. Until you do, the file is only an example.
+
+## 4. Testing
+
+From the environment where your package is installed:
+
+```text
+python -m kazmax.testing river.network
+```
+
+Omit the id to check every installed plugin module. The command loads the
+entry point beside the built-in modules, runs
+[src/kazmax/testing/network.py](../src/kazmax/testing/network.py) or
+[src/kazmax/testing/channel.py](../src/kazmax/testing/channel.py), applies
+migrations on a new Postgres that listens on 127.0.0.1, and reads each of
+your tables as a role that is not a superuser. Docker must be able to run
+`pgvector/pgvector:pg16`. The container is removed at the end. No live
+network is called.
+
+Success is one line: `No problems. لا مشكلات.`
+
+A problem is four lines: `problem`, `المشكلة`, `what to do`, `ماذا تفعل`.
+The English line is the check's own text and names the id or the table.
+The others say what is wrong and what to change. The usual ones:
+
+| What the English line contains | What to do |
+|---|---|
+| `no floors` | Add `FLOORS` in `kinds.py`. |
+| `no network id` | Add `NETWORKS` in `kinds.py`. |
+| `not under its prefixes` | Start the id with your prefix. |
+| `does not fire on kind` | Listen for `kind` and `lifted_at`. |
+| `is not an interaction kind` | Declare the private kind in `INTERACTION_KINDS`. |
+| `returned instead of raising NotWired` | Raise `NotWired` from the stub. |
+| `wrong port signature` | Use the port's parameter names. |
+| `no 'tenant_id uuid not null'` | Add that column. |
+| `row level security not forced` | Force row-level security. |
+| `a row was visible to another organisation` | The policy must filter on the setting kazmax.tenant_id. |
+| `implements NetworkPort` | A staff channel implements `ChannelPort` only. |
+
+Your own tests live next to the package, not inside it, so the check does
+not import them. The starter's tests are
+`templates/network/tests/test_module.py` and
+`templates/channel/tests/test_module.py`. They use
+the simulator and a fake HTTP client. They do not open a socket.
+
+## 5. A staff channel
+
+A staff channel is how members approve and control the agent. It is not a
+public network.
+
+- No `NETWORKS`, no interaction kinds, no floors of its own, no
+  `on_network_deletion`, and no row in `conv_private_kinds`.
+- The adapter implements `ChannelPort` in
+  [src/kazmax/modules/channels/ports.py](../src/kazmax/modules/channels/ports.py).
+  It does not implement `NetworkPort`.
+- An approval card is a message with buttons. Sending it still goes
+  through `HttpClientPort`. The decision is a row the governor already
+  owns. Your adapter does not tally it.
+- Linking a member uses a one-time code. The second redeem fails. The
+  sample simulator is not the production link store. It shows the rule:
+
+```python runnable
+class PlaceChannelSimulator:
+    """Approval cards and a one-time link code. A code works once."""
+
+    def __init__(self) -> None:
+        self.cards: list[str] = []
+        self._codes: dict[str, str] = {}
+
+    def send_card(self, text: str) -> None:
+        """Record one approval card. Nothing is sent to a chat app."""
+        self.cards.append(text)
+
+    def issue_code(self, member: str) -> str:
+        """A one-time code for one member."""
+        code = "one-time"
+        self._codes[code] = member
+        return code
+
+    def redeem(self, code: str) -> str:
+        """The member, once. A second redeem of the same code fails."""
+        member = self._codes.pop(code, "")
+        if not member:
+            raise ValueError("unknown code")
+        return member
+
+
+def demo_simulator() -> None:
+    """A card stays here. A link code is spent on the first redeem."""
+    sim = PlaceChannelSimulator()
+    sim.send_card("approve")
+    assert sim.cards == ["approve"]
+    assert sim.issue_code("member-1") == "one-time"
+    assert sim.redeem("one-time") == "member-1"
+    try:
+        sim.redeem("one-time")
+    except ValueError as exc:
+        assert str(exc) == "unknown code"
+    else:
+        raise AssertionError("a one-time code was redeemed twice")
+
+
+demo_simulator()
+```
+
+The production link store is `ChannelLinkStore` in
+`kazmax.modules.channels.ports`. A code seen twice links nobody.
+
+## 6. Publishing, versions, and frozen contracts
+
+Ship the package with `pyproject.toml`. The version is your package
+version. The entry point group is `kazmax.modules`. The entry name is the
+module id. Depend on KazmaX. Do not depend on a platform SDK at import
+time. Import it inside the adapter method that calls it, and record it in
+`sdk_homes` only if KazmaX's gate is the place that lists SDK homes. A
+package outside this repository is not scanned by that gate. Keep the
+import inside the method anyway.
+
+`module.toml` `version` is the module version. It is not the kernel
+version. `kernel` is the range of KazmaX your manifest accepts, such as
+`>=0.1,<1`.
+
+A contract is `draft` until a working path runs through it. It becomes
+`frozen` when that path is real: the ports change only together with a
+decision in [docs/04-decisions.md](04-decisions.md) and a recorded
+fingerprint. The starter stays `draft`.
+
+Step 9 proved these contracts on the simulator. They are the ones a
+working path has run through:
+
+- `kazmax.start`, including registries, migrations, and profile install.
+- `DatabasePort.transaction` on the Postgres adapter.
+- Profile apply for Personal and for Company.
+- The conversation store methods that path calls: accounts, people,
+  intake, drafts, versions, and publications.
+- The effect journal: begin, finish, perform, and reconcile.
+- `FlowService.run` and the answer slot.
+- `Governor.decide` and `Governor.permit`, including the database function
+  that says whether a request may permit.
+- `NetworkPort` on the X simulator: capabilities, floors, check, connect,
+  reply, send_private, and reconcile.
+- The data fence and drafting a reply.
+- The Telegram adapter's webhook check, parse, and card send, and the
+  approval card tables.
+- The pinned HTTP client, including the address check and the masked bot
+  token.
+- An empty webhook secret, which refuses the update.
+
+Still unproven, so not frozen: a live account, the official X client,
+`fetch_new`, delete, publish, and webhooks on that client, memory,
+knowledge, the HTTP API, and the UI.
+
+## 7. Checklist
+
+1. Read the current terms. Write the page and the date. Mark the floors.
+2. Copy the network starter or the channel starter. Fill in the name and
+   the prefix.
+3. Set the manifest id, the prefix, and the table prefix. Require only
+   the modules whose ports you import.
+4. Declare the network id or, for a channel, declare none. Declare kinds,
+   public actions, floors, and held ids. Titles are English and Arabic.
+5. Add one option per capability. Point each anchor at real code or a
+   real table.
+6. Add settings with a maximum. Do not let a profile go past it.
+7. Match every record field to a column.
+8. Implement the port. Stubs raise `NotWired`. Refuse an empty webhook
+   secret. Send HTTP only through `HttpClientPort`. Keep secrets in the
+   vault.
+9. Add a simulator that does not open a socket. Test it.
+10. For a network: `tenant_id`, forced row security, the deletion trigger
+    on `kind` and `lifted_at`, and private kinds that you also declare.
+    For a channel: `tenant_id` and forced row security, and none of those
+    network rows.
+11. Run `python -m kazmax.testing` and your own tests. Both must be clean.
+12. Ship the package. Leave the contract `draft` until a working path runs
+    through it.

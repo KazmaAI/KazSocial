@@ -13,7 +13,7 @@ order". This file says how far along that plan the code is.
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
-simulator. Step 10 part 1 is done: the starters and the check command.
+simulator. Step 10 parts 1 and 2 are done: the starters, the check, and the guide.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
 through psycopg. Outbound HTTP goes through the pinned client. An
 empty webhook secret refuses the update. The live account is the
@@ -24,7 +24,7 @@ owner's task.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,946 pass, including the schema load when
+- **Tests:** 1,947 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -104,17 +104,19 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 10, part 2
+## Where to pick up: the proof
 
-Part 1 is done. `templates/network` and `templates/channel` are the
-starters. `scripts/new_module.py` copies one and fills in the name and
-the prefix. `python -m kazmax.testing` is the check: entry point, the
-conformance functions, migrations on a disposable Postgres at 127.0.0.1,
-and row security as a non-superuser. Problems are printed in English and
-Arabic. The next work is the guide, `docs/10-developer-guide.md` and
-`docs/10-developer-guide.ar.md`, then the proof in which a fresh builder
-writes an example platform module using only that guide. The catalogue
-copy that still names a platform stays in `KEPT_UNTIL` until that guide.
+Step 10 parts 1 and 2 are done. The starters are `templates/network` and
+`templates/channel`. `scripts/new_module.py` fills in the name and the
+prefix. `python -m kazmax.testing` is the check. The guide is
+[docs/10-developer-guide.md](10-developer-guide.md) and
+[docs/10-developer-guide.ar.md](10-developer-guide.ar.md). `KEPT_UNTIL` is
+empty.
+
+The next work is the proof: a fresh builder writes an example platform
+module using only the guide, without editing KazmaX and without reading
+the history of this repository. The module is installed through
+`kazmax.modules`. The check reports no problems.
 
 ## Where step 9 finished
 
@@ -314,6 +316,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 10 part 2. The developer guide in English and
+  Arabic. Runnable examples are copied from the starters and executed.
+  Catalogue copy in lower modules no longer names a platform.
+  `KEPT_UNTIL` is empty. 1,947 tests. 2,695 options. Next: the proof, a
+  fresh builder using only the guide.
 - **17 Dec 2026**, step 10 part 1. Starters for a network module and a
   staff-channel module, `scripts/new_module.py`, and
   `python -m kazmax.testing`. A copied package installs and the check

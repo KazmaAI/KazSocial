@@ -384,7 +384,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         ModerationStage.OUTGOING_DRAFT: B("Draft", "مسودة"),
         ModerationStage.BEFORE_PUBLISH: B("Before publishing", "قبل النشر"),
         ModerationStage.INCOMING: B("Incoming", "وارد"),
-        ModerationStage.PROFILE: B("Profile on X", "ملف شخصي على X"),
+        ModerationStage.PROFILE: B("Profile on a network", "ملف شخصي على الشبكة"),
     },
     Check: {
         Check.TOXICITY: B("Toxicity", "لغة مسيئة"),

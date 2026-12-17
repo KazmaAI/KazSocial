@@ -224,7 +224,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         'memory.forget.x_deletion_sync',
         _M,
-        B('X deletion sync', 'مزامنة الحذف من X'),
+        B('Network deletion sync', 'مزامنة الحذف من الشبكة'),
         'py:kazmax.modules.memory.services.forget:ForgetService.apply_network_deletions',
         requires=('memory.forget.ledger',),
     ),
@@ -590,9 +590,9 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazmax.modules.memory.ports:QualityCheck.STALE_SUMMARIES',
     ),
     Option(
-        'memory.quality.check.unsynced_x_deletions',
+        'memory.quality.check.unsynced_network_deletions',
         _M,
-        B('Memory check: X deletions not applied', 'فحص الذاكرة: عمليات حذف من X لم تُطبَّق'),
+        B('Memory check: network deletions not applied', 'فحص الذاكرة: عمليات حذف من الشبكة لم تُطبَّق'),
         'py:kazmax.modules.memory.ports:QualityCheck.UNSYNCED_NETWORK_DELETIONS',
     ),
     Option(
@@ -600,7 +600,8 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Memory provenance', 'مصدر الذاكرة'),
         'py:kazmax.modules.memory.ports:Provenance',
-        notes="Where each memory came from: X post, DM, profile, our own post, a member's note.",
+        notes=("Where each memory came from: a public post, a private message, "
+               "a profile, our own post, or a member's note."),
     ),
     Option(
         'memory.speakers',
