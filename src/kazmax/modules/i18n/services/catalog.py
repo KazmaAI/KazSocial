@@ -33,6 +33,10 @@ MESSAGES: dict[str, B] = {
     ),
     "error.not_permitted": B("You do not have permission to do this.", "ليست لديك صلاحية للقيام بهذا."),
     "error.policy_refused": B("Your organisation's policy does not allow this.", "سياسة جهتك لا تسمح بهذا."),
+    "error.profile_refused": B(
+        "This profile was refused. Nothing was changed.",
+        "رُفض ملف التعريف هذا، ولم يُغيَّر شيء.",
+    ),
     "error.quota_exceeded": B(
         "A limit has been reached. Try again later or ask an administrator.",
         "تم بلوغ الحد المسموح. حاول لاحقًا أو تواصل مع المسؤول.",

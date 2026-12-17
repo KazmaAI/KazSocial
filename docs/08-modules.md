@@ -174,6 +174,7 @@ the code moves, by the gates.
 | 1 | `observability` | logs, metrics, traces, alerts, health, SIEM | storage, events |
 | 1 | `i18n` | locales, plurals, numerals, text direction, calendar conversion | kernel |
 | 2 | `tenancy` | organisations, workspaces, members, roles and permissions (today's authz), settings, feature flags | layer 1 |
+| 2 | `profiles` | profile files, the loader and the validator, and the rows an application writes | storage, tenancy |
 | 2 | `identity` | sign-in, single sign-on, MFA, sessions, API keys, SCIM, national IDs | tenancy, security |
 | 2 | `privacy` | retention, legal holds, data subject requests, consent records, the breach register | tenancy, audit, jobs |
 | 2 | `metering` | plans, usage, invoices | tenancy |
@@ -522,9 +523,14 @@ stored again.
 ## Profiles
 
 A profile is a list of modules, options and default settings, kept as data
-(`profiles/*.toml`). Installing with a profile turns on its set; nothing in
+(`profiles/<id>.toml` in the module that ships it). The loader and the
+validator live in `kazmax.modules.profiles` (layer 2, requires storage and
+tenancy). The kernel does not grow with the product, and this module does
+not import the modules a profile names: it checks their ids through the
+registries. Installing with a profile turns on its set; nothing in
 the code differs between profiles, and an organisation can change any
-choice afterwards.
+choice afterwards. The rows are `profile_installs`, `profile_modules` and
+`profile_options`. Settings go to `tenant_settings`.
 
 | Profile | Turns on | Defaults |
 |---|---|---|

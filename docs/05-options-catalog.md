@@ -48,7 +48,8 @@ calling it raises `NotWired`.
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 0 | 587 |
-| **all** | **2682** | **65** | **2617** |
+| profiles | 6 | 0 | 6 |
+| **all** | **2688** | **65** | **2623** |
 
 ## core
 
@@ -2916,3 +2917,14 @@ calling it raises `NotWired`.
 | `x.workflow.users.refresh` | Refresh a profile; handles change | تحديث الملف الشخصي؛ أسماء المستخدمين تتغير | stub | `py:kazmax.modules.networks.x.services.users:XUserService.refresh_profile` |
 | `x.workflow.users.relationship` | Relationship with the account | العلاقة مع الحساب | stub | `py:kazmax.modules.networks.x.services.users:XUserService.relationship` |
 | `x.workflow.users.search` | Search X users | البحث عن مستخدمي X | stub | `py:kazmax.modules.networks.x.services.users:XUserService.search` |
+
+## profiles
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `profiles.apply` | Apply a profile | تطبيق ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:apply_profile` |
+| `profiles.load` | Load a profile | تحميل ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:load_profile` |
+| `profiles.table.profile_installs` | Table: profile installs | جدول: تطبيقات الملفات | stub | `table:profile_installs` |
+| `profiles.table.profile_modules` | Table: enabled modules | جدول: الوحدات المفعّلة | stub | `table:profile_modules` |
+| `profiles.table.profile_options` | Table: enabled options | جدول: الخيارات المفعّلة | stub | `table:profile_options` |
+| `profiles.validate` | Check a profile | التحقق من ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:problems` |

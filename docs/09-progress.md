@@ -12,8 +12,8 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is in progress: an approval is the decision rows. The profiles
-are next. Mismatch count 0.
+Step 7 is in progress: the approval tally and the profile loader are in.
+The four profiles are next. Mismatch count 0.
 `core.text.fold` is wired. Steps 8 and 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
@@ -21,13 +21,13 @@ are next. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,892 pass, including the schema load when
+- **Tests:** 1,904 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 31, in `src/kazmax/modules/`, with 2,682 options in the
-  catalogue. `x.network`, `instagram.network`, `whatsapp.network`,
+- **Modules:** 32, in `src/kazmax/modules/`, with 2,688 options in the
+  catalogue. `profiles` holds the loader and the validator. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -101,15 +101,13 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up: step 7, the profiles
 
-The approval tally is in (`governor` migration `0004_approval_tally`).
-Nothing is wired. Next, in order:
+The approval tally is in. The profile loader and validator are in
+`kazmax.modules.profiles`. Nothing is wired. Next, in order:
 
-1. A profile is data, `profiles/<id>.toml`, registered as `PROFILES`, with
-   a loader and a validator. Say which module owns them and why.
-2. The four profiles: Personal, Company / Small business, Corporate,
-   Government. Check every default against the floors. The options that
-   wait for X stay off.
-3. Each profile loads, validates and applies on the test database. The
+1. The four profiles: Personal, Company / Small business, Corporate,
+   Government, as `profiles/<id>.toml`. Check every default against the
+   floors. The options that wait for X stay off.
+2. Each profile loads, validates and applies on the test database. The
    negative controls each have their own message. An outside module ships
    a fifth profile through `kazmax.modules`. Then mark step 7 complete.
 
@@ -264,6 +262,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 7, what a profile is. The loader and the validator
+  are `kazmax.modules.profiles`. A missing module, an unknown id, a floor
+  turned off, a setting beyond its floor, an option waiting on X, an
+  outside model and a broken extends chain are each refused, and a refusal
+  writes nothing. 1,904 tests. 2,688 options. Next: the four profiles.
 - **17 Dec 2026**, step 7, the approval tally. A request is approved only by
   its decisions. A direct update to `approved` or to the count fails.
   `required_approvals` 0 is a policy auto-approval recorded on the request,

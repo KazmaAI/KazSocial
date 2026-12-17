@@ -1,0 +1,32 @@
+"""Options of the profiles module."""
+
+from __future__ import annotations
+
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.options import Option
+
+_M = "profiles"
+_LOAD = "py:kazmax.modules.profiles.services.profiles:load_profile"
+_CHECK = "py:kazmax.modules.profiles.services.profiles:problems"
+_APPLY = "py:kazmax.modules.profiles.services.profiles:apply_profile"
+
+OPTIONS: tuple[Option, ...] = (
+    Option(_M + ".load", _M, B("Load a profile", "تحميل ملف تعريف"), _LOAD),
+    Option(_M + ".validate", _M, B("Check a profile", "التحقق من ملف تعريف"), _CHECK),
+    Option(_M + ".apply", _M, B("Apply a profile", "تطبيق ملف تعريف"), _APPLY),
+    Option(
+        _M + ".table.profile_installs", _M,
+        B("Table: profile installs", "جدول: تطبيقات الملفات"),
+        "table:profile_installs",
+    ),
+    Option(
+        _M + ".table.profile_modules", _M,
+        B("Table: enabled modules", "جدول: الوحدات المفعّلة"),
+        "table:profile_modules",
+    ),
+    Option(
+        _M + ".table.profile_options", _M,
+        B("Table: enabled options", "جدول: الخيارات المفعّلة"),
+        "table:profile_options",
+    ),
+)

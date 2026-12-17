@@ -3833,6 +3833,46 @@ def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> Non
     assert result == "ok"
 
 
+def test_applying_a_profile_records_its_set_and_a_missing_module_writes_nothing(
+    loaded_schema: None,
+) -> None:
+    """A valid profile writes its rows. A missing module never reaches the writer."""
+    assert loaded_schema is None
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile, ProfileRefused
+    from kazmax.modules.profiles.services.profiles import apply_profile
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    written: list[str] = []
+    missing = Profile(
+        "profiles.missing", Bilingual("Missing", "ناقص"), "1", modules=("networks.missing",))
+    with pytest.raises(ProfileRefused) as caught:
+        apply_profile(
+            missing, {}, modules, registries, _TENANT, written.append)
+    assert written == []
+    assert caught.value.problem.code == "missing_module"
+    trial = Profile("profiles.trial", Bilingual("Trial", "تجربة"), "1", modules=("i18n",))
+    apply_profile(trial, {}, modules, registries, _TENANT, written.append)
+    result = _script(_FIXTURE + written[0] + f"""
+        select case
+            when (select profile_id from profile_installs where tenant_id = '{_TENANT}')
+                is distinct from 'profiles.trial' then 'profile'
+            when (select profile_version from profile_installs where tenant_id = '{_TENANT}')
+                is distinct from '1' then 'version'
+            when (select count(*) from profile_modules where tenant_id = '{_TENANT}')
+                is distinct from 1 then 'module-count'
+            when (select module_id from profile_modules where tenant_id = '{_TENANT}')
+                is distinct from 'i18n' then 'module'
+            when (select enabled from profile_modules where tenant_id = '{_TENANT}')
+                is not true then 'module-off'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
 def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_schema: None) -> None:
     """A closed window refuses a free-form send. An approved template allows one.
 

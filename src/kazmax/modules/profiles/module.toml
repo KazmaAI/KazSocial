@@ -1,0 +1,9 @@
+id = "profiles"
+version = "0.1.0"
+title_en = "Profiles"
+title_ar = "ملفات التعريف"
+layer = 2
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy"]
+prefixes = ["profiles."]
+table_prefixes = ["profile_"]
