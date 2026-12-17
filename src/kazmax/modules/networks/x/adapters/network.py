@@ -60,6 +60,10 @@ class XNetwork(Adapter, NetworkPort):
         self._not_wired()
 
     @tenantless
+    async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
+        self._not_wired()
+
+    @tenantless
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
         self._not_wired()
 

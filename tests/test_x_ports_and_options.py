@@ -187,8 +187,10 @@ def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None
     assert "x" not in reg.ids(RegistryKind.NETWORKS)
     assert reg.get(RegistryKind.FLOW_TRIGGERS, "x.summon").module == "networks.x"
     assert reg.get(RegistryKind.METRICS, "x.quota_used").module == "networks.x"
-    assert reg.ids(RegistryKind.FLOORS) == (
+    # Other modules register floors of their own. These stay registered.
+    x_floors = {
         "conversations.floor.private_opt_out",
+        "conversations.floor.reply_window",
         "x.floor.automated_label",
         "x.floor.engaged_first",
         "x.floor.no_impersonation",
@@ -200,7 +202,8 @@ def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None
         "x.floor.user_initiated_follow",
         "x.floor.user_initiated_like",
         "x.floor.user_initiated_list",
-    )
+    }
+    assert x_floors <= set(reg.ids(RegistryKind.FLOORS))
 
 
 #: Each rule in docs/08 that limits an outward action, and the floor that enforces it.
@@ -237,7 +240,8 @@ def test_every_outward_x_rule_has_a_floor() -> None:
         assert match, rule
         assert floor in match[0], rule
     registered = set(build_registries(find_builtin()).ids(RegistryKind.FLOORS))
-    assert registered == {floor for _, floor in _ACTION_FLOORS}
+    # The set grew when other networks registered floors. Every X floor stays.
+    assert {floor for _, floor in _ACTION_FLOORS} <= registered
 
 
 def test_the_automated_label_floor_passes_only_when_the_label_is_present() -> None:

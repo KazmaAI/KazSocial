@@ -596,6 +596,98 @@ is Grok through the xAI API, xAI's own terms apply as well.
 | An AI reply needs no separate written approval from X when it follows these rules, and it does not impersonate a person | `x.floor.no_impersonation`. The same floors apply, and `x.floor.automated_label` still applies |
 | A message to a new follower who did not write first is an unsolicited direct message | `x.floor.private_after_contact`. Not a flow |
 
+### Instagram, WhatsApp and Messenger as floors
+
+Read on 17 December 2026. A page that was not opened in full is marked
+unverified. The strict reading is the one in the floor.
+
+Shared contract changes, because the conversations shape was X-shaped:
+
+| Change | Why |
+|---|---|
+| `conv_threads.reply_window_ends_at` | When a free-form private reply stops being allowed. Null means the network has no window. The column is not named for 24 hours. |
+| `conv_message_templates`, `MessageTemplateRecord`, `TemplateStatus` | A template the network approved. `approved` requires `approved_at`. |
+| `kazmax_private_send_allowed(window, template_status, now)` | True when the template is `approved`, or the window is set and `now` is before it. It does not check opt-in. Opt-in stays a floor. |
+| `conversations.floor.reply_window` | The shared floor for that rule. |
+| `NetworkCapabilities.public_posts`, `.reply_window`, `.approved_templates` | The network says whether it has a public feed, a reply window, and approved templates. |
+| `OutgoingContent.template_id` (`MessageTemplateId`) | The approved template a send uses. |
+| `NetworkPort.accept_challenge` | Echo a subscription challenge before the organisation is known. `XNetwork` and `SimulatedNetwork` implement it and raise `NotWired`. |
+
+`publish` stays on `NetworkPort`. These three modules do not publish a public
+feed post (`*.floor.no_public_post`). A later module can own Instagram
+publishing without editing this one. The account id on the network is
+`conv_accounts.external_id`. The details table stores only the extra id:
+Instagram `page_id` (empty when there is no Page), WhatsApp
+`messaging_account_id`. Messenger's Page id is the external id, so its
+details table adds no column. Tokens stay in the vault. There is no official
+Python SDK in these modules and no SDK home. The API is HTTP. No unofficial
+client and no browser automation.
+
+A private interaction kind is inserted into `conv_private_kinds`. The kind
+id is the platform's own id, not `conversations.private_message`. A flow that
+names only the shared kind does not match these. An empty interaction kind
+matches any registered kind. The deletion trigger handles
+`conv_network_deletions` and stores no content copy, so it does not write
+text back. Conversations clears the shared rows.
+
+**Instagram.** Pages read: the
+[Messenger Platform and IG Messaging API policy](https://developers.facebook.com/docs/messenger-platform/policy-overview)
+(updated 28 Sep 2026), the
+[Instagram Messaging overview](https://developers.facebook.com/docs/instagram-messaging/overview/)
+(updated 28 Sep 2026), and
+[Private replies](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/private-replies)
+(updated 2 Jul 2026). The Human Agent feature page was read from its
+published text (updated 1 Jul 2026). No separate Instagram-only policy page
+was found beyond these.
+
+| Rule | Floor |
+|---|---|
+| Reply only after a person acts. Most actions open 24 hours. The first message after a Click-to-Direct ad may open 7 days | `instagram.floor.engaged_first`, `instagram.floor.standard_window` |
+| The human-agent tag lets a person reply manually for 7 days. Automation does not use it | `instagram.floor.human_agent` |
+| An app must have a path to a human agent | `instagram.floor.human_escalation` |
+| Say that a reply is automated, at the start, after a long gap, and when a person hands the chat to automation. California and Germany are called out on the page | `instagram.floor.disclosure` |
+| One private reply to a comment, within 7 days. A live comment only during the broadcast. The conversation continues only after the person answers, and then inside the standard window | `instagram.floor.one_private_reply` |
+| News messaging, sponsored messages and one-time notifications are not on the Instagram Messaging API | `instagram.floor.no_news_or_sponsor` |
+| This module does not publish a public feed post | `instagram.floor.no_public_post` |
+
+**WhatsApp.** Pages read: [Service messages](https://developers.facebook.com/docs/whatsapp/conversation-types/)
+(updated 4 Nov 2026),
+[Get opt-in](https://developers.facebook.com/documentation/business-messaging/whatsapp/getting-opt-in/)
+(updated 16 Jun 2026), and the
+[AI Providers pricing policy](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/ai-providers.md)
+(terms updated 15 Jan 2026; the page notes a UK update on 15 Dec 2026).
+The Business Messaging Policy at business.whatsapp.com/policy was not opened
+as a full page: unverified. The opt-in clause in the developer page and the
+Help Center article (a person writing first is not opt-in for a later
+proactive message) are the strict reading. The Commerce Policy was not read:
+unverified, and no commerce feature is declared. Policy enforcement (updated
+21 May 2026) describes penalties. It adds no send rule.
+
+| Rule | Floor |
+|---|---|
+| Opt-in before a send. A customer message is not opt-in for a later proactive message | `whatsapp.floor.opt_in` |
+| A free-form service message only inside the customer service window. A message or a call opens 24 hours and resets when the person messages or calls again | `whatsapp.floor.customer_window` |
+| Outside the window, only a template the network approved | `whatsapp.floor.template_approved` |
+| Honour a stop, including one made off WhatsApp. The shared opt-out words also apply | `whatsapp.floor.opt_out` |
+| AI Providers may offer a general-purpose assistant only where Meta is legally required to allow it. Whether a self-hosted business agent is an AI Provider is not settled on the page. KazmaX does not offer a general-purpose assistant. A business answering its own customers, with opt-in, inside the window or by an approved template, is the service-message case | `whatsapp.floor.no_general_assistant` |
+| This module does not publish a public feed post | `whatsapp.floor.no_public_post` |
+
+**Messenger.** The same policy page as Instagram, read in full. Private
+replies on that page: one message within 7 days of a comment or a visitor
+post. One-time notification, news messaging and sponsored messages are
+Messenger features. The 30-second rule is for bots submitted as automated,
+not hybrid and not the Get Started button.
+
+| Rule | Floor |
+|---|---|
+| Reply only after a person acts. Most actions open 24 hours. The first message after a Click-to-Messenger ad may open 7 days | `messenger.floor.engaged_first`, `messenger.floor.standard_window` |
+| The human-agent tag is a person, manually, for 7 days | `messenger.floor.human_agent` |
+| Disclosure, as on Instagram | `messenger.floor.disclosure` |
+| An automated bot answers within 30 seconds | `messenger.floor.respond_quickly` |
+| One private reply within 7 days of a comment or a visitor post | `messenger.floor.one_private_reply` |
+| One follow-up after the person asks. The token is used once and expires within a year | `messenger.floor.one_time_notice` |
+| This module does not publish a public feed post | `messenger.floor.no_public_post` |
+
 ## X tables, table by table
 
 Decided 16 Dec 2026, and corrected the same day before any merge. Where this
@@ -1300,6 +1392,15 @@ Still before wiring anything:
    version that was shown, before `expires_at`. A later draft version voids
    the pending card. Approval cards and alerts use the effect journal and
    do not need a permit (`kazmax.modules.effects.permit.needs_permit`).
+   **6b, three networks, 17 Dec 2026.** `networks.instagram`,
+   `networks.whatsapp` and `networks.messenger` are modules beside
+   `networks.x`. `networks` stays a package, not a module. Each implements
+   `NetworkPort` and raises `NotWired`. Each registers its network id, its
+   interaction kinds, its action kinds and its floors, and triggers on
+   `conv_network_deletions`. Nothing was moved: there was no earlier home.
+   The shared contract gained a reply window, an approved message template
+   and a subscription challenge. The list is under "Instagram, WhatsApp and
+   Messenger as floors".
 
    Moved, with the same signatures unless the line says otherwise:
 

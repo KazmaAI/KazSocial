@@ -56,4 +56,10 @@ FLOORS = (
         "The words are " + ", ".join(sorted(PRIVATE_OPT_OUT_WORDS))
         + ". An organisation may add words. It cannot remove these.",
     ),
+    Declaration(
+        "conversations.floor.reply_window",
+        B("A free-form private reply only inside the reply window",
+          "الرد الخاص الحر فقط داخل نافذة الرد"),
+        "After reply_window_ends_at, only a template the network approved may be sent.",
+    ),
 )

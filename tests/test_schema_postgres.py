@@ -2746,3 +2746,106 @@ def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: 
     """)
     assert result == "ok"
 
+
+def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_schema: None) -> None:
+    """A closed window refuses a free-form send. An approved template allows one.
+
+    Each messaging network keeps its own account row. A private kind of that
+    network cannot be stored as public. Lifting a suspension does not restore text.
+    """
+    assert loaded_schema is None
+    instagram = "00000000-0000-7000-8000-0000000002d0"
+    whatsapp = "00000000-0000-7000-8000-0000000002d1"
+    messenger = "00000000-0000-7000-8000-0000000002d2"
+    template = "00000000-0000-7000-8000-0000000002d3"
+    deletion = "00000000-0000-7000-8000-0000000002d4"
+    result = _script(_FIXTURE + f"""
+        do $$
+        begin
+            if kazmax_private_send_allowed(now() - interval '1 minute', 'pending', now()) then
+                raise exception 'a closed window allowed a free-form send';
+            end if;
+            if not kazmax_private_send_allowed(now() + interval '1 minute', 'pending', now()) then
+                raise exception 'an open window refused a free-form send';
+            end if;
+            if not kazmax_private_send_allowed(null, 'approved', now()) then
+                raise exception 'an approved template was refused';
+            end if;
+            if kazmax_private_send_allowed(null, 'rejected', now()) then
+                raise exception 'a rejected template was allowed';
+            end if;
+            if kazmax_private_send_allowed(null, null, now()) then
+                raise exception 'no window and no template was allowed';
+            end if;
+        end $$;
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
+                                   connected_at)
+            values ('{instagram}', '{_TENANT}', '{_WORKSPACE}', 'instagram.network', 'ig-1',
+                    'ig', now()),
+                   ('{whatsapp}', '{_TENANT}', '{_WORKSPACE}', 'whatsapp.network', 'wa-1',
+                    'wa', now()),
+                   ('{messenger}', '{_TENANT}', '{_WORKSPACE}', 'messenger.network', 'me-1',
+                    'me', now());
+        insert into instagram_account_details (id, tenant_id, network, page_id)
+            values ('{instagram}', '{_TENANT}', 'instagram.network', 'page-1');
+        insert into whatsapp_account_details (id, tenant_id, network, messaging_account_id)
+            values ('{whatsapp}', '{_TENANT}', 'whatsapp.network', 'messaging-1');
+        insert into messenger_account_details (id, tenant_id, network)
+            values ('{messenger}', '{_TENANT}', 'messenger.network');
+        insert into conv_message_templates (id, tenant_id, account_id, network, external_id,
+                                            name, language, status, approved_at)
+            values ('{template}', '{_TENANT}', '{whatsapp}', 'whatsapp.network', 'tpl-1',
+                    'hello', 'en', 'approved', now());
+    """ + """
+        do $$
+        begin
+            begin
+                insert into conv_message_templates (
+                    id, tenant_id, account_id, network, external_id, name, language, status)
+                    values ('00000000-0000-7000-8000-0000000002d5',
+                            '00000000-0000-7000-8000-000000000010',
+                            '00000000-0000-7000-8000-0000000002d1',
+                            'whatsapp.network', 'tpl-bare', 'hello', 'en', 'approved');
+                raise exception 'approved without a time';
+            exception when check_violation then
+                null;
+            end;
+            if (select page_id from instagram_account_details
+                where id = '00000000-0000-7000-8000-0000000002d0') <> 'page-1' then
+                raise exception 'instagram page was not stored';
+            end if;
+            if (select messaging_account_id from whatsapp_account_details
+                where id = '00000000-0000-7000-8000-0000000002d1') <> 'messaging-1' then
+                raise exception 'whatsapp account was not stored';
+            end if;
+            if (select count(*) from messenger_account_details) <> 1 then
+                raise exception 'messenger account was not stored';
+            end if;
+            if (select count(*) from conv_private_kinds
+                where kind in ('instagram.private_message', 'whatsapp.message', 'whatsapp.call',
+                               'messenger.message')) <> 4 then
+                raise exception 'a private kind was not registered';
+            end if;
+        end $$;
+    """ + _fail(
+        f"""insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                    visibility, occurred_at, received_at, text)
+            values ('00000000-0000-7000-8000-0000000002d6', '{_TENANT}', '{instagram}',
+                    'instagram.network', 'instagram.private_message', 'dm-1', 'public',
+                    now(), now(), 'hello');""",
+        "a private kind requires private visibility") + f"""
+        insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject,
+                                            kind, network_at)
+            values ('{deletion}', '{_TENANT}', '{instagram}', 'ig-user', 'person', 'suspended',
+                    now() - interval '1 hour');
+        update conv_network_deletions
+            set lifted_at = now() - interval '30 minutes' where id = '{deletion}';
+        select case
+            when (select lifted_at from conv_network_deletions where id = '{deletion}') is null
+                then 'lift-lost'
+            when (select count(*) from conv_message_templates where id = '{template}') <> 1
+                then 'template-lost'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

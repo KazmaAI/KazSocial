@@ -57,6 +57,9 @@ class SimulatedNetwork(Adapter, NetworkPort):
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
         self._not_wired()
 
+    async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
+        self._not_wired()
+
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
         self._not_wired()
 

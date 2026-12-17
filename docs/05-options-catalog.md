@@ -40,12 +40,15 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 65 | 2 | 63 |
+| conversations | 66 | 2 | 64 |
 | evals | 41 | 0 | 41 |
 | flows | 20 | 0 | 20 |
 | governor | 161 | 0 | 161 |
+| networks.instagram | 12 | 0 | 12 |
+| networks.messenger | 13 | 0 | 13 |
+| networks.whatsapp | 10 | 0 | 10 |
 | networks.x | 587 | 0 | 587 |
-| **all** | **2625** | **65** | **2560** |
+| **all** | **2661** | **65** | **2596** |
 
 ## core
 
@@ -2001,6 +2004,7 @@ calling it raises `NotWired`.
 | `conversations.table.inbox_items` | Table: inbox items | جدول: عناصر صندوق الوارد | stub | `table:conv_inbox_items` |
 | `conversations.table.intake_cursors` | Table: intake cursors | جدول: مؤشرات الاستقبال | stub | `table:conv_intake_cursors` |
 | `conversations.table.interactions` | Table: interactions | جدول: التفاعلات | stub | `table:conv_interactions` |
+| `conversations.table.message_templates` | Table: message templates | جدول: قوالب الرسائل | stub | `table:conv_message_templates` |
 | `conversations.table.network_deletions` | Table: network deletions | جدول: عمليات الحذف على المنصة | stub | `table:conv_network_deletions` |
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.private_kinds` | Table: private interaction kinds | جدول: أنواع التفاعل الخاص | stub | `table:conv_private_kinds` |
@@ -2249,6 +2253,56 @@ calling it raises `NotWired`.
 | `governor.trust.ask_first` | Trust: ask first | الثقة: الاستئذان أولًا | stub | `py:kazmax.modules.governor.ports:TrustLevel.ASK_FIRST` |
 | `governor.trust.draft_only` | Trust: draft only | الثقة: مسودة فقط | stub | `py:kazmax.modules.governor.ports:TrustLevel.DRAFT_ONLY` |
 | `governor.trust.on_its_own` | Trust: on its own | الثقة: بنفسه | stub | `py:kazmax.modules.governor.ports:TrustLevel.ON_ITS_OWN` |
+
+## networks.instagram
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `instagram.approval.private_reply` | Approval: One private reply to a comment | اعتماد: رد خاص واحد على تعليق | stub | `py:kazmax.modules.networks.instagram.kinds:ACTION_KINDS` |
+| `instagram.deletion` | Clear a deletion on Instagram | مسح حذف على إنستغرام | stub | `py:kazmax.modules.networks.instagram.kinds:on_network_deletion` |
+| `instagram.floor.disclosure` | Say when the reply is automated | اذكر متى يكون الرد آليًا | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.engaged_first` | Reply only after the person acts | الرد فقط بعد أن يتصرف الشخص | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.human_agent` | The human-agent tag is a person, manually | وسم الوكيل البشري لشخص، يدويًا | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.human_escalation` | A person can take over the conversation | يمكن لشخص أن يتولى المحادثة | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.no_news_or_sponsor` | No news, sponsored or one-time notification | لا أخبار ولا إعلان مدفوع ولا إشعار لمرة واحدة | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.no_public_post` | No public feed post | لا منشور في خلاصة عامة | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.one_private_reply` | One private reply to a comment | رد خاص واحد على تعليق | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.network` | Instagram | إنستغرام | stub | `py:kazmax.modules.networks.instagram.adapters.network:InstagramNetwork` |
+| `instagram.table.account_details` | Instagram account details | تفاصيل حساب إنستغرام | stub | `table:instagram_account_details` |
+
+## networks.messenger
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `messenger.approval.human_agent` | Approval: A person replies within 7 days | اعتماد: شخص يرد خلال 7 أيام | stub | `py:kazmax.modules.networks.messenger.kinds:ACTION_KINDS` |
+| `messenger.approval.private_reply` | Approval: One private reply to a comment | اعتماد: رد خاص واحد على تعليق | stub | `py:kazmax.modules.networks.messenger.kinds:ACTION_KINDS` |
+| `messenger.deletion` | Clear a deletion on Messenger | مسح حذف على ماسنجر | stub | `py:kazmax.modules.networks.messenger.kinds:on_network_deletion` |
+| `messenger.floor.disclosure` | Say when the reply is automated | اذكر متى يكون الرد آليًا | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.engaged_first` | Reply only after the person acts | الرد فقط بعد أن يتصرف الشخص | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.human_agent` | The human-agent tag is a person, manually | وسم الوكيل البشري لشخص، يدويًا | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.no_public_post` | No public feed post | لا منشور في خلاصة عامة | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.one_private_reply` | One private reply to a comment | رد خاص واحد على تعليق | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.one_time_notice` | One follow-up after the person asks | متابعة واحدة بعد أن يطلب الشخص | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.respond_quickly` | An automated bot answers within 30 seconds | الروبوت الآلي يجيب خلال 30 ثانية | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazmax.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.network` | Messenger | ماسنجر | stub | `py:kazmax.modules.networks.messenger.adapters.network:MessengerNetwork` |
+| `messenger.table.account_details` | Messenger account details | تفاصيل حساب ماسنجر | stub | `table:messenger_account_details` |
+
+## networks.whatsapp
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `whatsapp.approval.send_template` | Approval: Send an approved template | اعتماد: إرسال قالب معتمد | stub | `py:kazmax.modules.networks.whatsapp.kinds:ACTION_KINDS` |
+| `whatsapp.deletion` | Clear a deletion on WhatsApp | مسح حذف على واتساب | stub | `py:kazmax.modules.networks.whatsapp.kinds:on_network_deletion` |
+| `whatsapp.floor.customer_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazmax.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_general_assistant` | No general-purpose assistant | لا مساعد عام | stub | `py:kazmax.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_public_post` | No public feed post | لا منشور في خلاصة عامة | stub | `py:kazmax.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.opt_in` | No send without opt-in | لا إرسال دون موافقة | stub | `py:kazmax.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.opt_out` | A stop request ends further sends | طلب الإيقاف ينهي الإرسال | stub | `py:kazmax.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.template_approved` | Outside the window, only an approved template | خارج النافذة، قالب معتمد فقط | stub | `py:kazmax.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.network` | WhatsApp | واتساب | stub | `py:kazmax.modules.networks.whatsapp.adapters.network:WhatsAppNetwork` |
+| `whatsapp.table.account_details` | WhatsApp account details | تفاصيل حساب واتساب | stub | `table:whatsapp_account_details` |
 
 ## networks.x
 

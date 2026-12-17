@@ -54,6 +54,8 @@ OPTIONS: tuple[Option, ...] = (
     _table("conversations.table.intake_cursors", "conv_intake_cursors", "intake cursors", "مؤشرات الاستقبال"),
     _table("conversations.table.network_deletions", "conv_network_deletions",
            "network deletions", "عمليات الحذف على المنصة"),
+    _table("conversations.table.message_templates", "conv_message_templates",
+           "message templates", "قوالب الرسائل"),
     _table("conversations.table.private_kinds", "conv_private_kinds", "private interaction kinds",
            "أنواع التفاعل الخاص"),
     Option("conversations.intake.advance", _M,

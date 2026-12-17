@@ -1,0 +1,9 @@
+id = "networks.whatsapp"
+version = "0.1.0"
+title_en = "WhatsApp"
+title_ar = "واتساب"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy", "privacy", "security", "effects", "conversations"]
+prefixes = ["whatsapp."]
+table_prefixes = ["whatsapp_"]

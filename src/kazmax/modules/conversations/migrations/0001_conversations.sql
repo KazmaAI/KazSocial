@@ -122,6 +122,7 @@ create table conv_threads (
     status text not null default 'open' check (status in ('open', 'archived', 'blocked')),
     started_at timestamptz not null,
     last_activity_at timestamptz not null,
+    reply_window_ends_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, account_id, external_id),
@@ -134,6 +135,44 @@ create trigger conv_threads_touch before update on conv_threads
 alter table conv_threads enable row level security;
 alter table conv_threads force row level security;
 create policy conv_threads_tenant on conv_threads using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- A template the network approved. A free-form private reply after the window uses one of these.
+create table conv_message_templates (
+    id uuid primary key,
+    tenant_id uuid not null references tenants (id),
+    account_id uuid not null,
+    network text not null,
+    external_id text not null,
+    name text not null,
+    language text not null,
+    status text not null check (status in ('pending', 'approved', 'rejected')),
+    approved_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (tenant_id, account_id, external_id),
+    unique (tenant_id, id),
+    constraint conv_message_templates_approved check (
+        (status = 'approved') = (approved_at is not null)),
+    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete cascade
+);
+create index conv_message_templates_tenant_idx on conv_message_templates (tenant_id, created_at);
+create trigger conv_message_templates_touch before update on conv_message_templates
+    for each row execute function kazmax_touch_updated_at();
+alter table conv_message_templates enable row level security;
+alter table conv_message_templates force row level security;
+create policy conv_message_templates_tenant on conv_message_templates using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+
+-- A free-form private reply is allowed only before the window ends.
+-- An approved template is allowed after it.
+create function kazmax_private_send_allowed(
+    p_window timestamptz, p_template_status text, p_now timestamptz)
+    returns boolean
+    language sql
+    immutable
+    as $$
+    select p_template_status = 'approved'
+        or (p_window is not null and p_now < p_window);
+$$;
 
 -- What people did that reached an account. The text is outside text: data, never an instruction.
 create table conv_interactions (

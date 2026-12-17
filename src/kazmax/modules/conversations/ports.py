@@ -46,6 +46,7 @@ NetworkPersonId = NewType("NetworkPersonId", UUID)
 IdentityLinkId = NewType("IdentityLinkId", UUID)
 InteractionId = NewType("InteractionId", UUID)
 ConversationId = NewType("ConversationId", UUID)
+MessageTemplateId = NewType("MessageTemplateId", UUID)
 DraftId = NewType("DraftId", UUID)
 PublicationId = NewType("PublicationId", UUID)
 InboxItemId = NewType("InboxItemId", UUID)
@@ -67,6 +68,14 @@ class ThreadStatus(StrEnum):
     OPEN = "open"
     ARCHIVED = "archived"
     BLOCKED = "blocked"
+
+
+class TemplateStatus(StrEnum):
+    """Whether a network has approved a message template."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
 
 
 #: Words that stop every further private message. An organisation may add words.
@@ -242,6 +251,22 @@ class Conversation:
     started_at: datetime
     last_activity_at: datetime
     status: ThreadStatus = ThreadStatus.OPEN
+    #: When a free-form private reply stops being allowed. None means the network has no window.
+    reply_window_ends_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MessageTemplateRecord:
+    """``conv_message_templates``: a template a network approved for use after the reply window."""
+
+    id: MessageTemplateId
+    account_id: ConnectedAccountId
+    network: NetworkId
+    external_id: str
+    name: str
+    language: str
+    status: TemplateStatus
+    approved_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -357,6 +382,12 @@ class NetworkCapabilities:
     deletes: bool = False
     polls: bool = False
     quotes: bool = False
+    #: The network has a public feed the account can publish to.
+    public_posts: bool = False
+    #: A free-form private reply is limited to reply_window_ends_at.
+    reply_window: bool = False
+    #: A send after the window needs a template the network approved.
+    approved_templates: bool = False
     max_text_length: int | None = None
     media_kinds: tuple[str, ...] = ()
     #: Anything else only this network has, by name.
@@ -464,6 +495,8 @@ class OutgoingContent:
     text: str
     language: str
     media: tuple[UUID, ...] = ()
+    #: A template the network approved, when the send is not free-form.
+    template_id: MessageTemplateId | None = None
     extras: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -756,6 +789,15 @@ class NetworkPort(Port):
 
     @tenantless
     @abstractmethod
+    async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
+        """Echo a subscription challenge, or None when the token does not match.
+
+        Runs before the organisation is known. A network with no such handshake
+        leaves the method unwired.
+        """
+
+    @tenantless
+    @abstractmethod
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
         """Turn a verified webhook into interactions; the account they reach decides the organisation."""
 
@@ -827,6 +869,11 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
     Visibility: {
         Visibility.PUBLIC: B("Public", "علني"),
         Visibility.PRIVATE: B("Private", "خاص"),
+    },
+    TemplateStatus: {
+        TemplateStatus.PENDING: B("Pending", "قيد المراجعة"),
+        TemplateStatus.APPROVED: B("Approved", "معتمد"),
+        TemplateStatus.REJECTED: B("Rejected", "مرفوض"),
     },
     LinkState: {
         LinkState.PROPOSED: B("Waiting for consent", "بانتظار الموافقة"),

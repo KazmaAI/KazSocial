@@ -12,7 +12,8 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is in progress: the
-deletion lift is in. Mismatch count 0.
+deletion lift, channels, and Instagram, WhatsApp and Messenger are in.
+The conformance proof remains. Mismatch count 0.
 `core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
@@ -20,13 +21,14 @@ deletion lift is in. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,867 pass, including the schema load when
+- **Tests:** 1,873 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 28, in `src/kazmax/modules/`, with 2,625 options in the
-  catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
+- **Modules:** 31, in `src/kazmax/modules/`, with 2,661 options in the
+  catalogue. `x.network`, `instagram.network`, `whatsapp.network`,
+  `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
 |---|---|---|
@@ -36,7 +38,7 @@ deletion lift is in. Mismatch count 0.
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
-| 6 | networks.x, future networks, channels | `networks.x` and `channels` moved; networks other than X not started |
+| 6 | networks.x, instagram, whatsapp, messenger, channels | `networks.x`, the three messaging networks and `channels` are in. Step 6b is not closed until the conformance proof |
 | 7 | api, ui | step 8 (the UI stack is not decided yet) |
 
 Still legacy, outside `modules/`: `kazmax/ports/plugins.py`,
@@ -159,6 +161,8 @@ trigger id. The agent does not import flows.
    **ready**: declare each as a stub module, or a stub adapter of the
    `channels` module, with its manifest, options and `NotWired` classes, so
    that wiring one later changes nothing else.
+   Instagram, WhatsApp and Messenger are those stub modules. Channels is
+   the staff module. The conformance proof is the rest of step 6b.
 4. Steps 7 (profiles) and 8 (rewrite docs/06, docs/07 and AGENTS.md for
    modules), as docs/08 says.
 
@@ -245,6 +249,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b, three networks. Instagram, WhatsApp and
+  Messenger are modules beside `networks.x`. A reply window and an approved
+  message template are shared. 1,873 tests. 2,661 options. Nothing is wired.
+  Next: the conformance proof.
 - **17 Dec 2026**, step 6b, channels. Staff chat is `kazmax.modules.channels`.
   Telegram, Discord, Slack, Teams, WhatsApp for staff, email and web push
   each have a folder. They are not nested modules: a module cannot lie
