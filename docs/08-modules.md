@@ -1410,8 +1410,8 @@ Still before wiring anything:
    the member, `channel` and `channel_message_id` are copied from the card,
    and `decided_at` is `now()`. The client's `decided_at` is ignored. The
    guard does not change `approvals_count` or the request status; a later
-   governor step counts the decision rows. `delegated_from` stays empty: a
-   delegation authorises the member and does not name the lender on the row.
+   governor step counts the decision rows. `delegated_from` is set by the
+   decision trigger, below.
    The database refuses the decision when `now() >= expires_at` (the card)
    or the request's `expires_at` has been reached. A request whose status is
    not `pending` is closed.
@@ -1436,11 +1436,15 @@ Still before wiring anything:
    The member must be active, the grant unexpired, and `conditions` exactly
    `[]`; anything else is false, never null. The account is the draft's
    account when the request names a draft, otherwise the policy's account.
-   The org unit is the workspace's org unit. `kazmax_delegated_approval`
-   lives in governor because governor owns `delegations`: the role is not
-   null, `starts_at <= now() < ends_at`, `revoked_at` is null, and the
-   delegation's workspace is null or the request's workspace. A null role
-   cannot be evaluated. The lender's own scope is not copied.
+   The org unit is the workspace's org unit. `kazmax_approval_lender` lives
+   in governor because governor owns `delegations`. The lender must be active
+   and hold that role now (`kazmax_member_holds_role` in tenancy): unexpired,
+   `conditions` exactly `[]`, in a scope that covers this request. The
+   delegation's workspace can only narrow that hold. A null role cannot be
+   evaluated. A lent role cannot be lent again, because the hold is a
+   `member_roles` row and delegations are not read there. The requester, and
+   the author when `second_approver` is set, cannot be the lender. Both use
+   the same message as a member deciding their own request.
    The member cannot decide when `requested_by` is themselves. When
    `second_approver` is set, the draft's `created_by` cannot decide either
    (four eyes: never the author alone). Both use one message. Reject uses
@@ -1450,6 +1454,31 @@ Still before wiring anything:
    `(id, approval_request_id, link_id, member_id, expires_at, status,
    draft_id=None, draft_version=None, shown_digest="", channel="",
    channel_message_id=None, decided_at=None)`.
+   **Approvals, the decision, 17 Dec 2026.** The one rule is
+   `kazmax_guard_approval_decision` on `approval_decisions`: `kazmax_approval_block`,
+   the request's draft version or subject digest, and once per member. A card
+   only inserts that row. A direct insert takes the same road. The database
+   sets `decided_at` and `delegated_from` (the lender when the member's own
+   grant does not already allow the decision, otherwise empty). A decision
+   cannot be updated. A direct delete is refused. A cascade still removes it.
+   The request stores `draft_version` for a draft, and `subject_digest`
+   otherwise. Inserting a draft request names the live version. When the draft
+   version changes, or a non-empty digest changes, a pending or approved
+   request with `executed_at` null becomes `superseded` and keeps the old
+   version or digest. Its pending cards void. A new request is needed.
+   `executed_at` is not set yet; a later step sets it when the action has
+   happened, and that request is not superseded. `Governor.permit`
+   (`governor.services.decide`) is the only issuer of a permit. It refuses
+   unless `kazmax_request_permits` is true: status `approved`, `executed_at`
+   null, and the stored version or digest is still the live text. An approved
+   request therefore cannot permit any other text. The function is the check.
+   `RequestStatus` and `DecisionKind` match their checks, including
+   `superseded`, `changes_requested`, `escalated`, `edit_and_approve` and
+   `abstain`. `KillScope` matches `kill_switches.scope`: `action_type` and
+   `autonomous` replaced `channel`, which the enum does not name. `RiskLevel`,
+   `ApprovalMode`, `ApproverKind`, `ExpiryAction` and `DecisionSurface` have
+   no check constraint. `channel` on a decision is the chat channel, not
+   `DecisionSurface`.
    Approval cards and alerts use the effect journal and do not need a permit
    (`kazmax.modules.effects.permit.needs_permit`).
    **6b, three networks, 17 Dec 2026.** `networks.instagram`,

@@ -2708,9 +2708,10 @@ def test_deleted_content_cannot_be_lifted_by_renaming_it(loaded_schema: None) ->
 def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: None) -> None:
     """The linked member who may approve accepts one card, for that draft version, before it expires.
 
-    A draft change voids the card. A second acceptance, an old version, a revoked
-    link and a member without the permission are refused. The member is set active:
-    an invited member cannot decide.
+    A draft change voids the card and supersedes the request. A new version needs
+    a new request. A second acceptance, an old version, a revoked link and a member
+    without the permission are refused. The member is set active: an invited member
+    cannot decide.
     """
     assert loaded_schema is None
     role = "00000000-0000-7000-8000-0000000002e0"
@@ -2799,17 +2800,41 @@ def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: 
                                             draft_id, draft_version, expires_at)
             values ('{late}', '{_TENANT}', '{request_2}', '{other_link}', '{_MEMBER}', '{draft}',
                     2, now() + interval '1 day');
+    """ + _fail(
+        f"""update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{late}'""",
+        "the request is closed") + f"""
+        insert into approval_requests (id, tenant_id, workspace_id, subject_type, subject_id,
+                                       draft_id, requested_by_kind, expires_at)
+            values ('00000000-0000-7000-8000-0000000002f5', '{_TENANT}', '{_WORKSPACE}',
+                    'draft', '{draft}', '{draft}', 'member', now() + interval '1 day');
+        insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, member_id,
+                                            draft_id, draft_version, expires_at)
+            values ('00000000-0000-7000-8000-0000000002f6', '{_TENANT}',
+                    '00000000-0000-7000-8000-0000000002f5', '{other_link}', '{_MEMBER}',
+                    '{draft}', 2, now() + interval '1 day');
         update channel_approval_cards
-            set status = 'accepted', decided_at = now() where id = '{late}';
+            set status = 'accepted', decided_at = now()
+            where id = '00000000-0000-7000-8000-0000000002f6';
         select case
             when (select status from channel_approval_cards where id = '{card}') <> 'accepted'
                 then 'first-not-accepted'
             when (select status from channel_approval_cards where id = '{stale}') <> 'void'
                 then 'stale-not-void'
-            when (select status from channel_approval_cards where id = '{late}') <> 'accepted'
-                then 'new-version-refused'
+            when (select status from approval_requests where id = '{request}') <> 'superseded'
+                then 'old-request-lived'
+            when (select status from approval_requests where id = '{request_2}') <> 'superseded'
+                then 'second-request-lived'
+            when (select status from channel_approval_cards
+                  where id = '00000000-0000-7000-8000-0000000002f6') <> 'accepted'
+                then 'new-request-refused'
             when (select draft_version from channel_approval_cards where id = '{card}') <> 1
                 then 'old-version-rewritten'
+            when (select draft_version from approval_decisions where request_id = '{request}') <> 1
+                then 'decision-version'
+            when (select draft_version from approval_decisions
+                  where request_id = '00000000-0000-7000-8000-0000000002f5') <> 2
+                then 'new-decision-version'
             when (select count(*) from approval_decisions
                   where request_id = '{request}' and decided_by = '{_MEMBER}'
                     and decision = 'approve' and channel = '') <> 1
@@ -2977,6 +3002,8 @@ def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: No
         update member_roles set scope_id = '{unit}' where id = '{grant}';
         {accept} where id = '{card_o}';
         delete from member_roles where id = '{grant}';
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant2}', '{_TENANT}', '{member2}', '{role}');
         insert into delegations (
                 id, tenant_id, from_member_id, to_member_id, role_id, starts_at, ends_at)
             values ('{delegation}', '{_TENANT}', '{member2}', '{_MEMBER}', null,
@@ -3047,8 +3074,6 @@ def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: No
         update channel_approval_cards set updated_at = now() where id = '{card_s}';
         update channel_links set revoked_at = null where id = '{link}';
     """ + _fail(f"{accept} where id = '{card_s2}'", "an approval is accepted once") + f"""
-        insert into member_roles (id, tenant_id, member_id, role_id)
-            values ('{grant2}', '{_TENANT}', '{member2}', '{role}');
         insert into channel_approval_cards (
                 id, tenant_id, approval_request_id, link_id, member_id, draft_id, draft_version,
                 expires_at, channel, channel_message_id)
@@ -3097,15 +3122,21 @@ def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: No
                 id, tenant_id, approval_request_id, link_id, member_id, shown_digest, expires_at)
             values ('{card_n3}', '{_TENANT}', '{request_n}', '{link_k}', '{_MEMBER}', 'shown-1',
                     now() + interval '1 day');
-    """ + _fail(f"{accept} where id = '{card_n3}'", "the card is void") + _fail(
+    """ + _fail(f"{accept} where id = '{card_n3}'", "the request is closed") + _fail(
         f"update channel_approval_cards set shown_digest = 'shown-2' where id = '{card_n3}'",
         "the card cannot change") + f"""
         delete from channel_approval_cards where id = '{card_n3}';
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, requested_by_kind,
+                expires_at, subject_digest)
+            values ('00000000-0000-7000-8000-0000000003d5', '{_TENANT}', '{_WORKSPACE}',
+                    'action', '{draft}', 'agent', now() + interval '1 day', 'shown-2');
         insert into channel_approval_cards (
                 id, tenant_id, approval_request_id, link_id, member_id, shown_digest, expires_at,
                 channel, channel_message_id)
-            values ('{card_n3}', '{_TENANT}', '{request_n}', '{link_k}', '{_MEMBER}', 'shown-2',
-                    now() + interval '1 day', 'channels.telegram', '{message}');
+            values ('{card_n3}', '{_TENANT}', '00000000-0000-7000-8000-0000000003d5',
+                    '{link_k}', '{_MEMBER}', 'shown-2', now() + interval '1 day',
+                    'channels.telegram', '{message}');
         {accept} where id = '{card_n3}';
         {accept} where id = '{card_k}';
         do $$
@@ -3113,6 +3144,16 @@ def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: No
             if (select count(*) from approval_decisions
                 where request_id = '{request_s}') <> 2 then
                 raise exception 'two-members';
+            end if;
+            if (select delegated_from from approval_decisions
+                where request_id = '{request_s}' and decided_by = '{_MEMBER}')
+                is distinct from '{member2}' then
+                raise exception 'lender-missing';
+            end if;
+            if (select delegated_from from approval_decisions
+                where request_id = '{request_s}' and decided_by = '{member2}')
+                is not null then
+                raise exception 'own-right-named-a-lender';
             end if;
             if (select status from channel_approval_cards where id = '{card_s2}')
                 is distinct from 'pending' then
@@ -3140,8 +3181,13 @@ def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: No
                   where request_id = '{request_r}' and decided_by = '{member3}')
                 is distinct from 'reject' then 'reject-missing'
             when (select decision from approval_decisions
-                  where request_id = '{request_n}' and decided_by = '{_MEMBER}')
+                  where request_id = '00000000-0000-7000-8000-0000000003d5'
+                    and decided_by = '{_MEMBER}')
                 is distinct from 'approve' then 'subject-missing'
+            when (select status from approval_requests where id = '{request_n}')
+                is distinct from 'superseded' then 'digest-not-superseded'
+            when (select subject_digest from approval_requests where id = '{request_n}')
+                is distinct from 'shown-1' then 'digest-rewritten'
             when (select status from channel_approval_cards where id = '{card_n2}')
                 is distinct from 'void' then 'digest-not-void'
             when (select status from approval_requests where id = '{request_w}')
@@ -3150,6 +3196,234 @@ def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: No
                 then 'account-scope-refused'
             when (select count(*) from approval_decisions where request_id = '{request_o}') <> 1
                 then 'org-scope-refused'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema: None) -> None:
+    """A direct decision is held to the same rule as a card.
+
+    The lender must hold the role now. A changed draft supersedes the request.
+    A decision records that version and cannot be rewritten.
+    """
+    assert loaded_schema is None
+    role = "00000000-0000-7000-8000-0000000004a0"
+    perm = "00000000-0000-7000-8000-0000000004a1"
+    grant_a = "00000000-0000-7000-8000-0000000004a2"
+    user_b = "00000000-0000-7000-8000-0000000004a3"
+    member_b = "00000000-0000-7000-8000-0000000004a4"
+    user_c = "00000000-0000-7000-8000-0000000004a5"
+    member_c = "00000000-0000-7000-8000-0000000004a6"
+    grant_b = "00000000-0000-7000-8000-0000000004a7"
+    other_ws = "00000000-0000-7000-8000-0000000004a8"
+    draft = "00000000-0000-7000-8000-0000000004a9"
+    draft_done = "00000000-0000-7000-8000-0000000004aa"
+    policy = "00000000-0000-7000-8000-0000000004ab"
+    request = "00000000-0000-7000-8000-0000000004ac"
+    request_2 = "00000000-0000-7000-8000-0000000004ad"
+    request_done = "00000000-0000-7000-8000-0000000004ae"
+    delegation = "00000000-0000-7000-8000-0000000004af"
+    again = "00000000-0000-7000-8000-0000000004b0"
+    decision = "00000000-0000-7000-8000-0000000004b1"
+    decision_b = "00000000-0000-7000-8000-0000000004b2"
+    bare = "00000000-0000-7000-8000-0000000004b3"
+    switch = "00000000-0000-7000-8000-0000000004b4"
+    switch_2 = "00000000-0000-7000-8000-0000000004b5"
+    scope = "00000000-0000-7000-8000-0000000004b6"
+    result = _script(_FIXTURE + _confirmer() + f"""
+        update members set status = 'active' where id = '{_MEMBER}';
+        insert into users (id, email, email_folded)
+            values ('{user_b}', 'bee@repair.test', 'bee@repair.test'),
+                   ('{user_c}', 'cee@repair.test', 'cee@repair.test');
+        insert into members (id, tenant_id, user_id, status)
+            values ('{member_b}', '{_TENANT}', '{user_b}', 'active'),
+                   ('{member_c}', '{_TENANT}', '{user_c}', 'active');
+        insert into workspaces (id, tenant_id, slug, name_en, name_ar)
+            values ('{other_ws}', '{_TENANT}', 'side', 'Side', 'جانب');
+        insert into roles (id, tenant_id, key, name_en, name_ar)
+            values ('{role}', '{_TENANT}', 'reviewer-e', 'Reviewer', 'مراجع');
+        insert into role_permissions (id, tenant_id, role_id, permission)
+            values ('{perm}', '{_TENANT}', '{role}', 'approval.decide');
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant_a}', '{_TENANT}', '{_MEMBER}', '{role}');
+        insert into conv_drafts (id, tenant_id, account_id, action, created_by)
+            values ('{draft}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', null),
+                   ('{draft_done}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', null);
+        insert into approval_policies (id, tenant_id, action, second_approver)
+            values ('{policy}', '{_TENANT}', 'conversations.reply', false);
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id, expires_at)
+            values ('{request}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 2, '{policy}', now() + interval '1 day'),
+                   ('{request_done}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft_done}',
+                    '{draft_done}', 'member', 1, '{policy}', now() + interval '1 day');
+        insert into delegations (
+                id, tenant_id, from_member_id, to_member_id, role_id, starts_at, ends_at)
+            values ('{delegation}', '{_TENANT}', '{member_b}', '{member_c}', '{role}',
+                    now() - interval '1 day', now() + interval '1 day');
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_c}', 'approve', '')""",
+        "the member may not approve") + f"""
+        update delegations set from_member_id = '{_MEMBER}', to_member_id = '{member_b}'
+            where id = '{delegation}';
+        update members set status = 'suspended' where id = '{_MEMBER}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '')""",
+        "the member may not approve") + f"""
+        update members set status = 'active' where id = '{_MEMBER}';
+        update member_roles set scope_kind = 'workspace', scope_id = '{other_ws}'
+            where id = '{grant_a}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '')""",
+        "the member may not approve") + f"""
+        update member_roles set scope_kind = 'tenant', scope_id = null where id = '{grant_a}';
+        update member_roles set conditions = '[\"x\"]'::jsonb where id = '{grant_a}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '')""",
+        "the member may not approve") + f"""
+        update member_roles set conditions = '[]'::jsonb, expires_at = now() - interval '1 minute'
+            where id = '{grant_a}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '')""",
+        "the member may not approve") + f"""
+        update member_roles set expires_at = null where id = '{grant_a}';
+        insert into delegations (
+                id, tenant_id, from_member_id, to_member_id, role_id, starts_at, ends_at)
+            values ('{again}', '{_TENANT}', '{member_b}', '{member_c}', '{role}',
+                    now() - interval '1 day', now() + interval '1 day');
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_c}', 'approve', '')""",
+        "the member may not approve") + f"""
+        update approval_requests set requested_by = '{_MEMBER}' where id = '{request}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '')""",
+        "the member may not approve their own request") + f"""
+        update approval_requests set requested_by = null where id = '{request}';
+        update conv_drafts set created_by = '{_MEMBER}' where id = '{draft}';
+        update approval_policies set second_approver = true where id = '{policy}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '')""",
+        "the member may not approve their own request") + f"""
+        update approval_policies set second_approver = false where id = '{policy}';
+        update conv_drafts set created_by = null where id = '{draft}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel, draft_version)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '', 9)""",
+        "the decision does not match the request") + f"""
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel, decided_at,
+                delegated_from)
+            values ('{decision}', '{_TENANT}', '{request}', '{member_b}', 'approve', '',
+                    timestamp '2000-01-01', '{member_c}');
+        update conv_drafts set current_version = 2 where id = '{draft}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_b}', '{_TENANT}', '{request}', '{_MEMBER}', 'approve', '')""",
+        "the request is closed") + f"""
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id, expires_at)
+            values ('{request_2}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 2, '{policy}', now() + interval '1 day');
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_b}', '{_TENANT}', '{request_2}', '{_MEMBER}', 'approve', '');
+        update approval_requests set status = 'approved' where id = '{request_2}';
+        do $$
+        begin
+            if kazmax_request_permits('{_TENANT}', '{request_2}') is not true then
+                raise exception 'approved-text-refused';
+            end if;
+        end $$;
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('00000000-0000-7000-8000-0000000004b8', '{_TENANT}', '{request_done}',
+                    '{_MEMBER}', 'edit_and_approve', '');
+        update approval_requests set status = 'approved', executed_at = now()
+            where id = '{request_done}';
+        update conv_drafts set current_version = 3 where id = '{draft}';
+        update conv_drafts set current_version = 2 where id = '{draft_done}';
+    """ + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                draft_version, requested_by_kind, expires_at)
+            values ('{bare}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    1, 'member', now() + interval '1 day')""",
+        "the request does not match the draft") + _fail(
+        f"""update approval_decisions set comment = 'later' where id = '{decision}'""",
+        "a decision cannot change") + _fail(
+        f"""delete from approval_decisions where id = '{decision}'""",
+        "a decision cannot be deleted") + f"""
+        update approval_requests set status = 'changes_requested' where id = '{request}';
+        update approval_requests set status = 'escalated' where id = '{request}';
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, requested_by_kind,
+                expires_at, subject_digest)
+            values ('{bare}', '{_TENANT}', '{_WORKSPACE}', 'action', '{draft}',
+                    'agent', now() + interval '1 day', 'text-v1');
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{again}', '{_TENANT}', '{bare}', '{_MEMBER}', 'abstain', '');
+        insert into kill_switches (id, tenant_id, scope, scope_id)
+            values ('{switch}', '{_TENANT}', 'action_type', '{scope}'),
+                   ('{switch_2}', '{_TENANT}', 'autonomous', '{scope}');
+        do $$
+        begin
+            begin
+                insert into kill_switches (id, tenant_id, scope, scope_id)
+                    values ('00000000-0000-7000-8000-0000000004b7', '{_TENANT}',
+                            'channel', '{scope}');
+                raise exception 'channel-stored';
+            exception when check_violation then
+                null;
+            end;
+        end $$;
+        select case
+            when (select delegated_from from approval_decisions where id = '{decision}')
+                is distinct from '{_MEMBER}' then 'lender-not-recorded'
+            when (select decided_at from approval_decisions where id = '{decision}')
+                < now() - interval '5 minutes' then 'clock-ignored'
+            when (select draft_version from approval_decisions where id = '{decision}')
+                is distinct from 1 then 'version-not-recorded'
+            when (select status from approval_requests where id = '{request}')
+                is distinct from 'escalated' then 'status-rejected'
+            when (select status from approval_requests where id = '{request_2}')
+                is distinct from 'superseded' then 'version-not-superseded'
+            when (select draft_version from approval_requests where id = '{request_2}')
+                is distinct from 2 then 'request-version'
+            when kazmax_request_permits('{_TENANT}', '{request_2}') is not false
+                then 'old-text-permitted'
+            when (select status from approval_requests where id = '{request_done}')
+                is distinct from 'approved' then 'executed-superseded'
+            when kazmax_request_permits('{_TENANT}', '{request_done}') is not false
+                then 'executed-permitted'
+            when (select decision from approval_decisions where id = '{again}')
+                is distinct from 'abstain' then 'abstain-refused'
+            when (select decision from approval_decisions
+                  where id = '00000000-0000-7000-8000-0000000004b8')
+                is distinct from 'edit_and_approve' then 'edit-refused'
+            when (select count(*) from kill_switches
+                  where id in ('{switch}', '{switch_2}')) <> 2 then 'scope-refused'
             else 'ok' end;
     """)
     assert result == "ok"

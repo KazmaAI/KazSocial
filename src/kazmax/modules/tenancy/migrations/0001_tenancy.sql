@@ -233,6 +233,41 @@ create function kazmax_role_may(p_tenant uuid, p_role uuid, p_permission text)
         where tenant_id = p_tenant and role_id = p_role and permission = p_permission);
 $$;
 
+-- Whether an active member holds this role now, unexpired, with no condition
+-- this function cannot evaluate, in a scope that covers the request. A lent
+-- role is not a hold: delegations are not read here, so a lent role cannot
+-- be lent again. Always true or false.
+create function kazmax_member_holds_role(
+    p_tenant uuid, p_member uuid, p_role uuid,
+    p_workspace uuid default null, p_account uuid default null, p_org_unit uuid default null)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1
+        from member_roles g
+        join members m
+          on m.tenant_id = g.tenant_id and m.id = g.member_id
+        where g.tenant_id = p_tenant
+          and g.member_id = p_member
+          and g.role_id = p_role
+          and g.principal_kind = 'member'
+          and m.status = 'active'
+          and (g.expires_at is null or g.expires_at > now())
+          and g.conditions = '[]'::jsonb
+          and (
+              g.scope_kind = 'tenant'
+              or (g.scope_kind = 'workspace' and p_workspace is not null
+                  and g.scope_id = p_workspace)
+              or (g.scope_kind = 'account' and p_account is not null
+                  and g.scope_id = p_account)
+              or (g.scope_kind = 'org_unit' and p_org_unit is not null
+                  and g.scope_id = p_org_unit)
+          )
+    );
+$$;
+
 create function kazmax_workspace_org_unit(p_tenant uuid, p_workspace uuid)
     returns uuid
     language sql

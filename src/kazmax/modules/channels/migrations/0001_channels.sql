@@ -257,7 +257,6 @@ create function kazmax_guard_approval_card()
     as $$
 declare
     link_ok boolean;
-    reason text;
     digest text;
     is_draft boolean;
 begin
@@ -302,10 +301,6 @@ begin
     if not coalesce(link_ok, false) then
         raise exception 'the card is not from a linked member';
     end if;
-    reason := kazmax_approval_block(NEW.tenant_id, NEW.member_id, NEW.approval_request_id);
-    if reason is not null then
-        raise exception '%', reason;
-    end if;
     is_draft := kazmax_request_has_draft(NEW.tenant_id, NEW.approval_request_id);
     if is_draft then
         if kazmax_draft_version(NEW.tenant_id, NEW.draft_id) is distinct from NEW.draft_version then
@@ -317,27 +312,14 @@ begin
             raise exception 'the card is void';
         end if;
     end if;
-    if NEW.status = 'accepted' and exists (
-        select 1 from channel_approval_cards
-        where tenant_id = NEW.tenant_id
-          and approval_request_id = NEW.approval_request_id
-          and member_id = NEW.member_id
-          and status = 'accepted'
-          and id <> NEW.id
-    ) then
-        raise exception 'an approval is accepted once';
-    end if;
-    begin
-        insert into approval_decisions (
-            id, tenant_id, request_id, decided_by, decision,
-            channel, channel_message_id, decided_at)
-        values (
-            gen_random_uuid(), NEW.tenant_id, NEW.approval_request_id, NEW.member_id,
-            case when NEW.status = 'accepted' then 'approve' else 'reject' end,
-            NEW.channel, NEW.channel_message_id, NEW.decided_at);
-    exception when unique_violation then
-        raise exception 'the member already decided';
-    end;
+    -- The approval rule lives on approval_decisions. The card only inserts it.
+    insert into approval_decisions (
+        id, tenant_id, request_id, decided_by, decision,
+        channel, channel_message_id, draft_version, subject_digest)
+    values (
+        gen_random_uuid(), NEW.tenant_id, NEW.approval_request_id, NEW.member_id,
+        case when NEW.status = 'accepted' then 'approve' else 'reject' end,
+        NEW.channel, NEW.channel_message_id, NEW.draft_version, NEW.shown_digest);
     return NEW;
 end;
 $$;
@@ -368,14 +350,22 @@ create trigger conv_drafts_void_approval_cards
     after update of current_version on conv_drafts
     for each row execute function kazmax_void_approval_cards();
 
--- A changed fingerprint voids a pending card for a subject that is not a draft.
--- Draft cards follow the version trigger.
+-- A superseded request voids its pending cards. A changed fingerprint voids a
+-- pending card for a subject that is not a draft. The status may have been set
+-- by a before trigger, so this trigger is not limited to one column: PostgreSQL
+-- fires "update of" only when that column is in the SET list.
 create function kazmax_void_cards_on_digest()
     returns trigger
     language plpgsql
     as $$
 begin
-    if NEW.subject_digest is distinct from OLD.subject_digest then
+    if NEW.status = 'superseded' and OLD.status is distinct from 'superseded' then
+        update channel_approval_cards
+            set status = 'void'
+            where tenant_id = NEW.tenant_id
+              and approval_request_id = NEW.id
+              and status = 'pending';
+    elsif NEW.subject_digest is distinct from OLD.subject_digest then
         update channel_approval_cards
             set status = 'void'
             where tenant_id = NEW.tenant_id
@@ -388,5 +378,5 @@ end;
 $$;
 
 create trigger approval_requests_void_approval_cards
-    after update of subject_digest on approval_requests
+    after update on approval_requests
     for each row execute function kazmax_void_cards_on_digest();

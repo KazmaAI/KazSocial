@@ -55,7 +55,12 @@ class Governor:
         not_wired("governor.decide")
 
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:
-        """Leave for one allowed action, lasting seconds; refused for any other outcome."""
+        """Leave for one allowed action, lasting seconds; refused for any other outcome.
+
+        When the decision names an approval request, this refuses unless
+        ``kazmax_request_permits`` is true: the request is approved, not yet
+        executed, and its draft version or subject digest is still the live text.
+        """
         not_wired("governor.permit")
 
     async def check_stop_all(self, ctx: Context, proposed: ProposedAction) -> Decision | None:

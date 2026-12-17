@@ -41,13 +41,17 @@ create table approval_requests (
     draft_id uuid,
     requested_by_kind text not null check (requested_by_kind in ('member', 'agent', 'schedule', 'api')),
     requested_by uuid,
-    status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'expired', 'cancelled')),
+    status text not null default 'pending' check (status in (
+        'pending', 'approved', 'rejected', 'changes_requested', 'expired',
+        'escalated', 'cancelled', 'superseded')),
     required_approvals integer not null default 1,
     approvals_count integer not null default 0,
     expires_at timestamptz,
     decided_at timestamptz,
     summary text,
     subject_digest text not null default '',
+    draft_version integer,
+    executed_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     draft_key text generated always as (coalesce(draft_id::text, '')) stored,
@@ -103,12 +107,15 @@ create table approval_decisions (
     tenant_id uuid not null references tenants (id),
     request_id uuid not null,
     decided_by uuid not null,
-    decision text not null check (decision in ('approve', 'reject', 'request_changes')),
+    decision text not null check (decision in (
+        'approve', 'reject', 'request_changes', 'edit_and_approve', 'abstain')),
     channel text not null,
     channel_message_id uuid,
     comment text,
     decided_at timestamptz not null default now(),
     delegated_from uuid,
+    draft_version integer,
+    subject_digest text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, request_id, decided_by),
@@ -158,7 +165,8 @@ create policy delegations_tenant on delegations using (tenant_id = current_setti
 create table kill_switches (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
-    scope text not null check (scope in ('tenant', 'workspace', 'account', 'channel')),
+    scope text not null check (scope in (
+        'tenant', 'workspace', 'account', 'action_type', 'autonomous')),
     scope_id uuid not null,
     engaged boolean not null default false,
     reason text,
@@ -181,35 +189,45 @@ alter table kill_switches enable row level security;
 alter table kill_switches force row level security;
 create policy kill_switches_tenant on kill_switches using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
--- A lent role counts only while the delegation is in force and not revoked.
--- A null role cannot be evaluated and does not count. The workspace on the
--- delegation is its only scope: null covers every workspace. Tenancy does not
--- read this table, so the check lives here.
-create function kazmax_delegated_approval(p_tenant uuid, p_member uuid, p_workspace uuid)
-    returns boolean
+-- The member who lent the role this decision uses, or null.
+-- The lender must be active and hold that role now, unexpired, with no
+-- condition that cannot be evaluated, in a scope that covers this request.
+-- The delegation's workspace can only narrow that hold: null does not widen
+-- a scoped grant, and a set workspace must be this request's workspace.
+-- A lent role cannot be lent again, because the hold is a member_roles row.
+-- The requester, and the author when second_approver is set, cannot be the
+-- lender: a member cannot approve their own request by lending the role.
+create function kazmax_approval_lender(
+    p_tenant uuid, p_member uuid, p_workspace uuid, p_account uuid, p_org_unit uuid,
+    p_requester uuid, p_author uuid, p_second boolean)
+    returns uuid
     language sql
     stable
     as $$
-    select exists (
-        select 1
-        from delegations d
-        where d.tenant_id = p_tenant
-          and d.to_member_id = p_member
-          and d.role_id is not null
-          and d.revoked_at is null
-          and d.starts_at <= now()
-          and now() < d.ends_at
-          and (d.workspace_id is null or d.workspace_id = p_workspace)
-          and (kazmax_role_may(d.tenant_id, d.role_id, 'approval.decide')
-               or kazmax_role_may(d.tenant_id, d.role_id, 'approval.edit_and_approve'))
-    );
+    select d.from_member_id
+    from delegations d
+    where d.tenant_id = p_tenant
+      and d.to_member_id = p_member
+      and d.role_id is not null
+      and d.revoked_at is null
+      and d.starts_at <= now()
+      and now() < d.ends_at
+      and (d.workspace_id is null or d.workspace_id = p_workspace)
+      and d.from_member_id is distinct from p_requester
+      and not (coalesce(p_second, false) and d.from_member_id = p_author)
+      and kazmax_member_holds_role(
+          d.tenant_id, d.from_member_id, d.role_id, p_workspace, p_account, p_org_unit)
+      and (kazmax_role_may(d.tenant_id, d.role_id, 'approval.decide')
+           or kazmax_role_may(d.tenant_id, d.role_id, 'approval.edit_and_approve'))
+    order by d.ends_at desc, d.id
+    limit 1;
 $$;
 
 -- Null when the member may decide this request now. Otherwise a reason.
 -- Own request: requested_by is this member (error.self_approval).
 -- When the policy sets second_approver, the draft's author cannot decide either
--- (four eyes: never the author alone). distinct_approvers is not read: one member
--- already counts once, on approval_decisions and on the card.
+-- (four eyes: never the author alone). The same two rules apply to the lender.
+-- distinct_approvers is not read: one member already counts once.
 -- The account is the draft's account when the request names a draft, otherwise
 -- the policy's account. An org-unit grant matches the workspace's org unit only.
 create function kazmax_approval_block(p_tenant uuid, p_member uuid, p_request uuid)
@@ -228,6 +246,8 @@ declare
     org_unit uuid;
     author uuid;
     second boolean := false;
+    own_right boolean;
+    lender uuid;
 begin
     select workspace_id, draft_id, policy_id, status, expires_at, requested_by
         into ws, draft, policy, req_status, req_expires, requester
@@ -255,10 +275,31 @@ begin
         return 'the member may not approve their own request';
     end if;
     org_unit := kazmax_workspace_org_unit(p_tenant, ws);
-    if not (kazmax_member_may(p_tenant, p_member, 'approval.decide', ws, account, org_unit)
-            or kazmax_member_may(
-                p_tenant, p_member, 'approval.edit_and_approve', ws, account, org_unit)
-            or kazmax_delegated_approval(p_tenant, p_member, ws)) then
+    own_right := kazmax_member_may(p_tenant, p_member, 'approval.decide', ws, account, org_unit)
+        or kazmax_member_may(
+            p_tenant, p_member, 'approval.edit_and_approve', ws, account, org_unit);
+    lender := kazmax_approval_lender(
+        p_tenant, p_member, ws, account, org_unit, requester, author, coalesce(second, false));
+    if not own_right and lender is null then
+        if exists (
+            select 1
+            from delegations d
+            where d.tenant_id = p_tenant
+              and d.to_member_id = p_member
+              and d.role_id is not null
+              and d.revoked_at is null
+              and d.starts_at <= now()
+              and now() < d.ends_at
+              and (d.workspace_id is null or d.workspace_id = ws)
+              and kazmax_member_holds_role(
+                  d.tenant_id, d.from_member_id, d.role_id, ws, account, org_unit)
+              and (kazmax_role_may(d.tenant_id, d.role_id, 'approval.decide')
+                   or kazmax_role_may(d.tenant_id, d.role_id, 'approval.edit_and_approve'))
+              and (d.from_member_id = requester
+                   or (coalesce(second, false) and d.from_member_id = author))
+        ) then
+            return 'the member may not approve their own request';
+        end if;
         return 'the member may not approve';
     end if;
     if req_status <> 'pending' then
@@ -292,3 +333,186 @@ create function kazmax_request_has_draft(p_tenant uuid, p_request uuid)
          where tenant_id = p_tenant and id = p_request),
         false);
 $$;
+
+-- The request holds the draft version, or the digest, it asks about.
+-- A pending or approved request that has not been executed becomes superseded
+-- when that subject changes, and the old version or digest stays. An executed
+-- request is left. Filling an empty digest is not a change. A new request is
+-- needed for the new text. A draft request must name the live version.
+create function kazmax_bind_approval_request()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    live integer;
+begin
+    if TG_OP = 'INSERT' and NEW.draft_id is not null then
+        live := kazmax_draft_version(NEW.tenant_id, NEW.draft_id);
+        if NEW.draft_version is null then
+            NEW.draft_version := live;
+        elsif NEW.draft_version is distinct from live then
+            raise exception 'the request does not match the draft';
+        end if;
+    end if;
+    if TG_OP = 'UPDATE'
+       and OLD.executed_at is null
+       and OLD.status in ('pending', 'approved') then
+        if OLD.draft_id is not null and (
+            NEW.draft_id is distinct from OLD.draft_id
+            or NEW.draft_version is distinct from OLD.draft_version) then
+            NEW.status := 'superseded';
+            NEW.draft_id := OLD.draft_id;
+            NEW.draft_version := OLD.draft_version;
+            NEW.subject_digest := OLD.subject_digest;
+        elsif OLD.draft_id is null
+              and OLD.subject_digest <> ''
+              and NEW.subject_digest is distinct from OLD.subject_digest then
+            NEW.status := 'superseded';
+            NEW.subject_digest := OLD.subject_digest;
+        end if;
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger approval_requests_bind
+    before insert or update on approval_requests
+    for each row execute function kazmax_bind_approval_request();
+
+-- A new draft version supersedes requests that asked about the old one.
+create function kazmax_supersede_on_draft()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    if NEW.current_version is distinct from OLD.current_version then
+        update approval_requests
+            set status = 'superseded'
+            where tenant_id = NEW.tenant_id
+              and draft_id = NEW.id
+              and status in ('pending', 'approved')
+              and executed_at is null
+              and draft_version is distinct from NEW.current_version;
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_drafts_supersede_requests
+    after update of current_version on conv_drafts
+    for each row execute function kazmax_supersede_on_draft();
+
+-- True only when this approved request still names the live text and has not
+-- been executed. Governor.permit is the only issuer of a permit, and it refuses
+-- unless this is true. Always true or false.
+create function kazmax_request_permits(p_tenant uuid, p_request uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1
+        from approval_requests r
+        where r.tenant_id = p_tenant
+          and r.id = p_request
+          and r.status = 'approved'
+          and r.executed_at is null
+          and (
+              (r.draft_id is not null
+               and r.draft_version is not null
+               and r.draft_version = kazmax_draft_version(r.tenant_id, r.draft_id))
+              or (r.draft_id is null and r.subject_digest <> '')
+          )
+    );
+$$;
+
+-- Every road into approval_decisions is held to one rule: the member may
+-- decide, the version or digest is the request's, and the member decides once.
+-- The database sets decided_at and delegated_from. A decision does not change.
+create function kazmax_guard_approval_decision()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    reason text;
+    draft uuid;
+    req_version integer;
+    req_digest text;
+    ws uuid;
+    account uuid;
+    org_unit uuid;
+    requester uuid;
+    author uuid;
+    second boolean := false;
+    policy uuid;
+    own_right boolean;
+begin
+    if TG_OP = 'DELETE' then
+        if pg_trigger_depth() = 1 then
+            raise exception 'a decision cannot be deleted';
+        end if;
+        return OLD;
+    end if;
+    if TG_OP = 'UPDATE' then
+        raise exception 'a decision cannot change';
+    end if;
+    reason := kazmax_approval_block(NEW.tenant_id, NEW.decided_by, NEW.request_id);
+    if reason is not null then
+        raise exception '%', reason;
+    end if;
+    select draft_id, draft_version, subject_digest, workspace_id, policy_id, requested_by
+        into draft, req_version, req_digest, ws, policy, requester
+    from approval_requests
+    where tenant_id = NEW.tenant_id and id = NEW.request_id;
+    if NEW.draft_version is not null and NEW.draft_version is distinct from req_version then
+        raise exception 'the decision does not match the request';
+    end if;
+    if NEW.subject_digest <> '' and NEW.subject_digest is distinct from coalesce(req_digest, '') then
+        raise exception 'the decision does not match the request';
+    end if;
+    if draft is not null then
+        if req_version is distinct from kazmax_draft_version(NEW.tenant_id, draft) then
+            raise exception 'the decision does not match the request';
+        end if;
+    elsif coalesce(req_digest, '') = '' then
+        raise exception 'the decision does not match the request';
+    end if;
+    if exists (
+        select 1 from approval_decisions
+        where tenant_id = NEW.tenant_id
+          and request_id = NEW.request_id
+          and decided_by = NEW.decided_by
+    ) then
+        raise exception 'an approval is accepted once';
+    end if;
+    NEW.draft_version := req_version;
+    NEW.subject_digest := coalesce(req_digest, '');
+    NEW.decided_at := now();
+    if policy is not null then
+        select p.account_id, p.second_approver into account, second
+        from approval_policies p
+        where p.tenant_id = NEW.tenant_id and p.id = policy;
+    end if;
+    if draft is not null then
+        author := kazmax_draft_author(NEW.tenant_id, draft);
+        account := kazmax_draft_account(NEW.tenant_id, draft);
+    end if;
+    org_unit := kazmax_workspace_org_unit(NEW.tenant_id, ws);
+    own_right := kazmax_member_may(
+            NEW.tenant_id, NEW.decided_by, 'approval.decide', ws, account, org_unit)
+        or kazmax_member_may(
+            NEW.tenant_id, NEW.decided_by, 'approval.edit_and_approve', ws, account, org_unit);
+    if own_right then
+        NEW.delegated_from := null;
+    else
+        NEW.delegated_from := kazmax_approval_lender(
+            NEW.tenant_id, NEW.decided_by, ws, account, org_unit,
+            requester, author, coalesce(second, false));
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger approval_decisions_guard
+    before insert or update or delete on approval_decisions
+    for each row execute function kazmax_guard_approval_decision();
