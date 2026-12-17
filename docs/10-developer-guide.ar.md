@@ -63,11 +63,28 @@ python scripts/new_module.py channel river --prefix river. --into river-channel
 `river` اسم المنصة. البادئة في الأصل `river.`. كل معرّف تسجّله يبدأ بهذه
 البادئة. الأمر ينسخ القالب ويستبدل اسم العينة `place`.
 
-ثبّت KazmaX أولا، ثم حزمتك:
+KazmaX غير منشور في فهرس حزم. ثبّت هذه النسخة في بيئة افتراضية من جذر
+المستودع. قد تكون البيئة من صنع uv. استخدم الأداة نفسها لـ KazmaX ولحزمتك.
+
+مع uv:
 
 ```text
-pip install -e river
+uv venv
+uv pip install -e .
+uv pip install -e river
 ```
+
+مع pip:
+
+```text
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e .
+.venv\Scripts\python.exe -m pip install -e river
+```
+
+حيث تحفظ البيئة برامجها في `bin`، أمر pip هو
+`.venv/bin/python -m pip install -e .` ثم بايثون نفسه مع
+`-m pip install -e river`.
 
 اسم المدخل هو معرّف الوحدة. في قالب الشبكة هذا المعرّف `river.network`.
 يجب أن يطابق `id` في `module.toml`.
@@ -311,7 +328,7 @@ python -m kazmax.testing river.network
 [src/kazmax/testing/channel.py](../src/kazmax/testing/channel.py)، ويطبّق
 الترحيلات على Postgres جديد يستمع على 127.0.0.1، ويقرأ كل جدول من جداولك
 بدور ليس مستخدما فائقا. يجب أن يستطيع Docker تشغيل
-`pgvector/pgvector:pg16`. تُزال الحاوية في النهاية. لا تُستدعى شبكة حية.
+`pgvector/pgvector:pg18`. تُزال الحاوية في النهاية. لا تُستدعى شبكة حية.
 
 النجاح سطر واحد: `No problems. لا مشكلات.`
 

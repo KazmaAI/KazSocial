@@ -14,9 +14,12 @@ def test_the_demo_command_prints_the_personal_path() -> None:
     """English and Arabic steps are printed, and the container is gone."""
     env = os.environ.copy()
     env.pop("KAZMAX_TEST_DATABASE", None)
+    env["PYTHONIOENCODING"] = "cp1252"
+    env["PYTHONUTF8"] = "0"
     proc = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "demo.py")],
-        cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=180,
+        cwd=ROOT, env=env, capture_output=True, timeout=180,
+        text=True, encoding="utf-8", errors="replace",
     )
     assert proc.returncode == 0, (proc.stdout[-500:], proc.stderr[-500:])
     assert "The reply was published." in proc.stdout

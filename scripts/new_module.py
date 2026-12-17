@@ -95,8 +95,17 @@ def _rename(path: Path, pairs: tuple[tuple[str, str], ...]) -> None:
         path.rename(path.with_name(renamed))
 
 
+def _utf8_stdio() -> None:
+    """Write UTF-8 even when the console encoding cannot hold Arabic."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None or not hasattr(stream, "reconfigure"):
+            continue
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
     """The command line. ``--into`` is the new folder."""
+    _utf8_stdio()
     parser = argparse.ArgumentParser(description="Copy a KazmaX module starter.")
     parser.add_argument("kind", choices=("network", "channel"))
     parser.add_argument("name", help="lowercase platform name, such as river")

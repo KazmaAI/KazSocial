@@ -14,6 +14,7 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 parts 1 and 2 are done: the starters, the check, and the guide.
+The check writes UTF-8 on a cp1252 console and uses Postgres 18.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
 through psycopg. Outbound HTTP goes through the pinned client. An
 empty webhook secret refuses the update. The live account is the
@@ -316,6 +317,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 10 repair. The check, `scripts/new_module.py`, and
+  `scripts/demo.py` write UTF-8 when the console is cp1252. The tests
+  force that encoding on the child. The check's database image is
+  `pgvector/pgvector:pg18`. The guides say how to install KazmaX from a
+  checkout, including a uv environment. 1,947 tests. 2,695 options. The
+  schema loaded. Next: the proof.
 - **17 Dec 2026**, step 10 part 2. The developer guide in English and
   Arabic. Runnable examples are copied from the starters and executed.
   Catalogue copy in lower modules no longer names a platform.

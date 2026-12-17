@@ -23,6 +23,22 @@ _TENANT = "00000000-0000-7000-8000-0000000000a2"
 _WORKSPACE = "00000000-0000-7000-8000-0000000000a3"
 
 
+def _utf8_stdio() -> None:
+    """Write UTF-8 even when the console encoding cannot hold Arabic."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None or not hasattr(stream, "reconfigure"):
+            continue
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _run_cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
+    """Run a command and decode its output as UTF-8."""
+    return subprocess.run(
+        args, capture_output=True, check=False,
+        text=True, encoding="utf-8", errors="replace",
+    )
+
+
 def say(en: str, ar: str) -> None:
     """One step, in both languages."""
     print(f"{en} / {ar}", flush=True)
@@ -30,24 +46,22 @@ def say(en: str, ar: str) -> None:
 
 def main() -> int:
     """Start Postgres, run the path, and always remove the container."""
+    _utf8_stdio()
     owned = False
     try:
         password = "kazmax-demo-password"
-        subprocess.run(["docker", "rm", "-f", _CONTAINER], capture_output=True, check=False)
-        proc = subprocess.run(
+        _run_cmd(["docker", "rm", "-f", _CONTAINER])
+        proc = _run_cmd(
             [
                 "docker", "run", "-d", "--name", _CONTAINER, "--rm", "-p", "127.0.0.1::5432",
                 "-e", f"POSTGRES_PASSWORD={password}", "pgvector/pgvector:pg18",
             ],
-            capture_output=True, text=True, check=False,
         )
         if proc.returncode != 0:
             say("Postgres did not start.", "لم تبدأ قاعدة البيانات.")
             return 1
         owned = True
-        mapped = subprocess.run(
-            ["docker", "port", _CONTAINER, "5432"], capture_output=True, text=True, check=False,
-        )
+        mapped = _run_cmd(["docker", "port", _CONTAINER, "5432"])
         binding = mapped.stdout.strip().splitlines()[0]
         if not binding.startswith("127.0.0.1:"):
             say("The database port is not local.", "منفذ قاعدة البيانات ليس محليا.")
@@ -57,7 +71,7 @@ def main() -> int:
         return _run(lambda: _demo(admin))
     finally:
         if owned:
-            subprocess.run(["docker", "stop", _CONTAINER], capture_output=True, check=False)
+            _run_cmd(["docker", "stop", _CONTAINER])
 
 
 def _run(build):
@@ -265,5 +279,4 @@ class _Rules:
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
     raise SystemExit(main())

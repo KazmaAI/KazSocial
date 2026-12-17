@@ -9,6 +9,7 @@ No live network is called.
 from __future__ import annotations
 
 import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Sequence
@@ -16,7 +17,7 @@ from dataclasses import dataclass
 
 from kazmax.kernel.loader import ModuleInfo
 
-_IMAGE = "pgvector/pgvector:pg16"
+_IMAGE = "pgvector/pgvector:pg18"
 _CONTAINER = "kazmax-module-check"
 _DATABASE = "kazmax_check_test"
 _TENANT = "00000000-0000-7000-8000-0000000000c1"
@@ -262,9 +263,18 @@ def ordered_migrations(modules: Sequence[ModuleInfo]) -> list[tuple[str, object]
     return found
 
 
+def _utf8_stdio() -> None:
+    """Write UTF-8 even when the console encoding cannot hold Arabic."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None or not hasattr(stream, "reconfigure"):
+            continue
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def _docker(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["docker", *args], capture_output=True, text=True, check=False,
+        ["docker", *args], capture_output=True, check=False,
+        text=True, encoding="utf-8", errors="replace",
     )
 
 
@@ -591,6 +601,7 @@ def check(wanted: Sequence[str]) -> list[Explained]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Print problems and return 0 when there are none."""
+    _utf8_stdio()
     try:
         found = check(() if argv is None else argv)
     except Exception as exc:  # a failure of the check itself, still in both languages

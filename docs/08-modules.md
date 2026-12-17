@@ -1816,6 +1816,10 @@ Still before wiring anything:
     `tests/test_doc_paths.py`. That test also checks that every path the
     two guides name exists. Catalogue copy in lower modules no longer
     names a platform. `KEPT_UNTIL` is empty.
+    **Repair, 17 Dec 2026.** The check, `scripts/new_module.py`, and
+    `scripts/demo.py` write UTF-8 even when the console is cp1252.
+    Subprocess output is decoded as UTF-8. The disposable database image
+    is `pgvector/pgvector:pg18`, the same image as the other tests.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

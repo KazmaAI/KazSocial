@@ -69,11 +69,29 @@ python scripts/new_module.py channel river --prefix river. --into river-channel
 you register must start with that prefix. The command copies the starter
 and replaces the sample name `place`.
 
-Install KazmaX first, then your package:
+KazmaX is not published on a package index. Install this checkout into a
+virtual environment, from the repository root. The environment may be one
+that uv made. Use that same tool for KazmaX and for your package.
+
+With uv:
 
 ```text
-pip install -e river
+uv venv
+uv pip install -e .
+uv pip install -e river
 ```
+
+With pip:
+
+```text
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e .
+.venv\Scripts\python.exe -m pip install -e river
+```
+
+Where a virtual environment keeps its programs in `bin`, the pip command
+is `.venv/bin/python -m pip install -e .` and then the same python with
+`-m pip install -e river`.
 
 The entry point name is the module id. For the network starter that id is
 `river.network`. It must match `id` in `module.toml`.
@@ -323,7 +341,7 @@ entry point beside the built-in modules, runs
 [src/kazmax/testing/channel.py](../src/kazmax/testing/channel.py), applies
 migrations on a new Postgres that listens on 127.0.0.1, and reads each of
 your tables as a role that is not a superuser. Docker must be able to run
-`pgvector/pgvector:pg16`. The container is removed at the end. No live
+`pgvector/pgvector:pg18`. The container is removed at the end. No live
 network is called.
 
 Success is one line: `No problems. لا مشكلات.`

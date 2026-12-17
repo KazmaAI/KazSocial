@@ -40,8 +40,19 @@ def _filled(dest: Path, kind: str) -> None:
     assert f'id = "river.{kind}"' in text
 
 
-def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, check=False, capture_output=True, text=True)
+def _cp1252(env: dict[str, str]) -> dict[str, str]:
+    """A console that cannot encode Arabic, unless the command switches to UTF-8."""
+    child = dict(env)
+    child["PYTHONIOENCODING"] = "cp1252"
+    child["PYTHONUTF8"] = "0"
+    return child
+
+
+def _run(args: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        args, check=False, capture_output=True, env=env,
+        text=True, encoding="utf-8", errors="replace",
+    )
 
 
 def _install_command(python: str, dest: Path) -> list[str]:
@@ -68,16 +79,19 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
     script = str(_ROOT / "scripts" / "new_module.py")
     for kind in ("network", "channel"):
         dest = tmp_path / kind
-        copied = _run([python, script, kind, "river", "--into", str(dest)])
+        copied = _run(
+            [python, script, kind, "river", "--into", str(dest)],
+            _cp1252(dict(os.environ)),
+        )
         assert copied.returncode == 0, copied.stderr
         _filled(dest, kind)
         installed = _run(_install_command(python, dest))
         assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
         dist = f"kazmax-river-{kind}"
         try:
-            checked = subprocess.run(
+            checked = _run(
                 [python, "-m", "kazmax.testing", f"river.{kind}"],
-                check=False, capture_output=True, text=True, env=env,
+                _cp1252(env),
             )
             assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
             assert "No problems." in checked.stdout
