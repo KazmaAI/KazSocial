@@ -1706,9 +1706,15 @@ Still before wiring anything:
    polling, first on the simulator, then on a live account; a local model;
    approvals in Telegram; Postgres. A module's contract becomes `frozen`
    only once a working path runs through it.
-   **First task.** After `MigrationRunner.upgrade` applies the migrations,
-   call `install_rules`. The call is `profiles.rules.install`. It reads the
-   registries, so it is not a pure database step, and the runner is unwired.
+   **First task, done 17 Dec 2026.** `kazmax.start` builds the registries
+   from the installed modules, including the `kazmax.modules` entry points,
+   then calls `MigrationRunner.upgrade`, then `profiles.rules.install`.
+   The call reads the registries, so it is not a pure database step.
+   A broken registry, a migration file that changed after it was applied,
+   a failed install and a stale install each raise, and start returns
+   nothing the process may serve. The migrator uses the same `psql`
+   command as the schema test: the disposable container publishes no
+   host port. The Personal path is next.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

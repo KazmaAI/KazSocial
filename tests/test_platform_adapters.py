@@ -19,6 +19,7 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
 from kazmax.kernel.loader import find_builtin
+from kazmax.kernel.options import Status
 from kazmax.options.registry import by_id
 from kazmax.options.areas.platform import OPTIONS
 from kazmax.kernel.base import Adapter, Port, is_tenantless
@@ -119,6 +120,8 @@ def method_problems(port: type[Port]) -> list[str]:
 
 ADAPTERS = _adapters()
 PORTS = _ports()
+#: A wired adapter is proved by its own tests. A stub still raises NotWired.
+STUBS = [cls for cls in ADAPTERS if BY_ID[cls.option_id].status is not Status.WIRED]
 
 
 def test_there_are_adapters_and_ports() -> None:
@@ -126,7 +129,7 @@ def test_there_are_adapters_and_ports() -> None:
     assert len(PORTS) > 40
 
 
-@pytest.mark.parametrize("cls", ADAPTERS, ids=lambda c: c.__name__)
+@pytest.mark.parametrize("cls", STUBS, ids=lambda c: c.__name__)
 def test_every_adapter_is_a_stub_raising_its_option(cls: type[Adapter]) -> None:
     assert stub_problems(cls) == []
 
@@ -147,10 +150,12 @@ def test_stub_constructors_and_bodies_are_the_adapters_own() -> None:
     for cls in ADAPTERS:
         assert "__init__" not in vars(cls), f"{cls.__name__} overrides the constructor"
         source = inspect.getsource(cls)
+        assert "option_id = " in source
+        if BY_ID[cls.option_id].status is Status.WIRED:
+            continue
         for name in _port_methods(cls):
             body = inspect.getsource(getattr(cls, name)).rstrip().splitlines()[-1].strip()
             assert body == "self._not_wired()", f"{cls.__name__}.{name}: {body}"
-        assert "option_id = " in source
 
 
 def test_every_port_has_an_adapter() -> None:

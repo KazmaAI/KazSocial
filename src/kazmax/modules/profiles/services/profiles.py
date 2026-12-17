@@ -11,11 +11,12 @@ import tomllib
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import Protocol
 
-from kazmax.kernel.errors import not_wired
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
-from kazmax.kernel.registry import RegistryKind, Registries, declarations
+from kazmax.kernel.registry import RegistryKind, Registries, declarations, registries_at_start
 from kazmax.modules.profiles.ports import (
     Notice,
     Profile,
@@ -593,13 +594,66 @@ def setting_choice_sql(registries: Registries, tenant_id: str, key: str, value: 
     )
 
 
-async def install_rules_at_start():
-    """Where a real start installs the rules: after the migration runner upgrades.
+class StartRefused(ConfigError):
+    """A start step failed. The process must not serve."""
 
-    The runner is unwired. This call reads the registries, so it is not a pure
-    database step. It is the first task of step 9.
+
+class RulesDb(Protocol):
+    """The statements that install the rules and read them back. Not a migration."""
+
+    async def execute(self, sql: str) -> None:
+        """Run one statement."""
+
+    async def fetch_text(self, sql: str) -> str:
+        """The text of one selected value."""
+
+
+def _installed_modules(modules: Sequence[ModuleInfo] | None) -> tuple[ModuleInfo, ...]:
+    """*modules*, or the modules installed in this process, entry points included."""
+    if modules is not None:
+        return tuple(modules)
+    from kazmax.kernel import loader
+
+    return loader.find_modules()
+
+
+async def refuse_unless_current(db: RulesDb, modules: Sequence[ModuleInfo] | None = None) -> None:
+    """Refuse when the install row is missing, its digest differs, or its modules differ.
+
+    A stale or missing install does not count as ready. The database raises on
+    the same stale digest. This check is what a start uses before it serves.
     """
-    not_wired("profiles.rules.install")
+    installed = _installed_modules(modules)
+    expected = _installed_json(installed)
+    state = await db.fetch_text(
+        "select case "
+        "when (select count(*) from profile_rule_installs) <> 1 then 'missing' "
+        "when (select digest from profile_rule_installs) is distinct from kazmax_rules_digest() "
+        "then 'stale' "
+        "when (select modules from profile_rule_installs) is distinct from "
+        f"kazmax_rules_modules({expected}) then 'stale' "
+        "else 'ok' end"
+    )
+    if state.strip() != "ok":
+        raise ProfileRefused(_problem("rules", _say(
+            "The rules are stale or were not installed.",
+            "القواعد بائدة أو غير مثبتة.",
+        )))
+
+
+async def install_rules_at_start(
+    db: RulesDb, modules: Sequence[ModuleInfo] | None = None,
+) -> None:
+    """Install the rules from the registries, then refuse unless that install is current.
+
+    A real start calls this after the migration runner upgrades. The registries
+    include the ``kazmax.modules`` entry points. A failed statement or a row
+    that does not match the registries raises, and the caller must not serve.
+    """
+    installed = _installed_modules(modules)
+    registries = registries_at_start(installed)
+    await db.execute(install_rules(registries, installed))
+    await refuse_unless_current(db, installed)
 
 
 def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:

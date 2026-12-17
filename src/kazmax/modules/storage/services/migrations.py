@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from kazmax.kernel.errors import ConfigError, not_wired
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.loader import ModuleInfo, dependency_order, find_builtin
 from kazmax.kernel.sql import migration_files
 from kazmax.modules.storage.ports import LEGACY_SOURCE, MigrationPort, MigrationRecord
@@ -120,9 +120,21 @@ class MigrationRunner:
         self._migrations = migrations
 
     async def upgrade(self, *, target: str | None = None, dry_run: bool = False) -> list[MigrationRecord]:
-        """Verify the applied files, then apply what is pending up to *target*."""
-        not_wired("storage.migrations.runner")
+        """Verify the applied files, then apply what is pending up to *target*.
+
+        A file that changed after it was applied refuses the run. Nothing is
+        applied in that case.
+        """
+        problems = await self._migrations.verify()
+        if problems:
+            raise ConfigError(
+                "A migration changed after it was applied, so KazmaX will not migrate. "
+                "تغير ترحيل بعد تطبيقه، ولن يرحّل KazmaX. " + "; ".join(problems)
+            )
+        return await self._migrations.apply(target=target, dry_run=dry_run)
 
     async def status(self) -> tuple[list[MigrationRecord], list[MigrationRecord], list[str]]:
         """Applied, pending, and problems."""
-        not_wired("storage.migrations.runner")
+        applied = await self._migrations.applied()
+        pending = await self._migrations.pending()
+        return applied, pending, await self._migrations.verify()

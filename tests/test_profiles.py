@@ -421,18 +421,6 @@ def test_the_installer_copies_registries_and_an_outside_module(
     assert '"module_id":"outside","requires_id":"storage"' in outside
 
 
-def test_a_start_does_not_install_the_rules_yet() -> None:
-    """The runner would call this after upgrade. The call is not wired."""
-    import asyncio
-
-    from kazmax.kernel.errors import NotWired
-    from kazmax.modules.profiles.services.profiles import install_rules_at_start
-
-    with pytest.raises(NotWired) as caught:
-        asyncio.run(install_rules_at_start())
-    assert caught.value.option_id == "profiles.rules.install"
-
-
 def test_a_broken_extends_chain_is_refused() -> None:
     child = _profile("profiles.child", extends="profiles.parent")
     parent = _profile("profiles.parent", extends="profiles.child")

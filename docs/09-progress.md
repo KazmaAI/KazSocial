@@ -12,15 +12,16 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is complete. Step 8 is complete. Mismatch count 0.
-`core.text.fold` is wired. Step 9 needs its own GO.*
+Step 7 is complete. Step 8 is complete. Step 9 has started.
+Mismatch count 0. `core.text.fold` is wired. The start path is wired.
+The Personal path is next.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,925 pass, including the schema load when
+- **Tests:** 1,930 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -100,18 +101,24 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up: step 9
 
-Step 8 is complete. Nothing is wired. Step 9 needs its own GO. The web UI
-stack is still waiting on the owner. The open questions in docs/08 are
-still waiting on X.
-
-**First task.** After `MigrationRunner.upgrade` applies the migrations,
-call `install_rules`. The call is `profiles.rules.install`. It reads the
-registries, so it is not a pure database step, and the runner is unwired.
+Step 8 is complete. Step 9 has its GO, on the simulator only. The first
+task is done: `kazmax.start` builds the registries from the installed
+modules, entry points included, then `MigrationRunner.upgrade`, then
+`profiles.rules.install`. A broken registry, a changed migration file, a
+failed install and a stale install each refuse, and nothing is returned
+to serve. The web UI stack is still waiting on the owner. The open
+questions in docs/08 are still waiting on X.
 
 The rest of step 9, from docs/08: the first working path is the Personal
 profile, X summons and mentions by polling, first on the simulator, then
 on a live account; a local model; approvals in Telegram; Postgres. A
 module's contract becomes `frozen` only once a working path runs through it.
+
+**Next.** The Personal profile on the simulator: a made-up organisation,
+a simulated X account, polling a summon and a mention once each, a fenced
+draft from the local model, the governor's floors in order, a permit, and
+the reply through the effect journal. Then the Company profile with
+Telegram approval. Then one command that runs the Personal path.
 
 ## Record of step 6, kept for the rules
 
@@ -266,6 +273,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 9, start. Registries, migrations and the rules run
+  in one start, and a stale or failed step refuses to serve. 1,930 tests.
+  2,695 options. The schema loaded. Wired: `storage.migrations.postgres`,
+  `storage.migrations.runner`, `profiles.rules.install`. Next: the Personal
+  path on the simulator.
 - **17 Dec 2026**, step 8, the leftovers. Event types are a registry.
   X-only events, the Community Notes flag and the plugin installation
   record live in their modules. Shared names are neutral. `kazmax.authz`

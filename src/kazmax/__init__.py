@@ -9,4 +9,64 @@ the core: see ``docs/06-architecture.md``.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 __version__ = "0.0.0"
+
+
+def _say(en: str, ar: str) -> str:
+    return f"{en} {ar}"
+
+
+_REGISTRIES = _say(
+    "The registries could not be built, so KazmaX will not serve.",
+    "تعذر بناء السجلات، ولن يعمل KazmaX.",
+)
+_MIGRATIONS = _say(
+    "The migrations failed, so KazmaX will not serve.",
+    "فشل الترحيل، ولن يعمل KazmaX.",
+)
+_RULES = _say(
+    "The rules were not installed, so KazmaX will not serve.",
+    "لم تُثبَّت القواعد، ولن يعمل KazmaX.",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Started:
+    """A start that finished. Only this object means the process may serve."""
+
+    registries: object
+    modules: tuple[object, ...]
+    applied: tuple[object, ...]
+
+
+async def start(migrations: object, db: object) -> Started:
+    """Build the registries, apply the migrations, then install the rules.
+
+    The registries come from the installed modules, including the
+    ``kazmax.modules`` entry points. ``MigrationRunner.upgrade`` runs before
+    ``install_rules``. Any failed step raises ``StartRefused``. The caller
+    must not serve unless this function returns.
+    """
+    from kazmax.kernel import loader
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import StartRefused, install_rules_at_start
+    from kazmax.modules.storage.services.migrations import MigrationRunner
+
+    modules = loader.find_modules()
+    try:
+        registries = registries_at_start(modules)
+    except ConfigError as exc:
+        raise StartRefused(_REGISTRIES) from exc
+    runner = MigrationRunner(migrations)
+    try:
+        applied = await runner.upgrade()
+    except Exception as exc:
+        raise StartRefused(_MIGRATIONS) from exc
+    try:
+        await install_rules_at_start(db, modules)
+    except Exception as exc:
+        raise StartRefused(_RULES) from exc
+    return Started(registries, tuple(modules), tuple(applied))

@@ -64,11 +64,13 @@ OPTIONS: tuple[Option, ...] = (
         "storage.migrations.postgres", _M,
         B("Schema migrations for Postgres", "ترحيلات المخطط لبوستغريس"),
         "py:kazmax.modules.storage.adapters.postgres:PostgresMigrator",
+        status=Status.WIRED,
         requires=("storage.postgres",),
     ),
     Option(
         "storage.migrations.runner", _M, B("Migration runner", "مشغّل الترحيلات"),
         "py:kazmax.modules.storage.services.migrations:MigrationRunner.upgrade",
+        status=Status.WIRED,
         requires=("storage.migrations.postgres",),
     ),
     Option(

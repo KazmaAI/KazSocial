@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "profiles"
 _LOAD = "py:kazmax.modules.profiles.services.profiles:load_profile"
@@ -18,6 +18,8 @@ OPTIONS: tuple[Option, ...] = (
         _M + ".rules.install", _M,
         B("Install the rules at start", "تثبيت القواعد عند البدء"),
         "py:kazmax.modules.profiles.services.profiles:install_rules_at_start",
+        status=Status.WIRED,
+        requires=("storage.migrations.runner",),
     ),
     Option(
         _M + ".table.profile_installs", _M,
