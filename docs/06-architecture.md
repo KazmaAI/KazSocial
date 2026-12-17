@@ -91,7 +91,8 @@ the vault (`secret_refs`).
 `conv_private_kinds` (interaction kinds that require private visibility),
 `profile_locks` (floors and held options; not an organisation's toggles),
 `profile_module_requires` (a module requires another),
-`setting_bounds` (the numeric floor of a setting).
+`setting_bounds` (the numeric floor of a setting),
+`public_actions` (action kinds that are public, filled from the registries).
 
 `tenant_routes` is the only global table that names a tenant. It maps an
 outside key to its organisation for the work that arrives before any
@@ -102,7 +103,7 @@ app's bot or app id, a webhook endpoint id, an API key's prefix. Each row is
 | Group | Tables |
 |---|---|
 | Tenancy | `org_units` (a tree of departments under the organisation), `workspaces`, `members`, `member_roles`, `roles` (built-in and custom), `role_permissions`, `invitations`, `tenant_domains` (verified email domains), `tenant_settings`, `workspace_settings`, `feature_flags`, `member_preferences` (language, theme, numerals, time zone, calendar) |
-| Profiles | `profile_installs` (which profile and version an organisation applied), `profile_modules` (the modules it then has on), `profile_options` (the options it then has on or off; floors are not rows) |
+| Profiles | `profile_installs` (which profile and version an organisation applied), `profile_modules` (the modules it then has on), `profile_options` (the options it then has on or off; floors are not rows), `profile_resets` (the profile, version and choices a reset replaced) |
 | Identity | `sso_connections` (OIDC, SAML, LDAP per tenant), `scim_tokens`, `api_keys`, `service_accounts`, `ip_allowlists`, `mfa_policies`, `workload_identities` (cloud workload sign-in), `access_reviews`, `access_review_items`, `role_elevations` (time-limited elevated roles), `separation_rules` (duties one person may not combine), `oauth_clients`, `oauth_grants` |
 | Instagram, WhatsApp, Messenger | `instagram_account_details`, `whatsapp_account_details`, `messenger_account_details` |
 | X | `x_apps` (an organisation's own X developer app), `x_account_details`, `x_tokens`, `x_auth_attempts` (sign-in attempts: state and the PKCE verifier reference, short-lived), `x_posts` (a quoted post or a thread post that is not itself an interaction), `x_threads`, `x_thread_items`, `x_media`, `x_polls`, `x_chat_state` (whether an X Chat thread is encrypted), `x_lists`, `x_spaces`, `x_communities`, `x_bookmarks`, `x_likes`, `x_monitors` (searches, keywords, trends and news watched), `x_monitor_matches`, `x_stream_rules`, `x_webhook_subscriptions`, `x_account_activity_events`, `x_quota_ledger`, `x_usage_snapshots`, `x_compliance_jobs`, `x_post_metrics`, `x_user_metrics`, `x_trends_snapshots`, `x_community_notes` |

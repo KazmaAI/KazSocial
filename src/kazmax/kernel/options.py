@@ -41,3 +41,6 @@ class Option:
     requires: tuple[str, ...] = ()
     #: One line on what it is, where it comes from or what limits it.
     notes: str = ""
+    #: True when a model provider runs on the organisation's machine.
+    #: False means outside, including when that is not known.
+    local: bool = False

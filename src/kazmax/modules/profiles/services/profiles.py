@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import tomllib
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from kazmax.kernel.i18n import Bilingual
@@ -26,17 +27,7 @@ _SAFE = re.compile(r"[A-Za-z0-9_.]+")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _KEYS = frozenset({
     "id", "version", "extends", "title_en", "title_ar",
-    "modules", "options_on", "options_off", "settings", "notices",
-})
-
-#: Model options that run on the organisation's own machine.
-#: Any other ``model.provider.*`` is an outside model and is not a default.
-LOCAL_MODELS = frozenset({
-    "model.provider.ollama",
-    "model.provider.vllm",
-    "model.provider.llamacpp",
-    "model.provider.lmstudio",
-    "model.provider.faster_whisper",
+    "modules", "options_on", "options_off", "settings", "notices", "inputs",
 })
 
 
@@ -196,6 +187,7 @@ def load_profile(path: Path) -> Profile:
         _strings(data.get("options_off", []), "options_off"),
         tuple(settings_raw.items()),
         tuple(notices),
+        _strings(data.get("inputs", []), "inputs"),
     )
 
 
@@ -216,11 +208,14 @@ def _chain(profile: Profile, profiles: Mapping[str, Profile]) -> tuple[Profile, 
         current = parent
 
 
-def _merged(chain: Sequence[Profile]) -> tuple[list[str], dict[str, bool], dict[str, object], list[Notice]]:
+def _merged(
+    chain: Sequence[Profile],
+) -> tuple[list[str], dict[str, bool], dict[str, object], list[Notice], list[str]]:
     modules: list[str] = []
     options: dict[str, bool] = {}
     settings: dict[str, object] = {}
     notices: list[Notice] = []
+    inputs: list[str] = []
     for item in chain:
         modules.extend(item.modules)
         for option_id in item.options_off:
@@ -229,7 +224,10 @@ def _merged(chain: Sequence[Profile]) -> tuple[list[str], dict[str, bool], dict[
             options[option_id] = True
         settings.update(dict(item.settings))
         notices.extend(item.notices)
-    return modules, options, settings, notices
+        for key in item.inputs:
+            if key not in inputs:
+                inputs.append(key)
+    return modules, options, settings, notices, inputs
 
 
 def _closure(named: Sequence[str], by_id: Mapping[str, ModuleInfo]) -> tuple[set[str], list[ProfileProblem]]:
@@ -279,8 +277,19 @@ def _owner(registries: Registries, entry_id: str) -> str | None:
     return None
 
 
-def _outside_model(option_id: str) -> bool:
-    return option_id.startswith("model.provider.") and option_id not in LOCAL_MODELS
+def _outside_model(registries: Registries, option_id: str) -> bool:
+    """A model provider is outside unless its option says it runs here.
+
+    An id that is not registered is outside. ``local`` false is outside,
+    including a provider whose endpoint is not known.
+    """
+    if not option_id.startswith("model.provider."):
+        return False
+    try:
+        entry = registries.get(RegistryKind.OPTIONS, option_id)
+    except KeyError:
+        return True
+    return getattr(entry.value, "local", False) is not True
 
 
 def _beyond_value(registries: Registries, key: str, value: object) -> bool:
@@ -312,7 +321,7 @@ def examine(
     chain = _chain(profile, profiles)
     if isinstance(chain, ProfileProblem):
         return (chain,), None
-    named, options, settings, notices = _merged(chain)
+    named, options, settings, notices, inputs = _merged(chain)
     by_id = {module.id: module for module in modules}
     enabled, missing = _closure(named, by_id)
     floors = _floor_ids(registries)
@@ -325,7 +334,7 @@ def examine(
     for option_id in on:
         if option_id in held:
             found.append(_held(option_id, held[option_id]))
-        elif _outside_model(option_id):
+        elif _outside_model(registries, option_id):
             found.append(_outside(option_id))
         elif option_id not in option_ids and option_id not in floors:
             found.append(_unknown(option_id))
@@ -336,7 +345,7 @@ def examine(
             found.append(_unknown(option_id))
     present = {module_id for module_id in enabled if module_id in by_id}
     for option_id in on:
-        if option_id in held or _outside_model(option_id):
+        if option_id in held or _outside_model(registries, option_id):
             continue
         owner = _owner(registries, option_id)
         if owner is not None and owner not in present:
@@ -354,6 +363,13 @@ def examine(
             found.append(_needs(key, owner))
         elif _beyond_value(registries, key, settings[key]):
             found.append(_beyond(key))
+    for key in inputs:
+        if key not in setting_ids:
+            found.append(_unknown(key))
+            continue
+        owner = _owner(registries, key)
+        if owner is not None and owner not in present:
+            found.append(_needs(key, owner))
     if found:
         return tuple(found), None
     resolved_on = tuple(sorted(set(on) | set(floor_on)))
@@ -367,6 +383,7 @@ def examine(
         tuple(off),
         tuple(sorted(settings.items())),
         tuple(notices),
+        tuple(inputs),
     )
     return (), resolved
 
@@ -382,6 +399,12 @@ def problems(
     return found
 
 
+def _missing_input(key: str) -> ProfileProblem:
+    return _problem("missing_input", _say(
+        f"The installer must supply '{key}'.",
+        f"يجب على المثبّت تقديم '{key}'."))
+
+
 def apply_profile(
     profile: Profile,
     profiles: Mapping[str, Profile],
@@ -389,12 +412,34 @@ def apply_profile(
     registries: Registries,
     tenant_id: str,
     write: Callable[[str], None],
+    *,
+    reset: bool = False,
+    supplied: Mapping[str, object] | None = None,
 ) -> Resolved:
-    """Write *profile* for one organisation. A refusal writes nothing."""
+    """Write *profile* for one organisation. A refusal writes nothing.
+
+    ``reset`` replaces an install that is already there. Without it the
+    database refuses, and the organisation's later choices stay.
+    ``supplied`` fills the inputs the profile declares. A missing one refuses.
+    """
     found, resolved = examine(profile, profiles, modules, registries)
     if found or resolved is None:
         raise ProfileRefused(found[0])
-    write(application_sql(resolved, tenant_id))
+    given = dict(supplied or {})
+    extra = sorted(set(given) - set(resolved.inputs))
+    if extra:
+        raise ProfileRefused(_unknown(extra[0]))
+    missing = [key for key in resolved.inputs if key not in given]
+    if missing:
+        raise ProfileRefused(_missing_input(missing[0]))
+    for key, value in given.items():
+        if _beyond_value(registries, key, value):
+            raise ProfileRefused(_beyond(key))
+    if given:
+        merged = dict(resolved.settings)
+        merged.update(given)
+        resolved = replace(resolved, settings=tuple(sorted(merged.items())))
+    write(application_sql(resolved, tenant_id, reset))
     return resolved
 
 
@@ -427,8 +472,11 @@ def _sql_settings(settings: Sequence[tuple[str, object]]) -> str:
     return "'{" + ", ".join(parts) + "}'::jsonb"
 
 
-def application_sql(resolved: Resolved, tenant_id: str) -> str:
-    """The statement that records *resolved* for *tenant_id*. It does not run it."""
+def application_sql(resolved: Resolved, tenant_id: str, reset: bool = False) -> str:
+    """The statement that records *resolved* for *tenant_id*. It does not run it.
+
+    ``reset`` false refuses when an install is already there, and writes nothing.
+    """
     if not _UUID.fullmatch(tenant_id):
         raise ProfileRefused(_problem("unknown_id", _say(
             "The organisation id is not valid.", "معرّف الجهة غير صالح.")))
@@ -439,11 +487,10 @@ def application_sql(resolved: Resolved, tenant_id: str) -> str:
     turned_on = _sql_list(resolved.stored_options)
     turned_off = _sql_list(resolved.options_off)
     settings = _sql_settings(resolved.settings)
+    flag = "true" if reset else "false"
     return (
-        "do $$\nbegin\n"
-        f"    perform kazmax_apply_profile('{tenant_id}', '{resolved.id}', "
-        f"'{resolved.version}', {modules}, {turned_on}, {turned_off}, {settings});\n"
-        "end $$;"
+        f"select kazmax_apply_profile('{tenant_id}', '{resolved.id}', "
+        f"'{resolved.version}', {modules}, {turned_on}, {turned_off}, {settings}, {flag});"
     )
 
 
@@ -539,11 +586,11 @@ def setting_choice_sql(registries: Registries, tenant_id: str, key: str, value: 
 def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
     """Replace the lock, requirement and bound rows from the registries and the manifests.
 
-    An outside module reaches those tables by declaring ``FLOORS`` and ``HELD``,
-    by naming ``requires`` in its manifest, and by setting ``minimum`` or
-    ``maximum`` on a setting. ``registries_at_start`` includes the
-    ``kazmax.modules`` entry points, and the next call inserts those ids.
-    The migration does not name them.
+    An outside module reaches those tables by declaring ``FLOORS``, ``HELD``
+    and ``PUBLIC_ACTIONS``, by naming ``requires`` in its manifest, and by
+    setting ``minimum`` or ``maximum`` on a setting. ``registries_at_start``
+    includes the ``kazmax.modules`` entry points, and the next call inserts
+    those ids. The migration does not name them.
     """
     locks: list[tuple[str, str, str]] = []
     seen: set[str] = set()
@@ -579,7 +626,12 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
         if minimum is None and maximum is None:
             continue
         bounds.append((entry.id, minimum, maximum))
-    return _rules_sql(locks, edges, bounds)
+    public = [
+        (entry.id, entry.module)
+        for entry in registries.entries
+        if entry.kind is RegistryKind.PUBLIC_ACTIONS
+    ]
+    return _rules_sql(locks, edges, bounds, public)
 
 
 def _quoted(value: str) -> str:
@@ -592,11 +644,13 @@ def _rules_sql(
     locks: Sequence[tuple[str, str, str]],
     edges: Sequence[tuple[str, str]],
     bounds: Sequence[tuple[str, int | None, int | None]],
+    public: Sequence[tuple[str, str]] = (),
 ) -> str:
     parts = [
         "delete from profile_locks;",
         "delete from profile_module_requires;",
         "delete from setting_bounds;",
+        "delete from public_actions;",
     ]
     if locks:
         rows = ",\n".join(
@@ -622,6 +676,20 @@ def _rules_sql(
             rows.append(f"    (gen_random_uuid(), {_quoted(key)}, {low}, {high})")
         parts.append(
             "insert into setting_bounds (id, key, minimum, maximum) values\n"
+            + ",\n".join(rows) + ";"
+        )
+    if public:
+        seen_public: set[str] = set()
+        rows = []
+        for action_id, module_id in sorted(public):
+            if action_id in seen_public:
+                continue
+            seen_public.add(action_id)
+            rows.append(
+                f"    (gen_random_uuid(), {_quoted(action_id)}, {_quoted(module_id)})"
+            )
+        parts.append(
+            "insert into public_actions (id, action_id, module_id) values\n"
             + ",\n".join(rows) + ";"
         )
     return "\n".join(parts) + "\n"

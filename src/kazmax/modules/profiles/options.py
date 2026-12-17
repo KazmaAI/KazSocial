@@ -44,4 +44,14 @@ OPTIONS: tuple[Option, ...] = (
         B("Table: setting floors", "جدول: حدود الإعدادات"),
         "table:setting_bounds",
     ),
+    Option(
+        _M + ".table.profile_resets", _M,
+        B("Table: profile resets", "جدول: إعادات ضبط الملفات"),
+        "table:profile_resets",
+    ),
+    Option(
+        _M + ".table.public_actions", _M,
+        B("Table: public actions", "جدول: الأفعال العلنية"),
+        "table:public_actions",
+    ),
 )

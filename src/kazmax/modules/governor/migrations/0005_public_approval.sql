@@ -1,0 +1,90 @@
+-- 0005_public_approval: while the organisation requires approval of public
+-- actions, a policy that needs no person cannot auto-approve one.
+-- The public ids are kazmax_action_is_public, filled from the registries.
+-- This function does not list them. The setting is read from tenancy.
+
+create or replace function kazmax_guard_approval_request()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    if TG_OP = 'INSERT' then
+        if NEW.status = 'approved' then
+            raise exception 'a request is approved only by its decisions';
+        end if;
+        if NEW.approvals_count <> 0 then
+            raise exception 'approvals are counted from decisions';
+        end if;
+        if NEW.executed_at is not null then
+            raise exception
+                'an execution is recorded only for an approved request that still permits';
+        end if;
+        if NEW.required_approvals = 0 and not exists (
+            select 1 from approval_policies p
+            where p.tenant_id = NEW.tenant_id
+              and p.id = NEW.policy_id
+              and p.active
+              and p.required_approvals = 0
+        ) then
+            raise exception
+                'a policy auto-approval needs an active policy that requires no person';
+        end if;
+        if NEW.required_approvals = 0
+           and not (
+               (NEW.draft_id is not null
+                and NEW.draft_version is not null
+                and NEW.draft_version = kazmax_draft_version(NEW.tenant_id, NEW.draft_id))
+               or (NEW.draft_id is null and NEW.subject_digest <> '')
+           ) then
+            raise exception 'a policy auto-approval needs the live text';
+        end if;
+        if NEW.required_approvals = 0
+           and kazmax_tenant_setting_text(NEW.tenant_id, 'governor.public_approval') = 'required'
+           and exists (
+               select 1 from approval_policies p
+               where p.tenant_id = NEW.tenant_id
+                 and p.id = NEW.policy_id
+                 and kazmax_action_is_public(p.action)
+           ) then
+            raise exception 'a public action needs a person to approve it';
+        end if;
+        return NEW;
+    end if;
+    if NEW.required_approvals is distinct from OLD.required_approvals then
+        raise exception 'the required approvals do not change';
+    end if;
+    if pg_trigger_depth() = 1
+       and NEW.status = 'approved'
+       and OLD.status is distinct from 'approved' then
+        raise exception 'a request is approved only by its decisions';
+    end if;
+    if pg_trigger_depth() > 1
+       and NEW.status = 'approved'
+       and OLD.status is distinct from 'approved'
+       and kazmax_request_outcome(NEW.tenant_id, NEW.id) is distinct from 'approved' then
+        raise exception 'a request is approved only by its decisions';
+    end if;
+    if pg_trigger_depth() = 1
+       and NEW.approvals_count is distinct from OLD.approvals_count then
+        raise exception 'approvals are counted from decisions';
+    end if;
+    if pg_trigger_depth() > 1
+       and NEW.approvals_count is distinct from OLD.approvals_count
+       and NEW.approvals_count is distinct from
+           kazmax_matching_approvals(NEW.tenant_id, NEW.id) then
+        raise exception 'approvals are counted from decisions';
+    end if;
+    if NEW.executed_at is distinct from OLD.executed_at then
+        if OLD.executed_at is not null then
+            raise exception 'an execution is recorded once';
+        end if;
+        if OLD.status is distinct from 'approved'
+           or NEW.status is distinct from 'approved'
+           or not kazmax_request_permits(OLD.tenant_id, OLD.id) then
+            raise exception
+                'an execution is recorded only for an approved request that still permits';
+        end if;
+    end if;
+    return NEW;
+end;
+$$;

@@ -102,7 +102,7 @@ modules/memory/
 Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 `EVENTS`, `PERMISSIONS`, `SETTINGS`, `ROUTES`, `PAGES`, `PROFILES`, and in
 `kinds.py` `TOOLS`, `FLOW_TRIGGERS`, `FLOW_ACTIONS`, `ACTION_KINDS`,
-`INTERACTION_KINDS`, `NETWORKS`, `FLOORS`, `HELD`, `METRICS`). Each entry has a text `id` and a
+`INTERACTION_KINDS`, `NETWORKS`, `FLOORS`, `HELD`, `PUBLIC_ACTIONS`, `METRICS`). Each entry has a text `id` and a
 `Bilingual` `title`; `kazmax.kernel.registry.Declaration` is the plain form.
 
 `module.toml`:
@@ -549,9 +549,27 @@ database and in the service. A module cannot be turned off while an
 enabled module requires it. A setting beyond the floor the validator
 uses is refused where it is written. The private-text read cap stays.
 
+Applying again is refused unless the caller passes a reset. A reset records
+the previous profile, version and the choices it replaced (`profile_resets`),
+then writes the new set. A refusal writes nothing. A model provider declares
+`local` on its option. Profiles read that. Unknown stays outside, and so does
+`model.provider.openai_compatible`, because the endpoint is not known to be
+on the organisation's machine. A profile can name inputs the installer must
+supply. Government names `privacy.residency.region`. Applying without it is
+refused, in English and Arabic. While `governor.public_approval` is
+`required`, a policy with `required_approvals` 0 cannot auto-approve a public
+action. Public action kinds are `PUBLIC_ACTIONS` in the module that owns
+them. The installer copies them into `public_actions`. Governor calls
+`kazmax_action_is_public` and does not list the ids. A public action is one
+that is visible outside the organisation: publishing, a public reply, a
+reaction, a repost, a follow, a deletion of something published, and the X
+and Instagram acts of that kind. A private send, a bookmark, a WhatsApp
+template, a Messenger reply and a governor decision are not public. The
+Personal profile does not limit how many X accounts an organisation connects.
+
 | Profile | Turns on | Defaults |
 |---|---|---|
-| Personal | one organisation, local account, `conversations`, `models` (local model or own key), `memory`, `governor`, `agent`, `flows`, `networks.x`, Telegram in `channels` | One X account. Answers summons, mentions and DMs from people who wrote first, within X's rules, with no approval. Docker Compose install |
+| Personal | one organisation, local account, `conversations`, `models` (local model or own key), `memory`, `governor`, `agent`, `flows`, `networks.x`, Telegram in `channels` | Answers summons, mentions and DMs from people who wrote first, within X's rules, with no approval. Docker Compose install |
 | Small business | Personal, plus `knowledge`, the unified inbox, `analytics`, Teams | Approvals in Telegram or Teams, business hours, a knowledge collection the agent may quote |
 | Corporate | Small business, plus single sign-on, `audit` exports, `metering`, `evals` | Roles, approval chains, quotas per workspace |
 | Government | Corporate, plus `privacy` (retention, legal holds), the offline bundle | Approval for every public action, closed circuit, data kept in the country. Needs X's Enterprise tier and an approved use case |
@@ -563,7 +581,8 @@ modules that are on. The full resolved set is the test
 `test_the_four_profiles_match_their_declared_sets`.
 
 Personal names conversations, models, memory, governor, agent, flows,
-networks.x and channels. networks.x requires knowledge, tools, behaviour,
+networks.x and channels. governor requires profiles, so profiles is on.
+networks.x requires knowledge, tools, behaviour,
 moderation, scheduling, observability, identity, audit, metering and the
 layer 1 modules, so those are on too. i18n is not required by any of them,
 so it is not on. Options: a local model (`model.provider.ollama` and
@@ -1647,16 +1666,14 @@ Still before wiring anything:
    it. `Governor.permit` is still the only issuer of a permit, and it is
    not wired. A role revoked after the decision does not rewrite the
    status; the permit becomes false, so `executed_at` cannot be set.
-   **17 Dec 2026, still open.** The loader and the validator are
+   **Done 17 Dec 2026.** The loader and the validator are
    `kazmax.modules.profiles`. The four profiles load, validate and apply
    on the test database. An outside module can ship a fifth profile
-   through `kazmax.modules`. The rules now also hold after install:
-   floors are not rows, held options and a loosened floor are refused
-   in the database and in the service, a required module stays on, and
-   a setting beyond its floor is refused where it is written. Still to
-   repair: applying a second time, a local model declared by its
-   provider, the government residency input, public-action auto-approval,
-   and the "one X account" claim. Nothing is wired.
+   through `kazmax.modules`. The rules hold after install. Applying again
+   is refused unless the caller resets, and a reset keeps the previous
+   choices. A provider declares whether it is local. Government requires
+   the residency region. A public action is not auto-approved while
+   approval is required. Nothing is wired.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)
    for modules, and run `scripts/gen_catalog.py --write`.

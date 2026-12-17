@@ -136,6 +136,43 @@ def test_a_removed_company_watch_is_the_same_refusal() -> None:
     assert "موافقته" in found[0].message.ar
 
 
+def test_a_provider_declares_whether_it_runs_here() -> None:
+    """Local is a field on the provider. Unknown, and an unknown endpoint, stay outside."""
+    _found, local = examine(
+        _profile(modules=("models",), options_on=("model.provider.sentence_transformers",)),
+        {}, _MODULES, _REGISTRIES)
+    assert local is not None
+    assert "model.provider.sentence_transformers" in local.options_on
+    for option_id in ("model.provider.openai_compatible", "model.provider.custom"):
+        found, resolved = examine(
+            _profile(modules=("models",), options_on=(option_id,)), {}, _MODULES, _REGISTRIES)
+        assert resolved is None
+        assert found[0].code == "outside_model"
+        assert option_id in found[0].message.en
+        assert option_id in found[0].message.ar
+
+
+def test_government_refuses_to_apply_without_the_residency_region() -> None:
+    """The region is an input. Applying without it writes nothing, in both languages."""
+    loaded = load_registered(_MODULES)
+    written: list[str] = []
+    with pytest.raises(ProfileRefused) as caught:
+        apply_profile(
+            loaded["profiles.government"], loaded, _MODULES, _REGISTRIES,
+            "00000000-0000-7000-8000-000000000010", written.append)
+    assert written == []
+    assert caught.value.problem.code == "missing_input"
+    assert "privacy.residency.region" in caught.value.problem.message.en
+    assert "privacy.residency.region" in caught.value.problem.message.ar
+    written.clear()
+    apply_profile(
+        loaded["profiles.government"], loaded, _MODULES, _REGISTRIES,
+        "00000000-0000-7000-8000-000000000010", written.append,
+        supplied={"privacy.residency.region": "SA"})
+    assert "privacy.residency.region" in written[0]
+    assert "SA" in written[0]
+
+
 def test_an_outside_model_is_not_on_by_default() -> None:
     found, _resolved = examine(
         _profile(modules=("models",), options_on=("model.provider.openai",)),
@@ -153,7 +190,7 @@ def test_an_outside_model_is_not_on_by_default() -> None:
 _PERSONAL_MODULES = (
     "agent", "audit", "behaviour", "channels", "conversations", "effects", "events",
     "flows", "governor", "identity", "jobs", "knowledge", "memory", "metering",
-    "models", "moderation", "networks.x", "observability", "privacy", "scheduling",
+    "models", "moderation", "networks.x", "observability", "privacy", "profiles", "scheduling",
     "security", "storage", "tenancy", "tools",
 )
 _COMPANY_MODULES = tuple(sorted((*_PERSONAL_MODULES, "analytics")))
@@ -224,6 +261,10 @@ def test_the_four_profiles_match_their_declared_sets() -> None:
         assert settings["governor.public_approval"] == approval
         assert settings.get("governor.circuit.default", "") == circuit
         assert len(resolved.notices) == notices
+        if profile_id == "profiles.government":
+            assert resolved.inputs == ("privacy.residency.region",)
+        else:
+            assert resolved.inputs == ()
         for module_id in _OFF:
             assert module_id not in resolved.modules
         for option_id in _HELD:
@@ -348,6 +389,10 @@ def test_the_installer_copies_registries_and_an_outside_module(
     assert "'x.workflow.monitor.competitor', 'networks.x', 'held'" in sql
     assert "'conversations.private_text.max_days', null, 30" in sql
     assert "'tenancy', 'storage'" in sql
+    assert "'conversations.reply', 'conversations'" in sql
+    assert "x.bookmark" not in sql
+    assert "conversations.send_private" not in sql
+    assert "governor.role_grant" not in sql
     monkeypatch.syspath_prepend(str(tmp_path))
     folder = tmp_path / "outside_locks"
     folder.mkdir()

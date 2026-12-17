@@ -18,7 +18,8 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazmax.modules.models.adapters.openai_compatible:OpenAICompatibleProvider',
         notes=('The OpenAI-compatible HTTP API (/v1/chat/completions, /v1/embeddings, /v1/audio, '
                '/v1/images) that gateways and servers such as LiteLLM, SGLang and LocalAI serve. Port '
-               "from Kazma's kazma-core/kazma_core/provider_adapters.py."),
+               "from Kazma's kazma-core/kazma_core/provider_adapters.py. "
+               'The endpoint is not known to be on the organisation machine, so this provider is outside.'),
     ),
     Option(
         'model.provider.openai',
@@ -187,6 +188,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Ollama (local)', 'Ollama (محلي)'),
         'py:kazmax.modules.models.adapters.ollama:OllamaProvider',
         notes='The Ollama REST API (/api/chat, /api/embed) or its OpenAI-compatible endpoint.',
+        local=True,
     ),
     Option(
         'model.provider.vllm',
@@ -194,6 +196,7 @@ OPTIONS: tuple[Option, ...] = (
         B('vLLM server', 'خادم vLLM'),
         'py:kazmax.modules.models.adapters.vllm:VLLMProvider',
         notes="vLLM's OpenAI-compatible server, with /score and /rerank and Whisper transcription.",
+        local=True,
     ),
     Option(
         'model.provider.llamacpp',
@@ -201,6 +204,7 @@ OPTIONS: tuple[Option, ...] = (
         B('llama.cpp server', 'خادم llama.cpp'),
         'py:kazmax.modules.models.adapters.llamacpp:LlamaCppProvider',
         notes="llama-server's OpenAI-compatible endpoints, /embedding and /rerank.",
+        local=True,
     ),
     Option(
         'model.provider.lmstudio',
@@ -208,6 +212,7 @@ OPTIONS: tuple[Option, ...] = (
         B('LM Studio', 'برنامج LM Studio'),
         'py:kazmax.modules.models.adapters.lmstudio:LMStudioProvider',
         notes="LM Studio's local server (OpenAI-compatible and its REST API).",
+        local=True,
     ),
     Option(
         'model.provider.hf_tgi',
@@ -215,6 +220,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Hugging Face TGI', 'خادم Hugging Face لتوليد النصوص'),
         'py:kazmax.modules.models.adapters.hf_tgi:HuggingFaceTGIProvider',
         notes="Text Generation Inference's Messages API (OpenAI-compatible), self-hosted.",
+        local=True,
     ),
     Option(
         'model.provider.hf_tei',
@@ -222,6 +228,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Hugging Face TEI', 'خادم Hugging Face للتمثيلات المتجهية'),
         'py:kazmax.modules.models.adapters.hf_tei:HuggingFaceTEIProvider',
         notes='Text Embeddings Inference (/embed, /rerank), self-hosted.',
+        local=True,
     ),
     Option(
         'model.provider.hf_inference',
@@ -252,6 +259,7 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazmax.modules.models.adapters.sentence_transformers:SentenceTransformersProvider',
         notes=('The sentence-transformers library in process: bi-encoders and cross-encoder '
                'rerankers; offline installs ship the weights in the image.'),
+        local=True,
     ),
     Option(
         'model.provider.faster_whisper',
@@ -259,6 +267,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Local speech to text (faster-whisper)', 'تحويل الكلام إلى نص محليًا (faster-whisper)'),
         'py:kazmax.modules.models.adapters.faster_whisper:FasterWhisperProvider',
         notes='The faster-whisper library (CTranslate2) in process; Arabic and English.',
+        local=True,
     ),
     Option(
         'model.provider.piper',
@@ -266,6 +275,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Local text to speech (Piper)', 'تحويل النص إلى كلام محليًا (Piper)'),
         'py:kazmax.modules.models.adapters.piper:PiperProvider',
         notes='The Piper neural voices in process, with its Arabic voices.',
+        local=True,
     ),
     Option(
         'model.provider.elevenlabs',

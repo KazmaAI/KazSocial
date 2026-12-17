@@ -84,6 +84,18 @@ ACTION_KINDS = (
         B("Reply to a mention", "رد على إشارة")),
 )
 
+#: Visible on Instagram. A private reply to a comment is not public.
+PUBLIC_ACTIONS = (
+    Declaration("instagram.publish.image", B("Publish an image", "نشر صورة")),
+    Declaration("instagram.publish.carousel", B("Publish a carousel", "نشر مجموعة")),
+    Declaration("instagram.publish.reel", B("Publish a reel", "نشر ريل")),
+    Declaration("instagram.publish.story", B("Publish a story", "نشر قصة")),
+    Declaration("instagram.comment.reply", B("Reply to a comment in public", "رد علني على تعليق")),
+    Declaration("instagram.comment.hide", B("Hide a comment", "إخفاء تعليق")),
+    Declaration("instagram.comment.delete", B("Delete a comment", "حذف تعليق")),
+    Declaration("instagram.mention.reply", B("Reply to a mention", "رد على إشارة")),
+)
+
 FLOORS = (
     Declaration(
         "instagram.floor.engaged_first",

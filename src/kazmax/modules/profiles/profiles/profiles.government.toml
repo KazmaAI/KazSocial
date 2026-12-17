@@ -19,6 +19,9 @@ options_on = [
     "governor.circuits",
 ]
 
+# The installer must name the region. Enforcing residency without one means nothing.
+inputs = ["privacy.residency.region"]
+
 [settings]
 # Every public action needs approval. The circuit is closed.
 # Data stays in the country: residency is enforced above.

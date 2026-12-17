@@ -47,6 +47,19 @@ ACTION_KINDS = (
     Declaration("x.profile_change", B("Change the X profile", "تغيير ملف إكس")),
 )
 
+#: Visible on X. A bookmark stays on the account, so it is not public.
+PUBLIC_ACTIONS = (
+    Declaration("x.quote", B("Quote a post", "اقتباس منشور")),
+    Declaration("x.thread", B("Publish a thread", "نشر سلسلة")),
+    Declaration("x.poll", B("Publish a poll", "نشر استطلاع")),
+    Declaration("x.edit", B("Edit a post on X", "تعديل منشور على إكس")),
+    Declaration("x.pin", B("Pin a post", "تثبيت منشور")),
+    Declaration("x.list_change", B("Change a list", "تغيير قائمة")),
+    Declaration("x.community_post", B("Post in a Community", "النشر في مجتمع")),
+    Declaration("x.community_note", B("Write a Community Note", "كتابة ملاحظة مجتمع")),
+    Declaration("x.profile_change", B("Change the X profile", "تغيير ملف إكس")),
+)
+
 METRICS = (
     Declaration("x.quota_used", B("X quota used", "المستهلك من حصة إكس"),
                 "Posts the account has published in the quota window. Not a shared metric."),

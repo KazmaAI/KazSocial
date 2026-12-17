@@ -12,20 +12,20 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is open: the rules hold after install. The second repair is next.
-Mismatch count 0. `core.text.fold` is wired. Steps 8 and 9 each need a separate GO.*
+Step 7 is complete. Mismatch count 0.
+`core.text.fold` is wired. Steps 8 and 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,912 pass, including the schema load when
+- **Tests:** 1,916 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 32, in `src/kazmax/modules/`, with 2,691 options in the
+- **Modules:** 32, in `src/kazmax/modules/`, with 2,693 options in the
   catalogue. `profiles` holds the loader and the validator. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
@@ -98,28 +98,11 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 7, the second repair
+## Where to pick up: step 8
 
-The rules hold after install. Floors are not rows. Held options, a floor
-written as a choice, turning off a required module, and a setting beyond
-its floor are refused in the database and in the service. Nothing is wired.
-
-Next, still on step 7, in this order:
-
-1. Applying a profile over an existing install is refused unless the caller
-   asks for a reset. A reset records the previous profile, version and the
-   choices it replaced, and a refusal writes nothing.
-2. A model provider declares whether it runs on the organisation's machine.
-   Profiles read that. Unknown stays outside.
-3. Government requires the residency region as an installer input, in both
-   languages, and applying refuses without it.
-4. While `governor.public_approval` is `required`, a policy auto-approval of
-   a public action is refused. The public action kinds come from the registries.
-5. Remove the "one X account" claim from docs/08. It is not a limit the
-   profile enforces.
-
-Then step 7 is complete. Step 8, only after a separate GO: rewrite docs/06,
-docs/07 and AGENTS.md for modules. The web UI stack is still waiting on
+Step 7 is complete. Nothing is wired. Next, only after a separate GO:
+step 8, rewrite docs/06, docs/07 and AGENTS.md for modules, and run
+`scripts/gen_catalog.py --write`. The web UI stack is still waiting on
 the owner. The open questions in docs/08 are still waiting on X.
 
 ## Record of step 6, kept for the rules
@@ -273,6 +256,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 7 complete after the second repair. Applying again
+  is refused unless the caller resets, and the reset keeps the previous
+  choices. A provider declares `local`. Government requires the residency
+  region. A public action is not auto-approved while approval is required.
+  The one-account claim is removed. 1,916 tests. 2,693 options. Next,
+  after a separate GO: step 8.
 - **17 Dec 2026**, step 7 repair, the rules hold after install. Floors are
   not rows. A held option, a required module and a setting beyond its floor
   are refused in the database and in the service. The installer fills the

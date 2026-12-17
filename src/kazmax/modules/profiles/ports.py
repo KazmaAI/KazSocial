@@ -36,6 +36,8 @@ class Profile:
     options_off: tuple[str, ...] = ()
     settings: tuple[tuple[str, object], ...] = ()
     notices: tuple[Notice, ...] = ()
+    #: Setting ids the installer must supply. The profile does not invent the value.
+    inputs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +74,7 @@ class Resolved:
     options_off: tuple[str, ...]
     settings: tuple[tuple[str, object], ...]
     notices: tuple[Notice, ...]
+    inputs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,5 +139,29 @@ class SettingBound:
     key: str
     minimum: int | None
     maximum: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileReset:
+    """``profile_resets``: the profile, version and choices a reset replaced."""
+
+    id: UUID
+    tenant_id: UUID
+    previous_profile_id: str
+    previous_version: str
+    choices: dict[str, object]
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PublicAction:
+    """``public_actions``: an action kind that is public. Not an organisation's row."""
+
+    id: UUID
+    action_id: str
+    module_id: str
     created_at: datetime
     updated_at: datetime

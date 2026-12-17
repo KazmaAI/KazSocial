@@ -3925,8 +3925,11 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
         found, resolved = examine(loaded[profile_id], loaded, modules, registries)
         assert found == ()
         assert resolved is not None
+        supplied = (
+            {"privacy.residency.region": "SA"} if profile_id == "profiles.government" else None)
         apply_profile(
-            loaded[profile_id], loaded, modules, registries, tenant, statements.append)
+            loaded[profile_id], loaded, modules, registries, tenant, statements.append,
+            supplied=supplied)
         expected.append((tenant, resolved))
     checks = []
     for tenant, resolved in expected:
@@ -3974,6 +3977,10 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
             when (select value from tenant_settings
                   where tenant_id = '{_TENANT}' and key = 'conversations.private_text.max_days')
                 is distinct from '30'::jsonb then 'days'
+            when (select value from tenant_settings
+                  where tenant_id = '00000000-0000-7000-8000-0000000000a3'
+                    and key = 'privacy.residency.region')
+                is distinct from '"SA"'::jsonb then 'region'
             else 'ok' end;
     """)
     assert result == "ok"
@@ -4024,6 +4031,92 @@ def test_a_floor_a_held_option_and_a_bound_hold_after_install(loaded_schema: Non
             when exists (
                 select 1 from profile_locks where entry_id = '{held}' and kind = 'held'
             ) is not true then 'held-missing'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_applying_again_keeps_the_organisations_choices(loaded_schema: None) -> None:
+    """A second apply is refused. The choice made after install stays."""
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    written: list[str] = []
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, _TENANT, written.append)
+    reset: list[str] = []
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, _TENANT, reset.append,
+        reset=True)
+    choice = (
+        f"insert into profile_options (id, tenant_id, option_id, enabled) "
+        f"values (gen_random_uuid(), '{_TENANT}', 'model.provider.openai', true);"
+    )
+    result = _script(_FIXTURE + written[0] + choice + _fail(
+        written[0], "a profile is already applied") + reset[0] + f"""
+        select case
+            when (select previous_profile_id from profile_resets
+                  where tenant_id = '{_TENANT}')
+                is distinct from 'profiles.personal' then 'reset-profile'
+            when (select previous_version from profile_resets
+                  where tenant_id = '{_TENANT}')
+                is distinct from '1' then 'reset-version'
+            when (select choices::text from profile_resets
+                  where tenant_id = '{_TENANT}')
+                not like '%model.provider.openai%' then 'reset-forgot'
+            when exists (
+                select 1 from profile_options
+                where tenant_id = '{_TENANT}' and option_id = 'model.provider.openai'
+            ) then 'choice-kept'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_public_action_is_not_auto_approved_when_approval_is_required(
+    loaded_schema: None,
+) -> None:
+    """While public approval is required, a policy that needs nobody is refused for a public action.
+
+    A private action can still auto-approve. The public ids come from the registries.
+    """
+    assert loaded_schema is None
+    draft = "00000000-0000-7000-8000-0000000007a0"
+    policy_public = "00000000-0000-7000-8000-0000000007a1"
+    policy_private = "00000000-0000-7000-8000-0000000007a2"
+    request_public = "00000000-0000-7000-8000-0000000007a3"
+    request_private = "00000000-0000-7000-8000-0000000007a4"
+    setting = "00000000-0000-7000-8000-0000000007a5"
+    result = _script(_FIXTURE + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{setting}', '{_TENANT}', 'governor.public_approval', '"required"');
+        insert into conv_drafts (id, tenant_id, account_id, action, created_by)
+            values ('{draft}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', null);
+        insert into approval_policies (id, tenant_id, action, required_approvals)
+            values ('{policy_public}', '{_TENANT}', 'conversations.reply', 0),
+                   ('{policy_private}', '{_TENANT}', 'governor.role_grant', 0);
+    """ + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id)
+            values ('{request_public}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}',
+                    '{draft}', 'agent', 0, '{policy_public}')""",
+        "a public action needs a person to approve it") + f"""
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id,
+                requested_by_kind, required_approvals, policy_id, subject_digest)
+            values ('{request_private}', '{_TENANT}', '{_WORKSPACE}', 'action', '{draft}',
+                    'agent', 0, '{policy_private}', 'kept');
+        select case
+            when (select status from approval_requests where id = '{request_private}')
+                is distinct from 'approved' then 'private-not-approved'
+            when exists (select 1 from approval_requests where id = '{request_public}')
+                then 'public-stored'
             else 'ok' end;
     """)
     assert result == "ok"

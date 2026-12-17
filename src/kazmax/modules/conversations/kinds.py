@@ -31,6 +31,18 @@ ACTION_KINDS = (
     Declaration("conversations.follow", B("Follow or unfollow", "متابعة أو إلغاء المتابعة")),
 )
 
+#: Acts visible outside the organisation. A private send is not one of these.
+#: The profiles installer copies this list. Governor does not keep its own.
+PUBLIC_ACTIONS = (
+    Declaration("conversations.publish", B("Publish something new", "نشر محتوى جديد")),
+    Declaration("conversations.reply", B("Reply in public", "الرد علنًا")),
+    Declaration("conversations.delete", B("Delete something the account published",
+                                          "حذف محتوى نشره الحساب")),
+    Declaration("conversations.react", B("React, such as a like", "تفاعل، مثل الإعجاب")),
+    Declaration("conversations.repost", B("Repost", "إعادة النشر")),
+    Declaration("conversations.follow", B("Follow or unfollow", "متابعة أو إلغاء المتابعة")),
+)
+
 
 def require_action(registries: object, action_id: str) -> None:
     """Refuse *action_id* unless ACTION_KINDS, in some installed module, registers it."""
