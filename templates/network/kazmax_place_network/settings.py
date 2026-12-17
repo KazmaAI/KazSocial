@@ -23,7 +23,7 @@ SETTINGS = (
     Setting(
         "place.reply.max_chars",
         Bilingual("Maximum characters in a reply", "الحد الأقصى لأحرف الرد"),
-        "At most 500. A profile may set fewer. It cannot set more.",
+        "Sample shape only: at most 500 here. Delete this setting when the platform states no maximum.",
         maximum=500,
         minimum=1,
         floor="place.floor.one_rule",

@@ -76,6 +76,13 @@ uv pip install -e .
 uv pip install -e river
 ```
 
+عندما لا تملك البيئة وحدة `pip`، وجّه uv إلى بايثون البيئة:
+
+```text
+uv pip install -e . --python .venv\Scripts\python.exe
+uv pip install -e river --python .venv\Scripts\python.exe
+```
+
 مع pip:
 
 ```text
@@ -87,6 +94,10 @@ python -m venv .venv
 حيث تحفظ البيئة برامجها في `bin`، أمر pip هو
 `.venv/bin/python -m pip install -e .` ثم بايثون نفسه مع
 `-m pip install -e river`.
+
+التثبيت القابل للتحرير يكتب `<package>.egg-info/`. ملف `.gitignore` في
+القالب فيه `*.egg-info/`، لذلك هذا المجلد ليس جزءا من الوحدة. أبق هذا
+السطر.
 
 اسم المدخل هو معرّف الوحدة. في قالب الشبكة هذا المعرّف `river.network`.
 يجب أن يطابق `id` في `module.toml`.
@@ -136,11 +147,62 @@ demo_kinds()
 الصنف يجب أن يكون مسار الصنف الحقيقي.
 
 `settings.py` يعلن حدا أقصى لا يرفعه ملف التعريف. إعداد العينة
-`place.reply.max_chars` حدّه 500.
+`place.reply.max_chars` حدّه 500، وهذا الرقم شكل العينة فقط. إذا لم تذكر
+المنصة حدا أقصى، لا تعلن إعدادا لذلك. لا تخترع رقما. الملف لا يستطيع رفع
+حد لم تعلنه، ولا يُعطى رقما اخترعته.
 
-`ports.py` يحمل السجلات وأي منفذ يخصك وحدك. النشر والرد والحذف تبقى على
+`ports.py` يحمل السجلات وأي منفذ يخصك وحدك. النشر والرد والرسالة الخاصة
+والحذف تبقى على `NetworkPort`. الإعجاب والمتابعة وأي إجراء خارج آخر ليست
+طرقا جديدة على ذلك المنفذ. أعلن المعرّف في `ACTION_KINDS`. أعلنه في
+`PUBLIC_ACTIONS` عندما يراه الجمهور، وفي `HELD` عندما يجب أن يبقى متوقفا.
+نفّذه كما تنفّذ النشر: KazmaX يصدر الإذن ويسجّل النداء في الدفتر، وإجراءك
+يستخدم `HttpClientPort`.
+
+```python runnable
+def demo_like() -> None:
+    """Like is an action id. It is not a new method on NetworkPort."""
+    from kazmax.kernel.i18n import Bilingual as B
+    from kazmax.kernel.registry import Declaration
+
+    like = Declaration("place.like", B("Like", "إعجاب"))
+    assert like.id != "place.publish"
+    assert "." in like.id
+
+
+demo_like()
+```
+
+طرق `NetworkPort` بأسماء معاملاتها:
+
+```text
+capabilities(ctx, account_id)
+floors(ctx)
+check(ctx, proposed)
+start_connect(ctx, workspace_id, redirect_uri)
+finish_connect(ctx, state, code)
+disconnect(ctx, account_id)
+verify_webhook(headers, body)
+accept_challenge(query)
+receive(headers, body)
+fetch_new(ctx, account_id, cursor)
+conversation(ctx, account_id, external_id)
+publish(ctx, permit, account_id, content)
+reply(ctx, permit, account_id, in_reply_to_external_id, content)
+send_private(ctx, permit, account_id, conversation_external_id, content)
+delete(ctx, permit, account_id, external_id)
+reconcile(ctx, account_id, effect_id)
+lookup_person(ctx, account_id, external_user_id)
+deletions(ctx, account_id, since)
+```
+
+حقول `OutboundRequest`: method و url و headers و body و timeout_s و
+max_bytes و allow_http و allow_private و local_only و
+follow_checked_redirects و client_certificate. الحقول من headers فما بعد
+body لها قيم أصلية. الصنف في
+[src/kazmax/modules/security/ports.py](../src/kazmax/modules/security/ports.py).
 `NetworkPort` في
 [src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
+
 السطر الأول في توثيق السجل يسمي الجدول بين علامتي اقتباس مزدوجتين. كل حقل
 عمود.
 
@@ -153,19 +215,36 @@ demo_kinds()
 
 ```python runnable
 def empty_secret_refused(secret: str) -> bool:
-    """True when a webhook secret is missing or blank."""
+    """True when a webhook secret is empty or blank."""
     return not bool(secret and secret.strip())
 
 
+def header_absent(headers: dict[str, str], name: str) -> bool:
+    """True when the header is not in the request. An empty value is present."""
+    return name not in headers
+
+
 def demo_secret() -> None:
-    """An empty secret is refused. A real secret is not treated as empty."""
+    """An empty secret is refused. A missing header is not an empty secret."""
     assert empty_secret_refused("") is True
     assert empty_secret_refused("   ") is True
     assert empty_secret_refused("s3cret") is False
+    assert header_absent({}, "x-place-secret") is True
+    assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
 demo_secret()
 ```
+
+الرأس الناقص ليس سرا فارغا. القالب يرفع `NotWired` عندما يغيب الرأس،
+ويرجع false عندما تكون القيمة فارغة أو فراغا. إذا لم يكن للمنصة ويب هوك
+وارد، قل ذلك. أبق `verify_webhook` يرفض سرا فارغا، ولا تخترع اسم رأس لا
+تستخدمه المنصة. `accept_challenge` يبقى غير موصول عندما لا توجد مصافحة.
+
+الاستطلاع فقط: `fetch_new` هو الطريق. مقبس الويب تيار تفتحه الوحدة.
+المنصة لا تنادي الوحدة. الإدخال المخزّن واحد من polling أو stream أو
+webhook. لا تخترع واجهة دردشة. الرسالة الخاصة، عندما تكون للمنصة واحدة،
+نوع تفاعل خاص ومعرّف إجراء منفصل لإرسالها.
 
 الوهمي لا يدّعي أنه موصول:
 
@@ -294,22 +373,73 @@ after insert or update of kind, lifted_at on conv_network_deletions
 يُرفع قط، وتحديث `kind` فقط يجب أن يمسح النسخة. المسح يفرغ النص. لا يحذف
 الشاهد. يبقى الشاهد حتى يُحذف الحساب.
 
-نوع التفاعل الخاص صف في `conv_private_kinds`. يجب أن يكون النوع أيضا معرّف
-`INTERACTION_KINDS`. النوع العلني لا يُدرج. الاحتفاظ بالنص الخاص يحتاج سجل
-موافقة. لا تستنتج صفة حساسة ولا تخزّنها.
+أعمدة الشاهد هي `id` و `tenant_id` و `account_id` و `external_id` و
+`subject` (`content` أو `person`) و `kind` (`deleted` أو `withheld` أو
+`protected` أو `suspended`) و `network_at` و `received_at` و `handled_at`
+و `lifted_at` و `post_key`. تستلم `on_network_deletion` القيم `network` و
+`account` و `external_id` و `kind` و `when`. لا تخزّن شيئا. SQL يمسح
+كائنا واحدا:
+
+```text
+    update place_notes
+        set body = '', cleared_at = now()
+        where tenant_id = NEW.tenant_id
+          and account_id = NEW.account_id
+          and external_id = NEW.external_id;
+```
+
+نوع التفاعل الخاص صف في `conv_private_kinds`. أنت تختار uuid. لا تعد
+استخدام `00000000-0000-7000-8000-00000000f101` ولا uuid تدرجه وحدة أخرى.
+العمودان اللذان تدرجهما هما `id` و `kind`. يجب أن يكون النوع أيضا معرّف
+`INTERACTION_KINDS`. النوع العلني، كإشارة أو رد وصل علنا، لا يُدرج.
+الاحتفاظ بالنص الخاص يحتاج سجل موافقة. لا تستنتج صفة حساسة ولا تخزّنها.
 
 ### دفتر الأثر والإذن والحاكم
 
-الإجراء الخارج يمر بدفتر الأثر. يُفحص مفتاح الإيقاف الشامل أولا. إذا كانت
-النتيجة غير معروفة، لا تعد المحاولة. طابِق.
+KazmaX ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن وحده يصل
+إلى محوّلك. المحوّل لا ينشئ `Permit` أبدا. ثم ينادي KazmaX
+`EffectService.perform`. ذلك النداء يفحص مفتاح الإيقاف الشامل، ويسجّل
+القصد في الدفتر، ويشغّل إجراءك، ويسجّل النتيجة. النتيجة غير المعروفة لا
+تُعاد. وحدتك تنفّذ الإجراء و `reconcile`، الذي يرجع تم أو رُفض. القالب لا
+يبني إذنا:
 
-`Permit` يصدره الحاكم فقط. يستلم محوّلك الإذن في `publish` و `reply` و
-`send_private` و `delete`. لا ينشئ إذنا. انظر
+```python runnable
+def outward_action(permit: object) -> str:
+    """The module's action. KazmaX issued the permit and journals the call.
+
+    This function does not construct a Permit. Return ``refused`` when there
+    is no permit. An unknown outcome is not retried here.
+    ``NetworkPort.reconcile`` reports done or refused.
+    """
+    if permit is None:
+        return "refused"
+    return "action"
+
+
+def demo_journal() -> None:
+    """No permit refuses. A given permit is the action, and it is not built here."""
+    assert outward_action(None) == "refused"
+    assert outward_action(object()) == "action"
+
+
+demo_journal()
+```
+
+`publish` ينادي `outward_action` قبل أن يلمس HTTP. انظر
 [src/kazmax/kernel/permit.py](../src/kazmax/kernel/permit.py) و
 [src/kazmax/modules/effects/permit.py](../src/kazmax/modules/effects/permit.py).
 
-يقرأ الحاكم قواعدك وإجراءاتك العلنية. لا يستورد محوّلك. الجواب الناقص يرفض.
-لا يستطيع الملف إطفاء قاعدة، ولا ضبط رقم يتجاوز الحد في `settings.py`.
+الجواب الناقص يرفض. الحاكم ينادي `NetworkPort.check`. إذا رفع ذلك النداء،
+بما فيه `NotWired`، يرفض الحاكم: لم يستطع قراءة قواعد الشبكة. يجب أن تنفّذ
+وحدتك `floors` و `check` حتى ترجع كل قاعدة حكما. `allowed` بقيمة false
+يرفض. الاستثناء ليس سماحا. الصف الفارغ جواب، وهذه الخطوة تسمح عندئذ. لا
+يستطيع الملف إطفاء قاعدة، ولا ضبط رقم يتجاوز الحد في `settings.py`.
+
+القواعد تأتي من صفحات المنصة نفسها. اكتب الصفحة والتاريخ في ملاحظات
+التصريح. قواعد إكس في
+[docs/08-modules.md](08-modules.md) مثال على ذلك الشكل. ليست قائمة تُنسخ
+إلى شبكة أخرى. التوصية ليست قاعدة إلا إذا اخترت القراءة الأشد، وقلت ذلك
+في الملاحظات.
 
 ### تشغيل الوحدة
 
@@ -442,15 +572,21 @@ demo_simulator()
 انشر الحزمة بـ `pyproject.toml`. الإصدار إصدار حزمتك. مجموعة المداخل هي
 `kazmax.modules`. اسم المدخل هو معرّف الوحدة. اعتمد على KazmaX. لا تعتمد
 على حزمة تطوير المنصة وقت الاستيراد. استوردها داخل طريقة المحوّل التي
-تناديها. الحزمة خارج هذا المستودع لا يفحصها بوابة البيوت. أبق الاستيراد
-داخل الطريقة على كل حال.
+تناديها.
+
+الحزمة خارج هذا المستودع لا تفحصها بوابة استيراد KazmaX. أبق أي استيراد
+لحزمة تطوير داخل طريقة المحوّل على كل حال. لا تعدّل بوابة KazmaX، ولا تضف
+سطر `sdk_homes` لحزمة لا يفحصها هذا المستودع.
 
 `version` في `module.toml` إصدار الوحدة. ليس إصدار النواة. `kernel` هو
 مدى KazmaX الذي يقبله بيانك، مثل `>=0.1,<1`.
 
-العقد `draft` حتى يمر به مسار يعمل. يصبح `frozen` عندما يكون ذلك المسار
-حقيقيا: لا تتغير المنافذ إلا مع قرار في
-[docs/04-decisions.md](04-decisions.md) وبصمة مسجّلة. يبقى القالب `draft`.
+حالة العقد على البيان. المفاتيح هي `contract` و `contract_fingerprint` و
+`contract_decision`. إذا حُذفت، `contract` هو `draft`. `frozen` يحتاج
+بصمة و `contract_decision` أكبر من صفر، وهو القرار في
+[docs/04-decisions.md](04-decisions.md). القالب يحذف المفاتيح، فيبقى
+`draft`. لا ملف منفصل يحمل العقد. يصبح `frozen` فقط عندما يمر به مسار
+يعمل.
 
 أثبتت الخطوة 9 هذه العقود على المحاكي. هي التي مر بها مسار يعمل:
 

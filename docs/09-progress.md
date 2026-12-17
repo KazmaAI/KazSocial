@@ -14,8 +14,8 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 parts 1 and 2 are done: the starters, the check, and the guide.
-Proof run 1 found 22 gaps. The bugs in the starter, the copy command, and
-the check are fixed. The remaining guide answers are not written yet.
+Proof run 1 is done. The 22 gaps in `examples/bluesky/STUCK.md` are
+answered in the starters, the copy command, the check, and both guides.
 The check writes UTF-8 on a cp1252 console and uses Postgres 18.
 Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
 through psycopg. Outbound HTTP goes through the pinned client. An
@@ -27,7 +27,7 @@ owner's task.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,954 pass, including the schema load when
+- **Tests:** 1,955 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -107,24 +107,15 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: the rest of the proof
+## Where to pick up
 
-Step 10 parts 1 and 2 are done. Proof run 1 (`examples/bluesky`, commit
-`2ff06b0`, not edited here) reported no problems and listed 22 gaps in
-`examples/bluesky/STUCK.md`. The bugs are fixed: the deletion proof, the
-sample-name replacement, the required Arabic title, profile registration,
-which ids may share a registry, and the check's report of the steps it
-actually ran.
+Step 10 is done through proof run 1. The starters, the check, the copy
+command, and both guides answer the 22 gaps in
+`examples/bluesky/STUCK.md`. That example was not edited.
 
-The next work is the remaining guide answers, in both languages: tombstone
-columns and clearing one object, private kind ids, a missing webhook
-header, the effect journal, what a missing answer refuses, where contract
-state lives, `sdk_homes` for an outside package, polling and websockets,
-actions other than publish, reply, send_private and delete, `NetworkPort`
-and `OutboundRequest` generated from the code, a platform with no stated
-maximum, floors taken from that platform's own pages, and the install
-commands with and without pip, including `*.egg-info/` in the starter
-`.gitignore`.
+The next work is the owner's live run, or the next module step in
+docs/08. A second proof, if one is wanted, uses the guide as it stands
+now.
 
 ## Where step 9 finished
 
@@ -324,6 +315,15 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 10 proof run 1, guide. Both guides answer the
+  remaining gaps: one object cleared by `external_id`, private-kind uuids,
+  a missing header against an empty secret, the effect journal and the
+  permit, a missing answer, contract keys on the manifest, one `sdk_homes`
+  instruction, polling and websockets, like and follow, `NetworkPort` and
+  `OutboundRequest` locked by a test, no invented maximum, floors from the
+  platform's own pages, and install with or without pip. The starters
+  ignore `*.egg-info/`. 1,955 tests. 2,695 options. The schema loaded.
+  Next: the owner's live run, or the next module step.
 - **17 Dec 2026**, step 10 proof run 1, bugs. The deletion trigger clears
   on a kind-only update. The check proves that on `kazmax-module-check`
   and the old function body fails the proof. `scripts/new_module.py`

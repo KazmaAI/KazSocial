@@ -7,15 +7,22 @@ from __future__ import annotations
 
 
 def empty_secret_refused(secret: str) -> bool:
-    """True when a webhook secret is missing or blank."""
+    """True when a webhook secret is empty or blank."""
     return not bool(secret and secret.strip())
 
 
+def header_absent(headers: dict[str, str], name: str) -> bool:
+    """True when the header is not in the request. An empty value is present."""
+    return name not in headers
+
+
 def demo_secret() -> None:
-    """An empty secret is refused. A real secret is not treated as empty."""
+    """An empty secret is refused. A missing header is not an empty secret."""
     assert empty_secret_refused("") is True
     assert empty_secret_refused("   ") is True
     assert empty_secret_refused("s3cret") is False
+    assert header_absent({}, "x-place-secret") is True
+    assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
 demo_secret()

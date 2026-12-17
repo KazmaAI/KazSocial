@@ -1835,6 +1835,16 @@ Still before wiring anything:
     action must also be an action kind. An interaction kind must not be an
     action kind. The check prints each step it finished and exits non-zero,
     in both languages, when Docker or the image is not available.
+    **Proof run 1, done 17 Dec 2026.** The guide, in both languages, now
+    answers the rest of that list: the tombstone columns and clearing one
+    object, who chooses a private-kind uuid, a missing webhook header
+    against an empty secret, polling and a websocket, actions other than
+    publish, reply, send_private and delete, `NetworkPort`'s methods and
+    `OutboundRequest`'s fields, what a missing answer refuses, where
+    contract state lives, one `sdk_homes` instruction, what to declare when
+    the platform states no maximum, floors taken from that platform's own
+    pages, and the install commands with and without pip. The starter
+    ignores `*.egg-info/`. The adapter does not construct a `Permit`.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -6,6 +6,7 @@ create table place_notes (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
     account_id uuid not null,
+    external_id text not null,
     body text not null default '',
     cleared_at timestamptz,
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id),
@@ -32,7 +33,9 @@ begin
     end if;
     update place_notes
         set body = '', cleared_at = now()
-        where tenant_id = NEW.tenant_id and account_id = NEW.account_id;
+        where tenant_id = NEW.tenant_id
+          and account_id = NEW.account_id
+          and external_id = NEW.external_id;
     return NEW;
 end;
 $$;

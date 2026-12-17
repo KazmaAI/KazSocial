@@ -84,6 +84,13 @@ uv pip install -e .
 uv pip install -e river
 ```
 
+When the environment has no `pip` module, point uv at its Python:
+
+```text
+uv pip install -e . --python .venv\Scripts\python.exe
+uv pip install -e river --python .venv\Scripts\python.exe
+```
+
 With pip:
 
 ```text
@@ -95,6 +102,10 @@ python -m venv .venv
 Where a virtual environment keeps its programs in `bin`, the pip command
 is `.venv/bin/python -m pip install -e .` and then the same python with
 `-m pip install -e river`.
+
+An editable install writes `<package>.egg-info/`. The starter's
+`.gitignore` contains `*.egg-info/`, so that directory is not part of the
+module. Keep that line.
 
 The entry point name is the module id. For the network starter that id is
 `river.network`. It must match `id` in `module.toml`.
@@ -146,11 +157,64 @@ The anchor is `py:<module>:<Class>`, `py:<module>:<name>`, or
 `table:<name>`. The class anchor must be the class's real module path.
 
 `settings.py` declares a maximum the profile cannot raise. The sample
-setting `place.reply.max_chars` has maximum 500.
+setting `place.reply.max_chars` has maximum 500, and that 500 is only the
+shape. When the platform states no maximum, do not declare a setting for
+it. Do not invent a number. A profile cannot raise a maximum you did not
+declare, and it must not be given one you made up.
 
 `ports.py` holds records and any port that is yours alone. Publish, reply,
-and delete stay on `NetworkPort` in
+send_private, and delete stay on `NetworkPort`. Like, follow, and any
+other outward action are not new methods on that port. Declare the id in
+`ACTION_KINDS`. Declare it in `PUBLIC_ACTIONS` when the audience can see
+it, and in `HELD` when it must stay off. Perform it the same way as
+publish: KazmaX issues the permit and journals the call, and your action
+uses `HttpClientPort`.
+
+```python runnable
+def demo_like() -> None:
+    """Like is an action id. It is not a new method on NetworkPort."""
+    from kazmax.kernel.i18n import Bilingual as B
+    from kazmax.kernel.registry import Declaration
+
+    like = Declaration("place.like", B("Like", "إعجاب"))
+    assert like.id != "place.publish"
+    assert "." in like.id
+
+
+demo_like()
+```
+
+`NetworkPort` methods, with their parameter names:
+
+```text
+capabilities(ctx, account_id)
+floors(ctx)
+check(ctx, proposed)
+start_connect(ctx, workspace_id, redirect_uri)
+finish_connect(ctx, state, code)
+disconnect(ctx, account_id)
+verify_webhook(headers, body)
+accept_challenge(query)
+receive(headers, body)
+fetch_new(ctx, account_id, cursor)
+conversation(ctx, account_id, external_id)
+publish(ctx, permit, account_id, content)
+reply(ctx, permit, account_id, in_reply_to_external_id, content)
+send_private(ctx, permit, account_id, conversation_external_id, content)
+delete(ctx, permit, account_id, external_id)
+reconcile(ctx, account_id, effect_id)
+lookup_person(ctx, account_id, external_user_id)
+deletions(ctx, account_id, since)
+```
+
+`OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
+allow_http, allow_private, local_only, follow_checked_redirects,
+client_certificate. headers and the fields after body have defaults. The
+class is in
+[src/kazmax/modules/security/ports.py](../src/kazmax/modules/security/ports.py).
+`NetworkPort` is in
 [src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
+
 The first line of a record's docstring names the table in double
 backticks. Every field is a column.
 
@@ -165,19 +229,39 @@ empty secret:
 
 ```python runnable
 def empty_secret_refused(secret: str) -> bool:
-    """True when a webhook secret is missing or blank."""
+    """True when a webhook secret is empty or blank."""
     return not bool(secret and secret.strip())
 
 
+def header_absent(headers: dict[str, str], name: str) -> bool:
+    """True when the header is not in the request. An empty value is present."""
+    return name not in headers
+
+
 def demo_secret() -> None:
-    """An empty secret is refused. A real secret is not treated as empty."""
+    """An empty secret is refused. A missing header is not an empty secret."""
     assert empty_secret_refused("") is True
     assert empty_secret_refused("   ") is True
     assert empty_secret_refused("s3cret") is False
+    assert header_absent({}, "x-place-secret") is True
+    assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
 demo_secret()
 ```
+
+A missing header is not an empty secret. The starter raises `NotWired`
+when the header is absent, and returns false when the value is empty or
+blank. When the platform has no inbound webhook, say so. Leave
+`verify_webhook` refusing an empty secret, and do not invent a header name
+the platform does not use. `accept_challenge` stays unwired when there is
+no handshake.
+
+Polling only: `fetch_new` is the path. A websocket is a stream the module
+opens. The platform does not call the module. The stored intake is one of
+polling, stream, or webhook. Do not invent a chat API. A private message,
+when the platform has one, is a private interaction kind and a separate
+action id for sending it.
 
 A stub does not pretend to be wired:
 
@@ -309,24 +393,78 @@ is null: that row was never lifted, and the kind-only update must clear
 the copy. Clearing sets the text to empty. It does not delete the
 tombstone. The tombstone stays until the account is deleted.
 
-A private interaction kind is a row in `conv_private_kinds`. The kind must
-also be an `INTERACTION_KINDS` id. A public kind is not inserted. Keeping
-private text needs a consent record. Do not infer or store a sensitive
-trait.
+The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
+`subject` (`content` or `person`), `kind` (`deleted`, `withheld`,
+`protected`, or `suspended`), `network_at`, `received_at`, `handled_at`,
+`lifted_at`, and `post_key`. `on_network_deletion` receives `network`,
+`account`, `external_id`, `kind`, and `when`. It stores nothing. The SQL
+clears one object:
+
+```text
+    update place_notes
+        set body = '', cleared_at = now()
+        where tenant_id = NEW.tenant_id
+          and account_id = NEW.account_id
+          and external_id = NEW.external_id;
+```
+
+A private interaction kind is a row in `conv_private_kinds`. You choose
+the uuid. Do not reuse `00000000-0000-7000-8000-00000000f101` or a uuid
+another module already inserts. The columns you insert are `id` and
+`kind`. The kind must also be an `INTERACTION_KINDS` id. A public kind,
+such as a mention or a reply that arrived in public, is not inserted.
+Keeping private text needs a consent record. Do not infer or store a
+sensitive trait.
 
 ### The effect journal, the permit, and the governor
 
-An outward action goes through the effect journal. The stop-all switch is
-checked first. If the outcome is unknown, do not retry. Reconcile.
+KazmaX calls `Governor.decide`, then `Governor.permit`. Only that permit
+is passed into your adapter. The adapter never constructs a `Permit`.
+KazmaX then calls `EffectService.perform`. That call checks the stop-all
+switch, journals the intent, runs your action, and records the outcome.
+An unknown outcome is not retried. Your module implements the action and
+`reconcile`, which returns done or refused. The starter does not build a
+permit:
 
-`Permit` is issued only by the governor. Your adapter receives a permit on
-`publish`, `reply`, `send_private`, and `delete`. It does not construct
-one. See [src/kazmax/kernel/permit.py](../src/kazmax/kernel/permit.py) and
+```python runnable
+def outward_action(permit: object) -> str:
+    """The module's action. KazmaX issued the permit and journals the call.
+
+    This function does not construct a Permit. Return ``refused`` when there
+    is no permit. An unknown outcome is not retried here.
+    ``NetworkPort.reconcile`` reports done or refused.
+    """
+    if permit is None:
+        return "refused"
+    return "action"
+
+
+def demo_journal() -> None:
+    """No permit refuses. A given permit is the action, and it is not built here."""
+    assert outward_action(None) == "refused"
+    assert outward_action(object()) == "action"
+
+
+demo_journal()
+```
+
+`publish` calls `outward_action` before it touches HTTP. See
+[src/kazmax/kernel/permit.py](../src/kazmax/kernel/permit.py) and
 [src/kazmax/modules/effects/permit.py](../src/kazmax/modules/effects/permit.py).
 
-The governor reads your floors and your public actions. It does not import
-your adapter. A missing answer refuses. A profile cannot turn a floor off
-and cannot set a number past the maximum in `settings.py`.
+A missing answer refuses. The governor calls `NetworkPort.check`. If that
+call raises, including `NotWired`, the governor denies: it could not read
+the network's rules. Your module must implement `floors` and `check` so
+each floor returns a verdict. `allowed` false refuses. An exception is not
+a pass. An empty tuple is an answer, and this step then allows. A profile
+cannot turn a floor off and cannot set a number past the maximum in
+`settings.py`.
+
+Floors come from the platform's own pages. Write the page and the date in
+the declaration notes. The X rules in
+[docs/08-modules.md](08-modules.md) show that format. They are not a list
+to copy onto another network. A recommendation is not a floor unless you
+choose the stricter reading, and you say so in the notes.
 
 ### Turning the module on
 
@@ -465,19 +603,22 @@ The production link store is `ChannelLinkStore` in
 Ship the package with `pyproject.toml`. The version is your package
 version. The entry point group is `kazmax.modules`. The entry name is the
 module id. Depend on KazmaX. Do not depend on a platform SDK at import
-time. Import it inside the adapter method that calls it, and record it in
-`sdk_homes` only if KazmaX's gate is the place that lists SDK homes. A
-package outside this repository is not scanned by that gate. Keep the
-import inside the method anyway.
+time. Import it inside the adapter method that calls it.
+
+An outside package is not scanned by KazmaX's import gate. Keep any SDK
+import inside the adapter method anyway. Do not edit KazmaX's gate, and
+do not add an `sdk_homes` line for a package this repository does not scan.
 
 `module.toml` `version` is the module version. It is not the kernel
 version. `kernel` is the range of KazmaX your manifest accepts, such as
 `>=0.1,<1`.
 
-A contract is `draft` until a working path runs through it. It becomes
-`frozen` when that path is real: the ports change only together with a
-decision in [docs/04-decisions.md](04-decisions.md) and a recorded
-fingerprint. The starter stays `draft`.
+Contract state lives on the manifest. The keys are `contract`,
+`contract_fingerprint`, and `contract_decision`. Omitted, `contract` is
+`draft`. `frozen` needs a fingerprint and a `contract_decision` greater
+than zero, the decision in [docs/04-decisions.md](04-decisions.md). The
+starter omits the keys, so it stays `draft`. No separate file holds the
+contract. It becomes `frozen` only when a working path runs through it.
 
 Step 9 proved these contracts on the simulator. They are the ones a
 working path has run through:

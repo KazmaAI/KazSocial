@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.ports import NetworkPort
-from kazmax_place_network.checks import empty_secret_refused
+from kazmax_place_network.checks import empty_secret_refused, outward_action
 from kazmax_place_network.http_call import post_json
 from kazmax_place_network.ports import PlacePort
 
@@ -18,15 +18,17 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
 
     async def verify_webhook(self, headers, body):
         del body
-        if not isinstance(headers, Mapping):
+        if not isinstance(headers, Mapping) or "x-place-secret" not in headers:
             self._not_wired()
-        secret = headers.get("x-place-secret", "")
+        secret = headers["x-place-secret"]
         if not isinstance(secret, str) or empty_secret_refused(secret):
             return False
         self._not_wired()
 
     async def publish(self, ctx, permit, account_id, content):
-        del permit, account_id
+        del account_id
+        if outward_action(permit) == "refused":
+            self._not_wired()
         if ctx is None or content is None:
             self._not_wired()
         client = self.config.get("http")

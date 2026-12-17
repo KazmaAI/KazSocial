@@ -7,15 +7,22 @@ from __future__ import annotations
 
 
 def empty_secret_refused(secret: str) -> bool:
-    """True when a webhook secret is missing or blank."""
+    """True when a webhook secret is empty or blank."""
     return not bool(secret and secret.strip())
 
 
+def header_absent(headers: dict[str, str], name: str) -> bool:
+    """True when the header is not in the request. An empty value is present."""
+    return name not in headers
+
+
 def demo_secret() -> None:
-    """An empty secret is refused. A real secret is not treated as empty."""
+    """An empty secret is refused. A missing header is not an empty secret."""
     assert empty_secret_refused("") is True
     assert empty_secret_refused("   ") is True
     assert empty_secret_refused("s3cret") is False
+    assert header_absent({}, "x-place-secret") is True
+    assert header_absent({"x-place-secret": ""}, "x-place-secret") is False
 
 
 demo_secret()
@@ -54,3 +61,37 @@ def demo_stub() -> None:
 
 
 demo_stub()
+
+
+def outward_action(permit: object) -> str:
+    """The module's action. KazmaX issued the permit and journals the call.
+
+    This function does not construct a Permit. Return ``refused`` when there
+    is no permit. An unknown outcome is not retried here.
+    ``NetworkPort.reconcile`` reports done or refused.
+    """
+    if permit is None:
+        return "refused"
+    return "action"
+
+
+def demo_journal() -> None:
+    """No permit refuses. A given permit is the action, and it is not built here."""
+    assert outward_action(None) == "refused"
+    assert outward_action(object()) == "action"
+
+
+demo_journal()
+
+
+def demo_like() -> None:
+    """Like is an action id. It is not a new method on NetworkPort."""
+    from kazmax.kernel.i18n import Bilingual as B
+    from kazmax.kernel.registry import Declaration
+
+    like = Declaration("place.like", B("Like", "إعجاب"))
+    assert like.id != "place.publish"
+    assert "." in like.id
+
+
+demo_like()

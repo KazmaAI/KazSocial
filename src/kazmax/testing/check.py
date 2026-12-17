@@ -374,29 +374,44 @@ def _start() -> None:
 
 
 def _psql(database: str, sql: str) -> str:
-    """Run *sql* inside the local container. psql is not a Python import."""
-    proc = subprocess.run(
-        ["docker", "exec", "-i", _CONTAINER, "psql", "-v", "ON_ERROR_STOP=1",
-         "-U", "postgres", "-d", database, "-q", "-t", "-A"],
-        input=sql.encode("utf-8"), capture_output=True, check=False,
-    )
-    err = proc.stderr.decode("utf-8", "replace")
-    out = proc.stdout.decode("utf-8", "replace")
-    if proc.returncode != 0:
-        raise RuntimeError((err or out)[-500:])
-    return out
+    """Run *sql* inside the local container. psql is not a Python import.
+
+    A missing socket means Postgres is still starting. That is retried.
+    A SQL error is not.
+    """
+    last = "psql failed"
+    for _ in range(8):
+        proc = subprocess.run(
+            ["docker", "exec", "-i", _CONTAINER, "psql", "-v", "ON_ERROR_STOP=1",
+             "-U", "postgres", "-d", database, "-q", "-t", "-A"],
+            input=sql.encode("utf-8"), capture_output=True, check=False,
+        )
+        err = proc.stderr.decode("utf-8", "replace")
+        out = proc.stdout.decode("utf-8", "replace")
+        if proc.returncode == 0:
+            return out
+        last = err or out
+        if "No such file or directory" not in last and "starting up" not in last:
+            break
+        time.sleep(0.5)
+    raise RuntimeError(last[-500:])
 
 
 def _wait() -> None:
     last = "the database did not answer"
+    ready = 0
     for _ in range(120):
         try:
             _psql("postgres", "select 1;")
         except RuntimeError as exc:
+            ready = 0
             last = str(exc)
             time.sleep(0.5)
             continue
-        return
+        ready += 1
+        if ready >= 2:
+            return
+        time.sleep(0.5)
     logs = _docker("logs", "--tail", "20", _CONTAINER)
     detail = (logs.stderr or logs.stdout or "")[-300:]
     raise RuntimeError(f"{last[-300:]} {detail}")

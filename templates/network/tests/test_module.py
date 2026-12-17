@@ -17,6 +17,8 @@ def test_an_empty_secret_is_refused() -> None:
     adapter = PlaceNetwork()
     refused = asyncio.run(adapter.verify_webhook({"x-place-secret": "  "}, b""))
     assert refused is False
+    with pytest.raises(NotWired):
+        asyncio.run(adapter.verify_webhook({}, b""))
 
 
 def test_a_stub_method_raises_not_wired() -> None:

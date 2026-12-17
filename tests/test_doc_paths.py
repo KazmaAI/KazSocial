@@ -58,6 +58,31 @@ def _module_ok(token: str) -> bool:
     return False
 
 
+def test_the_guide_names_every_networkport_parameter_and_outbound_field() -> None:
+    """Both guides list NetworkPort parameters and OutboundRequest fields."""
+    import inspect
+    from dataclasses import fields
+
+    from kazmax.modules.conversations.ports import NetworkPort
+    from kazmax.modules.security.ports import OutboundRequest
+
+    guides = [
+        (ROOT / "docs" / "10-developer-guide.md").read_text(encoding="utf-8"),
+        (ROOT / "docs" / "10-developer-guide.ar.md").read_text(encoding="utf-8"),
+    ]
+    for name in sorted(NetworkPort.__abstractmethods__):
+        params = inspect.signature(getattr(NetworkPort, name)).parameters
+        for guide in guides:
+            assert name in guide, name
+            for param in params:
+                if param == "self":
+                    continue
+                assert param in guide, (name, param)
+    for item in fields(OutboundRequest):
+        for guide in guides:
+            assert item.name in guide, item.name
+
+
 def test_guide_examples_run_and_come_from_the_templates() -> None:
     """Each runnable Python fence is copied from a starter and runs."""
     bodies = [
