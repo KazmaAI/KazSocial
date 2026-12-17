@@ -12,15 +12,16 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Mismatch count 0.
-`core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
+Step 7 is in progress: an approval is the decision rows. The profiles
+are next. Mismatch count 0.
+`core.text.fold` is wired. Steps 8 and 9 each need a separate GO.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,891 pass, including the schema load when
+- **Tests:** 1,892 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
@@ -98,7 +99,21 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 6a, the X move
+## Where to pick up: step 7, the profiles
+
+The approval tally is in (`governor` migration `0004_approval_tally`).
+Nothing is wired. Next, in order:
+
+1. A profile is data, `profiles/<id>.toml`, registered as `PROFILES`, with
+   a loader and a validator. Say which module owns them and why.
+2. The four profiles: Personal, Company / Small business, Corporate,
+   Government. Check every default against the floors. The options that
+   wait for X stay off.
+3. Each profile loads, validates and applies on the test database. The
+   negative controls each have their own message. An outside module ships
+   a fifth profile through `kazmax.modules`. Then mark step 7 complete.
+
+## Record of step 6, kept for the rules
 
 1. **`flows`** is in `kazmax.modules.flows` (layer 5). Unwired. One answer per
    interaction is a unique index on `flow_runs`, and it includes status
@@ -249,6 +264,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 7, the approval tally. A request is approved only by
+  its decisions. A direct update to `approved` or to the count fails.
+  `required_approvals` 0 is a policy auto-approval recorded on the request,
+  and it does not waive a floor. 1,892 tests. 2,682 options. Next: what a
+  profile is.
 - **17 Dec 2026**, step 6b complete after the second review. An outside network
   and channel load through `discover` on the test database. The sample
   references `tenants` and `conv_accounts`. Its deletion trigger runs, and

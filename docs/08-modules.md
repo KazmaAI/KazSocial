@@ -1556,6 +1556,29 @@ Still before wiring anything:
    interaction and its slot name one account. The schema test
    refuses to drop a database whose name does not contain `test`.
 7. The profiles.
+   **Decisions, 17 Dec 2026.** An approval request becomes `approved` only
+   when the `approve` and `edit_and_approve` rows that match its draft
+   version or its digest reach `required_approvals`. The members are
+   distinct. When the policy names `required_role_ids`, the member holds
+   each role, or the lender recorded on the decision does. `second_approver`
+   is the rule already in `kazmax_approval_block`: the draft's author cannot
+   decide. A `reject` closes the request as `rejected`. `request_changes`
+   closes it as `changes_requested`. A reject wins if both are present.
+   Abstain does neither. A direct `update` of `status` to `approved`, or of
+   `approvals_count`, fails. The tally runs after the decision is inserted.
+   `executed_at` is set once, only while `kazmax_request_permits` is true,
+   and it is never cleared. The permit does not trust the status alone: the
+   outcome the rows justify must still be `approved`, and the text must
+   still be live.
+   `required_approvals = 0` is a policy auto-approval. It is recorded on
+   the request: `status` approved, `approvals_count` 0, `decided_at` set,
+   and the policy id. There is no decision row, because there is no member.
+   The policy must be active and its own `required_approvals` must be 0,
+   and the request must name the live text. This does not waive a floor.
+   The auto-approval does not set `executed_at`. A changed draft supersedes
+   it. `Governor.permit` is still the only issuer of a permit, and it is
+   not wired. A role revoked after the decision does not rewrite the
+   status; the permit becomes false, so `executed_at` cannot be set.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)
    for modules, and run `scripts/gen_catalog.py --write`.

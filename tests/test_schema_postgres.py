@@ -2791,7 +2791,8 @@ def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: 
     """The linked member who may approve accepts one card, for that draft version, before it expires.
 
     A draft change voids the card and supersedes the request. A new version needs
-    a new request. A second acceptance, an old version, a revoked link and a member
+    a new request. The first request asks for two approvals, so the first card
+    does not close it. A second acceptance, an old version, a revoked link and a member
     without the permission are refused. The member is set active: an invited member
     cannot decide.
     """
@@ -2828,15 +2829,15 @@ def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: 
         insert into conv_drafts (id, tenant_id, account_id, action)
             values ('{draft}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply');
         insert into approval_requests (id, tenant_id, workspace_id, subject_type, subject_id,
-                                       draft_id, requested_by_kind, expires_at)
+                                       draft_id, requested_by_kind, required_approvals, expires_at)
             values ('{request}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
-                    'member', now() + interval '1 day'),
+                    'member', 2, now() + interval '1 day'),
                    ('{request_2}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
-                    'member', now() + interval '1 day'),
+                    'member', 1, now() + interval '1 day'),
                    ('{request_3}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
-                    'member', now() + interval '1 day'),
+                    'member', 1, now() + interval '1 day'),
                    ('{request_4}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
-                    'member', now() + interval '1 day');
+                    'member', 1, now() + interval '1 day');
         insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, member_id,
                                             draft_id, draft_version, expires_at)
             values ('{card}', '{_TENANT}', '{request}', '{link}', '{_MEMBER}', '{draft}', 1,
@@ -3118,9 +3119,9 @@ def test_an_approval_card_refuses_the_rows_the_review_accepted(loaded_schema: No
         update approval_requests set status = 'cancelled' where id = '{request_s}';
     """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
         update approval_requests set status = 'rejected' where id = '{request_s}';
-    """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
-        update approval_requests set status = 'approved' where id = '{request_s}';
-    """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
+    """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + _fail(
+        f"update approval_requests set status = 'approved' where id = '{request_s}'",
+        "a request is approved only by its decisions") + f"""
         update approval_requests set status = 'expired' where id = '{request_s}';
     """ + _fail(f"{accept} where id = '{card_s}'", "the request is closed") + f"""
         update approval_requests set status = 'pending', expires_at = now() - interval '1 minute'
@@ -3430,9 +3431,33 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
         insert into approval_decisions (
                 id, tenant_id, request_id, decided_by, decision, channel)
             values ('{decision_b}', '{_TENANT}', '{request_2}', '{_MEMBER}', 'approve', '');
-        update approval_requests set status = 'approved' where id = '{request_2}';
+    """ + _fail(
+        f"update approval_requests set status = 'approved' where id = '{request_2}'",
+        "a request is approved only by its decisions") + f"""
         do $$
         begin
+            if (select status from approval_requests where id = '{request_2}')
+                is distinct from 'pending' then
+                raise exception 'one-approval-approved';
+            end if;
+            if kazmax_request_permits('{_TENANT}', '{request_2}') is not false then
+                raise exception 'one-approval-permitted';
+            end if;
+        end $$;
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('00000000-0000-7000-8000-0000000004b9', '{_TENANT}', '{request_2}',
+                    '{member_b}', 'approve', '');
+        do $$
+        begin
+            if (select status from approval_requests where id = '{request_2}')
+                is distinct from 'approved' then
+                raise exception 'two-approvals';
+            end if;
+            if (select approvals_count from approval_requests where id = '{request_2}')
+                is distinct from 2 then
+                raise exception 'two-count';
+            end if;
             if kazmax_request_permits('{_TENANT}', '{request_2}') is not true then
                 raise exception 'approved-text-refused';
             end if;
@@ -3441,8 +3466,7 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
                 id, tenant_id, request_id, decided_by, decision, channel)
             values ('00000000-0000-7000-8000-0000000004b8', '{_TENANT}', '{request_done}',
                     '{_MEMBER}', 'edit_and_approve', '');
-        update approval_requests set status = 'approved', executed_at = now()
-            where id = '{request_done}';
+        update approval_requests set executed_at = now() where id = '{request_done}';
         update conv_drafts set current_version = 3 where id = '{draft}';
         update conv_drafts set current_version = 2 where id = '{draft_done}';
     """ + _fail(
@@ -3506,6 +3530,304 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
                 is distinct from 'edit_and_approve' then 'edit-refused'
             when (select count(*) from kill_switches
                   where id in ('{switch}', '{switch_2}')) <> 2 then 'scope-refused'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
+def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> None:
+    """Status and the count come from the decision rows.
+
+    A direct update to approved or to the count fails. A reject closes the
+    request, and so does request_changes. Two distinct members are required
+    when the request says so. The author cannot be one of them when the
+    policy asks for a second approver. A member who does not hold a required
+    role does not count, including when the role is only lent. executed_at is
+    set once, only while the request still permits, and it is never cleared.
+
+    required_approvals 0 is a policy auto-approval: the request row records it
+    (approved, count 0, the policy, no decision). It still permits only while
+    the text is live, and it does not set executed_at.
+    """
+    assert loaded_schema is None
+    role = "00000000-0000-7000-8000-0000000006a0"
+    role_lend = "00000000-0000-7000-8000-0000000006a1"
+    perm = "00000000-0000-7000-8000-0000000006a2"
+    perm_lend = "00000000-0000-7000-8000-0000000006a3"
+    grant = "00000000-0000-7000-8000-0000000006a4"
+    grant_lend = "00000000-0000-7000-8000-0000000006a5"
+    grant_b = "00000000-0000-7000-8000-0000000006bb"
+    grant_role = "00000000-0000-7000-8000-0000000006bc"
+    user_b = "00000000-0000-7000-8000-0000000006a6"
+    member_b = "00000000-0000-7000-8000-0000000006a7"
+    draft = "00000000-0000-7000-8000-0000000006a8"
+    draft_auto = "00000000-0000-7000-8000-0000000006a9"
+    draft_role = "00000000-0000-7000-8000-0000000006aa"
+    policy = "00000000-0000-7000-8000-0000000006ab"
+    policy_auto = "00000000-0000-7000-8000-0000000006ac"
+    policy_off = "00000000-0000-7000-8000-0000000006ad"
+    policy_roles = "00000000-0000-7000-8000-0000000006ae"
+    policy_second = "00000000-0000-7000-8000-0000000006af"
+    request = "00000000-0000-7000-8000-0000000006b0"
+    request_exec = "00000000-0000-7000-8000-0000000006b1"
+    request_auto = "00000000-0000-7000-8000-0000000006b2"
+    request_reject = "00000000-0000-7000-8000-0000000006b3"
+    request_changes = "00000000-0000-7000-8000-0000000006b4"
+    request_role = "00000000-0000-7000-8000-0000000006b5"
+    request_lent = "00000000-0000-7000-8000-0000000006b6"
+    request_second = "00000000-0000-7000-8000-0000000006b7"
+    request_hold = "00000000-0000-7000-8000-0000000006b8"
+    delegation = "00000000-0000-7000-8000-0000000006b9"
+    decision = "00000000-0000-7000-8000-0000000006c0"
+    decision_b = "00000000-0000-7000-8000-0000000006c1"
+    decision_no = "00000000-0000-7000-8000-0000000006c2"
+    decision_role = "00000000-0000-7000-8000-0000000006c3"
+    decision_lent = "00000000-0000-7000-8000-0000000006c4"
+    decision_second = "00000000-0000-7000-8000-0000000006c5"
+    decision_hold = "00000000-0000-7000-8000-0000000006c9"
+    decision_edit = "00000000-0000-7000-8000-0000000006ca"
+    decision_again = "00000000-0000-7000-8000-0000000006cb"
+    hand = "00000000-0000-7000-8000-0000000006c6"
+    absent = "00000000-0000-7000-8000-0000000006c7"
+    stale = "00000000-0000-7000-8000-0000000006c8"
+    result = _script(_FIXTURE + _confirmer() + f"""
+        update members set status = 'active' where id = '{_MEMBER}';
+        insert into users (id, email, email_folded)
+            values ('{user_b}', 'bee-tally@repair.test', 'bee-tally@repair.test');
+        insert into members (id, tenant_id, user_id, status)
+            values ('{member_b}', '{_TENANT}', '{user_b}', 'active');
+        insert into roles (id, tenant_id, key, name_en, name_ar)
+            values ('{role}', '{_TENANT}', 'reviewer-tally', 'Reviewer', 'مراجع'),
+                   ('{role_lend}', '{_TENANT}', 'lender-tally', 'Lender', 'مُقرض');
+        insert into role_permissions (id, tenant_id, role_id, permission)
+            values ('{perm}', '{_TENANT}', '{role}', 'approval.decide'),
+                   ('{perm_lend}', '{_TENANT}', '{role_lend}', 'approval.decide');
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant}', '{_TENANT}', '{_MEMBER}', '{role}'),
+                   ('{grant_lend}', '{_TENANT}', '{_MEMBER}', '{role_lend}'),
+                   ('{grant_b}', '{_TENANT}', '{member_b}', '{role}');
+        insert into conv_drafts (id, tenant_id, account_id, action, created_by)
+            values ('{draft}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', null),
+                   ('{draft_auto}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', null),
+                   ('{draft_role}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply', '{_MEMBER}');
+        insert into approval_policies (
+                id, tenant_id, action, required_approvals, required_role_ids, second_approver)
+            values ('{policy}', '{_TENANT}', 'conversations.reply', 2, '{{}}', false),
+                   ('{policy_auto}', '{_TENANT}', 'conversations.reply', 0, '{{}}', false),
+                   ('{policy_off}', '{_TENANT}', 'conversations.reply', 0, '{{}}', false),
+                   ('{policy_roles}', '{_TENANT}', 'conversations.reply', 1,
+                    array['{role_lend}']::uuid[], false),
+                   ('{policy_second}', '{_TENANT}', 'conversations.reply', 1, '{{}}', true);
+        update approval_policies set active = false where id = '{policy_off}';
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id, expires_at)
+            values ('{request}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 2, '{policy}', now() + interval '1 day'),
+                   ('{request_exec}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 1, '{policy}', now() + interval '1 day'),
+                   ('{request_reject}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 2, '{policy}', now() + interval '1 day'),
+                   ('{request_changes}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 2, '{policy}', now() + interval '1 day'),
+                   ('{request_hold}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 1, '{policy}', now() + interval '1 day');
+    """ + _fail(
+        f"update approval_requests set status = 'approved' where id = '{request}'",
+        "a request is approved only by its decisions") + _fail(
+        f"update approval_requests set approvals_count = 2 where id = '{request}'",
+        "approvals are counted from decisions") + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id,
+                requested_by_kind, status, subject_digest)
+            values ('{hand}', '{_TENANT}', '{_WORKSPACE}', 'action', '{draft}',
+                    'agent', 'approved', 'hand')""",
+        "a request is approved only by its decisions") + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id,
+                requested_by_kind, approvals_count, subject_digest)
+            values ('{hand}', '{_TENANT}', '{_WORKSPACE}', 'action', '{draft}',
+                    'agent', 4, 'hand')""",
+        "approvals are counted from decisions") + _fail(
+        f"update approval_requests set executed_at = now() where id = '{request}'",
+        "an execution is recorded only for an approved request that still permits") + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals)
+            values ('{absent}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 0)""",
+        "a policy auto-approval needs an active policy that requires no person") + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id)
+            values ('{absent}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 0, '{policy}')""",
+        "a policy auto-approval needs an active policy that requires no person") + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id)
+            values ('{absent}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', 0, '{policy_off}')""",
+        "a policy auto-approval needs an active policy that requires no person") + _fail(
+        f"""insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id,
+                requested_by_kind, required_approvals, policy_id, subject_digest)
+            values ('{absent}', '{_TENANT}', '{_WORKSPACE}', 'action', '{draft}',
+                    'agent', 0, '{policy_auto}', '')""",
+        "a policy auto-approval needs the live text") + f"""
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision}', '{_TENANT}', '{request}', '{_MEMBER}', 'approve', '');
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_again}', '{_TENANT}', '{request}', '{_MEMBER}', 'approve', '')""",
+        "an approval is accepted once") + f"""
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_b}', '{_TENANT}', '{request_changes}', '{member_b}',
+                    'request_changes', '');
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_no}', '{_TENANT}', '{request_reject}', '{_MEMBER}', 'reject', '');
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_hold}', '{_TENANT}', '{request_hold}', '{_MEMBER}', 'abstain', '');
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_edit}', '{_TENANT}', '{request_exec}', '{_MEMBER}',
+                    'edit_and_approve', '');
+        do $$
+        begin
+            if (select status from approval_requests where id = '{request_exec}')
+                is distinct from 'approved' then
+                raise exception 'edit-not-approved';
+            end if;
+            if kazmax_request_permits('{_TENANT}', '{request_exec}') is not true then
+                raise exception 'edit-refused';
+            end if;
+        end $$;
+        update approval_requests set executed_at = now() where id = '{request_exec}';
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{stale}', '{_TENANT}', '{request_reject}', '{member_b}', 'approve', '')""",
+        "the request is closed") + _fail(
+        f"update approval_requests set required_approvals = 0 where id = '{request}'",
+        "the required approvals do not change") + _fail(
+        f"update approval_requests set executed_at = timestamp '1999-01-01' "
+        f"where id = '{request_exec}'",
+        "an execution is recorded once") + _fail(
+        f"update approval_requests set executed_at = null where id = '{request_exec}'",
+        "an execution is recorded once") + f"""
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id, expires_at)
+            values ('{request_role}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft_role}',
+                    '{draft_role}', 'agent', 1, '{policy_roles}', now() + interval '1 day'),
+                   ('{request_lent}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'agent', 1, '{policy_roles}', now() + interval '1 day');
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_role}', '{_TENANT}', '{request_role}', '{member_b}',
+                    'approve', '')""",
+        "the member does not hold a required role") + f"""
+        delete from member_roles where id = '{grant_b}';
+        insert into delegations (
+                id, tenant_id, from_member_id, to_member_id, role_id, starts_at, ends_at)
+            values ('{delegation}', '{_TENANT}', '{_MEMBER}', '{member_b}', '{role_lend}',
+                    now() - interval '1 day', now() + interval '1 day');
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_lent}', '{_TENANT}', '{request_lent}', '{member_b}', 'approve', '');
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant_role}', '{_TENANT}', '{member_b}', '{role_lend}');
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_role}', '{_TENANT}', '{request_role}', '{member_b}', 'approve', '');
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id, expires_at)
+            values ('{request_second}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft_role}',
+                    '{draft_role}', 'agent', 1, '{policy_second}', now() + interval '1 day');
+    """ + _fail(
+        f"""insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_second}', '{_TENANT}', '{request_second}', '{_MEMBER}',
+                    'approve', '')""",
+        "the member may not approve their own request") + f"""
+        insert into approval_decisions (
+                id, tenant_id, request_id, decided_by, decision, channel)
+            values ('{decision_second}', '{_TENANT}', '{request_second}', '{member_b}',
+                    'approve', '');
+        insert into approval_requests (
+                id, tenant_id, workspace_id, subject_type, subject_id, draft_id,
+                requested_by_kind, required_approvals, policy_id)
+            values ('{request_auto}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft_auto}',
+                    '{draft_auto}', 'agent', 0, '{policy_auto}');
+        do $$
+        begin
+            if (select status from approval_requests where id = '{request_auto}')
+                is distinct from 'approved' then
+                raise exception 'auto-not-approved';
+            end if;
+            if (select approvals_count from approval_requests where id = '{request_auto}')
+                is distinct from 0 then
+                raise exception 'auto-count';
+            end if;
+            if (select decided_at from approval_requests where id = '{request_auto}')
+                is null then
+                raise exception 'auto-not-recorded';
+            end if;
+            if (select executed_at from approval_requests where id = '{request_auto}')
+                is not null then
+                raise exception 'auto-executed';
+            end if;
+            if (select count(*) from approval_decisions where request_id = '{request_auto}')
+                <> 0 then
+                raise exception 'auto-decision';
+            end if;
+            if kazmax_request_permits('{_TENANT}', '{request_auto}') is not true then
+                raise exception 'auto-refused';
+            end if;
+        end $$;
+        update conv_drafts set current_version = 2 where id = '{draft_auto}';
+        select case
+            when (select status from approval_requests where id = '{request}')
+                is distinct from 'pending' then 'one-of-two'
+            when (select approvals_count from approval_requests where id = '{request}')
+                is distinct from 1 then 'count-not-one'
+            when (select status from approval_requests where id = '{request_changes}')
+                is distinct from 'changes_requested' then 'changes-open'
+            when (select status from approval_requests where id = '{request_reject}')
+                is distinct from 'rejected' then 'reject-open'
+            when (select status from approval_requests where id = '{request_hold}')
+                is distinct from 'pending' then 'abstain-approved'
+            when (select approvals_count from approval_requests where id = '{request_hold}')
+                is distinct from 0 then 'abstain-counted'
+            when (select status from approval_requests where id = '{request_role}')
+                is distinct from 'approved' then 'role-not-held'
+            when (select delegated_from from approval_decisions where id = '{decision_lent}')
+                is distinct from '{_MEMBER}' then 'lender-not-the-role'
+            when (select status from approval_requests where id = '{request_lent}')
+                is distinct from 'approved' then 'lent-role-refused'
+            when (select status from approval_requests where id = '{request_second}')
+                is distinct from 'approved' then 'second-approver'
+            when (select status from approval_requests where id = '{request_auto}')
+                is distinct from 'superseded' then 'auto-stayed-approved'
+            when (select approvals_count from approval_requests where id = '{request_auto}')
+                is distinct from 0 then 'auto-counted-a-person'
+            when (select executed_at from approval_requests where id = '{request_auto}')
+                is not null then 'auto-executed-itself'
+            when kazmax_request_permits('{_TENANT}', '{request_auto}') is not false
+                then 'stale-auto-permitted'
+            when (select status from approval_requests where id = '{request_exec}')
+                is distinct from 'approved' then 'executed-lost-approval'
+            when (select executed_at from approval_requests where id = '{request_exec}')
+                is null then 'execution-not-kept'
+            when kazmax_request_permits('{_TENANT}', '{request_exec}') is not false
+                then 'executed-still-permits'
             else 'ok' end;
     """)
     assert result == "ok"
