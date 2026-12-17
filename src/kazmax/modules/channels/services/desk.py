@@ -144,8 +144,8 @@ class ApprovalDesk:
                 )
                 return
             await session.execute(
-                "update channel_approval_cards set status = %s, channel = 'channel.telegram' where id = %s",
-                (status, card_id),
+                "update channel_approval_cards set status = %s, channel = %s where id = %s",
+                (status, connection.adapter, card_id),
             )
 
         await self._database.transaction(ctx, work)
@@ -164,11 +164,15 @@ class ApprovalDesk:
 
     async def _insert_card(self, ctx, request_id, link, draft_id, number, card_id) -> None:
         async def work(session):
+            channel_id = self._connection().adapter
             await session.execute(
                 "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
                 "member_id, draft_id, draft_version, channel, expires_at) "
-                "values (%s, %s, %s, %s, %s, %s, %s, 'channel.telegram', now() + interval '1 day')",
-                (card_id, ctx.tenant_id, request_id, link["id"], link["member_id"], draft_id, number),
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, now() + interval '1 day')",
+                (
+                    card_id, ctx.tenant_id, request_id, link["id"], link["member_id"],
+                    draft_id, number, channel_id,
+                ),
             )
 
         await self._database.transaction(ctx, work)

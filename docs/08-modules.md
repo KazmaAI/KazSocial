@@ -1860,6 +1860,26 @@ Still before wiring anything:
     the public actions that are not held. Floors and held ids are not
     listed. `examples/bluesky` was updated only for those returns and a new
     private-kind uuid. `STUCK.md` stays the record of run 2.
+11. The runtime that turns an installed module into a working adapter, for
+    any platform, without a core edit.
+    **Safety, 17 Dec 2026.** The governor compares `check`'s verdicts with
+    the floors the account's network declares in the registry. A missing
+    id, an unknown id or a duplicate refuses. An empty tuple is an answer
+    only when that network declares no floors. A floor declared by a module
+    that owns no network, such as `conversations.floor.private_opt_out`,
+    may be answered as well. X's `check` answers every floor it declares.
+    A floor this action does not evaluate is allowed, and the evaluated
+    floors stay first, so the first refusal is unchanged. The approval desk
+    writes the connection's adapter id. The name gate catches a platform
+    name or id inside an SQL string literal in Python, and inside a `.sql`
+    file that is not a network module's own file. The shared word reply is
+    the negative control. A network module may still name its platform.
+    The profile migrations no longer name a platform in an exception string.
+    The network starter denies every declared floor until the developer
+    implements it. `outward_action` accepts a permit only when
+    `Permit.allows` covers the tenant, the action, the network, the account
+    and the expiry. A permit that does not cover the call raises `NotWired`
+    before any HTTP call.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

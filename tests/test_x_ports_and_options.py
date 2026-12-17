@@ -204,6 +204,10 @@ def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None
         "x.floor.user_initiated_list",
     }
     assert x_floors <= set(reg.ids(RegistryKind.FLOORS))
+    from kazmax.modules.networks.x.adapters.network import _DECLARED_FLOORS
+    from kazmax.modules.networks.x.kinds import FLOORS
+
+    assert tuple(item.id for item in FLOORS) == _DECLARED_FLOORS
 
 
 #: Each rule in docs/08 that limits an outward action, and the floor that enforces it.

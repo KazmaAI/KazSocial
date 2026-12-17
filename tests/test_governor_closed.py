@@ -9,7 +9,8 @@ from uuid import uuid4
 
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.ids import TenantId
-from kazmax.modules.conversations.ports import ProposedAction
+from kazmax.kernel.registry import RegistryKind
+from kazmax.modules.conversations.ports import FloorVerdict, ProposedAction
 from kazmax.modules.governor.ports import (
     BlackoutPeriod, BlackoutReason, CheckStep, Circuit, CircuitId, CircuitMode, CrisisLevel,
     CrisisMode, Decision, Outcome, PostingCaps, QuietAction, QuietHours, UseKind,
@@ -414,3 +415,96 @@ def test_an_unreadable_list_refuses_instead_of_allowing() -> None:
     decision = _run(governor.check_circuit(_ctx(), _proposed(account, uuid4()), UseKind.MENTION))
     assert decision is not None and decision.reason.en == "The network list could not be read."
     assert decision.outcome is Outcome.DENY
+
+
+class _FloorEntry:
+    def __init__(self, kind, entry_id, module):
+        self.kind = kind
+        self.id = entry_id
+        self.module = module
+
+
+class _FloorReg:
+    """The account's network and the floors its module declares."""
+
+    def __init__(self, floors, extra=()):
+        self.entries = (
+            _FloorEntry(RegistryKind.NETWORKS, "sample.network", "sample"),
+            *(_FloorEntry(RegistryKind.FLOORS, floor, "sample") for floor in floors),
+            *extra,
+        )
+
+    def get(self, kind, entry_id):
+        for entry in self.entries:
+            if entry.kind is kind and entry.id == entry_id:
+                return entry
+        raise KeyError(entry_id)
+
+
+class _VerdictNetwork:
+    def __init__(self, rows):
+        self.rows = rows
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return self.rows
+
+
+def _floor_decision(floors, rows, extra=()):
+    network = _VerdictNetwork(rows)
+    governor = _governor(network=network, registries=_FloorReg(floors, extra))
+    return _run(governor.check_network_floors(_ctx(), _proposed(uuid4())))
+
+
+def test_a_missing_floor_verdict_refuses() -> None:
+    decision = _floor_decision(("sample.floor.one",), ())
+    assert decision is not None and decision.reason.en == "A declared floor has no verdict."
+    partial = _floor_decision(
+        ("sample.floor.one", "sample.floor.two"),
+        (FloorVerdict("sample.floor.one", True),),
+    )
+    assert partial is not None and partial.reason.en == "A declared floor has no verdict."
+
+
+def test_an_unknown_or_duplicate_floor_verdict_refuses() -> None:
+    unknown = _floor_decision(
+        ("sample.floor.one",),
+        (FloorVerdict("sample.floor.one", True), FloorVerdict("sample.floor.other", True)),
+    )
+    assert unknown is not None and unknown.reason.en == "A floor verdict is not declared for this network."
+    other_network = (
+        _FloorEntry(RegistryKind.NETWORKS, "other.network", "other"),
+        _FloorEntry(RegistryKind.FLOORS, "other.floor.one", "other"),
+    )
+    borrowed = _floor_decision(
+        ("sample.floor.one",),
+        (FloorVerdict("sample.floor.one", True), FloorVerdict("other.floor.one", True)),
+        other_network,
+    )
+    assert borrowed is not None
+    assert borrowed.reason.en == "A floor verdict is not declared for this network."
+    duplicate = _floor_decision(
+        ("sample.floor.one",),
+        (FloorVerdict("sample.floor.one", True), FloorVerdict("sample.floor.one", True)),
+    )
+    assert duplicate is not None and duplicate.reason.en == "A floor has more than one verdict."
+
+
+def test_a_complete_floor_answer_allows_and_a_refusal_keeps_its_id() -> None:
+    """An empty declaration allows an empty answer. A shared floor may be answered too."""
+    assert _floor_decision((), ()) is None
+    shared = (_FloorEntry(RegistryKind.FLOORS, "conversations.floor.private_opt_out", "conversations"),)
+    answered = _floor_decision(
+        ("sample.floor.one",),
+        (
+            FloorVerdict("sample.floor.one", True),
+            FloorVerdict("conversations.floor.private_opt_out", True),
+        ),
+        shared,
+    )
+    assert answered is None
+    refused = _floor_decision(
+        ("sample.floor.one",),
+        (FloorVerdict("sample.floor.one", False, reason=SimpleNamespace(en="no", ar="لا")),),
+    )
+    assert refused is not None and refused.floor_ids == ("sample.floor.one",)

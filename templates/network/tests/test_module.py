@@ -35,18 +35,18 @@ def test_floors_check_and_capabilities_answer() -> None:
     floors = asyncio.run(adapter.floors(None))
     assert isinstance(floors[0], FloorVerdict)
     assert floors[0].floor_id == "place.floor.one_rule"
-    assert floors[0].allowed is True
+    assert floors[0].allowed is False
     missing = asyncio.run(adapter.check(None, None))
     assert missing[0].allowed is False
     seen = asyncio.run(adapter.check(None, ProposedAction("place.publish", "account")))
-    assert seen[0].allowed is True
+    assert seen[0].allowed is False
     caps = asyncio.run(adapter.capabilities(None, None))
     assert isinstance(caps, NetworkCapabilities)
     assert caps.reply_window is False
     assert caps.extras["intake"] == "polling"
 
 
-def test_publish_calls_the_http_port_and_does_not_finish() -> None:
+def test_publish_refuses_a_permit_that_does_not_cover_the_call() -> None:
     class Fake:
         def __init__(self) -> None:
             self.calls: list[object] = []
@@ -63,8 +63,7 @@ def test_publish_calls_the_http_port_and_does_not_finish() -> None:
     adapter = PlaceNetwork({"http": fake})
     with pytest.raises(NotWired):
         asyncio.run(adapter.publish(object(), object(), object(), Content()))
-    assert fake.calls
-    assert getattr(fake.calls[0], "url") == "https://127.0.0.1/place"
+    assert fake.calls == []
 
 
 def test_the_simulator_keeps_text_inside_the_process() -> None:

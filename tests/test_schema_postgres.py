@@ -4015,7 +4015,7 @@ def test_a_floor_a_held_option_and_a_bound_hold_after_install(loaded_schema: Non
         "a floor is not a choice") + _fail(
         f"insert into profile_options (id, tenant_id, option_id, enabled) "
         f"values (gen_random_uuid(), '{_TENANT}', '{held}', true)",
-        "this option stays off until X answers") + _fail(
+        "this option stays off until its platform answers") + _fail(
         f"update profile_modules set enabled = false "
         f"where tenant_id = '{_TENANT}' and module_id = 'storage'",
         "a module cannot be turned off while another module requires it") + f"""
@@ -4208,7 +4208,7 @@ def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: N
         "the setting is beyond its floor") + _fail(
         f"insert into profile_options (id, tenant_id, option_id, enabled) "
         f"values (gen_random_uuid(), '{_TENANT}', '{held}', true)",
-        "this option stays off until X answers") + _fail(
+        "this option stays off until its platform answers") + _fail(
         f"delete from profile_locks where entry_id = '{floor}'",
         changed) + _fail(
         "delete from setting_bounds",

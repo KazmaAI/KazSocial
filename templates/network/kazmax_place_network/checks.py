@@ -63,22 +63,48 @@ def demo_stub() -> None:
 demo_stub()
 
 
-def outward_action(permit: object) -> str:
+def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
     """The module's action. KazmaX issued the permit and journals the call.
 
-    This function does not construct a Permit. Return ``refused`` when there
-    is no permit. An unknown outcome is not retried here.
-    ``NetworkPort.reconcile`` reports done or refused.
+    This function does not construct a Permit. It uses Permit.allows for the
+    tenant, the action, the network, the account and the expiry. Return
+    ``refused`` when the permit does not cover this call. An unknown outcome
+    is not retried here. ``NetworkPort.reconcile`` reports done or refused.
     """
-    if permit is None:
+    from datetime import datetime, timezone
+
+    from kazmax.kernel.permit import Permit
+
+    tenant = getattr(ctx, "tenant_id", None)
+    if not isinstance(permit, Permit) or tenant is None:
         return "refused"
-    return "action"
+    if permit.allows(tenant, action, network, account, datetime.now(timezone.utc)):
+        return "action"
+    return "refused"
 
 
 def demo_journal() -> None:
-    """No permit refuses. A given permit is the action, and it is not built here."""
-    assert outward_action(None) == "refused"
-    assert outward_action(object()) == "action"
+    """No permit refuses. A permit that does not match refuses. A covering one acts."""
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+
+    from kazmax.kernel.ids import TenantId
+    from kazmax.kernel.permit import Permit
+
+    tenant = TenantId(uuid4())
+    now = datetime.now(timezone.utc)
+    permit = Permit(
+        id=uuid4(), tenant_id=tenant, action="place.publish", network="place.network",
+        account="account", decision_id=uuid4(), issued_at=now, expires_at=now + timedelta(seconds=30),
+    )
+
+    class Ctx:
+        tenant_id = tenant
+
+    assert outward_action(None, Ctx(), "place.publish", "place.network", "account") == "refused"
+    assert outward_action(object(), Ctx(), "place.publish", "place.network", "account") == "refused"
+    assert outward_action(permit, Ctx(), "place.publish", "place.network", "other") == "refused"
+    assert outward_action(permit, Ctx(), "place.publish", "place.network", "account") == "action"
 
 
 demo_journal()

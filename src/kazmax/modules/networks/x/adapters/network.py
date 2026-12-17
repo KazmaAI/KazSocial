@@ -184,6 +184,34 @@ def _effect(value: object) -> EffectId:
     return EffectId(UUID(str(value)))
 
 
+#: The same ids as ``kinds.FLOORS``. An adapter may not import ``kinds``.
+_DECLARED_FLOORS = (
+    "x.floor.engaged_first",
+    "x.floor.one_reply",
+    "x.floor.post_quota",
+    "x.floor.no_uninvited_mention",
+    "x.floor.private_after_contact",
+    "x.floor.user_initiated_like",
+    "x.floor.user_initiated_follow",
+    "x.floor.user_initiated_list",
+    "x.floor.automated_label",
+    "x.floor.show_before_send",
+    "x.floor.no_impersonation",
+    "x.floor.no_sensitive_event",
+)
+
+
+def _cover(found: tuple[FloorVerdict, ...]) -> tuple[FloorVerdict, ...]:
+    """One verdict for every floor this network declares.
+
+    A floor this action does not evaluate is allowed. The evaluated floors
+    stay first, so the first refusal is still the floor that failed.
+    """
+    seen = {item.floor_id for item in found}
+    rest = tuple(_verdict(floor_id, True, "", "") for floor_id in _DECLARED_FLOORS if floor_id not in seen)
+    return found + rest
+
+
 def _verdict(floor_id: str, allowed: bool, en: str, ar: str) -> FloorVerdict:
     reason = None if allowed else Bilingual(en, ar)
     return FloorVerdict(floor_id=floor_id, allowed=allowed, reason=reason)
@@ -263,14 +291,14 @@ async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, 
         if proposed.person_id is not None:
             person = await store.get_person(ctx, proposed.person_id)
             opted = "never_reply" in person.tags or is_opt_out(proposed.text)
-        return (
+        return _cover((
             _verdict("x.floor.private_after_contact", wrote,
                      "A private message only after they wrote.", "رسالة خاصة فقط بعد أن يكتب الشخص."),
             _verdict("conversations.floor.private_opt_out", not opted,
                      "Opt-out words stop private messages.", "كلمات إيقاف الرسائل الخاصة توقفها."),
             await _label(adapter, ctx, proposed.account_id),
             await _quota(adapter, ctx, proposed.account_id),
-        )
+        ))
     interaction = None
     if proposed.interaction_id is not None:
         interaction = await store.get_interaction(ctx, proposed.interaction_id)
@@ -282,14 +310,14 @@ async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, 
     if interaction is not None and interaction.person_id is not None:
         person = await store.get_person(ctx, interaction.person_id)
         handles.add(fold(person.handle))
-    return (
+    return _cover((
         _verdict("x.floor.engaged_first", engaged,
                  "Reply only after the person engaged.", "الرد فقط بعد أن يبدأ الشخص."),
         _verdict("x.floor.one_reply", not held, "One reply per interaction.", "رد واحد لكل تفاعل."),
         await _label(adapter, ctx, proposed.account_id),
         await _quota(adapter, ctx, proposed.account_id),
         _uninvited(proposed.text, handles),
-    )
+    ))
 
 
 def _uninvited(text: str, allowed: set[str]) -> FloorVerdict:

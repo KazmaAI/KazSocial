@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.ports import (
-    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort, ProposedAction,
+    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort,
 )
 from kazmax_place_network.checks import empty_secret_refused, outward_action
 from kazmax_place_network.http_call import post_json
@@ -29,8 +29,8 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
         self._not_wired()
 
     async def publish(self, ctx, permit, account_id, content):
-        del account_id
-        if outward_action(permit) == "refused":
+        account = "" if account_id is None else str(account_id)
+        if outward_action(permit, ctx, "place.publish", "place.network", account) == "refused":
             self._not_wired()
         if ctx is None or content is None:
             self._not_wired()
@@ -65,10 +65,9 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
         )
 
     async def check(self, ctx, proposed):
-        """One verdict per floor. A missing proposal is not a pass."""
-        del ctx
-        allowed = isinstance(proposed, ProposedAction)
-        return tuple(FloorVerdict(item.id, allowed) for item in FLOORS)
+        """One refusal per floor until the developer implements the rule."""
+        del ctx, proposed
+        return tuple(FloorVerdict(item.id, False) for item in FLOORS)
 
     async def conversation(self, ctx, account_id, external_id):
         del ctx, account_id, external_id
@@ -95,9 +94,9 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
         self._not_wired()
 
     async def floors(self, ctx):
-        """One verdict per declared floor. No outside call."""
+        """One refusal per declared floor until the developer implements it."""
         del ctx
-        return tuple(FloorVerdict(item.id, True) for item in FLOORS)
+        return tuple(FloorVerdict(item.id, False) for item in FLOORS)
 
     async def lookup_person(self, ctx, account_id, external_user_id):
         del ctx, account_id, external_user_id

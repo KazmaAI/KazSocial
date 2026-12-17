@@ -13,22 +13,18 @@ order". This file says how far along that plan the code is.
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
-simulator. Step 10 parts 1 and 2 are done: the starters, the check, and the guide.
-Step 10 is complete. Proof run 1 listed 22 gaps. Proof run 2 listed 18,
-mostly pages the builder could not verify. The check now accepts
-`floors`, `check`, and `capabilities` when they return the right types.
-The check writes UTF-8 on a cp1252 console and uses Postgres 18.
-Mismatch count 0. `core.text.fold` is wired. Start talks to Postgres
-through psycopg. Outbound HTTP goes through the pinned client. An
-empty webhook secret refuses the update. The live account is the
-owner's task.*
+simulator. Step 10 is complete. Step 11 has the owner's GO. The safety
+slice is in: the governor refuses a partial floor answer, the approval
+desk takes the channel id from the connection, and the network starter
+denies its floors and checks the permit. The runtime that installs an
+adapter is not built yet.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,958 pass, including the schema load when
+- **Tests:** 1,962 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -110,18 +106,43 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 10 is complete. Proof run 1 (`examples/bluesky` at `2ff06b0`) listed
-22 gaps. Proof run 2 (`889ea48`, `9e270f3`) rebuilt that module from the
-guide. The check reported no problems, and the gap list fell to 18 items,
-most of them Bluesky pages the builder could not verify. The guide commit
-after run 2 settles items 1, 2, 3, 4, 5, 7, 11, and 17: pure decisions
-return their types, intake is `INTAKE` in `kinds.py`, the copy command
-issues a new private-kind uuid, a monitored address is a tenant setting,
-and a shipped profile turns on the module and the public actions that are
-not held.
+Step 11, the runtime. The safety slice is done (Codex findings 4, 6, 7, 9
+and the SQL-literal gate). Next, in order:
 
-The next work is the owner's live run. The remaining Bluesky notes are
-unverified platform pages, not missing KazmaX rules.
+1. One boundary for what a stub may implement: a pure method may answer;
+   a method that would reach the platform raises `NotWired` and does not
+   send first. The check calls the pure methods with fixtures. `Status.WIRED`
+   still runs behaviour tests. The starters do not call HTTP or `asyncio.run`
+   at import.
+2. The runtime: an adapter registry built at start, account and connection
+   routing, one intake loop, one action dispatcher, one staff desk. Replace
+   the hand-wired X and Telegram path. Keep the step 9 tests passing.
+3. Prove it with `examples/bluesky` and `examples/slack` and no core edit.
+
+The Codex review is `docs/reviews/2026-12-17-codex-guide-review.md`.
+The outside gap lists stay in `examples/slack/STUCK.md` and
+`examples/bluesky/STUCK.md`.
+
+## Step 11 safety
+
+The governor reads the floors the account's network declares. A missing
+id, an unknown id or a duplicate refuses. An empty tuple passes only when
+that list is empty. `conversations.floor.private_opt_out` stays an allowed
+extra because conversations owns no network. X answers every floor it
+declares. A floor the action does not evaluate is allowed, after the
+floors that are evaluated, so the first refusal is unchanged.
+
+The approval desk stores `connection.adapter`. The name gate now reads SQL
+string literals in Python, and string literals in `.sql` files that are
+not a network module's. It found `channel.telegram` in the desk and the
+word X in two profile exceptions. Both are gone. The negative control is
+the shared word reply.
+
+The network starter's `floors` and `check` refuse every declared floor.
+`outward_action` calls `Permit.allows`. A permit that does not cover the
+call raises `NotWired` before HTTP. The same block is in both guides
+because `tests/test_doc_paths.py` requires the runnable fence to be copied
+from a starter.
 
 ## Where step 9 finished
 
@@ -321,6 +342,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 11 safety. The governor refuses a missing, unknown
+  or duplicate floor verdict. The desk stores the connection's adapter id.
+  SQL literals in Python and in non-network `.sql` files are scanned for a
+  platform name. The network starter denies every floor and checks
+  `Permit.allows`. The Codex review is in `docs/reviews/`. 1,962 tests.
+  2,695 options. The schema loaded. Next: the pure boundary, then the
+  runtime.
 - **17 Dec 2026**, step 10 complete. Proof run 2 (`889ea48`, `9e270f3`)
   cut the gap list from 22 items to 18. `floors`, `check`, and
   `capabilities` return their types. The check reads `INTAKE`. The copy

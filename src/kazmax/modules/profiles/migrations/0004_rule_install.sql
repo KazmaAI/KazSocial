@@ -199,7 +199,7 @@ begin
         raise exception 'a floor is not a choice';
     end if;
     if locked = 'held' and tg_op <> 'DELETE' and new.enabled then
-        raise exception 'this option stays off until X answers';
+        raise exception 'this option stays off until its platform answers';
     end if;
     if tg_op = 'DELETE' then
         return old;

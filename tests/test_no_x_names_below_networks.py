@@ -54,6 +54,14 @@ _IDEA_WORD = re.compile(
     r"(?<![A-Za-z0-9])(tweets?|twitter|cashtag|community_notes?|dm_event|move_to_dm)(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
+_SQL_WORD = re.compile(r"\b(insert|update|delete|select|values)\b", re.IGNORECASE)
+_SQL_PLATFORM_ID = re.compile(
+    r"(?<![A-Za-z0-9_])((?:x|instagram|whatsapp|messenger|telegram)\.[a-z][a-z0-9_.]*"
+    r"|channel\.telegram)(?![A-Za-z0-9_])"
+)
+_SQL_PLATFORM_BARE = re.compile(
+    r"(?<![A-Za-z0-9_])(instagram|whatsapp|messenger|telegram)(?![A-Za-z0-9_])"
+)
 
 
 def _x_idea(token: str) -> bool:
@@ -202,6 +210,70 @@ def _literal_hits(path: Path, text: str) -> list[str]:
     return hits
 
 
+def _platform_owned(path: Path) -> bool:
+    """A network module, or one chat app's own folder, may name its platform."""
+    parts = path.parts
+    if "networks" in parts:
+        return True
+    if "channels" not in parts:
+        return False
+    rest = parts[parts.index("channels") + 1:]
+    if not rest:
+        return False
+    shared = {"adapters", "services", "migrations", "notifiers", "__pycache__"}
+    if rest[0] in shared or rest[0].endswith(".py"):
+        return False
+    return True
+
+
+def _sql_tokens(quoted: str) -> list[str]:
+    tokens: list[str] = []
+    tokens.extend(_SQL_PLATFORM_ID.findall(quoted))
+    tokens.extend(_SQL_PLATFORM_BARE.findall(quoted))
+    tokens.extend(_PLATFORM_NAME.findall(quoted))
+    tokens.extend(_IDEA_WORD.findall(quoted))
+    return tokens
+
+
+def _python_sql_hits(path: Path, text: str) -> list[str]:
+    """Platform names inside SQL string literals. A network module is not scanned."""
+    if _platform_owned(path):
+        return []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return [f"{path}: does not parse"]
+    where = path.relative_to(ROOT).as_posix() if path.is_absolute() else path.as_posix()
+    skip = _docstring_ids(tree)
+    hits: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+            continue
+        if id(node) in skip or not _SQL_WORD.search(node.value):
+            continue
+        for token in _sql_tokens_in(node.value):
+            hits.append(f"{where}:{node.lineno} sql {token}")
+    return hits
+
+
+def _sql_tokens_in(sql: str) -> list[str]:
+    found: list[str] = []
+    for quoted in _QUOTED.findall(sql):
+        found.extend(_sql_tokens(quoted))
+    return found
+
+
+def _sql_file_hits(path: Path, text: str) -> list[str]:
+    """Platform names inside string literals of a .sql file below the network modules."""
+    if path.suffix != ".sql" or _platform_owned(path):
+        return []
+    where = path.relative_to(ROOT).as_posix() if path.is_absolute() else path.as_posix()
+    hits: list[str] = []
+    for token in _sql_tokens_in(text):
+        hits.append(f"{where} sql {token}")
+    return hits
+
+
 def x_names() -> list[str]:
     """Enum values, Python names, check-constraint literals, columns and string values."""
     hits: list[str] = []
@@ -212,8 +284,10 @@ def x_names() -> list[str]:
             hits.extend(_identifier_hits(path, text))
             if _lower_module(path):
                 hits.extend(_literal_hits(path, text))
+            hits.extend(_python_sql_hits(path, text))
         else:
             hits.extend(_sql_hits(path, text))
+            hits.extend(_sql_file_hits(path, text))
     return sorted(set(hits))
 
 
@@ -242,6 +316,25 @@ def test_the_checker_catches_an_x_enum_and_a_check() -> None:
     assert any("dm_event" in hit for hit in _sql_hits(ROOT / "sample.sql", sql))
     shared = "class Kind(StrEnum):\n    REPLY = 'reply'\n"
     assert _enum_hits(ROOT / "sample.py", shared) == []
+
+
+def test_sql_literals_catch_a_platform_id_and_skip_a_shared_word() -> None:
+    """An SQL literal names a platform. The word reply does not. A network file is out of scope."""
+    named = 'SQL = "update cards set channel = \'channel.telegram\' where id = %s"\n'
+    shared = ROOT / "src" / "kazmax" / "modules" / "channels" / "services" / "desk.py"
+    assert any("channel.telegram" in hit for hit in _python_sql_hits(shared, named))
+    plain = 'SQL = "update cards set kind = \'reply\' where id = %s"\n'
+    assert _python_sql_hits(shared, plain) == []
+    prose = 'NOTE = "channel.telegram is not sql"\n'
+    assert _python_sql_hits(shared, prose) == []
+    network = ROOT / "src" / "kazmax" / "modules" / "networks" / "x" / "adapters" / "network.py"
+    assert _python_sql_hits(network, named) == []
+    filed = ROOT / "src" / "kazmax" / "modules" / "channels" / "migrations" / "0001_channels.sql"
+    literal = "insert into t (network) values ('x.network');\n"
+    assert any("x.network" in hit for hit in _sql_file_hits(filed, literal))
+    assert _sql_file_hits(filed, "insert into t (kind) values ('reply');\n") == []
+    own = ROOT / "src" / "kazmax" / "modules" / "networks" / "x" / "migrations" / "0001_x_accounts.sql"
+    assert _sql_file_hits(own, "insert into t (network) values ('x.network');\n") == []
 
 
 def test_kept_x_names_stay_until_their_step() -> None:
