@@ -3873,6 +3873,83 @@ def test_applying_a_profile_records_its_set_and_a_missing_module_writes_nothing(
     assert result == "ok"
 
 
+def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
+    """Each shipped profile, on its own organisation, matches the set the test lists.
+
+    The ids are listed in ``test_the_four_profiles_match_their_declared_sets``.
+    This checks the rows against that resolved set, including the floors and
+    the settings. Instagram, WhatsApp and Messenger are not written.
+    """
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, examine, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    tenants = {
+        "profiles.personal": _TENANT,
+        "profiles.company": "00000000-0000-7000-8000-0000000000a1",
+        "profiles.corporate": "00000000-0000-7000-8000-0000000000a2",
+        "profiles.government": "00000000-0000-7000-8000-0000000000a3",
+    }
+    extra = ""
+    statements: list[str] = []
+    expected: list[tuple[str, object]] = []
+    for profile_id, tenant in tenants.items():
+        if tenant != _TENANT:
+            extra += (
+                f"insert into tenants (id, slug, name_en, name_ar) "
+                f"values ('{tenant}', '{profile_id.split('.')[-1]}', 'Org', 'جهة');\n"
+            )
+        found, resolved = examine(loaded[profile_id], loaded, modules, registries)
+        assert found == ()
+        assert resolved is not None
+        apply_profile(
+            loaded[profile_id], loaded, modules, registries, tenant, statements.append)
+        expected.append((tenant, resolved))
+    checks = []
+    for tenant, resolved in expected:
+        modules_sql = ",".join(resolved.modules)
+        options_sql = ",".join(resolved.options_on)
+        checks.append(
+            f"when (select string_agg(module_id, ',' order by module_id) "
+            f"from profile_modules where tenant_id = '{tenant}' and enabled) "
+            f"is distinct from '{modules_sql}' then 'modules-{tenant[-2:]}'"
+        )
+        checks.append(
+            f"when (select string_agg(option_id, ',' order by option_id) "
+            f"from profile_options where tenant_id = '{tenant}' and enabled) "
+            f"is distinct from '{options_sql}' then 'options-{tenant[-2:]}'"
+        )
+        checks.append(
+            f"when (select profile_id || ':' || profile_version from profile_installs "
+            f"where tenant_id = '{tenant}') "
+            f"is distinct from '{resolved.id}:{resolved.version}' then 'install-{tenant[-2:]}'"
+        )
+    result = _script(_FIXTURE + extra + "\n".join(statements) + """
+        select case
+            """ + "\n            ".join(checks) + f"""
+            when exists (
+                select 1 from profile_modules
+                where module_id in ('networks.instagram', 'networks.whatsapp', 'networks.messenger')
+            ) then 'messaging-on'
+            when exists (
+                select 1 from profile_options
+                where option_id in (
+                    'model.provider.openai', 'x.workflow.lists.members',
+                    'x.workflow.spaces.get', 'x.workflow.draft.from_link')
+                  and enabled
+            ) then 'held-on'
+            when (select value from tenant_settings
+                  where tenant_id = '{_TENANT}' and key = 'conversations.private_text.max_days')
+                is distinct from '30'::jsonb then 'days'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
 def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_schema: None) -> None:
     """A closed window refuses a free-form send. An approved template allows one.
 

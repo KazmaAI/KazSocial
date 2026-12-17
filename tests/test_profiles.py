@@ -238,6 +238,50 @@ def test_the_four_profiles_match_their_declared_sets() -> None:
     assert "https://developers.facebook.com/docs/messenger-platform/policy-overview" in sources
 
 
+def test_an_outside_module_ships_a_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fifth profile arrives through kazmax.modules and is checked like the others."""
+    from types import SimpleNamespace
+
+    from kazmax.kernel.loader import MODULES_PACKAGE, MODULES_ROOT, find_modules
+    from kazmax.kernel.registry import registries_at_start
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    folder = tmp_path / "outside_profile"
+    (folder / "profiles").mkdir(parents=True)
+    (folder / "__init__.py").write_text('"""Outside."""\n', encoding="utf-8")
+    (folder / "module.toml").write_text(
+        'id = "outside"\nversion = "0.1.0"\ntitle_en = "Outside"\ntitle_ar = "خارج"\n'
+        'layer = 2\nkernel = ">=0.1,<1"\nrequires = ["storage"]\n',
+        encoding="utf-8",
+    )
+    (folder / "profiles.py").write_text(
+        '"""Profiles."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
+        'from kazmax.kernel.registry import Declaration\n'
+        'PROFILES = (Declaration("outside.extra", B("Extra", "إضافي")),)\n',
+        encoding="utf-8",
+    )
+    (folder / "profiles" / "outside.extra.toml").write_text(
+        'id = "outside.extra"\nversion = "1"\n'
+        'title_en = "Extra"\ntitle_ar = "إضافي"\n'
+        'modules = ["i18n"]\n',
+        encoding="utf-8",
+    )
+    endpoint = SimpleNamespace(name="outside", value="outside_profile")
+    modules = find_modules(MODULES_ROOT, MODULES_PACKAGE, [endpoint])
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    found, resolved = examine(loaded["outside.extra"], loaded, modules, registries)
+    assert found == ()
+    assert resolved is not None
+    assert resolved.modules == ("i18n",)
+    assert resolved.version == "1"
+    refused = _profile(
+        "outside.extra", title=B("Extra", "إضافي"), options_off=("x.floor.one_reply",))
+    found, resolved = examine(refused, loaded, modules, registries)
+    assert resolved is None
+    assert found[0].code == "floor_off"
+
+
 def test_a_broken_extends_chain_is_refused() -> None:
     child = _profile("profiles.child", extends="profiles.parent")
     parent = _profile("profiles.parent", extends="profiles.child")

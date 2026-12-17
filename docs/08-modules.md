@@ -1630,6 +1630,11 @@ Still before wiring anything:
    it. `Governor.permit` is still the only issuer of a permit, and it is
    not wired. A role revoked after the decision does not rewrite the
    status; the permit becomes false, so `executed_at` cannot be set.
+   **Done 17 Dec 2026.** The loader and the validator are
+   `kazmax.modules.profiles`. The four profiles load, validate and apply
+   on the test database, and the rows match the set the test lists.
+   An outside module can ship a fifth profile through `kazmax.modules`.
+   Nothing is wired.
 8. Rewrite [docs/06-architecture.md](06-architecture.md),
    [docs/07-conventions.md](07-conventions.md) and [AGENTS.md](../AGENTS.md)
    for modules, and run `scripts/gen_catalog.py --write`.
