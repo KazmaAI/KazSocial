@@ -26,6 +26,7 @@ _ARABIC_TITLES = _X_ADAPTERS / "operations_ar.json"
 
 _AREAS: tuple[str, ...] = (
     "x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.network", "x.quota_used",
+    "x.tool.", "x.approval.",
 )
 
 #: The sign-in an operation needs when X accepts only one kind for it.
@@ -792,6 +793,33 @@ _DECLARED: tuple[Option, ...] = (
     _o("x.quota_used", "X quota used", "المستهلك من حصة إكس",
        "py:kazmax.modules.networks.x.kinds:QUOTA_USED",
        notes="A metric of this network, not a shared analytics metric."),
+    _o("x.tool.user_lookup", "Look up an account on X", "البحث عن حساب على إكس",
+       "py:kazmax.modules.networks.x.tools.lookup:XUserLookupTool"),
+    _o("x.tool.post_lookup", "Look up a post on X", "البحث عن منشور على إكس",
+       "py:kazmax.modules.networks.x.tools.lookup:XPostLookupTool"),
+    _o("x.tool.search", "Search posts on X", "البحث في منشورات إكس",
+       "py:kazmax.modules.networks.x.tools.lookup:XSearchTool",
+       notes="X's own search. Our posts are conversations.tool.search_posts."),
+    _o("x.approval.quote", "Approval of quote posts", "اعتماد الاقتباسات",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.quote"),
+    _o("x.approval.thread", "Approval of threads", "اعتماد السلاسل",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.thread"),
+    _o("x.approval.poll", "Approval of polls", "اعتماد الاستطلاعات",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.poll"),
+    _o("x.approval.edit", "Approval of editing a post", "اعتماد تعديل منشور",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.edit"),
+    _o("x.approval.pin", "Approval of pinning", "اعتماد التثبيت",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.pin"),
+    _o("x.approval.bookmark", "Approval of bookmarks", "اعتماد الإشارات",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.bookmark"),
+    _o("x.approval.list_change", "Approval of list changes", "اعتماد تغييرات القوائم",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.list_change"),
+    _o("x.approval.community_post", "Approval of Community posts", "اعتماد منشورات المجتمعات",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.community_post"),
+    _o("x.approval.community_note", "Approval of Community Notes", "اعتماد ملاحظات المجتمع",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.community_note"),
+    _o("x.approval.profile_change", "Approval of the X profile", "اعتماد ملف إكس",
+       "py:kazmax.modules.networks.x.kinds:ACTION_KINDS", notes="Kind: x.profile_change"),
 )
 
 _FLOOR = "Requires x.floor.no_sensitive_event."

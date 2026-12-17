@@ -41,6 +41,7 @@ from kazmax.modules.conversations.ports import (
     PublicationState,
 )
 from kazmax.kernel.base import Adapter
+from kazmax.modules.conversations.kinds import require_stored_action
 
 
 class PostgresConversationStore(Adapter, ConversationStorePort):
@@ -126,6 +127,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self._not_wired()
 
     async def create_draft(self, ctx: Context, draft: Draft, first: DraftVersion) -> DraftId:
+        require_stored_action(draft)
         self._not_wired()
 
     async def add_version(self, ctx: Context, version: DraftVersion) -> int:
@@ -141,6 +143,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self._not_wired()
 
     async def record_publication(self, ctx: Context, publication: Publication) -> PublicationId:
+        require_stored_action(publication)
         self._not_wired()
 
     async def set_publication_state(

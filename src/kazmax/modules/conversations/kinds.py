@@ -26,7 +26,27 @@ ACTION_KINDS = (
     Declaration("conversations.send_private", B("Send a private message", "إرسال رسالة خاصة")),
     Declaration("conversations.delete", B("Delete something the account published",
                                           "حذف محتوى نشره الحساب")),
+    Declaration("conversations.react", B("React, such as a like", "تفاعل، مثل الإعجاب")),
+    Declaration("conversations.repost", B("Repost", "إعادة النشر")),
+    Declaration("conversations.follow", B("Follow or unfollow", "متابعة أو إلغاء المتابعة")),
 )
+
+
+def require_action(action_id: str) -> None:
+    """Refuse *action_id* unless ACTION_KINDS, in some module, registers it."""
+    from kazmax.kernel.registry import RegistryKind, require
+
+    require(RegistryKind.ACTION_KINDS, action_id,
+            message="That action is not registered.", reason="unregistered_action")
+
+
+def require_stored_action(row: object) -> None:
+    """Refuse a draft or a publication whose action id is not registered."""
+    from kazmax.modules.conversations.ports import Draft, Publication
+
+    if isinstance(row, (Draft, Publication)):
+        require_action(row.action)
+
 
 #: The same words on every network that has private messages. An organisation may add words.
 FLOORS = (

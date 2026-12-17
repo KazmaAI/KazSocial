@@ -87,7 +87,7 @@ create policy usage_counters_tenant on usage_counters using (tenant_id = current
 create table usage_events (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
-    metric text not null check (metric in ('posts', 'replies', 'direct_messages', 'x_reads', 'model_input_tokens', 'model_output_tokens', 'model_cost_micros', 'embedding_tokens', 'storage_bytes', 'api_calls', 'webhook_deliveries', 'members', 'workspaces', 'connected_accounts', 'kb_documents', 'audience_people')),
+    metric text not null check (metric in ('posts', 'replies', 'direct_messages', 'network_reads', 'model_input_tokens', 'model_output_tokens', 'model_cost_micros', 'embedding_tokens', 'storage_bytes', 'api_calls', 'webhook_deliveries', 'members', 'workspaces', 'connected_accounts', 'kb_documents', 'audience_people')),
     quantity bigint not null,
     occurred_at timestamptz not null default now(),
     workspace_id uuid,

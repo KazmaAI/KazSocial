@@ -1,4 +1,4 @@
-"""Approval policies: saving, simulating and starting from templates."""
+"""Approval policies and tool policies. Saving a policy checks the registered id."""
 
 from __future__ import annotations
 
@@ -6,8 +6,17 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
+from kazmax.kernel.ids import WorkspaceId
 from kazmax.modules.conversations.ports import ConnectedAccountId
-from kazmax.modules.governor.ports import ApprovalPolicy, ApprovalPolicyId, ApprovalStore, RiskLevel
+from kazmax.modules.governor.kinds import require_action, require_tool
+from kazmax.modules.governor.ports import (
+    ApprovalPolicy,
+    ApprovalPolicyId,
+    ApprovalStore,
+    RiskLevel,
+    ToolPolicy,
+    ToolPolicyStorePort,
+)
 
 
 class ApprovalPolicyService:
@@ -18,6 +27,9 @@ class ApprovalPolicyService:
 
     async def save_policy(self, ctx: Context, policy: ApprovalPolicy) -> ApprovalPolicy:
         """Create or change a policy; a change is itself approved when a policy covers policy changes."""
+        if isinstance(policy, ApprovalPolicy):
+            for action_id in policy.action_types:
+                require_action(action_id)
         not_wired("approvals.policies")
 
     async def delete_policy(self, ctx: Context, policy_id: ApprovalPolicyId) -> None:
@@ -28,6 +40,8 @@ class ApprovalPolicyService:
         self, ctx: Context, action: str, account_id: ConnectedAccountId | None, risk: RiskLevel
     ) -> tuple[ApprovalPolicy, ...]:
         """Which policies would apply to an action, and who would be asked, without asking anyone."""
+        if isinstance(action, str):
+            require_action(action)
         not_wired("approvals.policy.simulate")
 
     async def templates(self, ctx: Context) -> tuple[ApprovalPolicy, ...]:
@@ -37,3 +51,24 @@ class ApprovalPolicyService:
     async def apply_template(self, ctx: Context, template_key: str) -> tuple[ApprovalPolicy, ...]:
         """Start from a ready-made set of policies."""
         not_wired("approvals.policy.templates")
+
+
+class ToolPolicyService:
+    """Whether a tool may run. The store is unwired. An unknown tool is refused first."""
+
+    def __init__(self, store: ToolPolicyStorePort) -> None:
+        self.store = store
+
+    async def save(self, ctx: Context, policy: ToolPolicy) -> None:
+        """Add or change a tool policy."""
+        if isinstance(policy, ToolPolicy):
+            require_tool(policy.tool_name)
+        not_wired("governor.tool_policies.postgres")
+
+    async def remove(
+        self, ctx: Context, tool_name: str, workspace_id: WorkspaceId | None = None,
+    ) -> None:
+        """Remove a tool policy."""
+        if isinstance(tool_name, str):
+            require_tool(tool_name)
+        not_wired("governor.tool_policies.postgres")

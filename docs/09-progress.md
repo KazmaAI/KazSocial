@@ -17,12 +17,12 @@ order". This file says how far along that plan the code is.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,832 pass, including the schema load when
+- **Tests:** 1,842 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,624 options in the
+- **Modules:** 27, in `src/kazmax/modules/`, with 2,622 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -142,9 +142,10 @@ trigger id. The agent does not import flows.
    cursor moves only with the interactions that read covered.
    `x_drafts.mention_id` points at `conv_interactions`. Direct messages and
    X Chat are `conv_threads`, `conv_interactions` and `conv_publications`.
-   `x_chat_state` keeps `encrypted`. Mismatch count 22.
-   Next: the remaining tables, the tools, the foreign keys
-   and `ActionType`, then the deletion event. **Step 6b needs a separate GO.** The owner asked that the other networks
+   `x_chat_state` keeps `encrypted`. Mismatch count 0.
+   The tools and `ActionType` are done. Next: the deletion event.
+   Foreign keys that were left stay a debt. **Step 6b needs a separate GO.**
+   The owner asked that the other networks
    (Instagram, WhatsApp Business, Facebook Messenger and so on) and the staff
    channels (Telegram, Teams, Slack, WhatsApp for staff and so on) be
    **ready**: declare each as a stub module, or a stub adapter of the
@@ -175,14 +176,16 @@ These are left for the steps named; none of them blocks step 5.
   reconcile it. Treat the contract as the source of truth, unless it is the
   poorer side.
 - **Closed lists that should be registries** (docs/08, "Closed lists become
-  registries"): the governor's `ActionType` still lists X-shaped actions, and
-  event types are still in the legacy central catalogue. Step 5 or 6.
+  registries"): `ActionType` is gone. Event types are still in the legacy
+  central catalogue. Step 8. Pages, API resources, permission ids and the
+  X token shapes stay until the step named in
+  `tests/test_no_x_names_below_networks.py`.
 - **The draft's agent:** `agent_runs.draft_id` points at `conv_drafts` and
   is set null when the draft is deleted. The persona stays `agent_runs.persona_id`.
 - **scheduling and the governor:** settled in the step 5 preparation. Scheduling
   requires the governor. It does not decide blackouts, quiet hours or the stop switch.
-- **tools** still holds the X lookup tools (`tool.x.*`). They go to
-  `networks.x` in step 6.
+- **tools:** settled. Shared tools are `conversations.tool.*`. X-only tools
+  are `x.tool.*`. Core tools stay `tool.*`.
 - **Legacy channels:** `approval_request_id` in `0018_channels_notifications`
   has no foreign key. Channels takes it back when it becomes a module.
 - **API:** some `conv_*` tables are reached by the retargeted inbox, mention,
@@ -234,6 +237,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6a, tools and action kinds. `tool.x.*` moved.
+  `ActionType` is `ACTION_KINDS`. The check is `registry.require`.
+  Shared closed lists no longer use an X word. 1,842 tests. 2,622 options.
+  Next: the deletion event.
 - **17 Dec 2026**, step 6a, private-text and watch repair. Release clears
   private rows only. A thread with interactions cannot change visibility.
   A digest change stops an account watch at commit, so key rotation in one

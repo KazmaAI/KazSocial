@@ -6,7 +6,7 @@ create table approval_policies (
     tenant_id uuid not null references tenants (id),
     workspace_id uuid,
     account_id uuid,
-    action text not null check (action in ('post', 'reply', 'quote', 'repost', 'dm', 'delete', 'thread', 'profile_change', 'list_change', 'follow', 'like')),
+    action text not null,
     name text,
     required_approvals integer not null default 1 check (required_approvals >= 0),
     required_role_ids uuid[] not null default '{}',

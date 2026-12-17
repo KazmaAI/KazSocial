@@ -152,35 +152,6 @@ OPTIONS: tuple[Option, ...] = (
                "today's date in the tenant's time zone in both calendars. Tier: safe."),
     ),
     Option(
-        'tool.x.user_lookup',
-        _M,
-        B('Look up an X account', 'البحث عن حساب على X'),
-        'py:kazmax.modules.tools.adapters.x_lookup:XUserLookupTool',
-        notes=("The X area's XApiPort (users lookup by id or username), counted in the quota ledger. "
-               'Tier: safe.'),
-    ),
-    Option(
-        'tool.x.post_lookup',
-        _M,
-        B('Look up a post on X', 'البحث عن منشور على X'),
-        'py:kazmax.modules.tools.adapters.x_lookup:XPostLookupTool',
-        notes="The X area's XApiPort (posts lookup by id). Tier: safe.",
-    ),
-    Option(
-        'tool.x.search',
-        _M,
-        B('Search posts on X', 'البحث في منشورات X'),
-        'py:kazmax.modules.tools.adapters.x_lookup:XSearchTool',
-        notes="The X area's XApiPort (recent search; full-archive search when the plan allows). Tier: gated.",
-    ),
-    Option(
-        'tool.x.conversation',
-        _M,
-        B('Read a conversation on X', 'قراءة محادثة على X'),
-        'py:kazmax.modules.tools.adapters.x_lookup:XConversationTool',
-        notes="The X area's conversation reader; port from Kazma's x_api/conversation_pack.py. Tier: safe.",
-    ),
-    Option(
         'tool.image_describe.model',
         _M,
         B('Describe a picture with a vision model', 'وصف صورة بنموذج رؤية'),

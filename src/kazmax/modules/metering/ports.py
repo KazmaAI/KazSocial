@@ -29,7 +29,7 @@ class Metric(StrEnum):
     POSTS = "posts"
     REPLIES = "replies"
     DIRECT_MESSAGES = "direct_messages"
-    X_READS = "x_reads"
+    NETWORK_READS = "network_reads"
     MODEL_INPUT_TOKENS = "model_input_tokens"
     MODEL_OUTPUT_TOKENS = "model_output_tokens"
     MODEL_COST_MICROS = "model_cost_micros"

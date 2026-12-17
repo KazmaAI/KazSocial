@@ -4,7 +4,7 @@ title_en = "X"
 title_ar = "إكس"
 layer = 6
 kernel = ">=0.1,<1"
-requires = ["storage", "tenancy", "privacy", "security", "effects", "jobs", "events", "observability", "conversations", "memory", "knowledge", "models", "moderation", "scheduling", "governor", "behaviour", "agent"]
+requires = ["storage", "tenancy", "privacy", "security", "effects", "jobs", "events", "observability", "conversations", "memory", "knowledge", "models", "moderation", "scheduling", "governor", "behaviour", "agent", "tools"]
 prefixes = ["x."]
 table_prefixes = ["x_"]
 sdk_homes = ["xdk"]

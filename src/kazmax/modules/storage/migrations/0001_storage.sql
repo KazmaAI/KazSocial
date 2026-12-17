@@ -65,12 +65,12 @@ create table schema_migrations (
 );
 
 -- Routes from an outside key to its organisation, for work that arrives before any organisation is
--- known: an X user id (account-activity webhooks), a chat app's bot or app id, a webhook endpoint id,
+-- known: a network user id (an activity webhook), a chat app's bot or app id, a webhook endpoint id,
 -- an API key's prefix. Each row is (kind, key, tenant_id) and holds nothing else. No row security: it
 -- is read only to find the tenant, and the work then runs bound to that tenant.
 create table tenant_routes (
     id uuid primary key,
-    kind text not null check (kind in ('x_user_id', 'x_auth_state', 'chat_app', 'channel_webhook', 'webhook_endpoint', 'api_key_prefix', 'scim_token_prefix', 'oauth_client', 'sso_connection', 'email_domain', 'billing_customer', 'invitation')),
+    kind text not null check (kind in ('network_user_id', 'network_auth_state', 'chat_app', 'channel_webhook', 'webhook_endpoint', 'api_key_prefix', 'scim_token_prefix', 'oauth_client', 'sso_connection', 'email_domain', 'billing_customer', 'invitation')),
     key text not null,
     tenant_id uuid not null references tenants (id),
     created_at timestamptz not null default now(),
@@ -102,7 +102,7 @@ create table media_objects (
     encryption text not null default 'provider_managed' check (encryption in ('none', 'provider_managed', 'kms', 'customer_key')),
     retain_until timestamptz,
     legal_hold boolean not null default false,
-    origin text not null default 'upload' check (origin in ('upload', 'x_media', 'export', 'kb_document', 'backup', 'report', 'generated')),
+    origin text not null default 'upload' check (origin in ('upload', 'network_media', 'export', 'kb_document', 'backup', 'report', 'generated')),
     uploaded_by uuid,
     region text,
     deleted_at timestamptz,

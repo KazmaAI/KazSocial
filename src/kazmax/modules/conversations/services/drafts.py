@@ -8,6 +8,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.paging import PageOf, PageRequest
+from kazmax.modules.conversations.kinds import require_stored_action
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId,
     ConversationStorePort,
@@ -44,6 +45,7 @@ class DraftService:
         The account, the action and the author are on *draft*. The wording is
         *first*. Fields only one network has are ``extras``.
         """
+        require_stored_action(draft)
         not_wired("conversations.draft.create")
 
     async def edit(self, ctx: Context, version: DraftVersion) -> DraftVersion:

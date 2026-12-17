@@ -77,7 +77,7 @@ class TemplateKind(StrEnum):
     REPLY = "reply"
     HOLDING_STATEMENT = "holding_statement"
     APOLOGY = "apology"
-    MOVE_TO_DM = "move_to_dm"
+    MOVE_TO_PRIVATE = "move_to_private"
     DISCLAIMER = "disclaimer"
     GREETING = "greeting"  # an occasion's greeting
     CLOSING = "closing"
@@ -405,7 +405,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         TemplateKind.REPLY: B("Reply", "رد"),
         TemplateKind.HOLDING_STATEMENT: B("Holding statement", "بيان مؤقت"),
         TemplateKind.APOLOGY: B("Apology", "اعتذار"),
-        TemplateKind.MOVE_TO_DM: B("Move to direct messages", "الانتقال إلى الرسائل الخاصة"),
+        TemplateKind.MOVE_TO_PRIVATE: B("Move to a private message", "الانتقال إلى الرسائل الخاصة"),
         TemplateKind.DISCLAIMER: B("Legal disclaimer", "إخلاء مسؤولية"),
         TemplateKind.GREETING: B("Occasion greeting", "تهنئة بمناسبة"),
         TemplateKind.CLOSING: B("Closing", "ختام"),

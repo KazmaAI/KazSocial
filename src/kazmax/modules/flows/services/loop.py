@@ -15,6 +15,7 @@ from kazmax.modules.conversations.ports import (
     ConnectedAccountId, ConversationId, ConversationStorePort, DraftBrief, DraftId, DraftVersion,
     InteractionId, NetworkPersonId,
 )
+from kazmax.modules.flows.kinds import require_flow_action
 from kazmax.modules.flows.ports import Flow, FlowId, FlowRunId, FlowStorePort
 
 
@@ -29,10 +30,14 @@ class FlowService:
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
+        if isinstance(flow, Flow):
+            require_flow_action(flow.action_id)
         not_wired("flows.create")
 
     async def update(self, ctx: Context, flow: Flow) -> None:
         """Replace a flow's trigger, conditions, action and approval."""
+        if isinstance(flow, Flow):
+            require_flow_action(flow.action_id)
         not_wired("flows.update")
 
     async def pause(self, ctx: Context, flow_id: FlowId) -> None:

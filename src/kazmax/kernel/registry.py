@@ -19,11 +19,12 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import cache
 from typing import Final
 
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.loader import ModuleInfo
+from kazmax.kernel.loader import ModuleInfo, find_builtin
 from kazmax.kernel.sql import module_sql, table_bodies
 
 
@@ -190,6 +191,24 @@ def build_registries(modules: Sequence[ModuleInfo],
         entries.extend(Registered(kind, item.id, module.id, item)  # type: ignore[attr-defined]
                        for kind, item in items)
     return Registries(tuple(entries))
+
+
+@cache
+def builtin_registries() -> Registries:
+    """The built-in modules' registries, built once per process."""
+    return build_registries(find_builtin())
+
+
+def require(kind: RegistryKind, entry_id: str, *, message: str, reason: str) -> None:
+    """Refuse *entry_id* unless a built-in module registers it as *kind*.
+
+    The tables store the id as text. They do not copy the list, so a new
+    module adds an id without a migration.
+    """
+    from kazmax.kernel.errors import RefusedBeforeEffect
+
+    if entry_id not in set(builtin_registries().ids(kind)):
+        raise RefusedBeforeEffect(message, reason=reason)
 
 
 def table_owners(modules: Sequence[ModuleInfo]) -> dict[str, str]:

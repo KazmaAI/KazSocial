@@ -141,7 +141,7 @@ class CitationKind(StrEnum):
     MEMORY_EPISODE = "memory_episode"
     STAFF_NOTE = "staff_note"
     WEB_PAGE = "web_page"
-    X_POST = "x_post"
+    NETWORK_POST = "network_post"
     TOOL_RESULT = "tool_result"
 
 
@@ -607,7 +607,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         CitationKind.MEMORY_EPISODE: B("Past interaction", "تفاعل سابق"),
         CitationKind.STAFF_NOTE: B("Staff note", "ملاحظة موظف"),
         CitationKind.WEB_PAGE: B("Web page", "صفحة ويب"),
-        CitationKind.X_POST: B("Post on X", "منشور على X"),
+        CitationKind.NETWORK_POST: B("Post on a network", "منشور على منصة"),
         CitationKind.TOOL_RESULT: B("Tool result", "نتيجة أداة"),
     },
 }

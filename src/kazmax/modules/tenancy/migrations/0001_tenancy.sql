@@ -149,7 +149,7 @@ create table member_roles (
     principal_id uuid,
     directory_group text,
     role_id uuid not null,
-    scope_kind text not null default 'tenant' check (scope_kind in ('tenant', 'org_unit', 'workspace', 'x_account')),
+    scope_kind text not null default 'tenant' check (scope_kind in ('tenant', 'org_unit', 'workspace', 'account')),
     scope_id uuid,
     conditions jsonb not null default '[]',
     granted_by uuid,

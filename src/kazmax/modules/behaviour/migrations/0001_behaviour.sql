@@ -148,7 +148,7 @@ create table response_templates (
     tenant_id uuid not null references tenants (id),
     workspace_id uuid not null,
     name text not null,
-    kind text check (kind in ('reply', 'holding_statement', 'apology', 'move_to_dm', 'disclaimer', 'greeting', 'closing', 'automation_disclosure')),
+    kind text check (kind in ('reply', 'holding_statement', 'apology', 'move_to_private', 'disclaimer', 'greeting', 'closing', 'automation_disclosure')),
     text_en text not null,
     text_ar text not null,
     occasion text check (occasion in ('ramadan', 'eid_al_fitr', 'eid_al_adha', 'day_of_arafah', 'hijri_new_year', 'national_day', 'public_holiday', 'mourning', 'election', 'custom')),

@@ -11,6 +11,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.permit import Permit
 from kazmax.modules.conversations.ports import ConversationStorePort, NetworkPort, ProposedAction
+from kazmax.modules.governor.kinds import require_action
 from kazmax.modules.governor.ports import (
     ApprovalStore,
     Circuit,
@@ -47,6 +48,8 @@ class Governor:
 
     async def decide(self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None) -> Decision:
         """Every step of the check, in order; the decision is logged before it is returned."""
+        if isinstance(proposed, ProposedAction):
+            require_action(proposed.action)
         not_wired("governor.decide")
 
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:

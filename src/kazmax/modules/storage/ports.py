@@ -242,8 +242,8 @@ class DatabasePort(Port):
 class RouteKind(StrEnum):
     """Outside keys that name an organisation before one is known (``tenant_routes.kind``)."""
 
-    X_USER_ID = "x_user_id"  # account-activity webhooks
-    X_AUTH_STATE = "x_auth_state"  # the OAuth callback of an X sign-in attempt
+    NETWORK_USER_ID = "network_user_id"  # a network user id, such as an activity webhook
+    NETWORK_AUTH_STATE = "network_auth_state"  # the OAuth callback of a network sign-in
     CHAT_APP = "chat_app"  # a chat app's bot or app id
     CHANNEL_WEBHOOK = "channel_webhook"  # the hashed path segment of a chat app's webhook
     WEBHOOK_ENDPOINT = "webhook_endpoint"  # an outgoing webhook endpoint id (delivery receipts)
@@ -360,7 +360,7 @@ class VectorHit:
     metadata: Mapping[str, object] = field(default_factory=dict)
 
 
-#: Equality filters on metadata, such as ``{"x_account_id": "...", "language": "ar"}``.
+#: Equality filters on metadata, such as ``{"account_id": "...", "language": "ar"}``.
 Filters = Mapping[str, object]
 
 

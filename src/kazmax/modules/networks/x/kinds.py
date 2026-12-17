@@ -19,6 +19,19 @@ FLOW_TRIGGERS = (
                 "The account is asked, in public, to answer someone else's post."),
 )
 
+ACTION_KINDS = (
+    Declaration("x.quote", B("Quote a post", "اقتباس منشور")),
+    Declaration("x.thread", B("Publish a thread", "نشر سلسلة")),
+    Declaration("x.poll", B("Publish a poll", "نشر استطلاع")),
+    Declaration("x.edit", B("Edit a post on X", "تعديل منشور على إكس")),
+    Declaration("x.pin", B("Pin a post", "تثبيت منشور")),
+    Declaration("x.bookmark", B("Bookmark a post", "وضع إشارة على منشور")),
+    Declaration("x.list_change", B("Change a list", "تغيير قائمة")),
+    Declaration("x.community_post", B("Post in a Community", "النشر في مجتمع")),
+    Declaration("x.community_note", B("Write a Community Note", "كتابة ملاحظة مجتمع")),
+    Declaration("x.profile_change", B("Change the X profile", "تغيير ملف إكس")),
+)
+
 METRICS = (
     Declaration("x.quota_used", B("X quota used", "المستهلك من حصة إكس"),
                 "Posts the account has published in the quota window. Not a shared metric."),

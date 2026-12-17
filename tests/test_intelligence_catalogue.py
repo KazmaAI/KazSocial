@@ -90,7 +90,7 @@ REQUIRED = frozenset((
     """
     tool.knowledge_search tool.web_search.searxng tool.web_search.brave tool.web_search.bing
     tool.web_search.google_pse tool.read_url.pinned tool.translate.model tool.dates.hijri
-    tool.x.user_lookup tool.x.post_lookup tool.image_describe.model tool.image_generate
+    tool.image_describe.model tool.image_generate
     tool.ticketing.zendesk tool.ticketing.freshdesk tool.ticketing.servicenow
     tool.ticketing.jira_service_management tool.crm.salesforce tool.crm.hubspot tool.crm.dynamics365
     tool.mcp.http tool.mcp.stdio

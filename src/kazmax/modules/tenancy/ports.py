@@ -663,7 +663,7 @@ class ScopeKind(StrEnum):
     TENANT = "tenant"
     ORG_UNIT = "org_unit"  # the unit and everything under it
     WORKSPACE = "workspace"
-    X_ACCOUNT = "x_account"
+    ACCOUNT = "account"
 
 
 class PrincipalKind(StrEnum):

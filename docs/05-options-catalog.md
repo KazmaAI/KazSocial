@@ -19,7 +19,7 @@ calling it raises `NotWired`.
 | memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
 | models | 93 | 0 | 93 |
-| tools | 43 | 0 | 43 |
+| tools | 39 | 0 | 39 |
 | moderation | 80 | 0 | 80 |
 | channels | 100 | 1 | 99 |
 | notifications | 30 | 0 | 30 |
@@ -40,12 +40,12 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 56 | 2 | 54 |
+| conversations | 67 | 2 | 65 |
 | evals | 41 | 0 | 41 |
 | flows | 19 | 0 | 19 |
-| governor | 183 | 0 | 183 |
-| networks.x | 574 | 0 | 574 |
-| **all** | **2624** | **65** | **2559** |
+| governor | 161 | 0 | 161 |
+| networks.x | 587 | 0 | 587 |
+| **all** | **2622** | **65** | **2557** |
 
 ## core
 
@@ -109,10 +109,10 @@ calling it raises `NotWired`.
 | `authz.role.viewer` | Viewer | المطّلع | wired | `py:kazmax.modules.tenancy.services.roles:BuiltinRoles.viewer` |
 | `authz.roles.builtin` | Built-in roles | الأدوار المدمجة | wired | `py:kazmax.modules.tenancy.services.roles:BUILTIN_ROLES` |
 | `authz.roles.custom` | Custom roles | الأدوار المخصّصة | stub | `py:kazmax.modules.identity.services.access:AuthzService.create_custom_role` |
+| `authz.scope.account` | Permissions per connected account | صلاحيات لكل حساب متصل | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.ACCOUNT` |
 | `authz.scope.org_unit` | Roles for one unit and everything under it | أدوار لوحدة واحدة وما يتبعها | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.ORG_UNIT` |
 | `authz.scope.tenant` | Roles across the whole organisation | أدوار على مستوى الجهة كلها | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.TENANT` |
 | `authz.scope.workspace` | Roles per workspace | أدوار لكل مساحة عمل | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.WORKSPACE` |
-| `authz.scope.x_account` | Permissions per X account | صلاحيات لكل حساب إكس | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.X_ACCOUNT` |
 | `authz.separation_of_duties` | Separation of duties | الفصل بين المهام | stub | `py:kazmax.modules.identity.services.access:AuthzService.check_separation` |
 | `authz.store.governance` | Access governance records in Postgres | سجلات حوكمة الوصول في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresAccessGovernance` |
 | `authz.store.roles` | Roles and grants in Postgres | الأدوار والصلاحيات الممنوحة في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresRoleStore` |
@@ -848,10 +848,6 @@ calling it raises `NotWired`.
 | `tool.web_search.google_pse` | Web search: Google Programmable Search | البحث في الويب: بحث Google القابل للبرمجة | stub | `py:kazmax.modules.tools.adapters.web_search:GooglePseSearch` |
 | `tool.web_search.searxng` | Web search: SearXNG | البحث في الويب: SearXNG | stub | `py:kazmax.modules.tools.adapters.web_search:SearxngSearch` |
 | `tool.web_search.tavily` | Web search: Tavily | البحث في الويب: Tavily | stub | `py:kazmax.modules.tools.adapters.web_search:TavilySearch` |
-| `tool.x.conversation` | Read a conversation on X | قراءة محادثة على X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XConversationTool` |
-| `tool.x.post_lookup` | Look up a post on X | البحث عن منشور على X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XPostLookupTool` |
-| `tool.x.search` | Search posts on X | البحث في منشورات X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XSearchTool` |
-| `tool.x.user_lookup` | Look up an X account | البحث عن حساب على X | stub | `py:kazmax.modules.tools.adapters.x_lookup:XUserLookupTool` |
 
 ## moderation
 
@@ -1947,6 +1943,13 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `conversations.approval.delete` | Approval of deleting | اعتماد الحذف | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
+| `conversations.approval.follow` | Approval of following | اعتماد المتابعة | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
+| `conversations.approval.publish` | Approval of publishing | اعتماد النشر | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
+| `conversations.approval.react` | Approval of reactions | اعتماد التفاعل | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
+| `conversations.approval.reply` | Approval of replies | اعتماد الردود | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
+| `conversations.approval.repost` | Approval of reposts | اعتماد إعادة النشر | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
+| `conversations.approval.send_private` | Approval of private messages | اعتماد الرسائل الخاصة | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.create` |
 | `conversations.draft.delete` | Delete a draft | حذف مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.delete` |
 | `conversations.draft.edit` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.edit` |
@@ -2003,6 +2006,10 @@ calling it raises `NotWired`.
 | `conversations.thread.get` | Show a conversation | عرض محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.get` |
 | `conversations.thread.list` | List conversations | عرض المحادثات | stub | `py:kazmax.modules.conversations.services.private:ThreadService.list` |
 | `conversations.thread.read` | Read a conversation | قراءة محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.read` |
+| `conversations.tool.draft_reply` | Draft a reply | صياغة رد | stub | `py:kazmax.modules.conversations.tools:DraftReplyTool.draft` |
+| `conversations.tool.person` | Look up a person | البحث عن شخص | stub | `py:kazmax.modules.conversations.tools:LookupPersonTool.lookup` |
+| `conversations.tool.read` | Read a conversation | قراءة محادثة | stub | `py:kazmax.modules.conversations.tools:ReadConversationTool.read` |
+| `conversations.tool.search_posts` | Search our own posts | البحث في منشوراتنا | stub | `py:kazmax.modules.conversations.tools:SearchOwnPostsTool.search` |
 
 ## evals
 
@@ -2078,44 +2085,6 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `approvals.action.account_connect` | Approval of connecting accounts | اعتماد ربط الحسابات | stub | `py:kazmax.modules.governor.ports:ActionType.ACCOUNT_CONNECT` |
-| `approvals.action.approved_answer` | Approval of approved answers | اعتماد الإجابات المعتمدة | stub | `py:kazmax.modules.governor.ports:ActionType.APPROVED_ANSWER` |
-| `approvals.action.automated_reply_rule` | Approval of automatic-reply rules | اعتماد قواعد الرد التلقائي | stub | `py:kazmax.modules.governor.ports:ActionType.AUTOMATED_REPLY_RULE` |
-| `approvals.action.block` | Approval of blocking | اعتماد الحظر | stub | `py:kazmax.modules.governor.ports:ActionType.BLOCK` |
-| `approvals.action.bookmark` | Approval of bookmarks | اعتماد الإشارات المرجعية | stub | `py:kazmax.modules.governor.ports:ActionType.BOOKMARK` |
-| `approvals.action.campaign_launch` | Approval of launching campaigns | اعتماد إطلاق الحملات | stub | `py:kazmax.modules.governor.ports:ActionType.CAMPAIGN_LAUNCH` |
-| `approvals.action.community_note` | Approval of Community Notes | اعتماد الملاحظات المجتمعية | stub | `py:kazmax.modules.governor.ports:ActionType.COMMUNITY_NOTE` |
-| `approvals.action.community_post` | Approval of community posts | اعتماد منشورات المجتمعات | stub | `py:kazmax.modules.governor.ports:ActionType.COMMUNITY_POST` |
-| `approvals.action.data_export` | Approval of data exports | اعتماد تصدير البيانات | stub | `py:kazmax.modules.governor.ports:ActionType.DATA_EXPORT` |
-| `approvals.action.delete` | Approval of deleting posts | اعتماد حذف المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.DELETE` |
-| `approvals.action.dm` | Approval of direct messages | اعتماد الرسائل الخاصة | stub | `py:kazmax.modules.governor.ports:ActionType.DM` |
-| `approvals.action.edit` | Approval of editing posts | اعتماد تعديل المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.EDIT` |
-| `approvals.action.follow` | Approval of following | اعتماد المتابعة | stub | `py:kazmax.modules.governor.ports:ActionType.FOLLOW` |
-| `approvals.action.kill_switch_release` | Approval of releasing the stop-all switch | اعتماد إلغاء الإيقاف الشامل | stub | `py:kazmax.modules.governor.ports:ActionType.KILL_SWITCH_RELEASE` |
-| `approvals.action.legal_hold_release` | Approval of releasing legal holds | اعتماد رفع التحفّظات القانونية | stub | `py:kazmax.modules.governor.ports:ActionType.LEGAL_HOLD_RELEASE` |
-| `approvals.action.like` | Approval of likes | اعتماد الإعجابات | stub | `py:kazmax.modules.governor.ports:ActionType.LIKE` |
-| `approvals.action.list_change` | Approval of list changes | اعتماد تغييرات القوائم | stub | `py:kazmax.modules.governor.ports:ActionType.LIST_CHANGE` |
-| `approvals.action.media_upload` | Approval of media uploads | اعتماد رفع الوسائط | stub | `py:kazmax.modules.governor.ports:ActionType.MEDIA_UPLOAD` |
-| `approvals.action.memory_forget` | Approval of forgetting from memory | اعتماد الحذف من الذاكرة | stub | `py:kazmax.modules.governor.ports:ActionType.MEMORY_FORGET` |
-| `approvals.action.model_route_change` | Approval of model route changes | اعتماد تغييرات مسارات النماذج | stub | `py:kazmax.modules.governor.ports:ActionType.MODEL_ROUTE_CHANGE` |
-| `approvals.action.mute` | Approval of muting | اعتماد الكتم | stub | `py:kazmax.modules.governor.ports:ActionType.MUTE` |
-| `approvals.action.persona_change` | Approval of persona changes | اعتماد تغييرات الشخصية | stub | `py:kazmax.modules.governor.ports:ActionType.PERSONA_CHANGE` |
-| `approvals.action.pin` | Approval of pinning posts | اعتماد تثبيت المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.PIN` |
-| `approvals.action.plugin_install` | Approval of installing plugins | اعتماد تثبيت الإضافات | stub | `py:kazmax.modules.governor.ports:ActionType.PLUGIN_INSTALL` |
-| `approvals.action.poll` | Approval of polls | اعتماد الاستطلاعات | stub | `py:kazmax.modules.governor.ports:ActionType.POLL` |
-| `approvals.action.post` | Approval of posts | اعتماد المنشورات | stub | `py:kazmax.modules.governor.ports:ActionType.POST` |
-| `approvals.action.profile_change` | Approval of profile changes | اعتماد تغييرات الملف | stub | `py:kazmax.modules.governor.ports:ActionType.PROFILE_CHANGE` |
-| `approvals.action.quote` | Approval of quote posts | اعتماد الاقتباسات | stub | `py:kazmax.modules.governor.ports:ActionType.QUOTE` |
-| `approvals.action.reply` | Approval of replies | اعتماد الردود | stub | `py:kazmax.modules.governor.ports:ActionType.REPLY` |
-| `approvals.action.repost` | Approval of reposts | اعتماد إعادة النشر | stub | `py:kazmax.modules.governor.ports:ActionType.REPOST` |
-| `approvals.action.retention_change` | Approval of retention changes | اعتماد تغييرات الاحتفاظ | stub | `py:kazmax.modules.governor.ports:ActionType.RETENTION_CHANGE` |
-| `approvals.action.role_grant` | Approval of role grants | اعتماد منح الأدوار | stub | `py:kazmax.modules.governor.ports:ActionType.ROLE_GRANT` |
-| `approvals.action.schedule` | Approval of scheduling | اعتماد الجدولة | stub | `py:kazmax.modules.governor.ports:ActionType.SCHEDULE` |
-| `approvals.action.stance_change` | Approval of stance changes | اعتماد تغييرات المواقف | stub | `py:kazmax.modules.governor.ports:ActionType.STANCE_CHANGE` |
-| `approvals.action.thread` | Approval of threads | اعتماد السلاسل | stub | `py:kazmax.modules.governor.ports:ActionType.THREAD` |
-| `approvals.action.unfollow` | Approval of unfollowing | اعتماد إلغاء المتابعة | stub | `py:kazmax.modules.governor.ports:ActionType.UNFOLLOW` |
-| `approvals.action.unlike` | Approval of removing likes | اعتماد إلغاء الإعجاب | stub | `py:kazmax.modules.governor.ports:ActionType.UNLIKE` |
-| `approvals.action.webhook_create` | Approval of creating webhooks | اعتماد إنشاء خطافات الويب | stub | `py:kazmax.modules.governor.ports:ActionType.WEBHOOK_CREATE` |
 | `approvals.approver.account_owner` | The account owner approves | مالك الحساب يعتمد | stub | `py:kazmax.modules.governor.ports:ApproverKind.ACCOUNT_OWNER` |
 | `approvals.approver.directory_group` | Approvers from a directory group | معتمِدون من مجموعة في الدليل | stub | `py:kazmax.modules.governor.ports:ApproverKind.DIRECTORY_GROUP` |
 | `approvals.approver.member` | Named approvers | معتمِدون بالاسم | stub | `py:kazmax.modules.governor.ports:ApproverKind.MEMBER` |
@@ -2136,6 +2105,22 @@ calling it raises `NotWired`.
 | `approvals.edit_before_approve` | Edit before approving | التعديل قبل الاعتماد | stub | `py:kazmax.modules.governor.services.service:ApprovalService.edit_and_approve` |
 | `approvals.escalation` | Escalation | التصعيد | stub | `py:kazmax.modules.governor.services.service:ApprovalService.escalate` |
 | `approvals.expiry` | Request expiry | انتهاء صلاحية الطلبات | stub | `py:kazmax.modules.governor.services.service:ApprovalService.expire_due` |
+| `approvals.governor.account_connect` | Approval of connecting accounts | اعتماد ربط الحسابات | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.approved_answer` | Approval of approved answers | اعتماد الإجابات المعتمدة | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.automated_reply_rule` | Approval of automatic-reply rules | اعتماد قواعد الرد التلقائي | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.campaign_launch` | Approval of launching campaigns | اعتماد إطلاق الحملات | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.data_export` | Approval of data exports | اعتماد تصدير البيانات | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.kill_switch_release` | Approval of releasing the stop-all switch | اعتماد إلغاء الإيقاف الشامل | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.legal_hold_release` | Approval of releasing legal holds | اعتماد رفع التحفّظات القانونية | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.memory_forget` | Approval of forgetting from memory | اعتماد الحذف من الذاكرة | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.model_route_change` | Approval of model route changes | اعتماد تغييرات مسارات النماذج | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.persona_change` | Approval of persona changes | اعتماد تغييرات الشخصية | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.plugin_install` | Approval of installing plugins | اعتماد تثبيت الإضافات | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.retention_change` | Approval of retention changes | اعتماد تغييرات الاحتفاظ | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.role_grant` | Approval of role grants | اعتماد منح الأدوار | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.schedule` | Approval of scheduling | اعتماد الجدولة | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.stance_change` | Approval of stance changes | اعتماد تغييرات المواقف | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
+| `approvals.governor.webhook_create` | Approval of creating webhooks | اعتماد إنشاء خطافات الويب | stub | `py:kazmax.modules.governor.kinds:ACTION_KINDS` |
 | `approvals.kill_switch.chat_command` | Stop all from a chat app | الإيقاف الشامل من تطبيق المحادثة | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.engage_from_chat` |
 | `approvals.kill_switch.check` | Stop-all check before every outward action | فحص الإيقاف الشامل قبل كل إجراء خارجي | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.check` |
 | `approvals.kill_switch.engage` | Engage the stop-all switch | تفعيل مفتاح الإيقاف الشامل | stub | `py:kazmax.modules.governor.services.kill_switch:KillSwitchService.engage` |
@@ -2601,6 +2586,16 @@ calling it raises `NotWired`.
 | `x.api.webhooks.replay` | Replay missed webhook events | إعادة إرسال أحداث خطاف الويب الفائتة | stub | `py:kazmax.modules.networks.x.ports:XWebhookPort.replay_webhook` |
 | `x.api.webhooks.routing` | Route webhook events to their organisation | توجيه أحداث خطاف الويب إلى جهتها | stub | `py:kazmax.modules.networks.x.ports:XAccountRecordsPort.route_x_user` |
 | `x.api.webhooks.signature` | Check webhook signatures | التحقق من تواقيع خطافات الويب | stub | `py:kazmax.modules.networks.x.ports:XWebhookPort.verify_signature` |
+| `x.approval.bookmark` | Approval of bookmarks | اعتماد الإشارات | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.community_note` | Approval of Community Notes | اعتماد ملاحظات المجتمع | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.community_post` | Approval of Community posts | اعتماد منشورات المجتمعات | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.edit` | Approval of editing a post | اعتماد تعديل منشور | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.list_change` | Approval of list changes | اعتماد تغييرات القوائم | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.pin` | Approval of pinning | اعتماد التثبيت | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.poll` | Approval of polls | اعتماد الاستطلاعات | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.profile_change` | Approval of the X profile | اعتماد ملف إكس | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.quote` | Approval of quote posts | اعتماد الاقتباسات | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
+| `x.approval.thread` | Approval of threads | اعتماد السلاسل | stub | `py:kazmax.modules.networks.x.kinds:ACTION_KINDS` |
 | `x.auth.app_bearer` | App-only access (bearer token) | وصول باسم التطبيق فقط (رمز الحامل) | stub | `py:kazmax.modules.networks.x.adapters.app_bearer:AppBearerAuth` |
 | `x.auth.callback` | Receive X's sign-in callback | استقبال رد X بعد تسجيل الدخول | stub | `py:kazmax.modules.networks.x.ports:XAuthPort.parse_callback` |
 | `x.auth.oauth1` | Sign in with X (OAuth 1.0a) | تسجيل الدخول عبر X (OAuth 1.0a) | stub | `py:kazmax.modules.networks.x.adapters.oauth1:OAuth1UserAuth` |
@@ -2626,6 +2621,9 @@ calling it raises `NotWired`.
 | `x.sim.record` | Record X answers for replay | تسجيل ردود X لإعادة تشغيلها | stub | `py:kazmax.modules.networks.x.adapters.recorder:RecordingX` |
 | `x.sim.replay` | Recorded X answers replayed in tests | إعادة تشغيل ردود X المسجّلة في الاختبارات | stub | `py:kazmax.modules.networks.x.adapters.replay:ReplayX` |
 | `x.sim.shadow` | Shadow mode: never sends to X | الوضع الظلي: لا يرسل شيئًا إلى X | stub | `py:kazmax.modules.networks.x.adapters.shadow:ShadowX` |
+| `x.tool.post_lookup` | Look up a post on X | البحث عن منشور على إكس | stub | `py:kazmax.modules.networks.x.tools.lookup:XPostLookupTool` |
+| `x.tool.search` | Search posts on X | البحث في منشورات إكس | stub | `py:kazmax.modules.networks.x.tools.lookup:XSearchTool` |
+| `x.tool.user_lookup` | Look up an account on X | البحث عن حساب على إكس | stub | `py:kazmax.modules.networks.x.tools.lookup:XUserLookupTool` |
 | `x.workflow.chat.accept_request` | Accept an X Chat message request | قبول طلب مراسلة في دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.accept_request` |
 | `x.workflow.chat.group` | Create an X Chat group | إنشاء مجموعة دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.create_group` |
 | `x.workflow.chat.ingest` | Receive an X Chat message | استقبال رسالة دردشة X | stub | `py:kazmax.modules.networks.x.services.chat:XChatService.ingest` |

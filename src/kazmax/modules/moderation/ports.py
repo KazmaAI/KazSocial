@@ -101,7 +101,7 @@ class ModerationAction(StrEnum):
 class BlocklistKind(StrEnum):
     WORDS = "words"
     PHRASES = "phrases"
-    USERS = "users"  # X user ids: the never-reply list
+    USERS = "users"  # network user ids: the never-reply list
     DOMAINS = "domains"
     HASHTAGS = "hashtags"
 

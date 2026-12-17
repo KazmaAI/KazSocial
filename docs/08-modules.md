@@ -377,13 +377,80 @@ Arabic title, never renamed once published.
 | `Metric` | `METRICS`, ids such as `analytics.likes` | `analytics` for shared metrics. `x.quota_used` is registered by `networks.x` |
 | `Provenance`, `EpisodeKind` in `ports/memory.py` | network + interaction kind | `conversations` and the network modules |
 | `ForgetScope.X_POST`, `ForgetScope.X_USER` | content on a network, person on a network | `conversations` |
-| `ApprovalAction` in `ports/approvals.py` | action kinds | any module |
+| `ActionType` (removed) | `ACTION_KINDS` | `conversations` and `governor` for shared kinds, the network for its own |
 | `XInboxKind` (removed in 10c with `x_inbox_items`) | interaction kinds | `conversations` |
 | permissions, settings, tools, routes, pages | registries | each module |
 
 Lists that are rules of the framework itself stay closed, for example the
 outcome of an action (done, refused, unknown), the subject levels (allowed,
 careful, forbidden) and the status of a fact.
+
+The check that an id is registered is `kazmax.kernel.registry.require`.
+It reads the built-in registries. The tables store the id as text and do
+not copy the list, so a new module adds an id without a migration.
+
+| What is stored | Where the check runs |
+|---|---|
+| `approval_policies.action`, `governor_decisions.action` | `governor.kinds.require_action`, from `Governor.decide`, `ApprovalPolicyService.save_policy` and `simulate` |
+| `conv_drafts.action`, `conv_publications.action` | `conversations.kinds.require_stored_action`, from `DraftService.create`, `create_draft` and `record_publication` |
+| `flows.action_id` | `flows.kinds.require_flow_action`, from `FlowService.create` and `update` |
+| `tool_policies.tool` | `governor.kinds.require_tool`, from `ToolPolicyService.save` and `remove` |
+
+`flows` still names `flows.answer` and `flows.send_private` in the migration.
+That is the answer-slot rule, not the list of flow actions. Posting caps are
+counts (`posts_per_day`, `replies_per_day`, `dms_per_day`). They are not
+action ids.
+
+Shared action kinds, registered by `conversations`: `conversations.publish`,
+`conversations.reply`, `conversations.send_private`, `conversations.delete`,
+`conversations.react` (like and unlike), `conversations.repost`,
+`conversations.follow` (follow and unfollow). The governor registers the
+organisation kinds (`governor.schedule` through `governor.plugin_install`).
+`networks.x` registers `x.quote`, `x.thread`, `x.poll`, `x.edit`, `x.pin`,
+`x.bookmark`, `x.list_change`, `x.community_post`, `x.community_note` and
+`x.profile_change`. Block, mute and media upload are not kinds. The X
+methods that do them stay on the X services.
+
+Each kind has an approval option in the module that registers it. The note
+is `Kind: <id>`. A new network adds `x.approval.*` (or its own prefix) in
+its own `options.py`. It does not edit the governor. The old
+`approvals.action.*` ids are gone. The governor's own kinds use
+`approvals.governor.*`, because the governor owns the `approvals.` prefix.
+
+### Tools
+
+Core tools stay in `tools` (`tool.*`). A tool every network needs is one
+shared tool in `conversations`, and it works on any network. `conversations`
+cannot depend on `tools`, so these classes do not implement `ToolPort`.
+X keeps only what X alone has, in `networks.x/tools/`, and those classes
+do implement `ToolPort`. `networks.x` requires `tools`.
+
+| Old home | Signature | New home |
+|---|---|---|
+| `tool.x.conversation` `XConversationTool.describe(ctx) -> ToolSpec`, `invoke(ctx, call: ToolCall) -> ToolResult` | `read(ctx, thread_id: str) -> None` | `conversations.tool.read` `ReadConversationTool` |
+| (no old tool; a person this organisation already knows) | `lookup(ctx, person_id: str) -> None` | `conversations.tool.person` `LookupPersonTool` |
+| (no old tool; opening a draft, not sending) | `draft(ctx, interaction_id: str) -> None` | `conversations.tool.draft_reply` `DraftReplyTool` |
+| (no old tool; X search was the network's search) | `search(ctx, query: str) -> None` | `conversations.tool.search_posts` `SearchOwnPostsTool` |
+| `tool.x.user_lookup` `XUserLookupTool.describe(ctx) -> ToolSpec`, `invoke(ctx, call: ToolCall) -> ToolResult` | same two methods | `x.tool.user_lookup` `networks.x.tools.lookup.XUserLookupTool` |
+| `tool.x.post_lookup` `XPostLookupTool` | same two methods | `x.tool.post_lookup` `XPostLookupTool` |
+| `tool.x.search` `XSearchTool` | same two methods | `x.tool.search` `XSearchTool` |
+
+`x.tool.search` is X's own search. Searching posts this organisation
+published is `conversations.tool.search_posts`.
+
+Closed lists below `networks.x` no longer use an X word for a shared idea.
+A role scope is `account`. A citation of a post is `network_post`. A
+template that moves the conversation is `move_to_private`. Moderation
+subjects are `network_post` and `private_message`, and a blocklist of
+people is `users`. A route kind is `network_user_id` or
+`network_auth_state`. A file origin is `network_media`. A metered read is
+`network_reads`. A privacy channel is `private_message` or `public_post`,
+and a deletion reason is `network_compliance`.
+
+What still names X, and the step that removes it, is the list
+`KEPT_UNTIL` in `tests/test_no_x_names_below_networks.py`. The test fails
+when any other module names an X idea in an enum value, a check constraint
+or a column.
 
 ## Profiles
 
@@ -1140,6 +1207,10 @@ Still before wiring anything:
    **10f, 17 Dec 2026.** `x_list_members` and `x_follow_snapshots` are gone.
    Every remaining `x_` record names its table. An account watch is active
    only with `account_watch` consent. Mismatch count 0.
+   **Tools and action kinds, 17 Dec 2026.** `tool.x.*` is gone. Shared tools
+   are `conversations.tool.*`. X-only tools are `x.tool.*`. `ActionType` is
+   gone. Action ids are `ACTION_KINDS`. The deletion event is the remaining
+   part of 6a.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does

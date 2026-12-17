@@ -563,10 +563,10 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazmax.modules.tenancy.ports:ScopeKind.WORKSPACE',
     ),
     Option(
-        'authz.scope.x_account',
+        'authz.scope.account',
         _M,
-        B('Permissions per X account', 'صلاحيات لكل حساب إكس'),
-        'py:kazmax.modules.tenancy.ports:ScopeKind.X_ACCOUNT',
+        B('Permissions per connected account', 'صلاحيات لكل حساب متصل'),
+        'py:kazmax.modules.tenancy.ports:ScopeKind.ACCOUNT',
     ),
     Option(
         'authz.conditions.time_window',

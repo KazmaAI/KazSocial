@@ -21,6 +21,7 @@ from kazmax.kernel.base import Port, is_tenantless
 ARCHITECTURE = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
 PREFIXES = (
     "x.account.", "x.auth.", "x.api.", "x.workflow.", "x.sim.", "x.network", "x.quota_used",
+    "x.tool.", "x.approval.",
 )
 #: Port methods that run before any organisation is known. A new one is a decision.
 TENANTLESS = {
@@ -155,7 +156,8 @@ def test_every_py_anchor_resolves_to_x_code() -> None:
     allowed = ("py:kazmax.modules.networks.x.ports:", "py:kazmax.modules.networks.x.adapters.",
                "py:kazmax.modules.networks.x.services.",
                "py:kazmax.modules.networks.x.options:",
-               "py:kazmax.modules.networks.x.kinds:")
+               "py:kazmax.modules.networks.x.kinds:",
+               "py:kazmax.modules.networks.x.tools.")
     for opt in OPTIONS:
         if opt.anchor.startswith("py:"):
             assert opt.anchor.startswith(allowed), opt.anchor

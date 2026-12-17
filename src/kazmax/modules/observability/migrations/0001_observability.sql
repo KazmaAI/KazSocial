@@ -35,7 +35,7 @@ create table health_checks (
     id uuid primary key,
     tenant_id uuid not null references tenants (id),
     name text not null,
-    scope text not null default 'tenant' check (scope in ('platform', 'tenant', 'x_account', 'channel', 'provider')),
+    scope text not null default 'tenant' check (scope in ('platform', 'tenant', 'account', 'channel', 'provider')),
     scope_ref text,
     state text not null check (state in ('ok', 'degraded', 'failing')),
     latency_ms integer,
