@@ -316,17 +316,17 @@ class SecretFinding:
 # --- masking (one masker, used by every surface) ------------------------------------------
 
 
-def key_is_secret(key: str) -> bool:
+async def key_is_secret(key: str) -> bool:
     """Whether a setting or field named *key* holds a secret (:data:`SECRET_KEY_FRAGMENTS`)."""
     not_wired("security.masking.by_key")
 
 
-def mask_tokens(text: str) -> str:
+async def mask_tokens(text: str) -> str:
     """*text* with every credential found by its value (:data:`TOKEN_SHAPE_NAMES`) masked."""
     not_wired("security.masking.by_value")
 
 
-def mask_deep(value: object) -> object:
+async def mask_deep(value: object) -> object:
     """A copy of a nested mapping or sequence, masked by key and by value, depth-bounded."""
     not_wired("security.masking.deep")
 

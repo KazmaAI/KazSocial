@@ -318,6 +318,6 @@ def message(key: str, locale: Locale, overrides: Mapping[str, B] | None = None, 
     return entry.text(locale).format(**params)
 
 
-def export_catalogue(fmt: str, locale: Locale) -> bytes:
+async def export_catalogue(fmt: str, locale: Locale) -> bytes:
     """The catalogue for translators, as XLIFF 2.0 or a gettext PO file."""
     not_wired("i18n.catalogue.export")

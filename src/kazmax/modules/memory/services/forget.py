@@ -17,6 +17,8 @@ Designs from Kazma (same author, docs/01-from-kazma.md):
 
 from __future__ import annotations
 
+from typing import NoReturn
+
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.conversations.ports import ConnectedAccountId, NetworkPersonId
@@ -105,9 +107,9 @@ class ForgetService:
         not_wired("memory.forget.converge")
 
 
-def on_network_deletion(
+async def on_network_deletion(
     ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,
-) -> None:
+) -> NoReturn:
     """Handler for a deletion on a network. The payload has no content.
 
     The row change is the trigger ``conv_network_deletions_memory``.

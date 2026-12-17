@@ -34,6 +34,6 @@ def to_western(text: str) -> str:
     return text.translate(_TO_WESTERN)
 
 
-def format_number(value: int | float | Decimal, locale: Locale, system: NumeralSystem) -> str:
+async def format_number(value: int | float | Decimal, locale: Locale, system: NumeralSystem) -> str:
     """A number with the grouping and decimal marks of *locale* (``٬`` and ``٫`` in Arabic) in *system*."""
     not_wired("i18n.numerals.format")

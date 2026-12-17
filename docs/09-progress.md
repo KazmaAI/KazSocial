@@ -12,8 +12,8 @@ order". This file says how far along that plan the code is.
 
 *Last updated 17 Dec 2026, on branch `modules-step-5` (not pushed).
 Step 5 is complete. Step 6a is complete. Step 6b is under a second review repair:
-the approval rule is on the decision, and a kind-only deletion clears every
-copy. Instagram actions and the outside database sample remain.
+approvals, deletions and Instagram's actions are repaired. The outside
+database sample remains.
 Mismatch count 0.
 `core.text.fold` is wired. Steps 7 to 9 each need a separate GO.*
 
@@ -22,12 +22,12 @@ Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,888 pass, including the schema load when
+- **Tests:** 1,890 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 31, in `src/kazmax/modules/`, with 2,681 options in the
+- **Modules:** 31, in `src/kazmax/modules/`, with 2,682 options in the
   catalogue. `x.network`, `instagram.network`, `whatsapp.network`,
   `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
 
@@ -251,6 +251,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b repair, Instagram actions. Publish, reply and delete
+  go through `NetworkPort` with typed extras. Hide, the publishing limit and
+  insights are `InstagramPort`. A module-level stub must be async. 1,890 tests.
+  2,682 options. The outside database sample remains.
 - **17 Dec 2026**, step 6b repair, a second deletion. Setting only `kind` to
   `deleted` clears every module's copy, including a person tombstone. The
   conformance check refuses a trigger that listens for `lifted_at` alone.

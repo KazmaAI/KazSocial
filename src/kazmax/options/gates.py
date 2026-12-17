@@ -123,6 +123,55 @@ def adapter_classes(modules: Iterable[ModuleType]) -> list[type[Adapter]]:
     return out
 
 
+def _calls_not_wired(node: ast.AST) -> bool:
+    for child in ast.walk(node):
+        if not isinstance(child, ast.Call):
+            continue
+        func = child.func
+        if isinstance(func, ast.Name) and func.id == "not_wired":
+            return True
+        if isinstance(func, ast.Attribute) and func.attr in ("not_wired", "_not_wired"):
+            return True
+    return False
+
+
+def _returns_none(node: ast.AST) -> bool:
+    ret = getattr(node, "returns", None)
+    if isinstance(ret, ast.Constant) and ret.value is None:
+        return True
+    return isinstance(ret, ast.Name) and ret.id == "None"
+
+
+def loose_stub_problems_in(source: str, where: str) -> list[str]:
+    """A public stub at module level must be async and must not be annotated None.
+
+    A stub calls ``not_wired``. A pure function is not a stub. A method of a
+    port or a service is not at module level.
+    """
+    tree = ast.parse(source)
+    out = []
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name.startswith("_") or not _calls_not_wired(node):
+            continue
+        if isinstance(node, ast.FunctionDef):
+            out.append(f"{where}:{node.lineno} {node.name} is a synchronous stub outside a port")
+        elif _returns_none(node):
+            out.append(f"{where}:{node.lineno} {node.name} is a stub outside a port and returns None")
+    return out
+
+
+def loose_stub_problems() -> list[str]:
+    """The same check for every built-in module."""
+    out = []
+    for module in find_builtin():
+        for path in sorted(module.path.rglob("*.py")):
+            rel = path.relative_to(REPO_ROOT).as_posix()
+            out.extend(loose_stub_problems_in(path.read_text(encoding="utf-8"), rel))
+    return out
+
+
 def port_method_problems(ports: Iterable[type[Port]]) -> list[str]:
     """Abstract port methods must be async and take ctx first unless tenantless."""
     out = []

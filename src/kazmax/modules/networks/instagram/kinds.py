@@ -6,15 +6,17 @@ networks lives in conversations. This module stores no copy of it.
 
 from __future__ import annotations
 
+from typing import NoReturn
+
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.registry import Declaration
 
 
-def on_network_deletion(
+async def on_network_deletion(
     ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,
-) -> None:
+) -> NoReturn:
     """Handler for a deletion on Instagram. The payload has no content.
 
     The row change is the trigger ``conv_network_deletions_instagram``.
@@ -22,74 +24,6 @@ def on_network_deletion(
     """
     del ctx, network, account, external_id, kind, when
     not_wired("instagram.deletion")
-
-
-def publish_image(ctx: Context, account: str, image_url: str, caption: str = "") -> None:
-    """Publish one image. JPEG only. No shopping tags and no filters."""
-    del ctx, account, image_url, caption
-    not_wired("instagram.publish.image")
-
-
-def publish_carousel(ctx: Context, account: str, children: str, caption: str = "") -> None:
-    """Publish a carousel of up to 20 images or videos. It counts as one post."""
-    del ctx, account, children, caption
-    not_wired("instagram.publish.carousel")
-
-
-def publish_reel(ctx: Context, account: str, video_url: str, caption: str = "") -> None:
-    """Publish a reel (media_type REELS)."""
-    del ctx, account, video_url, caption
-    not_wired("instagram.publish.reel")
-
-
-def publish_story(ctx: Context, account: str, media_url: str, media_type: str) -> None:
-    """Publish a story (media_type STORIES)."""
-    del ctx, account, media_url, media_type
-    not_wired("instagram.publish.story")
-
-
-def publishing_limit(ctx: Context, account: str) -> None:
-    """Read the account's content_publishing_limit. It does not publish."""
-    del ctx, account
-    not_wired("instagram.publishing_limit")
-
-
-def reply_comment(ctx: Context, account: str, comment_id: str, message: str) -> None:
-    """Reply in public. Only a top-level comment. A reply to a reply joins that comment."""
-    del ctx, account, comment_id, message
-    not_wired("instagram.comment.reply")
-
-
-def hide_comment(ctx: Context, account: str, comment_id: str, hidden: bool) -> None:
-    """Hide or unhide a comment."""
-    del ctx, account, comment_id, hidden
-    not_wired("instagram.comment.hide")
-
-
-def delete_comment(ctx: Context, account: str, comment_id: str) -> None:
-    """Delete a comment."""
-    del ctx, account, comment_id
-    not_wired("instagram.comment.delete")
-
-
-def reply_mention(
-    ctx: Context, account: str, media_id: str, message: str, comment_id: str = "",
-) -> None:
-    """Reply to a caption mention, or to a comment mention when comment_id is set."""
-    del ctx, account, media_id, message, comment_id
-    not_wired("instagram.mention.reply")
-
-
-def read_media_insights(ctx: Context, account: str, media_id: str) -> None:
-    """Read insights for one media object. Story metrics last about 24 hours."""
-    del ctx, account, media_id
-    not_wired("instagram.insights.media")
-
-
-def read_account_insights(ctx: Context, account: str) -> None:
-    """Read insights for the professional account."""
-    del ctx, account
-    not_wired("instagram.insights.account")
 
 
 NETWORKS = (

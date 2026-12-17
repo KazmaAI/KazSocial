@@ -7,6 +7,8 @@ registers extra triggers, such as ``x.summon``, in step 6.
 
 from __future__ import annotations
 
+from typing import NoReturn
+
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.i18n import Bilingual as B
@@ -37,9 +39,9 @@ FLOW_ACTIONS = (
 )
 
 
-def on_network_deletion(
+async def on_network_deletion(
     ctx: Context, network: str, account: str, external_id: str, kind: str, when: str,
-) -> None:
+) -> NoReturn:
     """Handler for a deletion on a network. The payload has no content.
 
     The row change is the trigger ``conv_network_deletions_flows``.

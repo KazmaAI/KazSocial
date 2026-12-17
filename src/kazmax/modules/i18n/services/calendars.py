@@ -83,17 +83,17 @@ WEEKEND_BY_COUNTRY: dict[str, frozenset[int]] = {
 }
 
 
-def to_hijri(day: date, system: CalendarSystem) -> HijriDate:
+async def to_hijri(day: date, system: CalendarSystem) -> HijriDate:
     """The Hijri date of a Gregorian *day* in a Hijri *system* (announced dates read ``calendar_days``)."""
     not_wired("i18n.calendar.hijri")
 
 
-def from_hijri(hijri: HijriDate, system: CalendarSystem) -> date:
+async def from_hijri(hijri: HijriDate, system: CalendarSystem) -> date:
     """The Gregorian date of a Hijri date."""
     not_wired("i18n.calendar.hijri")
 
 
-def format_date(
+async def format_date(
     moment: date | datetime,
     locale: Locale,
     calendar: CalendarSystem,
@@ -105,6 +105,6 @@ def format_date(
     not_wired("i18n.dates.format")
 
 
-def format_relative(moment: datetime, now: datetime, locale: Locale, numerals: NumeralSystem) -> str:
+async def format_relative(moment: datetime, now: datetime, locale: Locale, numerals: NumeralSystem) -> str:
     """How long ago, as "5 minutes ago" or "منذ ٥ دقائق", with the right plural form."""
     not_wired("i18n.dates.relative")

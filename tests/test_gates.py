@@ -110,6 +110,19 @@ class _ReturningStub(Adapter, _SyncPort):
         raise RuntimeError("boom")
 
 
+def test_a_module_level_stub_is_async_and_not_none() -> None:
+    assert gates.loose_stub_problems() == []
+
+
+def test_a_synchronous_stub_outside_a_port_is_caught() -> None:
+    source = "def publish(ctx):\n    not_wired('x')\n"
+    found = gates.loose_stub_problems_in(source, "sample.py")
+    assert any("synchronous stub outside a port" in item for item in found)
+    async_none = "async def publish(ctx) -> None:\n    not_wired('x')\n"
+    found = gates.loose_stub_problems_in(async_none, "sample.py")
+    assert any("returns None" in item for item in found)
+
+
 def test_port_methods_are_async_and_take_ctx(modules) -> None:
     assert gates.port_method_problems(gates.port_classes(modules)) == []
 

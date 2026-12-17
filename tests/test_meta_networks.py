@@ -53,24 +53,45 @@ def test_a_missing_feed_is_a_capability() -> None:
 
 
 def test_instagram_publish_and_comment_stubs_are_not_wired() -> None:
-    from kazmax.modules.networks.instagram import kinds
+    import asyncio
+    import inspect
 
+    from kazmax.modules.networks.instagram.adapters.network import InstagramActions, InstagramNetwork
+    from kazmax.modules.networks.instagram.ports import (
+        CarouselChild,
+        InstagramPublish,
+        InstagramReply,
+        MediaKind,
+        PublishKind,
+    )
+
+    network = InstagramNetwork()
+    actions = InstagramActions()
+    image = InstagramPublish(PublishKind.IMAGE, media_url="https://example.test/a.jpg")
+    child = CarouselChild("https://example.test/a.jpg", MediaKind.IMAGE)
+    carousel = InstagramPublish(PublishKind.CAROUSEL, children=(child,))
+    reel = InstagramPublish(PublishKind.REEL, media_url="https://example.test/a.mp4")
+    story = InstagramPublish(
+        PublishKind.STORY, media_url="https://example.test/a.jpg", media_kind=MediaKind.IMAGE,
+    )
+    mention = InstagramReply("media")  # type: ignore[arg-type]
     cases = (
-        (kinds.publish_image, "instagram.publish.image", ("a", "https://example.test/a.jpg")),
-        (kinds.publish_carousel, "instagram.publish.carousel", ("a", "child")),
-        (kinds.publish_reel, "instagram.publish.reel", ("a", "https://example.test/a.mp4")),
-        (kinds.publish_story, "instagram.publish.story", ("a", "https://example.test/a.jpg", "IMAGE")),
-        (kinds.publishing_limit, "instagram.publishing_limit", ("a",)),
-        (kinds.reply_comment, "instagram.comment.reply", ("a", "comment", "text")),
-        (kinds.hide_comment, "instagram.comment.hide", ("a", "comment", True)),
-        (kinds.delete_comment, "instagram.comment.delete", ("a", "comment")),
-        (kinds.reply_mention, "instagram.mention.reply", ("a", "media", "text")),
-        (kinds.read_media_insights, "instagram.insights.media", ("a", "media")),
-        (kinds.read_account_insights, "instagram.insights.account", ("a",)),
+        (network.publish, "instagram.network", (None, None, image)),
+        (network.publish, "instagram.network", (None, None, carousel)),
+        (network.publish, "instagram.network", (None, None, reel)),
+        (network.publish, "instagram.network", (None, None, story)),
+        (network.reply, "instagram.network", (None, None, "comment", None)),
+        (network.reply, "instagram.network", (None, None, "media", mention)),
+        (network.delete, "instagram.network", (None, None, "comment")),
+        (actions.hide_comment, "instagram.actions", (None, None, "comment", True)),
+        (actions.publishing_limit, "instagram.actions", (None,)),
+        (actions.read_media_insights, "instagram.actions", (None, "media")),
+        (actions.read_account_insights, "instagram.actions", (None,)),
     )
     for fn, option_id, args in cases:
+        assert inspect.iscoroutinefunction(fn)
         with pytest.raises(NotWired) as caught:
-            fn(_ctx(), *args)
+            asyncio.run(fn(_ctx(), *args))
         assert caught.value.option_id == option_id
 
 
@@ -89,8 +110,13 @@ def test_each_network_is_registered_with_its_private_kinds_and_its_floors() -> N
 
 @pytest.mark.parametrize(("option_id", "handler"), _DELETIONS)
 def test_a_deletion_handler_names_its_option(option_id: str, handler: object) -> None:
+    import asyncio
+
+    async def call() -> None:
+        await handler(_ctx(), "net", "account", "external", "suspended", "when")  # type: ignore[operator]
+
     with pytest.raises(NotWired) as caught:
-        handler(_ctx(), "net", "account", "external", "suspended", "when")  # type: ignore[operator]
+        asyncio.run(call())
     assert caught.value.option_id == option_id
 
 

@@ -33,6 +33,13 @@ from kazmax.modules.conversations.ports import (
     ReceivedInteraction,
 )
 from kazmax.modules.effects.ports import EffectId
+from kazmax.modules.networks.instagram.ports import (
+    Insight,
+    InstagramCommentId,
+    InstagramMediaId,
+    InstagramPort,
+    PublishingLimit,
+)
 
 
 def hub_signature_matches(secret: bytes, body: bytes, header: str) -> bool:
@@ -136,4 +143,31 @@ class InstagramNetwork(Adapter, NetworkPort):
     async def deletions(
         self, ctx: Context, account_id: ConnectedAccountId, since: datetime,
     ) -> tuple[NetworkDeletion, ...]:
+        self._not_wired()
+
+
+class InstagramActions(Adapter, InstagramPort):
+    """Hide, the publishing limit and insights. Publish, reply and delete are NetworkPort."""
+
+    option_id = "instagram.actions"
+
+    async def hide_comment(
+        self, ctx: Context, permit: Permit, account_id: ConnectedAccountId,
+        comment_id: InstagramCommentId, hidden: bool,
+    ) -> EffectResult:
+        self._not_wired()
+
+    async def publishing_limit(
+        self, ctx: Context, account_id: ConnectedAccountId,
+    ) -> PublishingLimit:
+        self._not_wired()
+
+    async def read_media_insights(
+        self, ctx: Context, account_id: ConnectedAccountId, media_id: InstagramMediaId,
+    ) -> tuple[Insight, ...]:
+        self._not_wired()
+
+    async def read_account_insights(
+        self, ctx: Context, account_id: ConnectedAccountId,
+    ) -> tuple[Insight, ...]:
         self._not_wired()

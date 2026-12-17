@@ -44,11 +44,11 @@ calling it raises `NotWired`.
 | evals | 41 | 0 | 41 |
 | flows | 20 | 0 | 20 |
 | governor | 161 | 0 | 161 |
-| networks.instagram | 26 | 0 | 26 |
+| networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 0 | 587 |
-| **all** | **2681** | **65** | **2616** |
+| **all** | **2682** | **65** | **2617** |
 
 ## core
 
@@ -2258,10 +2258,11 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `instagram.actions` | Instagram actions | إجراءات إنستغرام | stub | `py:kazmax.modules.networks.instagram.adapters.network:InstagramActions` |
 | `instagram.approval.private_reply` | Approval: One private reply to a comment | اعتماد: رد خاص واحد على تعليق | stub | `py:kazmax.modules.networks.instagram.kinds:ACTION_KINDS` |
-| `instagram.comment.delete` | Delete a comment | حذف تعليق | stub | `py:kazmax.modules.networks.instagram.kinds:delete_comment` |
-| `instagram.comment.hide` | Hide a comment | إخفاء تعليق | stub | `py:kazmax.modules.networks.instagram.kinds:hide_comment` |
-| `instagram.comment.reply` | Reply to a comment in public | رد علني على تعليق | stub | `py:kazmax.modules.networks.instagram.kinds:reply_comment` |
+| `instagram.comment.delete` | Delete a comment | حذف تعليق | stub | `py:kazmax.modules.conversations.ports:NetworkPort.delete` |
+| `instagram.comment.hide` | Hide a comment | إخفاء تعليق | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPort.hide_comment` |
+| `instagram.comment.reply` | Reply to a comment in public | رد علني على تعليق | stub | `py:kazmax.modules.conversations.ports:NetworkPort.reply` |
 | `instagram.deletion` | Clear a deletion on Instagram | مسح حذف على إنستغرام | stub | `py:kazmax.modules.networks.instagram.kinds:on_network_deletion` |
 | `instagram.floor.disclosure` | Say when the reply is automated | اذكر متى يكون الرد آليًا | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
 | `instagram.floor.engaged_first` | Reply only after the person acts | الرد فقط بعد أن يتصرف الشخص | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
@@ -2274,15 +2275,15 @@ calling it raises `NotWired`.
 | `instagram.floor.one_private_reply` | One private reply to a comment | رد خاص واحد على تعليق | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
 | `instagram.floor.publishing_limit` | Do not pass the publishing limit | لا تتجاوز حد النشر | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
 | `instagram.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazmax.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.insights.account` | Account insights | قراءات الحساب | stub | `py:kazmax.modules.networks.instagram.kinds:read_account_insights` |
-| `instagram.insights.media` | Media insights | قراءات الوسائط | stub | `py:kazmax.modules.networks.instagram.kinds:read_media_insights` |
-| `instagram.mention.reply` | Reply to a mention | رد على إشارة | stub | `py:kazmax.modules.networks.instagram.kinds:reply_mention` |
+| `instagram.insights.account` | Account insights | قراءات الحساب | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPort.read_account_insights` |
+| `instagram.insights.media` | Media insights | قراءات الوسائط | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPort.read_media_insights` |
+| `instagram.mention.reply` | Reply to a mention | رد على إشارة | stub | `py:kazmax.modules.networks.instagram.ports:InstagramReply` |
 | `instagram.network` | Instagram | إنستغرام | stub | `py:kazmax.modules.networks.instagram.adapters.network:InstagramNetwork` |
-| `instagram.publish.carousel` | Publish a carousel | نشر مجموعة | stub | `py:kazmax.modules.networks.instagram.kinds:publish_carousel` |
-| `instagram.publish.image` | Publish an image | نشر صورة | stub | `py:kazmax.modules.networks.instagram.kinds:publish_image` |
-| `instagram.publish.reel` | Publish a reel | نشر ريل | stub | `py:kazmax.modules.networks.instagram.kinds:publish_reel` |
-| `instagram.publish.story` | Publish a story | نشر قصة | stub | `py:kazmax.modules.networks.instagram.kinds:publish_story` |
-| `instagram.publishing_limit` | Publishing limit | حد النشر | stub | `py:kazmax.modules.networks.instagram.kinds:publishing_limit` |
+| `instagram.publish.carousel` | Publish a carousel | نشر مجموعة | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.image` | Publish an image | نشر صورة | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.reel` | Publish a reel | نشر ريل | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.story` | Publish a story | نشر قصة | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publishing_limit` | Publishing limit | حد النشر | stub | `py:kazmax.modules.networks.instagram.ports:InstagramPort.publishing_limit` |
 | `instagram.table.account_details` | Instagram account details | تفاصيل حساب إنستغرام | stub | `table:instagram_account_details` |
 
 ## networks.messenger
