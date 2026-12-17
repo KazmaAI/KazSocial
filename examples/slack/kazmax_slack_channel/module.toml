@@ -1,0 +1,9 @@
+id = "slack.channel"
+version = "0.1.0"
+title_en = "Slack channel"
+title_ar = "قناة سلاك"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "channels", "security"]
+prefixes = ["slack."]
+table_prefixes = ["slack_"]
