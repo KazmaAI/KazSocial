@@ -2638,3 +2638,111 @@ def test_a_lifted_tombstone_stores_new_text_and_keeps_the_old(loaded_schema: Non
     """)
     assert result == "ok"
 
+
+def test_an_approval_card_is_accepted_once_for_the_version_shown(loaded_schema: None) -> None:
+    """The linked member who may approve accepts one card, for that draft version, before it expires.
+
+    A draft change voids the card. A second acceptance, an old version, a revoked
+    link and a member without the permission are refused.
+    """
+    assert loaded_schema is None
+    role = "00000000-0000-7000-8000-0000000002e0"
+    grant = "00000000-0000-7000-8000-0000000002e1"
+    perm = "00000000-0000-7000-8000-0000000002e2"
+    connection = "00000000-0000-7000-8000-0000000002e3"
+    link = "00000000-0000-7000-8000-0000000002e4"
+    other_link = "00000000-0000-7000-8000-0000000002e5"
+    draft = "00000000-0000-7000-8000-0000000002e6"
+    request = "00000000-0000-7000-8000-0000000002e7"
+    card = "00000000-0000-7000-8000-0000000002e8"
+    again = "00000000-0000-7000-8000-0000000002e9"
+    stale = "00000000-0000-7000-8000-0000000002ea"
+    request_2 = "00000000-0000-7000-8000-0000000002eb"
+    late = "00000000-0000-7000-8000-0000000002ec"
+    request_3 = "00000000-0000-7000-8000-0000000002ed"
+    old = "00000000-0000-7000-8000-0000000002ee"
+    revoked = "00000000-0000-7000-8000-0000000002ef"
+    request_4 = "00000000-0000-7000-8000-0000000002f0"
+    result = _script(_FIXTURE + _confirmer() + f"""
+        insert into roles (id, tenant_id, key, name_en, name_ar)
+            values ('{role}', '{_TENANT}', 'reviewer', 'Reviewer', 'مراجع');
+        insert into role_permissions (id, tenant_id, role_id, permission)
+            values ('{perm}', '{_TENANT}', '{role}', 'approval.decide');
+        insert into channel_connections (id, tenant_id, workspace_id, kind, name)
+            values ('{connection}', '{_TENANT}', '{_WORKSPACE}', 'channels.telegram', 'desk');
+        insert into channel_links (id, tenant_id, member_id, connection_id, external_user_id,
+                                   verified_at)
+            values ('{link}', '{_TENANT}', '{_MEMBER}', '{connection}', 'staff-1', now()),
+                   ('{other_link}', '{_TENANT}', '{_MEMBER}', '{connection}', 'staff-2', now());
+        insert into conv_drafts (id, tenant_id, account_id, action)
+            values ('{draft}', '{_TENANT}', '{_ACCOUNT}', 'conversations.reply');
+        insert into approval_requests (id, tenant_id, workspace_id, subject_type, subject_id,
+                                       draft_id, requested_by_kind, expires_at)
+            values ('{request}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', now() + interval '1 day'),
+                   ('{request_2}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', now() + interval '1 day'),
+                   ('{request_3}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', now() + interval '1 day'),
+                   ('{request_4}', '{_TENANT}', '{_WORKSPACE}', 'draft', '{draft}', '{draft}',
+                    'member', now() + interval '1 day');
+        insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, member_id,
+                                            draft_id, draft_version, expires_at)
+            values ('{card}', '{_TENANT}', '{request}', '{link}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day'),
+                   ('{again}', '{_TENANT}', '{request}', '{other_link}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day'),
+                   ('{stale}', '{_TENANT}', '{request_2}', '{link}', '{_MEMBER}', '{draft}', 1,
+                    now() + interval '1 day'),
+                   ('{old}', '{_TENANT}', '{request_3}', '{link}', '{_MEMBER}', '{draft}', 1,
+                    now() - interval '1 minute');
+        insert into channel_links (id, tenant_id, member_id, connection_id, external_user_id,
+                                   verified_at, revoked_at)
+            values ('{revoked}', '{_TENANT}', '{_MEMBER}', '{connection}', 'staff-3', now(), now());
+        insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, member_id,
+                                            draft_id, draft_version, expires_at)
+            values ('{request_4}', '{_TENANT}', '{request_4}', '{revoked}', '{_MEMBER}', '{draft}',
+                    1, now() + interval '1 day');
+    """ + _fail(
+        f"""update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{card}'""",
+        "the member may not approve") + f"""
+        insert into member_roles (id, tenant_id, member_id, role_id)
+            values ('{grant}', '{_TENANT}', '{_MEMBER}', '{role}');
+    """ + _fail(
+        f"""update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{old}'""",
+        "the card has expired") + _fail(
+        f"""update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{request_4}'""",
+        "the card is not from a linked member") + f"""
+        update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{card}';
+    """ + _fail(
+        f"""update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{again}'""",
+        "an approval is accepted once") + f"""
+        update conv_drafts set current_version = 2 where id = '{draft}';
+    """ + _fail(
+        f"""update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{stale}'""",
+        "the card is already decided") + f"""
+        insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, member_id,
+                                            draft_id, draft_version, expires_at)
+            values ('{late}', '{_TENANT}', '{request_2}', '{other_link}', '{_MEMBER}', '{draft}',
+                    2, now() + interval '1 day');
+        update channel_approval_cards
+            set status = 'accepted', decided_at = now() where id = '{late}';
+        select case
+            when (select status from channel_approval_cards where id = '{card}') <> 'accepted'
+                then 'first-not-accepted'
+            when (select status from channel_approval_cards where id = '{stale}') <> 'void'
+                then 'stale-not-void'
+            when (select status from channel_approval_cards where id = '{late}') <> 'accepted'
+                then 'new-version-refused'
+            when (select draft_version from channel_approval_cards where id = '{card}') <> 1
+                then 'old-version-rewritten'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+

@@ -36,7 +36,7 @@ SERVICE_PACKAGES = (
     "kazmax.modules.tenancy.services",
     "kazmax.modules.identity.services",
     "kazmax.modules.governor.services",
-    "kazmax.services.channels",
+    "kazmax.modules.channels.services",
 )
 STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazmax.api", "kazmax.ui", "kazmax.modules.i18n")
 OPTIONS_BY_ID = {opt.id: opt for opt in OPTIONS}

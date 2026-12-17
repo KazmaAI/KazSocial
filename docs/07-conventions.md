@@ -66,7 +66,7 @@ from __future__ import annotations
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
-from kazmax.ports.channels import ChannelPort, OutgoingCard
+from kazmax.modules.channels.ports import ChannelPort, OutgoingCard
 
 
 class TeamsChannel(Adapter, ChannelPort):
@@ -115,7 +115,7 @@ from kazmax.options.model import Area, Option
 
 OPTIONS: tuple[Option, ...] = (
     Option("channel.teams", Area.CHANNELS, B("Microsoft Teams", "مايكروسوفت تيمز"),
-           "py:kazmax.adapters.channels.teams:TeamsChannel",
+           "py:kazmax.modules.channels.teams.adapters.teams:TeamsChannel",
            notes="Bot Framework; approval cards as Adaptive Cards."),
 )
 ```

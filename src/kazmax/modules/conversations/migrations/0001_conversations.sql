@@ -207,6 +207,15 @@ create table conv_drafts (
     foreign key (tenant_id, created_by) references members (tenant_id, id) on delete set null (created_by)
 );
 create index conv_drafts_tenant_idx on conv_drafts (tenant_id, created_at);
+
+-- The version a draft is on now. A channel card compares it with the version it showed.
+create function kazmax_draft_version(p_tenant uuid, p_draft uuid)
+    returns integer
+    language sql
+    stable
+    as $$
+    select current_version from conv_drafts where tenant_id = p_tenant and id = p_draft;
+$$;
 create trigger conv_drafts_touch before update on conv_drafts
     for each row execute function kazmax_touch_updated_at();
 alter table conv_drafts enable row level security;

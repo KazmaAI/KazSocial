@@ -303,6 +303,8 @@ def third_party_top_imports(sources: dict[str, tuple[str, bool]]) -> list[str]:
 #: A vendor SDK lives in exactly one adapter package (AGENTS.md, "Third-party packages").
 SDK_HOMES: dict[str, str] = {
     "xdk": "kazmax.modules.networks.x.adapters",  # X's official SDK, only behind XApiPort
+    "slack_sdk": "kazmax.modules.channels.slack.adapters",  # Slack's official SDK
+    "botbuilder": "kazmax.modules.channels.teams.adapters",  # Microsoft Bot Framework SDK
 }
 
 

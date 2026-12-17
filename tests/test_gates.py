@@ -158,14 +158,15 @@ def test_layering(sources) -> None:
 
 def test_layering_checker_catches_forbidden_imports() -> None:
     found = gates.layering_problems({
-        "kazmax.services.sample": ("from kazmax.adapters.channels.teams import TeamsChannel\n", False),
+        "kazmax.services.sample": (
+            "from kazmax.modules.channels.adapters.teams import TeamsChannel\n", False),
         "kazmax.adapters.x.sample": (
-            "from kazmax.adapters.channels import x\nfrom . import y\n", False),
+            "from kazmax.modules.channels.adapters import x\nfrom . import y\n", False),
         "kazmax.kernel.sample": ("import kazmax.modules.storage.ports\n", False),
         "kazmax.newpkg.sample": ("", False),
     })
-    assert any("services.sample:1 imports kazmax.adapters.channels.teams" in p for p in found)
-    assert any("adapters.x.sample:1 imports kazmax.adapters.channels" in p for p in found)
+    assert any("services.sample:1 imports kazmax.modules.channels.adapters.teams" in p for p in found)
+    assert any("adapters.x.sample:1 imports kazmax.modules.channels.adapters" in p for p in found)
     assert not any("adapters.x.sample:2" in p for p in found)
     assert any("kernel.sample:1 imports kazmax.modules.storage.ports" in p for p in found)
     assert any("newpkg.sample: its package has no layer" in p for p in found)
@@ -190,13 +191,13 @@ def test_outside_packages_only_in_adapters_and_sdks_only_in_their_home(sources) 
 def test_outside_package_checker_catches_misplaced_imports() -> None:
     found = gates.outside_package_problems({
         "kazmax.modules.networks.x.services.publishing": ("async def f():\n    import xdk\n", False),
-        "kazmax.adapters.channels.teams": (
+        "kazmax.modules.channels.adapters.teams": (
             "async def f():\n    import xdk.client\n    import httpx\n", False),
         "kazmax.modules.networks.x.adapters.client_xdk": ("async def f():\n    import xdk\n", False),
         "kazmax.modules.networks.x.ports": ("import json\n", False),
     })
     assert found == [
-        "kazmax.adapters.channels.teams:2 imports xdk.client: "
+        "kazmax.modules.channels.adapters.teams:2 imports xdk.client: "
         "only kazmax.modules.networks.x.adapters may use it",
         "kazmax.modules.networks.x.services.publishing:2 imports xdk: outside packages only in adapters",
     ]

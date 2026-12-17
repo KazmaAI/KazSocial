@@ -942,141 +942,141 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `channel.capabilities` | What each chat app supports | ما يدعمه كل تطبيق محادثة | wired | `py:kazmax.ports.channels:CAPABILITIES` |
-| `channel.cards` | Approval cards with buttons | بطاقات الاعتماد بالأزرار | stub | `py:kazmax.services.channels.service:ChannelService.send_card_to_member` |
-| `channel.cards.buttons` | Signed button presses | ضغطات أزرار موقّعة | stub | `py:kazmax.services.channels.service:ChannelService.handle_button` |
-| `channel.cards.shared_chat` | Approval cards in team chats | بطاقات الاعتماد في محادثات الفرق | stub | `py:kazmax.services.channels.service:ChannelService.send_card_to_chat` |
-| `channel.cards.update` | Update cards after a decision | تحديث البطاقات بعد البتّ | stub | `py:kazmax.services.channels.service:ChannelService.update_cards` |
-| `channel.chat.broadcast` | Broadcast and server channels | قنوات البث والخوادم | stub | `py:kazmax.ports.channels:ChatType.CHANNEL` |
-| `channel.chat.direct` | Direct chats | المحادثات الخاصة | stub | `py:kazmax.ports.channels:ChatType.DIRECT` |
-| `channel.cli` | Command line | سطر الأوامر | stub | `py:kazmax.adapters.channels.cli:CliChannel` |
-| `channel.command.accounts` | Choose the X account to work on | اختيار حساب إكس للعمل عليه | stub | `py:kazmax.services.channels.commands:Commands.accounts` |
-| `channel.command.approve` | Approve a request | اعتماد طلب | stub | `py:kazmax.services.channels.commands:Commands.approve` |
-| `channel.command.away` | Set out of office and who decides for you | تفعيل الغياب وتحديد من ينوب عنك | stub | `py:kazmax.services.channels.commands:Commands.away` |
-| `channel.command.cancel` | Cancel what you are doing | إلغاء العملية الجارية | stub | `py:kazmax.services.channels.commands:Commands.cancel` |
-| `channel.command.changes` | Ask for changes to a draft | طلب تعديلات على مسودة | stub | `py:kazmax.services.channels.commands:Commands.changes` |
-| `channel.command.digest` | Send me my digest now | أرسل لي الملخّص الآن | stub | `py:kazmax.services.channels.commands:Commands.digest` |
-| `channel.command.draft` | Ask the agent for a draft | طلب مسودة من الوكيل | stub | `py:kazmax.services.channels.commands:Commands.draft` |
-| `channel.command.drafts` | Show your recent drafts | عرض مسوداتك الأخيرة | stub | `py:kazmax.services.channels.commands:Commands.drafts` |
-| `channel.command.help` | List the commands | عرض قائمة الأوامر | stub | `py:kazmax.services.channels.commands:Commands.help` |
-| `channel.command.language` | Choose the bot's language | اختيار لغة البوت | stub | `py:kazmax.services.channels.commands:Commands.language` |
-| `channel.command.link` | Link this chat account with a code | ربط حساب المحادثة هذا برمز | stub | `py:kazmax.services.channels.commands:Commands.link` |
-| `channel.command.mentions` | Show new mentions | عرض الإشارات الجديدة | stub | `py:kazmax.services.channels.commands:Commands.mentions` |
-| `channel.command.queue` | Show approvals waiting for you | عرض الاعتمادات التي تنتظرك | stub | `py:kazmax.services.channels.commands:Commands.queue` |
-| `channel.command.quiet` | Pause notifications for a while | إيقاف الإشعارات مؤقتًا | stub | `py:kazmax.services.channels.commands:Commands.quiet` |
-| `channel.command.reject` | Reject a request, with a reason | رفض طلب مع ذكر السبب | stub | `py:kazmax.services.channels.commands:Commands.reject` |
-| `channel.command.resume` | Resume posting | استئناف النشر | stub | `py:kazmax.services.channels.commands:Commands.resume` |
-| `channel.command.schedule` | Schedule an approved draft | جدولة مسودة معتمدة | stub | `py:kazmax.services.channels.commands:Commands.schedule` |
-| `channel.command.start` | Start, and see what this bot does | البدء ومعرفة ما يقدّمه هذا البوت | stub | `py:kazmax.services.channels.commands:Commands.start` |
-| `channel.command.status` | Show the accounts' status and quota | عرض حالة الحسابات والحصة | stub | `py:kazmax.services.channels.commands:Commands.status` |
-| `channel.command.stopall` | Stop all posting now | إيقاف كل النشر الآن | stub | `py:kazmax.services.channels.commands:Commands.stopall` |
-| `channel.command.unlink` | Unlink this chat account | إلغاء ربط حساب المحادثة هذا | stub | `py:kazmax.services.channels.commands:Commands.unlink` |
-| `channel.command.whoami` | Show who you are linked as | عرض الحساب المرتبط بك | stub | `py:kazmax.services.channels.commands:Commands.whoami` |
-| `channel.commands.register` | Command menu in both languages | قائمة الأوامر باللغتين | stub | `py:kazmax.services.channels.service:ChannelService.register_commands` |
-| `channel.commands.run` | Run chat commands | تنفيذ أوامر المحادثة | stub | `py:kazmax.services.channels.service:ChannelService.run_command` |
-| `channel.connections.connect` | Connect a bot | ربط بوت | stub | `py:kazmax.services.channels.service:ChannelService.connect` |
-| `channel.connections.disconnect` | Disconnect a bot | فصل بوت | stub | `py:kazmax.services.channels.service:ChannelService.disconnect` |
-| `channel.connections.health` | Connection health | سلامة الاتصال | stub | `py:kazmax.services.channels.service:ChannelService.check_health` |
-| `channel.connections.language` | Each bot's default language | اللغة الافتراضية لكل بوت | stub | `py:kazmax.ports.channels:ChannelConnection.default_locale` |
-| `channel.connections.multiple` | Several bots per organisation | عدة بوتات لكل جهة | stub | `py:kazmax.ports.channels:ChannelStore.create_connection` |
-| `channel.discord` | Discord | ديسكورد | stub | `py:kazmax.adapters.channels.discord:DiscordChannel` |
-| `channel.edits` | Edit sent messages | تعديل الرسائل المرسلة | stub | `py:kazmax.services.channels.service:ChannelService.edit_sent` |
-| `channel.email.gmail` | Email (Gmail API) | البريد الإلكتروني (واجهة جيميل) | stub | `py:kazmax.adapters.channels.email_gmail:EmailGmailChannel` |
-| `channel.email.graph` | Email (Microsoft Graph) | البريد الإلكتروني (مايكروسوفت جراف) | stub | `py:kazmax.adapters.channels.email_graph:EmailGraphChannel` |
-| `channel.email.ses` | Email (Amazon SES) | البريد الإلكتروني (أمازون SES) | stub | `py:kazmax.adapters.channels.email_ses:EmailSesChannel` |
-| `channel.email.smtp_imap` | Email (SMTP and IMAP) | البريد الإلكتروني (SMTP وIMAP) | stub | `py:kazmax.adapters.channels.email_imap:EmailImapChannel` |
-| `channel.feature.acknowledge` | Button presses acknowledged in time | الإقرار بضغطات الأزرار في وقتها | stub | `py:kazmax.ports.channels:ChannelPort.acknowledge` |
-| `channel.feature.chat_info` | Know what kind of chat a message came from | معرفة نوع المحادثة التي وردت منها الرسالة | stub | `py:kazmax.ports.channels:ChannelPort.chat_info` |
-| `channel.feature.delete` | Delete sent messages | حذف الرسائل المرسلة | stub | `py:kazmax.ports.channels:ChannelPort.delete_message` |
-| `channel.feature.delivery_status` | Ask whether a message arrived | الاستعلام عن وصول رسالة | stub | `py:kazmax.ports.channels:ChannelPort.delivery_status` |
-| `channel.feature.direct_chat` | Open a direct chat with a member | فتح محادثة خاصة مع عضو | stub | `py:kazmax.ports.channels:ChannelPort.open_direct_chat` |
-| `channel.feature.files_download` | Fetch attachments within a size limit | جلب المرفقات ضمن حد للحجم | stub | `py:kazmax.ports.channels:ChannelPort.download_file` |
-| `channel.feature.handshake` | Webhook address verification | التحقق من عنوان الخطاف | stub | `py:kazmax.ports.channels:ChannelPort.handshake` |
-| `channel.feature.leave_chat` | Leave groups not allowed | مغادرة المجموعات غير المسموحة | stub | `py:kazmax.ports.channels:ChannelPort.leave_chat` |
-| `channel.feature.polling` | Long polling and persistent connections (no public address) | الاستطلاع الطويل والاتصال الدائم (دون عنوان عام) | stub | `py:kazmax.ports.channels:ChannelPort.start_receiving` |
-| `channel.feature.reactions` | Reactions | التفاعلات | stub | `py:kazmax.ports.channels:ChannelPort.react` |
-| `channel.feature.signatures` | Webhook signature checks | التحقق من توقيعات خطافات الويب | stub | `py:kazmax.ports.channels:ChannelPort.verify_webhook` |
-| `channel.feature.tenantless_parse` | Webhooks read before the organisation is known | قراءة الخطافات قبل معرفة الجهة | stub | `py:kazmax.ports.channels:ChannelPort.parse_webhook` |
-| `channel.feature.typing` | Typing indicator | مؤشر الكتابة | stub | `py:kazmax.ports.channels:ChannelPort.send_typing` |
-| `channel.files.receive` | Receive files | استقبال الملفات | stub | `py:kazmax.services.channels.service:ChannelService.receive_files` |
-| `channel.google_chat` | Google Chat | جوجل شات | stub | `py:kazmax.adapters.channels.google_chat:GoogleChatChannel` |
-| `channel.groups` | Groups allowed per bot | المجموعات المسموحة لكل بوت | stub | `py:kazmax.services.channels.service:ChannelService.group_allowed` |
-| `channel.incoming` | Handle incoming messages | معالجة الرسائل الواردة | stub | `py:kazmax.services.channels.service:ChannelService.handle_incoming` |
-| `channel.lark` | Lark (Feishu) | لارك (فيشو) | stub | `py:kazmax.adapters.channels.lark:LarkChannel` |
-| `channel.line` | LINE | لاين | stub | `py:kazmax.adapters.channels.line:LineChannel` |
-| `channel.links.code` | Link codes | رموز الربط | stub | `py:kazmax.services.channels.service:ChannelService.issue_link_code` |
-| `channel.links.postgres` | Chat identity links in Postgres | روابط هويات المحادثة في Postgres | stub | `py:kazmax.adapters.channels.store_postgres:PostgresChannelLinks` |
-| `channel.links.redeem` | Link a chat account with a code | ربط حساب محادثة برمز | stub | `py:kazmax.services.channels.service:ChannelService.redeem_link_code` |
-| `channel.links.unlink` | Unlink a chat account | إلغاء ربط حساب محادثة | stub | `py:kazmax.services.channels.service:ChannelService.unlink` |
-| `channel.matrix` | Matrix (Element) | ماتريكس (إليمنت) | stub | `py:kazmax.adapters.channels.matrix:MatrixChannel` |
-| `channel.mattermost` | Mattermost | ماترموست | stub | `py:kazmax.adapters.channels.mattermost:MattermostChannel` |
-| `channel.mention_gating` | In groups, answer only when mentioned | في المجموعات، الرد عند الإشارة فقط | stub | `py:kazmax.services.channels.service:ChannelService.mention_gate` |
-| `channel.outbox.deliver` | Outbox delivery | التسليم من صندوق الصادر | stub | `py:kazmax.services.channels.service:ChannelService.deliver_due` |
-| `channel.outbox.postgres` | Chat outbox in Postgres | صندوق صادر المحادثات في Postgres | stub | `py:kazmax.adapters.channels.store_postgres:PostgresChannelOutbox` |
-| `channel.outbox.unknown` | Resolve unknown deliveries | حسم عمليات التسليم غير المعروفة | stub | `py:kazmax.services.channels.service:ChannelService.resolve_unknown` |
-| `channel.receipts` | Delivery receipts | إيصالات التسليم | stub | `py:kazmax.services.channels.service:ChannelService.record_receipt` |
-| `channel.rocket_chat` | Rocket.Chat | روكيت شات | stub | `py:kazmax.adapters.channels.rocket_chat:RocketChatChannel` |
-| `channel.send` | Send to a member | الإرسال إلى عضو | stub | `py:kazmax.services.channels.service:ChannelService.send_to_member` |
-| `channel.sender_rule` | Answer linked members only | الرد على الأعضاء المرتبطين فقط | stub | `py:kazmax.services.channels.service:ChannelService.sender_allowed` |
-| `channel.signal` | Signal | سيجنال | stub | `py:kazmax.adapters.channels.signal:SignalChannel` |
-| `channel.slack` | Slack | سلاك | stub | `py:kazmax.adapters.channels.slack:SlackChannel` |
-| `channel.sms.http` | SMS (any HTTP gateway) | الرسائل النصية (أي بوابة HTTP) | stub | `py:kazmax.adapters.channels.sms_http:HttpSmsChannel` |
-| `channel.sms.smpp` | SMS (SMPP to an operator) | الرسائل النصية (SMPP لدى مشغّل الاتصالات) | stub | `py:kazmax.adapters.channels.sms_smpp:SmppSmsChannel` |
-| `channel.sms.twilio` | SMS (Twilio) | الرسائل النصية (تويليو) | stub | `py:kazmax.adapters.channels.sms_twilio:TwilioSmsChannel` |
-| `channel.sms.unifonic` | SMS (Unifonic) | الرسائل النصية (يونيفونك) | stub | `py:kazmax.adapters.channels.sms_unifonic:UnifonicSmsChannel` |
-| `channel.store.postgres` | Chat connections and message log in Postgres | اتصالات المحادثة وسجل الرسائل في Postgres | stub | `py:kazmax.adapters.channels.store_postgres:PostgresChannelStore` |
+| `channel.capabilities` | What each chat app supports | ما يدعمه كل تطبيق محادثة | wired | `py:kazmax.modules.channels.ports:CAPABILITIES` |
+| `channel.cards` | Approval cards with buttons | بطاقات الاعتماد بالأزرار | stub | `py:kazmax.modules.channels.services.service:ChannelService.send_card_to_member` |
+| `channel.cards.buttons` | Signed button presses | ضغطات أزرار موقّعة | stub | `py:kazmax.modules.channels.services.service:ChannelService.handle_button` |
+| `channel.cards.shared_chat` | Approval cards in team chats | بطاقات الاعتماد في محادثات الفرق | stub | `py:kazmax.modules.channels.services.service:ChannelService.send_card_to_chat` |
+| `channel.cards.update` | Update cards after a decision | تحديث البطاقات بعد البتّ | stub | `py:kazmax.modules.channels.services.service:ChannelService.update_cards` |
+| `channel.chat.broadcast` | Broadcast and server channels | قنوات البث والخوادم | stub | `py:kazmax.modules.channels.ports:ChatType.CHANNEL` |
+| `channel.chat.direct` | Direct chats | المحادثات الخاصة | stub | `py:kazmax.modules.channels.ports:ChatType.DIRECT` |
+| `channel.cli` | Command line | سطر الأوامر | stub | `py:kazmax.modules.channels.adapters.cli:CliChannel` |
+| `channel.command.accounts` | Choose the X account to work on | اختيار حساب إكس للعمل عليه | stub | `py:kazmax.modules.channels.services.commands:Commands.accounts` |
+| `channel.command.approve` | Approve a request | اعتماد طلب | stub | `py:kazmax.modules.channels.services.commands:Commands.approve` |
+| `channel.command.away` | Set out of office and who decides for you | تفعيل الغياب وتحديد من ينوب عنك | stub | `py:kazmax.modules.channels.services.commands:Commands.away` |
+| `channel.command.cancel` | Cancel what you are doing | إلغاء العملية الجارية | stub | `py:kazmax.modules.channels.services.commands:Commands.cancel` |
+| `channel.command.changes` | Ask for changes to a draft | طلب تعديلات على مسودة | stub | `py:kazmax.modules.channels.services.commands:Commands.changes` |
+| `channel.command.digest` | Send me my digest now | أرسل لي الملخّص الآن | stub | `py:kazmax.modules.channels.services.commands:Commands.digest` |
+| `channel.command.draft` | Ask the agent for a draft | طلب مسودة من الوكيل | stub | `py:kazmax.modules.channels.services.commands:Commands.draft` |
+| `channel.command.drafts` | Show your recent drafts | عرض مسوداتك الأخيرة | stub | `py:kazmax.modules.channels.services.commands:Commands.drafts` |
+| `channel.command.help` | List the commands | عرض قائمة الأوامر | stub | `py:kazmax.modules.channels.services.commands:Commands.help` |
+| `channel.command.language` | Choose the bot's language | اختيار لغة البوت | stub | `py:kazmax.modules.channels.services.commands:Commands.language` |
+| `channel.command.link` | Link this chat account with a code | ربط حساب المحادثة هذا برمز | stub | `py:kazmax.modules.channels.services.commands:Commands.link` |
+| `channel.command.mentions` | Show new mentions | عرض الإشارات الجديدة | stub | `py:kazmax.modules.channels.services.commands:Commands.mentions` |
+| `channel.command.queue` | Show approvals waiting for you | عرض الاعتمادات التي تنتظرك | stub | `py:kazmax.modules.channels.services.commands:Commands.queue` |
+| `channel.command.quiet` | Pause notifications for a while | إيقاف الإشعارات مؤقتًا | stub | `py:kazmax.modules.channels.services.commands:Commands.quiet` |
+| `channel.command.reject` | Reject a request, with a reason | رفض طلب مع ذكر السبب | stub | `py:kazmax.modules.channels.services.commands:Commands.reject` |
+| `channel.command.resume` | Resume posting | استئناف النشر | stub | `py:kazmax.modules.channels.services.commands:Commands.resume` |
+| `channel.command.schedule` | Schedule an approved draft | جدولة مسودة معتمدة | stub | `py:kazmax.modules.channels.services.commands:Commands.schedule` |
+| `channel.command.start` | Start, and see what this bot does | البدء ومعرفة ما يقدّمه هذا البوت | stub | `py:kazmax.modules.channels.services.commands:Commands.start` |
+| `channel.command.status` | Show the accounts' status and quota | عرض حالة الحسابات والحصة | stub | `py:kazmax.modules.channels.services.commands:Commands.status` |
+| `channel.command.stopall` | Stop all posting now | إيقاف كل النشر الآن | stub | `py:kazmax.modules.channels.services.commands:Commands.stopall` |
+| `channel.command.unlink` | Unlink this chat account | إلغاء ربط حساب المحادثة هذا | stub | `py:kazmax.modules.channels.services.commands:Commands.unlink` |
+| `channel.command.whoami` | Show who you are linked as | عرض الحساب المرتبط بك | stub | `py:kazmax.modules.channels.services.commands:Commands.whoami` |
+| `channel.commands.register` | Command menu in both languages | قائمة الأوامر باللغتين | stub | `py:kazmax.modules.channels.services.service:ChannelService.register_commands` |
+| `channel.commands.run` | Run chat commands | تنفيذ أوامر المحادثة | stub | `py:kazmax.modules.channels.services.service:ChannelService.run_command` |
+| `channel.connections.connect` | Connect a bot | ربط بوت | stub | `py:kazmax.modules.channels.services.service:ChannelService.connect` |
+| `channel.connections.disconnect` | Disconnect a bot | فصل بوت | stub | `py:kazmax.modules.channels.services.service:ChannelService.disconnect` |
+| `channel.connections.health` | Connection health | سلامة الاتصال | stub | `py:kazmax.modules.channels.services.service:ChannelService.check_health` |
+| `channel.connections.language` | Each bot's default language | اللغة الافتراضية لكل بوت | stub | `py:kazmax.modules.channels.ports:ChannelConnection.default_locale` |
+| `channel.connections.multiple` | Several bots per organisation | عدة بوتات لكل جهة | stub | `py:kazmax.modules.channels.ports:ChannelStore.create_connection` |
+| `channel.discord` | Discord | ديسكورد | stub | `py:kazmax.modules.channels.discord.adapters.discord:DiscordChannel` |
+| `channel.edits` | Edit sent messages | تعديل الرسائل المرسلة | stub | `py:kazmax.modules.channels.services.service:ChannelService.edit_sent` |
+| `channel.email.gmail` | Email (Gmail API) | البريد الإلكتروني (واجهة جيميل) | stub | `py:kazmax.modules.channels.email.adapters.email_gmail:EmailGmailChannel` |
+| `channel.email.graph` | Email (Microsoft Graph) | البريد الإلكتروني (مايكروسوفت جراف) | stub | `py:kazmax.modules.channels.email.adapters.email_graph:EmailGraphChannel` |
+| `channel.email.ses` | Email (Amazon SES) | البريد الإلكتروني (أمازون SES) | stub | `py:kazmax.modules.channels.email.adapters.email_ses:EmailSesChannel` |
+| `channel.email.smtp_imap` | Email (SMTP and IMAP) | البريد الإلكتروني (SMTP وIMAP) | stub | `py:kazmax.modules.channels.email.adapters.email_imap:EmailImapChannel` |
+| `channel.feature.acknowledge` | Button presses acknowledged in time | الإقرار بضغطات الأزرار في وقتها | stub | `py:kazmax.modules.channels.ports:ChannelPort.acknowledge` |
+| `channel.feature.chat_info` | Know what kind of chat a message came from | معرفة نوع المحادثة التي وردت منها الرسالة | stub | `py:kazmax.modules.channels.ports:ChannelPort.chat_info` |
+| `channel.feature.delete` | Delete sent messages | حذف الرسائل المرسلة | stub | `py:kazmax.modules.channels.ports:ChannelPort.delete_message` |
+| `channel.feature.delivery_status` | Ask whether a message arrived | الاستعلام عن وصول رسالة | stub | `py:kazmax.modules.channels.ports:ChannelPort.delivery_status` |
+| `channel.feature.direct_chat` | Open a direct chat with a member | فتح محادثة خاصة مع عضو | stub | `py:kazmax.modules.channels.ports:ChannelPort.open_direct_chat` |
+| `channel.feature.files_download` | Fetch attachments within a size limit | جلب المرفقات ضمن حد للحجم | stub | `py:kazmax.modules.channels.ports:ChannelPort.download_file` |
+| `channel.feature.handshake` | Webhook address verification | التحقق من عنوان الخطاف | stub | `py:kazmax.modules.channels.ports:ChannelPort.handshake` |
+| `channel.feature.leave_chat` | Leave groups not allowed | مغادرة المجموعات غير المسموحة | stub | `py:kazmax.modules.channels.ports:ChannelPort.leave_chat` |
+| `channel.feature.polling` | Long polling and persistent connections (no public address) | الاستطلاع الطويل والاتصال الدائم (دون عنوان عام) | stub | `py:kazmax.modules.channels.ports:ChannelPort.start_receiving` |
+| `channel.feature.reactions` | Reactions | التفاعلات | stub | `py:kazmax.modules.channels.ports:ChannelPort.react` |
+| `channel.feature.signatures` | Webhook signature checks | التحقق من توقيعات خطافات الويب | stub | `py:kazmax.modules.channels.ports:ChannelPort.verify_webhook` |
+| `channel.feature.tenantless_parse` | Webhooks read before the organisation is known | قراءة الخطافات قبل معرفة الجهة | stub | `py:kazmax.modules.channels.ports:ChannelPort.parse_webhook` |
+| `channel.feature.typing` | Typing indicator | مؤشر الكتابة | stub | `py:kazmax.modules.channels.ports:ChannelPort.send_typing` |
+| `channel.files.receive` | Receive files | استقبال الملفات | stub | `py:kazmax.modules.channels.services.service:ChannelService.receive_files` |
+| `channel.google_chat` | Google Chat | جوجل شات | stub | `py:kazmax.modules.channels.adapters.google_chat:GoogleChatChannel` |
+| `channel.groups` | Groups allowed per bot | المجموعات المسموحة لكل بوت | stub | `py:kazmax.modules.channels.services.service:ChannelService.group_allowed` |
+| `channel.incoming` | Handle incoming messages | معالجة الرسائل الواردة | stub | `py:kazmax.modules.channels.services.service:ChannelService.handle_incoming` |
+| `channel.lark` | Lark (Feishu) | لارك (فيشو) | stub | `py:kazmax.modules.channels.adapters.lark:LarkChannel` |
+| `channel.line` | LINE | لاين | stub | `py:kazmax.modules.channels.adapters.line:LineChannel` |
+| `channel.links.code` | Link codes | رموز الربط | stub | `py:kazmax.modules.channels.services.service:ChannelService.issue_link_code` |
+| `channel.links.postgres` | Chat identity links in Postgres | روابط هويات المحادثة في Postgres | stub | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelLinks` |
+| `channel.links.redeem` | Link a chat account with a code | ربط حساب محادثة برمز | stub | `py:kazmax.modules.channels.services.service:ChannelService.redeem_link_code` |
+| `channel.links.unlink` | Unlink a chat account | إلغاء ربط حساب محادثة | stub | `py:kazmax.modules.channels.services.service:ChannelService.unlink` |
+| `channel.matrix` | Matrix (Element) | ماتريكس (إليمنت) | stub | `py:kazmax.modules.channels.adapters.matrix:MatrixChannel` |
+| `channel.mattermost` | Mattermost | ماترموست | stub | `py:kazmax.modules.channels.adapters.mattermost:MattermostChannel` |
+| `channel.mention_gating` | In groups, answer only when mentioned | في المجموعات، الرد عند الإشارة فقط | stub | `py:kazmax.modules.channels.services.service:ChannelService.mention_gate` |
+| `channel.outbox.deliver` | Outbox delivery | التسليم من صندوق الصادر | stub | `py:kazmax.modules.channels.services.service:ChannelService.deliver_due` |
+| `channel.outbox.postgres` | Chat outbox in Postgres | صندوق صادر المحادثات في Postgres | stub | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelOutbox` |
+| `channel.outbox.unknown` | Resolve unknown deliveries | حسم عمليات التسليم غير المعروفة | stub | `py:kazmax.modules.channels.services.service:ChannelService.resolve_unknown` |
+| `channel.receipts` | Delivery receipts | إيصالات التسليم | stub | `py:kazmax.modules.channels.services.service:ChannelService.record_receipt` |
+| `channel.rocket_chat` | Rocket.Chat | روكيت شات | stub | `py:kazmax.modules.channels.adapters.rocket_chat:RocketChatChannel` |
+| `channel.send` | Send to a member | الإرسال إلى عضو | stub | `py:kazmax.modules.channels.services.service:ChannelService.send_to_member` |
+| `channel.sender_rule` | Answer linked members only | الرد على الأعضاء المرتبطين فقط | stub | `py:kazmax.modules.channels.services.service:ChannelService.sender_allowed` |
+| `channel.signal` | Signal | سيجنال | stub | `py:kazmax.modules.channels.adapters.signal:SignalChannel` |
+| `channel.slack` | Slack | سلاك | stub | `py:kazmax.modules.channels.slack.adapters.slack:SlackChannel` |
+| `channel.sms.http` | SMS (any HTTP gateway) | الرسائل النصية (أي بوابة HTTP) | stub | `py:kazmax.modules.channels.adapters.sms_http:HttpSmsChannel` |
+| `channel.sms.smpp` | SMS (SMPP to an operator) | الرسائل النصية (SMPP لدى مشغّل الاتصالات) | stub | `py:kazmax.modules.channels.adapters.sms_smpp:SmppSmsChannel` |
+| `channel.sms.twilio` | SMS (Twilio) | الرسائل النصية (تويليو) | stub | `py:kazmax.modules.channels.adapters.sms_twilio:TwilioSmsChannel` |
+| `channel.sms.unifonic` | SMS (Unifonic) | الرسائل النصية (يونيفونك) | stub | `py:kazmax.modules.channels.adapters.sms_unifonic:UnifonicSmsChannel` |
+| `channel.store.postgres` | Chat connections and message log in Postgres | اتصالات المحادثة وسجل الرسائل في Postgres | stub | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelStore` |
 | `channel.table.channel_connections` | Table: chat-app connections | جدول: اتصالات تطبيقات المحادثة | stub | `table:channel_connections` |
 | `channel.table.channel_links` | Table: members' chat identities | جدول: هويات المحادثة للأعضاء | stub | `table:channel_links` |
 | `channel.table.channel_messages` | Table: chat messages | جدول: رسائل المحادثات | stub | `table:channel_messages` |
 | `channel.table.channel_outbox` | Table: chat outbox | جدول: صندوق صادر المحادثات | stub | `table:channel_outbox` |
-| `channel.teams` | Microsoft Teams | مايكروسوفت تيمز | stub | `py:kazmax.adapters.channels.teams:TeamsChannel` |
-| `channel.telegram` | Telegram | تيليجرام | stub | `py:kazmax.adapters.channels.telegram:TelegramChannel` |
-| `channel.threads` | Replies in threads | الردود داخل السلاسل | stub | `py:kazmax.services.channels.service:ChannelService.reply_in_thread` |
-| `channel.threema` | Threema Work | ثريما للأعمال | stub | `py:kazmax.adapters.channels.threema:ThreemaChannel` |
-| `channel.viber` | Viber | فايبر | stub | `py:kazmax.adapters.channels.viber:ViberChannel` |
-| `channel.voice.speech_to_text` | Voice notes to text | تحويل الرسائل الصوتية إلى نص | stub | `py:kazmax.services.channels.service:ChannelService.transcribe_voice` |
-| `channel.web` | Web chat | المحادثة عبر الويب | stub | `py:kazmax.adapters.channels.web:WebChatChannel` |
-| `channel.webex` | Webex | ويبكس | stub | `py:kazmax.adapters.channels.webex:WebexChannel` |
-| `channel.webhooks.receive` | Receive webhooks safely | استقبال خطافات الويب بأمان | stub | `py:kazmax.services.channels.service:ChannelService.receive_webhook` |
-| `channel.wecom` | WeCom (WeChat Work) | وي كوم (ويتشات للأعمال) | stub | `py:kazmax.adapters.channels.wecom:WeComChannel` |
-| `channel.whatsapp` | WhatsApp (Cloud API) | واتساب (واجهة السحابة) | stub | `py:kazmax.adapters.channels.whatsapp:WhatsAppChannel` |
-| `channel.zoom_chat` | Zoom Team Chat | دردشة فريق زوم | stub | `py:kazmax.adapters.channels.zoom_chat:ZoomChatChannel` |
-| `channel.zulip` | Zulip | زوليب | stub | `py:kazmax.adapters.channels.zulip:ZulipChannel` |
+| `channel.teams` | Microsoft Teams | مايكروسوفت تيمز | stub | `py:kazmax.modules.channels.teams.adapters.teams:TeamsChannel` |
+| `channel.telegram` | Telegram | تيليجرام | stub | `py:kazmax.modules.channels.telegram.adapters.telegram:TelegramChannel` |
+| `channel.threads` | Replies in threads | الردود داخل السلاسل | stub | `py:kazmax.modules.channels.services.service:ChannelService.reply_in_thread` |
+| `channel.threema` | Threema Work | ثريما للأعمال | stub | `py:kazmax.modules.channels.adapters.threema:ThreemaChannel` |
+| `channel.viber` | Viber | فايبر | stub | `py:kazmax.modules.channels.adapters.viber:ViberChannel` |
+| `channel.voice.speech_to_text` | Voice notes to text | تحويل الرسائل الصوتية إلى نص | stub | `py:kazmax.modules.channels.services.service:ChannelService.transcribe_voice` |
+| `channel.web` | Web chat | المحادثة عبر الويب | stub | `py:kazmax.modules.channels.adapters.web:WebChatChannel` |
+| `channel.webex` | Webex | ويبكس | stub | `py:kazmax.modules.channels.adapters.webex:WebexChannel` |
+| `channel.webhooks.receive` | Receive webhooks safely | استقبال خطافات الويب بأمان | stub | `py:kazmax.modules.channels.services.service:ChannelService.receive_webhook` |
+| `channel.wecom` | WeCom (WeChat Work) | وي كوم (ويتشات للأعمال) | stub | `py:kazmax.modules.channels.adapters.wecom:WeComChannel` |
+| `channel.whatsapp` | WhatsApp (Cloud API) | واتساب (واجهة السحابة) | stub | `py:kazmax.modules.channels.whatsapp.adapters.whatsapp:WhatsAppChannel` |
+| `channel.zoom_chat` | Zoom Team Chat | دردشة فريق زوم | stub | `py:kazmax.modules.channels.adapters.zoom_chat:ZoomChatChannel` |
+| `channel.zulip` | Zulip | زوليب | stub | `py:kazmax.modules.channels.adapters.zulip:ZulipChannel` |
 
 ## notifications
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `notify.digest` | Digests | الملخّصات الدورية | stub | `py:kazmax.services.channels.notifications:NotificationService.send_digests` |
-| `notify.digest.daily` | Daily digest | ملخّص يومي | stub | `py:kazmax.ports.notifications:DigestCadence.DAILY` |
-| `notify.digest.hourly` | Hourly digest | ملخّص كل ساعة | stub | `py:kazmax.ports.notifications:DigestCadence.HOURLY` |
-| `notify.digest.weekly` | Weekly digest | ملخّص أسبوعي | stub | `py:kazmax.ports.notifications:DigestCadence.WEEKLY` |
-| `notify.escalation` | Escalate unread notifications | تصعيد الإشعارات غير المقروءة | stub | `py:kazmax.services.channels.notifications:NotificationService.escalate_unread` |
-| `notify.in_app` | In-app bell | جرس الإشعارات داخل التطبيق | stub | `py:kazmax.adapters.notifications.in_app:InAppNotifier` |
-| `notify.inbox` | Notification inbox | صندوق الإشعارات | stub | `py:kazmax.services.channels.notifications:NotificationService.inbox` |
-| `notify.medium.chat` | Notifications by chat app | الإشعارات عبر تطبيق المحادثة | stub | `py:kazmax.ports.notifications:NotifyMedium.CHAT` |
-| `notify.medium.email` | Notifications by email | الإشعارات عبر البريد الإلكتروني | stub | `py:kazmax.ports.notifications:NotifyMedium.EMAIL` |
-| `notify.medium.sms` | Notifications by SMS | الإشعارات عبر الرسائل النصية | stub | `py:kazmax.ports.notifications:NotifyMedium.SMS` |
-| `notify.mobile.apns` | Mobile push (Apple) | إشعارات الجوال (آبل) | stub | `py:kazmax.adapters.notifications.apns:ApnsNotifier` |
-| `notify.mobile.fcm` | Mobile push (Firebase) | إشعارات الجوال (فايربيس) | stub | `py:kazmax.adapters.notifications.fcm:FcmNotifier` |
-| `notify.mobile.hms` | Mobile push (Huawei) | إشعارات الجوال (هواوي) | stub | `py:kazmax.adapters.notifications.hms:HmsNotifier` |
-| `notify.on_call.opsgenie` | On-call (Opsgenie) | المناوبة (أوبس جيني) | stub | `py:kazmax.adapters.notifications.opsgenie:OpsgenieNotifier` |
-| `notify.on_call.pagerduty` | On-call (PagerDuty) | المناوبة (باجر ديوتي) | stub | `py:kazmax.adapters.notifications.pagerduty:PagerDutyNotifier` |
-| `notify.preferences` | Notification preferences | تفضيلات الإشعارات | stub | `py:kazmax.services.channels.notifications:NotificationService.set_preferences` |
-| `notify.push_subscriptions` | Push subscriptions | اشتراكات الإشعارات الفورية | stub | `py:kazmax.services.channels.notifications:NotificationService.subscribe_push` |
-| `notify.quiet_hours` | Quiet hours per member | فترات الهدوء لكل عضو | stub | `py:kazmax.services.channels.notifications:NotificationService.in_quiet_hours` |
-| `notify.recipients.approvers` | Notify whoever may decide | إشعار من يحق له البتّ | stub | `py:kazmax.ports.notifications:RecipientKind.APPROVERS` |
-| `notify.recipients.roles` | Notify by role | الإشعار حسب الدور | stub | `py:kazmax.ports.notifications:RecipientKind.ROLE` |
-| `notify.rules` | Notification rules per event type | قواعد الإشعارات حسب نوع الحدث | stub | `py:kazmax.services.channels.notifications:NotificationService.on_event` |
-| `notify.send` | Notify a member | إشعار عضو | stub | `py:kazmax.services.channels.notifications:NotificationService.notify` |
-| `notify.store.postgres` | Notification rules and inbox in Postgres | قواعد الإشعارات وصندوقها في Postgres | stub | `py:kazmax.adapters.notifications.store_postgres:PostgresNotificationStore` |
+| `notify.digest` | Digests | الملخّصات الدورية | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.send_digests` |
+| `notify.digest.daily` | Daily digest | ملخّص يومي | stub | `py:kazmax.modules.channels.notifications:DigestCadence.DAILY` |
+| `notify.digest.hourly` | Hourly digest | ملخّص كل ساعة | stub | `py:kazmax.modules.channels.notifications:DigestCadence.HOURLY` |
+| `notify.digest.weekly` | Weekly digest | ملخّص أسبوعي | stub | `py:kazmax.modules.channels.notifications:DigestCadence.WEEKLY` |
+| `notify.escalation` | Escalate unread notifications | تصعيد الإشعارات غير المقروءة | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.escalate_unread` |
+| `notify.in_app` | In-app bell | جرس الإشعارات داخل التطبيق | stub | `py:kazmax.modules.channels.notifiers.in_app:InAppNotifier` |
+| `notify.inbox` | Notification inbox | صندوق الإشعارات | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.inbox` |
+| `notify.medium.chat` | Notifications by chat app | الإشعارات عبر تطبيق المحادثة | stub | `py:kazmax.modules.channels.notifications:NotifyMedium.CHAT` |
+| `notify.medium.email` | Notifications by email | الإشعارات عبر البريد الإلكتروني | stub | `py:kazmax.modules.channels.notifications:NotifyMedium.EMAIL` |
+| `notify.medium.sms` | Notifications by SMS | الإشعارات عبر الرسائل النصية | stub | `py:kazmax.modules.channels.notifications:NotifyMedium.SMS` |
+| `notify.mobile.apns` | Mobile push (Apple) | إشعارات الجوال (آبل) | stub | `py:kazmax.modules.channels.notifiers.apns:ApnsNotifier` |
+| `notify.mobile.fcm` | Mobile push (Firebase) | إشعارات الجوال (فايربيس) | stub | `py:kazmax.modules.channels.notifiers.fcm:FcmNotifier` |
+| `notify.mobile.hms` | Mobile push (Huawei) | إشعارات الجوال (هواوي) | stub | `py:kazmax.modules.channels.notifiers.hms:HmsNotifier` |
+| `notify.on_call.opsgenie` | On-call (Opsgenie) | المناوبة (أوبس جيني) | stub | `py:kazmax.modules.channels.notifiers.opsgenie:OpsgenieNotifier` |
+| `notify.on_call.pagerduty` | On-call (PagerDuty) | المناوبة (باجر ديوتي) | stub | `py:kazmax.modules.channels.notifiers.pagerduty:PagerDutyNotifier` |
+| `notify.preferences` | Notification preferences | تفضيلات الإشعارات | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.set_preferences` |
+| `notify.push_subscriptions` | Push subscriptions | اشتراكات الإشعارات الفورية | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.subscribe_push` |
+| `notify.quiet_hours` | Quiet hours per member | فترات الهدوء لكل عضو | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.in_quiet_hours` |
+| `notify.recipients.approvers` | Notify whoever may decide | إشعار من يحق له البتّ | stub | `py:kazmax.modules.channels.notifications:RecipientKind.APPROVERS` |
+| `notify.recipients.roles` | Notify by role | الإشعار حسب الدور | stub | `py:kazmax.modules.channels.notifications:RecipientKind.ROLE` |
+| `notify.rules` | Notification rules per event type | قواعد الإشعارات حسب نوع الحدث | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.on_event` |
+| `notify.send` | Notify a member | إشعار عضو | stub | `py:kazmax.modules.channels.services.notifications:NotificationService.notify` |
+| `notify.store.postgres` | Notification rules and inbox in Postgres | قواعد الإشعارات وصندوقها في Postgres | stub | `py:kazmax.modules.channels.notifiers.store_postgres:PostgresNotificationStore` |
 | `notify.table.notification_rules` | Table: notification rules | جدول: قواعد الإشعارات | stub | `table:notification_rules` |
 | `notify.table.notifications` | Table: notifications | جدول: الإشعارات | stub | `table:notifications` |
 | `notify.table.push_subscriptions` | Table: push subscriptions | جدول: اشتراكات الإشعارات الفورية | stub | `table:push_subscriptions` |
-| `notify.urgency.critical` | Critical notifications pass quiet hours | الإشعارات الحرجة تتجاوز فترات الهدوء | stub | `py:kazmax.ports.notifications:Urgency.CRITICAL` |
-| `notify.voice.twilio` | Voice call (Twilio) | مكالمة صوتية (تويليو) | stub | `py:kazmax.adapters.notifications.voice_twilio:TwilioVoiceNotifier` |
-| `notify.web_push` | Browser push | إشعارات المتصفح | stub | `py:kazmax.adapters.notifications.web_push:WebPushNotifier` |
-| `notify.webhook` | Signed webhook | خطاف ويب موقّع | stub | `py:kazmax.adapters.notifications.webhook:WebhookNotifier` |
+| `notify.urgency.critical` | Critical notifications pass quiet hours | الإشعارات الحرجة تتجاوز فترات الهدوء | stub | `py:kazmax.modules.channels.notifications:Urgency.CRITICAL` |
+| `notify.voice.twilio` | Voice call (Twilio) | مكالمة صوتية (تويليو) | stub | `py:kazmax.modules.channels.notifiers.voice_twilio:TwilioVoiceNotifier` |
+| `notify.web_push` | Browser push | إشعارات المتصفح | stub | `py:kazmax.modules.channels.web_push.adapters.web_push:WebPushNotifier` |
+| `notify.webhook` | Signed webhook | خطاف ويب موقّع | stub | `py:kazmax.modules.channels.notifiers.webhook:WebhookNotifier` |
 
 ## scheduling
 

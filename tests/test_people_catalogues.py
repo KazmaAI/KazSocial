@@ -22,14 +22,15 @@ from kazmax.api.routes import ROUTES
 from kazmax.modules.tenancy.services.permissions import OPERATOR_PERMISSIONS, PERMISSION_AREAS, PERMISSIONS
 from kazmax.modules.tenancy.services.roles import BUILTIN_ROLES, ROLES_BY_KEY
 from kazmax.kernel.i18n import Bilingual
+from conftest import people_options
 from kazmax.options.areas.people import OPTIONS
-from kazmax.ports.channels import CAPABILITIES, ChannelKind
-from kazmax.services.channels.commands import COMMANDS
+from kazmax.modules.channels.ports import CAPABILITIES, ChannelKind
+from kazmax.modules.channels.services.commands import COMMANDS
 from kazmax.ui.pages import PAGES, PageAccess
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
 ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
-OPTION_IDS = {opt.id for opt in OPTIONS}
+OPTION_IDS = {opt.id for opt in people_options()}
 
 
 def data_model_tables(text: str) -> set[str]:

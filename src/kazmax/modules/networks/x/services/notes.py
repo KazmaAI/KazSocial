@@ -9,7 +9,7 @@ from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.errors import not_wired
 from kazmax.modules.governor.ports import ApprovalStore, KillSwitchPort
 from kazmax.modules.effects.ports import EffectJournalPort
-from kazmax.ports.notifications import NotificationStore
+from kazmax.modules.channels.ports import NotificationStore
 from kazmax.modules.networks.x.ports import (
     XAccountId, XApiPort, XCommunityNoteId, XCommunityNoteRecord, XContentRecordsPort, XNoteInfo,
     XNoteRequest, XPage, XPost, XPostRef,

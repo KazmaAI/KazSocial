@@ -24,7 +24,7 @@ KEPT_UNTIL = (
     ("src/kazmax/ui/pages.py", "x_accounts", "step 8"),
     ("src/kazmax/api/resources.py", "x_account_details", "step 8"),
     ("src/kazmax/events/catalog.py", "x_account.connected", "step 8"),
-    ("src/kazmax/ports/notifications.py", "x_account_id", "step 8"),
+    ("src/kazmax/modules/channels/notifications.py", "x_account_id", "step 8"),
     ("src/kazmax/modules/tenancy/services/permissions.py", "x_account.view", "step 8"),
     ("src/kazmax/config/flags.py", "community_notes", "step 8"),
     ("src/kazmax/modules/observability/ports.py", "privacy.x_compliance_failed", "step 8"),

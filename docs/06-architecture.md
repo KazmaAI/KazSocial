@@ -110,7 +110,7 @@ app's bot or app id, a webhook endpoint id, an API key's prefix. Each row is
 | Moderation | `moderation_policies`, `moderation_results`, `blocklists`, `blocklist_entries` |
 | Conversations | `conv_accounts`, `conv_people` (a keyed digest, never the key), `conv_handles`, `conv_identity_links`, `conv_threads` (status open, archived or blocked), `conv_interactions` (private text needs consent or an expiry), `conv_drafts`, `conv_draft_versions`, `conv_publications`, `conv_inbox_items`, `conv_intake_cursors` (one cursor per connected account and stream), `conv_network_deletions` (tombstone of a deletion on a network, no content, kept until the account is deleted; docs/08-modules.md) |
 | Flows | `flows`, `flow_runs` (one answer per interaction, ids only; docs/08-modules.md), `flow_answers` (the slot that survives retention: account and a keyed digest of the post id, no text) |
-| Channels | `channel_connections` (a bot or app per tenant), `channel_links` (a member's chat identity), `channel_messages`, `channel_outbox` |
+| Channels | `channel_connections` (a bot or app per tenant), `channel_links` (a member's chat identity), `channel_messages`, `channel_outbox`, `channel_approval_cards` (one card, one draft version, one linked member) |
 | Notifications | `notification_rules`, `notifications`, `push_subscriptions` (browser and phone push endpoints) |
 | Scheduling | `schedules`, `schedule_slots`, `calendars` (holidays, Gregorian and Hijri), `calendar_days`, `campaigns`, `campaign_items` |
 | Jobs | `jobs`, `job_attempts`, `dead_letters`, `leases` |

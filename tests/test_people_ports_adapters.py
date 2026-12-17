@@ -39,11 +39,18 @@ PACKAGE = Path(kazmax.__file__).resolve().parent
 #: The people part's modules (tenancy so far), then its areas not yet moved.
 PORT_MODULES = (
     *(f"kazmax.modules.{m}.ports" for m in PEOPLE_MODULES),
-    *(f"kazmax.ports.{name}" for name in ("channels", "notifications")),
+    "kazmax.modules.channels.notifications",
 )
 ADAPTER_PACKAGES = (*(f"kazmax.modules.{m}.adapters" for m in PEOPLE_MODULES
                       if (Path(kazmax.__file__).parent / "modules" / m / "adapters").is_dir()),
-                    "kazmax.adapters.channels", "kazmax.adapters.notifications")
+                    "kazmax.modules.channels.notifiers",
+                    "kazmax.modules.channels.telegram.adapters",
+                    "kazmax.modules.channels.discord.adapters",
+                    "kazmax.modules.channels.slack.adapters",
+                    "kazmax.modules.channels.whatsapp.adapters",
+                    "kazmax.modules.channels.teams.adapters",
+                    "kazmax.modules.channels.email.adapters",
+                    "kazmax.modules.channels.web_push.adapters")
 OPTIONS_BY_ID = by_id()
 CTX = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, uuid4()), "test-trace")
 
@@ -254,10 +261,10 @@ def test_structural_checks_negative_controls() -> None:
     assert stub_body_problems(bad_stub) == ["X.__init__", "X.a"]
     bad_imports = (
         "import httpx\n"
-        "from kazmax.adapters.channels import teams\n"
+        "from kazmax.modules.channels.adapters import teams\n"
         "from kazmax.kernel.base import Port\n"
     )
     assert import_problems(bad_imports, ("kazmax.kernel", "kazmax.ports")) == [
         "httpx",
-        "kazmax.adapters.channels",
+        "kazmax.modules.channels.adapters",
     ]

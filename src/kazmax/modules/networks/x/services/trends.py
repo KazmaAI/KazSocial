@@ -5,7 +5,7 @@ from __future__ import annotations
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import not_wired
 from kazmax.kernel.ids import WorkspaceId
-from kazmax.ports.notifications import NotificationStore
+from kazmax.modules.channels.ports import NotificationStore
 from kazmax.modules.networks.x.ports import (
     XAccountId, XApiPort, XContentRecordsPort, XNewsRef, XNewsStory, XPage, XTrend, XTrendLocation,
     XTrendsSnapshotRecord, XWoeid,

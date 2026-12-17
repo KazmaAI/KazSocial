@@ -174,6 +174,26 @@ alter table member_roles enable row level security;
 alter table member_roles force row level security;
 create policy member_roles_tenant on member_roles using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
+-- Whether a member holds a permission through a role that has not expired.
+-- Callers pass the permission. This function does not name another module.
+create function kazmax_member_may(p_tenant uuid, p_member uuid, p_permission text)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1
+        from member_roles g
+        join role_permissions p
+          on p.tenant_id = g.tenant_id and p.role_id = g.role_id
+        where g.tenant_id = p_tenant
+          and g.member_id = p_member
+          and g.principal_kind = 'member'
+          and p.permission = p_permission
+          and (g.expires_at is null or g.expires_at > now())
+    );
+$$;
+
 -- Invitations to join, by email, with a hashed token.
 create table invitations (
     id uuid primary key,

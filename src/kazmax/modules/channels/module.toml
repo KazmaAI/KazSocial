@@ -1,0 +1,10 @@
+id = "channels"
+version = "0.1.0"
+title_en = "Channels"
+title_ar = "القنوات"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "tenancy", "identity", "privacy", "security", "effects", "governor", "conversations"]
+prefixes = ["channel.", "notify."]
+table_prefixes = ["channel_", "notification_"]
+table_names = ["notifications", "push_subscriptions"]

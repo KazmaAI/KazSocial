@@ -57,4 +57,4 @@ def test_table_anchors_see_module_tables(sample_tree: SampleTree) -> None:
     sample_tree.add("memory", files={"migrations/0001_memory.sql": "create table memory_facts (id uuid);\n"})
     tables = schema_tables(sample_tree.modules())
     assert "memory_facts" in tables
-    assert "channel_connections" in tables
+    assert "plugin_installations" in tables

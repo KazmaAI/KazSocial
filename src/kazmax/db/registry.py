@@ -194,6 +194,7 @@ TABLES: dict[str, TableInfo] = {
     "channel_links": _t("channels", D.MEMBERS, True),
     "channel_messages": _t("channels", D.CHAT_MESSAGES, True),
     "channel_outbox": _t("channels", D.CHAT_MESSAGES, True),
+    "channel_approval_cards": _t("channels", D.APPROVALS, True),
     "notification_rules": _t("notifications", D.NOTIFICATIONS),
     "notifications": _t("notifications", D.NOTIFICATIONS, True),
     "push_subscriptions": _t("notifications", D.MEMBERS, True),

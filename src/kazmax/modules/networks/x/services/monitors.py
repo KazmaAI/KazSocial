@@ -11,7 +11,7 @@ from kazmax.kernel.text import fold
 from kazmax.kernel.ids import WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.modules.events.ports import OutboxPort
-from kazmax.ports.notifications import NotificationStore
+from kazmax.modules.channels.ports import NotificationStore
 from kazmax.modules.networks.x.ports import (
     XAccountId, XApiPort, XAppId, XContentRecordsPort, XCountGranularity, XCounts, XIntegrationRecordsPort,
     XMonitorId, XMonitorMatchRecord, XMonitorRecord, XMonitorSpec, XShareOfVoice, XStreamEvent, XStreamPort,

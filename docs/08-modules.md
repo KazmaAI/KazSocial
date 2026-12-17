@@ -1286,6 +1286,46 @@ Still before wiring anything:
    **Registries, 17 Dec 2026.** `require` uses the registries of the modules
    that are installed and enabled, from the `kazmax.modules` entry-point
    group. Step 6a is complete.
+   **6b, channels, 17 Dec 2026.** Staff channels are `kazmax.modules.channels`.
+   A chat message there is not an interaction. Telegram, Discord, Slack,
+   WhatsApp for staff, Microsoft Teams, email and web push each have a
+   folder under `channels/`. They are not nested modules: the shape gate
+   forbids a module inside a module, which is why `networks` has no
+   `module.toml` of its own. A further channel is a module found beside
+   the others, or an entry in the `kazmax.modules` group. It does not edit
+   `ChannelPort`.
+   `channel_messages.approval_request_id` references `approval_requests`.
+   `channel_approval_cards` accepts one decision, from the linked member
+   who holds `approval.decide` or `approval.edit_and_approve`, for the draft
+   version that was shown, before `expires_at`. A later draft version voids
+   the pending card. Approval cards and alerts use the effect journal and
+   do not need a permit (`kazmax.modules.effects.permit.needs_permit`).
+
+   Moved, with the same signatures unless the line says otherwise:
+
+   | Old home | New home |
+   |---|---|
+   | `kazmax.ports.channels` | `kazmax.modules.channels.ports` |
+   | `kazmax.ports.notifications` | `kazmax.modules.channels.notifications`, and `NotificationStore` is re-exported from `ports` |
+   | `kazmax.services.channels` | `kazmax.modules.channels.services` |
+   | `kazmax.adapters.channels` | `kazmax.modules.channels.adapters`, and the seven folders below |
+   | `kazmax.adapters.notifications` | `kazmax.modules.channels.notifiers`, except web push |
+   | `kazmax/db/migrations/0018_channels_notifications.sql` | `kazmax.modules.channels.migrations/0001_channels.sql` |
+   | `channel.telegram` | same id, `channels/telegram/adapters/telegram.py` |
+   | `channel.discord` | same id, `channels/discord/adapters/discord.py` |
+   | `channel.slack` | same id, `channels/slack/adapters/slack.py`. SDK home `slack_sdk` |
+   | `channel.whatsapp` | same id, `channels/whatsapp/adapters/whatsapp.py`. Cloud API, no Python SDK |
+   | `channel.teams` | same id, `channels/teams/adapters/teams.py`. SDK home `botbuilder` |
+   | `channel.email.smtp_imap`, `channel.email.graph`, `channel.email.gmail`, `channel.email.ses` | same ids, `channels/email/adapters/` |
+   | `notify.web_push` | same id, `channels/web_push/adapters/web_push.py` |
+
+   `ChannelPort` methods keep their signatures. `kind` on the connection,
+   the link store and the code is `str`: a registered channel id.
+   `ChannelKind` remains the ids of the adapters that were already built in.
+   `Capability.LENGTH` is the app's message length. The REST resources
+   `channels`, `channel-links`, `channel-messages` and `channel-outbox`
+   stay in `kazmax.api.resources` until the api module, because `Resource`
+   sits above channels. Their paths and actions are unchanged.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
    deleting a person or a circuit does. Deleting who created the flow does

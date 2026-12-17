@@ -20,12 +20,12 @@ deletion lift is in. Mismatch count 0.
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 1,849 pass, including the schema load when
+- **Tests:** 1,867 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 27, in `src/kazmax/modules/`, with 2,625 options in the
+- **Modules:** 28, in `src/kazmax/modules/`, with 2,625 options in the
   catalogue. `x.network` and `x.quota_used` are registered. `client_v2` is gone.
 
 | Layer | Modules | State |
@@ -36,11 +36,11 @@ deletion lift is in. Mismatch count 0.
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
-| 6 | networks.x, future networks, channels | `networks.x` moved; 6b started, deletion lift in |
+| 6 | networks.x, future networks, channels | `networks.x` and `channels` moved; networks other than X not started |
 | 7 | api, ui | step 8 (the UI stack is not decided yet) |
 
-Still legacy, outside `modules/`: `kazmax/ports/{channels,notifications,plugins}.py`,
-`kazmax/services/{channels,effects}`, `kazmax/adapters/{channels,notifications,storage}`,
+Still legacy, outside `modules/`: `kazmax/ports/plugins.py`,
+`kazmax/services/effects`, `kazmax/adapters/storage`,
 the legacy migrations in `kazmax/db/migrations` that still
 create tables (X, channels and notifications, plugins),
 and `kazmax/api`, `kazmax/ui`.
@@ -194,8 +194,8 @@ These are left for the steps named; none of them blocks step 5.
   requires the governor. It does not decide blackouts, quiet hours or the stop switch.
 - **tools:** settled. Shared tools and core tools are `tool.*`. X-only tools
   are `x.tool.*`. Each shared tool implements `ToolPort`.
-- **Legacy channels:** `approval_request_id` in `0018_channels_notifications`
-  has no foreign key. Channels takes it back when it becomes a module.
+- **Legacy channels:** settled. `channel_messages.approval_request_id`
+  references `approval_requests`. The card rules are in `channel_approval_cards`.
 - **API:** some `conv_*` tables are reached by the retargeted inbox, mention,
   draft and private-conversation routes. The rest stay `_NOT_YET` in
   `kazmax/api/resources.py`.
@@ -245,6 +245,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **17 Dec 2026**, step 6b, channels. Staff chat is `kazmax.modules.channels`.
+  Telegram, Discord, Slack, Teams, WhatsApp for staff, email and web push
+  each have a folder. They are not nested modules: a module cannot lie
+  inside a module. An approval card is accepted once, by the linked member
+  who may approve, for the draft version shown. Next: Instagram, WhatsApp
+  and Messenger.
 - **17 Dec 2026**, step 6b, a deletion can be lifted. `conv_network_deletions`
   stays. `lifted_at` is set when the network makes a person or content
   available again. Deleted content cannot be lifted. A deleted person can,

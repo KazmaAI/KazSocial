@@ -36,7 +36,7 @@ PREFIX_AREAS: dict[str, frozenset[str]] = {
     "approvals.": frozenset({"governor"}),
     "governor.": frozenset({"governor"}),
     "channel.": frozenset({Area.CHANNELS}),
-    "notify.": frozenset({Area.NOTIFICATIONS}),
+    "notify.": frozenset({Area.NOTIFICATIONS, "channels"}),
     "api.": frozenset({Area.API}),
     "ui.": frozenset({Area.UI}),
     "i18n.": frozenset({Area.I18N}),
@@ -51,10 +51,10 @@ def _doc_tables() -> frozenset[str]:
 
 
 def _my_files() -> list[Path]:
-    files = [PACKAGE / "ports" / f"{n}.py" for n in ("channels", "notifications")]
+    files = []
     for module in PEOPLE_MODULES:
         files += sorted((PACKAGE / "modules" / module).rglob("*.py"))
-    for folder in ("adapters/channels", "adapters/notifications", "services/channels", "api", "ui"):
+    for folder in ("api", "ui"):
         files += sorted((PACKAGE / folder).glob("*.py"))
     files.append(PACKAGE / "options" / "areas" / "people.py")
     files += sorted((ROOT / "tests").glob("test_people_*.py"))
@@ -125,7 +125,7 @@ def _namespace_entries() -> list[tuple[str, str, Bilingual]]:
     from kazmax.api.groups import ApiGroups
     from kazmax.modules.tenancy.services.roles import BuiltinRoles
     from kazmax.modules.i18n.services.locales import FutureLocales
-    from kazmax.services.channels.commands import Commands
+    from kazmax.modules.channels.services.commands import Commands
     from kazmax.ui.accessibility import A11yRules
     from kazmax.ui.components import Components
     from kazmax.ui.features import UiFeatures
