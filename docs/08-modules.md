@@ -2053,7 +2053,9 @@ Still before wiring anything:
     connection. `kept_floors` does not keep a removed module running.
     Finding 7 is settled: an approval card is journaled under one
     request-and-link key, the stop switch is checked first, and an unknown
-    outcome is not sent again.
+    outcome is not sent again. Two openers for one account, action,
+    interaction, draft and version leave one pending request. The unique
+    index is the claim, and the second insert returns the stored row.
     Still open: a one-time code is consumed once.
 
 Option ids are not published yet, so this is the last time renaming them is

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from kazmax.kernel.context import ActorKind, Context
-from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.permit import Permit
@@ -594,22 +594,15 @@ class Governor:
     async def _open_request(self, ctx: Context, proposed: ProposedAction, draft_id, version: int):
         """Open one approval request for the live draft, or return the pending one.
 
-        The tally approves it, not this method. The same draft version keeps one request.
+        The tally approves it, not this method. The insert is the claim: the
+        unique index keeps one pending request for that binding, and a second
+        insert returns the stored row.
         """
         account = await self._people.get_account(ctx, proposed.account_id)
         request_id = new_id()
         now = datetime.now(timezone.utc)
 
         async def work(session):
-            existing = await session.fetch_one(
-                "select id from approval_requests where draft_id = %s and draft_version = %s "
-                "and subject_id = %s and account_id = %s and action = %s "
-                "and status = 'pending' and executed_at is null "
-                "order by created_at, id limit 1",
-                (draft_id, version, proposed.interaction_id, proposed.account_id, proposed.action),
-            )
-            if existing is not None:
-                return existing["id"]
             policy = await session.fetch_one(
                 "select id, required_approvals, expires_after_s from approval_policies "
                 "where action = %s and active order by priority desc, id limit 1",
@@ -618,11 +611,14 @@ class Governor:
             required = 1 if policy is None else int(policy["required_approvals"])
             seconds = 86400 if policy is None else int(policy["expires_after_s"])
             policy_id = None if policy is None else policy["id"]
-            await session.execute(
+            inserted = await session.fetch_one(
                 "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
                 "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
                 "required_approvals, expires_at, summary, action, subject_digest, account_id) "
-                "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s)",
+                "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, draft_id, draft_version, subject_id, account_id, action) "
+                "where status = 'pending' and executed_at is null "
+                "do nothing returning id",
                 (
                     request_id, ctx.tenant_id, policy_id, account.workspace_id,
                     proposed.interaction_id, draft_id, version, required,
@@ -630,7 +626,20 @@ class Governor:
                     proposed.action, content_digest(proposed.text), proposed.account_id,
                 ),
             )
-            return request_id
+            if inserted is not None:
+                return inserted["id"]
+            existing = await session.fetch_one(
+                "select id from approval_requests where draft_id = %s and draft_version = %s "
+                "and subject_id = %s and account_id = %s and action = %s "
+                "and status = 'pending' and executed_at is null "
+                "order by created_at, id limit 1",
+                (draft_id, version, proposed.interaction_id, proposed.account_id, proposed.action),
+            )
+            if existing is None:
+                raise ConfigError(
+                    "The approval request was not stored. لم يُحفظ طلب الاعتماد.",
+                )
+            return existing["id"]
 
         return await self._database.transaction(ctx, work)
 

@@ -23,7 +23,9 @@ that approval is claimed before the send. One delivery claims the answer
 slot and the journal in one database function before the network call.
 An approval card is journaled under one request-and-link key. The stop
 switch is checked before the request is opened. An unknown card is not
-sent again. Finding 8 is not settled.
+sent again. Two `open_request` calls for one account, action, interaction,
+draft and version leave one pending request. The insert is the claim.
+Finding 8 is not settled.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -36,7 +38,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,042 pass, including the schema load when
+- **Tests:** 2,043 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -205,7 +207,10 @@ first part is its eight critical runtime findings, in this order:
    The governor returns the pending request for that draft version, so the
    second call uses the same key. `tests/test_runtime_repair.py` accepts
    the card, then times out before the note. The second call does not send.
-   An engaged tenant stop sends no card and opens no request.
+   An engaged tenant stop sends no card and opens no request. Two
+   `open_request` calls that both pass the lookup still leave one pending
+   request. The unique index is the claim, and the second insert returns
+   the stored row.
 8. A one-time code is consumed once, with the sender and the direct chat,
    in one locked transaction.
 
@@ -630,6 +635,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 opener race. Two approval requests for one
+  binding cannot both be inserted. The second call returns the stored
+  request. 2,043 tests. The schema loaded. Next: critical finding 8, a
+  one-time code is consumed once, with the sender and the direct chat,
+  in one locked transaction.
 - **18 Dec 2026**, step 14 finding 7. An approval card is journaled under
   one request-and-link key. The stop switch is checked first. A timeout
   after the provider accepts does not send a second card. 2,042 tests.

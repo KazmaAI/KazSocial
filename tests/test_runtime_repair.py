@@ -1038,3 +1038,90 @@ async def _card_once(ready: SimpleNamespace) -> None:
         (stopped,),
     ))
     assert int(stopped_requests) == 0
+
+
+_REQUEST_LOCK = 14001408
+
+
+def test_two_open_requests_for_one_draft_create_one(ready: SimpleNamespace) -> None:
+    """Two openers that both pass the lookup still leave one pending request.
+
+    The failure: each call reads no pending row, then both insert. The two
+    calls run on two connections. A before-insert trigger waits on an
+    advisory lock the test already holds, so both have finished the lookup
+    before either insert continues.
+    """
+    run(_one_open_request(ready))
+
+
+async def _one_open_request(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    world = await _delivery_world(ready, "openreq", hold=False)
+    governor = world.flows._governor
+    proposed = ProposedAction(
+        action="conversations.reply", account_id=world.account_id,
+        interaction_id=world.interaction.id, person_id=world.interaction.person_id,
+        text=world.version.text,
+    )
+    admin = ready.vault._values[_REF]
+    conn = await psycopg.AsyncConnection.connect(admin, autocommit=True)
+    await conn.execute(f"select pg_advisory_lock({_REQUEST_LOCK})")
+    await ready.migrator.execute(
+        "create or replace function kazmax_test_hold_request() returns trigger "
+        "language plpgsql security definer as $$ begin "
+        f"perform pg_advisory_lock({_REQUEST_LOCK}); "
+        f"perform pg_advisory_unlock({_REQUEST_LOCK}); return new; end $$"
+    )
+    await ready.migrator.execute(
+        "drop trigger if exists kazmax_test_hold_request on approval_requests"
+    )
+    await ready.migrator.execute(
+        "create trigger kazmax_test_hold_request before insert on approval_requests "
+        "for each row execute function kazmax_test_hold_request()"
+    )
+    barrier = asyncio.Barrier(2)
+
+    async def open_one():
+        await barrier.wait()
+        return await governor._open_request(
+            world.ctx, proposed, world.draft.id, world.version.number,
+        )
+
+    first = asyncio.create_task(open_one())
+    second = asyncio.create_task(open_one())
+    try:
+        await _wait_for_lock_waiters(conn, _REQUEST_LOCK, 2)
+        await conn.execute(f"select pg_advisory_unlock({_REQUEST_LOCK})")
+        results = await asyncio.gather(first, second, return_exceptions=True)
+    finally:
+        await conn.execute(f"select pg_advisory_unlock({_REQUEST_LOCK})")
+        if not first.done() or not second.done():
+            await asyncio.gather(first, second, return_exceptions=True)
+        await ready.migrator.execute(
+            "drop trigger if exists kazmax_test_hold_request on approval_requests"
+        )
+        await ready.migrator.execute("drop function if exists kazmax_test_hold_request()")
+        await conn.close()
+    assert results[0] == results[1]
+    assert not isinstance(results[0], Exception)
+    count = await ready.app.transaction(world.ctx, lambda session: session.fetch_value(
+        "select count(*) from approval_requests where draft_id = %s and status = 'pending' "
+        "and executed_at is null",
+        (world.draft.id,),
+    ))
+    assert int(count) == 1
+
+
+async def _wait_for_lock_waiters(conn, key: int, needed: int) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 15
+    while loop.time() < deadline:
+        row = await (await conn.execute(
+            "select count(*) from pg_locks where locktype = 'advisory' "
+            f"and classid = 0 and objid = {int(key)} and not granted"
+        )).fetchone()
+        if row[0] >= needed:
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("the two requests did not overlap")
