@@ -15,10 +15,10 @@ Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
-Step 13 commit 1 is complete: an organisation adds a module without
-replacing the choices it already made. The return repair is in the
-same step: `remove_module` is not an off the organisation chose, so
-`add_module` can bring that module back.
+Step 13 is complete, including the return repair.
+Step 14 is open. The second outside review is recorded, unchanged, at
+`docs/reviews/2026-12-18-codex-second-review.md`. No finding is settled
+yet.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -142,10 +142,29 @@ list that remains is `profiles.load`, `profiles.validate` and
 freezes them. A new name in that list fails the test. `add_module` and
 `remove_module` are not in it.
 
-Next: the outside builder and the second outside review. The builder uses
-the guide, the starters and the check, and adds a platform with
-`add_module`, not with a combined profile. The step is done when two proof
-runs in a row report only platform-side questions.
+Step 14 is the repair of the second outside review. The review is
+`docs/reviews/2026-12-18-codex-second-review.md`, copied unchanged. The
+first part is its eight critical runtime findings, in this order:
+
+1. Intake must not write tags, restrictions, groups or opt-outs, and must
+   check them before processing.
+2. A floor verdict grants only when it is a real `FloorVerdict` and
+   `allowed is True`.
+3. A flow evaluates every condition and dispatches its own action. A
+   private interaction never produces a public action.
+4. An approval and its permit bind one account, action, interaction, draft,
+   version and content digest, and that approval is claimed before the send.
+5. One delivery claims the answer slot and the journal before any external
+   call. A stale in-flight record is reconciled, not sent again.
+6. Intake, the desk, the governor's feature step and the moment before
+   execution each read the module, the option, the account and the connection.
+7. An approval card is journaled. The stop switch is checked first. An
+   unknown outcome is not resent.
+8. A one-time code is consumed once, with the sender and the direct chat,
+   in one locked transaction.
+
+The Mastodon gaps in `examples/mastodon/STUCK.md` stay guide questions.
+They are not this part.
 
 The step 12 record stays below.
 
@@ -565,6 +584,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 record. The second outside review is
+  `docs/reviews/2026-12-18-codex-second-review.md`, copied unchanged.
+  No finding is settled. Next: critical finding 6, intake must not erase
+  an opt-out.
 - **18 Dec 2026**, step 13 return repair. A module `remove_module` turned
   off can come back, with the options that removal turned off. An option
   the organisation turned off stays off. `add_module` reads
