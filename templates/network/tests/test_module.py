@@ -72,3 +72,51 @@ def test_the_simulator_keeps_text_inside_the_process() -> None:
     sim.inject("hello")
     assert sim.fetch() == ("hello",)
     assert sim.publish("a reply") == "made-up-1"
+
+
+def demo_walkthrough() -> None:
+    """Wire one capability, build the registry, and fetch through it."""
+    import asyncio
+    from datetime import datetime, timezone
+
+    from kazmax.modules.conversations.ports import (
+        FetchResult, NetworkId, ReceivedInteraction, Visibility,
+    )
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazmax_place_network.adapters.network import PlaceNetwork
+    from kazmax_place_network.simulator import PlaceSimulator
+
+    class SimulatedPlaceNetwork(PlaceNetwork):
+        """The starter with one capability wired: fetching new interactions."""
+
+        async def fetch_new(self, ctx, account_id, cursor):
+            del ctx, cursor
+            return FetchResult(interactions=tuple(
+                ReceivedInteraction(
+                    network=NetworkId("place.network"), external_account_id=str(account_id),
+                    kind="conversations.mention", external_id=f"made-up-{index}",
+                    external_user_id="made-up-user", occurred_at=datetime.now(timezone.utc),
+                    visibility=Visibility.PUBLIC, text=text,
+                )
+                for index, text in enumerate(self.config["simulator"].fetch())
+            ))
+
+    sim = PlaceSimulator()
+    sim.inject("hello")
+    adapter = SimulatedPlaceNetwork({"simulator": sim})
+    registry = AdapterRegistry(
+        {"place.network": adapter}, {},
+        {"place.network": (("conversations.reply", "reply", "in_reply_to"),)},
+        {"place.network": "polling"},
+    )
+    assert registry.binding("place.network", "conversations.reply") == ("reply", "in_reply_to")
+    assert registry.intake("place.network") == "polling"
+    fetched = asyncio.run(
+        registry.network("place.network").fetch_new(None, "made-up-account", None)
+    )
+    assert [item.text for item in fetched.interactions] == ["hello"]
+    assert sim.fetch() == ()
+
+
+def test_the_walkthrough_runs() -> None:
+    demo_walkthrough()

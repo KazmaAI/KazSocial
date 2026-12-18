@@ -227,7 +227,12 @@ the platform before it raises `NotWired` or calls a pure method unwired.
 Finding 37 is settled. The documented channel command keeps the `riverch.`
 prefix, the guides use the starter's real setting example, and they state
 what the runtime does with polling, webhook and stream intake. The
-documented pair is run together by `tests/test_module_template.py`.*
+documented pair is run together by `tests/test_module_template.py`.
+Finding 38 is settled. Both guides explain the transition from the starter
+to a working path. Each starter's tests wire one capability to its
+simulator through the runtime registry, and the guide fences are that
+starter text: `tests/test_doc_paths.py` runs them, and the copied packages
+run the same tests when they are installed.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,

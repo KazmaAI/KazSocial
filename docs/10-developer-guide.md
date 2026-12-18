@@ -785,6 +785,110 @@ not import them. The starter's tests are
 `templates/channel/tests/test_module.py`. They use
 the simulator and a fake HTTP client. They do not open a socket.
 
+### From the starter to a working path
+
+The check proves the module's shape. A path that runs also needs the runtime
+to find your adapter, and a binding for the action it dispatches.
+
+- A method is wired per method as well as per class. The adapter option in
+  `options.py` has `Status.WIRED`. A method option anchored at
+  `py:<module>:<Class>.<method>` wins over the class option, so one method
+  can be wired while the rest are stubs.
+- `ACTION_METHODS` in `kinds.py` is `(action id, port method, role)`. The
+  role is one of `in_reply_to`, `person`, `conversation`, `new`, `external`,
+  and it says which argument the runtime passes. A missing binding is a
+  refusal before a journal row or a publication exists.
+- A shared action id, such as `conversations.reply`, is dispatched by every
+  network that binds it. The module's own id, such as `place.publish`, is
+  bound by that module.
+- `build_registry(modules, registries, config)` constructs every installed
+  adapter with that config: the database, the vault, the HTTP client, and
+  whatever your adapter needs, such as a simulator. The host then calls
+  `registry.network(<network id>)` and `registry.binding(...)`.
+
+The network walkthrough wires `fetch_new` to the simulator:
+
+```python runnable
+def demo_walkthrough() -> None:
+    """Wire one capability, build the registry, and fetch through it."""
+    import asyncio
+    from datetime import datetime, timezone
+
+    from kazmax.modules.conversations.ports import (
+        FetchResult, NetworkId, ReceivedInteraction, Visibility,
+    )
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazmax_place_network.adapters.network import PlaceNetwork
+    from kazmax_place_network.simulator import PlaceSimulator
+
+    class SimulatedPlaceNetwork(PlaceNetwork):
+        """The starter with one capability wired: fetching new interactions."""
+
+        async def fetch_new(self, ctx, account_id, cursor):
+            del ctx, cursor
+            return FetchResult(interactions=tuple(
+                ReceivedInteraction(
+                    network=NetworkId("place.network"), external_account_id=str(account_id),
+                    kind="conversations.mention", external_id=f"made-up-{index}",
+                    external_user_id="made-up-user", occurred_at=datetime.now(timezone.utc),
+                    visibility=Visibility.PUBLIC, text=text,
+                )
+                for index, text in enumerate(self.config["simulator"].fetch())
+            ))
+
+    sim = PlaceSimulator()
+    sim.inject("hello")
+    adapter = SimulatedPlaceNetwork({"simulator": sim})
+    registry = AdapterRegistry(
+        {"place.network": adapter}, {},
+        {"place.network": (("conversations.reply", "reply", "in_reply_to"),)},
+        {"place.network": "polling"},
+    )
+    assert registry.binding("place.network", "conversations.reply") == ("reply", "in_reply_to")
+    assert registry.intake("place.network") == "polling"
+    fetched = asyncio.run(
+        registry.network("place.network").fetch_new(None, "made-up-account", None)
+    )
+    assert [item.text for item in fetched.interactions] == ["hello"]
+    assert sim.fetch() == ()
+
+```
+
+The channel walkthrough wires `send_card`:
+
+```python runnable
+def demo_walkthrough() -> None:
+    """Wire one capability, build the registry, and send a card through it."""
+    import asyncio
+
+    from kazmax.modules.channels.ports import Button, OutgoingCard, SentMessage
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazmax_desk_channel.adapters.channel import DeskChannel
+    from kazmax_desk_channel.simulator import DeskChannelSimulator
+
+    class SimulatedDeskChannel(DeskChannel):
+        """The starter with one capability wired: sending a card."""
+
+        async def send_card(self, ctx, connection, chat_id, card):
+            del ctx, connection
+            sim = self.config["simulator"]
+            sim.send_card(card.body, "made-up-draft", "1", tuple(b.label for b in card.buttons))
+            return SentMessage(external_id=f"made-up-{len(sim.cards)}", chat_id=chat_id)
+
+    sim = DeskChannelSimulator()
+    adapter = SimulatedDeskChannel({"simulator": sim})
+    registry = AdapterRegistry({}, {"desk.channel": adapter}, {}, {})
+    card = OutgoingCard(
+        title="Approve", body="hello", buttons=(Button("Approve", "approve:1"),),
+    )
+    sent = asyncio.run(
+        registry.channel("desk.channel").send_card(None, object(), "chat", card)
+    )
+    assert sent.chat_id == "chat"
+    assert sim.cards[0]["buttons"] == ("Approve",)
+
+```
+
 ## 5. A staff channel
 
 A staff channel is how members approve and control the agent. It is not a

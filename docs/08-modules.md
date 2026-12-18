@@ -2270,6 +2270,14 @@ Still before wiring anything:
     collision. The setting example is the starter's `place.contact.email`,
     not a number the starter does not declare. Both guides state what the
     runtime does with polling, webhook and stream intake.
+    Finding 38 is settled. Both guides have "From the starter to a working
+    path": method-level `Status.WIRED`, `ACTION_METHODS` and the five
+    roles, shared and platform action ids, `build_registry` and the
+    injected config. Each starter's tests wire one capability to its
+    simulator through `AdapterRegistry`, and the guide quotes those exact
+    functions as runnable fences. The copied packages run them in
+    `test_each_template_installs_and_checks_clean`, and the guides' fences
+    run in `tests/test_doc_paths.py`.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

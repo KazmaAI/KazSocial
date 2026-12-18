@@ -730,6 +730,107 @@ python -m kazmax.testing river.network
 `templates/channel/tests/test_module.py`. تستخدم المحاكي وعميلا مزيفا لـ HTTP. لا
 تفتح مقبسا.
 
+### من القالب إلى طريق يعمل
+
+يفحص الفحص شكل الوحدة. الطريق الذي يعمل يحتاج أيضا أن يجد وقت التشغيل محوّلك،
+وربطا للإجراء الذي يشغّله.
+
+- الطريقة تُوصَّل لكل طريقة ولكل صنف. خيار المحوّل في `options.py` حالته
+  `Status.WIRED`. خيار طريقة مربوط بـ `py:<module>:<Class>.<method>` يغلب
+  خيار الصنف، فتُوصَّل طريقة واحدة والبقية أوهام.
+- `ACTION_METHODS` في `kinds.py` هو `(معرّف الإجراء، طريقة المنفذ، الدور)`.
+  الدور أحد `in_reply_to` أو `person` أو `conversation` أو `new` أو
+  `external`، ويقول أي وسيطة يمررها وقت التشغيل. الربط الناقص رفض قبل وجود
+  صف دفتر أو منشور.
+- معرّف الإجراء المشترك، مثل `conversations.reply`، يشغّله كل شبكة تربطه.
+  ومعرّف الوحدة نفسه، مثل `place.publish`، تربطه تلك الوحدة.
+- `build_registry(modules, registries, config)` ينشئ كل محوّل مثبّت بذلك
+  الإعداد: قاعدة البيانات والخزنة وعميل HTTP وما يحتاجه محوّلك، مثل محاكي.
+  ثم ينادي المضيف `registry.network(<network id>)` و `registry.binding(...)`.
+
+مثال الشبكة العملي يوصّل `fetch_new` بالمحاكي:
+
+```python runnable
+def demo_walkthrough() -> None:
+    """Wire one capability, build the registry, and fetch through it."""
+    import asyncio
+    from datetime import datetime, timezone
+
+    from kazmax.modules.conversations.ports import (
+        FetchResult, NetworkId, ReceivedInteraction, Visibility,
+    )
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazmax_place_network.adapters.network import PlaceNetwork
+    from kazmax_place_network.simulator import PlaceSimulator
+
+    class SimulatedPlaceNetwork(PlaceNetwork):
+        """The starter with one capability wired: fetching new interactions."""
+
+        async def fetch_new(self, ctx, account_id, cursor):
+            del ctx, cursor
+            return FetchResult(interactions=tuple(
+                ReceivedInteraction(
+                    network=NetworkId("place.network"), external_account_id=str(account_id),
+                    kind="conversations.mention", external_id=f"made-up-{index}",
+                    external_user_id="made-up-user", occurred_at=datetime.now(timezone.utc),
+                    visibility=Visibility.PUBLIC, text=text,
+                )
+                for index, text in enumerate(self.config["simulator"].fetch())
+            ))
+
+    sim = PlaceSimulator()
+    sim.inject("hello")
+    adapter = SimulatedPlaceNetwork({"simulator": sim})
+    registry = AdapterRegistry(
+        {"place.network": adapter}, {},
+        {"place.network": (("conversations.reply", "reply", "in_reply_to"),)},
+        {"place.network": "polling"},
+    )
+    assert registry.binding("place.network", "conversations.reply") == ("reply", "in_reply_to")
+    assert registry.intake("place.network") == "polling"
+    fetched = asyncio.run(
+        registry.network("place.network").fetch_new(None, "made-up-account", None)
+    )
+    assert [item.text for item in fetched.interactions] == ["hello"]
+    assert sim.fetch() == ()
+
+```
+
+مثال القناة العملي يوصّل `send_card`:
+
+```python runnable
+def demo_walkthrough() -> None:
+    """Wire one capability, build the registry, and send a card through it."""
+    import asyncio
+
+    from kazmax.modules.channels.ports import Button, OutgoingCard, SentMessage
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazmax_desk_channel.adapters.channel import DeskChannel
+    from kazmax_desk_channel.simulator import DeskChannelSimulator
+
+    class SimulatedDeskChannel(DeskChannel):
+        """The starter with one capability wired: sending a card."""
+
+        async def send_card(self, ctx, connection, chat_id, card):
+            del ctx, connection
+            sim = self.config["simulator"]
+            sim.send_card(card.body, "made-up-draft", "1", tuple(b.label for b in card.buttons))
+            return SentMessage(external_id=f"made-up-{len(sim.cards)}", chat_id=chat_id)
+
+    sim = DeskChannelSimulator()
+    adapter = SimulatedDeskChannel({"simulator": sim})
+    registry = AdapterRegistry({}, {"desk.channel": adapter}, {}, {})
+    card = OutgoingCard(
+        title="Approve", body="hello", buttons=(Button("Approve", "approve:1"),),
+    )
+    sent = asyncio.run(
+        registry.channel("desk.channel").send_card(None, object(), "chat", card)
+    )
+    assert sent.chat_id == "chat"
+    assert sim.cards[0]["buttons"] == ("Approve",)
+
+```
+
 ## 5. قناة الموظفين
 
 قناة الموظفين هي الطريقة التي يعتمد بها الأعضاء ويتحكمون في الوكيل. ليست
