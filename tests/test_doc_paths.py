@@ -114,3 +114,31 @@ def test_doc_paths_and_module_paths_exist() -> None:
         elif _MODULE.fullmatch(token) and not _module_ok(token):
             missing.append(f"{where}: {token}")
     assert missing == []
+
+
+def test_the_guides_do_not_instruct_what_the_check_refuses() -> None:
+    """No guide tells a stub to act first, or a pure method to raise NotWired.
+
+    A pure method answers the closed value: False, None, or (). Both
+    languages say so.
+    """
+    guides = {
+        "en": (ROOT / "docs" / "10-developer-guide.md").read_text(encoding="utf-8"),
+        "ar": (ROOT / "docs" / "10-developer-guide.ar.md").read_text(encoding="utf-8"),
+    }
+    refused = {
+        "en": ("then raise `NotWired`", "stays unwired"),
+        "ar": ("ثم يرفع\n`NotWired`", "يبقى غير موصول"),
+    }
+    for language, text in guides.items():
+        for phrase in refused[language]:
+            assert phrase not in text, (language, phrase)
+    matrix = {
+        "en": ("| Pure method | The closed answer |", "| `verify_webhook` |",
+               "| `handshake`, `accept_challenge` |", "| `parse_webhook`, `receive` |"),
+        "ar": ("| الطريقة النقية | الجواب المغلق |", "| `verify_webhook` |",
+               "| `handshake`، `accept_challenge` |", "| `parse_webhook`، `receive` |"),
+    }
+    for language, rows in matrix.items():
+        for row in rows:
+            assert row in guides[language], (language, row)

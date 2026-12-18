@@ -2260,6 +2260,16 @@ Still before wiring anything:
     no buttons, and the text commands instead. A text decision, in either
     language, goes through the same linked-member check as a button
     press.
+    Finding 36 is settled. Both guides say a pure method answers the
+    closed value and never raises `NotWired`, in a table: `False`, `None`
+    and `()`, beside the floors and the capabilities. No guide lets a stub
+    call the platform before it raises. A missing header is false, and no
+    handshake is `None`.
+    Finding 37 is settled. The channel copy command keeps its own
+    `riverch.` prefix, so the documented pair registers without a
+    collision. The setting example is the starter's `place.contact.email`,
+    not a number the starter does not declare. Both guides state what the
+    runtime does with polling, webhook and stream intake.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

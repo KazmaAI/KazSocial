@@ -220,7 +220,14 @@ verified link clears it.
 Finding 35 is settled. A card is in the connection's language, English or
 Arabic, and carries text commands when the app has no buttons. The desk's
 text decision goes through the same linked-member check as a button
-press.*
+press.
+Finding 36 is settled. Both guides give the pure-method matrix - `False`,
+`None`, `()`, one floor value per declared id - and none lets a stub call
+the platform before it raises `NotWired` or calls a pure method unwired.
+Finding 37 is settled. The documented channel command keeps the `riverch.`
+prefix, the guides use the starter's real setting example, and they state
+what the runtime does with polling, webhook and stream intake. The
+documented pair is run together by `tests/test_module_template.py`.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,

@@ -62,12 +62,13 @@ From a checkout of KazmaX:
 
 ```text
 python scripts/new_module.py network river --title-ar نهر --into river
-python scripts/new_module.py channel river --prefix river. --title-ar نهر --into river-channel
+python scripts/new_module.py channel river --title-ar نهر --into river-channel
 ```
 
 `river` is the platform name. `--title-ar` is required. The command
-refuses a title that has no Arabic letter. The prefix defaults to
-`river.`. Every id you register must start with that prefix. The command
+refuses a title that has no Arabic letter. A network's prefix defaults to
+`river.`. A channel copy's prefix defaults to `riverch.`, so the two do not
+overlap. Every id you register must start with your prefix. The command
 copies the starter and replaces every sample name: `PlacePort`, every
 other `Place` class, `place_` , `place.`, and the bare word `place` in a
 host or a path.
@@ -249,10 +250,10 @@ The anchor is `py:<module>:<Class>`, `py:<module>:<name>`, or
 `table:<name>`. The class anchor must be the class's real module path.
 
 `settings.py` declares a maximum the profile cannot raise. The sample
-setting `place.reply.max_chars` has maximum 500, and that 500 is only the
-shape. When the platform states no maximum, do not declare a setting for
-it. Do not invent a number. A profile cannot raise a maximum you did not
-declare, and it must not be given one you made up.
+setting is `place.contact.email`: no maximum, because the platform states
+none, and `value_type` `email`. When the platform states no maximum, do not
+declare a setting for it. Do not invent a number. A profile cannot raise a
+maximum you did not declare, and it must not be given one you made up.
 
 A secret is a vault reference, never a setting. Plain text the organisation
 types, such as a monitored contact address, is a tenant setting. Declare
@@ -397,14 +398,27 @@ if __name__ == "guide_example":
     demo_resolve()
 ```
 
-A missing header is not an empty secret. The network starter raises
-`NotWired` when its header is absent, and returns false when the value is
-empty or blank. The channel starter receives the secret as an argument and
-does not look for a header. When the platform has no inbound webhook, say
-so. Leave
+A missing header is not an empty secret. The network starter returns false
+when its header is absent, and when the value is empty or blank. The
+channel starter receives the secret as an argument and does not look for a
+header. When the platform has no inbound webhook, say so. Leave
 `verify_webhook` refusing an empty secret, and do not invent a header name
-the platform does not use. `accept_challenge` stays unwired when there is
-no handshake.
+the platform does not use. When there is no handshake, `accept_challenge`
+returns `None`.
+
+A pure method answers; it never raises `NotWired`. Each answers the closed
+value when the platform has nothing to say:
+
+| Pure method | The closed answer |
+|---|---|
+| `verify_webhook` | `False` for a missing signature, a wrong signature, a stale timestamp, or a body that is not text. |
+| `handshake`, `accept_challenge` | `None` when the request is not a challenge, or the platform has no handshake. |
+| `parse_webhook`, `receive` | `()` when there is nothing to read. |
+| `floors`, `check` | One value for every declared floor id; an empty tuple only when `FLOORS` is empty. |
+| `capabilities` | The `NetworkCapabilities` of this network. |
+
+Every method that would call the platform raises `NotWired` until it is
+wired, with the adapter's `option_id`.
 
 Polling only: `fetch_new` is the path. A websocket is a stream the module
 opens. The platform does not call the module. Record the intake as
@@ -413,6 +427,17 @@ check reads that name. `capabilities` repeats it in `extras` under
 `intake`. Do not invent a chat API. A private message,
 when the platform has one, is a private interaction kind and a separate
 action id for sending it.
+
+What the runtime does with each intake:
+
+| `INTAKE` | What the runtime does |
+|---|---|
+| `polling` | `poll` calls `fetch_new` with the stored cursor. |
+| `webhook` | `webhook` calls `verify_webhook`, then `receive`. |
+| `stream` | Declared only. The runtime raises `NotWired` for it and opens nothing. |
+
+A stream-only network passes the declaration check and receives nothing
+from the runtime. Use polling or a webhook for a path that runs.
 
 A stub does not pretend to be wired:
 
@@ -863,7 +888,7 @@ One reading for a staff channel. Section 2's floors are for a network. A
 staff channel declares none. The rows `no floors` and `no network id` are
 network-only. Require `storage`, `channels`, and `security`, as the channel
 starter does, because the migration needs the tenants table. A stub
-`send_card` may call `HttpClientPort` and then raise `NotWired`. The card
+`send_card` raises `NotWired` without calling the platform. The card
 records `draft_id`, `version`, and `buttons`. Use the platform's header
 names. Do not keep a rewritten sample name the platform does not use.
 After the secret and the required headers are present, a stub raises

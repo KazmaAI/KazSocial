@@ -523,3 +523,59 @@ def test_a_write_policy_that_ignores_the_tenant_fails_the_check(tmp_path: Path) 
     checked = _checked(dest, "hale.network", "kazmax-hale-network")
     assert checked.returncode != 0, checked.stdout
     assert "written for another organisation" in checked.stdout
+
+
+def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeypatch) -> None:
+    """Run the guide's own network and channel commands together.
+
+    The documented pair must not share a prefix or a profile id. The review's
+    failure: the channel command passed the network's prefix.
+    """
+    import importlib
+    import shlex
+
+    from kazmax.kernel.loader import find_builtin, find_plugins
+    from kazmax.kernel.registry import registry_problems
+
+    guide = (_ROOT / "docs" / "10-developer-guide.md").read_text(encoding="utf-8")
+    commands: dict[str, list[str]] = {}
+    for line in guide.splitlines():
+        if line.startswith("python scripts/new_module.py "):
+            words = shlex.split(line)
+            commands.setdefault(words[2], words)
+    assert set(commands) == {"network", "channel"}, commands
+    dests: dict[str, Path] = {}
+    for kind, words in commands.items():
+        dest = tmp_path / kind
+        args = [sys.executable, str(_ROOT / "scripts" / "new_module.py"), *words[2:]]
+        args[args.index("--into") + 1] = str(dest)
+        copied = _run(args, _cp1252(dict(os.environ)))
+        assert copied.returncode == 0, copied.stdout + copied.stderr
+        dests[kind] = dest
+
+    class _Entry:
+        def __init__(self, name: str, value: str) -> None:
+            self.name = name
+            self.value = value
+
+    entries = []
+    packages = []
+    try:
+        for kind, dest in dests.items():
+            package = next(
+                path.name for path in dest.iterdir()
+                if path.is_dir() and path.name.startswith("kazmax_")
+            )
+            packages.append(package)
+            monkeypatch.syspath_prepend(str(dest))
+            module_id = "river.network" if kind == "network" else "riverch.channel"
+            entries.append(_Entry(module_id, package))
+        importlib.invalidate_caches()
+        installed = tuple(find_builtin()) + find_plugins(entries)
+        assert registry_problems(installed, {}) == []
+    finally:
+        for package in packages:
+            for key in list(sys.modules):
+                if key == package or key.startswith(package + "."):
+                    del sys.modules[key]
+        importlib.invalidate_caches()
