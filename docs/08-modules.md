@@ -599,7 +599,12 @@ still answers the module's floors, and a later `add_module` can tell that
 removal from an off the organisation chose itself. Options that removal
 turned off are `off_cause` `removal`, with `removed_with` naming the module.
 An option the organisation had already turned off is `off_cause`
-`organisation` and stays off when the module comes back. A module the
+`organisation` and stays off when the module comes back. A choice made
+while the module is absent is the same organisation off: `choice_sql`
+records `off_cause` `organisation` and clears `removed_with`, and
+`module_choice_sql` clears `kept_floors`. The next addition does not
+undo either. `kept_floors` remains the removal mark `remove_module`
+sets, which is also what keeps that module's floors applying. A module the
 organisation turned off (`kept_floors` false) does not come back until
 reset. A module that another enabled module requires is not turned off. A model provider declares
 `local` on its option. Profiles read that. Unknown stays outside, and so does
@@ -2154,6 +2159,10 @@ Still before wiring anything:
     `kazmax_add_module` refuses a missing dependency and an input list that
     is not the profile's. `kazmax_remove_module` refuses another module's
     option and a list that leaves one of the module's options enabled.
+    Finding 21 is settled. An option choice records `off_cause` and
+    `removed_with`. A module choice records `kept_floors` false. An off
+    made after `remove_module` is the organisation's, so the next addition
+    does not turn that option or that module back on.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

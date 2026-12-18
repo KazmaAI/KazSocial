@@ -5082,3 +5082,81 @@ def test_sql_does_not_trust_the_caller_module_lists(loaded_schema: None) -> None
     """
     apply_sql(script)
 
+
+def test_an_explicit_off_during_removal_is_not_restored(loaded_schema: None) -> None:
+    """Remove a network, turn one of its options off, then add it. That option stays off.
+
+    The same for the module. An organisation off is not a removal, so the
+    next addition does not turn it back on.
+    """
+    import json
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import (
+        add_module, choice_sql, examine, load_registered, module_choice_sql, remove_module,
+    )
+
+    assert loaded_schema is None
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    tenant = "00000000-0000-7000-8000-0000000000e3"
+    found, resolved = examine(loaded["profiles.personal"], loaded, modules, registries)
+    assert found == () and resolved is not None
+    applied: list[str] = []
+    from kazmax.modules.profiles.services.profiles import apply_profile
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, tenant, applied.append,
+    )
+    removed: list[str] = []
+    remove_module("networks.x", modules, registries, tenant, removed.append)
+    option = "x.workflow.mentions.poll"
+    turned = choice_sql(registries, tenant, option, False)
+    added: list[str] = []
+
+    def query(sql: str) -> str:
+        assert "kazmax_tenant_settings_json" in sql
+        return json.dumps([{"key": key, "value": value} for key, value in resolved.settings])
+
+    add_module(
+        "networks.x", loaded, modules, registries, tenant, added.append,
+        query=query, options_on=(),
+    )
+    module_off = module_choice_sql(modules, set(), tenant, "networks.x", False)
+    script = f"""
+        begin;
+        insert into tenants (id, slug, name_en, name_ar)
+            values ('{tenant}', 'off-origin', 'Off', 'إيقاف');
+        {applied[0]}
+        {removed[0]}
+        {turned}
+        {added[0]}
+        do $body$
+        begin
+            if (select enabled::text || ':' || coalesce(off_cause, '')
+                from profile_options
+                where tenant_id = '{tenant}' and option_id = '{option}')
+                is distinct from 'false:organisation' then
+                raise exception 'explicit option off was restored';
+            end if;
+            if (select enabled from profile_modules
+                where tenant_id = '{tenant}' and module_id = 'networks.x')
+                is not true then
+                raise exception 'the network did not return';
+            end if;
+        end
+        $body$;
+        {removed[0]}
+        {module_off}
+        {added[0]}
+        rollback;
+    """
+    with pytest.raises(AssertionError, match="turned this module off"):
+        apply_sql(script)
+    stayed = apply_sql(
+        "select enabled::text || ':' || kept_floors::text from profile_modules "
+        f"where tenant_id = '{tenant}' and module_id = 'networks.x'"
+    ).strip()
+    assert stayed == ""
+

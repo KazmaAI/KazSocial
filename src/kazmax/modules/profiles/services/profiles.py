@@ -1001,10 +1001,18 @@ def choice_sql(registries: Registries, tenant_id: str, option_id: str, enabled: 
     if problem is not None:
         raise ProfileRefused(problem)
     flag = "true" if enabled else "false"
+    if enabled:
+        cause, removed = "null", "null"
+    else:
+        cause, removed = "'organisation'", "null"
     return (
-        "insert into profile_options (id, tenant_id, option_id, enabled) "
-        f"values (gen_random_uuid(), '{tenant_id}', '{option_id}', {flag}) "
-        "on conflict (tenant_id, option_id) do update set enabled = excluded.enabled;"
+        "insert into profile_options "
+        "(id, tenant_id, option_id, enabled, off_cause, removed_with) "
+        f"values (gen_random_uuid(), '{tenant_id}', '{option_id}', {flag}, "
+        f"{cause}, {removed}) "
+        "on conflict (tenant_id, option_id) do update set "
+        "enabled = excluded.enabled, off_cause = excluded.off_cause, "
+        "removed_with = excluded.removed_with;"
     )
 
 
@@ -1022,10 +1030,13 @@ def module_choice_sql(
     problem = _required_problem(modules, enabled_ids, module_id, enabled)
     if problem is not None:
         raise ProfileRefused(problem)
-    flag = "true" if enabled else "false"
+    if enabled:
+        assignment = "enabled = true, kept_floors = false"
+    else:
+        assignment = "enabled = false, kept_floors = false"
     return (
-        "update profile_modules set enabled = "
-        f"{flag} where tenant_id = '{tenant_id}' and module_id = '{module_id}';"
+        f"update profile_modules set {assignment} "
+        f"where tenant_id = '{tenant_id}' and module_id = '{module_id}';"
     )
 
 

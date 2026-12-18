@@ -165,7 +165,9 @@ the organisation had turned off stays off: its `off_cause` is
 `organisation`. An option this call turns off is `removal`, and
 `removed_with` names the module. A later `add_module` turns the module back
 on and turns those options back on. It does not turn on an option the
-organisation itself turned off. A module the organisation turned off
+organisation itself turned off, including an option turned off while the
+module was already absent. Turning the module off in that same way keeps
+it off until reset. A module the organisation turned off
 (`kept_floors` false) does not come back until reset. A module that another
 enabled module requires stays on.
 

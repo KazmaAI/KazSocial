@@ -116,6 +116,9 @@ options, profiles, required inputs and networks. An addition that omits a
 dependency, or sends an input list other than the profile's, writes nothing.
 A removal that names another module's option, or leaves one of the module's
 options enabled, writes nothing.
+Finding 21 is settled. `choice_sql` records `off_cause` `organisation` and
+clears `removed_with`. `module_choice_sql` clears `kept_floors`. An off
+made while a module is removed is not restored by the next addition.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -125,7 +128,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,076 pass, including the schema load when
+- **Tests:** 2,077 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -731,6 +734,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 21. An explicit off while a module is
+  removed is the organisation's choice. The next addition does not turn
+  that option or that module back on. 2,077 tests. 2,700 options, 114
+  wired. The schema loaded. Next: high finding 22, restoration must be
+  idempotent and report the options the database actually stored.
 - **18 Dec 2026**, step 14 finding 20. The database checks an addition and
   a removal against the module catalogue. A missing dependency, a wrong
   input list and another module's option write nothing. 2,076 tests.
