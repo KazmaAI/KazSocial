@@ -15,6 +15,16 @@ OPTIONS: tuple[Option, ...] = (
     Option(_M + ".validate", _M, B("Check a profile", "التحقق من ملف تعريف"), _CHECK),
     Option(_M + ".apply", _M, B("Apply a profile", "تطبيق ملف تعريف"), _APPLY),
     Option(
+        _M + ".add_module", _M,
+        B("Add a module to an organisation", "إضافة وحدة إلى جهة"),
+        "py:kazmax.modules.profiles.services.profiles:add_module",
+    ),
+    Option(
+        _M + ".remove_module", _M,
+        B("Remove a module from an organisation", "إزالة وحدة من جهة"),
+        "py:kazmax.modules.profiles.services.profiles:remove_module",
+    ),
+    Option(
         _M + ".rules.install", _M,
         B("Install the rules at start", "تثبيت القواعد عند البدء"),
         "py:kazmax.modules.profiles.services.profiles:install_rules_at_start",

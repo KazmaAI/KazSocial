@@ -1,3 +1,3 @@
-"""Loading, checking and applying a profile. Nothing here calls outward."""
+"""Loading, checking, applying, adding and removing a profile's modules."""
 
 from __future__ import annotations

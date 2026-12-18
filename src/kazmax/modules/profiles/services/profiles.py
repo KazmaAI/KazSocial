@@ -1,7 +1,8 @@
 """Load a profile, check it, and build the statement that applies it.
 
 The kernel registries are passed in. This module does not import another
-module. Nothing is written when a check fails.
+module. Nothing is written when a check fails. Adding a module reuses these
+checks. It does not replace the choices an organisation already made.
 """
 
 from __future__ import annotations
@@ -524,6 +525,83 @@ def _missing_input(key: str) -> ProfileProblem:
         f"يجب على المثبّت تقديم '{key}'."))
 
 
+def _setting_changed(key: str) -> ProfileProblem:
+    return _problem("setting_changed", _say(
+        f"The organisation already set {key}. Leave it out of this addition, "
+        "or apply one profile with reset true to start over.",
+        f"الجهة ضبطت {key} مسبقا. اتركه خارج هذه الإضافة، "
+        "أو طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد."))
+
+
+def _with_supplied(
+    resolved: Resolved, registries: Registries, supplied: Mapping[str, object] | None,
+) -> Resolved:
+    """Refuse a missing or extra input, then merge the supplied values."""
+    given = dict(supplied or {})
+    extra = sorted(set(given) - set(resolved.inputs))
+    if extra:
+        raise ProfileRefused(_unknown(extra[0]))
+    missing = [key for key in resolved.inputs if key not in given]
+    if missing:
+        raise ProfileRefused(_missing_input(missing[0]))
+    for key, value in given.items():
+        refusal = setting_refusal(registries, key, value)
+        if refusal is not None:
+            raise ProfileRefused(refusal)
+    if given:
+        merged = dict(resolved.settings)
+        merged.update(given)
+        return replace(resolved, settings=tuple(sorted(merged.items())))
+    return resolved
+
+
+_ADD_NEXT = {
+    "held": (
+        "Do not turn it on in this addition.",
+        "لا تشغله في هذه الإضافة.",
+    ),
+    "floor_off": (
+        "Leave the floor out of this addition.",
+        "اترك القاعدة خارج هذه الإضافة.",
+    ),
+    "beyond_floor": (
+        "Use a value inside the floor, or leave the key out.",
+        "استخدم قيمة داخل القاعدة، أو اترك المفتاح.",
+    ),
+    "bad_type": (
+        "Use a value of the declared type, or leave the key out.",
+        "استخدم قيمة من النوع المعلن، أو اترك المفتاح.",
+    ),
+    "outside_model": (
+        "Leave the outside model out of this addition.",
+        "اترك النموذج الخارجي خارج هذه الإضافة.",
+    ),
+    "missing_module": (
+        "Install the module before adding it.",
+        "ثبّت الوحدة قبل إضافتها.",
+    ),
+    "network_governor": (
+        "Set both, or add the network only where the organisation has already set both.",
+        "اضبطهما، أو أضف الشبكة حيث ضبطتهما الجهة مسبقا.",
+    ),
+    "missing_input": (
+        "Supply the input before adding the module.",
+        "قدّم المدخل قبل إضافة الوحدة.",
+    ),
+}
+
+
+def _for_addition(problem: ProfileProblem) -> ProfileProblem:
+    """The same refusal, plus what to do. Nothing has been written."""
+    extra = _ADD_NEXT.get(problem.code)
+    if extra is None:
+        return problem
+    return _problem(problem.code, _say(
+        f"{problem.message.en} {extra[0]}",
+        f"{problem.message.ar} {extra[1]}",
+    ))
+
+
 def apply_profile(
     profile: Profile,
     profiles: Mapping[str, Profile],
@@ -539,28 +617,14 @@ def apply_profile(
 
     ``reset`` replaces an install that is already there. Without it the
     database refuses a second profile. The message says to apply one profile
-    with reset true. Reset replaces every module and option choice. Two
-    network profiles are not merged.
+    with reset true. Reset replaces every module and option choice. To add a
+    module without replacing those choices, call ``add_module``.
     ``supplied`` fills the inputs the profile declares. A missing one refuses.
     """
     found, resolved = examine(profile, profiles, modules, registries)
     if found or resolved is None:
         raise ProfileRefused(found[0])
-    given = dict(supplied or {})
-    extra = sorted(set(given) - set(resolved.inputs))
-    if extra:
-        raise ProfileRefused(_unknown(extra[0]))
-    missing = [key for key in resolved.inputs if key not in given]
-    if missing:
-        raise ProfileRefused(_missing_input(missing[0]))
-    for key, value in given.items():
-        refusal = setting_refusal(registries, key, value)
-        if refusal is not None:
-            raise ProfileRefused(refusal)
-    if given:
-        merged = dict(resolved.settings)
-        merged.update(given)
-        resolved = replace(resolved, settings=tuple(sorted(merged.items())))
+    resolved = _with_supplied(resolved, registries, supplied)
     write(application_sql(resolved, tenant_id, reset, modules))
     return resolved
 
@@ -625,6 +689,198 @@ def application_sql(
         f"select kazmax_apply_profile('{tenant_id}', '{resolved.id}', "
         f"'{resolved.version}', {modules}, {turned_on}, {turned_off}, "
         f"{settings}, {flag}, {present});"
+    )
+
+
+def _own_profile(
+    module_id: str,
+    profile_id: str | None,
+    profiles: Mapping[str, Profile],
+    modules: Sequence[ModuleInfo],
+) -> Profile | None:
+    """The profile the module ships, or the one *profile_id* names."""
+    if profile_id:
+        found = profiles.get(profile_id)
+        if found is None:
+            raise ProfileRefused(_unknown(profile_id))
+        return found
+    for module in modules:
+        if module.id != module_id:
+            continue
+        items, read_problems = declarations(module)
+        if read_problems:
+            raise ProfileRefused(_problem("unknown_key", _say(
+                read_problems[0], "تعذّرت قراءة تصريحات الوحدة.")))
+        for kind, item in items:
+            if kind is RegistryKind.PROFILES and item.id in profiles:
+                return profiles[item.id]
+    return None
+
+
+def _addition_shape(
+    module_id: str,
+    source: Profile | None,
+    options_on: Sequence[str] | None,
+    settings: Mapping[str, object] | None,
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], dict[str, object], tuple[str, ...]]:
+    """Modules, options on, options off, settings and inputs for one addition."""
+    named = [module_id]
+    chosen = list(options_on or ())
+    turned_off: list[str] = []
+    proposal = dict(settings or {})
+    inputs: tuple[str, ...] = ()
+    if source is None:
+        return tuple(named), tuple(chosen), (), proposal, ()
+    named = list(source.modules)
+    if module_id not in named:
+        named.append(module_id)
+    if options_on is None:
+        chosen = list(source.options_on)
+    turned_off = list(source.options_off)
+    if settings is None:
+        proposal = dict(source.settings)
+    return tuple(named), tuple(chosen), tuple(turned_off), proposal, source.inputs
+
+
+def add_module(
+    module_id: str,
+    profiles: Mapping[str, Profile],
+    modules: Sequence[ModuleInfo],
+    registries: Registries,
+    tenant_id: str,
+    write: Callable[[str], None],
+    *,
+    profile_id: str | None = None,
+    options_on: Sequence[str] | None = None,
+    settings: Mapping[str, object] | None = None,
+    supplied: Mapping[str, object] | None = None,
+    existing_settings: Mapping[str, object] | None = None,
+    existing_modules: Mapping[str, bool] | None = None,
+    existing_options: Mapping[str, bool] | None = None,
+) -> Resolved:
+    """Turn one module on for an organisation that already has a profile.
+
+    Options come from that module's profile, or from *options_on* when the
+    caller passes them. Settings the organisation already has stay. Pass them
+    in *existing_settings*. A profile value for one of those keys is not
+    written. A value passed in *settings* that differs refuses the whole
+    addition. The same call again writes nothing.
+
+    The checks are ``examine`` and ``setting_refusal``. A refusal writes nothing.
+    """
+    if not _SAFE.fullmatch(module_id):
+        raise ProfileRefused(_unknown(module_id))
+    source = _own_profile(module_id, profile_id, profiles, modules)
+    named, chosen, turned_off, proposal, inputs = _addition_shape(
+        module_id, source, options_on, settings)
+    if settings is None and existing_settings is not None:
+        proposal = {key: value for key, value in proposal.items() if key not in existing_settings}
+    elif settings is not None and existing_settings is not None:
+        for key, value in proposal.items():
+            if key in existing_settings and existing_settings[key] != value:
+                raise ProfileRefused(_setting_changed(key))
+    if existing_modules is not None:
+        for item in named:
+            if existing_modules.get(item) is False:
+                raise ProfileRefused(_problem("choice_kept", _say(
+                    f"The organisation turned module {item} off. This addition does not "
+                    "turn it on. Apply one profile with reset true to start over.",
+                    f"الجهة أوقفت الوحدة {item}. هذه الإضافة لا تشغلها. "
+                    "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.")))
+    if existing_options is not None:
+        for item in chosen:
+            if existing_options.get(item) is False:
+                raise ProfileRefused(_problem("choice_kept", _say(
+                    f"The organisation turned {item} off. This addition does not turn it on. "
+                    "Apply one profile with reset true to start over.",
+                    f"الجهة أوقفت {item}. هذه الإضافة لا تشغله. "
+                    "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.")))
+        for item in turned_off:
+            if existing_options.get(item) is True:
+                raise ProfileRefused(_problem("choice_kept", _say(
+                    f"This addition would turn off {item}. Leave it out, or apply one "
+                    "profile with reset true to start over.",
+                    f"هذه الإضافة ستوقف {item}. اتركه، أو طبّق ملفا واحدا مع "
+                    "reset بقيمة true للبدء من جديد.")))
+    examine_settings = dict(proposal)
+    filled: set[str] = set()
+    if existing_settings is not None:
+        for key in _GOVERNOR_SETTINGS:
+            if key not in examine_settings and key in existing_settings:
+                examine_settings[key] = existing_settings[key]
+                filled.add(key)
+    addition = Profile(
+        "addition", _say("Addition", "إضافة"), "1", "",
+        named, chosen, turned_off, tuple(sorted(examine_settings.items())), (), inputs,
+    )
+    found, resolved = examine(addition, {}, modules, registries)
+    if found or resolved is None:
+        raise ProfileRefused(_for_addition(found[0]))
+    try:
+        resolved = _with_supplied(resolved, registries, supplied)
+    except ProfileRefused as refused:
+        raise ProfileRefused(_for_addition(refused.problem)) from refused
+    written = tuple((key, value) for key, value in resolved.settings if key not in filled)
+    resolved = replace(resolved, settings=written)
+    write(_addition_sql(
+        resolved, module_id, tenant_id, modules, inputs,
+    ))
+    return resolved
+
+
+def _addition_sql(
+    resolved: Resolved,
+    module_id: str,
+    tenant_id: str,
+    installed: Sequence[ModuleInfo],
+    inputs: Sequence[str],
+) -> str:
+    """The statement that inserts *resolved* beside the choices already stored."""
+    if not _UUID.fullmatch(tenant_id):
+        raise ProfileRefused(_problem("unknown_id", _say(
+            "The organisation id is not valid.", "معرّف الجهة غير صالح.")))
+    if not _SAFE.fullmatch(module_id):
+        raise ProfileRefused(_unknown(module_id))
+    present = _installed_json(installed)
+    return (
+        f"select kazmax_add_module('{tenant_id}', '{module_id}', "
+        f"{_sql_list(resolved.modules)}, {_sql_list(resolved.stored_options)}, "
+        f"{_sql_list(resolved.options_off)}, {_sql_settings(resolved.settings)}, "
+        f"{_sql_list(inputs)}, {present});"
+    )
+
+
+def remove_module(
+    module_id: str,
+    modules: Sequence[ModuleInfo],
+    registries: Registries,
+    tenant_id: str,
+    write: Callable[[str], None],
+    *,
+    enabled_ids: Collection[str] | None = None,
+) -> None:
+    """Turn one module off. Its options go off. Its rows stay.
+
+    Floors of that module keep applying: the database sets ``kept_floors``.
+    A module that another enabled module requires is refused, and nothing changes.
+    """
+    _tenant(tenant_id)
+    if not _SAFE.fullmatch(module_id):
+        raise ProfileRefused(_unknown(module_id))
+    if module_id not in {module.id for module in modules}:
+        raise ProfileRefused(_for_addition(_missing(module_id)))
+    if enabled_ids is not None:
+        problem = _required_problem(modules, enabled_ids, module_id, False)
+        if problem is not None:
+            raise ProfileRefused(problem)
+    floors = _floor_ids(registries)
+    option_ids = tuple(sorted(
+        entry.id for entry in registries.entries
+        if entry.kind is RegistryKind.OPTIONS and entry.module == module_id and entry.id not in floors
+    ))
+    write(
+        "select kazmax_remove_module("
+        f"'{tenant_id}', '{module_id}', {_sql_list(option_ids)}, {_installed_json(modules)});"
     )
 
 

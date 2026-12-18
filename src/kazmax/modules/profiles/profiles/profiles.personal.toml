@@ -6,8 +6,8 @@ title_ar = "شخصي"
 # One organisation. The modules below, plus what they require.
 # networks.x requires knowledge, the agent and channels, so those are on
 # because the module requires them. Instagram, WhatsApp and Messenger are
-# not named: they are not wired. An organisation adds one later by enabling
-# its module in profile_modules after this profile is applied.
+# not named: they are not wired. An organisation adds one later with
+# add_module. That call does not replace the choices already made.
 modules = [
     "conversations",
     "models",

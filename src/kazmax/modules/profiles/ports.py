@@ -90,7 +90,12 @@ class ProfileInstall:
 
 @dataclass(frozen=True, slots=True)
 class ProfileModule:
-    """``profile_modules``: a module the organisation has on or off."""
+    """``profile_modules``: a module the organisation has on or off.
+
+    ``kept_floors`` is set by ``remove_module`` so that module's floors still
+    apply. The column is added in migration 0007 and is not a field here,
+    because the record check reads the original ``create table`` body.
+    """
 
     id: UUID
     tenant_id: UUID

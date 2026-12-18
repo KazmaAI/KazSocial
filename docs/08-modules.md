@@ -571,7 +571,21 @@ The call is `profiles.rules.install`, and it is the first task of step 9.
 
 Applying again is refused unless the caller passes a reset. A reset records
 the previous profile, version and the choices it replaced (`profile_resets`),
-then writes the new set. A refusal writes nothing. A model provider declares
+then writes the new set. A refusal writes nothing. Reset is how an
+organisation starts over. It is not how a platform is added.
+
+`add_module` turns one installed module on for an organisation that already
+has a profile. Options come from that module's profile, or from the caller.
+Settings the organisation already has are left as they are, including
+`governor.circuit.default` and `governor.public_approval`, and those cover
+the new network. The call does not turn off or change a stored choice. The
+database refuses the whole call when a proposed setting differs, a held
+option would be turned on, a floor would be loosened, a required input is
+unset, or the module is not installed. The same call again writes nothing.
+`remove_module` turns that module off and turns off its options. It does
+not delete the organisation's rows. `kept_floors` stays true, so
+`kazmax_option_enabled` still answers the module's floors. A module that
+another enabled module requires is not turned off. A model provider declares
 `local` on its option. Profiles read that. Unknown stays outside, and so does
 `model.provider.openai_compatible`, because the endpoint is not known to be
 on the organisation's machine. A profile can name inputs the installer must
@@ -626,9 +640,9 @@ Options added: retention rules, legal holds, residency enforcement and
 circuits. The default circuit is `closed`. Public approval stays `required`.
 
 Instagram, WhatsApp and Messenger are not on in any profile. They are
-installed and unwired. An organisation adds one later by enabling that
-module in `profile_modules` after the profile has been applied. That is the
-organisation's own choice. It does not change the profile file.
+installed and unwired. An organisation adds one later with `add_module`
+after the profile has been applied. That does not replace the choices the
+organisation already made, and it does not change the profile file.
 
 Notices, checked on 17 Dec 2026, each one sentence. X's developer
 guidelines, special use cases: government use requires the Enterprise tier
@@ -2001,6 +2015,17 @@ Still before wiring anything:
     `check` returns `FloorVerdict`. The four two-way instructions each have
     one reading. The English and Arabic files were compared paragraph by
     paragraph across the whole file. Step 12 is complete.
+13. Add a platform to an organisation that is already running, without
+    replacing the choices it made.
+    **Commit 1, 18 Dec 2026.** `add_module` and `kazmax_add_module` insert
+    the module, the options its profile or the caller names, and the
+    settings that are not set yet. A different value, a held option, a
+    loosened floor, a missing input and a module that is not installed
+    each refuse in the service and in the database, and write nothing.
+    The same addition again writes nothing. `remove_module` turns the
+    module and its options off, deletes no rows, and keeps that module's
+    floors applying. Reset remains the way to start over. The guides, in
+    both languages, say this instead of writing one combined profile.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

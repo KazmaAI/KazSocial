@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -4488,5 +4489,334 @@ def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_sch
                 then 'template-lost'
             else 'ok' end;
     """)
+    assert result == "ok"
+
+
+def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: None) -> None:
+    """Company stays byte for byte. Each refusal writes nothing. A second add is a no-op.
+
+    The direct SQL calls are the negative controls. Removing Bluesky turns its
+    options off, keeps the rows, and leaves the floors answering.
+    """
+    assert loaded_schema is None
+    import sys
+
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import find_builtin, find_plugins
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import (
+        _installed_json, _sql_list, add_module, apply_profile, examine,
+        install_rules, load_registered, remove_module,
+    )
+
+    root = Path(__file__).resolve().parents[1] / "examples" / "bluesky"
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+    class _Entry:
+        name = "bluesky.network"
+        value = "kazmax_bluesky_network"
+
+    extra = find_plugins((_Entry(),))
+    builtin = find_builtin()
+    seen = {module.id for module in builtin}
+    modules = tuple(sorted(
+        (*builtin, *(item for item in extra if item.id not in seen)), key=lambda item: item.id))
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    rules = install_rules(registries, modules)
+    present = _installed_json(modules)
+    company_sql: list[str] = []
+    apply_profile(
+        loaded["profiles.company"], loaded, modules, registries, _TENANT, company_sql.append)
+    found, resolved = examine(loaded["profiles.company"], loaded, modules, registries)
+    assert found == () and resolved is not None
+    added: list[str] = []
+    add_module(
+        "bluesky.network", loaded, modules, registries, _TENANT, added.append,
+        existing_settings=dict(resolved.settings),
+    )
+    changed: list[str] = []
+    add_module(
+        "governor", {}, modules, registries, _TENANT, changed.append,
+        settings={
+            "governor.public_approval": "none",
+            "governor.circuit.default": "open",
+        },
+    )
+    other = "00000000-0000-7000-8000-0000000000c8"
+    trial_sql: list[str] = []
+    apply_profile(
+        Profile("profiles.trial", Bilingual("Trial", "تجربة"), "1", modules=("i18n",)),
+        {}, modules, registries, other, trial_sql.append)
+    removed: list[str] = []
+    remove_module("bluesky.network", modules, registries, _TENANT, removed.append)
+    blocked: list[str] = []
+    remove_module("storage", modules, registries, _TENANT, blocked.append)
+
+    def invoke(
+        module: str, module_ids: tuple[str, ...], options: tuple[str, ...],
+        off: tuple[str, ...] = (), settings: str = "'{}'::jsonb",
+        inputs: tuple[str, ...] = (), tenant: str = _TENANT,
+    ) -> str:
+        return (
+            f"select kazmax_add_module('{tenant}', '{module}', {_sql_list(module_ids)}, "
+            f"{_sql_list(options)}, {_sql_list(off)}, {settings}, {_sql_list(inputs)}, {present})"
+        )
+
+    def choices(tenant: str) -> str:
+        return f"""
+            select 'module' as kind, id::text as id, module_id as name,
+                   (enabled::text || ':' || kept_floors::text) as state,
+                   created_at::text as created_at, updated_at::text as updated_at
+            from profile_modules where tenant_id = '{tenant}'
+            union all
+            select 'option', id::text, option_id, enabled::text,
+                   created_at::text, updated_at::text
+            from profile_options where tenant_id = '{tenant}'
+            union all
+            select 'setting', id::text, key, value::text,
+                   created_at::text, updated_at::text
+            from tenant_settings where tenant_id = '{tenant}'
+            union all
+            select 'install', id::text, profile_id, profile_version,
+                   applied_at::text, updated_at::text
+            from profile_installs where tenant_id = '{tenant}'
+        """
+
+    def unchanged(table: str, tenant: str) -> str:
+        return f"""
+            do $$
+            declare bad text;
+            begin
+                select old.kind || ' ' || old.name into bad
+                from {table} as old
+                left join ({choices(tenant)}) as now
+                  on now.kind = old.kind and now.id = old.id
+                where now.id is null
+                   or now.name is distinct from old.name
+                   or now.state is distinct from old.state
+                   or now.created_at is distinct from old.created_at
+                   or now.updated_at is distinct from old.updated_at
+                limit 1;
+                if bad is not null then
+                    raise exception 'choice changed: %', bad;
+                end if;
+            end $$;
+        """
+
+    def identical(table: str, tenant: str) -> str:
+        return f"""
+            do $$
+            declare bad text;
+            begin
+                if (select count(*) from {table}) is distinct from (
+                    select count(*) from ({choices(tenant)}) as rows
+                ) then
+                    raise exception 'choice count changed';
+                end if;
+                select coalesce(old.kind, now.kind) || ' ' || coalesce(old.name, now.name)
+                    into bad
+                from {table} as old
+                full join ({choices(tenant)}) as now
+                  on now.kind = old.kind and now.id = old.id
+                where now.id is null or old.id is null
+                   or now.name is distinct from old.name
+                   or now.state is distinct from old.state
+                   or now.created_at is distinct from old.created_at
+                   or now.updated_at is distinct from old.updated_at
+                limit 1;
+                if bad is not null then
+                    raise exception 'choice changed: %', bad;
+                end if;
+            end $$;
+        """
+
+    result = _script(_FIXTURE + rules + f"""
+        insert into tenants (id, slug, name_en, name_ar)
+            values ('{other}', 'adder', 'Adder', 'مضيف');
+    """ + trial_sql[0] + company_sql[0] + f"""
+        insert into profile_modules (id, tenant_id, module_id, enabled)
+            values ('00000000-0000-7000-8000-0000000000c2', '{_TENANT}', 'evals', false);
+        insert into profile_options (id, tenant_id, option_id, enabled)
+            values ('00000000-0000-7000-8000-0000000000c1', '{_TENANT}', 'profiles.load', false);
+        create temp table choice_before as {choices(_TENANT)};
+    """ + _fail(
+        changed[0],
+        "The organisation already set governor.public_approval. Leave it out of this addition, "
+        "or apply one profile with reset true to start over. "
+        "الجهة ضبطت governor.public_approval مسبقا. اتركه خارج هذه الإضافة، "
+        "أو طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
+    ) + _fail(
+        invoke("networks.x", ("networks.x",), ("x.workflow.lists.members",)),
+        "a held option stays off. Do not turn it on in this addition. "
+        "الخيار الموقوف يبقى متوقفا. لا تشغله في هذه الإضافة.",
+    ) + _fail(
+        invoke("conversations", ("conversations",), (), ("x.floor.engaged_first",)),
+        "a floor is not a choice and cannot be loosened. Leave it out of this addition. "
+        "القاعدة ليست خيارا ولا يمكن تخفيفها. اتركها خارج هذه الإضافة.",
+    ) + _fail(
+        invoke(
+            "bluesky.network", ("bluesky.network",), ("bluesky.network",),
+            settings="'{\"bluesky.write.points_per_hour\": 5001}'::jsonb",
+        ),
+        "The setting bluesky.write.points_per_hour is beyond its floor. "
+        "Use a value inside the floor or leave the key out. "
+        "الإعداد bluesky.write.points_per_hour يتجاوز قاعدته. "
+        "استخدم قيمة داخل القاعدة أو اترك المفتاح.",
+    ) + _fail(
+        invoke(
+            "profiles", ("profiles",), (),
+            settings="'{\"tenancy.contact.email\": \"not-an-email\"}'::jsonb",
+        ),
+        "The setting tenancy.contact.email is beyond its floor. "
+        "Use a value inside the floor or leave the key out. "
+        "الإعداد tenancy.contact.email يتجاوز قاعدته. "
+        "استخدم قيمة داخل القاعدة أو اترك المفتاح.",
+    ) + _fail(
+        invoke("privacy", ("privacy",), (), inputs=("privacy.residency.region",)),
+        "The installer must supply privacy.residency.region before this module can be added. "
+        "يجب على المثبّت تقديم privacy.residency.region قبل إضافة هذه الوحدة.",
+    ) + _fail(
+        invoke("networks.missing", ("networks.missing",), ()),
+        "Module networks.missing is not installed. Install it before adding it. "
+        "الوحدة networks.missing غير مثبتة. ثبتها قبل إضافتها.",
+    ) + _fail(
+        invoke("bluesky.network", ("bluesky.network",), ("bluesky.network",), tenant=other),
+        "adding a network must set governor.circuit.default and governor.public_approval, "
+        "or the organisation must already have set them. "
+        "إضافة شبكة يجب أن تضبط governor.circuit.default و governor.public_approval، "
+        "أو أن تكون الجهة قد ضبطتهما.",
+    ) + _fail(
+        invoke("evals", ("evals",), ()),
+        "the organisation turned this module off. This addition does not turn it on. "
+        "Apply one profile with reset true to start over. "
+        "الجهة أوقفت هذه الوحدة. هذه الإضافة لا تشغلها. "
+        "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
+    ) + _fail(
+        invoke("profiles", ("profiles",), ("profiles.load",)),
+        "the organisation turned this option off. This addition does not turn it on. "
+        "Apply one profile with reset true to start over. "
+        "الجهة أوقفت هذا الخيار. هذه الإضافة لا تشغله. "
+        "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
+    ) + _fail(
+        invoke("profiles", ("profiles",), (), ("channel.telegram",)),
+        "this addition would turn off a choice the organisation made. "
+        "Leave that option out, or apply one profile with reset true to start over. "
+        "هذه الإضافة ستوقف خيارا اتخذته الجهة. اترك ذلك الخيار، "
+        "أو طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
+    ) + _fail(
+        invoke("i18n", ("i18n",), (), tenant="00000000-0000-7000-8000-0000000000c9"),
+        "apply a profile before adding a module. Reset starts over and replaces every choice. "
+        "طبّق ملفا قبل إضافة وحدة. reset يبدأ من جديد ويستبدل كل خيار.",
+    ) + """
+        set local session_replication_role = replica;
+        update profile_rule_installs set digest = 'stale';
+        set local session_replication_role = origin;
+    """ + _fail(
+        added[0],
+        "the rules do not match what was installed. القواعد لا تطابق ما ثبت.",
+    ) + rules + unchanged("choice_before", _TENANT) + added[0] + f"""
+        create temp table choice_after as {choices(_TENANT)};
+    """ + added[0] + identical("choice_after", _TENANT) + f"""
+        do $$
+        begin
+            if (select profile_id from profile_installs where tenant_id = '{_TENANT}')
+                is distinct from 'profiles.company' then
+                raise exception 'profile changed';
+            end if;
+            if (select value::text from tenant_settings
+                where tenant_id = '{_TENANT}' and key = 'governor.circuit.default')
+                is distinct from '"open"' then
+                raise exception 'circuit changed';
+            end if;
+            if (select value::text from tenant_settings
+                where tenant_id = '{_TENANT}' and key = 'governor.public_approval')
+                is distinct from '"required"' then
+                raise exception 'approval changed';
+            end if;
+            if (select enabled::text || ':' || kept_floors::text from profile_modules
+                where tenant_id = '{_TENANT}' and module_id = 'bluesky.network')
+                is distinct from 'true:false' then
+                raise exception 'bluesky module';
+            end if;
+            if (select value::text from tenant_settings
+                where tenant_id = '{_TENANT}' and key = 'bluesky.write.points_per_hour')
+                is distinct from '5000' then
+                raise exception 'points';
+            end if;
+            if exists (
+                select 1 from profile_options
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.held.app_password'
+            ) then
+                raise exception 'held stored';
+            end if;
+            if kazmax_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
+                raise exception 'floor off before removal';
+            end if;
+            if (select profile_id from profile_installs where tenant_id = '{other}')
+                is distinct from 'profiles.trial' then
+                raise exception 'trial changed';
+            end if;
+            if exists (
+                select 1 from profile_modules
+                where tenant_id = '{other}' and module_id = 'bluesky.network'
+            ) then
+                raise exception 'refused network was stored';
+            end if;
+        end $$;
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('00000000-0000-7000-8000-0000000000c3', '{_TENANT}',
+                    'tenancy.contact.email', '"kept@example.com"');
+        create temp table bsky_options as
+            select id from profile_options
+            where tenant_id = '{_TENANT}' and option_id like 'bluesky.%';
+    """ + removed[0] + unchanged("choice_before", _TENANT) + f"""
+        do $$
+        begin
+            if (select enabled::text || ':' || kept_floors::text from profile_modules
+                where tenant_id = '{_TENANT}' and module_id = 'bluesky.network')
+                is distinct from 'false:true' then
+                raise exception 'bluesky not removed';
+            end if;
+            if (select count(*) from bsky_options) is distinct from (
+                select count(*) from profile_options
+                where tenant_id = '{_TENANT}' and option_id like 'bluesky.%'
+            ) then
+                raise exception 'bluesky options deleted';
+            end if;
+            if exists (
+                select 1 from profile_options
+                where tenant_id = '{_TENANT}' and option_id like 'bluesky.%' and enabled
+            ) then
+                raise exception 'bluesky option still on';
+            end if;
+            if (select value::text from tenant_settings
+                where tenant_id = '{_TENANT}' and key = 'bluesky.write.points_per_hour')
+                is distinct from '5000' then
+                raise exception 'points deleted';
+            end if;
+            if (select value::text from tenant_settings
+                where tenant_id = '{_TENANT}' and key = 'tenancy.contact.email')
+                is distinct from '"kept@example.com"' then
+                raise exception 'marker deleted';
+            end if;
+            if kazmax_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
+                raise exception 'floor loosened';
+            end if;
+            if kazmax_option_enabled('{_TENANT}', 'x.floor.engaged_first') is not true then
+                raise exception 'x floor loosened';
+            end if;
+        end $$;
+    """ + _fail(
+        removed[0],
+        "the module is not on. Leave it, or apply one profile with reset true to start over. "
+        "هذه الوحدة ليست مضاءة. اتركها، أو طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
+    ) + _fail(
+        blocked[0],
+        "a module cannot be turned off while another module requires it. Leave it on. "
+        "لا يمكن إيقاف الوحدة بينما وحدة أخرى تحتاج إليها. اتركها مضاءة.",
+    ) + "select 'ok';")
     assert result == "ok"
 

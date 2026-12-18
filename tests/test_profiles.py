@@ -504,3 +504,108 @@ def test_an_email_is_a_declared_type_and_the_token_pattern_stays() -> None:
     assert setting_refusal(registries, flag.id, True) is None
     refused = setting_refusal(registries, flag.id, "true")
     assert refused is not None and refused.code == "bad_type"
+
+
+def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing() -> None:
+    """Held, floor, bound, outside model, missing module and a changed setting write nothing."""
+    from kazmax.modules.profiles.services.profiles import add_module, remove_module
+
+    tenant = "00000000-0000-7000-8000-000000000010"
+    written: list[str] = []
+
+    def refused(*args: object, **kwargs: object):
+        written.clear()
+        with pytest.raises(ProfileRefused) as caught:
+            add_module(  # type: ignore[arg-type]
+                *args, _MODULES, _REGISTRIES, tenant, written.append, **kwargs)
+        assert written == []
+        assert caught.value.problem.message.ar
+        return caught.value.problem
+
+    missing = refused("networks.missing", {})
+    assert missing.code == "missing_module"
+    assert "Install the module" in missing.message.en
+    held = refused(
+        "networks.x", {}, options_on=("x.workflow.lists.members",),
+        settings={
+            "governor.circuit.default": "closed",
+            "governor.public_approval": "required",
+        },
+    )
+    assert held.code == "held"
+    assert "Do not turn it on" in held.message.en
+    floor = _profile(
+        "profiles.floor", modules=("conversations",), options_off=("x.floor.engaged_first",),
+    )
+    loosened = refused("conversations", {floor.id: floor}, profile_id=floor.id)
+    assert loosened.code == "floor_off"
+    assert "Leave the floor out" in loosened.message.en
+    beyond = refused(
+        "conversations", {}, settings={"conversations.private_text.max_days": 31},
+    )
+    assert beyond.code == "beyond_floor"
+    outside = refused("models", {}, options_on=("model.provider.openai",))
+    assert outside.code == "outside_model"
+    assert "Leave the outside model out" in outside.message.en
+    changed = refused(
+        "governor", {},
+        settings={"governor.public_approval": "none"},
+        existing_settings={"governor.public_approval": "required"},
+    )
+    assert changed.code == "setting_changed"
+    assert "reset true" in changed.message.en
+    assert "reset" in changed.message.ar
+    governor = refused("networks.x", {})
+    assert governor.code == "network_governor"
+    needs = _profile("profiles.needs", modules=("privacy",), inputs=("privacy.residency.region",))
+    unset = refused("privacy", {needs.id: needs}, profile_id=needs.id)
+    assert unset.code == "missing_input"
+    assert "Supply the input" in unset.message.en
+    kept = refused(
+        "i18n", {}, existing_modules={"i18n": False},
+    )
+    assert kept.code == "choice_kept"
+
+
+def test_adding_a_network_keeps_governor_settings_the_organisation_already_set() -> None:
+    """Already-set keys are not in the statement. A repeated shape is an insert of what is missing."""
+    from kazmax.modules.profiles.services.profiles import add_module
+
+    tenant = "00000000-0000-7000-8000-000000000010"
+    written: list[str] = []
+    add_module(
+        "networks.x", {}, _MODULES, _REGISTRIES, tenant, written.append,
+        options_on=("x.network",),
+        existing_settings={
+            "governor.circuit.default": "open",
+            "governor.public_approval": "none",
+        },
+    )
+    assert "kazmax_add_module" in written[0]
+    assert "governor.circuit.default" not in written[0]
+    assert "governor.public_approval" not in written[0]
+    assert "where not exists" not in written[0]
+    sql = Path("src/kazmax/modules/profiles/migrations/0007_add_module.sql").read_text(encoding="utf-8")
+    assert "delete from" not in sql.lower()
+    assert "where not exists" in sql
+    assert "The organisation already set" in sql
+    assert "الجهة ضبطت" in sql
+
+
+def test_removing_a_required_module_writes_nothing() -> None:
+    """A module another enabled module needs stays on. The statement does not delete rows."""
+    from kazmax.modules.profiles.services.profiles import remove_module
+
+    tenant = "00000000-0000-7000-8000-000000000010"
+    written: list[str] = []
+    with pytest.raises(ProfileRefused) as caught:
+        remove_module(
+            "storage", _MODULES, _REGISTRIES, tenant, written.append,
+            enabled_ids={module.id for module in _MODULES},
+        )
+    assert written == []
+    assert caught.value.problem.code == "module_required"
+    assert caught.value.problem.message.ar
+    remove_module("i18n", _MODULES, _REGISTRIES, tenant, written.append, enabled_ids=())
+    assert "kazmax_remove_module" in written[0]
+    assert "delete" not in written[0].lower()

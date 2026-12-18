@@ -15,23 +15,25 @@ Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
+Step 13 commit 1 is complete: an organisation adds a module without
+replacing the choices it already made.
 The Bluesky Personal path and the Slack Company path run through the
-runtime in one process, beside the step 9 X and Telegram paths. No core
-file was edited for that proof.*
+runtime in one process, beside the step 9 X and Telegram paths. The
+Personal path adds Bluesky with `add_module`.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,012 pass, including the schema load when
+- **Tests:** 2,016 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
   pgvector Postgres 18 container published on 127.0.0.1, or
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 34, in `src/kazmax/modules/`, with 2,696 options in the
+- **Modules:** 34, in `src/kazmax/modules/`, with 2,698 options in the
   catalogue. No built-in option moved from stub to wired. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
   and `slack.send_card`. `profiles` holds the loader and the validator. `plugins` holds
@@ -106,7 +108,24 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 13
+## Where to pick up
+
+Step 13 commit 1 is done. `add_module` (`kazmax_add_module`) adds one
+installed module, the options its profile or the caller names, and the
+settings the organisation has not set. A different setting, a held option,
+a loosened floor, a missing input and a module that is not installed each
+refuse, in the service and in the database, and write nothing. The same
+addition again writes nothing. `remove_module` turns that module and its
+options off, deletes no rows, and keeps the module's floors applying
+through `kept_floors`. Reset still replaces every choice. It is how an
+organisation starts over. The guides say this in both languages.
+
+Next: the outside builder and the second outside review. The builder uses
+the guide, the starters and the check, and adds a platform with
+`add_module`, not with a combined profile. The step is done when two proof
+runs in a row report only platform-side questions.
+
+The step 12 record stays below.
 
 Step 11 is complete on the simulator. Step 12 commit 1 is the check.
 The review is `docs/reviews/2026-12-17-codex-guide-review.md`. Do not
@@ -524,6 +543,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 13 commit 1. `add_module` adds a platform to an
+  organisation that already has a profile. Earlier choices stay. A second
+  add of the same proposal writes nothing. `remove_module` turns the
+  module off and keeps its floors. Reset stays the way to start over.
+  2,016 tests. 2,698 options. No built-in option moved from stub to wired.
+  The schema loaded. Next: the outside builder, using `add_module`.
 - **18 Dec 2026**, step 12 commit 4, both guides. One reading for the four
   two-way instructions. `floors` returns `NetworkFloor` and `check` returns
   `FloorVerdict` in the prose. The English and Arabic files were compared

@@ -45,7 +45,9 @@ from kazmax.modules.governor.services.decide import Governor
 from kazmax.modules.models.adapters.ollama import OllamaProvider
 from kazmax.modules.networks.x.ports import XAccountId, XPostRef
 from kazmax.modules.networks.x.services.mentions import XMentionService
-from kazmax.modules.profiles.services.profiles import apply_profile, choice_sql, load_registered
+from kazmax.modules.profiles.services.profiles import (
+    add_module, apply_profile, examine, load_registered,
+)
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.security.adapters.http import PinnedHttpClient
@@ -418,9 +420,17 @@ async def _organisations(ready) -> None:
             tenant, sqls.append,
         )
         await ready.migrator.execute(sqls[0])
-    await ready.migrator.execute(
-        choice_sql(ready.started.registries, _PERSONAL, "bluesky.network", True)
+    found, resolved = examine(
+        profiles["profiles.personal"], profiles,
+        ready.started.modules, ready.started.registries,
     )
+    assert found == () and resolved is not None
+    added: list[str] = []
+    add_module(
+        "bluesky.network", profiles, ready.started.modules, ready.started.registries,
+        _PERSONAL, added.append, existing_settings=dict(resolved.settings),
+    )
+    await ready.migrator.execute(added[0])
 
 
 async def _approver(ready, tenant: str):

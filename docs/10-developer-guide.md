@@ -132,11 +132,27 @@ after the package is installed.
 
 `PROFILES` in `profiles.py` registers the profile. The file is
 `profiles/<id>.toml`. Apply it with `apply_profile` for one organisation.
-A second profile is refused. The database says to apply one profile with
-reset true. Reset replaces every module and option choice. Do not apply a
-second network profile on top of the first. Write one profile that names
-every network and sets `governor.circuit.default` and
-`governor.public_approval`, then apply that profile with reset true.
+A second profile is refused. Reset replaces every module and option choice.
+Use reset only to start over.
+
+Add a platform with `add_module`. The organisation must already have a
+profile. The call turns on the module, the options its profile names, or
+the options you pass, and the settings that are not set yet. Pass
+`existing_settings` as the settings the organisation has now. A key that
+is already set stays, including `governor.circuit.default` and
+`governor.public_approval`. Those two cover the new network when they are
+already set. The call does not turn off or change a choice the organisation
+already made. Do not write one combined profile.
+
+The add is refused, and nothing is written, when it would change a setting
+the organisation already set, turn on a held option, loosen a floor, leave
+a required input unset, or name a module that is not installed. The message
+is English and Arabic and says what to do. The same call again, with the
+same options and the same settings, writes nothing.
+
+`remove_module` turns that module off and turns off its options. It does
+not delete the organisation's rows. The network's floors keep applying to
+the rows that remain. A module that another enabled module requires stays on.
 
 Run the package's own tests with the environment's pytest, from the
 package directory. The repository's pytest discovery reads `tests` at
