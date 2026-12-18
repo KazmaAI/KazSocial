@@ -207,7 +207,11 @@ Finding 32 is settled. Intake refuses a report that names another account
 or another network than the account's, a visibility that is not the
 port's own type, and a kind no installed module registered. The batch is
 refused, not half stored. `advance_intake` makes the same checks against
-the account's stored network before it writes.*
+the account's stored network before it writes.
+Finding 33 is settled. Handle history is written from the stored person
+row, so a tombstoned person's blank handle records nothing, and a trigger
+on `conv_handles` refuses a direct insert while the tombstone applies.
+After a lift, a new handle is recorded again.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,

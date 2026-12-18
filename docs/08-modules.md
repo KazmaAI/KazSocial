@@ -2244,6 +2244,11 @@ Still before wiring anything:
     batch is refused, not half stored, and no person or interaction is
     written. `advance_intake` makes the same checks against the account's
     stored network before it writes a row.
+    Finding 33 is settled. The handle history is written from the stored
+    person row, not from the incoming event, so a tombstoned person's blank
+    handle records nothing. A trigger on `conv_handles` refuses an insert
+    while that person's tombstone applies. After a lift, a new handle is
+    recorded again.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

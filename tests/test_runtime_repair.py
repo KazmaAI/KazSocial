@@ -3872,3 +3872,62 @@ async def _inbound_rows(ready: SimpleNamespace, world, account_id) -> tuple[int,
         return int(people), int(interactions)
 
     return await ready.app.transaction(world.ctx, work)
+
+
+def test_a_deleted_person_does_not_regain_handle_history(ready: SimpleNamespace) -> None:
+    """The review's failure: a redelivered event wrote the deleted handle again.
+
+    The database blanks the person's handle and clears its history, but the
+    Python upsert inserted the incoming handle into ``conv_handles`` on its
+    own. History is written from the stored identity, and the table refuses
+    it while the person's tombstone applies.
+    """
+    run(_deleted_person_handle(ready))
+
+
+async def _deleted_person_handle(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "tombstone")
+    person_id = await world.store.upsert_person(world.ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id="gone-person", handle="old-name", first_seen=now, last_seen=now,
+    ))
+    assert await _handle_history(ready, world, person_id) == ["old-name"]
+    await ready.migrator.execute(
+        "insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject, "
+        f"kind, network_at) values ('{new_id()}', '{_DM_TENANT}', '{account_id}', "
+        "'gone-person', 'person', 'deleted', now())"
+    )
+    assert await _handle_history(ready, world, person_id) == []
+    again = NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id="gone-person", handle="old-name", first_seen=now, last_seen=now,
+    )
+    await world.store.observe_person(world.ctx, again)
+    await world.store.upsert_person(world.ctx, again)
+    assert await _handle_history(ready, world, person_id) == []
+    with pytest.raises(Exception, match="handle history"):
+        await ready.app.transaction(world.ctx, lambda session: session.execute(
+            "insert into conv_handles (id, tenant_id, person_id, handle, seen_from) "
+            "values (%s, %s, %s, 'old-name', now())",
+            (new_id(), UUID(_DM_TENANT), person_id),
+        ))
+    await ready.migrator.execute(
+        "update conv_network_deletions set lifted_at = now() where external_id = 'gone-person'"
+    )
+    await world.store.observe_person(world.ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id="gone-person", handle="new-name", first_seen=now, last_seen=now,
+    ))
+    assert await _handle_history(ready, world, person_id) == ["new-name"]
+
+
+async def _handle_history(ready: SimpleNamespace, world, person_id) -> list[str]:
+    async def work(session):
+        rows = await session.fetch_all(
+            "select handle from conv_handles where person_id = %s order by created_at, handle",
+            (person_id,),
+        )
+        return [str(row["handle"]) for row in rows]
+
+    return await ready.app.transaction(world.ctx, work)

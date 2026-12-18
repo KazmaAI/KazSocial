@@ -198,6 +198,18 @@ async def find_person(adapter, ctx, account_id, external_user_id: str):
     return await _db(adapter).transaction(ctx, work)
 
 
+async def _record_handle(session, ctx, person_id, seen_from) -> None:
+    """History comes from the stored identity: a tombstoned person has no handle."""
+    await session.execute(
+        "insert into conv_handles (id, tenant_id, person_id, handle, seen_from) "
+        "select %s, %s, p.id, p.handle, %s from conv_people p "
+        "where p.tenant_id = %s and p.id = %s and p.handle <> '' and not exists ("
+        "select 1 from conv_handles h where h.person_id = p.id and h.handle = p.handle "
+        "and h.seen_to is null)",
+        (new_id(), ctx.tenant_id, seen_from, ctx.tenant_id, person_id),
+    )
+
+
 async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
     async def work(session):
         row = await session.fetch_one(
@@ -219,12 +231,7 @@ async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
             ),
         )
         found = row["id"]
-        await session.execute(
-            "insert into conv_handles (id, tenant_id, person_id, handle, seen_from) "
-            "select %s, %s, %s, %s, %s where not exists ("
-            "select 1 from conv_handles where person_id = %s and handle = %s and seen_to is null)",
-            (new_id(), ctx.tenant_id, found, person.handle, person.last_seen, found, person.handle),
-        )
+        await _record_handle(session, ctx, found, person.last_seen)
         return NetworkPersonId(found)
 
     return await _db(adapter).transaction(ctx, work)
@@ -254,12 +261,7 @@ async def observe_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId
             ),
         )
         found = row["id"]
-        await session.execute(
-            "insert into conv_handles (id, tenant_id, person_id, handle, seen_from) "
-            "select %s, %s, %s, %s, %s where not exists ("
-            "select 1 from conv_handles where person_id = %s and handle = %s and seen_to is null)",
-            (new_id(), ctx.tenant_id, found, person.handle, person.last_seen, found, person.handle),
-        )
+        await _record_handle(session, ctx, found, person.last_seen)
         return NetworkPersonId(found)
 
     return await _db(adapter).transaction(ctx, work)
