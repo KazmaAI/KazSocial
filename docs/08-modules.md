@@ -2238,6 +2238,12 @@ Still before wiring anything:
     Adding an independent module such as `i18n` to an organisation that
     already set the circuit and the approval does not require the
     addition to include `governor`, and writes none of those settings.
+    Finding 32 is settled. Intake refuses an item that names another
+    account, a network other than the account's, a visibility that is not
+    the port's own type, or a kind no installed module registered. The
+    batch is refused, not half stored, and no person or interaction is
+    written. `advance_intake` makes the same checks against the account's
+    stored network before it writes a row.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

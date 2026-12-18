@@ -202,7 +202,12 @@ Personal path adds Bluesky with `add_module`.
 Finding 31 is settled. `add_module` consults the organisation's stored
 governor settings only when the addition names a network. Adding an
 independent module such as `i18n` does not require the addition to
-include `governor`, and writes none of those settings.*
+include `governor`, and writes none of those settings.
+Finding 32 is settled. Intake refuses a report that names another account
+or another network than the account's, a visibility that is not the
+port's own type, and a kind no installed module registered. The batch is
+refused, not half stored. `advance_intake` makes the same checks against
+the account's stored network before it writes.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,

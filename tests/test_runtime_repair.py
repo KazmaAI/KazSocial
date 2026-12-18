@@ -18,7 +18,7 @@ import pytest
 
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import KillSwitchEngaged, PolicyRefused
+from kazmax.kernel.errors import KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
 from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
@@ -3807,3 +3807,68 @@ async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> Draft
         by_agent=True,
     ))
     return draft_id
+
+
+def test_an_inconsistent_batch_is_refused_before_any_write(ready: SimpleNamespace) -> None:
+    """The review's failure: another network and an unregistered kind were stored.
+
+    Host checked only the external account id, wrote the account's network over
+    the reported one, accepted any kind, and silently skipped an item for
+    another account. Each item is refused explicitly, and nothing is written.
+    """
+    run(_inconsistent_batch(ready))
+
+
+async def _inconsistent_batch(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "inbound")
+    account = await world.store.get_account(world.ctx, account_id)
+
+    def item(**changes):
+        values = dict(
+            network=NetworkId("x.network"), external_account_id=account.external_id,
+            kind="conversations.mention", external_id=f"bad-{uuid4().hex[:8]}",
+            external_user_id=f"user-{uuid4().hex[:8]}", occurred_at=now,
+            visibility=Visibility.PUBLIC, text="hello", handle="ann",
+        )
+        values.update(changes)
+        return ReceivedInteraction(**values)
+
+    cases = (
+        item(network=NetworkId("other.network")),
+        item(kind="unregistered.kind"),
+        item(external_account_id="another-account"),
+        item(visibility="public"),
+    )
+    for received in cases:
+        flows = _Flows()
+        host = Host(_Intake((received,)), world.store, flows)
+        with pytest.raises((PolicyRefused, RefusedBeforeEffect)):
+            await host.poll(world.ctx, account_id)
+        assert flows.ran == []
+        assert await _inbound_rows(ready, world, account_id) == (0, 0)
+
+    with pytest.raises((PolicyRefused, RefusedBeforeEffect)):
+        await world.store.advance_intake(world.ctx, IntakeCursor(
+            id=new_id(), account_id=account_id, stream="intake",
+            receive_via=IntakeReceive.POLLING, cursor="bad", last_polled_at=now,
+        ), (Interaction(
+            id=InteractionId(new_id()), account_id=account_id,
+            network=NetworkId("other.network"), kind="conversations.mention",
+            external_id=f"bad-store-{uuid4().hex[:8]}", visibility=Visibility.PUBLIC,
+            occurred_at=now, received_at=now, text="hello",
+        ),))
+    assert await _inbound_rows(ready, world, account_id) == (0, 0)
+
+
+async def _inbound_rows(ready: SimpleNamespace, world, account_id) -> tuple[int, int]:
+    async def work(session):
+        people = await session.fetch_value(
+            "select count(*) from conv_people where account_id = %s", (account_id,),
+        )
+        interactions = await session.fetch_value(
+            "select count(*) from conv_interactions where account_id = %s", (account_id,),
+        )
+        return int(people), int(interactions)
+
+    return await ready.app.transaction(world.ctx, work)

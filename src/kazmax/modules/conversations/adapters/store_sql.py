@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.ids import new_id
+from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.conversations.kinds import require_stored_action
 from kazmax.modules.conversations.ports import (
     AccountStatus,
@@ -530,13 +531,53 @@ async def _retained_private(session, ctx, item: Interaction, immediate: bool | N
     return item.text, expires, immediate
 
 
+def _check_interaction(registries, account_id, account_network: str, item: Interaction) -> None:
+    """The storage side of the intake check: one account, its network, a known kind."""
+    from kazmax.kernel.errors import RefusedBeforeEffect
+
+    if str(item.account_id) != str(account_id):
+        raise RefusedBeforeEffect(
+            "This interaction names another account. هذا التفاعل يخص حسابا آخر.",
+            reason="interaction_account",
+        )
+    if str(item.network) != account_network:
+        raise RefusedBeforeEffect(
+            "This interaction names another network. هذا التفاعل يخص شبكة أخرى.",
+            reason="interaction_network",
+        )
+    if not isinstance(item.visibility, Visibility):
+        raise RefusedBeforeEffect(
+            "This interaction has no valid visibility. هذا التفاعل بلا ظهور صالح.",
+            reason="interaction_visibility",
+        )
+    require(
+        registries, RegistryKind.INTERACTION_KINDS, item.kind,
+        message="That interaction kind is not registered. نوع التفاعل غير مسجل.",
+        reason="unregistered_interaction",
+    )
+
+
 async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...]):
-    """Store the interactions, pending work for each stored id, and the cursor."""
+    """Store the interactions, pending work for each stored id, and the cursor.
+
+    Each interaction names the cursor's account, that account's network, the
+    port's own visibility type and a registered kind. Anything else is
+    refused before a row is written.
+    """
 
     async def work(session):
+        account_network = await session.fetch_value(
+            "select network from conv_accounts where id = %s", (cursor.account_id,),
+        )
+        if account_network is None:
+            raise _missing("account")
         stored: list[InteractionId] = []
         immediate: bool | None = None
         for item in interactions:
+            _check_interaction(
+                getattr(adapter, "registries", None), cursor.account_id,
+                str(account_network), item,
+            )
             text, expires, immediate = await _retained_private(session, ctx, item, immediate)
             await session.execute(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "

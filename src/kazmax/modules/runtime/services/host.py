@@ -13,9 +13,10 @@ from datetime import datetime, timezone
 
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
+from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, IntakeCursor, IntakeReceive, Interaction,
-    InteractionId, NetworkId, NetworkPerson, NetworkPersonId,
+    InteractionId, NetworkId, NetworkPerson, NetworkPersonId, Visibility,
 )
 
 _STREAM = "intake"
@@ -137,12 +138,40 @@ class Host:
             raise NotWired("runtime.intake.stream")
         return mode
 
+    def _check_received(self, account, item) -> None:
+        """One report names this account, this account's network, and a registered kind.
+
+        A report for another account is refused, not skipped, so a batch that
+        disagrees with itself is not half stored. The visibility must be the
+        port's own type: a plain string would store private text as public.
+        """
+        if item.external_account_id != account.external_id:
+            raise PolicyRefused(
+                "This interaction names another account. هذا التفاعل يخص حسابا آخر.",
+                policy_id="runtime.intake",
+            )
+        if str(item.network) != str(account.network):
+            raise PolicyRefused(
+                "This interaction names another network. هذا التفاعل يخص شبكة أخرى.",
+                policy_id="runtime.intake",
+            )
+        if not isinstance(item.visibility, Visibility):
+            raise PolicyRefused(
+                "This interaction has no valid visibility. هذا التفاعل بلا ظهور صالح.",
+                policy_id="runtime.intake",
+            )
+        require(
+            getattr(self._conversations, "registries", None),
+            RegistryKind.INTERACTION_KINDS, item.kind,
+            message="That interaction kind is not registered. نوع التفاعل غير مسجل.",
+            reason="unregistered_interaction",
+        )
+
     async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
         now = self._clock()
         stored = []
         for item in received:
-            if item.external_account_id != account.external_id:
-                continue
+            self._check_received(account, item)
             person_id = await self._conversations.observe_person(ctx, NetworkPerson(
                 id=NetworkPersonId(new_id()), account_id=account.id,
                 network=NetworkId(str(account.network)), external_user_id=item.external_user_id,
