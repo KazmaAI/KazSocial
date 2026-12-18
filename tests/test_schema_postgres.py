@@ -4057,8 +4057,13 @@ def test_applying_again_keeps_the_organisations_choices(loaded_schema: None) -> 
         f"insert into profile_options (id, tenant_id, option_id, enabled) "
         f"values (gen_random_uuid(), '{_TENANT}', 'model.provider.openai', true);"
     )
+    refused = (
+        "a profile is already applied. A second profile is refused. "
+        "Apply one profile with reset true to replace every module and option choice. "
+        "ملف تعريف مطبّق مسبقا. يُرفض ملف ثان. طبّق ملفا واحدا مع reset لاستبدال كل خيار."
+    )
     result = _script(_FIXTURE + written[0] + choice + _fail(
-        written[0], "a profile is already applied") + reset[0] + f"""
+        written[0], refused) + reset[0] + f"""
         select case
             when (select previous_profile_id from profile_resets
                   where tenant_id = '{_TENANT}')
@@ -4253,6 +4258,52 @@ def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: N
         missing) + _fail(
         _private_row("00000000-0000-7000-8000-0000000008a0"),
         missing))
+    assert result == "ok"
+
+
+def test_an_email_is_checked_in_sql_by_its_type(loaded_schema: None) -> None:
+    """Email accepts a hyphen and @. A token does not. A boolean rejects text."""
+    assert loaded_schema is None
+    email = "00000000-0000-7000-8000-0000000000e1"
+    flag = "00000000-0000-7000-8000-0000000000e2"
+    bound = "00000000-0000-7000-8000-0000000000e3"
+    result = _script(_FIXTURE + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{email}', '{_TENANT}', 'tenancy.contact.email',
+                    '"user-name@example.com"');
+    """ + _fail(
+        f"""insert into tenant_settings (id, tenant_id, key, value)
+            values ('{email}', '{_TENANT}', 'tenancy.contact.email', '"not an email"')""",
+        "the setting is beyond its floor") + _fail(
+        f"""insert into tenant_settings (id, tenant_id, key, value)
+            values ('{email}', '{_TENANT}', 'governor.public_approval', '"a@b.co"')""",
+        "the setting is beyond its floor") + f"""
+        set local session_replication_role = replica;
+        insert into setting_bounds (id, key, value_type)
+            values ('{bound}', 'sample.flag', 'boolean');
+        update profile_rule_installs set digest = kazmax_rules_digest();
+        set local session_replication_role = origin;
+    """ + _fail(
+        f"""insert into tenant_settings (id, tenant_id, key, value)
+            values ('{flag}', '{_TENANT}', 'sample.flag', '"true"')""",
+        "the setting is beyond its floor") + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{flag}', '{_TENANT}', 'sample.flag', 'true');
+        select case
+            when (select value #>> '{{}}' from tenant_settings
+                  where id = '{email}') is distinct from 'user-name@example.com'
+                then 'email'
+            when (select value_type from setting_bounds where key = 'tenancy.contact.email')
+                is distinct from 'email' then 'email-type'
+            when (select value_type from setting_bounds where key = 'governor.public_approval')
+                is distinct from 'token' then 'token-type'
+            when (select value_type from setting_bounds
+                  where key = 'conversations.private_text.max_days')
+                is distinct from 'integer' then 'integer-type'
+            when (select value from tenant_settings where id = '{flag}') is distinct from 'true'::jsonb
+                then 'flag'
+            else 'ok' end;
+    """)
     assert result == "ok"
 
 

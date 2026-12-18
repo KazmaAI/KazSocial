@@ -29,6 +29,22 @@ if __name__ == "guide_example":
     demo_secret()
 
 
+def demo_resolve() -> None:
+    """Resolve a vault reference. The store method is resolve, not reveal."""
+    from kazmax.modules.security.ports import SecretRef, SecretValue, parse_secret_uri
+
+    ref = parse_secret_uri("secret://00000000-0000-7000-8000-0000000000aa")
+    assert isinstance(ref, SecretRef)
+    assert ref.uri() == "secret://00000000-0000-7000-8000-0000000000aa"
+    value = SecretValue("s3cret")
+    assert value.reveal() == "s3cret"
+    assert "s3cret" not in repr(value)
+
+
+if __name__ == "guide_example":
+    demo_resolve()
+
+
 def demo_kinds() -> None:
     """A network id is a dotted id under the module prefix."""
     from kazmax.kernel.i18n import Bilingual as B

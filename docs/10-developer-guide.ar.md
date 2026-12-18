@@ -99,6 +99,51 @@ python -m venv .venv
 القالب فيه `*.egg-info/`، لذلك هذا المجلد ليس جزءا من الوحدة. أبق هذا
 السطر.
 
+بايثون 3.12 أو أحدث. إصدار الحزمة في `pyproject.toml` لهذا المستودع هو
+`0.0.0`. إصدار النواة هو `0.1.0`. حقل `kernel` في الوحدة هو مدى النواة،
+وليس إصدار الحزمة. pytest هي الإضافة `test`:
+`.venv\Scripts\python.exe -m pip install -e ".[test]"`.
+
+ثبّت حزمتك من مسارها المحلي. المفسّر نفسه يشغّل الفحص:
+
+```text
+.venv\Scripts\python.exe -m pip install --no-deps river
+.venv\Scripts\python.exe -m kazmax.testing river.network
+```
+
+نسخة القناة تستخدم بادئتها. لأمر العينة الذي يكتب `river-channel`،
+المعرّف هو `riverch.channel` ومسار التثبيت هو `river-channel`.
+
+سمّ الترحيلات `migrations/0001_name.sql` ثم `0002_name.sql` بالترتيب.
+لا تغيّر ملفا طُبّق من قبل. أضف الملف التالي. `python -m kazmax.testing`
+يطبّق هذه الملفات على Postgres جديد يستمع على 127.0.0.1. بدء العملية
+يشغّل ترتيب الترحيل نفسه بعد تثبيت الحزمة.
+
+`PROFILES` في `profiles.py` يسجّل الملف. الملف هو `profiles/<id>.toml`.
+طبّقه بـ `apply_profile` لجهة واحدة. ملف ثان يُرفض. قاعدة البيانات تقول
+أن تطبّق ملفا واحدا مع reset بقيمة true. الاستبدال يبدل كل خيار وحدة وكل
+خيار. لا تطبّق ملف شبكة ثان فوق الأول. اكتب ملفا واحدا يسمي كل شبكة ويضبط
+`governor.circuit.default` و `governor.public_approval`، ثم طبّق ذلك
+الملف مع reset بقيمة true.
+
+شغّل اختبارات الحزمة نفسها بـ pytest الخاص بالبيئة، من مجلد الحزمة.
+اكتشاف pytest في المستودع يقرأ `tests` في جذر KazmaX، لذلك مرّر مسار
+الحزمة:
+
+```text
+.venv\Scripts\python.exe -m pytest river
+```
+
+انشر عجلة من ذلك المجلد وثبّت العجلة، لا نسخة العمل، في بيئة نظيفة:
+
+```text
+.venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river
+.venv\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+```
+
+يجب أن تحوي العجلة `module.toml` وملفات SQL وملفات التعريف. ثم شغّل
+`python -m kazmax.testing river.network` مرة أخرى.
+
 اسم المدخل هو معرّف الوحدة. في قالب الشبكة هذا المعرّف `river.network`.
 يجب أن يطابق `id` في `module.toml`.
 
@@ -263,6 +308,29 @@ def demo_secret() -> None:
 
 if __name__ == "guide_example":
     demo_secret()
+```
+
+طريق واحد يقرأ سرا. حلّل `secret://<uuid>`، ثم ناد
+`SecretStorePort.resolve(ctx, ref)`. يرجع ذلك `SecretValue`. ناد
+`reveal` على تلك القيمة، ومرّر النص مباشرة إلى الفحص الذي يحتاجه. لا تناد
+`reveal` على المخزن. مكتب الاعتماد يستخدم هذا الطريق. مرجع ليس
+`secret://<uuid>` لا يغيّر شيئا.
+
+```python runnable
+def demo_resolve() -> None:
+    """Resolve a vault reference. The store method is resolve, not reveal."""
+    from kazmax.modules.security.ports import SecretRef, SecretValue, parse_secret_uri
+
+    ref = parse_secret_uri("secret://00000000-0000-7000-8000-0000000000aa")
+    assert isinstance(ref, SecretRef)
+    assert ref.uri() == "secret://00000000-0000-7000-8000-0000000000aa"
+    value = SecretValue("s3cret")
+    assert value.reveal() == "s3cret"
+    assert "s3cret" not in repr(value)
+
+
+if __name__ == "guide_example":
+    demo_resolve()
 ```
 
 الرأس الناقص ليس سرا فارغا. القالب يرفع `NotWired` عندما يغيب الرأس،
@@ -514,7 +582,15 @@ if __name__ == "guide_example":
 اتركه.
 العينة هي
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
-الإعداد في ذلك الملف 200، تحت الحد 500.
+ملف تعريف يشغّل شبكة يجب أن يضبط `governor.circuit.default` و
+`governor.public_approval` في ذلك الملف. العينة تستخدم `closed` و
+`required`. قيم الدائرة المسموحة هي `open` و `allowlist` و `closed`.
+قيم الاعتماد المسموحة هي `none` و `required`. ملف تعريف لا يشغّل شيئا
+يُرفض. عنوان التواصل المراقب مدخل، `place.contact.email`، معلن
+بـ `value_type` قيمته `email`. `inputs` مفتاح في أعلى الملف. لا تضعه تحت
+`[settings]`. الجهة تقدمه عند التثبيت. نمط الرمز العام
+يبقى `[A-Za-z0-9_.]+`. البريد يُفحص كبريد، في بايثون وفي SQL، ولا يُقبل
+بتوسيع ذلك النمط.
 
 `PROFILES` في `profiles.py`، بجانب `kinds.py`. كل عنصر `Declaration`:
 المعرّف، وعنوان بالإنجليزية والعربية. المعرّف هو الملف `profiles/<id>.toml`.

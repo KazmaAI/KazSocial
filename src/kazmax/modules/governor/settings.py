@@ -17,6 +17,8 @@ class Setting:
     id: str
     title: Bilingual
     notes: str = ""
+    value_type: str = ""
+    choices: tuple[str, ...] = ()
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -24,10 +26,14 @@ SETTINGS: tuple[Setting, ...] = (
         "governor.public_approval",
         Bilingual("Approval of a public action", "اعتماد الفعل العلني"),
         "none, or required. Required does not waive a floor.",
+        value_type="token",
+        choices=("none", "required"),
     ),
     Setting(
         "governor.circuit.default",
         Bilingual("Default circuit", "الدائرة الافتراضية"),
         "open, allowlist or closed.",
+        value_type="token",
+        choices=("open", "allowlist", "closed"),
     ),
 )

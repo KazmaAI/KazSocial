@@ -107,6 +107,56 @@ An editable install writes `<package>.egg-info/`. The starter's
 `.gitignore` contains `*.egg-info/`, so that directory is not part of the
 module. Keep that line.
 
+Python 3.12 or newer. The package version in this repository's
+`pyproject.toml` is `0.0.0`. The kernel version is `0.1.0`. A module's
+`kernel` field is that kernel range, not the package version. pytest is
+the `test` extra: `.venv\Scripts\python.exe -m pip install -e ".[test]"`.
+
+Install your package from its local path. The same interpreter runs the
+check:
+
+```text
+.venv\Scripts\python.exe -m pip install --no-deps river
+.venv\Scripts\python.exe -m kazmax.testing river.network
+```
+
+A channel copy uses its own prefix. For the sample command that writes
+`river-channel`, the id is `riverch.channel` and the install path is
+`river-channel`.
+
+Name migrations `migrations/0001_name.sql`, then `0002_name.sql`, in
+order. Do not change a file that has already been applied. Add the next
+file. `python -m kazmax.testing` applies those files on a new Postgres
+that listens on 127.0.0.1. A process start runs the same migration order
+after the package is installed.
+
+`PROFILES` in `profiles.py` registers the profile. The file is
+`profiles/<id>.toml`. Apply it with `apply_profile` for one organisation.
+A second profile is refused. The database says to apply one profile with
+reset true. Reset replaces every module and option choice. Do not apply a
+second network profile on top of the first. Write one profile that names
+every network and sets `governor.circuit.default` and
+`governor.public_approval`, then apply that profile with reset true.
+
+Run the package's own tests with the environment's pytest, from the
+package directory. The repository's pytest discovery reads `tests` at
+the KazmaX root, so pass the package path:
+
+```text
+.venv\Scripts\python.exe -m pytest river
+```
+
+Publish a wheel from that directory and install the wheel, not the
+checkout, into a clean environment:
+
+```text
+.venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river
+.venv\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+```
+
+The wheel must contain `module.toml`, the SQL files and the profile
+files. Then run `python -m kazmax.testing river.network` again.
+
 The entry point name is the module id. For the network starter that id is
 `river.network`. It must match `id` in `module.toml`.
 
@@ -279,6 +329,29 @@ def demo_secret() -> None:
 
 if __name__ == "guide_example":
     demo_secret()
+```
+
+One path reads a secret. Parse `secret://<uuid>`, then call
+`SecretStorePort.resolve(ctx, ref)`. That returns a `SecretValue`. Call
+`reveal` on that value, and pass the string straight to the check that
+needs it. Do not call `reveal` on the store. The approval desk uses this
+path. A reference that is not `secret://<uuid>` changes nothing.
+
+```python runnable
+def demo_resolve() -> None:
+    """Resolve a vault reference. The store method is resolve, not reveal."""
+    from kazmax.modules.security.ports import SecretRef, SecretValue, parse_secret_uri
+
+    ref = parse_secret_uri("secret://00000000-0000-7000-8000-0000000000aa")
+    assert isinstance(ref, SecretRef)
+    assert ref.uri() == "secret://00000000-0000-7000-8000-0000000000aa"
+    value = SecretValue("s3cret")
+    assert value.reveal() == "s3cret"
+    assert "s3cret" not in repr(value)
+
+
+if __name__ == "guide_example":
+    demo_resolve()
 ```
 
 A missing header is not an empty secret. The starter raises `NotWired`
@@ -543,7 +616,16 @@ manifest says so. Floors are not listed under `options_on`. Held ids are
 not listed there either. A table option is not an action; leave it out.
 The sample is
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
-The setting in that file is 200, under the maximum of 500.
+A profile that turns a network on must set `governor.circuit.default` and
+`governor.public_approval` in that file. The sample uses `closed` and
+`required`. The allowed circuit values are `open`, `allowlist` and
+`closed`. The allowed approval values are `none` and `required`. A profile
+that turns nothing on is refused. A monitored contact address is an input,
+`place.contact.email`, declared with `value_type` `email`. `inputs` is a
+top-level key. Do not put it under `[settings]`. The organisation
+supplies it at install. The general token pattern stays `[A-Za-z0-9_.]+`.
+An email is checked as an email, in Python and in SQL, and is not accepted
+by widening that pattern.
 
 `PROFILES` lives in `profiles.py`, next to `kinds.py`. Each item is a
 `Declaration`: the id, and a title in English and Arabic. The id is the

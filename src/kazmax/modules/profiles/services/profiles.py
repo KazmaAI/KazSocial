@@ -26,6 +26,9 @@ from kazmax.modules.profiles.ports import (
 )
 
 _SAFE = re.compile(r"[A-Za-z0-9_.]+")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_VALUE_TYPES = frozenset({"token", "email", "integer", "boolean"})
+_GOVERNOR_SETTINGS = ("governor.circuit.default", "governor.public_approval")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _KEYS = frozenset({
     "id", "version", "extends", "title_en", "title_ar",
@@ -310,6 +313,114 @@ def _beyond_value(registries: Registries, key: str, value: object) -> bool:
     return minimum is not None and value < minimum
 
 
+def _declared_type(registries: Registries, key: str) -> str:
+    """The setting's value type. A bound with no type is an integer.
+
+    A string with no declared type stays a token. The token pattern is
+    ``_SAFE`` and is not widened for an email.
+    """
+    try:
+        entry = registries.get(RegistryKind.SETTINGS, key)
+    except KeyError:
+        return "token"
+    named = getattr(entry.value, "value_type", "") or ""
+    if named:
+        return named if named in _VALUE_TYPES else ""
+    minimum = getattr(entry.value, "minimum", None)
+    maximum = getattr(entry.value, "maximum", None)
+    if isinstance(minimum, int) or isinstance(maximum, int):
+        return "integer"
+    return "token"
+
+
+def _bad_type(registries: Registries, key: str) -> ProfileProblem:
+    kind = _declared_type(registries, key)
+    if kind == "email":
+        return _problem("bad_type", _say(
+            f"The setting '{key}' is not a valid email.",
+            f"الإعداد '{key}' ليس بريدا صالحا."))
+    try:
+        entry = registries.get(RegistryKind.SETTINGS, key)
+    except KeyError:
+        entry = None
+    choices = tuple(getattr(entry.value, "choices", ()) or ()) if entry is not None else ()
+    if kind == "token" and choices:
+        listed = ", ".join(choices)
+        return _problem("bad_type", _say(
+            f"The setting '{key}' must be one of: {listed}.",
+            f"الإعداد '{key}' يجب أن يكون أحد: {listed}."))
+    if kind == "token":
+        return _problem("bad_type", _say(
+            f"The setting '{key}' is not a token of its declared type.",
+            f"الإعداد '{key}' ليس رمزا من نوعه المعلن."))
+    return _problem("bad_type", _say(
+        f"The setting '{key}' does not match its declared type.",
+        f"الإعداد '{key}' لا يطابق نوعه المعلن."))
+
+
+def _type_ok(registries: Registries, key: str, value: object) -> bool:
+    kind = _declared_type(registries, key)
+    if kind == "boolean":
+        return isinstance(value, bool)
+    if kind == "integer":
+        return not isinstance(value, bool) and isinstance(value, int)
+    if kind == "email":
+        return isinstance(value, str) and _EMAIL.fullmatch(value) is not None
+    if kind == "token":
+        if not isinstance(value, str) or _SAFE.fullmatch(value) is None:
+            return False
+        try:
+            entry = registries.get(RegistryKind.SETTINGS, key)
+        except KeyError:
+            return True
+        choices = tuple(getattr(entry.value, "choices", ()) or ())
+        return not choices or value in choices
+    return False
+
+
+def setting_refusal(registries: Registries, key: str, value: object) -> ProfileProblem | None:
+    """The floor or the declared type refuses *value*. None when it fits."""
+    if _beyond_value(registries, key, value):
+        return _beyond(key)
+    if not _type_ok(registries, key, value):
+        return _bad_type(registries, key)
+    return None
+
+
+def _names_network(module_ids: Sequence[str], option_ids: Sequence[str]) -> bool:
+    if any(module_id.startswith("networks.") or module_id.endswith(".network") for module_id in module_ids):
+        return True
+    return any(option_id.endswith(".network") for option_id in option_ids)
+
+
+def network_governor_problems(
+    module_ids: Sequence[str],
+    option_ids: Sequence[str],
+    settings: Mapping[str, object],
+) -> tuple[ProfileProblem, ...]:
+    """A profile that turns a network on must set the circuit and the approval."""
+    if not _names_network(module_ids, option_ids):
+        return ()
+    found: list[ProfileProblem] = []
+    for key in _GOVERNOR_SETTINGS:
+        if key not in settings:
+            found.append(_problem("network_governor", _say(
+                f"A profile that turns a network on must set '{key}'.",
+                f"ملف تعريف يشغّل شبكة يجب أن يضبط '{key}'.")))
+    return tuple(found)
+
+
+def empty_profile_problem(
+    module_ids: Sequence[str], option_ids: Sequence[str],
+) -> ProfileProblem | None:
+    """A profile that turns no module and no option on is refused."""
+    if module_ids or option_ids:
+        return None
+    return _problem("turns_on_nothing", _say(
+        "A profile that turns nothing on is refused.",
+        "يُرفض ملف تعريف لا يشغّل شيئا."))
+
+
 def examine(
     profile: Profile,
     profiles: Mapping[str, Profile],
@@ -363,8 +474,10 @@ def examine(
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
             found.append(_needs(key, owner))
-        elif _beyond_value(registries, key, settings[key]):
-            found.append(_beyond(key))
+            continue
+        refusal = setting_refusal(registries, key, settings[key])
+        if refusal is not None:
+            found.append(refusal)
     for key in inputs:
         if key not in setting_ids:
             found.append(_unknown(key))
@@ -372,6 +485,10 @@ def examine(
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
             found.append(_needs(key, owner))
+    found.extend(network_governor_problems(named, on, settings))
+    empty = empty_profile_problem(named, on)
+    if empty is not None:
+        found.append(empty)
     if found:
         return tuple(found), None
     resolved_on = tuple(sorted(set(on) | set(floor_on)))
@@ -421,7 +538,9 @@ def apply_profile(
     """Write *profile* for one organisation. A refusal writes nothing.
 
     ``reset`` replaces an install that is already there. Without it the
-    database refuses, and the organisation's later choices stay.
+    database refuses a second profile. The message says to apply one profile
+    with reset true. Reset replaces every module and option choice. Two
+    network profiles are not merged.
     ``supplied`` fills the inputs the profile declares. A missing one refuses.
     """
     found, resolved = examine(profile, profiles, modules, registries)
@@ -435,8 +554,9 @@ def apply_profile(
     if missing:
         raise ProfileRefused(_missing_input(missing[0]))
     for key, value in given.items():
-        if _beyond_value(registries, key, value):
-            raise ProfileRefused(_beyond(key))
+        refusal = setting_refusal(registries, key, value)
+        if refusal is not None:
+            raise ProfileRefused(refusal)
     if given:
         merged = dict(resolved.settings)
         merged.update(given)
@@ -455,6 +575,17 @@ def _sql_list(items: Sequence[str]) -> str:
     return f"array[{body}]"
 
 
+def _encoded_setting(key: str, value: object) -> str:
+    """One JSON value. A string is already accepted for its declared type."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    if isinstance(value, str) and "'" not in value and '"' not in value and "\\" not in value:
+        return f'"{value}"'
+    raise ProfileRefused(_beyond(key))
+
+
 def _sql_settings(settings: Sequence[tuple[str, object]]) -> str:
     if not settings:
         return "'{}'::jsonb"
@@ -462,15 +593,7 @@ def _sql_settings(settings: Sequence[tuple[str, object]]) -> str:
     for key, value in settings:
         if not _SAFE.fullmatch(key):
             raise ProfileRefused(_unknown(key))
-        if isinstance(value, bool):
-            encoded = "true" if value else "false"
-        elif isinstance(value, int):
-            encoded = str(value)
-        elif isinstance(value, str) and _SAFE.fullmatch(value):
-            encoded = f'"{value}"'
-        else:
-            raise ProfileRefused(_beyond(key))
-        parts.append(f'"{key}": {encoded}')
+        parts.append(f'"{key}": {_encoded_setting(key, value)}')
     return "'{" + ", ".join(parts) + "}'::jsonb"
 
 
@@ -577,13 +700,14 @@ def setting_choice_sql(registries: Registries, tenant_id: str, key: str, value: 
     _tenant(tenant_id)
     if not _SAFE.fullmatch(key):
         raise ProfileRefused(_unknown(key))
-    if _beyond_value(registries, key, value):
-        raise ProfileRefused(_beyond(key))
+    refusal = setting_refusal(registries, key, value)
+    if refusal is not None:
+        raise ProfileRefused(refusal)
     if isinstance(value, bool):
         literal = "to_jsonb(true)" if value else "to_jsonb(false)"
     elif isinstance(value, int):
         literal = f"to_jsonb({value})"
-    elif isinstance(value, str) and _SAFE.fullmatch(value):
+    elif isinstance(value, str) and "'" not in value and '"' not in value and "\\" not in value:
         literal = f"to_jsonb('{value}'::text)"
     else:
         raise ProfileRefused(_beyond(key))
@@ -686,7 +810,7 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
             if edge not in seen_edges:
                 seen_edges.add(edge)
                 edges.append(edge)
-    bounds: list[tuple[str, int | None, int | None]] = []
+    bounds: list[tuple[str, int | None, int | None, str]] = []
     for entry in registries.entries:
         if entry.kind is not RegistryKind.SETTINGS:
             continue
@@ -696,9 +820,14 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
             minimum = None
         if not isinstance(maximum, int):
             maximum = None
-        if minimum is None and maximum is None:
-            continue
-        bounds.append((entry.id, minimum, maximum))
+        value_type = getattr(entry.value, "value_type", "") or ""
+        if value_type not in _VALUE_TYPES:
+            value_type = ""
+        if not value_type:
+            if minimum is None and maximum is None:
+                continue
+            value_type = "integer"
+        bounds.append((entry.id, minimum, maximum, value_type))
     public = [
         (entry.id, entry.module)
         for entry in registries.entries
@@ -730,7 +859,7 @@ def _installed_json(modules: Sequence[ModuleInfo]) -> str:
 def _rules_sql(
     locks: Sequence[tuple[str, str, str]],
     edges: Sequence[tuple[str, str]],
-    bounds: Sequence[tuple[str, int | None, int | None]],
+    bounds: Sequence[tuple[str, int | None, int | None, str]],
     public: Sequence[tuple[str, str]],
     modules: Sequence[ModuleInfo],
 ) -> str:
@@ -747,13 +876,14 @@ def _rules_sql(
         for module, dep in sorted(edges)
     ]
     bound_items = []
-    for key, minimum, maximum in sorted(bounds, key=lambda item: item[0]):
+    for key, minimum, maximum, value_type in sorted(bounds, key=lambda item: item[0]):
         low = "null" if minimum is None else str(minimum)
         high = "null" if maximum is None else str(maximum)
         bound_items.append(
             "{" + _json_text("key") + ":" + _json_text(key)
             + "," + _json_text("minimum") + ":" + low
-            + "," + _json_text("maximum") + ":" + high + "}"
+            + "," + _json_text("maximum") + ":" + high
+            + "," + _json_text("value_type") + ":" + _json_text(value_type) + "}"
         )
     seen_public: set[str] = set()
     public_items = []

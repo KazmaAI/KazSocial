@@ -206,7 +206,7 @@ the vault (`secret_refs`).
 `conv_private_kinds` (interaction kinds that require private visibility),
 `profile_locks` (floors and held options; not an organisation's toggles),
 `profile_module_requires` (a module requires another),
-`setting_bounds` (the numeric floor of a setting),
+`setting_bounds` (the numeric floor of a setting, and its declared value type when it has one),
 `public_actions` (action kinds that are public, filled from the registries),
 `profile_rule_installs` (one row: when the rules were installed, the digest of
 the four sets, and the module ids and versions they came from).

@@ -14,8 +14,8 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
-Step 12 commits 1 and 2 are in, including the isolation repair.
-Commits 3 and 4 of step 12 are not.
+Step 12 commits 1, 2 and 3 are in, including the isolation repair.
+Commit 4 of step 12 is not.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. No core
 file was edited for that proof.*
@@ -25,7 +25,7 @@ file was edited for that proof.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,003 pass, including the schema load when
+- **Tests:** 2,012 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -107,7 +107,7 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 12, commit 3
+## Where to pick up: step 12, commit 4
 
 Step 11 is complete on the simulator. Step 12 commit 1 is the check.
 The review is `docs/reviews/2026-12-17-codex-guide-review.md`. Do not
@@ -176,14 +176,25 @@ Commit 2 settled, in the starters and `scripts/new_module.py`:
   `secret` as the resolved value and refuses a `secret://` reference.
   The starters declare no maximum the platform did not state.
 
+Commit 3 settled, in the profile service, the starters and the guide:
+
+- Codex 12. One path: parse `secret://<uuid>`, then `SecretStorePort.resolve`.
+  The approval desk uses it. `SecretValue.reveal` is the string for the call
+  that needs it. The store is not asked to reveal.
+- Codex 16. A setting declares `value_type`. `email`, `token`, `integer` and
+  `boolean` are checked in Python and in SQL. The token pattern stays
+  `[A-Za-z0-9_.]+`. `tenancy.contact.email` is the built-in email setting.
+- D-f, Codex 10 and 11. A profile that turns a network on must set
+  `governor.circuit.default` and `governor.public_approval`. A second
+  profile is refused. The database says to apply one profile with reset
+  true. Reset replaces every module and option choice. Profiles are not merged.
+- D-g, Codex 32. A profile that turns no module and no option on is refused.
+- Codex 35. The guide says how to install from a local path, name migrations,
+  apply them, register the profile, run the check and publish a wheel.
+  `tests/test_module_template.py` runs the wheel install and the package tests.
+
 Codex findings still open, in the review's numbering:
 
-- 10. Installing a package and applying its profile are separate, and a second profile normally fails. Commit 3.
-- 11. A network profile alone does not set the governor's circuit and approval. Commit 3, with D-f.
-- 12. Secret resolution and tenant routing are not a path a developer can follow. Commit 3.
-- 16. A profile cannot store an email address. The setting SQL accepts only `[A-Za-z0-9_.]+`. Commit 3.
-- 32. Profile validation accepts a profile that enables nothing. Commit 3, D-g.
-- 35. Installation, migration and publication instructions are incomplete. Commit 3.
 - 36. Four instructions have two readings. Commit 4.
 - 37. The English and Arabic guides differ outside the runnable blocks. Commit 4, D-h.
   The runnable fences were copied again in commit 2 because the test requires
@@ -422,6 +433,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 12 commit 3, the developer path. One secret path
+  through `SecretStorePort.resolve`. Declared value types, including email,
+  checked in Python and in SQL. A network profile sets the circuit and the
+  approval. A second profile is refused. An empty profile is refused.
+  The guide covers install, migrations, the profile, the check and a wheel.
+  2,012 tests. 2,696 options. No built-in option moved from stub to wired.
+  The schema loaded. Next: commit 4, both guides.
 - **18 Dec 2026**, step 12 commit 2, the starters and `scripts/new_module.py`.
   `floors` returns `NetworkFloor`. The two starters do not share a prefix.
   The copy command refuses a broken name, prefix or title, and does not

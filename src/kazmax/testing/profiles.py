@@ -7,6 +7,7 @@ and Arabic. The data file is ``profiles/<id>.toml``.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -21,6 +22,11 @@ from kazmax.kernel.registry import (
     declarations,
 )
 from kazmax.modules.profiles.ports import Notice, Profile
+
+_SAFE = re.compile(r"[A-Za-z0-9_.]+")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_VALUE_TYPES = frozenset({"token", "email", "integer", "boolean"})
+_GOVERNOR_SETTINGS = ("governor.circuit.default", "governor.public_approval")
 
 _KEYS = frozenset({
     "id", "version", "extends", "title_en", "title_ar",
@@ -145,8 +151,10 @@ def examine_profile(
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
             found.append(f"Option '{key}' needs module '{owner}'.")
-        elif _beyond(registries, key, value):
-            found.append(f"The setting '{key}' is beyond its floor.")
+            continue
+        reason = _setting_reason(registries, key, value)
+        if reason:
+            found.append(reason)
     for key in inputs:
         if key not in setting_ids:
             found.append(f"Unknown id '{key}'.")
@@ -154,7 +162,88 @@ def examine_profile(
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
             found.append(f"Option '{key}' needs module '{owner}'.")
+    found.extend(_network_governor(named, on, settings))
+    if not named and not on:
+        found.append("A profile that turns nothing on is refused.")
     return found
+
+
+def _declared_type(registries: Registries, key: str) -> str:
+    try:
+        entry = registries.get(RegistryKind.SETTINGS, key)
+    except KeyError:
+        return "token"
+    named = getattr(entry.value, "value_type", "") or ""
+    if named:
+        return named if named in _VALUE_TYPES else ""
+    minimum = getattr(entry.value, "minimum", None)
+    maximum = getattr(entry.value, "maximum", None)
+    if isinstance(minimum, int) or isinstance(maximum, int):
+        return "integer"
+    return "token"
+
+
+def _beyond(registries: Registries, key: str, value: object) -> bool:
+    try:
+        entry = registries.get(RegistryKind.SETTINGS, key)
+    except KeyError:
+        return False
+    maximum = getattr(entry.value, "maximum", None)
+    minimum = getattr(entry.value, "minimum", None)
+    if maximum is None and minimum is None:
+        return False
+    if isinstance(value, bool) or not isinstance(value, int):
+        return True
+    if maximum is not None and value > maximum:
+        return True
+    return minimum is not None and value < minimum
+
+
+def _setting_reason(registries: Registries, key: str, value: object) -> str:
+    """The English sentence the built-in validator uses. Empty when the value fits."""
+    if _beyond(registries, key, value):
+        return f"The setting '{key}' is beyond its floor."
+    kind = _declared_type(registries, key)
+    if kind == "boolean":
+        ok = isinstance(value, bool)
+    elif kind == "integer":
+        ok = not isinstance(value, bool) and isinstance(value, int)
+    elif kind == "email":
+        ok = isinstance(value, str) and _EMAIL.fullmatch(value) is not None
+    elif kind == "token":
+        ok = isinstance(value, str) and _SAFE.fullmatch(value) is not None
+        if ok:
+            try:
+                entry = registries.get(RegistryKind.SETTINGS, key)
+            except KeyError:
+                entry = None
+            choices = tuple(getattr(entry.value, "choices", ()) or ()) if entry is not None else ()
+            if choices and value not in choices:
+                return f"The setting '{key}' must be one of: {', '.join(choices)}."
+    else:
+        ok = False
+    if ok:
+        return ""
+    if kind == "email":
+        return f"The setting '{key}' is not a valid email."
+    if kind == "token":
+        return f"The setting '{key}' is not a token of its declared type."
+    return f"The setting '{key}' does not match its declared type."
+
+
+def _network_governor(
+    module_ids: Sequence[str], option_ids: Sequence[str], settings: Mapping[str, object],
+) -> list[str]:
+    named = any(
+        module_id.startswith("networks.") or module_id.endswith(".network")
+        for module_id in module_ids
+    ) or any(option_id.endswith(".network") for option_id in option_ids)
+    if not named:
+        return []
+    return [
+        f"A profile that turns a network on must set '{key}'."
+        for key in _GOVERNOR_SETTINGS if key not in settings
+    ]
 
 
 def _chain(profile: Profile, profiles: Mapping[str, Profile]) -> tuple[list[Profile], str]:
@@ -230,22 +319,6 @@ def _outside_model(registries: Registries, option_id: str) -> bool:
     except KeyError:
         return True
     return getattr(entry.value, "local", False) is not True
-
-
-def _beyond(registries: Registries, key: str, value: object) -> bool:
-    try:
-        entry = registries.get(RegistryKind.SETTINGS, key)
-    except KeyError:
-        return False
-    maximum = getattr(entry.value, "maximum", None)
-    minimum = getattr(entry.value, "minimum", None)
-    if maximum is None and minimum is None:
-        return False
-    if isinstance(value, bool) or not isinstance(value, int):
-        return True
-    if maximum is not None and value > maximum:
-        return True
-    return minimum is not None and value < minimum
 
 
 def _declared(module: ModuleInfo) -> tuple[list[tuple[str, Bilingual]], list[str]]:

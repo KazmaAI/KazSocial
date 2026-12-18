@@ -4,7 +4,9 @@ title_en = "Place"
 title_ar = "مكان"
 
 # Naming the module turns on the modules it requires.
-modules = ["place.network"]
+# A network profile sets the governor circuit and the public approval.
+# The starter uses the closed circuit and required approval.
+modules = ["place.network", "governor"]
 
 # Floors are not listed. Held ids are not listed. Both stay as declared.
 options_on = [
@@ -12,6 +14,14 @@ options_on = [
     "place.publish",
     "place.reply",
 ]
+
+# The organisation supplies the address. The profile does not invent one.
+# This key is top-level. Under [settings] it would be a setting named inputs.
+inputs = ["place.contact.email"]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.circuit.default" = "closed"
 
 [[notices]]
 en = "Read the network's current terms before you turn a public action on."

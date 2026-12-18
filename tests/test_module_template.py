@@ -131,6 +131,72 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
             _run(_uninstall_command(python, dist))
 
 
+def test_the_package_version_is_not_the_kernel_version() -> None:
+    """0.0.0 is the distribution. 0.1.0 is the kernel a module's kernel field names."""
+    import tomllib
+
+    from kazmax.kernel.versions import KERNEL_VERSION
+
+    project = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert project["project"]["version"] == "0.0.0"
+    assert project["project"]["requires-python"] == ">=3.12"
+    assert KERNEL_VERSION == "0.1.0"
+
+
+def test_starter_migrations_are_sequential_names() -> None:
+    pattern = re.compile(r"^[0-9]{4}_[a-z0-9_]+\.sql$")
+    folders = [path for path in (_ROOT / "templates").rglob("migrations") if path.is_dir()]
+    assert folders
+    for folder in folders:
+        names = sorted(path.name for path in folder.glob("*.sql"))
+        assert names
+        assert all(pattern.fullmatch(name) for name in names)
+        numbers = [int(name[:4]) for name in names]
+        assert numbers == list(range(numbers[0], numbers[0] + len(numbers)))
+
+
+def test_a_published_wheel_installs_from_a_local_path(tmp_path: Path) -> None:
+    """Build a wheel, require its manifest, SQL and profile, then install that file."""
+    import zipfile
+
+    python = sys.executable
+    dest = tmp_path / "network"
+    _copy(dest, "network", "river")
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    probe = _run([python, "-m", "pip", "--version"])
+    if probe.returncode == 0:
+        command = [
+            python, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+            "-w", str(wheels), str(dest),
+        ]
+    else:
+        command = ["uv", "build", "--wheel", "--out-dir", str(wheels), str(dest)]
+    built = _run(command)
+    assert built.returncode == 0, (built.stdout + built.stderr)[-2000:]
+    found = list(wheels.glob("*.whl"))
+    assert len(found) == 1, [path.name for path in wheels.iterdir()]
+    names = zipfile.ZipFile(found[0]).namelist()
+    assert any(name.endswith("module.toml") for name in names)
+    assert any(name.endswith(".sql") for name in names)
+    assert any(name.startswith("kazmax_river_network/profiles/") and name.endswith(".toml") for name in names)
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    if probe.returncode == 0:
+        install = [python, "-m", "pip", "install", "--no-deps", str(found[0])]
+    else:
+        install = ["uv", "pip", "install", "--python", python, "--no-deps", str(found[0])]
+    installed = _run(install)
+    assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
+    try:
+        checked = _run([python, "-m", "kazmax.testing", "river.network"], _cp1252(env))
+        assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
+        assert "No problems." in checked.stdout
+        assert "Migrations applied on kazmax-module-check-" in checked.stdout
+    finally:
+        _run(_uninstall_command(python, "kazmax-river-network"))
+
+
 def _copy(dest: Path, kind: str, name: str) -> None:
     python = sys.executable
     script = str(_ROOT / "scripts" / "new_module.py")
@@ -344,6 +410,9 @@ def test_profile_rules_match_the_built_in_validator() -> None:
         ),
         one(modules=("networks.x",), options_on=("x.workflow.lists.members",)),
         one(modules=("models",), options_on=("model.provider.openai_compatible",)),
+        one(),
+        one(modules=("networks.x",)),
+        one(modules=("tenancy",), settings=(("tenancy.contact.email", "not an email"),)),
     )
     for profile in cases:
         real, _resolved = examine(profile, {}, modules, registries)

@@ -4,7 +4,8 @@ title_en = "Bluesky"
 title_ar = "بلوسكاي"
 
 # Naming the module turns on the modules it requires.
-modules = ["bluesky.network"]
+# A network profile sets the governor circuit and the public approval.
+modules = ["bluesky.network", "governor"]
 
 # Floors are not listed. Held ids are not listed. Both stay as declared.
 options_on = [
@@ -27,6 +28,8 @@ options_on = [
 ]
 
 [settings]
+"governor.public_approval" = "required"
+"governor.circuit.default" = "closed"
 "bluesky.write.points_per_hour" = 5000
 "bluesky.write.points_per_day" = 35000
 "bluesky.api.requests_per_5_min" = 3000

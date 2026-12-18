@@ -1987,6 +1987,16 @@ Still before wiring anything:
     methods and intake agreement are checked. The staff simulator, when the
     module has one, must bind a card to a draft version and must not issue
     the literal code `one-time`.
+    **Commit 3, 18 Dec 2026, the developer path.** A secret is read by
+    `SecretStorePort.resolve`. The approval desk no longer calls `reveal`
+    on the store. A setting declares a value type. An email is checked as
+    an email in Python and in SQL. The token pattern stays
+    `[A-Za-z0-9_.]+`. A profile that turns a network on must set
+    `governor.circuit.default` and `governor.public_approval`. A profile
+    that turns nothing on is refused. A second profile is refused. Reset
+    replaces every module and option choice. The guide says how to install
+    from a local path, apply migrations, register the profile, run the
+    check and publish a wheel.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

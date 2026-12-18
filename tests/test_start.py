@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 from kazmax.kernel.errors import ConfigError
+from kazmax.modules.security.ports import SecretValue
 from kazmax.modules.storage.adapters.postgres import PostgresMigrator, _up_to, sql_statements
 
 def run(coro):
@@ -46,6 +47,15 @@ class MemoryVault:
     async def reveal(self, ref: str) -> str:
         try:
             return self._values[ref]
+        except KeyError as exc:
+            raise ConfigError("The vault has no such reference.") from exc
+
+    async def resolve(self, ctx: object, ref: object) -> SecretValue:
+        """SecretStorePort.resolve. The approval desk uses this, not reveal."""
+        del ctx
+        key = ref.uri() if hasattr(ref, "uri") else str(ref)
+        try:
+            return SecretValue(self._values[key])
         except KeyError as exc:
             raise ConfigError("The vault has no such reference.") from exc
 

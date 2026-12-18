@@ -17,8 +17,20 @@ class Setting:
     maximum: int | None = None
     minimum: int | None = None
     floor: str = ""
+    value_type: str = ""
+    choices: tuple[str, ...] = ()
 
 
-# Add a Setting only when the platform's own documentation states a maximum.
-# Do not invent a number. A profile may then set a lower value, not a higher one.
-SETTINGS: tuple[Setting, ...] = ()
+# Add a numeric Setting only when the platform's own documentation states a
+# maximum. Do not invent a number. A profile may then set a lower value, not
+# a higher one. Plain text the organisation types, such as a monitored contact
+# address, is a setting with no maximum. Declare its value_type. An email is
+# not a token: the general pattern stays [A-Za-z0-9_.]+.
+SETTINGS: tuple[Setting, ...] = (
+    Setting(
+        "place.contact.email",
+        Bilingual("Monitored contact address", "عنوان التواصل المراقب"),
+        "Plain text the organisation types. No maximum. Validated as an email.",
+        value_type="email",
+    ),
+)

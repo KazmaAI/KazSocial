@@ -8,6 +8,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.paging import PageRequest
+from kazmax.modules.security.ports import parse_secret_uri
 from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazmax.modules.channels.ports import (
     Button, ChannelConnection, LinkStatus, MessageKind, OutgoingCard,
@@ -37,12 +38,8 @@ class ApprovalDesk:
         """A verified webhook links a code or decides a card. A bad secret changes nothing."""
         connection = self._connection()
         channel = self._adapter(connection)
-        ref = connection.secret_refs.get("webhook_secret", "")
-        vault = channel.config.get("secrets")
-        if not ref or vault is None:
-            return
-        secret = await vault.reveal(ref)
-        if not isinstance(secret, str) or not secret.strip():
+        secret = await self._webhook_secret(ctx, connection, channel)
+        if not secret:
             return
         if not await channel.verify_webhook(headers, body, secret):
             return
@@ -78,6 +75,25 @@ class ApprovalDesk:
 
     async def mark_sent(self, ctx: Context, request_id) -> None:
         await self._executed(ctx, request_id)
+
+    async def _webhook_secret(self, ctx: Context, connection, channel) -> str:
+        """The webhook secret, through SecretStorePort.resolve. The store has no reveal."""
+        ref = connection.secret_refs.get("webhook_secret", "")
+        vault = channel.config.get("secrets")
+        if not isinstance(ref, str) or not ref or vault is None:
+            return ""
+        try:
+            parsed = parse_secret_uri(ref)
+        except ConfigError:
+            return ""
+        try:
+            value = await vault.resolve(ctx, parsed)
+        except ConfigError:
+            return ""
+        plain = value.reveal()
+        if not isinstance(plain, str) or not plain.strip():
+            return ""
+        return plain
 
     def _connection(self) -> ChannelConnection:
         if self.connection is None:

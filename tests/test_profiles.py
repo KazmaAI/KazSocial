@@ -432,3 +432,75 @@ def test_a_broken_extends_chain_is_refused() -> None:
     assert found[0].code == "broken_extends"
     assert "profiles.absent" in found[0].message.en
     assert "profiles.absent" in found[0].message.ar
+
+
+def test_a_profile_that_turns_nothing_on_is_refused() -> None:
+    found, resolved = examine(_profile(), {}, _MODULES, _REGISTRIES)
+    assert resolved is None
+    assert found[0].code == "turns_on_nothing"
+    assert found[0].message.ar
+
+
+def test_a_network_profile_must_set_the_circuit_and_the_approval() -> None:
+    """A second network profile is not a merge. The profile itself must set both."""
+    found, resolved = examine(
+        _profile(modules=("networks.x",)), {}, _MODULES, _REGISTRIES)
+    assert resolved is None
+    assert [item.code for item in found].count("network_governor") == 2
+    assert "governor.circuit.default" in found[0].message.en
+    assert found[0].message.ar
+    found, resolved = examine(
+        _profile(
+            modules=("networks.x",),
+            settings=(
+                ("governor.circuit.default", "closed"),
+                ("governor.public_approval", "required"),
+            ),
+        ),
+        {}, _MODULES, _REGISTRIES)
+    assert found == ()
+    assert resolved is not None
+
+
+def test_an_email_is_a_declared_type_and_the_token_pattern_stays() -> None:
+    """An address with @ and a hyphen is an email. The token pattern is not widened."""
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazmax.modules.profiles.services.profiles import _SAFE, setting_choice_sql, setting_refusal
+    from kazmax.modules.tenancy.settings import Setting
+
+    assert _SAFE.pattern == "[A-Za-z0-9_.]+"
+    tenant = "00000000-0000-7000-8000-000000000010"
+    address = "user-name@example.com"
+    found, resolved = examine(
+        _profile(modules=("tenancy",), settings=(("tenancy.contact.email", address),)),
+        {}, _MODULES, _REGISTRIES)
+    assert found == ()
+    assert resolved is not None
+    written: list[str] = []
+    apply_profile(
+        _profile(modules=("tenancy",), settings=(("tenancy.contact.email", address),)),
+        {}, _MODULES, _REGISTRIES, tenant, written.append)
+    assert address in written[0]
+    assert "@" not in _SAFE.pattern
+    for bad in ("not an email", "مستخدم@example.com", "a b@example.com"):
+        found, resolved = examine(
+            _profile(modules=("tenancy",), settings=(("tenancy.contact.email", bad),)),
+            {}, _MODULES, _REGISTRIES)
+        assert resolved is None
+        assert found[0].code == "bad_type"
+        assert found[0].message.ar
+    found, resolved = examine(
+        _profile(modules=("governor",), settings=(("governor.public_approval", "a@b.co"),)),
+        {}, _MODULES, _REGISTRIES)
+    assert resolved is None
+    assert found[0].code == "bad_type"
+    sql = setting_choice_sql(_REGISTRIES, tenant, "tenancy.contact.email", address)
+    assert address in sql
+    with pytest.raises(ProfileRefused) as caught:
+        setting_choice_sql(_REGISTRIES, tenant, "governor.circuit.default", "wide open")
+    assert caught.value.problem.code == "bad_type"
+    flag = Setting("tenancy.flag.on", B("Flag", "علم"), value_type="boolean")
+    registries = Registries((Registered(RegistryKind.SETTINGS, flag.id, "tenancy", flag),))
+    assert setting_refusal(registries, flag.id, True) is None
+    refused = setting_refusal(registries, flag.id, "true")
+    assert refused is not None and refused.code == "bad_type"
