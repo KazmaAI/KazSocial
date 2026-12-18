@@ -23,7 +23,7 @@ from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, ConversationId, ConversationStorePort, Draft, DraftBrief, DraftId,
     DraftState, DraftVersion, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
-    Publication, PublicationState, Visibility,
+    Publication, PublicationState, Visibility, content_digest,
 )
 from kazmax.modules.effects.ports import EffectIntent
 from kazmax.modules.flows.kinds import require_flow_action
@@ -270,7 +270,7 @@ class FlowService:
         audience = person_id or interaction.person_id
         proposed = ProposedAction(
             action=network_action, account_id=interaction.account_id, interaction_id=interaction.id,
-            person_id=audience, text=version.text,
+            person_id=audience, text=version.text, draft_id=draft.id, draft_version=version.number,
         )
         decision = await self._governor.decide(ctx, proposed, use)
         if decision.outcome is GovernorOutcome.ASK:
@@ -289,6 +289,7 @@ class FlowService:
                 "The governor refused this. رفض الضابط هذا.", policy_id=floor,
             )
         permit = await self._governor.permit(ctx, decision.id)
+        _require_bound_permit(permit, interaction, draft, version, network_action)
         _ignored, result = await self._deliver(
             ctx, interaction, draft, version, network_action, audience, permit,
         )
@@ -338,6 +339,7 @@ class FlowService:
         proposed = ProposedAction(
             action="conversations.reply", account_id=interaction.account_id,
             interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
+            draft_id=draft.id, draft_version=version.number,
         )
         decision = await self._governor.decide(ctx, proposed, use)
         if decision.outcome is not GovernorOutcome.ALLOW or decision.approval_request_id is None:
@@ -346,6 +348,7 @@ class FlowService:
                 policy_id="approval",
             )
         permit = await self._governor.permit(ctx, decision.id)
+        _require_bound_permit(permit, interaction, draft, version, "conversations.reply")
         _run_id, result = await self._deliver(
             ctx, interaction, draft, version, "conversations.reply", interaction.person_id, permit,
         )
@@ -560,6 +563,22 @@ class FlowService:
         raise PolicyRefused(
             "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
             policy_id="runtime.dispatch",
+        )
+
+
+def _require_bound_permit(permit, interaction, draft, version, network_action: str) -> None:
+    """The permit must name this account, action, interaction, draft, version and text."""
+    if (
+        permit.action != network_action
+        or permit.account != str(interaction.account_id)
+        or permit.interaction_id != str(interaction.id)
+        or permit.draft_id != str(draft.id)
+        or permit.draft_version != version.number
+        or permit.content_digest != content_digest(version.text)
+    ):
+        raise PolicyRefused(
+            "The permit is not for this draft. التصريح ليس لهذه المسودة.",
+            policy_id="governor.permit",
         )
 
 

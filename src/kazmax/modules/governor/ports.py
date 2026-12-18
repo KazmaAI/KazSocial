@@ -30,6 +30,7 @@ from kazmax.kernel.base import Port, tenantless
 from kazmax.kernel.permit import Permit
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId,
+    DraftId,
     InteractionId,
     NetworkPersonId,
     ProposedAction,
@@ -819,6 +820,10 @@ class Decision:
     person_id: NetworkPersonId | None = None
     approval_request_id: ApprovalRequestId | None = None
     floor_ids: tuple[str, ...] = ()  # the network floors that applied
+    #: The draft this decision allows. A permit for a different draft is refused.
+    draft_id: DraftId | None = None
+    draft_version: int | None = None
+    content_digest: str = ""
 
 
 class CircuitStorePort(Port):

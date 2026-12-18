@@ -2040,10 +2040,12 @@ Still before wiring anything:
     an opt-out, and a flow is not run for that person. Finding 5 is settled:
     a floor verdict grants only when `allowed is True`. Finding 1 is
     settled: a flow evaluates every stored condition and dispatches its
-    own action, and a private interaction is not published. Still open: an
-    approval binds one draft, one delivery is claimed before the send, a
-    removed module does not keep running, an approval card goes through the
-    journal, and a one-time code is consumed once.
+    own action, and a private interaction is not published. Finding 2 is
+    settled: an approval and its permit bind one account, one action, one
+    interaction, one draft, one version and one content digest, and that
+    approval is claimed before the send. Still open: one delivery is claimed
+    before the send, a removed module does not keep running, an approval
+    card goes through the journal, and a one-time code is consumed once.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

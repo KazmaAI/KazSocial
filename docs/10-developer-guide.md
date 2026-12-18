@@ -304,7 +304,7 @@ class is in
 
 `FloorVerdict` fields: floor_id, allowed, reason.
 
-`ProposedAction` fields: action, account_id, interaction_id, person_id, text.
+`ProposedAction` fields: action, account_id, interaction_id, person_id, text, draft_id, draft_version.
 
 `NetworkCapabilities` fields: network, public_replies, private_messages,
 edits, deletes, polls, quotes, public_posts, reply_window,

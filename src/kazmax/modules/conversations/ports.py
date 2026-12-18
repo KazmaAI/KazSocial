@@ -20,6 +20,7 @@ The rules every part follows:
 
 from __future__ import annotations
 
+import hashlib
 from abc import abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -452,6 +453,14 @@ class ProposedAction:
     interaction_id: InteractionId | None = None
     person_id: NetworkPersonId | None = None
     text: str = ""
+    #: The draft this action would send. An approval matches this id, its version and digest.
+    draft_id: DraftId | None = None
+    draft_version: int | None = None
+
+
+def content_digest(text: str) -> str:
+    """The digest of the exact text an approval or a permit is bound to."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)

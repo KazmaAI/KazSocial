@@ -16,21 +16,43 @@ from uuid import UUID, uuid4
 import pytest
 
 from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId, new_id
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
+    Draft,
+    DraftId,
+    DraftState,
+    DraftVersion,
     FetchResult,
+    FloorVerdict,
+    IntakeCursor,
+    IntakeReceive,
+    Interaction,
+    InteractionId,
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
+    ProposedAction,
     ReceivedInteraction,
     Visibility,
 )
+from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
+from kazmax.modules.effects.services.service import EffectService
+from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
+from kazmax.modules.flows.services.loop import FlowService
+from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+from kazmax.modules.governor.services.decide import Governor
+from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
 _CONTAINER = "kazmax-pg18-repair"
@@ -201,3 +223,172 @@ async def _person(ready, ctx) -> dict:
         )
 
     return await ready.app.transaction(ctx, work)
+
+
+def test_an_approval_of_one_draft_does_not_send_another(ready: SimpleNamespace) -> None:
+    """Approving draft A must not authorise draft B on the same interaction.
+
+    The review's failure: the governor looks up the approval by interaction
+    id, and the SQL only checks that A's own draft is still live. ``reply_now``
+    with B then sends B's text.
+    """
+    run(_different_draft(ready))
+
+
+class _Sender:
+    """A network that allows every declared floor and records each reply."""
+
+    def __init__(self, floors: tuple[str, ...], claimed) -> None:
+        self._floors = floors
+        self._claimed = claimed
+        self.sent: list[str] = []
+        self.claimed_before_send: list[bool] = []
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to
+        self.claimed_before_send.append(await self._claimed())
+        self.sent.append(content.text)
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="sent-1")
+
+
+async def _different_draft(ready: SimpleNamespace) -> None:
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'repair', 'Repair', 'إصلاح', 'individual') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_WORKSPACE}', '{_TENANT}', 'home', 'Home', 'البيت') on conflict (id) do nothing"
+    )
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.company"], profiles, ready.started.modules, ready.started.registries,
+        _TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    ctx = _ctx()
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-bind", handle="repair",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_id = await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id="person-bind", handle="nina", first_seen=now, last_seen=now,
+    ))
+    interaction_id = InteractionId(new_id())
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="mentions", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (Interaction(
+        id=interaction_id, account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id="post-bind", visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
+    ),))
+    text_a = "Approved wording A."
+    text_b = "Different wording B."
+    draft_a = await _draft(store, ctx, account_id, interaction_id, text_a, now)
+    draft_b = await _draft(store, ctx, account_id, interaction_id, text_b, now)
+    member = await _reviewer(ready)
+    policy = new_id()
+    await ready.migrator.execute(
+        "insert into approval_policies "
+        "(id, tenant_id, action, required_approvals, priority, second_approver) "
+        f"values ('{policy}', '{_TENANT}', 'conversations.reply', 1, 0, false)"
+    )
+    floors = tuple(
+        entry.id for entry in ready.started.registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+    )
+    async def _claimed() -> bool:
+        state = await ready.migrator.fetch_text(
+            "select case when executed_at is null then 'open' else 'claimed' end "
+            f"from approval_requests where id = '{request}'"
+        )
+        return state == "claimed"
+
+    sender = _Sender(floors, _claimed)
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, sender, _Rules(), ready.started.registries, ready.app,
+    )
+    request = await governor._open_request(ctx, ProposedAction(
+        action="conversations.reply", account_id=account_id, interaction_id=interaction_id,
+        person_id=person_id, text=text_a,
+    ), draft_a, 1)
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_TENANT}', '{request}', '{member}', 'approve', 'desk')"
+    )
+    status = await ready.migrator.fetch_text(
+        f"select status from approval_requests where id = '{request}'"
+    )
+    assert status == "approved"
+    flows = FlowService(
+        PostgresFlowStore(config), store, ready.started.registries, governor,
+        EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+        sender, modules=ready.started.modules,
+    )
+    with pytest.raises(PolicyRefused):
+        await flows.reply_now(ctx, interaction_id, draft_b)
+    assert sender.sent == []
+    assert await ready.migrator.fetch_text(
+        f"select case when executed_at is null then 'open' else 'claimed' end "
+        f"from approval_requests where id = '{request}'"
+    ) == "open"
+    result = await flows.reply_now(ctx, interaction_id, draft_a)
+    assert sender.sent == [text_a]
+    assert sender.claimed_before_send == [True]
+    assert result.outcome is Outcome.DONE
+    assert await ready.migrator.fetch_text(
+        f"select case when executed_at is null then 'open' else 'claimed' end "
+        f"from approval_requests where id = '{request}'"
+    ) == "claimed"
+    with pytest.raises(PolicyRefused):
+        await flows.reply_now(ctx, interaction_id, draft_a)
+    assert sender.sent == [text_a]
+
+
+async def _draft(store, ctx, account_id, interaction_id, text: str, now: datetime) -> DraftId:
+    draft_id = DraftId(new_id())
+    await store.create_draft(ctx, Draft(
+        id=draft_id, account_id=account_id, action="conversations.reply",
+        state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction_id,
+    ), DraftVersion(
+        id=new_id(), draft_id=draft_id, number=1, text=text, language="en", written_at=now,
+        by_agent=True,
+    ))
+    return draft_id
+
+
+async def _reviewer(ready) -> UUID:
+    user, member, role, perm, grant = new_id(), new_id(), new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'reviewer-bind@repair.test', 'reviewer-bind@repair.test', 'Reviewer')"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{_TENANT}', '{user}', 'active', 'Reviewer')"
+    )
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_TENANT}', 'reviewer-bind', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{perm}', '{_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{grant}', '{_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    return member

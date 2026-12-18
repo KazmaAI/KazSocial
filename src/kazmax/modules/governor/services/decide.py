@@ -21,7 +21,7 @@ from kazmax.kernel.permit import Permit
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.text import fold
 from kazmax.modules.conversations.ports import (
-    ConversationStorePort, NetworkPort, ProposedAction, floor_verdict_problem,
+    ConversationStorePort, NetworkPort, ProposedAction, content_digest, floor_verdict_problem,
 )
 from kazmax.modules.governor.kinds import require_action
 from kazmax.modules.governor.ports import (
@@ -128,6 +128,24 @@ def _say(en: str, ar: str) -> Bilingual:
     return Bilingual(en, ar)
 
 
+#: An approved, unexecuted request for this interaction, draft, version, digest, action and account.
+_APPROVAL_MATCH = (
+    "r.subject_id = %s and r.draft_id = %s and r.draft_version = %s "
+    "and r.subject_digest <> '' and r.subject_digest = %s and r.action = %s "
+    "and r.status = 'approved' and r.executed_at is null "
+    "and r.account_id = %s "
+    "and (r.policy_id is null or exists (select 1 from approval_policies p "
+    "where p.tenant_id = r.tenant_id and p.id = r.policy_id and p.action = %s))"
+)
+
+
+def _approval_args(proposed: ProposedAction, digest: str) -> tuple:
+    return (
+        proposed.interaction_id, proposed.draft_id, proposed.draft_version, digest,
+        proposed.action, proposed.account_id, proposed.action,
+    )
+
+
 class Governor:
     """Decides, logs and permits. Implements ``GovernorService`` for the other modules."""
 
@@ -185,9 +203,11 @@ class Governor:
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:
         """Leave for one allowed action, lasting seconds; refused for any other outcome.
 
-        When the decision names an approval request, this refuses unless
-        ``kazmax_request_permits`` is true: the request is approved, not yet
-        executed, and its draft version or subject digest is still the live text.
+        When the decision names an approval request, this claims that request
+        in one update before it returns. The update matches the account, the
+        action, the interaction, the draft, the version and the content digest.
+        A different draft, or a second claim, refuses. The network is not called
+        from here.
         """
         decision = await self._decisions.get(ctx, decision_id)
         if decision.outcome is not Outcome.ALLOW:
@@ -196,8 +216,8 @@ class Governor:
                 policy_id=decision.step.value if decision.step else "governor.decide",
             )
         if decision.approval_request_id is not None:
-            allowed = await self._request_permits(ctx, decision.approval_request_id)
-            if not allowed:
+            claimed = await self._claim_approval(ctx, decision)
+            if not claimed:
                 raise PolicyRefused(
                     "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
                     policy_id="governor.permit",
@@ -213,6 +233,10 @@ class Governor:
             decision_id=decision.id,
             issued_at=now,
             expires_at=now + timedelta(seconds=30),
+            interaction_id="" if decision.interaction_id is None else str(decision.interaction_id),
+            draft_id="" if decision.draft_id is None else str(decision.draft_id),
+            draft_version=0 if decision.draft_version is None else int(decision.draft_version),
+            content_digest=decision.content_digest,
         )
 
     async def check_stop_all(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
@@ -557,12 +581,13 @@ class Governor:
             await session.execute(
                 "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
                 "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
-                "required_approvals, expires_at, summary) "
-                "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s)",
+                "required_approvals, expires_at, summary, action, subject_digest, account_id) "
+                "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s)",
                 (
                     request_id, ctx.tenant_id, policy_id, account.workspace_id,
                     proposed.interaction_id, draft_id, version, required,
                     now + timedelta(seconds=seconds), "A public reply is waiting.",
+                    proposed.action, content_digest(proposed.text), proposed.account_id,
                 ),
             )
             return request_id
@@ -725,17 +750,25 @@ class Governor:
             person_id=proposed.person_id,
             approval_request_id=approval_request_id,
             floor_ids=floors,
+            draft_id=proposed.draft_id,
+            draft_version=proposed.draft_version,
+            content_digest=content_digest(proposed.text) if proposed.draft_id is not None else "",
         )
 
     async def _permitting_request(self, ctx: Context, proposed: ProposedAction):
-        if proposed.interaction_id is None:
+        """The approved request for this account, action, interaction, draft, version and text."""
+        if (
+            proposed.interaction_id is None or proposed.draft_id is None
+            or proposed.draft_version is None or not proposed.action
+        ):
             return None
+        digest = content_digest(proposed.text)
 
         async def work(session):
             rows = await session.fetch_all(
-                "select id from approval_requests where subject_id = %s and status = 'approved' "
-                "and executed_at is null order by created_at",
-                (proposed.interaction_id,),
+                "select r.id from approval_requests r "
+                "where " + _APPROVAL_MATCH + " order by r.created_at",
+                _approval_args(proposed, digest),
             )
             return [row["id"] for row in rows]
 
@@ -743,6 +776,31 @@ class Governor:
             if await self._request_permits(ctx, request_id):
                 return request_id
         return None
+
+    async def _claim_approval(self, ctx: Context, decision: Decision) -> bool:
+        """Claim this approval for this draft. A second claim, or a different draft, gets nothing."""
+        if (
+            decision.approval_request_id is None or decision.interaction_id is None
+            or decision.draft_id is None or decision.draft_version is None
+            or not decision.content_digest or not decision.action
+        ):
+            return False
+
+        async def work(session):
+            row = await session.fetch_one(
+                "update approval_requests r set executed_at = now() "
+                "where r.id = %s and r.tenant_id = %s and "
+                + _APPROVAL_MATCH
+                + " and kazmax_request_permits(r.tenant_id, r.id) returning r.id",
+                (
+                    decision.approval_request_id, ctx.tenant_id,
+                    decision.interaction_id, decision.draft_id, decision.draft_version,
+                    decision.content_digest, decision.action, decision.account_id, decision.action,
+                ),
+            )
+            return row is not None
+
+        return bool(await self._database.transaction(ctx, work))
 
     def _deny(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None, step: CheckStep,

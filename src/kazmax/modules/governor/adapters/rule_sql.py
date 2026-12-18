@@ -48,6 +48,9 @@ def _decision(row: dict) -> Decision:
         person_id=row["person_id"],
         approval_request_id=row["approval_request_id"],
         floor_ids=tuple(row["floor_ids"] or ()),
+        draft_id=row["draft_id"],
+        draft_version=row["draft_version"],
+        content_digest=str(row["content_digest"] or ""),
     )
 
 
@@ -59,14 +62,15 @@ async def record_decision(adapter, ctx, decision: Decision) -> DecisionId:
         await session.execute(
             "insert into governor_decisions (id, tenant_id, action, account_id, outcome, "
             "decided_at, step, reason_en, reason_ar, use, interaction_id, person_id, "
-            "approval_request_id, floor_ids) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "approval_request_id, floor_ids, draft_id, draft_version, content_digest) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 decision.id, ctx.tenant_id, decision.action, decision.account_id,
                 decision.outcome.value, decision.decided_at,
                 decision.step.value if decision.step else None, reason_en, reason_ar,
                 decision.use.value if decision.use else None, decision.interaction_id,
                 decision.person_id, decision.approval_request_id, list(decision.floor_ids),
+                decision.draft_id, decision.draft_version, decision.content_digest,
             ),
         )
         return decision.id

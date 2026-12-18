@@ -37,6 +37,11 @@ class Permit:
     decision_id: UUID
     issued_at: datetime
     expires_at: datetime
+    #: The interaction, draft, version and text this leave is for. Empty when the action has no draft.
+    interaction_id: str = ""
+    draft_id: str = ""
+    draft_version: int = 0
+    content_digest: str = ""
 
     def __post_init__(self) -> None:
         if self.issued_at.tzinfo is None or self.expires_at.tzinfo is None:

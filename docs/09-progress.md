@@ -10,16 +10,17 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 18 Dec 2026, on branch `modules-step-5` (not pushed).
+*Last updated 18 Dec 2026, on branch `modules-step-5`.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5 and 1 are settled. A flow evaluates every
-stored condition and sends only its own action. A private interaction
-cannot become a public action. Findings 2, 3, 4, 7 and 8 are not settled.
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1 and 2 are settled. An approval binds one
+account, action, interaction, draft, version and content digest, and
+that approval is claimed before the send. Findings 3, 4, 7 and 8 are
+not settled.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -29,7 +30,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,029 pass, including the schema load when
+- **Tests:** 2,030 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -167,6 +168,10 @@ first part is its eight critical runtime findings, in this order:
    That is the stricter reading.
 4. An approval and its permit bind one account, action, interaction, draft,
    version and content digest, and that approval is claimed before the send.
+   **Settled.** `tests/test_runtime_repair.py` approves draft A, then
+   `reply_now` with draft B sends nothing and leaves A's approval open.
+   `reply_now` with A sends once, and the approval is already claimed when
+   the network is called. A second send is refused.
 5. One delivery claims the answer slot and the journal before any external
    call. A stale in-flight record is reconciled, not sent again.
 6. Intake, the desk, the governor's feature step and the moment before
@@ -597,6 +602,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 2. An approval of draft A does not send
+  draft B. The approval is claimed before the network is called. 2,030
+  tests. The schema loaded. Next: critical finding 3, one delivery must
+  claim the answer slot and the journal before any external call.
 - **18 Dec 2026**, step 14 finding 1. A flow runs its own action after
   every stored condition. A private interaction is not published. 2,029
   tests. The schema loaded. Next: critical finding 2, an approval must
