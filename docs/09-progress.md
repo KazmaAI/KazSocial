@@ -198,14 +198,18 @@ unknown token `wide`. The governor still names an unknown mode when that
 value is already present. That answer stays in the in-memory circuit test.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
-Personal path adds Bluesky with `add_module`.*
+Personal path adds Bluesky with `add_module`.
+Finding 31 is settled. `add_module` consults the organisation's stored
+governor settings only when the addition names a network. Adding an
+independent module such as `i18n` does not require the addition to
+include `governor`, and writes none of those settings.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,110 pass, including the schema load when
+- **Tests:** 2,111 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -824,6 +828,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 31. `add_module` consults the
+  organisation's stored governor settings only when the addition names a
+  network. Adding `i18n` where the circuit and the approval are already
+  set is accepted, and writes neither. 2,111 tests. 2,700 options, 114
+  wired. The schema loaded. Next: significant finding 32, inbound network
+  identity and interaction kinds are validated.
 - **18 Dec 2026**, step 14 finding 30. SQL checks a token against its
   declared choices and checks an integer's type when the setting has no
   numeric floor. The rules digest includes the choice list. 2,110 tests.

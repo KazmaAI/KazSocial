@@ -2233,6 +2233,11 @@ Still before wiring anything:
     and refuses a non-number for an integer even when both floors are
     absent. `kazmax_rules_digest` includes the list. Every declared
     setting is installed, including one with no numeric floor.
+    Finding 31 is settled. `add_module` consults the organisation's
+    stored governor settings only when the addition names a network.
+    Adding an independent module such as `i18n` to an organisation that
+    already set the circuit and the approval does not require the
+    addition to include `governor`, and writes none of those settings.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

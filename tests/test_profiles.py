@@ -616,6 +616,35 @@ def test_adding_a_network_keeps_governor_settings_the_organisation_already_set()
     assert "الجهة ضبطت" in sql
 
 
+def test_adding_a_module_that_is_not_a_network_ignores_stored_governor_settings() -> None:
+    """Stored governor values are consulted only for a network addition.
+
+    Adding ``i18n`` to an organisation that already set the circuit and the
+    approval does not require the addition to include ``governor``. The stored
+    values are not written again.
+    """
+    from kazmax.modules.profiles.services.profiles import add_module
+
+    tenant = "00000000-0000-7000-8000-000000000010"
+    written: list[str] = []
+
+    def stored(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return (
+            '[{"key": "governor.circuit.default", "value": "closed"},'
+            ' {"key": "governor.public_approval", "value": "required"}]'
+        )
+
+    resolved = add_module(
+        "i18n", {}, _MODULES, _REGISTRIES, tenant, written.append, query=stored,
+    )
+    assert "i18n" in resolved.modules
+    assert "kazmax_add_module" in written[0]
+    assert "governor.circuit.default" not in written[0]
+    assert "governor.public_approval" not in written[0]
+
+
 def test_a_caller_map_cannot_hide_or_change_a_stored_setting() -> None:
     """Settings come from kazmax_tenant_settings_json. A caller map is not an argument.
 

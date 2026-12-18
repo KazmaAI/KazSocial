@@ -962,10 +962,11 @@ def add_module(
                     "reset بقيمة true للبدء من جديد.")))
     examine_settings = dict(proposal)
     filled: set[str] = set()
-    for key in _GOVERNOR_SETTINGS:
-        if key not in examine_settings and key in stored:
-            examine_settings[key] = stored[key]
-            filled.add(key)
+    if _names_network(named, chosen):
+        for key in _GOVERNOR_SETTINGS:
+            if key not in examine_settings and key in stored:
+                examine_settings[key] = stored[key]
+                filled.add(key)
     addition = Profile(
         "addition", _say("Addition", "إضافة"), "1", "",
         named, chosen, turned_off, tuple(sorted(examine_settings.items())), (), inputs,
