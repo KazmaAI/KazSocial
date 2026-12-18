@@ -2056,7 +2056,10 @@ Still before wiring anything:
     outcome is not sent again. Two openers for one account, action,
     interaction, draft and version leave one pending request. The unique
     index is the claim, and the second insert returns the stored row.
-    Still open: a one-time code is consumed once.
+    Finding 8 is settled: one conditional update consumes an unspent,
+    unrevoked, unexpired code and stores the sender and the direct chat.
+    A second redemption cannot replace either. `redeem_code` takes the
+    direct chat. The desk does not write it afterwards.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

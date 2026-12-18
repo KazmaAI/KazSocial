@@ -206,11 +206,10 @@ class ApprovalDesk:
         connection = self._connection()
         if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
             return
-        link = await self._store.redeem_code(
+        await self._store.redeem_code(
             ctx, connection.id, message.text, message.sender_id, message.chat_type,
+            message.chat_id or "",
         )
-        if link is not None and message.chat_id:
-            await self._store.set_direct_chat(ctx, link.id, message.chat_id)
 
     async def _press(self, ctx: Context, message) -> None:
         payload = message.button_payload or ""

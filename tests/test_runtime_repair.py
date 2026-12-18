@@ -1125,3 +1125,116 @@ async def _wait_for_lock_waiters(conn, key: int, needed: int) -> None:
             return
         await asyncio.sleep(0.02)
     raise AssertionError("the two requests did not overlap")
+
+
+_CODE_TENANT = "00000000-0000-7000-8000-0000000000e7"
+
+
+def test_one_code_is_redeemed_once(ready: SimpleNamespace) -> None:
+    """Two redemptions of one code. Exactly one links, and it keeps that sender.
+
+    The review's failure: both read the outstanding code, then both update
+    the row by id. The second replaces the first sender and the direct chat.
+    The two calls use two connections. Both reach the update before either
+    runs it.
+    """
+    run(_one_redemption(ready))
+
+
+class _HoldLinkUpdates:
+    """Lets both redemptions reach the identity update before either runs it."""
+
+    def __init__(self, inner) -> None:
+        self._inner = inner
+        self._barrier = asyncio.Barrier(2)
+
+    async def transaction(self, ctx, work, **kwargs):
+        barrier = self._barrier
+
+        async def wrapped(session):
+            class Proxy:
+                async def _hold(self, sql: str) -> None:
+                    if sql.lstrip().lower().startswith(
+                        "update channel_links set external_user_id"
+                    ):
+                        await asyncio.wait_for(barrier.wait(), 15)
+
+                async def execute(self, sql, args=()):
+                    await self._hold(sql)
+                    return await session.execute(sql, args)
+
+                async def fetch_one(self, sql, args=()):
+                    await self._hold(sql)
+                    return await session.fetch_one(sql, args)
+
+                async def fetch_all(self, sql, args=()):
+                    return await session.fetch_all(sql, args)
+
+                async def fetch_value(self, sql, args=()):
+                    return await session.fetch_value(sql, args)
+
+            return await work(Proxy())
+
+        return await self._inner.transaction(ctx, wrapped, **kwargs)
+
+
+async def _one_redemption(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazmax.modules.channels.ports import ChatType
+
+    user, member, connection = new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_CODE_TENANT}', 'onetimecode', 'Code', 'رمز', 'company') "
+        "on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'code-member@madeup.test', 'code-member@madeup.test', 'Code')"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{_CODE_TENANT}', '{user}', 'active', 'Code')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, kind, name, status) values "
+        f"('{connection}', '{_CODE_TENANT}', 'staff.desk', 'codes', 'disabled')"
+    )
+    ctx = Context(
+        tenant_id=TenantId(UUID(_CODE_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="redeem-race",
+    )
+    issued = await PostgresChannelLinks({"database": ready.app}).issue_code(
+        ctx, member, "staff.desk", connection,
+    )
+    store = PostgresChannelLinks({"database": _HoldLinkUpdates(ready.app)})
+    barrier = asyncio.Barrier(2)
+
+    async def redeem(sender: str, chat: str):
+        await barrier.wait()
+        return await store.redeem_code(
+            ctx, connection, issued.code, sender, ChatType.DIRECT, chat,
+        )
+
+    first = asyncio.create_task(redeem("sender-a", "chat-a"))
+    second = asyncio.create_task(redeem("sender-b", "chat-b"))
+    results = await asyncio.gather(first, second, return_exceptions=True)
+    winners = [item for item in results if item is not None and not isinstance(item, Exception)]
+    assert winners and not any(isinstance(item, Exception) for item in results)
+    assert len(winners) == 1
+    winner = "sender-a" if winners[0].chat_user_id == "sender-a" else "sender-b"
+    winner_chat = "chat-a" if winner == "sender-a" else "chat-b"
+    loser = "sender-b" if winner == "sender-a" else "sender-a"
+    loser_chat = "chat-b" if winner == "sender-a" else "chat-a"
+    stored = await ready.app.transaction(ctx, lambda session: session.fetch_one(
+        "select external_user_id, external_chat_id from channel_links "
+        "where verified_at is not null and revoked_at is null",
+    ))
+    assert stored is not None
+    assert stored["external_user_id"] == winner
+    assert stored["external_chat_id"] == winner_chat
+    assert stored["external_user_id"] != loser
+    assert stored["external_chat_id"] != loser_chat
+    assert int(await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from channel_links where verified_at is not null and revoked_at is null",
+    ))) == 1

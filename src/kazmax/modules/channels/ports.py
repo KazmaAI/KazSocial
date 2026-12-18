@@ -915,10 +915,14 @@ class ChannelLinkStore(Port):
         code: str,
         chat_user_id: str,
         chat_type: ChatType,
+        direct_chat_id: str,
     ) -> ChannelLink | None:
-        """Link the sender, in one step.
+        """Link the sender and the direct chat, in one step.
 
-        A code seen in a group or on another app is burned, linking nobody.
+        The code is spent only when it is unspent, unrevoked and unexpired.
+        Both identities are stored in that same statement. A second redemption
+        cannot replace them. A code seen in a group or on another app is
+        burned, linking nobody.
         """
 
     @abstractmethod

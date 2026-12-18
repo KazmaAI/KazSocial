@@ -118,10 +118,10 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
 
     async def redeem_code(
         self, ctx: Context, connection_id: ChannelConnectionId, code: str,
-        chat_user_id: str, chat_type: ChatType,
+        chat_user_id: str, chat_type: ChatType, direct_chat_id: str,
     ) -> ChannelLink | None:
         digest = hashlib.sha256(code.strip().encode()).digest()
-        direct = chat_type == ChatType.DIRECT
+        direct = chat_type == ChatType.DIRECT and bool(direct_chat_id)
 
         async def work(session):
             kind_row = await session.fetch_one(
@@ -146,16 +146,27 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
                 return None
             same = str(match["connection_id"]) == str(connection_id)
             fresh = _fresh(match["code_expires_at"])
-            if not same or not direct or not fresh:
-                await _burn(session, match["id"])
+            if same and fresh and chat_type == ChatType.DIRECT and not direct_chat_id:
                 return None
+            if same and direct and fresh:
+                spent = await session.fetch_one(
+                    "update channel_links set external_user_id = %s, external_chat_id = %s, "
+                    "verified_at = now(), verification_code_hash = null "
+                    "where id = %s and verified_at is null and revoked_at is null "
+                    "and code_expires_at > now() and connection_id = %s "
+                    "and verification_code_hash = %s returning *",
+                    (chat_user_id, direct_chat_id, match["id"], connection_id, digest),
+                )
+                if spent is None:
+                    return None
+                return _link(spent, str(kind_row["kind"]))
             await session.execute(
-                "update channel_links set external_user_id = %s, external_chat_id = %s, "
-                "verified_at = now(), verification_code_hash = null where id = %s",
-                (chat_user_id, chat_user_id, match["id"]),
+                "update channel_links set verification_code_hash = null, revoked_at = now() "
+                "where id = %s and verified_at is null and revoked_at is null "
+                "and verification_code_hash = %s",
+                (match["id"], digest),
             )
-            row = await session.fetch_one("select * from channel_links where id = %s", (match["id"],))
-            return _link(row, str(kind_row["kind"]))
+            return None
 
         return await self._db().transaction(ctx, work)
 
@@ -237,13 +248,6 @@ def _fresh(expires) -> bool:
     if expires.tzinfo is None:
         expires = expires.replace(tzinfo=timezone.utc)
     return expires > datetime.now(timezone.utc)
-
-
-async def _burn(session, link_id) -> None:
-    await session.execute(
-        "update channel_links set verification_code_hash = null, revoked_at = now() where id = %s",
-        (link_id,),
-    )
 
 
 async def _within(session, kind: str, chat_user_id: str) -> bool:

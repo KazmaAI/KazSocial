@@ -509,26 +509,27 @@ async def _link_codes(ready: SimpleNamespace) -> None:
     )
     store = PostgresChannelLinks({"database": ready.app, "connection_id": second, "kind": "other.desk"})
     code = (await store.issue_code(ctx, member, "staff.desk", first)).code
-    linked = await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT)
+    linked = await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT, "sender")
     assert linked is not None and linked.status.value == "active"
-    assert await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT) is None
+    assert linked.direct_chat_id == "sender"
+    assert await store.redeem_code(ctx, first, code, "sender", ChatType.DIRECT, "sender") is None
     other = (await store.issue_code(ctx, member, "staff.desk", first)).code
-    assert await store.redeem_code(ctx, second, other, "sender-2", ChatType.DIRECT) is None
-    assert await store.redeem_code(ctx, first, other, "sender-2", ChatType.DIRECT) is None
+    assert await store.redeem_code(ctx, second, other, "sender-2", ChatType.DIRECT, "sender-2") is None
+    assert await store.redeem_code(ctx, first, other, "sender-2", ChatType.DIRECT, "sender-2") is None
     grouped = (await store.issue_code(ctx, member, "staff.desk", first)).code
-    assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.GROUP) is None
-    assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.DIRECT) is None
+    assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.GROUP, "group-3") is None
+    assert await store.redeem_code(ctx, first, grouped, "sender-3", ChatType.DIRECT, "sender-3") is None
     expiring = (await store.issue_code(ctx, member, "staff.desk", first)).code
     await ready.migrator.execute(
         "update channel_links set code_expires_at = now() - interval '1 minute' "
         "where verification_code_hash is not null"
     )
-    assert await store.redeem_code(ctx, first, expiring, "sender-4", ChatType.DIRECT) is None
+    assert await store.redeem_code(ctx, first, expiring, "sender-4", ChatType.DIRECT, "sender-4") is None
     for _ in range(5):
         assert await store.take_attempt(ctx, "staff.desk", "sender-5") is True
     assert await store.take_attempt(ctx, "staff.desk", "sender-5") is False
     blocked = (await store.issue_code(ctx, member, "staff.desk", first)).code
-    assert await store.redeem_code(ctx, first, blocked, "sender-5", ChatType.DIRECT) is None
+    assert await store.redeem_code(ctx, first, blocked, "sender-5", ChatType.DIRECT, "sender-5") is None
 
 
 async def telegram_send_refused(channel, connection) -> None:
@@ -686,17 +687,17 @@ async def _two_channels(ready: SimpleNamespace) -> None:
         id=alpha_id, kind="channel.alpha", name="alpha", adapter="channel.alpha",
     )
     code = await desk.issue_code(ctx, member)
-    assert await store.redeem_code(ctx, beta_id, code, "beta-user", ChatType.DIRECT) is None
-    assert await store.redeem_code(ctx, alpha_id, code, "alpha-user", ChatType.DIRECT) is None
+    assert await store.redeem_code(ctx, beta_id, code, "beta-user", ChatType.DIRECT, "chat-beta") is None
+    assert await store.redeem_code(ctx, alpha_id, code, "alpha-user", ChatType.DIRECT, "chat-alpha") is None
     fresh = await desk.issue_code(ctx, member)
-    linked = await store.redeem_code(ctx, alpha_id, fresh, "alpha-user", ChatType.DIRECT)
+    linked = await store.redeem_code(ctx, alpha_id, fresh, "alpha-user", ChatType.DIRECT, "chat-alpha")
     assert linked is not None and str(linked.connection_id) == str(alpha_id)
     await store.set_direct_chat(ctx, linked.id, "chat-alpha")
     desk.connection = ChannelConnection(
         id=beta_id, kind="channel.beta", name="beta", adapter="channel.beta",
     )
     other = await desk.issue_code(ctx, member)
-    other_link = await store.redeem_code(ctx, beta_id, other, "beta-user", ChatType.DIRECT)
+    other_link = await store.redeem_code(ctx, beta_id, other, "beta-user", ChatType.DIRECT, "chat-beta")
     assert other_link is not None and str(other_link.connection_id) == str(beta_id)
     await store.set_direct_chat(ctx, other_link.id, "chat-beta")
 
