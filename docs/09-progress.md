@@ -232,7 +232,11 @@ Finding 38 is settled. Both guides explain the transition from the starter
 to a working path. Each starter's tests wire one capability to its
 simulator through the runtime registry, and the guide fences are that
 starter text: `tests/test_doc_paths.py` runs them, and the copied packages
-run the same tests when they are installed.*
+run the same tests when they are installed.
+Finding 39 is settled. `kazmax.kernel.decisions` carries the decided
+numbers, versioned, so the check reads no repository checkout. An outside
+module records its own decision in `decisions.md` beside `module.toml`, and
+a test keeps the repository document in agreement with the packaged set.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,

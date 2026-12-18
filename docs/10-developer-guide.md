@@ -1033,9 +1033,12 @@ version. `kernel` is the range of KazmaX your manifest accepts, such as
 Contract state lives on the manifest. The keys are `contract`,
 `contract_fingerprint`, and `contract_decision`. Omitted, `contract` is
 `draft`. `frozen` needs a fingerprint and a `contract_decision` greater
-than zero, the decision in [docs/04-decisions.md](04-decisions.md). The
-starter omits the keys, so it stays `draft`. No separate file holds the
-contract. It becomes `frozen` only when a working path runs through it.
+than zero. The check knows KazmaX's decided numbers from the installed
+package, so it needs no repository checkout. An outside module records its
+own decision in `decisions.md` beside `module.toml`, with the same table: a
+row whose first cell is the number and whose last cell says **Decided**.
+The starter omits the keys, so it stays `draft`. No separate file holds
+the contract. It becomes `frozen` only when a working path runs through it.
 
 Step 9 proved these contracts on the simulator. They are the ones a
 working path has run through:

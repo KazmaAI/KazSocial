@@ -967,8 +967,10 @@ if __name__ == "guide_example":
 
 حالة العقد على البيان. المفاتيح هي `contract` و `contract_fingerprint` و
 `contract_decision`. إذا حُذفت، `contract` هو `draft`. `frozen` يحتاج
-بصمة و `contract_decision` أكبر من صفر، وهو القرار في
-[docs/04-decisions.md](04-decisions.md). القالب يحذف المفاتيح، فيبقى
+بصمة و `contract_decision` أكبر من صفر. يعرف الفحص أرقام قرارات KazmaX من
+الحزمة المثبّتة، فلا يحتاج نسخة المستودع. والوحدة الخارجية تسجّل قرارها في
+`decisions.md` بجانب `module.toml`، بالجدول نفسه: صف أول خانة فيه الرقم
+وآخر خانة تقول **Decided**. القالب يحذف المفاتيح، فيبقى
 `draft`. لا ملف منفصل يحمل العقد. يصبح `frozen` فقط عندما يمر به مسار
 يعمل.
 

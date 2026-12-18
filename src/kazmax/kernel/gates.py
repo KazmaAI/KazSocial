@@ -21,7 +21,7 @@ import re
 import sys
 import types
 import typing
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
@@ -752,9 +752,15 @@ def decided_numbers(decisions: str) -> frozenset[int]:
     return frozenset(out)
 
 
-def contract_problems(modules: Sequence[ModuleInfo], decisions: str) -> list[str]:
-    """A frozen module's ports change only together with a recorded, decided fingerprint."""
-    decided = decided_numbers(decisions)
+def contract_problems(
+    modules: Sequence[ModuleInfo], decisions: str, decided: Collection[int] = (),
+) -> list[str]:
+    """A frozen module's ports change only together with a recorded, decided fingerprint.
+
+    *decisions* is a decisions table. *decided* are numbers already known,
+    so a module outside this repository can record its own decision.
+    """
+    known = decided_numbers(decisions) | frozenset(decided)
     out = []
     for module in modules:
         man = module.manifest
@@ -765,9 +771,9 @@ def contract_problems(modules: Sequence[ModuleInfo], decisions: str) -> list[str
         if fingerprint != man.contract_fingerprint:
             out.append(f"{module.id}: its frozen ports changed; record the fingerprint {fingerprint} "
                        "and the decision that allows it")
-        if man.contract_decision not in decided:
-            out.append(f"{module.id}: decision {man.contract_decision} "
-                       "is not Decided in docs/04-decisions.md")
+        if man.contract_decision not in known:
+            out.append(f"{module.id}: decision {man.contract_decision} is not Decided "
+                       "in docs/04-decisions.md or the module's decisions.md")
     return sorted(out)
 
 

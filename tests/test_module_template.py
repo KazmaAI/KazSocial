@@ -579,3 +579,54 @@ def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeyp
                 if key == package or key.startswith(package + "."):
                     del sys.modules[key]
         importlib.invalidate_caches()
+
+
+def test_a_frozen_contract_checks_without_the_repository_checkout(
+    tmp_path: Path, sample_tree, monkeypatch,
+) -> None:
+    """A wheel has no docs/04-decisions.md. The decisions are package data.
+
+    The review's failure: the checker read the repository document through
+    its own file path, so an editable checkout passed and a clean wheel
+    refused the same frozen contract.
+    """
+    from kazmax.kernel.gates import contract_fingerprint
+    from kazmax.testing import support
+
+    ports = '"""Ports."""\nclass P:\n    def f(self) -> int: ...\n'
+    sample_tree.add(
+        "good", ports=ports,
+        extra=f'contract = "frozen"\ncontract_fingerprint = "{contract_fingerprint(ports)}"\n'
+              "contract_decision = 9\n",
+    )
+    module = sample_tree.modules()[0]
+    monkeypatch.setattr(
+        support, "__file__",
+        str(tmp_path / "site-packages" / "kazmax" / "testing" / "support.py"),
+    )
+    assert support._structure_problems(module, (module,)) == []
+
+
+def test_a_module_records_its_own_decision(tmp_path: Path, sample_tree, monkeypatch) -> None:
+    """An outside module's decisions.md counts, so it need not edit KazmaX."""
+    from kazmax.kernel.gates import contract_fingerprint
+    from kazmax.testing import support
+
+    ports = '"""Ports."""\nclass P:\n    def f(self) -> int: ...\n'
+    folder = sample_tree.add(
+        "good", ports=ports,
+        extra=f'contract = "frozen"\ncontract_fingerprint = "{contract_fingerprint(ports)}"\n'
+              "contract_decision = 71\n",
+    )
+    module = sample_tree.modules()[0]
+    monkeypatch.setattr(
+        support, "__file__",
+        str(tmp_path / "site-packages" / "kazmax" / "testing" / "support.py"),
+    )
+    assert any("decision 71" in item for item in support._structure_problems(module, (module,)))
+    (folder / "decisions.md").write_text(
+        "| # | Decision | Proposal | Status |\n|---|---|---|---|\n"
+        "| 71 | This module's contract | x | **Decided**, 19 Dec 2026 |\n",
+        encoding="utf-8",
+    )
+    assert support._structure_problems(module, (module,)) == []

@@ -187,17 +187,16 @@ def _own_options(module: ModuleInfo) -> list[object]:
 
 def _structure_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
     """Layer, kernel range, frozen fingerprint and option anchors."""
-    from pathlib import Path
-
+    from kazmax.kernel.decisions import DECIDED
     from kazmax.kernel.gates import contract_problems, dependency_problems
     from kazmax.options.anchors import problems as anchor_problems
     from kazmax.options.anchors import schema_tables
     from kazmax.options.registry import area_options
 
     out = [item for item in dependency_problems(installed) if item.startswith(module.id)]
-    decisions = Path(__file__).resolve().parents[3] / "docs" / "04-decisions.md"
-    text = decisions.read_text(encoding="utf-8") if decisions.is_file() else ""
-    out.extend(contract_problems((module,), text))
+    own = module.path / "decisions.md"
+    text = own.read_text(encoding="utf-8") if own.is_file() else ""
+    out.extend(contract_problems((module,), text, DECIDED))
     own = _own_options(module)
     if not own:
         return out

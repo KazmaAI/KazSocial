@@ -2278,6 +2278,11 @@ Still before wiring anything:
     functions as runnable fences. The copied packages run them in
     `test_each_template_installs_and_checks_clean`, and the guides' fences
     run in `tests/test_doc_paths.py`.
+    Finding 39 is settled. `kazmax.kernel.decisions` carries the decided
+    numbers with a version, so the check reads no repository document. An
+    outside module records its own decision in `decisions.md` beside its
+    `module.toml`. The repository document still agrees with the packaged
+    set, and a test says so.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

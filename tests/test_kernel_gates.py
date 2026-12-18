@@ -473,6 +473,14 @@ def test_a_docstring_does_not_change_a_contract() -> None:
     assert gates.contract_fingerprint(a) != gates.contract_fingerprint(c)
 
 
+def test_the_packaged_decisions_match_the_document() -> None:
+    """The wheel carries the decided numbers, and the document agrees."""
+    from kazmax.kernel.decisions import DECIDED, DECISIONS_VERSION
+
+    assert DECISIONS_VERSION >= 1
+    assert DECIDED == gates.decided_numbers(DECISIONS)
+
+
 def test_decided_numbers_are_read_from_the_decisions_table() -> None:
     text = ("| # | Decision | Proposal | Status |\n|---|---|---|---|\n"
             "| 1 | Name | x | Open |\n| 9 | Client | y | **Decided**, 10 Dec 2026 |\n"
@@ -494,7 +502,7 @@ def test_contract_checker_catches_unrecorded_changes(sample_tree: SampleTree) ->
     assert found == [
         f"changed: its frozen ports changed; record the fingerprint {changed} "
         "and the decision that allows it",
-        "undecided: decision 99 is not Decided in docs/04-decisions.md",
+        "undecided: decision 99 is not Decided in docs/04-decisions.md or the module's decisions.md",
     ]
 
 
