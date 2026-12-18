@@ -72,10 +72,12 @@ class PostgresChannelStore(Adapter, ChannelStore):
         self._not_wired()
 
 
-#: A sender may try this many codes. The next attempt is refused.
+#: A sender may try this many codes in one window. The next attempt is refused.
 ATTEMPT_LIMIT = 5
 #: A code lasts this long. After that, redeeming it burns it.
 CODE_TTL = timedelta(minutes=15)
+#: Attempts older than this window are forgotten, and a verified link clears them.
+ATTEMPT_WINDOW = timedelta(minutes=15)
 
 
 class PostgresChannelLinks(Adapter, ChannelLinkStore):
@@ -159,6 +161,10 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
                 )
                 if spent is None:
                     return None
+                await session.execute(
+                    "delete from channel_link_attempts where kind = %s and chat_user_id = %s",
+                    (str(kind_row["kind"]), chat_user_id),
+                )
                 return _link(spent, str(kind_row["kind"]))
             await session.execute(
                 "update channel_links set verification_code_hash = null, revoked_at = now() "
@@ -173,10 +179,16 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
     async def take_attempt(self, ctx: Context, kind: str, chat_user_id: str) -> bool:
         async def work(session):
             row = await session.fetch_one(
-                "insert into channel_link_attempts (id, tenant_id, kind, chat_user_id, attempts) "
-                "values (%s, %s, %s, %s, 1) on conflict (tenant_id, kind, chat_user_id) "
-                "do update set attempts = channel_link_attempts.attempts + 1 returning attempts",
-                (new_id(), ctx.tenant_id, kind, chat_user_id),
+                "insert into channel_link_attempts "
+                "(id, tenant_id, kind, chat_user_id, attempts, window_started_at) "
+                "values (%s, %s, %s, %s, 1, now()) on conflict (tenant_id, kind, chat_user_id) "
+                "do update set "
+                "attempts = case when channel_link_attempts.window_started_at <= now() - %s "
+                "then 1 else channel_link_attempts.attempts + 1 end, "
+                "window_started_at = case when "
+                "channel_link_attempts.window_started_at <= now() - %s "
+                "then now() else channel_link_attempts.window_started_at end returning attempts",
+                (new_id(), ctx.tenant_id, kind, chat_user_id, ATTEMPT_WINDOW, ATTEMPT_WINDOW),
             )
             return int(row["attempts"]) <= ATTEMPT_LIMIT
 
@@ -198,6 +210,22 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
     async def links_of(self, ctx: Context, member_id: MemberId) -> tuple[ChannelLink, ...]:
         page = await self.list_links(ctx, PageRequest(limit=200))
         return tuple(item for item in page.items if str(item.member_id) == str(member_id))
+
+    async def card_recipients(
+        self, ctx: Context, connection_id: ChannelConnectionId,
+    ) -> tuple[ChannelLink, ...]:
+        async def work(session):
+            rows = await session.fetch_all(
+                "select l.*, c.kind from channel_links l "
+                "join channel_connections c on c.tenant_id = l.tenant_id and c.id = l.connection_id "
+                "where l.connection_id = %s and l.verified_at is not null "
+                "and l.revoked_at is null and l.external_chat_id is not null "
+                "order by l.created_at, l.id",
+                (connection_id,),
+            )
+            return tuple(_link(row, str(row["kind"])) for row in rows)
+
+        return await self._db().transaction(ctx, work)
 
     async def list_links(
         self, ctx: Context, page: PageRequest, kind: str | None = None,
@@ -252,10 +280,18 @@ def _fresh(expires) -> bool:
 
 async def _within(session, kind: str, chat_user_id: str) -> bool:
     row = await session.fetch_one(
-        "select attempts from channel_link_attempts where kind = %s and chat_user_id = %s",
+        "select attempts, window_started_at from channel_link_attempts "
+        "where kind = %s and chat_user_id = %s",
         (kind, chat_user_id),
     )
-    return row is None or int(row["attempts"]) <= ATTEMPT_LIMIT
+    if row is None:
+        return True
+    started = row["window_started_at"]
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    if started <= datetime.now(timezone.utc) - ATTEMPT_WINDOW:
+        return True
+    return int(row["attempts"]) <= ATTEMPT_LIMIT
 
 
 def _link(row, kind: str) -> ChannelLink:

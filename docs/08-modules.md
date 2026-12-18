@@ -2249,6 +2249,12 @@ Still before wiring anything:
     handle records nothing. A trigger on `conv_handles` refuses an insert
     while that person's tombstone applies. After a lift, a new handle is
     recorded again.
+    Finding 34 is settled. The desk asks `card_recipients` for the active
+    links with a direct chat on its own connection, in one database read,
+    so another connection's old links cannot fill a page and hide a
+    reviewer. Only a linking request takes an attempt: a code, or a link
+    command with a code. An attempt counts inside a 15 minute window, and
+    a verified link clears the count.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

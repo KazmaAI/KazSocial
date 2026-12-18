@@ -3931,3 +3931,153 @@ async def _handle_history(ready: SimpleNamespace, world, person_id) -> list[str]
         return [str(row["handle"]) for row in rows]
 
     return await ready.app.transaction(world.ctx, work)
+
+
+_LINK_TENANT = "00000000-0000-7000-8000-0000000001e1"
+_LINK_WORKSPACE = "00000000-0000-7000-8000-0000000001e2"
+
+
+def test_a_reviewer_beyond_the_first_page_still_gets_a_card(ready: SimpleNamespace) -> None:
+    """The review's failure: 200 old links filled the page and the reviewer was dropped.
+
+    The desk read one page of 200 links and filtered by connection afterwards.
+    The eligible links are asked of the database for this connection, so every
+    one of them is a recipient.
+    """
+    run(_recipients_not_omitted(ready))
+
+
+async def _recipients_not_omitted(ready: SimpleNamespace) -> None:
+    world = await _link_world(ready)
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, external_user_id, "
+        "external_chat_id, verified_at, created_at) select gen_random_uuid(), "
+        f"'{_LINK_TENANT}', '{world.member}', '{world.other}', 'old-' || n, 'chat-' || n, "
+        "now(), now() - interval '1 day' + n * interval '1 second' "
+        "from generate_series(1, 200) n"
+    )
+    ours = new_id()
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, external_user_id, "
+        "external_chat_id, verified_at, created_at) values "
+        f"('{ours}', '{_LINK_TENANT}', '{world.member}', '{world.connection}', "
+        "'staff-card', 'chat-card', now(), now())"
+    )
+    links = await world.desk._links(world.ctx)
+    assert [str(link.id) for link in links] == [str(ours)]
+    assert links[0].direct_chat_id == "chat-card"
+
+
+def test_ordinary_text_does_not_use_up_linking_attempts(ready: SimpleNamespace) -> None:
+    """The review's failure: five ordinary messages permanently blocked linking.
+
+    Every non-button text counted as an attempt. Only an explicit linking
+    request (a code, or /link with a code) takes one.
+    """
+    run(_ordinary_text_keeps_attempts(ready))
+
+
+async def _ordinary_text_keeps_attempts(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+
+    world = await _link_world(ready)
+    message = IncomingMessage(
+        kind=MessageKind.TEXT, chat_id="chat", chat_type=ChatType.DIRECT,
+        sender_id="sender-text", external_id=new_id(), received_at=datetime.now(timezone.utc),
+        text="hello, how are you?",
+    )
+    for _ in range(5):
+        await world.desk._link(world.ctx, message)
+    assert await world.store.take_attempt(world.ctx, "channel.telegram", "sender-text") is True
+
+
+def test_an_attempt_window_resets_and_a_verified_link_clears_it(ready: SimpleNamespace) -> None:
+    """The review's failure: the attempt counter had no expiry and no reset.
+
+    A sender is blocked for a bounded window, not forever, and a verified
+    link clears the count.
+    """
+    run(_attempt_window(ready))
+
+
+async def _attempt_window(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.ports import ChatType
+
+    world = await _link_world(ready)
+    for _ in range(5):
+        assert await world.store.take_attempt(world.ctx, "channel.telegram", "sender-win") is True
+    assert await world.store.take_attempt(world.ctx, "channel.telegram", "sender-win") is False
+    await ready.migrator.execute(
+        "update channel_link_attempts set window_started_at = now() - interval '1 hour' "
+        "where chat_user_id = 'sender-win'"
+    )
+    assert await world.store.take_attempt(world.ctx, "channel.telegram", "sender-win") is True
+    code = (await world.store.issue_code(
+        world.ctx, world.member, "channel.telegram", world.connection,
+    )).code
+    for _ in range(4):
+        await world.store.take_attempt(world.ctx, "channel.telegram", "sender-link")
+    linked = await world.store.redeem_code(
+        world.ctx, world.connection, code, "sender-link", ChatType.DIRECT, "sender-link",
+    )
+    assert linked is not None
+    assert await _attempts(ready, world, "sender-link") == 0
+
+
+async def _attempts(ready: SimpleNamespace, world, chat_user_id: str) -> int:
+    async def work(session):
+        return await session.fetch_value(
+            "select coalesce(max(attempts), 0) from channel_link_attempts "
+            "where tenant_id = %s and chat_user_id = %s",
+            (world.ctx.tenant_id, chat_user_id),
+        )
+
+    return int(await ready.app.transaction(world.ctx, work))
+
+
+async def _link_world(ready: SimpleNamespace):
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazmax.modules.channels.ports import ChannelConnection
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_LINK_TENANT}', 'linkdesk', 'Link', 'ربط', 'individual') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_LINK_WORKSPACE}', '{_LINK_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    user, member = new_id(), new_id()
+    email = f"link-{uuid4().hex[:8]}@madeup.test"
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', '{email}', '{email}', 'Link') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{_LINK_TENANT}', '{user}', 'active', 'Link') on conflict (id) do nothing"
+    )
+    connection, other = new_id(), new_id()
+    run_id = uuid4().hex[:6]
+    for item, name in ((connection, f"desk-{run_id}"), (other, f"old-{run_id}")):
+        await ready.migrator.execute(
+            "insert into channel_connections (id, tenant_id, kind, name, status) values "
+            f"('{item}', '{_LINK_TENANT}', 'channel.telegram', '{name}', 'disabled') "
+            "on conflict (id) do nothing"
+        )
+    ctx = Context(
+        tenant_id=TenantId(UUID(_LINK_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="links", workspace_id=UUID(_LINK_WORKSPACE),
+    )
+    store = PostgresChannelLinks({"database": ready.app})
+    desk = ApprovalDesk(
+        ready.app, None, None, None, links=store, registries=ready.started.registries,
+    )
+    desk.connection = ChannelConnection(
+        id=connection, kind="channel.telegram", name="desk", adapter="channel.telegram",
+    )
+    return SimpleNamespace(
+        ctx=ctx, store=store, desk=desk, member=member, connection=connection, other=other,
+    )

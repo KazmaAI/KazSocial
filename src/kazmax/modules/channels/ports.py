@@ -938,6 +938,12 @@ class ChannelLinkStore(Port):
         """A member's linked chat identities."""
 
     @abstractmethod
+    async def card_recipients(
+        self, ctx: Context, connection_id: ChannelConnectionId,
+    ) -> tuple[ChannelLink, ...]:
+        """Every active link with a direct chat on one connection, in one read."""
+
+    @abstractmethod
     async def list_links(
         self, ctx: Context, page: PageRequest, kind: str | None = None
     ) -> PageOf[ChannelLink]:

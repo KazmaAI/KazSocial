@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
@@ -14,7 +15,7 @@ from kazmax.modules.effects.ports import EffectIntent
 from kazmax.modules.security.ports import parse_secret_uri
 from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazmax.modules.channels.ports import (
-    Button, ChannelConnection, LinkStatus, MessageKind, OutgoingCard,
+    Button, ChannelConnection, MessageKind, OutgoingCard,
 )
 from kazmax.modules.conversations.ports import ProposedAction
 
@@ -22,6 +23,22 @@ from kazmax.modules.conversations.ports import ProposedAction
 def card_effect_key(request_id, link_id) -> str:
     """One journal key for one approval request and one member link."""
     return f"channel.card:{request_id}:{link_id}"
+
+
+#: A link code is what ``issue_code`` makes: eight lowercase hex characters.
+_LINK_CODE = re.compile(r"[0-9a-f]{8}")
+
+
+def is_link_request(message) -> bool:
+    """Whether a message asks to link: a code, or a link command with a code."""
+    words = (message.text or "").strip().split()
+    if getattr(message, "command", None):
+        words = [str(message.command), *(str(arg) for arg in message.args)]
+    if not words:
+        return False
+    if words[0].lower().lstrip("/") == "link":
+        words = words[1:]
+    return len(words) == 1 and _LINK_CODE.fullmatch(words[0].strip().lower()) is not None
 
 
 class ApprovalDesk:
@@ -218,6 +235,8 @@ class ApprovalDesk:
         return self._channel
 
     async def _link(self, ctx: Context, message) -> None:
+        if not is_link_request(message):
+            return
         connection = self._connection()
         if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
             return
@@ -288,12 +307,7 @@ class ApprovalDesk:
 
     async def _links(self, ctx: Context):
         connection = self._connection()
-        page = await self._store.list_links(ctx, PageRequest(limit=200), connection.kind)
-        return tuple(
-            link for link in page.items
-            if str(link.connection_id) == str(connection.id) and link.status is LinkStatus.ACTIVE
-            and link.direct_chat_id
-        )
+        return await self._store.card_recipients(ctx, connection.id)
 
     async def _insert_card(self, ctx, request_id, link, draft_id, number, card_id) -> None:
         async def work(session):

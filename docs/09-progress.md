@@ -211,7 +211,12 @@ the account's stored network before it writes.
 Finding 33 is settled. Handle history is written from the stored person
 row, so a tombstoned person's blank handle records nothing, and a trigger
 on `conv_handles` refuses a direct insert while the tombstone applies.
-After a lift, a new handle is recorded again.*
+After a lift, a new handle is recorded again.
+Finding 34 is settled. The desk reads the active links with a direct chat
+for its own connection from the database, in one query, so an old
+connection's links cannot fill a page and hide a reviewer. Only a linking
+request takes an attempt, the count expires after 15 minutes, and a
+verified link clears it.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
