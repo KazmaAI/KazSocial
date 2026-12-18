@@ -2035,6 +2035,9 @@ Still before wiring anything:
     module and its options off, deletes no rows, and keeps that module's
     floors applying. Reset remains the way to start over. The guides, in
     both languages, say this instead of writing one combined profile.
+    `profiles.load`, `profiles.validate` and `profiles.apply` are wired.
+    `running_stub_problems` is empty. A service that runs while its option
+    is still a stub fails that gate.
 14. Repair the second outside review. The review is
     [docs/reviews/2026-12-18-codex-second-review.md](reviews/2026-12-18-codex-second-review.md),
     copied unchanged on 18 Dec 2026. The first part is the eight critical

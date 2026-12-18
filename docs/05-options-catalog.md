@@ -48,8 +48,8 @@ calling it raises `NotWired`.
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
-| profiles | 15 | 3 | 12 |
-| **all** | **2698** | **109** | **2589** |
+| profiles | 15 | 6 | 9 |
+| **all** | **2698** | **112** | **2586** |
 
 ## core
 
@@ -2924,8 +2924,8 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `profiles.add_module` | Add a module to an organisation | إضافة وحدة إلى جهة | wired | `py:kazmax.modules.profiles.services.profiles:add_module` |
-| `profiles.apply` | Apply a profile | تطبيق ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:apply_profile` |
-| `profiles.load` | Load a profile | تحميل ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:load_profile` |
+| `profiles.apply` | Apply a profile | تطبيق ملف تعريف | wired | `py:kazmax.modules.profiles.services.profiles:apply_profile` |
+| `profiles.load` | Load a profile | تحميل ملف تعريف | wired | `py:kazmax.modules.profiles.services.profiles:load_profile` |
 | `profiles.remove_module` | Remove a module from an organisation | إزالة وحدة من جهة | wired | `py:kazmax.modules.profiles.services.profiles:remove_module` |
 | `profiles.rules.install` | Install the rules at start | تثبيت القواعد عند البدء | wired | `py:kazmax.modules.profiles.services.profiles:install_rules_at_start` |
 | `profiles.table.profile_installs` | Table: profile installs | جدول: تطبيقات الملفات | stub | `table:profile_installs` |
@@ -2937,4 +2937,4 @@ calling it raises `NotWired`.
 | `profiles.table.profile_rule_installs` | Table: installed rules | جدول: القواعد المثبّتة | stub | `table:profile_rule_installs` |
 | `profiles.table.public_actions` | Table: public actions | جدول: الأفعال العلنية | stub | `table:public_actions` |
 | `profiles.table.setting_bounds` | Table: setting floors | جدول: حدود الإعدادات | stub | `table:setting_bounds` |
-| `profiles.validate` | Check a profile | التحقق من ملف تعريف | stub | `py:kazmax.modules.profiles.services.profiles:problems` |
+| `profiles.validate` | Check a profile | التحقق من ملف تعريف | wired | `py:kazmax.modules.profiles.services.profiles:problems` |

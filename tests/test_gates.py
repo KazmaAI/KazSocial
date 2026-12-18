@@ -272,10 +272,9 @@ def test_a_module_level_service_that_runs_while_stub_is_caught() -> None:
 
     ``stub_problems`` builds adapter classes and calls port methods. It does
     not see a service function. This check reads the function and does not
-    call it. ``profiles.load``, ``profiles.validate`` and ``profiles.apply``
-    stay in the list: they run, and those options stay stub until a path
-    freezes them. A new name in that list fails this test. ``add_module``
-    and ``remove_module`` are wired, so they are not in it.
+    call it. The list is empty. A new name in it fails this test.
+    ``profiles.load``, ``profiles.validate`` and ``profiles.apply`` are wired,
+    as are ``add_module`` and ``remove_module``.
     """
     where = f"py:{__name__}:"
     returns = Option("sample.returns", Area.CORE, B, where + "_service_returns", Status.STUB)
@@ -284,8 +283,7 @@ def test_a_module_level_service_that_runs_while_stub_is_caught() -> None:
     assert gates.running_stub_problems([returns]) == ["sample.returns"]
     assert gates.running_stub_problems([raises]) == []
     assert gates.running_stub_problems([wired]) == []
-    found = gates.running_stub_problems(all_options())
-    assert found == ["profiles.apply", "profiles.load", "profiles.validate"]
+    assert gates.running_stub_problems(all_options()) == []
 
 
 def test_stub_that_does_not_raise_is_caught() -> None:

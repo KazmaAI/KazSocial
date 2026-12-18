@@ -11,9 +11,12 @@ _CHECK = "py:kazmax.modules.profiles.services.profiles:problems"
 _APPLY = "py:kazmax.modules.profiles.services.profiles:apply_profile"
 
 OPTIONS: tuple[Option, ...] = (
-    Option(_M + ".load", _M, B("Load a profile", "تحميل ملف تعريف"), _LOAD),
-    Option(_M + ".validate", _M, B("Check a profile", "التحقق من ملف تعريف"), _CHECK),
-    Option(_M + ".apply", _M, B("Apply a profile", "تطبيق ملف تعريف"), _APPLY),
+    Option(_M + ".load", _M, B("Load a profile", "تحميل ملف تعريف"), _LOAD, status=Status.WIRED),
+    Option(
+        _M + ".validate", _M, B("Check a profile", "التحقق من ملف تعريف"), _CHECK,
+        status=Status.WIRED,
+    ),
+    Option(_M + ".apply", _M, B("Apply a profile", "تطبيق ملف تعريف"), _APPLY, status=Status.WIRED),
     Option(
         _M + ".add_module", _M,
         B("Add a module to an organisation", "إضافة وحدة إلى جهة"),

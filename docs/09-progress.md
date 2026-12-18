@@ -93,7 +93,8 @@ Personal path adds Bluesky with `add_module`.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,698 options in the
-  catalogue (109 wired). `profiles.add_module` and `profiles.remove_module`
+  catalogue (112 wired). `profiles.load`, `profiles.validate`,
+  `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
   and `slack.send_card`. `profiles` holds the loader and the validator. `plugins` holds
@@ -193,11 +194,9 @@ reads that function again and still refuses a different value.
 The adapter gate `stub_problems` does not see a service function. It builds
 adapter classes and calls port methods. A module-level check,
 `running_stub_problems`, reads a stub function and reports it when the
-function does not call `not_wired`. It does not call the function. The
-list that remains is `profiles.load`, `profiles.validate` and
-`profiles.apply`: they run, and those options stay stub until a path
-freezes them. A new name in that list fails the test. `add_module` and
-`remove_module` are not in it.
+function does not call `not_wired`. It does not call the function.
+`profiles.load`, `profiles.validate` and `profiles.apply` are wired, so
+the list is empty. A new name in it fails the test.
 
 Step 14 is the repair of the second outside review. The review is
 `docs/reviews/2026-12-18-codex-second-review.md`, copied unchanged. The
@@ -692,6 +691,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 13 leftover. `profiles.load`, `profiles.validate`
+  and `profiles.apply` are wired. `running_stub_problems` is empty, and a
+  new running stub fails the gate. 2,061 tests. 2,698 options, 112 wired.
+  The schema loaded. Next: high finding 15, a committed cursor cannot skip
+  unfinished work.
 - **18 Dec 2026**, step 14 finding 14. A private send agrees on the account,
   the person and the thread. Intake stores the thread. A closed reply
   window needs this account's approved template. 2,061 tests. The schema
