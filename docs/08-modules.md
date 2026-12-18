@@ -2074,6 +2074,11 @@ Still before wiring anything:
     send the draft to anyone else. Finding 11 is settled: a press must
     match the card's link, and the channel recorded at issue does not
     change.
+    Finding 12 is settled: a refused or unknown send is not a completed
+    run. The waiting run stores that outcome. A refused send releases its
+    answer slot. An unknown send keeps the slot. The approval is marked
+    sent only when the send is done. The permit still claims the approval
+    before the call, and that claim cannot be cleared.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

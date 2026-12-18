@@ -300,12 +300,7 @@ class FlowService:
         )
         if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
             return FlowRunId(new_id()), result
-        if result.outcome is Outcome.UNKNOWN:
-            status = FlowRunStatus.UNKNOWN
-        elif result.outcome is Outcome.DONE:
-            status = FlowRunStatus.DONE
-        else:
-            status = FlowRunStatus.FAILED
+        status = _settled_status(result)
         run = FlowRun(
             id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id, action_id=flow_action,
             status=status, ask_kind=AskKind.QUESTION, interaction_id=interaction.id,
@@ -323,7 +318,11 @@ class FlowService:
             answer_id=answer_id,
         )
         await self._store.start_run(ctx, run)
-        if decision.approval_request_id is not None and self._approvals is not None:
+        if (
+            status is FlowRunStatus.DONE
+            and decision.approval_request_id is not None
+            and self._approvals is not None
+        ):
             await self._approvals.mark_sent(ctx, decision.approval_request_id)
         return run.id, result
 
@@ -355,11 +354,20 @@ class FlowService:
             )
         permit = await self._governor.permit(ctx, decision.id)
         _require_bound_permit(permit, interaction, draft, version, "conversations.reply")
-        _answer_id, _post_key, result = await self._deliver(
+        _answer_id, post_key, result = await self._deliver(
             ctx, interaction, draft, version, "conversations.reply", interaction.person_id, permit,
         )
-        await self._store.finish_waiting(ctx, waiting.id, decision.id)
-        if self._approvals is not None:
+        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
+            return result
+        status = _settled_status(result)
+        await self._store.finish_waiting(ctx, waiting.id, decision.id, status)
+        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+            await self._store.release_answer(ctx, interaction.account_id, post_key)
+        elif (
+            status is FlowRunStatus.DONE
+            and self._approvals is not None
+            and decision.approval_request_id is not None
+        ):
             await self._approvals.mark_sent(ctx, decision.approval_request_id)
         return result
 
@@ -620,6 +628,17 @@ class FlowService:
             "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
             policy_id="runtime.dispatch",
         )
+
+
+def _settled_status(result: EffectResult) -> FlowRunStatus:
+    """The run status for a delivery that has a result. Unknown stays unknown."""
+    if result.outcome is Outcome.DONE:
+        return FlowRunStatus.DONE
+    if result.outcome is Outcome.UNKNOWN:
+        return FlowRunStatus.UNKNOWN
+    if result.outcome is Outcome.REFUSED:
+        return FlowRunStatus.REFUSED
+    return FlowRunStatus.FAILED
 
 
 def _require_bound_permit(permit, interaction, draft, version, network_action: str) -> None:

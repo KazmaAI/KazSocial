@@ -170,25 +170,55 @@ async def _insert_run(session, ctx, run: FlowRun) -> None:
     )
 
 
-async def finish_waiting(adapter, ctx, run_id, decision_id) -> None:
-    async def work(session):
-        await session.execute(
-            "update flow_runs set status = 'done', decision_id = %s "
-            "where id = %s and status = 'waiting_for_approval'",
-            (decision_id, run_id),
+_SETTLED = frozenset({"done", "refused", "failed", "unknown"})
+
+
+async def finish_waiting(adapter, ctx, run_id, decision_id, status: FlowRunStatus) -> None:
+    """Record the delivery outcome. A waiting run is the only row that changes."""
+    if status.value not in _SETTLED:
+        raise ConfigError(
+            "A waiting run settles to done, refused, failed or unknown. "
+            "تشغيل الانتظار يستقر على تم أو رفض أو فشل أو غير معروف.",
         )
+
+    async def work(session):
+        updated = await session.fetch_value(
+            "update flow_runs set status = %s, decision_id = %s "
+            "where id = %s and status = 'waiting_for_approval' returning id",
+            (status.value, decision_id, run_id),
+        )
+        if updated is None:
+            raise ConfigError("The waiting run was not settled. لم يُغلق تشغيل الانتظار.")
 
     await _db(adapter).transaction(ctx, work)
 
 
 async def release_answer(adapter, ctx, account_id, post_key: str) -> None:
+    """Drop the slot when every run on it is refused or failed. The run stays.
+
+    A done, unknown, or still-waiting run keeps the slot. The link is cleared
+    before the delete, so the refused run is not removed with the slot.
+    """
+
     async def work(session):
-        await session.execute(
-            "delete from flow_answers where account_id = %s and post_key = %s "
-            "and not exists (select 1 from flow_runs where answer_id = flow_answers.id "
-            "and status in ('queued', 'running', 'waiting_for_approval', 'done', 'unknown'))",
-            (account_id, post_key),
+        row = await session.fetch_one(
+            "select id from flow_answers "
+            "where tenant_id = %s and account_id = %s and post_key = %s for update",
+            (ctx.tenant_id, account_id, post_key),
         )
+        if row is None:
+            return
+        held = await session.fetch_value(
+            "select count(*) from flow_runs where answer_id = %s "
+            "and status not in ('refused', 'failed')",
+            (row["id"],),
+        )
+        if int(held or 0) > 0:
+            return
+        await session.execute(
+            "update flow_runs set answer_id = null where answer_id = %s", (row["id"],),
+        )
+        await session.execute("delete from flow_answers where id = %s", (row["id"],))
 
     await _db(adapter).transaction(ctx, work)
 

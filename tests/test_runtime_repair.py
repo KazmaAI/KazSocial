@@ -46,7 +46,9 @@ from kazmax.modules.conversations.ports import (
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
 from kazmax.modules.effects.services.service import EffectService
 from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazmax.modules.flows.ports import (
+    AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus, FlowStatus,
+)
 from kazmax.modules.flows.services.loop import FlowService
 from kazmax.modules.governor.ports import ApprovalPolicyId
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
@@ -77,6 +79,8 @@ _DESK_TENANT = "00000000-0000-7000-8000-0000000000f6"
 _DESK_WORKSPACE = "00000000-0000-7000-8000-0000000000f7"
 _LINK_TENANT = "00000000-0000-7000-8000-0000000000f8"
 _LINK_WORKSPACE = "00000000-0000-7000-8000-0000000000f9"
+_OUTCOME_TENANT = "00000000-0000-7000-8000-0000000001a1"
+_OUTCOME_WORKSPACE = "00000000-0000-7000-8000-0000000001a2"
 
 
 def _listen() -> SimpleNamespace:
@@ -1643,6 +1647,180 @@ async def _member(ready, tenant: str, name: str):
         f"('{member}', '{tenant}', '{user}', 'active', '{name}')"
     )
     return member
+
+
+def test_a_refused_or_unknown_approval_is_not_recorded_as_done(ready: SimpleNamespace) -> None:
+    """A refused or unknown send after approval is not a completed run.
+
+    The review's failure: ``_publish_approved`` calls ``finish_waiting`` and
+    ``mark_sent`` after ``_deliver`` whatever the network returned. A refused
+    send and an unknown send both become a done run, and the approval is
+    marked sent. An unknown send has no established execution.
+    """
+    run(_approval_outcomes(ready))
+
+
+class _OutcomeSender:
+    """A network that allows every floor and returns one fixed outcome."""
+
+    def __init__(self, floors: tuple[str, ...], outcome: Outcome) -> None:
+        self._floors = floors
+        self._outcome = outcome
+        self.sent: list[str] = []
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to
+        self.sent.append(content.text)
+        return EffectResult(self._outcome, content.extras["effect_id"], external_id="out-1")
+
+
+class _SentRecord:
+    """The desk's ``mark_sent``. It records the call, then stores the execution."""
+
+    def __init__(self, executed) -> None:
+        self.calls: list = []
+        self._executed = executed
+
+    async def mark_sent(self, ctx, request_id) -> None:
+        self.calls.append(request_id)
+        await self._executed(ctx, request_id)
+
+
+async def _approval_outcomes(ready: SimpleNamespace) -> None:
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_OUTCOME_TENANT}', 'outcome', 'Outcome', 'نتيجة', 'company') "
+        "on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_OUTCOME_WORKSPACE}', '{_OUTCOME_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.company"], profiles, ready.started.modules, ready.started.registries,
+        _OUTCOME_TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    await ready.migrator.execute(
+        "insert into approval_policies "
+        "(id, tenant_id, action, required_approvals, priority, second_approver) "
+        f"values ('{new_id()}', '{_OUTCOME_TENANT}', 'conversations.reply', 1, 0, false)"
+    )
+    refused = await _one_approved_send(ready, "refused", Outcome.REFUSED)
+    unknown = await _one_approved_send(ready, "unknown", Outcome.UNKNOWN)
+    done = await _one_approved_send(ready, "done", Outcome.DONE)
+    assert refused["status"] == "refused"
+    assert refused["run_kept"] == "1"
+    assert refused["slot"] == "0"
+    assert refused["marked"] == []
+    assert unknown["status"] == "unknown"
+    assert unknown["slot"] == "1"
+    assert unknown["marked"] == []
+    assert done["status"] == "done"
+    assert done["slot"] == "1"
+    assert done["marked"] == [done["request"]]
+
+
+async def _one_approved_send(ready: SimpleNamespace, label: str, outcome: Outcome) -> dict:
+    ctx = Context(
+        tenant_id=TenantId(UUID(_OUTCOME_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id=f"outcome-{label}", workspace_id=UUID(_OUTCOME_WORKSPACE),
+    )
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_OUTCOME_WORKSPACE)),
+        network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_id = await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id=f"person-{label}", handle=label, first_seen=now, last_seen=now,
+    ))
+    interaction_id = InteractionId(new_id())
+    external = f"post-{label}"
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="mentions", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (Interaction(
+        id=interaction_id, account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id=external, visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
+    ),))
+    text = f"Approved wording {label}."
+    draft_id = await _draft(store, ctx, account_id, interaction_id, text, now)
+    member = await _member(ready, _OUTCOME_TENANT, f"reviewer-{label}")
+    role = new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_OUTCOME_TENANT}', 'reviewer-{label}', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_OUTCOME_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_OUTCOME_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    floors = tuple(
+        entry.id for entry in ready.started.registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+    )
+    sender = _OutcomeSender(floors, outcome)
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, sender, _Rules(), ready.started.registries, ready.app,
+    )
+    request = await governor._open_request(ctx, ProposedAction(
+        action="conversations.reply", account_id=account_id, interaction_id=interaction_id,
+        person_id=person_id, text=text,
+    ), draft_id, 1)
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_OUTCOME_TENANT}', '{request}', '{member}', 'approve', 'desk')"
+    )
+    flows = PostgresFlowStore(config)
+    post_key = hashlib.sha256(f"{account_id}:{external}".encode()).hexdigest()
+    answer_id = new_id()
+    run_id = FlowRunId(new_id())
+    await flows.start_reply(ctx, FlowRun(
+        id=run_id, flow_id=None, action_id="flows.answer",
+        status=FlowRunStatus.WAITING_FOR_APPROVAL, ask_kind=AskKind.QUESTION,
+        interaction_id=interaction_id, account_id=account_id, person_id=person_id,
+        draft_id=draft_id, answer_id=answer_id,
+    ), FlowAnswer(id=answer_id, account_id=account_id, post_key=post_key))
+    recorded = _SentRecord(governor._mark_executed)
+    service = FlowService(
+        flows, store, ready.started.registries, governor,
+        EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+        sender, approvals=recorded, modules=ready.started.modules,
+    )
+    result = await service._publish_approved(ctx, interaction_id)
+    assert result.outcome is outcome
+    assert sender.sent == [text]
+    status = await ready.migrator.fetch_text(
+        f"select status from flow_runs where id = '{run_id}'"
+    )
+    kept = await ready.migrator.fetch_text(
+        f"select count(*)::text from flow_runs where id = '{run_id}'"
+    )
+    slot = await ready.migrator.fetch_text(
+        "select count(*)::text from flow_answers "
+        f"where account_id = '{account_id}' and post_key = '{post_key}'"
+    )
+    return {
+        "status": status, "run_kept": kept, "slot": slot,
+        "marked": list(recorded.calls), "request": request,
+    }
 
 
 async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:

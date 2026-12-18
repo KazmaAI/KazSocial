@@ -17,7 +17,7 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10 and 11 are settled. An approval policy is resolved
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11 and 12 are settled. An approval policy is resolved
 for the account, the workspace and the flow's named policy. Another
 account's policy is not a candidate. A named policy that does not cover
 this account is refused, and two policies of equal specificity and
@@ -38,6 +38,12 @@ redemption cannot replace either. An action's option is the option's
 `action` field. `option_for_action` does not read notes. Two options for
 one action deny. `action_option_problems` requires exactly one option,
 in the module that owns the kind.
+A refused or unknown send after approval is not recorded as a completed
+run. The waiting run stores the delivery outcome. A refused send releases
+the answer slot and the run stays. An unknown send stays unknown and keeps
+the slot. The approval is marked sent only when the outcome is done.
+The permit still claims the approval before the network call. The database
+records that claim once, so a refusal cannot clear it.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -50,7 +56,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,052 pass, including the schema load when
+- **Tests:** 2,053 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -657,6 +663,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 12. A refused or unknown send after
+  approval is not stored as a completed run. The answer slot of a refused
+  send is released. An unknown send keeps the slot. The approval is marked
+  sent only when the send is done. 2,053 tests. The schema loaded.
+  Next: high finding 13, an approval resumes the waiting flow.
 - **18 Dec 2026**, step 14 findings 10 and 11. The desk sends a draft only
   to a member who may decide that request. A press on a different link
   does not decide the card, and the issued channel stays. 2,052 tests.

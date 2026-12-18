@@ -22,6 +22,7 @@ from kazmax.modules.flows.ports import (
     FlowId,
     FlowRun,
     FlowRunId,
+    FlowRunStatus,
     FlowStatus,
     FlowStorePort,
 )
@@ -51,8 +52,10 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     async def start_reply(self, ctx: Context, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
         return await flow_sql.start_reply(self, ctx, run, answer)
 
-    async def finish_waiting(self, ctx: Context, run_id: FlowRunId, decision_id) -> None:
-        await flow_sql.finish_waiting(self, ctx, run_id, decision_id)
+    async def finish_waiting(
+        self, ctx: Context, run_id: FlowRunId, decision_id, status: FlowRunStatus,
+    ) -> None:
+        await flow_sql.finish_waiting(self, ctx, run_id, decision_id, status)
 
     async def release_answer(self, ctx: Context, account_id: ConnectedAccountId, post_key: str) -> None:
         await flow_sql.release_answer(self, ctx, account_id, post_key)
