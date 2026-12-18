@@ -2088,6 +2088,11 @@ Still before wiring anything:
     not send, and the run stays for the replacement approval. A second
     worker finds the event leased. `_permit_for_claimed` is the governor's
     permit for a claim that has no journal row yet. It does not claim again.
+    The send gate is settled: `_deliver` re-reads the feature, the person's
+    opt-out and restriction, and the adapter's `check()` before it opens a
+    journal. A floor grants only when `allowed is True`. Recovery after a
+    claim uses that gate, so an opt-out or a floor that now refuses sends
+    nothing. A claim with no journal row sends once.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -51,6 +51,15 @@ cancellation and a request for changes refuse the run and do not send. A
 superseded request does not send, and the run stays so the replacement
 approval can. A second worker leases nothing and does not send. A card
 with no other live card expires its request.
+Every send, including recovery after a claim, passes one gate in
+`_deliver` before the journal is opened. The gate reads the feature, the
+person's opt-out and restriction, and the network adapter's `check()`.
+A floor grants only when the verdict is a real `FloorVerdict`, the
+declared floors are covered, and `allowed is True`. The string `"false"`
+does not grant. An opt-out or a restriction stored after the claim sends
+nothing, and a floor that now refuses sends nothing. A claim with no
+journal row still sends once, through `_permit_for_claimed`. The stop
+switch stays in `EffectService.perform`.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -63,7 +72,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,055 pass, including the schema load when
+- **Tests:** 2,058 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -670,6 +679,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 send gate. Every send path re-checks the feature,
+  the person's opt-out and restriction, and the adapter's floors inside
+  `_deliver`, before the journal opens. A claim with no journal row does
+  not send after an opt-out, a restriction, or a floor that now refuses,
+  including the string `"false"`. The same claim sends once when the
+  floors still grant. 2,058 tests. The schema loaded. Next: high finding
+  14, a private send's person, account, interaction and thread agree.
 - **18 Dec 2026**, step 14 finding 13. An approval writes one completion
   event in the same transaction that leaves pending. The desk and the
   intake loop resume that event. The waiting run is sent once. Rejection

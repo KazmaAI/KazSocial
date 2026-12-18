@@ -21,7 +21,8 @@ from kazmax.kernel.permit import Permit
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.text import fold
 from kazmax.modules.conversations.ports import (
-    ConversationStorePort, NetworkPort, ProposedAction, content_digest, floor_verdict_problem,
+    ConversationStorePort, NetworkPort, ProposedAction, content_digest, floor_gap,
+    floor_verdict_problem, network_floors,
 )
 from kazmax.modules.governor.kinds import require_action
 from kazmax.modules.governor.ports import (
@@ -76,61 +77,6 @@ _FLOOR_GAP = {
 
 class _NoDatabase(Exception):
     """The governor was built without the database it requires."""
-
-
-def _network_floors(registries: object, network_id: str) -> frozenset[str] | None:
-    """Floor ids the module that declares *network_id* registered. None when unreadable."""
-    entries = getattr(registries, "entries", None)
-    if entries is None or not hasattr(registries, "get"):
-        return None
-    try:
-        owner = registries.get(RegistryKind.NETWORKS, network_id).module  # type: ignore[attr-defined]
-    except (KeyError, TypeError, AttributeError):
-        return None
-    if not isinstance(owner, str) or not owner:
-        return None
-    found = {
-        entry.id for entry in entries
-        if getattr(entry, "kind", None) is RegistryKind.FLOORS and getattr(entry, "module", None) == owner
-    }
-    return frozenset(found)
-
-
-def _floor_owner(registries: object, floor_id: str) -> str | None:
-    try:
-        found = registries.get(RegistryKind.FLOORS, floor_id)  # type: ignore[attr-defined]
-    except (KeyError, TypeError, AttributeError):
-        return None
-    module = getattr(found, "module", None)
-    return module if isinstance(module, str) and module else None
-
-
-def _owns_network(registries: object, module: str) -> bool:
-    entries = getattr(registries, "entries", ())
-    return any(
-        getattr(entry, "kind", None) is RegistryKind.NETWORKS and getattr(entry, "module", None) == module
-        for entry in entries
-    )
-
-
-def _floor_gap(declared: frozenset[str], verdicts: tuple[object, ...], registries: object) -> str | None:
-    """``missing``, ``unknown`` or ``duplicate`` when the verdicts do not match *declared*."""
-    ids: list[str] = []
-    for verdict in verdicts:
-        floor_id = getattr(verdict, "floor_id", None)
-        if not isinstance(floor_id, str) or not floor_id:
-            return "unknown"
-        ids.append(floor_id)
-    if len(ids) != len(set(ids)):
-        return "duplicate"
-    got = set(ids)
-    if declared - got:
-        return "missing"
-    for floor_id in got - declared:
-        owner = _floor_owner(registries, floor_id)
-        if owner is None or _owns_network(registries, owner):
-            return "unknown"
-    return None
 
 
 def _say(en: str, ar: str) -> Bilingual:
@@ -321,7 +267,7 @@ class Governor:
         """
         try:
             account = await self._people.get_account(ctx, proposed.account_id)
-            declared = _network_floors(self._registries, str(account.network))
+            declared = network_floors(self._registries, str(account.network))
             network = self._network_for(str(account.network))
             verdicts = tuple(await network.check(ctx, proposed))
             if declared is None:
@@ -329,7 +275,7 @@ class Governor:
                     ctx, proposed, None, CheckStep.NETWORK_FLOOR,
                     "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
                 )
-            problem = _floor_gap(declared, verdicts, self._registries)
+            problem = floor_gap(declared, verdicts, self._registries)
             if problem is not None:
                 en, ar = _FLOOR_GAP[problem]
                 return self._deny(ctx, proposed, None, CheckStep.NETWORK_FLOOR, en, ar)

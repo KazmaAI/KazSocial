@@ -1853,6 +1853,7 @@ class _ResumeSender:
         self._floors = floors
         self._dsn = dsn
         self._hold = hold
+        self.mode = "allow"
         self.sent: list[str] = []
         self.in_send = asyncio.Event()
         self.release = asyncio.Event()
@@ -1860,7 +1861,11 @@ class _ResumeSender:
 
     async def check(self, ctx, proposed):
         del ctx, proposed
-        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+        if self.mode == "bad":
+            return tuple(FloorVerdict(floor_id, "false") for floor_id in self._floors)
+        return tuple(
+            FloorVerdict(floor_id, self.mode != "refuse") for floor_id in self._floors
+        )
 
     async def fetch_new(self, ctx, account_id, cursor):
         del ctx, account_id, cursor
@@ -2228,6 +2233,112 @@ async def _completion(ready, request, status: str) -> str:
         f"where aggregate_id = '{request}' and payload->>'status' = '{status}'"
     )
     return "" if found is None else str(found)
+
+
+def test_an_opt_out_between_claim_and_recovery_sends_nothing(ready: SimpleNamespace) -> None:
+    """A claim with no journal must not send after the person opts out or is restricted.
+
+    The approval is claimed, then the process stops before the network call.
+    Recovery is the path that used to send. The opt-out and the restriction
+    are stored before that recovery runs.
+    """
+    run(_opt_out_after_claim(ready))
+
+
+def test_a_floor_that_now_refuses_sends_nothing(ready: SimpleNamespace) -> None:
+    """A floor that refuses after the claim, including the string ``false``, sends nothing."""
+    run(_floor_after_claim(ready))
+
+
+def test_a_claimed_approval_with_no_journal_sends_once(ready: SimpleNamespace) -> None:
+    """Recovery after a claim and no journal row sends once, through ``_permit_for_claimed``."""
+    run(_claimed_sends_once(ready))
+
+
+async def _opt_out_after_claim(ready: SimpleNamespace) -> None:
+    world = await _resume_org(ready, hold=False)
+    opted = await _claim_without_send(ready, world, "opted", "Do not send this.")
+    await ready.migrator.execute(
+        "update conv_people set tags = array['never_reply'] "
+        f"where id = '{opted['person']}'"
+    )
+    assert await world.host.poll(world.ctx, opted["account"]) == 0
+    assert world.sender.sent == []
+    assert await _effect_count(ready, opted["interaction"]) == "0"
+    assert await _run_state(ready, opted["run"]) == "refused"
+
+    restricted = await _claim_without_send(ready, world, "restricted", "Do not send restricted.")
+    await ready.migrator.execute(
+        f"update conv_people set restricted = true where id = '{restricted['person']}'"
+    )
+    assert await world.host.poll(world.ctx, restricted["account"]) == 0
+    assert world.sender.sent == []
+    assert await _effect_count(ready, restricted["interaction"]) == "0"
+    assert await _run_state(ready, restricted["run"]) == "refused"
+
+
+async def _floor_after_claim(ready: SimpleNamespace) -> None:
+    world = await _resume_org(ready, hold=False)
+    denied = await _claim_without_send(ready, world, "floor-no", "A floor now refuses.")
+    world.sender.mode = "refuse"
+    assert await world.host.poll(world.ctx, denied["account"]) == 0
+    assert world.sender.sent == []
+    assert await _effect_count(ready, denied["interaction"]) == "0"
+    assert await _run_state(ready, denied["run"]) == "refused"
+
+    shaped = await _resume_org(ready, hold=False)
+    bad = await _claim_without_send(ready, shaped, "floor-bad", "A false string is not permission.")
+    shaped.sender.mode = "bad"
+    assert await shaped.host.poll(shaped.ctx, bad["account"]) == 0
+    assert shaped.sender.sent == []
+    assert await _effect_count(ready, bad["interaction"]) == "0"
+    assert await _run_state(ready, bad["run"]) == "refused"
+
+
+async def _claimed_sends_once(ready: SimpleNamespace) -> None:
+    world = await _resume_org(ready, hold=False)
+    case = await _claim_without_send(ready, world, "claimed-once", "Send this once.")
+    assert await world.host.poll(world.ctx, case["account"]) == 0
+    assert world.sender.sent == ["Send this once."]
+    assert await _effect_count(ready, case["interaction"]) == "1"
+    assert await _run_state(ready, case["run"]) == "done"
+    assert await world.host.poll(world.ctx, case["account"]) == 0
+    assert world.sender.sent == ["Send this once."]
+    assert await _effect_count(ready, case["interaction"]) == "1"
+
+
+async def _claim_without_send(ready: SimpleNamespace, world, label: str, text: str) -> dict:
+    """Approve, then claim, and do not open a journal row."""
+    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+    from kazmax.modules.governor.ports import UseKind
+
+    case = await _waiting_reply(ready, world, label, text)
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RESUME_TENANT}', '{case['request']}', '{world.member}', "
+        "'approve', 'desk')"
+    )
+    decision = await world.governor.decide(world.ctx, ProposedAction(
+        action="conversations.reply", account_id=case["account"],
+        interaction_id=case["interaction"], person_id=case["person"], text=text,
+        draft_id=case["draft"], draft_version=1,
+    ), UseKind.MENTION)
+    assert decision.outcome is GovernorOutcome.ALLOW
+    await world.governor.permit(world.ctx, decision.id)
+    assert await _effect_count(ready, case["interaction"]) == "0"
+    executed = await ready.migrator.fetch_text(
+        "select (executed_at is not null)::text from approval_requests "
+        f"where id = '{case['request']}'"
+    )
+    assert executed == "true"
+    return case
+
+
+async def _effect_count(ready, interaction) -> str:
+    return str(await ready.migrator.fetch_text(
+        "select count(*)::text from effect_journal "
+        f"where idempotency_key = 'conversations.reply:{interaction}:1'"
+    ))
 
 
 async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:

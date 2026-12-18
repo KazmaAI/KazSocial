@@ -25,7 +25,8 @@ from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, ConversationId, ConversationStorePort, Draft, DraftBrief, DraftId,
     DraftState, DraftVersion, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
-    Publication, PublicationState, Visibility, content_digest,
+    Publication, PublicationState, Visibility, content_digest, floor_gap,
+    floor_verdict_problem, network_floors,
 )
 from kazmax.modules.effects.ports import (
     IN_FLIGHT_EFFECT, STALE_EFFECT, EffectIntent, EffectStatus,
@@ -617,17 +618,16 @@ class FlowService:
         return run_id, None
 
     async def _deliver(self, ctx, interaction, draft, version, network_action, audience, permit):
-        if not await self._outward_open(ctx, interaction, network_action):
-            return new_id(), "", EffectResult(
-                Outcome.REFUSED, new_id(), detail="The action is switched off. الإجراء متوقف.",
-            )
+        closed = await self._final_gate(
+            ctx, interaction, draft, version, network_action, audience,
+        )
+        post_key = _delivery_key(interaction)
+        if closed:
+            return new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed)
         account = await self._conversations.get_account(ctx, interaction.account_id)
         now = datetime.now(timezone.utc)
         publication_id = new_id()
         answer_id = new_id()
-        post_key = hashlib.sha256(
-            f"{interaction.account_id}:{interaction.external_id}".encode(),
-        ).hexdigest()
         intent = EffectIntent(
             kind=network_action, target=str(interaction.account_id),
             idempotency_key=f"{network_action}:{interaction.id}:{version.number}",
@@ -672,6 +672,28 @@ class FlowService:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
         return answer_id, post_key, result
 
+    async def _final_gate(self, ctx, interaction, draft, version, network_action, audience) -> str | None:
+        """The last check before a network call. None means the send may proceed.
+
+        Every path through ``_deliver`` uses this, including recovery after a
+        claim. The feature, the person's opt-out and restriction, and the
+        network floors are read again. A floor grants only when it is a real
+        ``FloorVerdict`` and ``allowed is True``.
+        """
+        if not await self._outward_open(ctx, interaction, network_action):
+            return "The action is switched off. الإجراء متوقف."
+        for person_id in _person_ids(audience, getattr(interaction, "person_id", None)):
+            if await self._person_closed(ctx, person_id):
+                return (
+                    "This person opted out or is restricted. "
+                    "هذا الشخص أوقف الرسائل أو مقيّد."
+                )
+        if await self._floors_closed(
+            ctx, interaction, draft, version, network_action, audience,
+        ):
+            return "A network floor refuses this. قاعدة الشبكة ترفض هذا."
+        return None
+
     async def _outward_open(self, ctx, interaction, network_action) -> bool:
         """The feature step again, immediately before the network call."""
         if self._governor is None:
@@ -685,6 +707,33 @@ class FlowService:
         except Exception:
             return False
         return decision is None
+
+    async def _floors_closed(self, ctx, interaction, draft, version, network_action, audience) -> bool:
+        """True when the adapter's floors do not all grant this send."""
+        try:
+            account = await self._conversations.get_account(ctx, interaction.account_id)
+            adapter = self._adapter_for(str(account.network))
+            check = getattr(adapter, "check", None)
+            if check is None:
+                return True
+            proposed = ProposedAction(
+                action=network_action, account_id=interaction.account_id,
+                interaction_id=interaction.id,
+                person_id=audience or getattr(interaction, "person_id", None),
+                text="" if version is None else version.text,
+                draft_id=None if draft is None else draft.id,
+                draft_version=None if version is None else version.number,
+            )
+            verdicts = tuple(await check(ctx, proposed))
+            declared = network_floors(self._registries, str(account.network))
+            if declared is None or floor_gap(declared, verdicts, self._registries) is not None:
+                return True
+            for verdict in verdicts:
+                if floor_verdict_problem(verdict) is not None or verdict.allowed is not True:
+                    return True
+        except Exception:
+            return True
+        return False
 
     async def _reconcile_stale(self, ctx, interaction, effect_id, post_key) -> None:
         """Ask the network about a dead in-flight send. This call does not send."""
@@ -787,10 +836,14 @@ class FlowService:
 
     async def _closed_person(self, ctx, interaction) -> str | None:
         """An opt-out or a restriction, read from the stored person. Intake does not write these."""
-        if interaction.person_id is None:
+        return await self._person_closed(ctx, getattr(interaction, "person_id", None))
+
+    async def _person_closed(self, ctx, person_id) -> str | None:
+        """An opt-out or a restriction on one stored person. Unreadable refuses."""
+        if person_id is None:
             return None
         try:
-            person = await self._conversations.get_person(ctx, interaction.person_id)
+            person = await self._conversations.get_person(ctx, person_id)
         except Exception:
             return "conversations.person.unreadable"
         if getattr(person, "restricted", False):
@@ -844,6 +897,22 @@ class FlowService:
             "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
             policy_id="runtime.dispatch",
         )
+
+
+def _delivery_key(interaction) -> str:
+    """The answer slot for this account and the interaction's external id."""
+    return hashlib.sha256(
+        f"{interaction.account_id}:{interaction.external_id}".encode(),
+    ).hexdigest()
+
+
+def _person_ids(*ids):
+    """The people a send addresses, once each, skipping a missing id."""
+    seen = []
+    for person_id in ids:
+        if person_id is not None and person_id not in seen:
+            seen.append(person_id)
+    return seen
 
 
 def _event_payload(value) -> dict:
