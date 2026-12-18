@@ -46,7 +46,9 @@ from kazmax.modules.conversations.ports import (
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
 from kazmax.modules.effects.services.service import EffectService
 from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
+from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazmax.modules.flows.services.loop import FlowService
+from kazmax.modules.governor.ports import ApprovalPolicyId
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
 from kazmax.modules.governor.services.decide import Governor
@@ -68,6 +70,9 @@ _RACE_WORKSPACE = "00000000-0000-7000-8000-0000000000e2"
 _DELIVERY_LOCK = 14001403
 _CARD_TENANT = "00000000-0000-7000-8000-0000000000e5"
 _CARD_WORKSPACE = "00000000-0000-7000-8000-0000000000e6"
+_POLICY_TENANT = "00000000-0000-7000-8000-0000000000f3"
+_POLICY_WORKSPACE = "00000000-0000-7000-8000-0000000000f4"
+_POLICY_OTHER_WORKSPACE = "00000000-0000-7000-8000-0000000000f5"
 
 
 def _listen() -> SimpleNamespace:
@@ -1238,3 +1243,150 @@ async def _one_redemption(ready: SimpleNamespace) -> None:
     assert int(await ready.app.transaction(ctx, lambda session: session.fetch_value(
         "select count(*) from channel_links where verified_at is not null and revoked_at is null",
     ))) == 1
+
+
+def test_an_account_policy_is_not_applied_to_another_account(ready: SimpleNamespace) -> None:
+    """Account A keeps its own policy when account B's policy has higher priority.
+
+    The review's failure: the opener selects the highest-priority active policy
+    by action alone. A reply on A receives B's one-reviewer policy. A policy
+    the flow names, and that does not cover this account, is not substituted.
+    Two policies of equal specificity and priority are a conflict, not a pick.
+    """
+    run(_account_policy(ready))
+
+
+async def _account_policy(ready: SimpleNamespace) -> None:
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_POLICY_TENANT}', 'policy-scope', 'Policy', 'سياسة', 'company') "
+        "on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_POLICY_WORKSPACE}', '{_POLICY_TENANT}', 'home', 'Home', 'البيت'), "
+        f"('{_POLICY_OTHER_WORKSPACE}', '{_POLICY_TENANT}', 'other', 'Other', 'آخر') "
+        "on conflict (id) do nothing"
+    )
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.company"], profiles, ready.started.modules, ready.started.registries,
+        _POLICY_TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(_POLICY_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="policy-scope", workspace_id=UUID(_POLICY_WORKSPACE),
+    )
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    account_a = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_POLICY_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-policy-a", handle="policy-a",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    account_b = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_POLICY_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-policy-b", handle="policy-b",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_a = await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_a, network=NetworkId("x.network"),
+        external_user_id="person-policy-a", handle="amina", first_seen=now, last_seen=now,
+    ))
+    interaction_a = InteractionId(new_id())
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account_a, stream="mentions", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (Interaction(
+        id=interaction_a, account_id=account_a, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id="post-policy-a", visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_a, text="hello", language="en",
+    ),))
+    draft_a = await _draft(store, ctx, account_a, interaction_a, "Reply for account A.", now)
+    draft_named = await _draft(store, ctx, account_a, interaction_a, "Named policy must not apply.", now)
+    draft_conflict = await _draft(store, ctx, account_a, interaction_a, "Equal policies conflict.", now)
+    policy_a, policy_b, policy_far, policy_global = new_id(), new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into approval_policies "
+        "(id, tenant_id, workspace_id, account_id, action, required_approvals, priority) values "
+        f"('{policy_a}', '{_POLICY_TENANT}', null, '{account_a}', 'conversations.reply', 2, 1), "
+        f"('{policy_b}', '{_POLICY_TENANT}', null, '{account_b}', 'conversations.reply', 1, 100), "
+        f"('{policy_far}', '{_POLICY_TENANT}', '{_POLICY_OTHER_WORKSPACE}', null, "
+        f"'conversations.reply', 1, 200), "
+        f"('{policy_global}', '{_POLICY_TENANT}', null, null, 'conversations.reply', 1, 50)"
+    )
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, _Sender((), _claimed_unused), _Rules(),
+        ready.started.registries, ready.app,
+    )
+    proposed = ProposedAction(
+        action="conversations.reply", account_id=account_a, interaction_id=interaction_a,
+        person_id=person_a, text="Reply for account A.",
+    )
+    request = await governor._open_request(ctx, proposed, draft_a, 1)
+    stored = await ready.migrator.fetch_text(
+        "select policy_id::text || ':' || required_approvals::text "
+        f"from approval_requests where id = '{request}'"
+    )
+    assert stored == f"{policy_a}:2"
+    with pytest.raises(PolicyRefused):
+        await governor._open_request(
+            ctx, ProposedAction(
+                action="conversations.reply", account_id=account_a, interaction_id=interaction_a,
+                person_id=person_a, text="Named policy must not apply.",
+            ), draft_named, 1, policy_b,
+        )
+    assert await ready.migrator.fetch_text(
+        f"select count(*)::text from approval_requests where draft_id = '{draft_named}'"
+    ) == "0"
+    policy_tie = new_id()
+    await ready.migrator.execute(
+        "insert into approval_policies "
+        "(id, tenant_id, account_id, action, required_approvals, priority) values "
+        f"('{policy_tie}', '{_POLICY_TENANT}', '{account_a}', 'conversations.reply', 9, 1)"
+    )
+    with pytest.raises(PolicyRefused):
+        await governor._open_request(
+            ctx, ProposedAction(
+                action="conversations.reply", account_id=account_a, interaction_id=interaction_a,
+                person_id=person_a, text="Equal policies conflict.",
+            ), draft_conflict, 1,
+        )
+    assert await ready.migrator.fetch_text(
+        f"select count(*)::text from approval_requests where draft_id = '{draft_conflict}'"
+    ) == "0"
+    named = ApprovalPolicyId(UUID(str(policy_a)))
+    desk = _PolicyDesk()
+    flows = FlowService(PostgresFlowStore(config), approvals=desk)
+    flow = Flow(
+        id=FlowId(new_id()), name="scoped", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.POLICY, approval_policy_id=named,
+    )
+    with pytest.raises(PolicyRefused):
+        await flows._wait(
+            ctx, SimpleNamespace(id=InteractionId(new_id())),
+            SimpleNamespace(id=DraftId(new_id())), SimpleNamespace(),
+            flow, "flows.answer", person_a, SimpleNamespace(),
+        )
+    assert desk.policy_id == named
+
+
+class _PolicyDesk:
+    """Records the policy the flow asked the desk to open, then stops."""
+
+    def __init__(self) -> None:
+        self.policy_id = None
+
+    async def open_card(self, ctx, interaction, draft, version, decision, policy_id=None):
+        del ctx, interaction, draft, version, decision
+        self.policy_id = policy_id
+        raise PolicyRefused("stop after the policy is seen", policy_id="approval")
+
+
+async def _claimed_unused() -> bool:
+    return False

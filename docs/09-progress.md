@@ -17,7 +17,11 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. An approval binds one
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High finding 9
+is settled. An approval policy is resolved for the account, the workspace
+and the flow's named policy. Another account's policy is not a candidate.
+A named policy that does not cover this account is refused, and two
+policies of equal specificity and priority are a conflict. An approval binds one
 account, action, interaction, draft, version and content digest, and
 that approval is claimed before the send. One delivery claims the answer
 slot and the journal in one database function before the network call.
@@ -44,7 +48,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,049 pass, including the schema load when
+- **Tests:** 2,050 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -651,6 +655,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 9. An approval policy is chosen for the
+  account and the workspace. A higher-priority policy for another account
+  does not apply. A named policy that does not cover the account is refused,
+  and two equal policies are a conflict. 2,050 tests. The schema loaded.
+  Next: high finding 10, the approval desk discloses a draft only to a
+  member who may review that request.
 - **18 Dec 2026**, step 14 action options. An option declares the action
   kind it governs. Notes are not read. The gate requires one option per
   kind, in the owning module. 2,049 tests. The schema loaded. Next: high

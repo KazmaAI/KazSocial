@@ -749,8 +749,8 @@ class _QuietDb:
         return await work(Session())
 
 
-async def _request(ctx, proposed, draft_id, number):
-    del ctx, proposed, draft_id, number
+async def _request(ctx, proposed, draft_id, number, policy_id=None):
+    del ctx, proposed, draft_id, number, policy_id
     return new_id()
 
 

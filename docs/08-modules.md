@@ -2065,6 +2065,10 @@ Still before wiring anything:
     direct chat. The desk does not write it afterwards.
     An action's option is the `action` field on the option. The gate
     `action_option_problems` requires exactly one, in the owning module.
+    Finding 9 is settled: `kazmax_resolve_approval_policy` chooses the
+    policy for this account and workspace. Specificity outranks priority.
+    A flow's named policy is used only when it covers them, and an equal
+    pair is refused. The desk passes that policy to the opener.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

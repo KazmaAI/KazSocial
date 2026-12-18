@@ -65,7 +65,9 @@ class ApprovalDesk:
             elif message.text:
                 await self._link(ctx, message)
 
-    async def open_card(self, ctx: Context, interaction, draft, version, decision) -> None:
+    async def open_card(
+        self, ctx: Context, interaction, draft, version, decision, policy_id=None,
+    ) -> None:
         """One request, then one journaled card to each linked member.
 
         The stop switch is asked before the request is opened and again before
@@ -78,7 +80,7 @@ class ApprovalDesk:
             raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
         effects = self._effects
         await self._require_clear(ctx, effects, interaction)
-        request_id = await self._request_id(ctx, interaction, draft, version)
+        request_id = await self._request_id(ctx, interaction, draft, version, policy_id)
         for link in await self._links(ctx):
             await self._deliver_card(
                 ctx, effects, interaction, request_id, link, draft, version,
@@ -154,14 +156,18 @@ class ApprovalDesk:
         if switch is not None:
             raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
 
-    async def _request_id(self, ctx, interaction, draft, version):
-        """The opener returns the open request for this draft version."""
+    async def _request_id(self, ctx, interaction, draft, version, policy_id=None):
+        """The opener returns the open request for this draft version.
+
+        ``policy_id`` is the flow's required policy. The opener refuses it when
+        that policy does not cover this account.
+        """
         if self._opener is None:
             raise ConfigError("The approval card has no request. بطاقة الاعتماد بلا طلب.")
         return await self._opener(ctx, ProposedAction(
             action="conversations.reply", account_id=interaction.account_id,
             interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
-        ), draft.id, version.number)
+        ), draft.id, version.number, policy_id)
 
     async def _deliver_card(self, ctx, effects, interaction, request_id, link, draft, version):
         """Claim the request-and-link key, then send. A stored outcome is not sent."""

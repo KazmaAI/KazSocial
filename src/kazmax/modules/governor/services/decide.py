@@ -45,6 +45,15 @@ from kazmax.modules.governor.services.subjects import SubjectPolicyService
 from kazmax.modules.moderation.ports import ModerationStage, ModerationStorePort
 
 _MODES = {CircuitMode.OPEN.value, CircuitMode.ALLOWLIST.value, CircuitMode.CLOSED.value}
+
+
+def _policy_scope_refused(exc: BaseException) -> bool:
+    """True when the database refused the policy because it does not cover this account."""
+    text = str(exc)
+    return (
+        "the required approval policy does not apply" in text
+        or "approval policies conflict" in text
+    )
 _NO_DATABASE = (
     "The database is not configured.",
     "قاعدة البيانات غير مهيأة.",
@@ -591,9 +600,15 @@ class Governor:
             "Public approval is not a known value.", "قيمة اعتماد العلن غير معروفة.",
         )
 
-    async def _open_request(self, ctx: Context, proposed: ProposedAction, draft_id, version: int):
+    async def _open_request(
+        self, ctx: Context, proposed: ProposedAction, draft_id, version: int, named_policy=None,
+    ):
         """Open one approval request for the live draft, or return the pending one.
 
+        The policy is the named one when the flow requires it and it covers
+        this account and workspace. Otherwise it is the most specific active
+        policy for this action. Another account's policy is not a candidate.
+        Two policies of equal specificity and priority refuse the request.
         The tally approves it, not this method. The insert is the claim: the
         unique index keeps one pending request for that binding, and a second
         insert returns the stored row.
@@ -603,11 +618,23 @@ class Governor:
         now = datetime.now(timezone.utc)
 
         async def work(session):
-            policy = await session.fetch_one(
-                "select id, required_approvals, expires_after_s from approval_policies "
-                "where action = %s and active order by priority desc, id limit 1",
-                (proposed.action,),
-            )
+            try:
+                policy = await session.fetch_one(
+                    "select policy_id as id, required_approvals, expires_after_s "
+                    "from kazmax_resolve_approval_policy(%s, %s, %s, %s, %s)",
+                    (
+                        ctx.tenant_id, proposed.action, proposed.account_id,
+                        account.workspace_id, named_policy,
+                    ),
+                )
+            except Exception as exc:
+                if not _policy_scope_refused(exc):
+                    raise
+                raise PolicyRefused(
+                    "The approval policy does not apply to this account. "
+                    "سياسة الاعتماد لا تنطبق على هذا الحساب.",
+                    policy_id="governor.approval",
+                ) from exc
             required = 1 if policy is None else int(policy["required_approvals"])
             seconds = 86400 if policy is None else int(policy["expires_after_s"])
             policy_id = None if policy is None else policy["id"]

@@ -255,8 +255,10 @@ class FlowService:
         interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
         self._refuse_closed(await self._closed_person(ctx, interaction))
         version = (await self._conversations.versions(ctx, draft_id))[-1]
+        matched = await self.match(ctx, interaction.id)
+        flow = await self._store.get_flow(ctx, matched[0]) if matched else None
         _run_id, result = await self._send(
-            ctx, interaction, draft, version, None, "flows.send_private",
+            ctx, interaction, draft, version, flow, "flows.send_private",
             "conversations.send_private", person_id=person_id,
         )
         return result
@@ -371,7 +373,10 @@ class FlowService:
             raise PolicyRefused(
                 "This reply is already waiting. هذا الرد ينتظر بالفعل.", policy_id="approval",
             )
-        await self._approvals.open_card(ctx, interaction, draft, version, decision)
+        await self._approvals.open_card(
+            ctx, interaction, draft, version, decision,
+            policy_id=None if flow is None else flow.approval_policy_id,
+        )
         run_id = FlowRunId(new_id())
         answer = FlowAnswer(
             id=new_id(), account_id=interaction.account_id,
