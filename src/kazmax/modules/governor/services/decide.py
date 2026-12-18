@@ -20,7 +20,9 @@ from kazmax.kernel.ids import new_id
 from kazmax.kernel.permit import Permit
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.text import fold
-from kazmax.modules.conversations.ports import ConversationStorePort, NetworkPort, ProposedAction
+from kazmax.modules.conversations.ports import (
+    ConversationStorePort, NetworkPort, ProposedAction, floor_verdict_problem,
+)
 from kazmax.modules.governor.kinds import require_action
 from kazmax.modules.governor.ports import (
     ApprovalStore,
@@ -247,26 +249,31 @@ class Governor:
             declared = _network_floors(self._registries, str(account.network))
             network = self._network_for(str(account.network))
             verdicts = tuple(await network.check(ctx, proposed))
+            if declared is None:
+                return self._deny(
+                    ctx, proposed, None, CheckStep.NETWORK_FLOOR,
+                    "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
+                )
+            problem = _floor_gap(declared, verdicts, self._registries)
+            if problem is not None:
+                en, ar = _FLOOR_GAP[problem]
+                return self._deny(ctx, proposed, None, CheckStep.NETWORK_FLOOR, en, ar)
+            for verdict in verdicts:
+                if floor_verdict_problem(verdict) is not None:
+                    return self._deny(
+                        ctx, proposed, None, CheckStep.NETWORK_FLOOR,
+                        "A floor verdict is not a yes or a no.", "حكم القاعدة ليس نعم أو لا.",
+                    )
+                if verdict.allowed is True:
+                    continue
+                return self._decision(
+                    ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR, verdict.reason,
+                    (verdict.floor_id,),
+                )
         except Exception:
             return self._deny(
                 ctx, proposed, None, CheckStep.NETWORK_FLOOR,
                 "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
-            )
-        if declared is None:
-            return self._deny(
-                ctx, proposed, None, CheckStep.NETWORK_FLOOR,
-                "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
-            )
-        problem = _floor_gap(declared, verdicts, self._registries)
-        if problem is not None:
-            en, ar = _FLOOR_GAP[problem]
-            return self._deny(ctx, proposed, None, CheckStep.NETWORK_FLOOR, en, ar)
-        for verdict in verdicts:
-            if verdict.allowed:
-                continue
-            return self._decision(
-                ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR, verdict.reason,
-                (verdict.floor_id,),
             )
         return None
 

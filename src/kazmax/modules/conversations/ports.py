@@ -463,6 +463,21 @@ class FloorVerdict:
     reason: Bilingual | None = None
 
 
+def floor_verdict_problem(verdict: object) -> str | None:
+    """None when *verdict* is a real ``FloorVerdict`` with a boolean ``allowed``.
+
+    ``"false"`` is not False. A lookalike object is not a verdict. The governor
+    and the option gate both use this, inside the fail-closed check.
+    """
+    if type(verdict) is not FloorVerdict:
+        return "shape"
+    if type(verdict.floor_id) is not str or not verdict.floor_id:
+        return "floor_id"
+    if type(verdict.allowed) is not bool:
+        return "allowed"
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class ConnectStart:
     """The first step of connecting an account: where its owner signs in."""

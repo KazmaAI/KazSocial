@@ -246,14 +246,14 @@ def _floor_ids(cls: type) -> set[str]:
 
 def _decision_problems(cls: type, name: str, value: object) -> list[str]:
     """Problems when a pure decision returns the wrong shape."""
-    from kazmax.modules.conversations.ports import FloorVerdict, NetworkCapabilities
+    from kazmax.modules.conversations.ports import NetworkCapabilities, floor_verdict_problem
 
     where = f"{cls.__module__}:{cls.__qualname__}.{name}"
     if name == "capabilities":
         if not isinstance(value, NetworkCapabilities):
             return [f"{where}: did not return NetworkCapabilities"]
         return []
-    if not isinstance(value, tuple) or any(not isinstance(item, FloorVerdict) for item in value):
+    if not isinstance(value, tuple) or any(floor_verdict_problem(item) is not None for item in value):
         return [f"{where}: did not return a FloorVerdict per floor"]
     declared = _floor_ids(cls)
     got = [item.floor_id for item in value]

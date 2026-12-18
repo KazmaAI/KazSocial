@@ -2037,8 +2037,8 @@ Still before wiring anything:
     copied unchanged on 18 Dec 2026. The first part is the eight critical
     runtime findings, in the review's order. Finding 6 is settled: intake
     calls `observe_person` and never writes tags, a restriction, a group or
-    an opt-out, and a flow is not run for that person. Still open: a floor
-    verdict grants only when `allowed is True`, a flow
+    an opt-out, and a flow is not run for that person. Finding 5 is settled:
+    a floor verdict grants only when `allowed is True`. Still open: a flow
     runs its own action and a private interaction never becomes a public
     one, an approval binds one draft, one delivery is claimed before the
     send, a removed module does not keep running, an approval card goes

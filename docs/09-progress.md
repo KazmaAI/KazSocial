@@ -17,10 +17,9 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical finding 6 is
-settled: intake observes a person and does not write tags, restrictions,
-groups or opt-outs, and it does not hand an opted-out or restricted person
-to a flow. Findings 5, 1, 2, 3, 4, 7 and 8 are not settled.
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6 and 5 are settled. A floor verdict grants only when
+it is a real `FloorVerdict` and `allowed is True`. Findings 1, 2, 3, 4, 7
+and 8 are not settled.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -30,7 +29,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,021 pass, including the schema load when
+- **Tests:** 2,025 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -155,7 +154,10 @@ first part is its eight critical runtime findings, in this order:
    the opt-out, the group, the restriction and the consent digest stay.
    The flow is not run.
 2. A floor verdict grants only when it is a real `FloorVerdict` and
-   `allowed is True`.
+   `allowed is True`. **Settled.** `floor_verdict_problem` is the shared
+   shape check, inside the governor's fail-closed step and in the option
+   gate. `tests/test_floor_shape.py` passes the string `"false"` and a
+   lookalike object. Neither grants. A real `False` still names its floor.
 3. A flow evaluates every condition and dispatches its own action. A
    private interaction never produces a public action.
 4. An approval and its permit bind one account, action, interaction, draft,
@@ -590,6 +592,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 5. A floor verdict grants only when
+  `allowed is True` on a real `FloorVerdict`. The string `"false"` denies.
+  2,025 tests. The schema loaded. Next: critical finding 1, a private or
+  draft-only flow must not publish a public reply.
 - **18 Dec 2026**, step 14 finding 6. Intake no longer erases an opt-out,
   a group or a restriction. The flow is not run for that person. 2,021 tests.
   The schema loaded. Next: critical finding 5, a malformed floor verdict.
