@@ -2051,8 +2051,10 @@ Still before wiring anything:
     Finding 4 is settled: intake, the desk, the feature step and the send
     each require the module, the option, a connected account and an active
     connection. `kept_floors` does not keep a removed module running.
-    Still open: an approval card
-    goes through the journal, and a one-time code is consumed once.
+    Finding 7 is settled: an approval card is journaled under one
+    request-and-link key, the stop switch is checked first, and an unknown
+    outcome is not sent again.
+    Still open: a one-time code is consumed once.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

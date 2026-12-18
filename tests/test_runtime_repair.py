@@ -18,7 +18,7 @@ import pytest
 
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.errors import KillSwitchEngaged, PolicyRefused
 from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
 from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
@@ -66,6 +66,8 @@ _OPT_WORKSPACE = "00000000-0000-7000-8000-0000000000d4"
 _RACE_TENANT = "00000000-0000-7000-8000-0000000000e1"
 _RACE_WORKSPACE = "00000000-0000-7000-8000-0000000000e2"
 _DELIVERY_LOCK = 14001403
+_CARD_TENANT = "00000000-0000-7000-8000-0000000000e5"
+_CARD_WORKSPACE = "00000000-0000-7000-8000-0000000000e6"
 
 
 def _listen() -> SimpleNamespace:
@@ -839,3 +841,200 @@ async def _delivery_world(ready: SimpleNamespace, label: str, *, hold: bool = Tr
         ctx=ctx, flows=flows, sender=sender, interaction=interaction, draft=draft,
         version=version, account_id=account_id, now=now,
     )
+
+
+def test_an_approval_card_is_not_sent_twice_and_a_stop_sends_none(ready: SimpleNamespace) -> None:
+    """A card the provider accepted is not sent again, and a stop sends none.
+
+    The review's failure: the provider accepts the card, then the connection
+    times out before the note. Nothing records that, so another attempt sends
+    a second card. A tenant stop switch is never asked, so it sends one too.
+    """
+    run(_card_once(ready))
+
+
+class _NoteTimeout:
+    """The chat connection dies after the provider has accepted, before the note."""
+
+    def __init__(self, inner) -> None:
+        self._inner = inner
+
+    async def transaction(self, ctx, work):
+        async def wrapped(session):
+            class Proxy:
+                async def execute(self, sql, args=()):
+                    if "channel_messages" in sql:
+                        raise TimeoutError("connection timed out")
+                    return await session.execute(sql, args)
+
+                async def fetch_one(self, sql, args=()):
+                    return await session.fetch_one(sql, args)
+
+                async def fetch_value(self, sql, args=()):
+                    return await session.fetch_value(sql, args)
+
+                async def fetch_all(self, sql, args=()):
+                    return await session.fetch_all(sql, args)
+
+            return await work(Proxy())
+
+        return await self._inner.transaction(ctx, wrapped)
+
+
+async def _card_once(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazmax.modules.channels.ports import ChannelConnection, SentMessage
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazmax.modules.governor.ports import KillScope
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_CARD_TENANT}', 'carddesk', 'Card', 'بطاقة', 'individual') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_CARD_WORKSPACE}', '{_CARD_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.personal"], profiles, ready.started.modules,
+        ready.started.registries, _CARD_TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(_CARD_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="card", workspace_id=UUID(_CARD_WORKSPACE),
+    )
+    store = PostgresConversationStore(
+        {"database": ready.app}, registries=ready.started.registries,
+    )
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_CARD_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-card", handle="card",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    user, member, connection, link, hook = new_id(), new_id(), new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'card-member@madeup.test', 'card-member@madeup.test', 'Card')"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{_CARD_TENANT}', '{user}', 'active', 'Card')"
+    )
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook}', '{_CARD_TENANT}', 'card-hook', 'channel')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, status) "
+        f"values ('{connection}', '{_CARD_TENANT}', 'channel.telegram', 'desk', '{hook}', 'active')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, "
+        "external_user_id, external_chat_id, verified_at) values "
+        f"('{link}', '{_CARD_TENANT}', '{member}', '{connection}', "
+        "'staff-card', 'chat-card', now())"
+    )
+    text = "Please approve this reply."
+    draft_id = DraftId(new_id())
+    await store.create_draft(ctx, Draft(
+        id=draft_id, account_id=account_id, action="conversations.reply",
+        state=DraftState.DRAFTING, created_at=now,
+    ), DraftVersion(
+        id=new_id(), draft_id=draft_id, number=1, text=text, language="en",
+        written_at=now, by_agent=True,
+    ))
+    interaction = SimpleNamespace(
+        account_id=account_id, id=InteractionId(new_id()), person_id=None,
+    )
+    draft = SimpleNamespace(id=draft_id)
+    version = SimpleNamespace(number=1, text=text)
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, None, _Rules(), ready.started.registries, ready.app,
+    )
+
+    class _Channel:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send_card(self, ctx, connection, chat_id, card):
+            del ctx, connection
+            self.sent.append(card.body)
+            return SentMessage(external_id=f"msg-{len(self.sent)}", chat_id=chat_id)
+
+    channel = _Channel()
+    timed = _NoteTimeout(ready.app)
+    desk = ApprovalDesk(
+        timed, channel, governor._open_request, None,
+        links=PostgresChannelLinks({"database": ready.app}),
+        registries=ready.started.registries,
+        effects=EffectService(
+            PostgresEffectJournal({"database": timed}),
+            PostgresKillSwitch({"database": timed}),
+            None,  # type: ignore[arg-type]
+        ),
+    )
+    desk.connection = ChannelConnection(
+        id=connection, kind="channel.telegram", name="desk", adapter="channel.telegram",
+    )
+    for _ in range(2):
+        try:
+            await desk.open_card(ctx, interaction, draft, version, None)
+        except TimeoutError:
+            pass
+    assert channel.sent == [text]
+    request_id = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select id::text from approval_requests where draft_id = %s",
+        (draft_id,),
+    ))
+    requests = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from approval_requests where draft_id = %s",
+        (draft_id,),
+    ))
+    assert int(requests) == 1
+    journal = await ready.app.transaction(ctx, lambda session: session.fetch_one(
+        "select status, idempotency_key from effect_journal where kind = 'channel.card'",
+    ))
+    assert journal is not None
+    assert journal["status"] == "unknown"
+    assert str(request_id) in str(journal["idempotency_key"])
+    assert str(link) in journal["idempotency_key"]
+    noted = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from channel_messages where approval_request_id = %s",
+        (request_id,),
+    ))
+    assert int(noted) == 0
+    cards = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from channel_approval_cards where link_id = %s",
+        (link,),
+    ))
+    assert int(cards) == 1
+
+    stopped = DraftId(new_id())
+    await store.create_draft(ctx, Draft(
+        id=stopped, account_id=account_id, action="conversations.reply",
+        state=DraftState.DRAFTING, created_at=now,
+    ), DraftVersion(
+        id=new_id(), draft_id=stopped, number=1, text="Do not send.", language="en",
+        written_at=now, by_agent=True,
+    ))
+    await PostgresKillSwitch({"database": ready.app}).engage(
+        ctx, KillScope.TENANT, "stop",
+    )
+    with pytest.raises(KillSwitchEngaged):
+        await desk.open_card(
+            ctx, interaction, SimpleNamespace(id=stopped),
+            SimpleNamespace(number=1, text="Do not send."), None,
+        )
+    assert channel.sent == [text]
+    stopped_requests = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from approval_requests where draft_id = %s",
+        (stopped,),
+    ))
+    assert int(stopped_requests) == 0

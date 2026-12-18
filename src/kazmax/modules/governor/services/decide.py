@@ -592,12 +592,24 @@ class Governor:
         )
 
     async def _open_request(self, ctx: Context, proposed: ProposedAction, draft_id, version: int):
-        """Open one approval request for the live draft. The tally approves it, not this method."""
+        """Open one approval request for the live draft, or return the pending one.
+
+        The tally approves it, not this method. The same draft version keeps one request.
+        """
         account = await self._people.get_account(ctx, proposed.account_id)
         request_id = new_id()
         now = datetime.now(timezone.utc)
 
         async def work(session):
+            existing = await session.fetch_one(
+                "select id from approval_requests where draft_id = %s and draft_version = %s "
+                "and subject_id = %s and account_id = %s and action = %s "
+                "and status = 'pending' and executed_at is null "
+                "order by created_at, id limit 1",
+                (draft_id, version, proposed.interaction_id, proposed.account_id, proposed.action),
+            )
+            if existing is not None:
+                return existing["id"]
             policy = await session.fetch_one(
                 "select id, required_approvals, expires_after_s from approval_policies "
                 "where action = %s and active order by priority desc, id limit 1",

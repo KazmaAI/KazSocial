@@ -17,11 +17,13 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2 and 3 are settled. An approval binds one
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4 and 7 are settled. An approval binds one
 account, action, interaction, draft, version and content digest, and
 that approval is claimed before the send. One delivery claims the answer
 slot and the journal in one database function before the network call.
-Finding 4 is settled. Findings 7 and 8 are not settled.
+An approval card is journaled under one request-and-link key. The stop
+switch is checked before the request is opened. An unknown card is not
+sent again. Finding 8 is not settled.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -34,7 +36,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,041 pass, including the schema load when
+- **Tests:** 2,042 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -195,8 +197,15 @@ first part is its eight critical runtime findings, in this order:
    a code or verify a webhook. The reply option can be off while the
    network stays on, and then nothing is sent. `kept_floors` still answers
    a floor. It does not keep the module running.
-7. An approval card is journaled. The stop switch is checked first. An
-   unknown outcome is not resent.
+7. An approval card is journaled under one request-and-link key. The stop
+   switch is checked before the request is opened. An unknown outcome is
+   not sent again. **Settled.** `desk.open_card` sends through
+   `EffectService.perform`. The key is `channel.card:<request>:<link>`.
+   A second call reuses the pending request, so it hits the same key.
+   The governor returns the pending request for that draft version, so the
+   second call uses the same key. `tests/test_runtime_repair.py` accepts
+   the card, then times out before the note. The second call does not send.
+   An engaged tenant stop sends no card and opens no request.
 8. A one-time code is consumed once, with the sender and the direct chat,
    in one locked transaction.
 
@@ -621,6 +630,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 7. An approval card is journaled under
+  one request-and-link key. The stop switch is checked first. A timeout
+  after the provider accepts does not send a second card. 2,042 tests.
+  The schema loaded. Next: critical finding 8, a one-time code is consumed
+  once, with the sender and the direct chat, in one locked transaction.
 - **18 Dec 2026**, step 14 finding 4. A removed module, a disconnected
   account, a disabled connection and a reply option that is off do not
   run. 2,041 tests. The schema loaded. Next: critical finding 7, an

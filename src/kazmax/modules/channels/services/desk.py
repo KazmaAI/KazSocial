@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.paging import PageRequest
+from kazmax.modules.effects.ports import EffectIntent
 from kazmax.modules.security.ports import parse_secret_uri
 from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazmax.modules.channels.ports import (
@@ -16,11 +19,17 @@ from kazmax.modules.channels.ports import (
 from kazmax.modules.conversations.ports import ProposedAction
 
 
+def card_effect_key(request_id, link_id) -> str:
+    """One journal key for one approval request and one member link."""
+    return f"channel.card:{request_id}:{link_id}"
+
+
 class ApprovalDesk:
     """Links a member with a one-time code, sends a card, and accepts it."""
 
     def __init__(
         self, database, channel, opener, executed, links=None, adapters=None, registries=None,
+        effects=None,
     ) -> None:
         self._database = database
         self._channel = channel
@@ -29,6 +38,7 @@ class ApprovalDesk:
         self.connection: ChannelConnection | None = None
         self._adapters = adapters
         self._registries = registries
+        self._effects = effects
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
 
     async def issue_code(self, ctx: Context, member_id) -> str:
@@ -56,29 +66,23 @@ class ApprovalDesk:
                 await self._link(ctx, message)
 
     async def open_card(self, ctx: Context, interaction, draft, version, decision) -> None:
-        """One request, then one card to each linked member."""
+        """One request, then one journaled card to each linked member.
+
+        The stop switch is asked before the request is opened and again before
+        each send. The journal key is the request and the link. An unknown
+        outcome is not sent again.
+        """
         del decision
         await self._require_open(ctx)
-        request_id = await self._opener(ctx, ProposedAction(
-            action="conversations.reply", account_id=interaction.account_id,
-            interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
-        ), draft.id, version.number)
+        if self._effects is None:
+            raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
+        effects = self._effects
+        await self._require_clear(ctx, effects, interaction)
+        request_id = await self._request_id(ctx, interaction, draft, version)
         for link in await self._links(ctx):
-            card_id = new_id()
-            await self._insert_card(
-                ctx, request_id, link, draft.id, version.number, card_id,
+            await self._deliver_card(
+                ctx, effects, interaction, request_id, link, draft, version,
             )
-            card = OutgoingCard(
-                title="Approve the reply", body=version.text,
-                buttons=(
-                    Button(label="Approve", payload=f"approve:{card_id}"),
-                    Button(label="Reject", payload=f"reject:{card_id}"),
-                ),
-            )
-            sent = await self._adapter(self._connection()).send_card(
-                ctx, self._connection(), str(link.direct_chat_id), card,
-            )
-            await self._note(ctx, link, sent.external_id, version.text, request_id)
 
     async def mark_sent(self, ctx: Context, request_id) -> None:
         await self._executed(ctx, request_id)
@@ -136,6 +140,59 @@ class ApprovalDesk:
         if self.connection is None:
             raise RuntimeError("The channel is not connected.")
         return self.connection
+
+    async def _require_clear(self, ctx, effects, interaction) -> None:
+        """The stop switch, before a request is opened and before a card is sent."""
+        try:
+            switch = await effects._kill_switches.engaged_for(
+                ctx, workspace_id=getattr(ctx, "workspace_id", None),
+                account_id=getattr(interaction, "account_id", None),
+                action="channel.card", autonomous=True,
+            )
+        except Exception as exc:
+            raise KillSwitchEngaged("unknown") from exc
+        if switch is not None:
+            raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
+
+    async def _request_id(self, ctx, interaction, draft, version):
+        """The opener returns the open request for this draft version."""
+        if self._opener is None:
+            raise ConfigError("The approval card has no request. بطاقة الاعتماد بلا طلب.")
+        return await self._opener(ctx, ProposedAction(
+            action="conversations.reply", account_id=interaction.account_id,
+            interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
+        ), draft.id, version.number)
+
+    async def _deliver_card(self, ctx, effects, interaction, request_id, link, draft, version):
+        """Claim the request-and-link key, then send. A stored outcome is not sent."""
+        text = version.text
+        intent = EffectIntent(
+            kind="channel.card", target=str(interaction.account_id),
+            idempotency_key=card_effect_key(request_id, link.id),
+            request_digest=hashlib.sha256(
+                f"{request_id}:{link.id}:{version.number}:{text}".encode(),
+            ).hexdigest(),
+            summary="An approval card.",
+            workspace_id=getattr(ctx, "workspace_id", None),
+        )
+
+        async def act(record):
+            card_id = new_id()
+            await self._insert_card(ctx, request_id, link, draft.id, version.number, card_id)
+            card = OutgoingCard(
+                title="Approve the reply", body=text,
+                buttons=(
+                    Button(label="Approve", payload=f"approve:{card_id}"),
+                    Button(label="Reject", payload=f"reject:{card_id}"),
+                ),
+            )
+            sent = await self._adapter(self._connection()).send_card(
+                ctx, self._connection(), str(link.direct_chat_id), card,
+            )
+            await self._note(ctx, link, sent.external_id, text, request_id)
+            return EffectResult(Outcome.DONE, record.id, sent.external_id)
+
+        await effects.perform(ctx, intent, act, autonomous=True)
 
     def _adapter(self, connection: ChannelConnection):
         """The connection's own chat app. One injected adapter is the step 9 path."""

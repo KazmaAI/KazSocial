@@ -235,13 +235,14 @@ async def _paths(
         "base_url": f"http://127.0.0.1:{model_port}", "model": "local", "http": http,
     })))
     links = PostgresChannelLinks({"database": ready.app})
+    effects = EffectService(journal, PostgresKillSwitch(config), None)  # type: ignore[arg-type]
     desk = ApprovalDesk(
         ready.app, None, governor._open_request, governor._mark_executed, links, registry,
-        registries=ready.started.registries,
+        registries=ready.started.registries, effects=effects,
     )
     flow = FlowService(
         flows, store, ready.started.registries, governor,
-        EffectService(journal, PostgresKillSwitch(config), None), network, drafting, desk,
+        effects, network, drafting, desk,
         registry, modules=ready.started.modules,
     )
     host = Host(registry, store, flow)

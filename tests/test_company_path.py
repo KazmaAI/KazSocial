@@ -205,15 +205,15 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         "base_url": f"http://127.0.0.1:{channel_port}", "secrets": secrets,
         "http": PinnedHttpClient(), "allow_private": True,
     })
+    effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
     desk = ApprovalDesk(
         ready.app, telegram, governor._open_request, governor._mark_executed,
-        registries=ready.started.registries,
+        registries=ready.started.registries, effects=effects,
     )
     desk.connection = ChannelConnection(
         id=connection_id, kind="channel.telegram", name="desk", adapter="channel.telegram",
         secret_refs={"bot_token": f"secret://{bot_ref}", "webhook_secret": f"secret://{hook_ref}"},
     )
-    effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
     drafting = DraftingService(
         None, OllamaProvider({
             "base_url": f"http://127.0.0.1:{model_port}", "model": "local",
@@ -676,6 +676,11 @@ async def _two_channels(ready: SimpleNamespace) -> None:
         _QuietDb(), None, _request, _done, links=store,
         adapters=_Reg({"channel.alpha": alpha, "channel.beta": beta}),
         registries=_ChannelRegs(),
+        effects=EffectService(
+            PostgresEffectJournal({"database": ready.app}),
+            PostgresKillSwitch({"database": ready.app}),
+            None,  # type: ignore[arg-type]
+        ),
     )
     desk.connection = ChannelConnection(
         id=alpha_id, kind="channel.alpha", name="alpha", adapter="channel.alpha",
