@@ -2228,6 +2228,11 @@ Still before wiring anything:
     `organisation`, which is the origin `apply_profile` already records.
     An option named in both lists stays on. A later addition does not
     turn the stored off on.
+    Finding 30 is settled. `setting_bounds` stores the choice list.
+    `kazmax_setting_problem` refuses a token that is not in that list,
+    and refuses a non-number for an integer even when both floors are
+    absent. `kazmax_rules_digest` includes the list. Every declared
+    setting is installed, including one with no numeric floor.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

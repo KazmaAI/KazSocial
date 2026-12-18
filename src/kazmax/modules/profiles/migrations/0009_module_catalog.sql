@@ -41,7 +41,8 @@ create or replace function kazmax_rules_digest()
         coalesce((
             select string_agg(
                 key || '|' || coalesce(minimum::text, '') || '|'
-                    || coalesce(maximum::text, '') || '|' || value_type,
+                    || coalesce(maximum::text, '') || '|' || value_type || '|'
+                    || coalesce(array_to_string(choices, ','), ''),
                 E'\n' order by key)
             from setting_bounds), '')
         || E'\n---\n' ||

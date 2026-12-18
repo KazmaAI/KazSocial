@@ -1246,7 +1246,7 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
             if edge not in seen_edges:
                 seen_edges.add(edge)
                 edges.append(edge)
-    bounds: list[tuple[str, int | None, int | None, str]] = []
+    bounds: list[tuple[str, int | None, int | None, str, tuple[str, ...]]] = []
     for entry in registries.entries:
         if entry.kind is not RegistryKind.SETTINGS:
             continue
@@ -1260,10 +1260,10 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
         if value_type not in _VALUE_TYPES:
             value_type = ""
         if not value_type:
-            if minimum is None and maximum is None:
-                continue
-            value_type = "integer"
-        bounds.append((entry.id, minimum, maximum, value_type))
+            value_type = "integer" if minimum is not None or maximum is not None else "token"
+        raw_choices = getattr(entry.value, "choices", ()) or ()
+        choices = tuple(sorted(item for item in raw_choices if isinstance(item, str)))
+        bounds.append((entry.id, minimum, maximum, value_type, choices))
     public = [
         (entry.id, entry.module)
         for entry in registries.entries
@@ -1333,7 +1333,7 @@ def _catalog_json(rows: Sequence[tuple[str, str, str, str]]) -> str:
 def _rules_sql(
     locks: Sequence[tuple[str, str, str]],
     edges: Sequence[tuple[str, str]],
-    bounds: Sequence[tuple[str, int | None, int | None, str]],
+    bounds: Sequence[tuple[str, int | None, int | None, str, tuple[str, ...]]],
     public: Sequence[tuple[str, str]],
     modules: Sequence[ModuleInfo],
     catalog: Sequence[tuple[str, str, str, str]],
@@ -1351,14 +1351,16 @@ def _rules_sql(
         for module, dep in sorted(edges)
     ]
     bound_items = []
-    for key, minimum, maximum, value_type in sorted(bounds, key=lambda item: item[0]):
+    for key, minimum, maximum, value_type, choices in sorted(bounds, key=lambda item: item[0]):
         low = "null" if minimum is None else str(minimum)
         high = "null" if maximum is None else str(maximum)
+        listed = "[" + ",".join(_json_text(item) for item in choices) + "]"
         bound_items.append(
             "{" + _json_text("key") + ":" + _json_text(key)
             + "," + _json_text("minimum") + ":" + low
             + "," + _json_text("maximum") + ":" + high
-            + "," + _json_text("value_type") + ":" + _json_text(value_type) + "}"
+            + "," + _json_text("value_type") + ":" + _json_text(value_type)
+            + "," + _json_text("choices") + ":" + listed + "}"
         )
     seen_public: set[str] = set()
     public_items = []

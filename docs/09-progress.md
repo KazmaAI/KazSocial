@@ -189,6 +189,13 @@ for an option that has no row yet. The guard records `off_cause`
 `organisation`, the same origin `apply_profile` records. An option this
 addition also turns on stays on. A later addition does not turn the stored
 off on.
+Finding 30 is settled. Installed setting rules include the declared type
+and the choice list, and the rules digest covers both. A token outside
+its choices is refused. An integer with no numeric floor is still refused
+when the value is not a number. `governor.public_approval` set to
+`sometimes` writes nothing. The personal path no longer stores the
+unknown token `wide`. The governor still names an unknown mode when that
+value is already present. That answer stays in the in-memory circuit test.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -198,7 +205,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,109 pass, including the schema load when
+- **Tests:** 2,110 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -817,6 +824,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 30. SQL checks a token against its
+  declared choices and checks an integer's type when the setting has no
+  numeric floor. The rules digest includes the choice list. 2,110 tests.
+  2,700 options, 114 wired. The schema loaded. Next: significant finding
+  31, unrelated governor settings block adding an independent module.
 - **18 Dec 2026**, step 14 finding 29. Adding a module stores the profile's
   explicit offs. The origin is `organisation`, the same origin apply
   records. A later addition does not turn that option on. 2,109 tests.

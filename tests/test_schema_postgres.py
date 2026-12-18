@@ -4310,6 +4310,47 @@ def test_an_email_is_checked_in_sql_by_its_type(loaded_schema: None) -> None:
     assert result == "ok"
 
 
+def test_a_token_choice_and_an_unbounded_integer_are_checked_in_sql(loaded_schema: None) -> None:
+    """SQL refuses a token outside the declared choices, and a non-number.
+
+    ``sometimes`` fits the token pattern and is not a public-approval choice.
+    An integer setting with no numeric floor still has to be a number.
+    """
+    assert loaded_schema is None
+    choice = "00000000-0000-7000-8000-0000000000f1"
+    whole = "00000000-0000-7000-8000-0000000000f2"
+    bound = "00000000-0000-7000-8000-0000000000f3"
+    result = _script(_FIXTURE + _fail(
+        f"""insert into tenant_settings (id, tenant_id, key, value)
+            values ('{choice}', '{_TENANT}', 'governor.public_approval', '"sometimes"')""",
+        "the setting is beyond its floor",
+    ) + f"""
+        set local session_replication_role = replica;
+        insert into setting_bounds (id, key, value_type)
+            values ('{bound}', 'sample.unbounded', 'integer');
+        update profile_rule_installs set digest = kazmax_rules_digest();
+        set local session_replication_role = origin;
+    """ + _fail(
+        f"""insert into tenant_settings (id, tenant_id, key, value)
+            values ('{whole}', '{_TENANT}', 'sample.unbounded', '"12"')""",
+        "the setting is beyond its floor",
+    ) + f"""
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{choice}', '{_TENANT}', 'governor.public_approval', '"required"');
+        insert into tenant_settings (id, tenant_id, key, value)
+            values ('{whole}', '{_TENANT}', 'sample.unbounded', '12');
+        select case
+            when (select choices from setting_bounds where key = 'governor.public_approval')
+                is distinct from array['none','required'] then 'choices-missing'
+            when (select value #>> '{{}}' from tenant_settings where id = '{choice}')
+                is distinct from 'required' then 'choice'
+            when (select value from tenant_settings where id = '{whole}')
+                is distinct from '12'::jsonb then 'integer'
+            else 'ok' end;
+    """)
+    assert result == "ok"
+
+
 def test_a_public_action_is_not_auto_approved_when_approval_is_required(
     loaded_schema: None,
 ) -> None:

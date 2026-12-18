@@ -492,13 +492,6 @@ async def _circuits(ready, ctx, governor, circuits, api, mentions, account, acco
     assert opened.outcome is DecisionOutcome.ALLOW
 
     await _sql(
-        ready, ctx,
-        "update tenant_settings set value = %s::jsonb where tenant_id = %s and key = %s",
-        ('"wide"', ctx.tenant_id, "governor.circuit.default"),
-    )
-    unknown = await governor.decide(ctx, proposed, UseKind.MENTION)
-    assert unknown.reason is not None and unknown.reason.en == "The circuit mode is not known."
-    await _sql(
         ready, ctx, "delete from tenant_settings where tenant_id = %s and key = %s",
         (ctx.tenant_id, "governor.circuit.default"),
     )

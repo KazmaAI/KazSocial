@@ -92,10 +92,15 @@ begin
     insert into profile_module_requires (id, module_id, requires_id)
     select gen_random_uuid(), item->>'module_id', item->>'requires_id'
     from jsonb_array_elements(coalesce(p_requires, '[]'::jsonb)) item;
-    insert into setting_bounds (id, key, minimum, maximum, value_type)
+    insert into setting_bounds (id, key, minimum, maximum, value_type, choices)
     select gen_random_uuid(), item->>'key',
            (item->>'minimum')::integer, (item->>'maximum')::integer,
-           coalesce(item->>'value_type', 'integer')
+           coalesce(item->>'value_type', 'integer'),
+           coalesce((
+               select array_agg(choice order by choice)
+               from jsonb_array_elements_text(
+                   coalesce(item->'choices', '[]'::jsonb)) as choice
+           ), '{}')
     from jsonb_array_elements(coalesce(p_bounds, '[]'::jsonb)) item;
     insert into public_actions (id, action_id, module_id)
     select gen_random_uuid(), item->>'action_id', item->>'module_id'

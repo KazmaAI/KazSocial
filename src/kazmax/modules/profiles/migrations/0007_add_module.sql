@@ -8,6 +8,9 @@
 alter table profile_modules
     add column kept_floors boolean not null default false;
 
+alter table setting_bounds
+    add column choices text[] not null default '{}';
+
 -- The bound and type check, shared by the setting trigger and by an addition.
 -- The text is the one the trigger already raises. Callers add what to do.
 create function kazmax_setting_problem(p_key text, p_value jsonb)
@@ -21,8 +24,9 @@ declare
     kind text;
     number numeric;
     text_value text;
+    picked text[];
 begin
-    select minimum, maximum, value_type into low, high, kind
+    select minimum, maximum, value_type, choices into low, high, kind, picked
         from setting_bounds where setting_bounds.key = p_key;
     if not found then
         return null;
@@ -45,15 +49,15 @@ begin
         if text_value !~ '^[A-Za-z0-9_.]+$' then
             return 'the setting is beyond its floor';
         end if;
+        if coalesce(cardinality(picked), 0) > 0 and not (text_value = any(picked)) then
+            return 'the setting is beyond its floor';
+        end if;
         return null;
     end if;
     if kind = 'boolean' then
         if jsonb_typeof(p_value) is distinct from 'boolean' then
             return 'the setting is beyond its floor';
         end if;
-        return null;
-    end if;
-    if low is null and high is null then
         return null;
     end if;
     if jsonb_typeof(p_value) is distinct from 'number' then
