@@ -10,14 +10,16 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 18 Dec 2026, on branch `modules-step-5`.
+*Last updated 19 Dec 2026, on branch `modules-step-5`.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
+`docs/reviews/2026-12-18-codex-second-review.md`. Every finding in it is
+settled, the eight critical ones, the twenty high ones and the twelve
+significant ones. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
 for the account, the workspace and the flow's named policy. Another
 account's policy is not a candidate. A named policy that does not cover
 this account is refused, and two policies of equal specificity and
@@ -247,7 +249,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,111 pass, including the schema load when
+- **Tests:** 2,124 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
