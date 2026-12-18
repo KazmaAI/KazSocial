@@ -7,6 +7,7 @@ connections and a lock so the two operations overlap, and exactly one wins.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import subprocess
 from datetime import datetime, timezone
@@ -60,6 +61,9 @@ _REF = "secret://00000000-0000-7000-8000-0000000000f1"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000f2"
 _TENANT = "00000000-0000-7000-8000-0000000000d1"
 _WORKSPACE = "00000000-0000-7000-8000-0000000000d2"
+_RACE_TENANT = "00000000-0000-7000-8000-0000000000e1"
+_RACE_WORKSPACE = "00000000-0000-7000-8000-0000000000e2"
+_DELIVERY_LOCK = 14001403
 
 
 def _listen() -> SimpleNamespace:
@@ -392,3 +396,228 @@ async def _reviewer(ready) -> UUID:
         f"('{grant}', '{_TENANT}', '{member}', '{role}', 'tenant')"
     )
     return member
+
+
+def test_two_deliveries_of_one_interaction_send_once(ready: SimpleNamespace) -> None:
+    """Two workers, two versions, one interaction. Exactly one reply leaves.
+
+    The review's failure: each version builds its own journal key, both see a
+    pending row, and both call the network. The answer slot is taken after
+    that call. The two deliveries run on two connections. The first send holds
+    an advisory lock until the other delivery has finished, so the overlap is
+    forced.
+    """
+    run(_one_send(ready))
+
+
+def test_a_stale_delivery_is_reconciled_and_not_sent(ready: SimpleNamespace) -> None:
+    """A pending journal row left by a dead worker is not sent again.
+
+    The review's failure: the next attempt sees ``pending`` and calls the
+    network. It must reconcile that row first, and this attempt must not send.
+    """
+    run(_stale_delivery(ready))
+
+
+class _RacingSender:
+    """Records replies. The first reply holds a Postgres advisory lock until released."""
+
+    def __init__(self, floors: tuple[str, ...], dsn: str, *, hold: bool = True) -> None:
+        self._floors = floors
+        self._dsn = dsn
+        self._hold = hold
+        self.sent: list[str] = []
+        self.reconciled: list = []
+        self.in_send = asyncio.Event()
+        self.release = asyncio.Event()
+        self._conn = None
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to
+        self.sent.append(content.text)
+        if self._hold and len(self.sent) == 1 and self._conn is None:
+            import psycopg
+
+            self._conn = await psycopg.AsyncConnection.connect(self._dsn, autocommit=True)
+            await self._conn.execute(f"select pg_advisory_lock({_DELIVERY_LOCK})")
+            self.in_send.set()
+            await self.release.wait()
+            await self._conn.execute(f"select pg_advisory_unlock({_DELIVERY_LOCK})")
+            await self._conn.close()
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="sent-once")
+
+    async def reconcile(self, ctx, account_id, effect_id):
+        del ctx, account_id
+        self.reconciled.append(effect_id)
+        return EffectResult(Outcome.REFUSED, effect_id, detail="The network has no such send.")
+
+
+async def _one_send(ready: SimpleNamespace) -> None:
+    world = await _delivery_world(ready, "race")
+    sender = world.sender
+    flows = world.flows
+    version_a = world.version
+    version_b = DraftVersion(
+        id=new_id(), draft_id=world.draft.id, number=2, text="Second wording.",
+        language="en", written_at=world.now, by_agent=True,
+    )
+    barrier = asyncio.Barrier(2)
+
+    async def deliver(version):
+        await barrier.wait()
+        try:
+            return await flows._send(
+                world.ctx, world.interaction, world.draft, version, None,
+                "flows.answer", "conversations.reply",
+            )
+        except Exception as exc:
+            return exc
+
+    first = asyncio.create_task(deliver(version_a))
+    second = asyncio.create_task(deliver(version_b))
+    try:
+        await _wait_for_overlap(sender, first, second)
+        if sender.in_send.is_set():
+            import psycopg
+
+            conn = await psycopg.AsyncConnection.connect(sender._dsn, autocommit=True)
+            try:
+                got = (await (await conn.execute(
+                    f"select pg_try_advisory_lock({_DELIVERY_LOCK})"
+                )).fetchone())[0]
+                assert got is False
+            finally:
+                await conn.close()
+    finally:
+        sender.release.set()
+        await asyncio.gather(first, second)
+    assert sender.sent == [version_a.text] or sender.sent == [version_b.text]
+    assert sender.reconciled == []
+
+
+async def _stale_delivery(ready: SimpleNamespace) -> None:
+    world = await _delivery_world(ready, "stale", hold=False)
+    effect = new_id()
+    key = f"conversations.reply:{world.interaction.id}:{world.version.number}"
+    post_key = hashlib.sha256(
+        f"{world.account_id}:{world.interaction.external_id}".encode()
+    ).hexdigest()
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, workspace_id, kind, target, "
+        "idempotency_key, request_digest, status, summary, created_at) values ("
+        f"'{effect}', '{_RACE_TENANT}', '{_RACE_WORKSPACE}', 'conversations.reply', "
+        f"'{world.account_id}', '{key}', 'digest', 'pending', 'stale', "
+        "now() - interval '2 minutes')"
+    )
+    await ready.migrator.execute(
+        "insert into flow_answers (id, tenant_id, account_id, post_key) values ("
+        f"'{new_id()}', '{_RACE_TENANT}', '{world.account_id}', '{post_key}')"
+    )
+    try:
+        await world.flows._send(
+            world.ctx, world.interaction, world.draft, world.version, None,
+            "flows.answer", "conversations.reply",
+        )
+    except Exception:
+        pass
+    assert world.sender.sent == []
+    assert world.sender.reconciled == [effect]
+    status = await ready.migrator.fetch_text(
+        f"select status from effect_journal where id = '{effect}'"
+    )
+    assert status == "reconciled_absent"
+    again = DraftVersion(
+        id=new_id(), draft_id=world.draft.id, number=2, text="After the check.",
+        language="en", written_at=world.now, by_agent=True,
+    )
+    await world.flows._send(
+        world.ctx, world.interaction, world.draft, again, None,
+        "flows.answer", "conversations.reply",
+    )
+    assert world.sender.sent == ["After the check."]
+
+
+async def _wait_for_overlap(sender, first, second) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 15
+    while loop.time() < deadline:
+        if sender.in_send.is_set() and (first.done() or second.done()):
+            return
+        if first.done() and second.done():
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("the two deliveries did not overlap")
+
+
+async def _delivery_world(ready: SimpleNamespace, label: str, *, hold: bool = True):
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_RACE_TENANT}', 'race', 'Race', 'سباق', 'individual') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_RACE_WORKSPACE}', '{_RACE_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    applied = await ready.migrator.fetch_text(
+        "select count(*) from profile_modules "
+        f"where tenant_id = '{_RACE_TENANT}' and module_id = 'networks.x'"
+    )
+    if applied in (None, "", "0"):
+        profiles = load_registered(ready.started.modules)
+        sqls: list[str] = []
+        apply_profile(
+            profiles["profiles.personal"], profiles, ready.started.modules,
+            ready.started.registries, _RACE_TENANT, sqls.append,
+        )
+        await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(_RACE_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id=label, workspace_id=UUID(_RACE_WORKSPACE),
+    )
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RACE_WORKSPACE)),
+        network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_id = await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id=f"person-{label}", handle=label, first_seen=now, last_seen=now,
+    ))
+    interaction = Interaction(
+        id=InteractionId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id=f"post-{label}", visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
+    )
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="mentions", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (interaction,))
+    draft_id = await _draft(store, ctx, account_id, interaction.id, "First wording.", now)
+    draft = await store.get_draft(ctx, draft_id)
+    version = (await store.versions(ctx, draft_id))[-1]
+    floors = tuple(
+        entry.id for entry in ready.started.registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+    )
+    sender = _RacingSender(floors, ready.vault._values[_APP_REF], hold=hold)
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, sender, _Rules(), ready.started.registries, ready.app,
+    )
+    flows = FlowService(
+        PostgresFlowStore(config), store, ready.started.registries, governor,
+        EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+        sender, modules=ready.started.modules,
+    )
+    return SimpleNamespace(
+        ctx=ctx, flows=flows, sender=sender, interaction=interaction, draft=draft,
+        version=version, account_id=account_id, now=now,
+    )

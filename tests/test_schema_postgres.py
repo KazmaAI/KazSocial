@@ -571,7 +571,8 @@ def test_an_answer_survives_retention_as_a_keyed_hash(loaded_schema: None) -> No
             select string_agg(column_name, ',' order by ordinal_position) into cols
                 from information_schema.columns
                 where table_schema = 'public' and table_name = 'flow_answers';
-            if cols is distinct from 'id,tenant_id,account_id,post_key,created_at,updated_at' then
+            if cols is distinct from
+               'id,tenant_id,account_id,post_key,created_at,updated_at,effect_id' then
                 raise exception 'answer columns: %', cols;
             end if;
             begin

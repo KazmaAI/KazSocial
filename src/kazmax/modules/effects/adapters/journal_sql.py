@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.ids import new_id
-from kazmax.modules.effects.ports import EffectId, EffectRecord, EffectStatus, Reconciliation
+from kazmax.modules.effects.ports import (
+    EffectId, EffectRecord, EffectStatus, JournalClaim, Reconciliation,
+)
 
 
 def _db(adapter: object):
@@ -39,26 +41,49 @@ _STATUS = {
 }
 
 
-async def begin(adapter, ctx, intent) -> EffectRecord:
+async def begin(adapter, ctx, intent, slot=None) -> JournalClaim:
+    """Insert one running row. Only that insert may run the action.
+
+    *slot* runs in the same transaction. It claims anything that must be held
+    with the journal, and it inserts this row itself when it returns true.
+    """
     fresh = new_id()
 
     async def work(session):
-        await session.execute(
+        if slot is not None:
+            won, effect_id = await slot(session, fresh)
+            target = fresh if won else effect_id
+            row = None
+            if target is not None:
+                row = await session.fetch_one(
+                    "select * from effect_journal where id = %s", (target,),
+                )
+            if row is None:
+                row = await session.fetch_one(
+                    "select * from effect_journal where idempotency_key = %s",
+                    (intent.idempotency_key,),
+                )
+            record = None if row is None else _record(row)
+            return JournalClaim(record, bool(won) and record is not None)
+        row = await session.fetch_one(
             "insert into effect_journal (id, tenant_id, workspace_id, kind, target, "
-            "idempotency_key, request_digest, status, summary, actor_kind, actor_id, deferred) "
-            "values (%s, %s, %s, %s, %s, %s, %s, 'pending', %s, %s, %s, %s) "
-            "on conflict (tenant_id, idempotency_key) do nothing",
+            "idempotency_key, request_digest, status, summary, actor_kind, actor_id, "
+            "deferred, started_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, 'running', %s, %s, %s, %s, now()) "
+            "on conflict (tenant_id, idempotency_key) do nothing returning *",
             (
                 fresh, ctx.tenant_id, intent.workspace_id or ctx.workspace_id, intent.kind,
                 intent.target, intent.idempotency_key, intent.request_digest, intent.summary,
                 ctx.actor.kind.value, ctx.actor.id, intent.deferred,
             ),
         )
-        row = await session.fetch_one(
+        if row is not None:
+            return JournalClaim(_record(row), True)
+        existing = await session.fetch_one(
             "select * from effect_journal where idempotency_key = %s",
             (intent.idempotency_key,),
         )
-        return _record(row)
+        return JournalClaim(None if existing is None else _record(existing), False)
 
     return await _db(adapter).transaction(ctx, work)
 
@@ -70,7 +95,7 @@ async def finish(adapter, ctx, effect_id, result: EffectResult) -> EffectRecord:
     async def work(session):
         await session.execute(
             "update effect_journal set status = %s, external_id = %s, detail = %s, "
-            "finished_at = %s where id = %s and status = 'pending'",
+            "finished_at = %s where id = %s and status in ('pending', 'running')",
             (status.value, result.external_id, result.detail, finished, effect_id),
         )
         row = await session.fetch_one("select * from effect_journal where id = %s", (effect_id,))
@@ -124,7 +149,8 @@ async def reconcile(adapter, ctx, effect_id, finding: Reconciliation) -> EffectR
     async def work(session):
         await session.execute(
             "update effect_journal set status = %s, external_id = coalesce(%s, external_id), "
-            "detail = %s, reconciled_at = %s, reconciled_by = %s where id = %s",
+            "detail = %s, reconciled_at = %s, reconciled_by = %s "
+            "where id = %s and status in ('pending', 'running', 'unknown')",
             (status.value, finding.external_id, finding.detail, when, finding.checked_by, effect_id),
         )
         row = await session.fetch_one("select * from effect_journal where id = %s", (effect_id,))

@@ -13,6 +13,7 @@ from kazmax.modules.effects.ports import (
     EffectJournalPort,
     EffectRecord,
     IdempotencyStorePort,
+    JournalClaim,
     Reconciliation,
     Reservation,
     StoredResponse,
@@ -28,8 +29,8 @@ class PostgresEffectJournal(Adapter, EffectJournalPort):
 
     option_id = "effects.journal.postgres"
 
-    async def begin(self, ctx: Context, intent: EffectIntent) -> EffectRecord:
-        return await journal_sql.begin(self, ctx, intent)
+    async def begin(self, ctx: Context, intent: EffectIntent, slot=None) -> JournalClaim:
+        return await journal_sql.begin(self, ctx, intent, slot)
 
     async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:
         return await journal_sql.finish(self, ctx, effect_id, result)

@@ -2043,9 +2043,11 @@ Still before wiring anything:
     own action, and a private interaction is not published. Finding 2 is
     settled: an approval and its permit bind one account, one action, one
     interaction, one draft, one version and one content digest, and that
-    approval is claimed before the send. Still open: one delivery is claimed
-    before the send, a removed module does not keep running, an approval
-    card goes through the journal, and a one-time code is consumed once.
+    approval is claimed before the send. Finding 3 is settled:
+    `kazmax_claim_delivery` claims the answer slot and the journal before
+    the send, and a stale in-flight row is reconciled instead of sent.
+    Still open: a removed module does not keep running, an approval card
+    goes through the journal, and a one-time code is consumed once.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

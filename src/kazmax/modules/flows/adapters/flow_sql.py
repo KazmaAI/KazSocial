@@ -119,6 +119,32 @@ async def start_run(adapter, ctx, run: FlowRun) -> FlowRunId:
     return await _db(adapter).transaction(ctx, work)
 
 
+async def claim_delivery(session, ctx, answer_id, account_id, post_key, effect_id, intent):
+    """Claim the answer slot and the journal row in the caller's transaction.
+
+    Returns whether this call won, and the journal id already on the slot when
+    it did not. The slot read stays in this module. The journal insert is the
+    function ``kazmax_claim_delivery``.
+    """
+    won = await session.fetch_value(
+        "select kazmax_claim_delivery(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            ctx.tenant_id, answer_id, account_id, post_key, effect_id,
+            intent.workspace_id or ctx.workspace_id, intent.kind, intent.target,
+            intent.idempotency_key, intent.request_digest, intent.summary,
+            ctx.actor.kind.value, ctx.actor.id,
+        ),
+    )
+    if won is True:
+        return True, effect_id
+    existing = await session.fetch_value(
+        "select effect_id from flow_answers "
+        "where tenant_id = %s and account_id = %s and post_key = %s",
+        (ctx.tenant_id, account_id, post_key),
+    )
+    return False, existing
+
+
 async def start_reply(adapter, ctx, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
     async def work(session):
         await session.execute(

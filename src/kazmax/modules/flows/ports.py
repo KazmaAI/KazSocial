@@ -137,8 +137,9 @@ class FlowStorePort(Port):
     """Flows, runs and the answer slot.
 
     A reply (``flows.answer`` or ``flows.send_private``) claims ``flow_answers``
-    in the same transaction as the run. Refused and failed release it. Unknown
-    keeps it. The database rejects a reply run that does not hold a slot.
+    and its journal row in one database function, before the send. The run is
+    recorded after. Refused and failed release the slot. Unknown keeps it.
+    The database rejects a reply run that does not hold a slot.
     The run, its interaction and its slot name one account.
     """
 

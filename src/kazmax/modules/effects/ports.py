@@ -30,6 +30,15 @@ from kazmax.kernel.base import Port, tenantless
 
 EffectId = NewType("EffectId", UUID)
 
+#: Returned when a pending or running row is old enough to treat the worker as gone.
+STALE_EFFECT = (
+    "Reconcile this effect before another send. صالح هذا الإجراء قبل إرسال آخر."
+)
+#: Returned when another live delivery already holds the journal row.
+IN_FLIGHT_EFFECT = (
+    "Another delivery holds this effect. تسليم آخر يمسك هذا الإجراء."
+)
+
 
 class EffectStatus(StrEnum):
     PENDING = "pending"  # recorded, not started (the effect outbox)
@@ -83,6 +92,14 @@ class EffectRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class JournalClaim:
+    """Whether this call inserted the journal row and may run the action."""
+
+    record: EffectRecord | None
+    claimed: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Reconciliation:
     """What a check at the other side found for an unknown outcome."""
 
@@ -131,8 +148,13 @@ class EffectJournalPort(Port):
     """The record of every outward action."""
 
     @abstractmethod
-    async def begin(self, ctx: Context, intent: EffectIntent) -> EffectRecord:
-        """Record the intent; with the same idempotency key, return the existing record."""
+    async def begin(self, ctx: Context, intent: EffectIntent, slot=None) -> JournalClaim:
+        """Insert the intent as ``running``, or return the row this call did not claim.
+
+        Only the call that inserts the row may run the action. The same key
+        returns the stored row with ``claimed`` false. *slot*, when given, runs
+        in that same transaction before the insert commits.
+        """
 
     @abstractmethod
     async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:

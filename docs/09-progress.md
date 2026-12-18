@@ -17,10 +17,11 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1 and 2 are settled. An approval binds one
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2 and 3 are settled. An approval binds one
 account, action, interaction, draft, version and content digest, and
-that approval is claimed before the send. Findings 3, 4, 7 and 8 are
-not settled.
+that approval is claimed before the send. One delivery claims the answer
+slot and the journal in one database function before the network call.
+Findings 4, 7 and 8 are not settled.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -30,7 +31,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,030 pass, including the schema load when
+- **Tests:** 2,032 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -174,6 +175,13 @@ first part is its eight critical runtime findings, in this order:
    the network is called. A second send is refused.
 5. One delivery claims the answer slot and the journal before any external
    call. A stale in-flight record is reconciled, not sent again.
+   **Settled.** `kazmax_claim_delivery` inserts the slot and a running
+   journal row in one function. Only that insert sends. Two versions of
+   one interaction, on two connections, produce one send. The first send
+   holds an advisory lock until the other delivery has finished. A pending
+   row older than 60 seconds is reconciled and is not sent. When the
+   network says that send did not happen, the slot is released and a later
+   version can send. A younger in-flight row is left for its owner.
 6. Intake, the desk, the governor's feature step and the moment before
    execution each read the module, the option, the account and the connection.
 7. An approval card is journaled. The stop switch is checked first. An
@@ -602,6 +610,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 3. One delivery claims the answer slot
+  and the journal before the network call. A stale in-flight row is
+  reconciled and not sent. 2,032 tests. The schema loaded. Next: critical
+  finding 4, a disabled or removed platform must not keep running.
 - **18 Dec 2026**, step 14 finding 2. An approval of draft A does not send
   draft B. The approval is claimed before the network is called. 2,030
   tests. The schema loaded. Next: critical finding 3, one delivery must

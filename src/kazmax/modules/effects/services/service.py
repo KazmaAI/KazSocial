@@ -2,8 +2,8 @@
 
 1. ``StopSwitchPort.engaged_for`` (the governor's one answer) is asked first; an engaged switch, or an
    error while asking, refuses before anything is done.
-2. The intent is committed to the effect journal with its idempotency key; the same key returns the
-   earlier record instead of acting twice.
+2. The intent is committed to the effect journal with its idempotency key. Only the call that
+   inserts the row runs the action. The same key returns the earlier record.
 3. The action runs and its :class:`~kazmax.kernel.effects.EffectResult` is recorded.
 4. An ``unknown`` outcome is never retried. The reconciler asks the other side; when it still cannot
    tell, a person decides.
@@ -13,19 +13,32 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
 from typing import Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import KillSwitchEngaged, not_wired
-from kazmax.kernel.ids import WorkspaceId
+from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.modules.effects.ports import (
-    EffectId, EffectIntent, EffectJournalPort, EffectRecord, EffectStatus, Reconciliation,
-    journal_reconciliation,
+    IN_FLIGHT_EFFECT, STALE_EFFECT, EffectId, EffectIntent, EffectJournalPort, EffectRecord,
+    EffectStatus, JournalClaim, Reconciliation, journal_reconciliation,
 )
 
 logger = logging.getLogger(__name__)
+
+#: A pending or running row older than this is a dead worker, not a live send.
+IN_FLIGHT_S = 60
+
+
+def delivery_is_stale(record: EffectRecord, *, now: datetime | None = None) -> bool:
+    """True when an in-flight row is old enough that its worker is gone."""
+    started = record.created_at
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    clock = now or datetime.now(timezone.utc)
+    return (clock - started).total_seconds() >= IN_FLIGHT_S
 
 
 def _account_of(target: str):
@@ -47,6 +60,17 @@ def _result_of(record: EffectRecord) -> EffectResult:
     else:
         outcome = Outcome.UNKNOWN
     return EffectResult(outcome, record.id, record.external_id, record.detail)
+
+
+def _unchosen(claim: JournalClaim) -> EffectResult:
+    """A row this call did not insert. Do not run it."""
+    record = claim.record
+    if record is None:
+        return EffectResult(Outcome.UNKNOWN, new_id(), detail=IN_FLIGHT_EFFECT)
+    if record.status in (EffectStatus.PENDING, EffectStatus.RUNNING):
+        detail = STALE_EFFECT if delivery_is_stale(record) else IN_FLIGHT_EFFECT
+        return EffectResult(Outcome.UNKNOWN, record.id, detail=detail)
+    return _result_of(record)
 
 
 class _StopSwitch(Protocol):
@@ -89,13 +113,16 @@ class EffectService:
         self._outbox = outbox
 
     async def perform(
-        self, ctx: Context, intent: EffectIntent, action: Action, *, autonomous: bool
+        self, ctx: Context, intent: EffectIntent, action: Action, *, autonomous: bool,
+        slot=None,
     ) -> EffectResult:
-        """Check the stop switch, journal the intent, run *action*, record its outcome.
+        """Check the stop switch, claim the journal, run *action*, record its outcome.
 
         Refused (``KillSwitchEngaged``) before anything is done when a switch is on for the
         workspace, the connected account, the kind of action, or autonomous actions.
-        An unknown outcome is returned as it was recorded. It is not run again.
+        Only the call that inserts the journal row runs *action*. A stored outcome is
+        returned as it was recorded. A pending or running row this call did not insert
+        is not run. An old one asks for reconciliation first.
         """
         account = _account_of(intent.target)
         try:
@@ -107,9 +134,10 @@ class EffectService:
             raise KillSwitchEngaged("unknown") from exc
         if switch is not None:
             raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
-        record = await self._journal.begin(ctx, intent)
-        if record.status is not EffectStatus.PENDING:
-            return _result_of(record)
+        claim = await self._journal.begin(ctx, intent, slot)
+        if not claim.claimed:
+            return _unchosen(claim)
+        record = claim.record
         try:
             result = await action(record)
         except Exception:

@@ -25,7 +25,10 @@ from kazmax.modules.conversations.ports import (
     DraftState, DraftVersion, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
     Publication, PublicationState, Visibility, content_digest,
 )
-from kazmax.modules.effects.ports import EffectIntent
+from kazmax.modules.effects.ports import (
+    IN_FLIGHT_EFFECT, STALE_EFFECT, EffectIntent, EffectStatus,
+)
+from kazmax.modules.flows.adapters import flow_sql
 from kazmax.modules.flows.kinds import require_flow_action
 from kazmax.modules.flows.services.dispatch import perform_network
 from kazmax.modules.flows.ports import (
@@ -290,9 +293,11 @@ class FlowService:
             )
         permit = await self._governor.permit(ctx, decision.id)
         _require_bound_permit(permit, interaction, draft, version, network_action)
-        _ignored, result = await self._deliver(
+        answer_id, post_key, result = await self._deliver(
             ctx, interaction, draft, version, network_action, audience, permit,
         )
+        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
+            return FlowRunId(new_id()), result
         if result.outcome is Outcome.UNKNOWN:
             status = FlowRunStatus.UNKNOWN
         elif result.outcome is Outcome.DONE:
@@ -306,17 +311,16 @@ class FlowService:
             decision_id=decision.id,
         )
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+            await self._store.release_answer(ctx, interaction.account_id, post_key)
             await self._store.start_run(ctx, run)
             return run.id, result
-        key = hashlib.sha256(f"{interaction.account_id}:{interaction.external_id}".encode()).hexdigest()
-        answer = FlowAnswer(id=new_id(), account_id=interaction.account_id, post_key=key)
         run = FlowRun(
             id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
             ask_kind=run.ask_kind, interaction_id=run.interaction_id, account_id=run.account_id,
             person_id=run.person_id, draft_id=run.draft_id, decision_id=run.decision_id,
-            answer_id=answer.id,
+            answer_id=answer_id,
         )
-        await self._store.start_reply(ctx, run, answer)
+        await self._store.start_run(ctx, run)
         if decision.approval_request_id is not None and self._approvals is not None:
             await self._approvals.mark_sent(ctx, decision.approval_request_id)
         return run.id, result
@@ -349,7 +353,7 @@ class FlowService:
             )
         permit = await self._governor.permit(ctx, decision.id)
         _require_bound_permit(permit, interaction, draft, version, "conversations.reply")
-        _run_id, result = await self._deliver(
+        _answer_id, _post_key, result = await self._deliver(
             ctx, interaction, draft, version, "conversations.reply", interaction.person_id, permit,
         )
         await self._store.finish_waiting(ctx, waiting.id, decision.id)
@@ -387,6 +391,10 @@ class FlowService:
         account = await self._conversations.get_account(ctx, interaction.account_id)
         now = datetime.now(timezone.utc)
         publication_id = new_id()
+        answer_id = new_id()
+        post_key = hashlib.sha256(
+            f"{interaction.account_id}:{interaction.external_id}".encode(),
+        ).hexdigest()
         intent = EffectIntent(
             kind=network_action, target=str(interaction.account_id),
             idempotency_key=f"{network_action}:{interaction.id}:{version.number}",
@@ -394,6 +402,11 @@ class FlowService:
             summary="A reply through the effect journal.",
             workspace_id=account.workspace_id,
         )
+
+        async def slot(session, effect_id):
+            return await flow_sql.claim_delivery(
+                session, ctx, answer_id, interaction.account_id, post_key, effect_id, intent,
+            )
 
         async def act(record):
             content = OutgoingContent(
@@ -421,7 +434,27 @@ class FlowService:
             )
             return result
 
-        return None, await self._effects.perform(ctx, intent, act, autonomous=True)
+        result = await self._effects.perform(ctx, intent, act, autonomous=True, slot=slot)
+        if result.detail == STALE_EFFECT:
+            await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
+        return answer_id, post_key, result
+
+    async def _reconcile_stale(self, ctx, interaction, effect_id, post_key) -> None:
+        """Ask the network about a dead in-flight send. This call does not send."""
+        account = await self._conversations.get_account(ctx, interaction.account_id)
+        adapter = self._adapter_for(str(account.network))
+        reconcile = getattr(adapter, "reconcile", None)
+        if reconcile is None:
+            return
+        try:
+            found = await reconcile(ctx, interaction.account_id, effect_id)
+        except Exception:
+            return
+        record = await self._effects.record_reconciliation(
+            ctx, effect_id, found, checked_by="flows.delivery",
+        )
+        if record.status is EffectStatus.RECONCILED_ABSENT:
+            await self._store.release_answer(ctx, interaction.account_id, post_key)
 
     async def _keep_draft(self, ctx, interaction, flow):
         """Store a draft and do not send it. ``flows.draft`` is not a public reply."""
