@@ -685,3 +685,157 @@ def test_removing_a_required_module_writes_nothing() -> None:
     remove_module("i18n", _MODULES, _REGISTRIES, tenant, written.append, enabled_ids=())
     assert "kazmax_remove_module" in written[0]
     assert "delete" not in written[0].lower()
+
+
+def test_another_modules_profile_cannot_skip_required_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """desk.profile cannot add place.network, and a child keeps the inherited email.
+
+    The caller may name options and governor settings. That does not drop
+    tenancy.contact.email. Two profiles mean the caller names one.
+    """
+    import sys
+
+    from kazmax.kernel.loader import ModuleInfo
+    from kazmax.kernel.manifest import load_manifest
+    from kazmax.kernel.options import Option
+    from kazmax.kernel.registry import Registered, RegistryKind, Registries
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for package in ("place_mod", "desk_mod"):
+        sys.modules.pop(package, None)
+    place = tmp_path / "place_mod"
+    desk = tmp_path / "desk_mod"
+    (place / "profiles").mkdir(parents=True)
+    (desk / "profiles").mkdir(parents=True)
+    (place / "__init__.py").write_text('"""Place."""\n', encoding="utf-8")
+    (desk / "__init__.py").write_text('"""Desk."""\n', encoding="utf-8")
+    (place / "module.toml").write_text(
+        'id = "place.network"\nversion = "0.1.0"\n'
+        'title_en = "Place"\ntitle_ar = "مكان"\n'
+        'layer = 6\nkernel = ">=0.1,<1"\n'
+        'requires = ["tenancy", "governor"]\nprefixes = ["place."]\n',
+        encoding="utf-8",
+    )
+    (desk / "module.toml").write_text(
+        'id = "desk.channel"\nversion = "0.1.0"\n'
+        'title_en = "Desk"\ntitle_ar = "مكتب"\n'
+        'layer = 6\nkernel = ">=0.1,<1"\n'
+        'requires = ["storage"]\nprefixes = ["desk."]\n',
+        encoding="utf-8",
+    )
+    (place / "profiles.py").write_text(
+        '"""Profiles."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
+        'from kazmax.kernel.registry import Declaration\n'
+        'PROFILES = (\n'
+        '    Declaration("place.parent", B("Place parent", "أصل المكان")),\n'
+        '    Declaration("place.child", B("Place child", "فرع المكان")),\n'
+        ')\n',
+        encoding="utf-8",
+    )
+    (desk / "profiles.py").write_text(
+        '"""Profiles."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
+        'from kazmax.kernel.registry import Declaration\n'
+        'PROFILES = (Declaration("desk.profile", B("Desk channel", "قناة مكان")),)\n',
+        encoding="utf-8",
+    )
+    (place / "profiles" / "place.parent.toml").write_text(
+        'id = "place.parent"\nversion = "1"\n'
+        'title_en = "Place parent"\ntitle_ar = "أصل المكان"\n'
+        'modules = ["governor"]\n'
+        'inputs = ["tenancy.contact.email"]\n'
+        '[settings]\n'
+        '"governor.public_approval" = "required"\n'
+        '"governor.circuit.default" = "closed"\n',
+        encoding="utf-8",
+    )
+    (place / "profiles" / "place.child.toml").write_text(
+        'id = "place.child"\nversion = "1"\nextends = "place.parent"\n'
+        'title_en = "Place child"\ntitle_ar = "فرع المكان"\n'
+        'modules = ["place.network"]\n'
+        'options_on = ["place.network"]\n',
+        encoding="utf-8",
+    )
+    (desk / "profiles" / "desk.profile.toml").write_text(
+        'id = "desk.profile"\nversion = "1"\n'
+        'title_en = "Desk channel"\ntitle_ar = "قناة مكان"\n'
+        'modules = ["desk.channel"]\n'
+        'options_on = ["desk.channel"]\n',
+        encoding="utf-8",
+    )
+    modules = (
+        *_MODULES,
+        ModuleInfo(load_manifest(place / "module.toml"), "place_mod", place, False),
+        ModuleInfo(load_manifest(desk / "module.toml"), "desk_mod", desk, False),
+    )
+    option = Option(
+        "place.network", "place.network", B("Place", "مكان"),
+        "py:place_mod.adapters.network:PlaceNetwork",
+    )
+    registries = Registries((
+        *_REGISTRIES.entries,
+        Registered(RegistryKind.OPTIONS, option.id, "place.network", option),
+    ))
+    loaded = load_registered(modules)
+    tenant = "00000000-0000-7000-8000-000000000010"
+    governor = {
+        "governor.circuit.default": "closed",
+        "governor.public_approval": "required",
+    }
+
+    def query(_sql: str) -> str:
+        return "[]"
+
+    written: list[str] = []
+    with pytest.raises(ProfileRefused) as foreign:
+        add_module(
+            "place.network", loaded, modules, registries, tenant, written.append,
+            query=query, profile_id="desk.profile", options_on=("place.network",),
+            settings=governor,
+        )
+    assert written == []
+    assert foreign.value.problem.code == "not_own_profile"
+    assert "desk.profile" in foreign.value.problem.message.en
+    assert foreign.value.problem.message.ar
+
+    applied: list[str] = []
+    with pytest.raises(ProfileRefused) as inherited:
+        apply_profile(
+            loaded["place.child"], loaded, modules, registries, tenant, applied.append,
+        )
+    assert applied == []
+    assert inherited.value.problem.code == "missing_input"
+    assert "tenancy.contact.email" in inherited.value.problem.message.en
+
+    with pytest.raises(ProfileRefused) as skipped:
+        add_module(
+            "place.network", loaded, modules, registries, tenant, written.append,
+            query=query, profile_id="place.child", options_on=("place.network",),
+            settings=governor,
+        )
+    assert written == []
+    assert skipped.value.problem.code == "missing_input"
+    assert "tenancy.contact.email" in skipped.value.problem.message.en
+    assert skipped.value.problem.message.ar
+
+    with pytest.raises(ProfileRefused) as unnamed:
+        add_module(
+            "place.network", loaded, modules, registries, tenant, written.append,
+            query=query, options_on=("place.network",), settings=governor,
+            supplied={"tenancy.contact.email": "kept@example.com"},
+        )
+    assert written == []
+    assert unnamed.value.problem.code == "not_own_profile"
+
+    add_module(
+        "place.network", loaded, modules, registries, tenant, written.append,
+        query=query, profile_id="place.child", options_on=("place.network",),
+        settings=governor, supplied={"tenancy.contact.email": "kept@example.com"},
+    )
+    assert "kazmax_add_module" in written[0]
+    assert "tenancy.contact.email" in written[0]
+    assert "kept@example.com" in written[0]
+    # The installed-module catalogue names every module. The addition itself does not.
+    assert "desk.channel" not in written[0].split("::jsonb")[0]

@@ -578,7 +578,11 @@ then writes the new set. A refusal writes nothing. Reset is how an
 organisation starts over. It is not how a platform is added.
 
 `add_module` turns one installed module on for an organisation that already
-has a profile. Options come from that module's profile, or from the caller.
+has a profile. The profile is one that module ships. Another module's
+profile is refused, and the module is not appended to a profile that does
+not name it. Inheritance is the same chain `apply_profile` uses, so a
+parent input stays required even when the caller names the options.
+Options come from that module's profile, or from the caller.
 The service reads the organisation's settings with `kazmax_tenant_settings_json`.
 It does not take a map of those settings. A key that is already set stays,
 including `governor.circuit.default` and `governor.public_approval`, and
@@ -2137,6 +2141,11 @@ Still before wiring anything:
     A `ConfigError`, `PolicyRefused` or `NotWired` from the dispatch itself
     is recorded as refused, and the publication is marked failed. A transport
     failure after the call is still unknown.
+    Finding 19 is settled. `add_module` accepts a profile only when the
+    module ships it. A module that ships more than one requires the caller
+    to name it. The addition uses the same extends chain as `apply_profile`.
+    Naming options does not drop an inherited input. A profile that does not
+    name the module is not used to add it.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -137,7 +137,10 @@ Use reset only to start over.
 
 Add a platform with `add_module`. The organisation must already have a
 profile. The call turns on the module, the options its profile names, or
-the options you pass, and the settings that are not set yet. Pass `query`.
+the options you pass, and the settings that are not set yet. Pass the
+profile that module ships, or omit it when the module ships one. Another
+module's profile is refused. A parent input stays required when the child
+extends it, including when you pass the options yourself. Pass `query`.
 The service calls it with `select kazmax_tenant_settings_json(<organisation id>)::text`.
 Return that text. The service reads the organisation's settings from it. Do
 not pass a map of settings. A key that is already set stays, including

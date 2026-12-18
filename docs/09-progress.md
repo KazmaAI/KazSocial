@@ -105,6 +105,12 @@ is a refusal before the journal and the publication exist. A dispatch
 refusal that still surfaces inside the send is recorded as refused, and
 the publication is marked failed. A transport failure after the call stays
 unknown.
+Finding 19 is settled. `add_module` accepts a profile only when the module
+ships it. Another module's profile writes nothing. A module that ships
+more than one profile requires the caller to name it. The addition uses
+the same extends chain as `apply_profile`, so a parent input stays required
+when the caller names the options. A profile that does not name the module
+is not used to add it.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -114,7 +120,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,074 pass, including the schema load when
+- **Tests:** 2,075 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -720,6 +726,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 19. Another module's profile cannot add
+  this module, and a child profile keeps the parent's required input.
+  2,075 tests. 2,699 options, 114 wired. The schema loaded. Next: high
+  finding 20, SQL must not trust the caller's description of the module
+  being added or removed.
 - **18 Dec 2026**, step 14 finding 18. A missing action binding is a refusal
   before the journal and the publication. Two overlapping deliveries write
   neither an unknown effect nor a pending publication. 2,074 tests.

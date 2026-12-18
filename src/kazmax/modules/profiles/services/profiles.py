@@ -693,18 +693,8 @@ def application_sql(
     )
 
 
-def _own_profile(
-    module_id: str,
-    profile_id: str | None,
-    profiles: Mapping[str, Profile],
-    modules: Sequence[ModuleInfo],
-) -> Profile | None:
-    """The profile the module ships, or the one *profile_id* names."""
-    if profile_id:
-        found = profiles.get(profile_id)
-        if found is None:
-            raise ProfileRefused(_unknown(profile_id))
-        return found
+def _shipped_profile_ids(module_id: str, modules: Sequence[ModuleInfo]) -> tuple[str, ...]:
+    """Profile ids *module_id* declares. Empty when it declares none."""
     for module in modules:
         if module.id != module_id:
             continue
@@ -712,35 +702,84 @@ def _own_profile(
         if read_problems:
             raise ProfileRefused(_problem("unknown_key", _say(
                 read_problems[0], "تعذّرت قراءة تصريحات الوحدة.")))
-        for kind, item in items:
-            if kind is RegistryKind.PROFILES and item.id in profiles:
-                return profiles[item.id]
+        return tuple(item.id for kind, item in items if kind is RegistryKind.PROFILES)
+    return ()
+
+
+def _not_own(profile_id: str, module_id: str) -> ProfileProblem:
+    return _problem("not_own_profile", _say(
+        f"Profile '{profile_id}' is not a profile of module '{module_id}'. "
+        "Use the profile that module ships.",
+        f"الملف '{profile_id}' ليس ملفا للوحدة '{module_id}'. "
+        "استخدم الملف الذي تشحنه الوحدة.",
+    ))
+
+
+def _name_profile(module_id: str) -> ProfileProblem:
+    return _problem("not_own_profile", _say(
+        f"Module '{module_id}' ships more than one profile. Name the profile.",
+        f"الوحدة '{module_id}' تشحن أكثر من ملف. سمّ الملف.",
+    ))
+
+
+def _own_profile(
+    module_id: str,
+    profile_id: str | None,
+    profiles: Mapping[str, Profile],
+    modules: Sequence[ModuleInfo],
+) -> Profile | None:
+    """The profile this module ships. Another module's profile is refused.
+
+    A module that ships one loaded profile is added with that profile.
+    A module that ships more than one requires *profile_id*. A module that
+    ships none may use a profile only when that profile already names it.
+    """
+    shipped = _shipped_profile_ids(module_id, modules)
+    if profile_id:
+        if shipped and profile_id not in shipped:
+            raise ProfileRefused(_not_own(profile_id, module_id))
+        found = profiles.get(profile_id)
+        if found is None:
+            raise ProfileRefused(_unknown(profile_id))
+        return found
+    owned = [profiles[item] for item in shipped if item in profiles]
+    if len(owned) > 1:
+        raise ProfileRefused(_name_profile(module_id))
+    if len(owned) == 1:
+        return owned[0]
+    if shipped:
+        raise ProfileRefused(_not_own(shipped[0], module_id))
     return None
 
 
 def _addition_shape(
     module_id: str,
     source: Profile | None,
+    profiles: Mapping[str, Profile],
     options_on: Sequence[str] | None,
     settings: Mapping[str, object] | None,
 ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], dict[str, object], tuple[str, ...]]:
-    """Modules, options on, options off, settings and inputs for one addition."""
-    named = [module_id]
-    chosen = list(options_on or ())
-    turned_off: list[str] = []
-    proposal = dict(settings or {})
-    inputs: tuple[str, ...] = ()
+    """Modules, options on, options off, settings and inputs for one addition.
+
+    The chain is the one ``apply_profile`` resolves. The module is not appended
+    to a profile that does not name it. Caller-selected options do not drop
+    the inputs that chain requires.
+    """
     if source is None:
-        return tuple(named), tuple(chosen), (), proposal, ()
-    named = list(source.modules)
+        return (module_id,), tuple(options_on or ()), (), dict(settings or {}), ()
+    chain = _chain(source, profiles)
+    if isinstance(chain, ProfileProblem):
+        raise ProfileRefused(chain)
+    named, options, merged_settings, _notices, inputs = _merged(chain)
     if module_id not in named:
-        named.append(module_id)
+        raise ProfileRefused(_not_own(source.id, module_id))
     if options_on is None:
-        chosen = list(source.options_on)
-    turned_off = list(source.options_off)
-    if settings is None:
-        proposal = dict(source.settings)
-    return tuple(named), tuple(chosen), tuple(turned_off), proposal, source.inputs
+        chosen = [option_id for option_id, enabled in options.items() if enabled]
+    else:
+        chosen = list(options_on)
+    turned_off = [option_id for option_id, enabled in options.items() if not enabled]
+    proposal = dict(settings) if settings is not None else dict(merged_settings)
+    return tuple(named), tuple(chosen), tuple(turned_off), proposal, tuple(inputs)
 
 
 def _read_settings(tenant_id: str, query: Callable[[str], str]) -> dict[str, object]:
@@ -787,8 +826,11 @@ def add_module(
 ) -> Resolved:
     """Turn one module on for an organisation that already has a profile.
 
-    Options come from that module's profile, or from *options_on* when the
-    caller passes them. *query* runs ``kazmax_tenant_settings_json`` and
+    The profile is one this module ships. Another module's profile is refused.
+    Inheritance is resolved as ``apply_profile`` resolves it, so a parent input
+    stays required. Options come from that profile, or from *options_on* when
+    the caller passes them. Passing options does not drop a required input.
+    *query* runs ``kazmax_tenant_settings_json`` and
     returns its text. A profile value for a key the organisation already set
     is not written. A value passed in *settings* that differs refuses the
     whole addition. The same call again writes nothing. A module
@@ -803,7 +845,7 @@ def add_module(
     stored = _read_settings(tenant_id, query)
     source = _own_profile(module_id, profile_id, profiles, modules)
     named, chosen, turned_off, proposal, inputs = _addition_shape(
-        module_id, source, options_on, settings)
+        module_id, source, profiles, options_on, settings)
     if settings is None:
         proposal = {key: value for key, value in proposal.items() if key not in stored}
     else:
