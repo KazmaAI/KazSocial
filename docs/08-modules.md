@@ -2283,6 +2283,11 @@ Still before wiring anything:
     outside module records its own decision in `decisions.md` beside its
     `module.toml`. The repository document still agrees with the packaged
     set, and a test says so.
+    Finding 40 is settled. The check reads the public schema's catalogue
+    before and after each migration file, so it knows the tables a module
+    actually created. A relation the parser did not see is refused by name,
+    and so is one created outside the modules. The row insert, the row
+    security probe and the deletion proof run on the actual relations.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -15,7 +15,7 @@ require a column named ``body``.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql, table_bodies
@@ -56,10 +56,18 @@ def _content_columns(columns: list[tuple[str, str]]) -> tuple[str, ...]:
 
 
 def content_tables(
-    run: Callable[[str], str], module: ModuleInfo,
+    run: Callable[[str], str], module: ModuleInfo, tables: Sequence[str] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
-    """``(table, text columns)`` pairs. Empty when the module stores no copy."""
-    names = [name for name in sorted(table_bodies(module_sql(module.path))) if name.isidentifier()]
+    """``(table, text columns)`` pairs. Empty when the module stores no copy.
+
+    *tables* are the relations the migrations actually created. Without it,
+    the tables parsed from the migration text are used.
+    """
+    names = (
+        [name for name in sorted(table_bodies(module_sql(module.path))) if name.isidentifier()]
+        if tables is None
+        else [name for name in tables if name.isidentifier()]
+    )
     found: list[tuple[str, tuple[str, ...]]] = []
     for name in names:
         columns = _content_columns(_columns(run, name))
@@ -134,9 +142,10 @@ def prove_deletion(
     module: ModuleInfo,
     tenant: str,
     account: str,
+    tables: Sequence[str] | None = None,
 ) -> list[str]:
     """English problems. Empty when every copy is cleared, scoped, and not restored."""
-    tables = content_tables(run, module)
+    tables = content_tables(run, module, tables)
     if not tables:
         return []
     for table, columns in tables:

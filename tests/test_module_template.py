@@ -630,3 +630,24 @@ def test_a_module_records_its_own_decision(tmp_path: Path, sample_tree, monkeypa
         encoding="utf-8",
     )
     assert support._structure_problems(module, (module,)) == []
+
+
+def test_a_table_the_check_did_not_see_fails_it(tmp_path: Path) -> None:
+    """A table the parser misses is refused, not silently unchecked.
+
+    The review's failure: ``create table public.place_more (...)`` escaped
+    both the row-security probe and the deletion proof, while the ordinary
+    starter table passed.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "moss")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "create table moss_notes (" in text
+    sql_path.write_text(
+        text + "\ncreate table public.moss_more (id uuid primary key);\n",
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "moss_more" in checked.stdout

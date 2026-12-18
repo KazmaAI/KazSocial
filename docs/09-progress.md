@@ -236,7 +236,11 @@ run the same tests when they are installed.
 Finding 39 is settled. `kazmax.kernel.decisions` carries the decided
 numbers, versioned, so the check reads no repository checkout. An outside
 module records its own decision in `decisions.md` beside `module.toml`, and
-a test keeps the repository document in agreement with the packaged set.*
+a test keeps the repository document in agreement with the packaged set.
+Finding 40 is settled. The check reads the public schema's catalogue before
+and after each migration file, refuses a relation it did not see (or one
+created outside the modules) by name, and runs the row insert, the row
+security probe and the deletion proof on the actual relations.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,

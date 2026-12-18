@@ -623,6 +623,8 @@ def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
         files = ordered_migrations(installed)
     except ConfigError as exc:
         return explain(str(exc))
+    known = set(_catalogue())
+    created: dict[str, set[str]] = {}
     for label, path in files:
         try:
             _psql(_DATABASE, path.read_text(encoding="utf-8"))  # type: ignore[attr-defined]
@@ -633,7 +635,34 @@ def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
                 "Fix that migration and run the check again.",
                 "أصلح هذا الترحيل ثم أعد الفحص.",
             )
+        now = set(_catalogue())
+        owner = label.rsplit("/", 1)[0] if "/" in label else ""
+        created.setdefault(owner, set()).update(now - known)
+        known = now
+    _state["tables"] = created
     return None
+
+
+def _catalogue() -> tuple[str, ...]:
+    """Every table in the check database's public schema."""
+    out = _psql(
+        _DATABASE,
+        "select tablename from pg_tables where schemaname = 'public' order by tablename;",
+    )
+    return tuple(line.strip() for line in out.splitlines() if line.strip())
+
+
+def _created() -> dict[str, set[str]]:
+    found = _state.get("tables")
+    return found if isinstance(found, dict) else {}
+
+
+def _actual(module: ModuleInfo) -> list[str]:
+    """The tables this module's migrations actually created."""
+    found = _created()
+    if module.id not in found:
+        return _tables(module)
+    return sorted(found[module.id])
 
 
 def _network_id(module: ModuleInfo) -> str:
@@ -898,7 +927,9 @@ def _prove(modules: Sequence[ModuleInfo]) -> list[Explained]:
     found: list[Explained] = []
     for module in networks:
         try:
-            problems = prove_deletion(run, module, _TENANT, _account_for(module.id))
+            problems = prove_deletion(
+                run, module, _TENANT, _account_for(module.id), tables=tuple(_actual(module)),
+            )
         except RuntimeError as exc:
             return [_item(
                 f"{module.id}: the deletion proof could not run: {exc}",
@@ -979,6 +1010,23 @@ def _database_body(
         f"Migrations applied on {name}.",
         f"طُبّقت الترحيلات على {name}.",
     )
+    for module in modules:
+        unseen = sorted(set(_actual(module)) - set(_tables(module)))
+        if unseen:
+            return [_item(
+                f"{module.id}: the migration created {unseen[0]}, which the check did not see.",
+                f"{module.id}: أنشأ الترحيل {unseen[0]}، ولم يره الفحص.",
+                "Name each table plainly: create table <name> ( ... ), one lower-case word.",
+                "سمّ كل جدول ببساطة: create table <name> ( ... )، كلمة واحدة صغيرة.",
+            )]
+    leftover = sorted(_created().get("", ()))
+    if leftover:
+        return [_item(
+            f"A migration outside the modules created {leftover[0]}.",
+            f"أنشأ ترحيل خارج الوحدات {leftover[0]}.",
+            "Move the table into a module's own migrations.",
+            "انقل الجدول إلى ترحيلات وحدة.",
+        )]
     _psql(_DATABASE, (
         f"do $$ begin if not exists (select 1 from pg_roles where rolname = '{_ROLE}') "
         f"then create role {_ROLE} nosuperuser nobypassrls; end if; end $$;\n"
@@ -987,7 +1035,7 @@ def _database_body(
     _psql(_DATABASE, _fixture_sql(modules))
     for module in modules:
         account = _account_for(module.id) if _kind(module) == "network" else _ACCOUNT
-        for table in _tables(module):
+        for table in _actual(module):
             statement = _insert_sql(table, account)
             if isinstance(statement, Explained):
                 return [statement]
@@ -1000,7 +1048,7 @@ def _database_body(
                     "Make a row insertable with tenant_id and the columns you require.",
                     "اجعل الصف قابلا للإدراج مع tenant_id والأعمدة المطلوبة.",
                 )]
-    secured = _security([table for module in modules for table in _tables(module)])
+    secured = _security([table for module in modules for table in _actual(module)])
     if secured:
         return secured
     _done(
