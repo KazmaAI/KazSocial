@@ -93,6 +93,13 @@ public row and an expiry that has not passed stay. A handled or refused
 interaction releases its text. A model failure does not, so the retry still
 has the words. An unknown send keeps the text until the cap. Two reads of
 one expired row overlap on its lock and leave the text clear.
+Finding 17 is settled. A reconciliation uses the effect's stored account
+and network. Another account, another network, or a result that names
+another effect writes nothing. A finished effect is not asked again.
+`kazmax_apply_reconciliation` moves an unresolved effect, its publication
+and its run in one transaction. Two checks take the row lock, and the
+second keeps the first outcome. Absence releases the answer slot there.
+A deleted publication stays deleted.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -102,7 +109,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,069 pass, including the schema load when
+- **Tests:** 2,073 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -708,6 +715,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 17. A reconciliation cannot write another
+  account's result onto an effect, and it cannot change a finished effect.
+  The publication and the run move with an unresolved effect, in one
+  transaction. 2,073 tests. 2,699 options, 114 wired. The schema loaded.
+  Next: high finding 18, a configuration failure is a refusal, not an
+  unknown external outcome.
 - **18 Dec 2026**, step 14 finding 16. Private text without consent follows
   the organisation's cap. A setting of 0 stores no text. A read and the
   job clear an expired row. Handling and refusal release it. A model

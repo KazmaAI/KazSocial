@@ -69,13 +69,40 @@ class Host:
         return await self._keep(ctx, account, received, last, IntakeReceive.WEBHOOK, previous)
 
     async def settle(self, ctx, network_id: str, account_id, effect_id):
-        """Ask the network, then map its answer onto the journal. Not a retry."""
+        """Ask the network that owns this effect, then record that answer. Not a retry.
+
+        The account and the network are read from the stored effect. Another
+        account, another network, or a result that names another effect writes
+        nothing. A finished effect is not asked again.
+        """
         if self._effects is None:
             raise ConfigError("The effect journal is not configured. سجل الإجراءات غير مهيأ.")
-        adapter = self._registry.network(network_id)
-        result = await adapter.reconcile(ctx, account_id, effect_id)
-        return await self._effects.record_reconciliation(
-            ctx, effect_id, result, checked_by=str(network_id),
+        stored = await self._effects.get(ctx, effect_id)
+        if stored is None:
+            raise ConfigError("The effect is not stored. الإجراء غير مسجّل.")
+        if str(stored.target) != str(account_id):
+            raise PolicyRefused(
+                "This effect belongs to another account. هذا الإجراء يخص حسابا آخر.",
+                policy_id="effects.reconcile",
+            )
+        account = await self._conversations.get_account(ctx, account_id)
+        if str(account.network) != str(network_id):
+            raise PolicyRefused(
+                "This effect belongs to another network. هذا الإجراء يخص شبكة أخرى.",
+                policy_id="effects.reconcile",
+            )
+        if stored.status not in ("pending", "running", "unknown"):
+            return stored
+        adapter = self._registry.network(str(account.network))
+        result = await adapter.reconcile(ctx, account.id, stored.id)
+        if getattr(result, "effect_id", None) != stored.id:
+            raise PolicyRefused(
+                "The check names another effect. الفحص يسمي إجراء آخر.",
+                policy_id="effects.reconcile",
+            )
+        return await self._flows._apply_reconciliation(
+            ctx, stored.id, account.id, str(account.network), result,
+            checked_by=str(account.network),
         )
 
     async def _resume_waiting(self, ctx) -> None:

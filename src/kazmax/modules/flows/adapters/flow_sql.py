@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.modules.effects.ports import EffectId, EffectRecord, EffectStatus
 from kazmax.modules.flows.ports import (
     AskKind,
     Flow,
@@ -253,5 +255,72 @@ async def answer_held(adapter, ctx, interaction_id) -> bool:
             (interaction_id,),
         )
         return int(found or 0) > 0
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+def _reconciled_status(result: EffectResult) -> str:
+    if result.outcome is Outcome.DONE:
+        return "reconciled_done"
+    if result.outcome is Outcome.REFUSED:
+        return "reconciled_absent"
+    return "unknown"
+
+
+def _effect(row: dict) -> EffectRecord:
+    return EffectRecord(
+        id=EffectId(row["id"]),
+        kind=str(row["kind"]),
+        target=str(row["target"]),
+        status=EffectStatus(str(row["status"])),
+        idempotency_key=str(row["idempotency_key"]),
+        attempt=int(row["attempt"]),
+        created_at=row["created_at"],
+        finished_at=row["finished_at"],
+        external_id=row["external_id"],
+        detail=str(row["detail"] or ""),
+    )
+
+
+async def apply_reconciliation(
+    adapter, ctx, effect_id, account_id, network_id, result: EffectResult, *,
+    checked_by: str, post_key: str | None = None,
+) -> EffectRecord:
+    """Record one network check and the publication and run that belong to it.
+
+    The database refuses a different account or network, and it leaves a
+    finished effect unchanged. This is one transaction.
+    """
+    if result.effect_id != effect_id:
+        raise PolicyRefused(
+            "The check names another effect. الفحص يسمي إجراء آخر.",
+            policy_id="effects.reconcile",
+        )
+
+    async def work(session):
+        try:
+            row = await session.fetch_one(
+                "select * from kazmax_apply_reconciliation("
+                "%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    ctx.tenant_id, effect_id, account_id, str(network_id),
+                    _reconciled_status(result), result.external_id, result.detail,
+                    checked_by, post_key,
+                ),
+            )
+        except Exception as exc:
+            state = getattr(exc, "sqlstate", None)
+            if state == "P0002":
+                raise ConfigError("The effect is not stored. الإجراء غير مسجّل.") from None
+            if state == "23514":
+                raise PolicyRefused(
+                    "The reconciliation does not match this effect. "
+                    "المصالحة لا تطابق هذا الإجراء.",
+                    policy_id="effects.reconcile",
+                ) from None
+            raise
+        if row is None:
+            raise ConfigError("The effect is not stored. الإجراء غير مسجّل.")
+        return _effect(row)
 
     return await _db(adapter).transaction(ctx, work)

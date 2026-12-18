@@ -2118,6 +2118,18 @@ Still before wiring anything:
     or a claim older than 60 seconds, and a second caller does not receive
     it. A model failure releases that row. The other rows in the batch
     still run, and a later poll runs whatever is still pending.
+    Finding 17 is settled. `Host.settle` reads the effect first. The
+    account is the stored target and the network is that account's
+    network. A different account or network is refused before the network
+    is asked. A result that names another effect is refused and writes
+    nothing. A finished effect is not asked again. An unresolved effect
+    (`pending`, `running`, `unknown`) is the only one `kazmax_apply_reconciliation`
+    moves, and it moves the publication and the run in that same
+    transaction. Two checks take the row lock, so the second keeps the
+    first outcome. Absence releases the answer slot there too. A deleted
+    publication stays deleted. The journal's own reconcile also leaves a
+    finished row unchanged, and `record_reconciliation` refuses a foreign
+    effect id or a foreign account.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

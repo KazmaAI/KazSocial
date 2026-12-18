@@ -48,6 +48,7 @@ from kazmax.modules.conversations.ports import (
     Visibility,
 )
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
+from kazmax.modules.effects.ports import EffectStatus
 from kazmax.modules.effects.services.service import EffectService
 from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
 from kazmax.modules.flows.ports import (
@@ -3347,6 +3348,385 @@ async def _two_reads_clear(ready: SimpleNamespace) -> None:
         await holder.close()
     assert found.text == ""
     assert (await _stored_row(ready, ctx, external))["text"] == ""
+
+
+_RECON_LOCK = 14001417
+_RECON_WRITE_LOCK = 14001418
+
+
+def test_another_account_cannot_reconcile_this_effect(ready: SimpleNamespace) -> None:
+    """A check for account B must not be written onto account A's effect.
+
+    The review's failure: the caller supplies the network, the account and
+    the effect id separately, and the journal update does not ask who owns
+    the row. The two calls run together. The rightful check is inside the
+    network call, held there, while the other account's check runs.
+    """
+    run(_other_account_does_not_land(ready))
+
+
+def test_another_network_or_effect_is_not_recorded(ready: SimpleNamespace) -> None:
+    """A different network, or a result that names another effect, writes nothing."""
+    run(_other_network_or_effect(ready))
+
+
+def test_a_completed_effect_is_not_reconciled_again(ready: SimpleNamespace) -> None:
+    """A late check does not replace a finished effect, its publication or its run."""
+    run(_completed_effect_stays(ready))
+
+
+def test_two_reconciliations_leave_one_consistent_record(ready: SimpleNamespace) -> None:
+    """Two checks of one unresolved effect. One transition, and the records agree.
+
+    Both calls pass the network check before either writes. The first update
+    waits on a lock the test holds, so the second is in the database at the
+    same time. The publication and the run match whichever check won.
+    """
+    run(_one_consistent_reconciliation(ready))
+
+
+class _HeldReconcile:
+    """Returns one result. When holding, the call waits on an advisory lock."""
+
+    def __init__(
+        self, dsn: str, *, hold: bool = False, outcome=Outcome.DONE,
+        external="landed", effect_id=None,
+    ) -> None:
+        self._dsn = dsn
+        self.hold = hold
+        self.outcome = outcome
+        self.external = external
+        self.effect_id = effect_id
+        self.calls: list[tuple] = []
+
+    async def reconcile(self, ctx, account_id, effect_id):
+        del ctx
+        self.calls.append((str(account_id), effect_id))
+        if self.hold:
+            import psycopg
+
+            conn = await psycopg.AsyncConnection.connect(self._dsn, autocommit=True)
+            try:
+                await conn.execute(f"select pg_advisory_lock({_RECON_LOCK})")
+                await conn.execute(f"select pg_advisory_unlock({_RECON_LOCK})")
+            finally:
+                await conn.close()
+        named = effect_id if self.effect_id is None else self.effect_id
+        return EffectResult(self.outcome, named, external_id=self.external)
+
+
+class _SplitReconcile:
+    """Two callers each get a different result, and neither returns first."""
+
+    def __init__(self) -> None:
+        self.calls: list[int] = []
+        self.barrier = asyncio.Barrier(2)
+
+    async def reconcile(self, ctx, account_id, effect_id):
+        del ctx, account_id
+        slot = len(self.calls)
+        self.calls.append(slot)
+        await self.barrier.wait()
+        if slot == 0:
+            return EffectResult(Outcome.DONE, effect_id, external_id="landed-a")
+        return EffectResult(Outcome.REFUSED, effect_id, external_id="landed-b")
+
+
+async def _reconcile_org(ready: SimpleNamespace, label: str):
+    tenant = str(uuid4())
+    workspace = str(uuid4())
+    slug = "r" + uuid4().hex[:8]
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', '{slug}', 'Reconcile', 'مصالحة', 'individual')"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'home', 'Home', 'البيت')"
+    )
+    ctx = Context(
+        tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id=label, workspace_id=UUID(workspace),
+    )
+    config = {"database": ready.app}
+    store = PostgresConversationStore(config, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    account_a = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(workspace)),
+        network=NetworkId("x.network"), external_id=f"a-{label}", handle=f"a-{label}",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    account_b = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(workspace)),
+        network=NetworkId("whatsapp.network"), external_id=f"b-{label}", handle=f"b-{label}",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    interaction = str(uuid4())
+    await ready.migrator.execute(
+        "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+        "external_id, visibility, occurred_at, received_at, text) values ("
+        f"'{interaction}', '{tenant}', '{account_a}', 'x.network', 'conversations.mention', "
+        f"'post-{label}', 'public', now(), now(), '')"
+    )
+    effects = EffectService(
+        PostgresEffectJournal(config), PostgresKillSwitch(config), None,
+    )
+    flows = FlowService(
+        PostgresFlowStore(config), store, ready.started.registries, None, effects,
+    )
+    return SimpleNamespace(
+        ctx=ctx, tenant=tenant, store=store, effects=effects, flows=flows,
+        account_a=account_a, account_b=account_b, interaction=interaction, now=now,
+    )
+
+
+async def _plant_effect(ready, world, *, status: str, external: str | None, publication: str, run: str):
+    """One interaction, so two planted effects do not share the answer index."""
+    effect = str(uuid4())
+    interaction = str(uuid4())
+    publication_id = str(uuid4())
+    answer = str(uuid4())
+    run_id = str(uuid4())
+    external_sql = "null" if external is None else f"'{external}'"
+    await ready.migrator.execute(
+        "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+        "external_id, visibility, occurred_at, received_at, text) values ("
+        f"'{interaction}', '{world.tenant}', '{world.account_a}', 'x.network', "
+        f"'conversations.mention', 'post-{effect}', 'public', now(), now(), '')"
+    )
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, workspace_id, kind, target, "
+        "idempotency_key, request_digest, status, summary, external_id) values ("
+        f"'{effect}', '{world.tenant}', '{world.ctx.workspace_id}', 'conversations.reply', "
+        f"'{world.account_a}', 'key-{effect}', 'digest', '{status}', 'a reply', {external_sql})"
+    )
+    await ready.migrator.execute(
+        "insert into conv_publications (id, tenant_id, account_id, action, state, "
+        "effect_id, external_id) values ("
+        f"'{publication_id}', '{world.tenant}', '{world.account_a}', 'conversations.reply', "
+        f"'{publication}', '{effect}', {external_sql})"
+    )
+    await ready.migrator.execute(
+        "insert into flow_answers (id, tenant_id, account_id, post_key, effect_id) values ("
+        f"'{answer}', '{world.tenant}', '{world.account_a}', 'post-{effect}', '{effect}')"
+    )
+    await ready.migrator.execute(
+        "insert into flow_runs (id, tenant_id, action_id, status, ask_kind, "
+        "interaction_id, account_id, answer_id) values ("
+        f"'{run_id}', '{world.tenant}', 'flows.answer', '{run}', 'question', "
+        f"'{interaction}', '{world.account_a}', '{answer}')"
+    )
+    return SimpleNamespace(effect=effect, run=run_id)
+
+
+async def _effect_view(ready, world, planted):
+    effect = planted.effect
+    status = await ready.migrator.fetch_text(
+        f"select status from effect_journal where id = '{effect}'"
+    )
+    external = await ready.migrator.fetch_text(
+        f"select external_id from effect_journal where id = '{effect}'"
+    )
+    publication = await ready.migrator.fetch_text(
+        f"select state from conv_publications where effect_id = '{effect}'"
+    )
+    published_as = await ready.migrator.fetch_text(
+        f"select external_id from conv_publications where effect_id = '{effect}'"
+    )
+    run = await ready.migrator.fetch_text(
+        f"select status from flow_runs where id = '{planted.run}'"
+    )
+    return status, external, publication, published_as, run
+
+
+def _host(world, adapter) -> Host:
+    return Host(_Registry(adapter), world.store, world.flows, world.effects)
+
+
+async def _other_account_does_not_land(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    world = await _reconcile_org(ready, "other")
+    planted = await _plant_effect(
+        ready, world, status="unknown", external=None,
+        publication="outcome_unknown", run="unknown",
+    )
+    effect = planted.effect
+    adapter = _HeldReconcile(ready.vault._values[_APP_REF], hold=True)
+    host = _host(world, adapter)
+    holder = await psycopg.AsyncConnection.connect(ready.vault._values[_APP_REF], autocommit=True)
+    await holder.execute(f"select pg_advisory_lock({_RECON_LOCK})")
+    right = asyncio.create_task(host.settle(world.ctx, "x.network", world.account_a, UUID(effect)))
+    wrong = asyncio.create_task(
+        host.settle(world.ctx, "whatsapp.network", world.account_b, UUID(effect)),
+    )
+    try:
+        await _wait_until_wrong_or_both(holder, wrong)
+        assert wrong.done()
+        assert isinstance(wrong.exception(), PolicyRefused)
+        assert await _lock_waiters(holder, _RECON_LOCK) == 1
+        assert (await _effect_view(ready, world, planted))[0] == "unknown"
+    finally:
+        await holder.execute(f"select pg_advisory_unlock({_RECON_LOCK})")
+        await holder.close()
+        await asyncio.gather(right, wrong, return_exceptions=True)
+    assert adapter.calls == [(str(world.account_a), UUID(effect))]
+    status, external, publication, published_as, run = await _effect_view(ready, world, planted)
+    assert status == "reconciled_done"
+    assert external == "landed"
+    assert publication == "published"
+    assert published_as == "landed"
+    assert run == "done"
+
+
+async def _wait_until_wrong_or_both(holder, wrong) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 15
+    while loop.time() < deadline:
+        waiters = await _lock_waiters(holder, _RECON_LOCK)
+        if wrong.done() and waiters >= 1:
+            return
+        if waiters >= 2:
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("the two reconciliations did not overlap")
+
+
+async def _lock_waiters(conn, key: int) -> int:
+    row = await (await conn.execute(
+        "select count(*) from pg_locks where locktype = 'advisory' "
+        f"and classid = 0 and objid = {int(key)} and not granted"
+    )).fetchone()
+    return int(row[0])
+
+
+async def _other_network_or_effect(ready: SimpleNamespace) -> None:
+    world = await _reconcile_org(ready, "foreign")
+    networked = await _plant_effect(
+        ready, world, status="unknown", external=None,
+        publication="outcome_unknown", run="unknown",
+    )
+    named = await _plant_effect(
+        ready, world, status="unknown", external=None,
+        publication="outcome_unknown", run="unknown",
+    )
+    journaled = await _plant_effect(
+        ready, world, status="unknown", external=None,
+        publication="outcome_unknown", run="unknown",
+    )
+    other_network = _HeldReconcile(ready.vault._values[_APP_REF], external="from-other")
+    with pytest.raises(PolicyRefused):
+        await _host(world, other_network).settle(
+            world.ctx, "whatsapp.network", world.account_a, UUID(networked.effect),
+        )
+    assert other_network.calls == []
+    assert (await _effect_view(ready, world, networked))[0] == "unknown"
+
+    foreign = _HeldReconcile(
+        ready.vault._values[_APP_REF], external="foreign", effect_id=uuid4(),
+    )
+    with pytest.raises(PolicyRefused):
+        await _host(world, foreign).settle(
+            world.ctx, "x.network", world.account_a, UUID(named.effect),
+        )
+    assert len(foreign.calls) == 1
+    assert (await _effect_view(ready, world, named))[:2] == ("unknown", "")
+
+    with pytest.raises(PolicyRefused):
+        await world.effects.record_reconciliation(
+            world.ctx, UUID(journaled.effect),
+            EffectResult(Outcome.DONE, uuid4(), external_id="service-foreign"),
+            checked_by="unit", account_id=world.account_a,
+        )
+    with pytest.raises(PolicyRefused):
+        await world.effects.record_reconciliation(
+            world.ctx, UUID(journaled.effect),
+            EffectResult(Outcome.DONE, UUID(journaled.effect), external_id="from-b"),
+            checked_by="unit", account_id=world.account_b,
+        )
+    assert (await _effect_view(ready, world, journaled))[:2] == ("unknown", "")
+
+
+async def _completed_effect_stays(ready: SimpleNamespace) -> None:
+    world = await _reconcile_org(ready, "done")
+    planted = await _plant_effect(
+        ready, world, status="done", external="landed",
+        publication="published", run="done",
+    )
+    late = _HeldReconcile(
+        ready.vault._values[_APP_REF], outcome=Outcome.REFUSED, external="late",
+    )
+    record = await _host(world, late).settle(
+        world.ctx, "x.network", world.account_a, UUID(planted.effect),
+    )
+    assert late.calls == []
+    assert record.status is EffectStatus.DONE
+    assert (await _effect_view(ready, world, planted)) == (
+        "done", "landed", "published", "landed", "done",
+    )
+
+
+async def _one_consistent_reconciliation(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    world = await _reconcile_org(ready, "pair")
+    planted = await _plant_effect(
+        ready, world, status="unknown", external=None,
+        publication="outcome_unknown", run="unknown",
+    )
+    effect = planted.effect
+    adapter = _SplitReconcile()
+    host = _host(world, adapter)
+    holder = await psycopg.AsyncConnection.connect(ready.vault._values[_REF], autocommit=True)
+    await holder.execute(f"select pg_advisory_lock({_RECON_WRITE_LOCK})")
+    await ready.migrator.execute(
+        "create or replace function kazmax_test_hold_reconcile() returns trigger "
+        "language plpgsql as $$ begin "
+        f"perform pg_advisory_lock({_RECON_WRITE_LOCK}); "
+        f"perform pg_advisory_unlock({_RECON_WRITE_LOCK}); return new; end $$"
+    )
+    await ready.migrator.execute(
+        "drop trigger if exists kazmax_test_hold_reconcile on effect_journal"
+    )
+    await ready.migrator.execute(
+        "create trigger kazmax_test_hold_reconcile before update on effect_journal "
+        "for each row execute function kazmax_test_hold_reconcile()"
+    )
+    first = asyncio.create_task(host.settle(world.ctx, "x.network", world.account_a, UUID(effect)))
+    second = asyncio.create_task(host.settle(world.ctx, "x.network", world.account_a, UUID(effect)))
+    try:
+        await _wait_for_lock_waiters(holder, _RECON_WRITE_LOCK, 1)
+        assert first.done() is False
+        assert second.done() is False
+        await holder.execute(f"select pg_advisory_unlock({_RECON_WRITE_LOCK})")
+        await asyncio.gather(first, second)
+    finally:
+        await holder.execute(f"select pg_advisory_unlock({_RECON_WRITE_LOCK})")
+        if not first.done() or not second.done():
+            await asyncio.gather(first, second, return_exceptions=True)
+        await ready.migrator.execute(
+            "drop trigger if exists kazmax_test_hold_reconcile on effect_journal"
+        )
+        await ready.migrator.execute("drop function if exists kazmax_test_hold_reconcile()")
+        await holder.close()
+    assert len(adapter.calls) == 2
+    status, external, publication, published_as, run = await _effect_view(ready, world, planted)
+    assert external in ("landed-a", "landed-b")
+    assert published_as == external
+    if status == "reconciled_done":
+        assert publication == "published"
+        assert run == "done"
+    else:
+        assert status == "reconciled_absent"
+        assert publication == "failed"
+        assert run == "refused"
+    late = _HeldReconcile(
+        ready.vault._values[_APP_REF], outcome=Outcome.DONE, external="after",
+    )
+    await _host(world, late).settle(world.ctx, "x.network", world.account_a, UUID(effect))
+    assert late.calls == []
+    again = await _effect_view(ready, world, planted)
+    assert again == (status, external, publication, published_as, run)
 
 
 async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:

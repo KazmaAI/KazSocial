@@ -19,7 +19,7 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import IN_FLIGHT_S, EffectResult, Outcome
-from kazmax.kernel.errors import KillSwitchEngaged, not_wired
+from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused, not_wired
 from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.modules.effects.ports import (
     IN_FLIGHT_EFFECT, STALE_EFFECT, EffectId, EffectIntent, EffectJournalPort, EffectRecord,
@@ -150,10 +150,36 @@ class EffectService:
         """Run deferred intents whose transaction committed (the effect outbox)."""
         not_wired("effects.outbox")
 
+    async def get(self, ctx: Context, effect_id: EffectId) -> EffectRecord | None:
+        """One stored effect."""
+        return await self._journal.get(ctx, effect_id)
+
     async def record_reconciliation(
-        self, ctx: Context, effect_id: EffectId, result: EffectResult, *, checked_by: str,
+        self, ctx: Context, effect_id: EffectId, result: EffectResult, *,
+        checked_by: str, account_id,
     ) -> EffectRecord:
-        """Write one network check through :func:`journal_reconciliation`. Not a retry."""
+        """Write one network check through :func:`journal_reconciliation`. Not a retry.
+
+        The result must name this effect, and the account must be the effect's
+        stored target. A finished effect is returned as stored.
+        """
+        if result.effect_id != effect_id:
+            raise PolicyRefused(
+                "The check names another effect. الفحص يسمي إجراء آخر.",
+                policy_id="effects.reconcile",
+            )
+        stored = await self._journal.get(ctx, effect_id)
+        if stored is None:
+            raise ConfigError("The effect is not stored. الإجراء غير مسجّل.")
+        if str(stored.target) != str(account_id):
+            raise PolicyRefused(
+                "This effect belongs to another account. هذا الإجراء يخص حسابا آخر.",
+                policy_id="effects.reconcile",
+            )
+        if stored.status not in (
+            EffectStatus.PENDING, EffectStatus.RUNNING, EffectStatus.UNKNOWN,
+        ):
+            return stored
         return await self._journal.reconcile(
             ctx, effect_id, journal_reconciliation(result, checked_by=checked_by),
         )

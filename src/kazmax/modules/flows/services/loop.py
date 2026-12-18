@@ -103,6 +103,16 @@ class FlowService:
         if approvals is not None and hasattr(approvals, "_resume"):
             approvals._resume = self._resume_completed
 
+    async def _apply_reconciliation(
+        self, ctx, effect_id, account_id, network_id, result, *,
+        checked_by: str, post_key: str | None = None,
+    ):
+        """Write one network check onto its effect, publication and run."""
+        return await flow_sql.apply_reconciliation(
+            self._store, ctx, effect_id, account_id, network_id, result,
+            checked_by=checked_by, post_key=post_key,
+        )
+
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
         if isinstance(flow, Flow):
@@ -789,21 +799,34 @@ class FlowService:
         return False
 
     async def _reconcile_stale(self, ctx, interaction, effect_id, post_key) -> None:
-        """Ask the network about a dead in-flight send. This call does not send."""
+        """Ask the network about a dead in-flight send. This call does not send.
+
+        The effect's stored account is the only one asked. A result for another
+        effect is not recorded. Absence releases the answer slot in the same
+        transaction as the journal.
+        """
+        stored = await self._effects.get(ctx, effect_id)
+        if stored is None or str(stored.target) != str(interaction.account_id):
+            return
+        if stored.status not in (
+            EffectStatus.PENDING, EffectStatus.RUNNING, EffectStatus.UNKNOWN,
+        ):
+            return
         account = await self._conversations.get_account(ctx, interaction.account_id)
         adapter = self._adapter_for(str(account.network))
         reconcile = getattr(adapter, "reconcile", None)
         if reconcile is None:
             return
         try:
-            found = await reconcile(ctx, interaction.account_id, effect_id)
+            found = await reconcile(ctx, account.id, stored.id)
         except Exception:
             return
-        record = await self._effects.record_reconciliation(
-            ctx, effect_id, found, checked_by="flows.delivery",
+        if getattr(found, "effect_id", None) != stored.id:
+            return
+        await self._apply_reconciliation(
+            ctx, stored.id, account.id, str(account.network), found,
+            checked_by="flows.delivery", post_key=post_key,
         )
-        if record.status is EffectStatus.RECONCILED_ABSENT:
-            await self._store.release_answer(ctx, interaction.account_id, post_key)
 
     async def _release_inbound(self, ctx, interaction_id) -> None:
         """Temporary private text does not stay after a handled or refused reply.

@@ -147,6 +147,13 @@ async def reconcile(adapter, ctx, effect_id, finding: Reconciliation) -> EffectR
     when = datetime.now(timezone.utc)
 
     async def work(session):
+        current = await session.fetch_one(
+            "select * from effect_journal where id = %s for update", (effect_id,),
+        )
+        if current is None:
+            raise ConfigError("The effect is not stored. الإجراء غير مسجّل.")
+        if str(current["status"]) not in ("pending", "running", "unknown"):
+            return _record(current)
         await session.execute(
             "update effect_journal set status = %s, external_id = coalesce(%s, external_id), "
             "detail = %s, reconciled_at = %s, reconciled_by = %s "
@@ -154,8 +161,6 @@ async def reconcile(adapter, ctx, effect_id, finding: Reconciliation) -> EffectR
             (status.value, finding.external_id, finding.detail, when, finding.checked_by, effect_id),
         )
         row = await session.fetch_one("select * from effect_journal where id = %s", (effect_id,))
-        if row is None:
-            raise ConfigError("The effect is not stored. الإجراء غير مسجّل.")
         return _record(row)
 
     return await _db(adapter).transaction(ctx, work)
