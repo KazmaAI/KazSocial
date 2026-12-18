@@ -5,17 +5,18 @@ from __future__ import annotations
 import hashlib
 import re
 from datetime import datetime, timezone
+from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
+from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
-from kazmax.kernel.paging import PageRequest
 from kazmax.modules.effects.ports import EffectIntent
 from kazmax.modules.security.ports import parse_secret_uri
 from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazmax.modules.channels.ports import (
-    Button, ChannelConnection, MessageKind, OutgoingCard,
+    Button, Capability, ChannelConnection, MessageKind, OutgoingCard,
 )
 from kazmax.modules.conversations.ports import ProposedAction
 
@@ -27,6 +28,78 @@ def card_effect_key(request_id, link_id) -> str:
 
 #: A link code is what ``issue_code`` makes: eight lowercase hex characters.
 _LINK_CODE = re.compile(r"[0-9a-f]{8}")
+
+#: The card's words: title, approve, reject, and the text that does what they do.
+_CARD_WORDS: dict[Locale, tuple[str, str, str, str]] = {
+    Locale.EN: (
+        "Approve the reply", "Approve", "Reject",
+        'Reply "approve {card}" or "reject {card}".',
+    ),
+    Locale.AR: (
+        "اعتمد الرد", "موافقة", "رفض",
+        'أجب "موافقة {card}" أو "رفض {card}".',
+    ),
+}
+
+#: The words a text decision may start with, in both languages.
+_DECISION_WORDS = {
+    "approve": "approve", "موافقة": "approve", "reject": "reject", "رفض": "reject",
+}
+
+
+def approval_card(text: str, card_id, locale: Locale = Locale.EN, *, buttons: bool = True):
+    """The card for one draft, in the connection's language.
+
+    A chat app without buttons gets the text commands instead, so the card is
+    still decidable.
+    """
+    title, approve, reject, fallback = _CARD_WORDS.get(locale, _CARD_WORDS[Locale.EN])
+    return OutgoingCard(
+        title=title,
+        body=text,
+        locale=locale,
+        buttons=(
+            (
+                Button(label=approve, payload=f"approve:{card_id}"),
+                Button(label=reject, payload=f"reject:{card_id}"),
+            )
+            if buttons
+            else ()
+        ),
+        text_fallback=fallback.format(card=card_id),
+    )
+
+
+def decision_command(text: str) -> tuple[str, str] | None:
+    """``(action, card id)`` when a text message decides a card, in either language."""
+    words = (text or "").strip().split()
+    if len(words) != 2:
+        return None
+    action = _DECISION_WORDS.get(words[0].lower())
+    if action is None:
+        return None
+    try:
+        return action, str(UUID(words[1]))
+    except ValueError:
+        return None
+
+
+def channel_capabilities(kind: str) -> frozenset:
+    """What the chat app of *kind* supports. An unknown app supports nothing."""
+    from kazmax.modules.channels.ports import CAPABILITIES, ChannelKind
+
+    name = str(kind).rsplit(".", 1)[-1]
+    try:
+        return CAPABILITIES.get(ChannelKind(name), frozenset())
+    except ValueError:
+        return frozenset()
+
+
+def _locale(value) -> Locale:
+    try:
+        return Locale(value)
+    except ValueError:
+        return Locale.EN
 
 
 def is_link_request(message) -> bool:
@@ -81,7 +154,11 @@ class ApprovalDesk:
             if message.kind is MessageKind.BUTTON_PRESS:
                 await self._press(ctx, message)
             elif message.text:
-                await self._link(ctx, message)
+                decision = decision_command(message.text)
+                if decision is not None:
+                    await self._decide(ctx, message.sender_id, *decision)
+                else:
+                    await self._link(ctx, message)
         await self._resume_waiting(ctx)
 
     async def _resume_waiting(self, ctx: Context) -> None:
@@ -211,15 +288,13 @@ class ApprovalDesk:
         async def act(record):
             card_id = new_id()
             await self._insert_card(ctx, request_id, link, draft.id, version.number, card_id)
-            card = OutgoingCard(
-                title="Approve the reply", body=text,
-                buttons=(
-                    Button(label="Approve", payload=f"approve:{card_id}"),
-                    Button(label="Reject", payload=f"reject:{card_id}"),
-                ),
+            connection = self._connection()
+            card = approval_card(
+                text, card_id, _locale(connection.default_locale),
+                buttons=Capability.BUTTONS in channel_capabilities(connection.kind),
             )
-            sent = await self._adapter(self._connection()).send_card(
-                ctx, self._connection(), str(link.direct_chat_id), card,
+            sent = await self._adapter(connection).send_card(
+                ctx, connection, str(link.direct_chat_id), card,
             )
             await self._note(ctx, link, sent.external_id, text, request_id)
             return EffectResult(Outcome.DONE, record.id, sent.external_id)
@@ -250,6 +325,10 @@ class ApprovalDesk:
         if ":" not in payload:
             return
         action, card_id = payload.split(":", 1)
+        await self._decide(ctx, message.sender_id, action, card_id)
+
+    async def _decide(self, ctx: Context, sender_id: str, action: str, card_id: str) -> None:
+        """One decision, from a button press or a text command, for a linked member."""
         if action not in {"approve", "reject"}:
             return
         status = "accepted" if action == "approve" else "rejected"
@@ -259,7 +338,7 @@ class ApprovalDesk:
             link = await session.fetch_one(
                 "select id, member_id from channel_links where connection_id = %s "
                 "and external_user_id = %s and verified_at is not null and revoked_at is null",
-                (connection.id, message.sender_id),
+                (connection.id, sender_id),
             )
             if link is None:
                 return

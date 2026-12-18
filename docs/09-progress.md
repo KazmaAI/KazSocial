@@ -216,7 +216,11 @@ Finding 34 is settled. The desk reads the active links with a direct chat
 for its own connection from the database, in one query, so an old
 connection's links cannot fill a page and hide a reviewer. Only a linking
 request takes an attempt, the count expires after 15 minutes, and a
-verified link clears it.*
+verified link clears it.
+Finding 35 is settled. A card is in the connection's language, English or
+Arabic, and carries text commands when the app has no buttons. The desk's
+text decision goes through the same linked-member check as a button
+press.*
 
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,

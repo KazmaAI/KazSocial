@@ -2255,6 +2255,11 @@ Still before wiring anything:
     reviewer. Only a linking request takes an attempt: a code, or a link
     command with a code. An attempt counts inside a 15 minute window, and
     a verified link clears the count.
+    Finding 35 is settled. The card is built in the connection's locale,
+    in English or Arabic. A chat app without the buttons capability gets
+    no buttons, and the text commands instead. A text decision, in either
+    language, goes through the same linked-member check as a button
+    press.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

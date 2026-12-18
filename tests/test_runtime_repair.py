@@ -4081,3 +4081,149 @@ async def _link_world(ready: SimpleNamespace):
     return SimpleNamespace(
         ctx=ctx, store=store, desk=desk, member=member, connection=connection, other=other,
     )
+
+
+def test_a_card_is_localised_and_falls_back_to_text_decisions(ready: SimpleNamespace) -> None:
+    """The review's failure: English labels, no fallback, buttons on a buttonless app.
+
+    An Arabic connection gets an Arabic card, a chat app without buttons gets
+    none and a text fallback, and a text decision is read in both languages.
+    """
+    from kazmax.kernel.i18n import Locale
+    from kazmax.modules.channels.ports import Capability
+    from kazmax.modules.channels.services.desk import (
+        approval_card, channel_capabilities, decision_command,
+    )
+
+    card_id = new_id()
+    arabic = approval_card("نص الرد", card_id, Locale.AR, buttons=False)
+    assert arabic.locale is Locale.AR
+    assert arabic.title == "اعتمد الرد"
+    assert arabic.buttons == ()
+    assert str(card_id) in arabic.text_fallback
+    assert "موافقة" in arabic.text_fallback and "رفض" in arabic.text_fallback
+    english = approval_card("reply text", card_id, Locale.EN)
+    assert [button.label for button in english.buttons] == ["Approve", "Reject"]
+    assert decision_command(f"موافقة {card_id}") == ("approve", str(card_id))
+    assert decision_command(f"رفض {card_id}") == ("reject", str(card_id))
+    assert decision_command(f"approve {card_id}") == ("approve", str(card_id))
+    assert decision_command("hello, how are you?") is None
+    assert decision_command("approve not-a-card") is None
+    assert Capability.BUTTONS in channel_capabilities("channel.telegram")
+    assert Capability.BUTTONS not in channel_capabilities("channel.email")
+
+
+def test_a_text_decision_decides_like_a_button_press(ready: SimpleNamespace) -> None:
+    """A text decision goes through the same linked-member check as a button.
+
+    The review's failure: a buttonless app was sent a card with buttons, and
+    no text ever decided it. The Arabic words with the card id decide it, and
+    an unlinked sender cannot.
+    """
+    run(_text_decision(ready))
+
+
+async def _text_decision(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.i18n import Locale
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazmax.modules.channels.ports import (
+        ChannelConnection, ChatType, IncomingMessage, MessageKind,
+    )
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    ctx, store = await _access_world(ready)
+    member = await _member(ready, _ACCESS_TENANT, f"text-decide-{uuid4().hex[:6]}")
+    role = new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_ACCESS_TENANT}', 'text-reviewer-{uuid4().hex[:6]}', "
+        "'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_ACCESS_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_ACCESS_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    hook, connection, link = new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook}', '{_ACCESS_TENANT}', 'text-hook', 'channel') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, "
+        f"status) values ('{connection}', '{_ACCESS_TENANT}', 'channel.telegram', "
+        f"'text-desk-{str(connection)[:8]}', '{hook}', 'active')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, external_user_id, "
+        "external_chat_id, verified_at) values "
+        f"('{link}', '{_ACCESS_TENANT}', '{member}', '{connection}', 'user-text', "
+        "'chat-text', now())"
+    )
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-text-{uuid4().hex[:8]}", handle="text",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    draft_id = await _draft_only(store, ctx, account_id, "Decide by text.", now)
+    cards = []
+    for status, text, sender in (
+        ("accepted", "موافقة", "user-text"), ("pending", "موافقة", "stranger"),
+    ):
+        request, card = new_id(), new_id()
+        await ready.migrator.execute(
+            "insert into approval_requests (id, tenant_id, workspace_id, subject_type, "
+            "subject_id, draft_id, draft_version, requested_by_kind, required_approvals, "
+            "expires_at, summary, action, subject_digest, account_id) values ("
+            f"'{request}', '{_ACCESS_TENANT}', '{_ACCESS_WORKSPACE}', 'thread', '{new_id()}', "
+            f"'{draft_id}', 1, 'agent', 1, now() + interval '1 day', 'waiting', "
+            f"'conversations.reply', 'digest', '{account_id}')"
+        )
+        await ready.migrator.execute(
+            "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
+            "member_id, draft_id, draft_version, channel, expires_at) values ("
+            f"'{card}', '{_ACCESS_TENANT}', '{request}', '{link}', '{member}', "
+            f"'{draft_id}', 1, 'channel.telegram', now() + interval '1 day')"
+        )
+        cards.append((status, card, text, sender))
+    ready.vault._values[f"secret://{hook}"] = "text-secret"
+
+    vault = ready.vault
+
+    class _Channel:
+        card = None
+        config = {"secrets": vault}
+
+        async def verify_webhook(self, headers, body, secret):
+            del headers, body
+            return secret == "text-secret"
+
+        async def parse_webhook(self, headers, body):
+            del headers, body
+            return (IncomingMessage(
+                kind=MessageKind.TEXT, chat_id="chat-text", chat_type=ChatType.DIRECT,
+                sender_id=self.card[3], external_id=str(new_id()),
+                received_at=datetime.now(timezone.utc), text=f"{self.card[2]} {self.card[1]}",
+            ),)
+
+    channel = _Channel()
+    desk = ApprovalDesk(
+        ready.app, channel, None, None,
+        links=PostgresChannelLinks({"database": ready.app}),
+        registries=ready.started.registries,
+    )
+    desk.connection = ChannelConnection(
+        id=connection, kind="channel.telegram", name="text-desk", adapter="channel.telegram",
+        secret_refs={"webhook_secret": f"secret://{hook}"}, default_locale=Locale.AR,
+    )
+    for expected, card, text, sender in cards:
+        channel.card = (expected, card, text, sender)
+        await desk.receive(ctx, {"X-Telegram-Bot-Api-Secret-Token": "text-secret"}, b"{}")
+        stored = await ready.migrator.fetch_text(
+            f"select status from channel_approval_cards where id = '{card}'"
+        )
+        assert stored == expected
