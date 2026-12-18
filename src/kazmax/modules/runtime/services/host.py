@@ -33,6 +33,7 @@ class Host:
 
     async def poll(self, ctx, account_id) -> int:
         """Read new interactions for one account. How many were handed to flows."""
+        await self._resume_waiting(ctx)
         account = await self._conversations.get_account(ctx, account_id)
         mode = self._guard(str(account.network))
         if not await self._operational(ctx, account):
@@ -49,6 +50,7 @@ class Host:
 
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
         """Verify a webhook, parse it, and store it. A bad signature stores nothing."""
+        await self._resume_waiting(ctx)
         account = await self._conversations.get_account(ctx, account_id)
         mode = self._guard(str(account.network))
         if mode != "webhook":
@@ -75,6 +77,13 @@ class Host:
         return await self._effects.record_reconciliation(
             ctx, effect_id, result, checked_by=str(network_id),
         )
+
+    async def _resume_waiting(self, ctx) -> None:
+        """An approval that left pending resumes here, including one whose time passed."""
+        resume = getattr(self._flows, "_resume_completed", None)
+        if resume is None:
+            return
+        await resume(ctx)
 
     async def _operational(self, ctx, account) -> bool:
         """The account is connected and its network module and option are on.

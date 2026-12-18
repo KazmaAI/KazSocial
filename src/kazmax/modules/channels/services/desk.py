@@ -40,6 +40,7 @@ class ApprovalDesk:
         self._registries = registries
         self._effects = effects
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
+        self._resume = None
 
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
@@ -64,6 +65,12 @@ class ApprovalDesk:
                 await self._press(ctx, message)
             elif message.text:
                 await self._link(ctx, message)
+        await self._resume_waiting(ctx)
+
+    async def _resume_waiting(self, ctx: Context) -> None:
+        if self._resume is None:
+            return
+        await self._resume(ctx)
 
     async def open_card(
         self, ctx: Context, interaction, draft, version, decision, policy_id=None,

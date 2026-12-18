@@ -81,6 +81,9 @@ _LINK_TENANT = "00000000-0000-7000-8000-0000000000f8"
 _LINK_WORKSPACE = "00000000-0000-7000-8000-0000000000f9"
 _OUTCOME_TENANT = "00000000-0000-7000-8000-0000000001a1"
 _OUTCOME_WORKSPACE = "00000000-0000-7000-8000-0000000001a2"
+_RESUME_TENANT = "00000000-0000-7000-8000-0000000001b1"
+_RESUME_WORKSPACE = "00000000-0000-7000-8000-0000000001b2"
+_RESUME_LOCK = 14001413
 
 
 def _listen() -> SimpleNamespace:
@@ -1821,6 +1824,410 @@ async def _one_approved_send(ready: SimpleNamespace, label: str, outcome: Outcom
         "status": status, "run_kept": kept, "slot": slot,
         "marked": list(recorded.calls), "request": request,
     }
+
+
+def test_an_approval_resumes_the_waiting_flow(ready: SimpleNamespace) -> None:
+    """Staff approve a card and the waiting reply goes out. Nobody calls the private sender.
+
+    The review's failure: the button updates the database and the waiting run
+    stays there. Rejection and expiry close that run without a send.
+    A superseded request does not send, and the replacement approval does.
+    A second press does not send again.
+    """
+    run(_approval_resumes(ready))
+
+
+def test_two_approval_resumes_send_once(ready: SimpleNamespace) -> None:
+    """Two workers resume one approval. Exactly one reply leaves.
+
+    The two polls run on two connections. The first send holds an advisory
+    lock until the other poll has finished, so the overlap is forced.
+    """
+    run(_approval_resume_race(ready))
+
+
+class _ResumeSender:
+    """Allows every floor of the network under test and records each reply."""
+
+    def __init__(self, floors: tuple[str, ...], dsn: str = "", *, hold: bool = False) -> None:
+        self._floors = floors
+        self._dsn = dsn
+        self._hold = hold
+        self.sent: list[str] = []
+        self.in_send = asyncio.Event()
+        self.release = asyncio.Event()
+        self._conn = None
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def fetch_new(self, ctx, account_id, cursor):
+        del ctx, account_id, cursor
+        return FetchResult(interactions=(), cursor="0")
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to
+        self.sent.append(content.text)
+        if self._hold and len(self.sent) == 1 and self._conn is None:
+            import psycopg
+
+            self._conn = await psycopg.AsyncConnection.connect(self._dsn, autocommit=True)
+            await self._conn.execute(f"select pg_advisory_lock({_RESUME_LOCK})")
+            self.in_send.set()
+            await self.release.wait()
+            await self._conn.execute(f"select pg_advisory_unlock({_RESUME_LOCK})")
+            await self._conn.close()
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="resumed")
+
+
+async def _approval_resumes(ready: SimpleNamespace) -> None:
+    world = await _resume_org(ready, hold=False)
+    approved = await _waiting_reply(ready, world, "approved", "Approved wording.")
+    world.channel.press(f"approve:{approved['card']}")
+    await world.desk.receive(world.ctx, {}, b"{}")
+    assert await _card_state(ready, approved["card"]) == "accepted"
+    assert world.sender.sent == ["Approved wording."]
+    assert await _run_state(ready, approved["run"]) == "done"
+    assert await _completion(ready, approved["request"], "approved") == "dispatched"
+    await world.desk.receive(world.ctx, {}, b"{}")
+    assert world.sender.sent == ["Approved wording."]
+
+    rejected = await _waiting_reply(ready, world, "rejected", "Rejected wording.")
+    world.channel.press(f"reject:{rejected['card']}")
+    await world.desk.receive(world.ctx, {}, b"{}")
+    assert await _card_state(ready, rejected["card"]) == "rejected"
+    assert "Rejected wording." not in world.sender.sent
+    assert await _run_state(ready, rejected["run"]) == "refused"
+    assert await _slot_count(ready, rejected) == "0"
+    assert await _completion(ready, rejected["request"], "rejected") == "dispatched"
+
+    expired = await _waiting_reply(ready, world, "expired", "Expired wording.")
+    await ready.migrator.execute(
+        "update approval_requests set expires_at = now() - interval '1 minute' "
+        f"where id = '{expired['request']}'"
+    )
+    assert await world.host.poll(world.ctx, expired["account"]) == 0
+    assert "Expired wording." not in world.sender.sent
+    assert await _run_state(ready, expired["run"]) == "refused"
+    assert await _request_state(ready, expired["request"]) == "expired"
+    assert await _completion(ready, expired["request"], "expired") == "dispatched"
+
+    stale_card = await _waiting_reply(ready, world, "stale-card", "Card expired wording.")
+    await ready.migrator.execute(
+        "update channel_approval_cards set expires_at = now() - interval '1 minute' "
+        f"where id = '{stale_card['card']}'"
+    )
+    world.channel.press(f"approve:{stale_card['card']}")
+    await world.desk.receive(world.ctx, {}, b"{}")
+    assert await _card_state(ready, stale_card["card"]) == "expired"
+    assert "Card expired wording." not in world.sender.sent
+    assert await _run_state(ready, stale_card["run"]) == "refused"
+    assert await _request_state(ready, stale_card["request"]) == "expired"
+
+    replaced = await _waiting_reply(ready, world, "replaced", "Old wording.")
+    await world.store.add_version(world.ctx, DraftVersion(
+        id=new_id(), draft_id=replaced["draft"], number=2, text="New wording.",
+        language="en", written_at=datetime.now(timezone.utc), by_agent=True,
+    ))
+    assert await world.host.poll(world.ctx, replaced["account"]) == 0
+    assert "Old wording." not in world.sender.sent
+    assert "New wording." not in world.sender.sent
+    assert await _run_state(ready, replaced["run"]) == "waiting_for_approval"
+    assert await _completion(ready, replaced["request"], "superseded") == "dispatched"
+    fresh = await world.governor._open_request(world.ctx, ProposedAction(
+        action="conversations.reply", account_id=replaced["account"],
+        interaction_id=replaced["interaction"], person_id=replaced["person"],
+        text="New wording.",
+    ), replaced["draft"], 2)
+    card = await _card_for(ready, world, fresh, replaced["draft"], 2)
+    world.channel.press(f"approve:{card}")
+    await world.desk.receive(world.ctx, {}, b"{}")
+    assert world.sender.sent == ["Approved wording.", "New wording."]
+    assert await _run_state(ready, replaced["run"]) == "done"
+
+
+async def _approval_resume_race(ready: SimpleNamespace) -> None:
+    world = await _resume_org(ready, hold=True)
+    case = await _waiting_reply(ready, world, "race", "One race wording.")
+    member = world.member
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RESUME_TENANT}', '{case['request']}', '{member}', "
+        "'approve', 'desk')"
+    )
+    barrier = asyncio.Barrier(2)
+
+    async def poll():
+        await barrier.wait()
+        return await world.host.poll(world.ctx, case["account"])
+
+    first = asyncio.create_task(poll())
+    second = asyncio.create_task(poll())
+    sender = world.sender
+    try:
+        await _wait_for_overlap(sender, first, second)
+        if sender.in_send.is_set():
+            import psycopg
+
+            conn = await psycopg.AsyncConnection.connect(sender._dsn, autocommit=True)
+            try:
+                got = (await (await conn.execute(
+                    f"select pg_try_advisory_lock({_RESUME_LOCK})"
+                )).fetchone())[0]
+                assert got is False
+            finally:
+                await conn.close()
+    finally:
+        sender.release.set()
+        await asyncio.gather(first, second)
+    assert sender.sent == ["One race wording."]
+
+
+async def _resume_org(ready: SimpleNamespace, *, hold: bool):
+    from kazmax.modules.channels.ports import (
+        ChannelConnection, ChatType, IncomingMessage, MessageKind,
+    )
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_RESUME_TENANT}', 'resume-flow', 'Resume', 'استئناف', 'company') "
+        "on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_RESUME_WORKSPACE}', '{_RESUME_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    applied = await ready.migrator.fetch_text(
+        "select count(*) from profile_modules "
+        f"where tenant_id = '{_RESUME_TENANT}' and module_id = 'networks.x'"
+    )
+    if applied in (None, "", "0"):
+        profiles = load_registered(ready.started.modules)
+        sqls: list[str] = []
+        apply_profile(
+            profiles["profiles.company"], profiles, ready.started.modules,
+            ready.started.registries, _RESUME_TENANT, sqls.append,
+        )
+        await ready.migrator.execute(sqls[0])
+        await ready.migrator.execute(
+            "insert into approval_policies "
+            "(id, tenant_id, action, required_approvals, priority, second_approver) "
+            f"values ('{new_id()}', '{_RESUME_TENANT}', 'conversations.reply', 1, 0, false)"
+        )
+    ctx = Context(
+        tenant_id=TenantId(UUID(_RESUME_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="resume", workspace_id=UUID(_RESUME_WORKSPACE),
+    )
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    floors = tuple(
+        entry.id for entry in ready.started.registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+    )
+    sender = _ResumeSender(floors, ready.vault._values[_APP_REF], hold=hold)
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, sender, _Rules(), ready.started.registries, ready.app,
+    )
+    hook, connection, member = new_id(), new_id(), await _resume_member(ready)
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook}', '{_RESUME_TENANT}', 'resume-hook-{hook}', 'channel')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections "
+        "(id, tenant_id, kind, name, signing_secret_ref_id, status) "
+        f"values ('{connection}', '{_RESUME_TENANT}', 'channel.telegram', "
+        f"'desk-{connection}', '{hook}', 'active')"
+    )
+    ready.vault._values[f"secret://{hook}"] = "hook-secret"
+
+    class _Press:
+        config = {"secrets": ready.vault}
+
+        def __init__(self) -> None:
+            self.payload = ""
+
+        def press(self, payload: str) -> None:
+            self.payload = payload
+
+        async def verify_webhook(self, headers, body, secret):
+            del headers, body
+            return secret == "hook-secret"
+
+        async def parse_webhook(self, headers, body):
+            del headers, body
+            return (IncomingMessage(
+                kind=MessageKind.BUTTON_PRESS, chat_id="chat-resume", chat_type=ChatType.DIRECT,
+                sender_id="staff-resume", external_id="press-resume",
+                received_at=datetime.now(timezone.utc), button_payload=self.payload,
+            ),)
+
+        async def send_card(self, ctx, connection, chat_id, card):
+            del ctx, connection, chat_id, card
+            raise AssertionError("the resume test does not send a card")
+
+    channel = _Press()
+    desk = ApprovalDesk(
+        ready.app, channel, governor._open_request, governor._mark_executed,
+        registries=ready.started.registries,
+        effects=EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+    )
+    desk.connection = ChannelConnection(
+        id=connection, kind="channel.telegram", name="desk", adapter="channel.telegram",
+        secret_refs={"webhook_secret": f"secret://{hook}"},
+    )
+    service = FlowService(
+        PostgresFlowStore(config), store, ready.started.registries, governor,
+        EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+        sender, approvals=desk, modules=ready.started.modules,
+    )
+    host = Host(_Registry(sender), store, service)
+    return SimpleNamespace(
+        ctx=ctx, store=store, governor=governor, sender=sender, desk=desk, host=host,
+        channel=channel, member=member, connection=connection,
+    )
+
+
+async def _resume_member(ready: SimpleNamespace):
+    found = await ready.migrator.fetch_text(
+        "select id::text from members "
+        f"where tenant_id = '{_RESUME_TENANT}' and display_name = 'Resume'"
+    )
+    if found:
+        return UUID(found)
+    user, member, role = new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'resume-reviewer@madeup.test', 'resume-reviewer@madeup.test', 'Resume')"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{_RESUME_TENANT}', '{user}', 'active', 'Resume')"
+    )
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_RESUME_TENANT}', 'resume-reviewer', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    return member
+
+
+async def _waiting_reply(ready: SimpleNamespace, world, label: str, text: str) -> dict:
+    now = datetime.now(timezone.utc)
+    account_id = await world.store.save_account(world.ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
+        network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_id = await world.store.upsert_person(world.ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id=f"person-{label}", handle=label, first_seen=now, last_seen=now,
+    ))
+    interaction_id = InteractionId(new_id())
+    external = f"post-{label}"
+    await world.store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="mentions", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (Interaction(
+        id=interaction_id, account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id=external, visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
+    ),))
+    draft_id = await _draft(world.store, world.ctx, account_id, interaction_id, text, now)
+    request = await world.governor._open_request(world.ctx, ProposedAction(
+        action="conversations.reply", account_id=account_id, interaction_id=interaction_id,
+        person_id=person_id, text=text,
+    ), draft_id, 1)
+    link = await _resume_link(ready, world)
+    card = await _card_for(ready, world, request, draft_id, 1, link)
+    post_key = hashlib.sha256(f"{account_id}:{external}".encode()).hexdigest()
+    answer_id = new_id()
+    run_id = FlowRunId(new_id())
+    await PostgresFlowStore({"database": ready.app}).start_reply(world.ctx, FlowRun(
+        id=run_id, flow_id=None, action_id="flows.answer",
+        status=FlowRunStatus.WAITING_FOR_APPROVAL, ask_kind=AskKind.QUESTION,
+        interaction_id=interaction_id, account_id=account_id, person_id=person_id,
+        draft_id=draft_id, answer_id=answer_id,
+    ), FlowAnswer(id=answer_id, account_id=account_id, post_key=post_key))
+    return {
+        "account": account_id, "person": person_id, "interaction": interaction_id,
+        "draft": draft_id, "request": request, "card": card, "run": run_id,
+        "post_key": post_key,
+    }
+
+
+async def _resume_link(ready: SimpleNamespace, world):
+    found = await ready.migrator.fetch_text(
+        "select id::text from channel_links "
+        f"where tenant_id = '{_RESUME_TENANT}' and connection_id = '{world.connection}' "
+        "and external_user_id = 'staff-resume'"
+    )
+    if found:
+        return UUID(found)
+    link = new_id()
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, "
+        "external_user_id, external_chat_id, verified_at) values "
+        f"('{link}', '{_RESUME_TENANT}', '{world.member}', '{world.connection}', "
+        "'staff-resume', 'chat-resume', now())"
+    )
+    return link
+
+
+async def _card_for(ready, world, request, draft_id, number, link=None):
+    card = new_id()
+    link_id = link if link is not None else await _resume_link(ready, world)
+    await ready.migrator.execute(
+        "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
+        "member_id, draft_id, draft_version, channel, expires_at) values ("
+        f"'{card}', '{_RESUME_TENANT}', '{request}', '{link_id}', '{world.member}', "
+        f"'{draft_id}', {number}, 'channel.telegram', now() + interval '1 day')"
+    )
+    return card
+
+
+async def _card_state(ready, card) -> str:
+    return str(await ready.migrator.fetch_text(
+        f"select status from channel_approval_cards where id = '{card}'"
+    ))
+
+
+async def _run_state(ready, run_id) -> str:
+    return str(await ready.migrator.fetch_text(
+        f"select status from flow_runs where id = '{run_id}'"
+    ))
+
+
+async def _request_state(ready, request) -> str:
+    return str(await ready.migrator.fetch_text(
+        f"select status from approval_requests where id = '{request}'"
+    ))
+
+
+async def _slot_count(ready, case) -> str:
+    return str(await ready.migrator.fetch_text(
+        "select count(*)::text from flow_answers "
+        f"where account_id = '{case['account']}' and post_key = '{case['post_key']}'"
+    ))
+
+
+async def _completion(ready, request, status: str) -> str:
+    found = await ready.migrator.fetch_text(
+        "select status from domain_events "
+        f"where aggregate_id = '{request}' and payload->>'status' = '{status}'"
+    )
+    return "" if found is None else str(found)
 
 
 async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:

@@ -231,6 +231,48 @@ class Governor:
                     "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
                     policy_id="governor.permit",
                 )
+        return await self._issue_permit(ctx, decision)
+
+    async def _permit_for_claimed(
+        self, ctx: Context, decision_id: DecisionId, idempotency_key: str,
+    ) -> Permit:
+        """A permit for an approval this governor already claimed, when no effect exists.
+
+        The claim stays. A journal row means the send was started, and this
+        refuses. A request that was not claimed refuses too.
+        """
+        decision = await self._decisions.get(ctx, decision_id)
+        if decision.outcome is not Outcome.ALLOW or decision.approval_request_id is None:
+            raise PolicyRefused(
+                "The governor did not allow this. لم يسمح الضابط بهذا.",
+                policy_id="governor.permit",
+            )
+        if not idempotency_key:
+            raise PolicyRefused(
+                "The send has no key. الإرسال بلا مفتاح.", policy_id="governor.permit",
+            )
+
+        async def work(session):
+            executed = await session.fetch_value(
+                "select kazmax_approval_is_executed(%s)",
+                (decision.approval_request_id,),
+            )
+            if executed is not True:
+                return False
+            existing = await session.fetch_value(
+                "select kazmax_effect_status(%s, %s)",
+                (ctx.tenant_id, idempotency_key),
+            )
+            return existing is None
+
+        if not await self._database.transaction(ctx, work):
+            raise PolicyRefused(
+                "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
+                policy_id="governor.permit",
+            )
+        return await self._issue_permit(ctx, decision)
+
+    async def _issue_permit(self, ctx: Context, decision: Decision) -> Permit:
         account = await self._people.get_account(ctx, decision.account_id)
         now = datetime.now(timezone.utc)
         return Permit(

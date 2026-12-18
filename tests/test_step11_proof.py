@@ -353,13 +353,15 @@ async def _company(ready, ctx, api, network, flow, desk, store, slack, telegram_
     press = _slack_body("button", "U1", "D1", f"approve:{card}", "s3")
     signed = _signed(_SLACK_SECRET, press, str(int(time.time())))
     await desk.receive(ctx, signed, press)
+    assert await _count(ready, ctx, "conv_publications") == 1
     decisions = await _count(ready, ctx, "approval_decisions")
     governor = await _count(ready, ctx, "governor_decisions")
     await desk.receive(ctx, signed, press)
     assert await _count(ready, ctx, "approval_decisions") == decisions
     assert await _count(ready, ctx, "governor_decisions") == governor
-    assert await _count(ready, ctx, "conv_publications") == 0
-    await flow._publish_approved(ctx, found)
+    assert await _count(ready, ctx, "conv_publications") == 1
+    with pytest.raises(PolicyRefused):
+        await flow._publish_approved(ctx, found)
     assert await _count(ready, ctx, "conv_publications") == 1
     decisions = await _count(ready, ctx, "approval_decisions")
     governor = await _count(ready, ctx, "governor_decisions")

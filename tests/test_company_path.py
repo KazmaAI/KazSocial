@@ -275,8 +275,6 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
     )) == 0
     assert await _permits(ready, ctx, request) is False
     await desk.receive(ctx, _hook(_HOOK), _press(ada[1], await _card(ready, ctx, ada[0])))
-    assert await _permits(ready, ctx, request) is True
-    await flow._publish_approved(ctx, posted)
     assert await _published(ready, ctx) == 1
     assert await _permits(ready, ctx, request) is False
     with pytest.raises(PolicyRefused):
@@ -314,8 +312,9 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         (edited,),
     )))
     await desk.receive(ctx, _hook(_HOOK), _press(ada[1], await _card_for(ready, ctx, ada[0], fresh)))
-    await flow._publish_approved(ctx, edited)
     assert await _published(ready, ctx) == 2
+    with pytest.raises(PolicyRefused):
+        await flow._publish_approved(ctx, edited)
 
     await _sql(
         ready, ctx, "update approval_policies set required_approvals = 2 where id = %s", (policy,),
@@ -333,9 +332,10 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         await flow._publish_approved(ctx, pair)
     assert await _published(ready, ctx) == 2
     await desk.receive(ctx, _hook(_HOOK), _press(ben[1], await _card_for(ready, ctx, ben[0], both)))
-    assert await _permits(ready, ctx, both) is True
-    await flow._publish_approved(ctx, pair)
     assert await _published(ready, ctx) == 3
+    assert await _permits(ready, ctx, both) is False
+    with pytest.raises(PolicyRefused):
+        await flow._publish_approved(ctx, pair)
 
     stale = await _mention(ready, api, mentions, ctx, account_id, "quin", "old @madeup")
     await flow.run(ctx, stale)

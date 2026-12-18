@@ -8,7 +8,9 @@ is required for every outward action. The store records ids, not message text.
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import datetime, timezone
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from kazmax.kernel.context import Context
@@ -51,6 +53,9 @@ _PUBLIC = frozenset({
     "conversations.repost",
     "conversations.follow",
 })
+#: A closed approval that must not send. The waiting run is refused.
+#: Superseded and escalated are not here: the run stays for a replacement.
+_CLOSED = frozenset({"rejected", "expired", "cancelled", "changes_requested"})
 
 
 class FlowService:
@@ -73,6 +78,8 @@ class FlowService:
         self._approvals = approvals
         self._adapters = adapters
         self._modules = modules
+        if approvals is not None and hasattr(approvals, "_resume"):
+            approvals._resume = self._resume_completed
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
@@ -340,10 +347,14 @@ class FlowService:
         self._refuse_closed(await self._closed_person(ctx, interaction))
         draft = await self._conversations.get_draft(ctx, waiting.draft_id)
         version = (await self._conversations.versions(ctx, waiting.draft_id))[-1]
-        use = UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
+        network_action = _NETWORK_ACTION.get(str(waiting.action_id), "conversations.reply")
+        use = UseKind.PRIVATE_MESSAGE if network_action == "conversations.send_private" else (
+            UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
+        )
+        audience = waiting.person_id or interaction.person_id
         proposed = ProposedAction(
-            action="conversations.reply", account_id=interaction.account_id,
-            interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
+            action=network_action, account_id=interaction.account_id,
+            interaction_id=interaction.id, person_id=audience, text=version.text,
             draft_id=draft.id, draft_version=version.number,
         )
         decision = await self._governor.decide(ctx, proposed, use)
@@ -353,9 +364,9 @@ class FlowService:
                 policy_id="approval",
             )
         permit = await self._governor.permit(ctx, decision.id)
-        _require_bound_permit(permit, interaction, draft, version, "conversations.reply")
+        _require_bound_permit(permit, interaction, draft, version, network_action)
         _answer_id, post_key, result = await self._deliver(
-            ctx, interaction, draft, version, "conversations.reply", interaction.person_id, permit,
+            ctx, interaction, draft, version, network_action, audience, permit,
         )
         if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
             return result
@@ -370,6 +381,211 @@ class FlowService:
         ):
             await self._approvals.mark_sent(ctx, decision.approval_request_id)
         return result
+
+    async def _resume_completed(self, ctx: Context) -> int:
+        """Resume each approval that left pending. One event is one outcome.
+
+        Approved sends the waiting run once. Rejected, expired, cancelled and
+        changes-requested refuse that run and do not send. Superseded and
+        escalated do not send, and the run stays for a replacement approval.
+        A second worker finds the event leased or the run already settled.
+        """
+        database = flow_sql._db(self._store)
+
+        async def expire(session):
+            await session.execute(
+                "select kazmax_expire_due_approvals(%s)", (ctx.tenant_id,),
+            )
+
+        await database.transaction(ctx, expire)
+        done = 0
+        while done < 50:
+            event = await self._lease_completion(ctx, database)
+            if event is None:
+                return done
+            if await self._apply_completion(ctx, event):
+                await self._dispatch_completion(ctx, database, event["id"])
+                done += 1
+        return done
+
+    async def _lease_completion(self, ctx, database):
+        """One pending completion, leased so a second worker skips it."""
+
+        async def work(session):
+            return await session.fetch_one(
+                "select id, aggregate_id, payload "
+                "from kazmax_lease_approval_completion(%s)",
+                (ctx.tenant_id,),
+            )
+
+        return await database.transaction(ctx, work)
+
+    async def _dispatch_completion(self, ctx, database, event_id) -> None:
+        async def work(session):
+            await session.execute(
+                "select kazmax_dispatch_approval_completion(%s)", (event_id,),
+            )
+
+        await database.transaction(ctx, work)
+
+    async def _apply_completion(self, ctx, event) -> bool:
+        payload = _event_payload(event["payload"])
+        status = str(payload.get("status") or "")
+        subject = payload.get("subject_id")
+        if subject is None:
+            return True
+        interaction_id = InteractionId(UUID(str(subject)))
+        if status == "approved":
+            return await self._resume_approved(ctx, interaction_id, payload, event["aggregate_id"])
+        if status in _CLOSED:
+            await self._refuse_waiting(ctx, interaction_id, payload)
+        return True
+
+    async def _resume_approved(self, ctx, interaction_id, payload, request_id) -> bool:
+        try:
+            result = await self._publish_approved(ctx, interaction_id)
+        except PolicyRefused:
+            return await self._recover_approved(ctx, interaction_id, payload, request_id)
+        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
+            return False
+        return True
+
+    async def _recover_approved(self, ctx, interaction_id, payload, request_id) -> bool:
+        """The approval was claimed, or it no longer permits a send.
+
+        A missing journal row after the claim is sent once, through the
+        governor. A journal row settles the run and does not send again.
+        A request that no longer permits leaves the run for a replacement.
+        """
+        run = await self._waiting_run(ctx, interaction_id, payload)
+        if run is None or run.draft_id is None:
+            return True
+        version = (await self._conversations.versions(ctx, run.draft_id))[-1]
+        network_action = _NETWORK_ACTION.get(str(run.action_id), "conversations.reply")
+        key = f"{network_action}:{interaction_id}:{version.number}"
+        effect = await self._effect_status(ctx, key)
+        if effect is not None:
+            return await self._settle_recorded(ctx, run, effect, request_id)
+        if not await self._request_executed(ctx, request_id):
+            return True
+        decision_id = await self._latest_allow(ctx, request_id)
+        if decision_id is None or self._governor is None:
+            return False
+        try:
+            permit = await self._governor._permit_for_claimed(ctx, decision_id, key)
+        except PolicyRefused:
+            return False
+        interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        draft = await self._conversations.get_draft(ctx, run.draft_id)
+        audience = run.person_id or interaction.person_id
+        _answer_id, post_key, result = await self._deliver(
+            ctx, interaction, draft, version, network_action, audience, permit,
+        )
+        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
+            return False
+        status = _settled_status(result)
+        try:
+            await self._store.finish_waiting(ctx, run.id, decision_id, status)
+        except ConfigError:
+            return True
+        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+            await self._store.release_answer(ctx, interaction.account_id, post_key)
+        elif status is FlowRunStatus.DONE and self._approvals is not None:
+            await self._approvals.mark_sent(ctx, request_id)
+        return True
+
+    async def _refuse_waiting(self, ctx, interaction_id, payload) -> None:
+        run = await self._waiting_run(ctx, interaction_id, payload)
+        if run is None:
+            return
+        try:
+            await self._store.finish_waiting(
+                ctx, run.id, run.decision_id, FlowRunStatus.REFUSED,
+            )
+        except ConfigError:
+            return
+        if run.answer_id is None or run.account_id is None:
+            return
+        post_key = await self._answer_key(ctx, run.answer_id)
+        if post_key:
+            await self._store.release_answer(ctx, run.account_id, post_key)
+
+    async def _waiting_run(self, ctx, interaction_id, payload):
+        runs = await self._store.runs_for_interaction(ctx, interaction_id)
+        draft_id = payload.get("draft_id")
+        for run in runs:
+            if run.status is not FlowRunStatus.WAITING_FOR_APPROVAL:
+                continue
+            if draft_id and str(run.draft_id) != str(draft_id):
+                continue
+            return run
+        return None
+
+    async def _settle_recorded(self, ctx, run, effect, request_id) -> bool:
+        recorded = str(effect)
+        if recorded in ("pending", "running"):
+            return False
+        if recorded in ("done", "reconciled_done"):
+            status = FlowRunStatus.DONE
+        elif recorded == "unknown":
+            status = FlowRunStatus.UNKNOWN
+        elif recorded in ("refused", "reconciled_absent"):
+            status = FlowRunStatus.REFUSED
+        else:
+            status = FlowRunStatus.FAILED
+        try:
+            await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
+        except ConfigError:
+            return True
+        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED) and run.answer_id is not None:
+            post_key = await self._answer_key(ctx, run.answer_id)
+            if post_key and run.account_id is not None:
+                await self._store.release_answer(ctx, run.account_id, post_key)
+        elif status is FlowRunStatus.DONE and self._approvals is not None:
+            await self._approvals.mark_sent(ctx, request_id)
+        return True
+
+    async def _effect_status(self, ctx, key: str):
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazmax_effect_status(%s, %s)", (ctx.tenant_id, key),
+            )
+
+        return await database.transaction(ctx, work)
+
+    async def _request_executed(self, ctx, request_id) -> bool:
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazmax_approval_is_executed(%s)", (request_id,),
+            )
+
+        return await database.transaction(ctx, work) is True
+
+    async def _latest_allow(self, ctx, request_id):
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazmax_latest_allow(%s)", (request_id,),
+            )
+
+        return await database.transaction(ctx, work)
+
+    async def _answer_key(self, ctx, answer_id):
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            return await session.fetch_value(
+                "select post_key from flow_answers where id = %s",
+                (answer_id,),
+            )
+
+        found = await database.transaction(ctx, work)
+        return None if found is None else str(found)
 
     async def _wait(self, ctx, interaction, draft, version, flow, flow_action, audience, decision):
         if self._approvals is None:
@@ -628,6 +844,14 @@ class FlowService:
             "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
             policy_id="runtime.dispatch",
         )
+
+
+def _event_payload(value) -> dict:
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        return json.loads(value)
+    return {}
 
 
 def _settled_status(result: EffectResult) -> FlowRunStatus:

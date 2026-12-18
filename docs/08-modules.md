@@ -2079,6 +2079,15 @@ Still before wiring anything:
     answer slot. An unknown send keeps the slot. The approval is marked
     sent only when the send is done. The permit still claims the approval
     before the call, and that claim cannot be cleared.
+    Finding 13 is settled: leaving pending writes one
+    `approvals.decided` or `approvals.expired` event in that transaction.
+    `FlowService._resume_completed` is called by the desk after a verified
+    webhook and by intake on each poll and webhook. An approval sends the
+    waiting run once. Rejection, expiry, cancellation and a request for
+    changes refuse the run and release its answer slot. Supersession does
+    not send, and the run stays for the replacement approval. A second
+    worker finds the event leased. `_permit_for_claimed` is the governor's
+    permit for a claim that has no journal row yet. It does not claim again.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
