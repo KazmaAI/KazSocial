@@ -599,9 +599,13 @@ still answers the module's floors, and a later `add_module` can tell that
 removal from an off the organisation chose itself. Options that removal
 turned off are `off_cause` `removal`, with `removed_with` naming the module.
 An option the organisation had already turned off is `off_cause`
-`organisation` and stays off when the module comes back. Naming that
-option again does not refuse the addition, and the returned options do
-not list it. The service reads `kazmax_tenant_option_choices_json` and
+`organisation` and stays off when the module comes back. An option turned
+off before that origin existed, on a module that is still removed, is
+`off_cause` `unresolved`. The upgrade leaves it off and names the module
+in `removed_with`. `add_module` does not turn it on. The returned
+`unresolved` lists it. A deliberate choice turns that one option on.
+Naming an organisation-off option again does not refuse the addition, and
+the returned options do not list it. The service reads `kazmax_tenant_option_choices_json` and
 returns the options that call leaves on. A choice made
 while the module is absent is the same organisation off: `choice_sql`
 records `off_cause` `organisation` and clears `removed_with`, and
@@ -2176,6 +2180,13 @@ Still before wiring anything:
     The second change waits, then checks again. Adding `security` while
     another connection removes `storage` cannot leave `security` on and
     `storage` off.
+    Finding 24 is settled. An upgrade from a 0007 removal does not store
+    those options as the organisation's own off. The module is still
+    removed, so the origin is `unresolved` and the option stays off.
+    An option on a module that stayed on remains `organisation`.
+    `add_module` restores the module, leaves the unresolved options off,
+    and names them. A deliberate on clears one option and leaves its
+    siblings unresolved.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

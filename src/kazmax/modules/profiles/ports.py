@@ -65,6 +65,8 @@ class Resolved:
 
     ``options_on`` is the effective set, including the floors of enabled modules.
     ``stored_options`` is what is written. Floors are not rows.
+    ``unresolved`` names options an upgrade could not classify. They stay off
+    until a deliberate choice turns one on.
     """
 
     id: str
@@ -76,6 +78,7 @@ class Resolved:
     settings: tuple[tuple[str, object], ...]
     notices: tuple[Notice, ...]
     inputs: tuple[str, ...] = ()
+    unresolved: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,9 +114,10 @@ class ProfileOption:
     """``profile_options``: an option the organisation has on or off.
 
     ``off_cause`` is ``organisation`` when the organisation turned the option
-    off, and ``removal`` when ``remove_module`` did. ``removed_with`` names
-    that module. Both are added in migration 0008 and are not fields here,
-    because the record check reads the original ``create table`` body.
+    off, ``removal`` when ``remove_module`` did, and ``unresolved`` when an
+    upgrade could not tell those apart. ``removed_with`` names the module.
+    The columns are added in migrations 0008 and 0012 and are not fields
+    here, because the record check reads the original ``create table`` body.
     """
 
     id: UUID

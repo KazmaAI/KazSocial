@@ -856,11 +856,11 @@ def _effective_options(
     resolved: Resolved,
     origins: Mapping[str, tuple[bool, str | None, str | None]],
 ) -> Resolved:
-    """Drop organisation offs. Keep removal offs this addition turns back on."""
-    organisation_off = {
+    """Drop organisation and unresolved offs. Keep removal offs this addition turns on."""
+    stay_off = {
         option_id
         for option_id, (enabled, cause, _removed) in origins.items()
-        if not enabled and cause == "organisation"
+        if not enabled and cause in {"organisation", "unresolved"}
     }
     modules = set(resolved.modules)
     restored = {
@@ -868,9 +868,16 @@ def _effective_options(
         for option_id, (enabled, cause, removed) in origins.items()
         if not enabled and cause == "removal" and removed in modules
     }
-    stored = tuple(sorted((set(resolved.stored_options) - organisation_off) | restored))
-    turned_on = tuple(sorted((set(resolved.options_on) - organisation_off) | restored))
-    return replace(resolved, stored_options=stored, options_on=turned_on)
+    unresolved = tuple(sorted(
+        option_id
+        for option_id, (enabled, cause, removed) in origins.items()
+        if not enabled and cause == "unresolved" and removed in modules
+    ))
+    stored = tuple(sorted((set(resolved.stored_options) - stay_off) | restored))
+    turned_on = tuple(sorted((set(resolved.options_on) - stay_off) | restored))
+    return replace(
+        resolved, stored_options=stored, options_on=turned_on, unresolved=unresolved,
+    )
 
 
 def add_module(
@@ -901,7 +908,9 @@ def add_module(
     passed in *settings* that differs refuses the whole addition. The same
     call again writes nothing and does not raise. A module ``remove_module``
     turned off comes back, with the options that removal turned off. An
-    option the organisation turned off stays off. The returned options are
+    option the organisation turned off stays off. An option an upgrade could
+    not classify stays off, and ``unresolved`` on the return names it. A
+    deliberate choice turns that one option on. The returned options are
     the ones that call leaves on.
 
     The checks are ``examine`` and ``setting_refusal``. A refusal writes nothing.
@@ -935,7 +944,7 @@ def add_module(
                 continue
             row = origins.get(item)
             if row is not None and (
-                (not row[0] and row[1] == "organisation")
+                (not row[0] and row[1] in {"organisation", "unresolved"})
                 or (row[1] == "removal" and row[2] in named_ids)
             ):
                 continue

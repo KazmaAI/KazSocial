@@ -5414,3 +5414,168 @@ def test_concurrent_add_and_remove_cannot_leave_a_requirement_off(loaded_schema:
             "drop function if exists kazmax_test_hold_profile();"
         )
 
+
+def test_an_upgrade_from_0007_removal_surfaces_unresolved_options(loaded_schema: None) -> None:
+    """Remove a network on the 0007 schema, then upgrade and add it again.
+
+    Migration 0007 turns the network's options off and records no origin.
+    The upgrade must not store those options as the organisation's own off.
+    They stay off, the module comes back, and the service names them.
+    An option turned off on a module that stayed on stays the organisation's.
+    Turning one unresolved option on does not turn its siblings on.
+    """
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import (
+        _installed_json, add_module, apply_profile, choice_sql, examine,
+        install_rules, load_registered, remove_module,
+    )
+
+    assert loaded_schema is None
+    schema = "kazmax_upgrade24"
+    tenant = "00000000-0000-7000-8000-0000000000e6"
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    found, resolved = examine(loaded["profiles.personal"], loaded, modules, registries)
+    assert found == () and resolved is not None
+    assert "networks.x" in resolved.modules
+    assert "x.network" in resolved.stored_options
+    assert "channel.telegram" in resolved.stored_options
+    x_ids = tuple(sorted(item for item in resolved.stored_options if item.startswith("x.")))
+    applied: list[str] = []
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, tenant, applied.append,
+    )
+    removed: list[str] = []
+    remove_module("networks.x", modules, registries, tenant, removed.append)
+    present = _installed_json(modules)
+    files = discover()
+    cut = next(
+        index for index, item in enumerate(files)
+        if item.source == "profiles" and item.version == "0008"
+    )
+    choices = []
+    for option_id in resolved.stored_options:
+        if option_id in x_ids:
+            choices.append({
+                "option_id": option_id, "enabled": False,
+                "off_cause": "unresolved", "removed_with": "networks.x",
+            })
+        elif option_id == "channel.telegram":
+            choices.append({
+                "option_id": option_id, "enabled": False,
+                "off_cause": "organisation", "removed_with": None,
+            })
+        else:
+            choices.append({
+                "option_id": option_id, "enabled": True,
+                "off_cause": None, "removed_with": None,
+            })
+
+    def query(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return json.dumps(choices)
+        return json.dumps([
+            {"key": key, "value": value} for key, value in resolved.settings
+        ])
+
+    def cause(option_id: str) -> str:
+        return (
+            "select enabled::text || ':' || coalesce(off_cause, '') || ':' || "
+            f"coalesce(removed_with, '') from profile_options "
+            f"where tenant_id = '{tenant}' and option_id = '{option_id}'"
+        )
+
+    prefix = f"set search_path to {schema}, public;\n"
+    population = "\n".join((
+        "insert into tenants (id, slug, name_en, name_ar) "
+        f"values ('{tenant}', 'upgrade-0007', 'Upgrade', 'ترقية');",
+        "select kazmax_install_rules("
+        f"'[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, {present});",
+        applied[0],
+        "update profile_options set enabled = false "
+        f"where tenant_id = '{tenant}' and option_id = 'channel.telegram';",
+        removed[0],
+    ))
+    body = [
+        f"drop schema if exists {schema} cascade;",
+        f"create schema {schema};",
+        f"set search_path to {schema}, public;",
+    ]
+    for item in files[:cut]:
+        body.append(f"-- kazmax-file: {item.label}")
+        body.append(item.path.read_text(encoding="utf-8"))
+    body.append(population)
+    for item in files[cut:]:
+        body.append(f"-- kazmax-file: {item.label}")
+        body.append(item.path.read_text(encoding="utf-8"))
+    body.append(install_rules(registries, modules))
+    body.append(
+        "do $upgrade$\n"
+        "begin\n"
+        "    if (select enabled::text || ':' || coalesce(off_cause, '') || ':' || "
+        "coalesce(removed_with, '') from profile_options "
+        f"where tenant_id = '{tenant}' and option_id = 'x.network') "
+        "is distinct from 'false:unresolved:networks.x' then\n"
+        "        raise exception 'upgrade stored a removed option as the organisation off';\n"
+        "    end if;\n"
+        "    if (select enabled::text || ':' || coalesce(off_cause, '') || ':' || "
+        "coalesce(removed_with, '') from profile_options "
+        f"where tenant_id = '{tenant}' and option_id = 'channel.telegram') "
+        "is distinct from 'false:organisation:' then\n"
+        "        raise exception 'upgrade changed an option whose module stayed on';\n"
+        "    end if;\n"
+        "end\n"
+        "$upgrade$;\n"
+    )
+    try:
+        apply_sql("\n".join(body))
+        reported: list[str] = []
+        result = add_module(
+            "networks.x", loaded, modules, registries, tenant, reported.append,
+            query=query, options_on=x_ids, settings={},
+        )
+        assert result.unresolved == x_ids
+        assert "x.network" not in result.stored_options
+        assert "x.network" not in result.options_on
+        assert "channel.telegram" not in result.unresolved
+        turned = choice_sql(registries, tenant, "x.network", True)
+        apply_sql(
+            prefix
+            + reported[0] + "\n"
+            + "do $upgrade$\n"
+            "begin\n"
+            "    if (select enabled from profile_modules "
+            f"where tenant_id = '{tenant}' and module_id = 'networks.x') is not true then\n"
+            "        raise exception 're-adding the network left the module off';\n"
+            "    end if;\n"
+            "    if (" + cause("x.network") + ") is distinct from 'false:unresolved:networks.x' then\n"
+            "        raise exception 're-adding the network turned an unresolved option on';\n"
+            "    end if;\n"
+            "    if (" + cause("x.workflow.mentions.poll") + ") "
+            "is distinct from 'false:unresolved:networks.x' then\n"
+            "        raise exception 're-adding the network changed another unresolved option';\n"
+            "    end if;\n"
+            "    if (" + cause("channel.telegram") + ") "
+            "is distinct from 'false:organisation:' then\n"
+            "        raise exception 're-adding the network changed another module option';\n"
+            "    end if;\n"
+            "end\n"
+            "$upgrade$;\n"
+            + turned + "\n"
+            + "do $upgrade$\n"
+            "begin\n"
+            "    if (" + cause("x.network") + ") is distinct from 'true::' then\n"
+            "        raise exception 'a deliberate on did not clear the unresolved origin';\n"
+            "    end if;\n"
+            "    if (" + cause("x.workflow.mentions.poll") + ") "
+            "is distinct from 'false:unresolved:networks.x' then\n"
+            "        raise exception 'a deliberate on restored a sibling option';\n"
+            "    end if;\n"
+            "end\n"
+            "$upgrade$;\n"
+        )
+    finally:
+        apply_sql(f"drop schema if exists {schema} cascade;")
+

@@ -169,7 +169,10 @@ the organisation had turned off stays off: its `off_cause` is
 `removed_with` names the module. A later `add_module` turns the module back
 on and turns those options back on. It does not turn on an option the
 organisation itself turned off, including an option turned off while the
-module was already absent. Turning the module off in that same way keeps
+module was already absent. An option turned off before that origin was
+recorded, on a module that was removed, is `off_cause` `unresolved`.
+The upgrade leaves it off. `add_module` does not turn it on, and the
+returned value names it. Turning that one option on is a deliberate choice. Turning the module off in that same way keeps
 it off until reset. A module the organisation turned off
 (`kept_floors` false) does not come back until reset. A module that another
 enabled module requires stays on.
