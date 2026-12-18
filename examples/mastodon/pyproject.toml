@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kazmax-mastodon-network"
+version = "0.1.0"
+description = "A KazmaX network module. Copy it with scripts/new_module.py."
+requires-python = ">=3.12"
+dependencies = ["kazmax"]
+
+[project.entry-points."kazmax.modules"]
+"mastodon.network" = "kazmax_mastodon_network"
+
+[tool.setuptools.packages.find]
+include = ["kazmax_mastodon_network*"]
+
+[tool.setuptools.package-data]
+kazmax_mastodon_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

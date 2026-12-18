@@ -1,0 +1,31 @@
+id = "mastodon.profile"
+version = "1"
+title_en = "Mastodon"
+title_ar = "ماستودون"
+
+# Naming the module turns on the modules it requires.
+# A network profile sets the governor circuit and the public approval.
+# The starter uses the closed circuit and required approval.
+modules = ["mastodon.network", "governor"]
+
+# Floors are not listed. Held ids are not listed. Both stay as declared.
+# mastodon.publish is held, so it is not here.
+options_on = [
+    "mastodon.network",
+    "mastodon.reply",
+    "mastodon.send_private",
+    "mastodon.fetch",
+]
+
+# The organisation supplies the address. The profile does not invent one.
+# This key is top-level. Under [settings] it would be a setting named inputs.
+inputs = ["mastodon.contact.email"]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.circuit.default" = "closed"
+
+[[notices]]
+en = "Read this server's current rules and mark the account as a bot before a reply is sent. The reading is examples/mastodon/TERMS.md."
+ar = "اقرأ قواعد هذا الخادم الحالية وعلّم الحساب كحساب آلي قبل إرسال الرد. القراءة في examples/mastodon/TERMS.md."
+source = "examples/mastodon/TERMS.md"

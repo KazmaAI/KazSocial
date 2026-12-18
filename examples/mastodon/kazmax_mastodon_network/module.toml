@@ -1,0 +1,9 @@
+id = "mastodon.network"
+version = "0.1.0"
+title_en = "Mastodon"
+title_ar = "ماستودون"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "conversations", "security"]
+prefixes = ["mastodon."]
+table_prefixes = ["mastodon_"]
