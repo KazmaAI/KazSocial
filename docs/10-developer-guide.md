@@ -541,11 +541,17 @@ after insert or update of kind, lifted_at on conv_network_deletions
 does not run when a statement sets `kind` alone. The check does not treat
 that column list as the proof. It applies your SQL, stores a row, sets
 only `kind` while `lifted_at` is still null, and requires your `body` to
-be cleared. A later lift must write nothing back. Return without clearing
-only when `NEW.lifted_at` is not null. Do not return because `OLD.lifted_at`
-is null: that row was never lifted, and the kind-only update must clear
-the copy. Clearing sets the text to empty. It does not delete the
-tombstone. The tombstone stays until the account is deleted.
+be cleared. A later lift must write nothing back. Return without clearing when
+`NEW.lifted_at` is not null. Also return without clearing when
+`NEW.subject` is not `content`. A person and a post can share an external
+id, and a person tombstone must leave the post's note. Do not return
+because `OLD.lifted_at` is null: that row was never lifted, and the
+kind-only update must clear the copy. Before a note stores text, and before
+a content tombstone clears that note, take one transaction lock on the
+tenant, the account, the subject `content` and the external id, so those
+two writes cannot pass each other. Clearing sets the text to empty. It
+does not delete the tombstone. The tombstone stays until the account is
+deleted.
 
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,

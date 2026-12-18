@@ -2215,6 +2215,14 @@ Still before wiring anything:
     text copy. An insert that does not clear is a failure on its own. A
     later kind change that drops the lift must clear text written while
     the tombstone was lifted.
+    Finding 28 is settled. The note trigger clears only a content
+    tombstone. A person and a post that share an external id keep the
+    post's note. The note write and the content tombstone take one
+    transaction lock on the tenant, the account, the subject and the
+    external id before either reads the other row. The starter, Bluesky
+    and Mastodon each do this. Two connections that overlap a content
+    insert and a content tombstone cannot both commit while the note
+    still holds text.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

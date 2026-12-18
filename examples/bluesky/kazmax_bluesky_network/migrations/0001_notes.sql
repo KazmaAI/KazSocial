@@ -23,6 +23,24 @@ create policy bluesky_notes_tenant on bluesky_notes
 insert into conv_private_kinds (id, kind)
     values ('a4e8c1d0-6b27-4f93-9c15-2d7e8a0b4c61', 'bluesky.direct_message');
 
+-- One identity: tenant, account, subject, external id. Lengths stop a colon
+-- inside an id from matching a different identity. The note write and the
+-- content tombstone both take it before they read the other row.
+create function kazmax_bluesky_content_lock(
+    p_tenant uuid, p_account uuid, p_subject text, p_external text)
+    returns void
+    language plpgsql
+    as $$
+begin
+    perform pg_advisory_xact_lock(hashtextextended(
+        'kazmax-content|'
+        || length(p_tenant::text) || '|' || p_tenant::text || '|'
+        || length(p_account::text) || '|' || p_account::text || '|'
+        || length(p_subject) || '|' || p_subject || '|'
+        || length(p_external) || '|' || p_external, 0));
+end;
+$$;
+
 create function kazmax_bluesky_on_network_deletion()
     returns trigger
     language plpgsql
@@ -33,6 +51,12 @@ begin
     if NEW.lifted_at is not null then
         return NEW;
     end if;
+    -- A person and a post can share an external id. Notes are content.
+    if NEW.subject is distinct from 'content' then
+        return NEW;
+    end if;
+    perform kazmax_bluesky_content_lock(
+        NEW.tenant_id, NEW.account_id, NEW.subject, NEW.external_id);
     update bluesky_notes
         set body = '', cleared_at = now()
         where tenant_id = NEW.tenant_id
@@ -52,6 +76,10 @@ create function kazmax_bluesky_refuse_tombstone_text()
     language plpgsql
     as $$
 begin
+    if NEW.body <> '' then
+        perform kazmax_bluesky_content_lock(
+            NEW.tenant_id, NEW.account_id, 'content', NEW.external_id);
+    end if;
     if NEW.body <> '' and exists (
         select 1 from conv_network_deletions d
         where d.tenant_id = NEW.tenant_id

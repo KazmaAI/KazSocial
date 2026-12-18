@@ -5579,3 +5579,268 @@ def test_an_upgrade_from_0007_removal_surfaces_unresolved_options(loaded_schema:
     finally:
         apply_sql(f"drop schema if exists {schema} cascade;")
 
+
+# A person and a post can share an external id. Notes are content.
+_NOTE_TENANT = "00000000-0000-7000-8000-00000000f281"
+_NOTE_WORKSPACE = "00000000-0000-7000-8000-00000000f282"
+_NOTE_ACCOUNT = "00000000-0000-7000-8000-00000000f283"
+_NOTE_PACKAGES = {
+    "place": {
+        "path": "templates/network/kazmax_place_network/migrations/0001_notes.sql",
+        "table": "place_notes",
+        "trigger": "place_network_deletions",
+        "functions": (
+            "kazmax_place_on_network_deletion()",
+            "kazmax_place_refuse_tombstone_text()",
+            "kazmax_place_content_lock(uuid, uuid, text, text)",
+        ),
+        "pause": 88002821,
+    },
+    "bluesky": {
+        "path": "examples/bluesky/kazmax_bluesky_network/migrations/0001_notes.sql",
+        "table": "bluesky_notes",
+        "trigger": "bluesky_network_deletions",
+        "functions": (
+            "kazmax_bluesky_on_network_deletion()",
+            "kazmax_bluesky_refuse_tombstone_text()",
+            "kazmax_bluesky_content_lock(uuid, uuid, text, text)",
+        ),
+        "pause": 88002822,
+    },
+    "mastodon": {
+        "path": "examples/mastodon/kazmax_mastodon_network/migrations/0001_notes.sql",
+        "table": "mastodon_notes",
+        "trigger": "mastodon_network_deletions",
+        "functions": (
+            "kazmax_mastodon_on_network_deletion()",
+            "kazmax_mastodon_refuse_tombstone_text()",
+            "kazmax_mastodon_content_lock(uuid, uuid, text, text)",
+        ),
+        "pause": 88002823,
+    },
+}
+
+
+def _note_sql(network: str) -> dict[str, object]:
+    spec = dict(_NOTE_PACKAGES[network])
+    spec["sql"] = (Path(__file__).resolve().parents[1] / str(spec["path"])).read_text(
+        encoding="utf-8",
+    )
+    return spec
+
+
+def _install_notes(spec: dict[str, object]) -> None:
+    """Install one note migration. A private kind cannot be deleted, so a repeat skips it."""
+    import re
+
+    _drop_notes(spec)
+    sql = re.sub(
+        r"(insert into conv_private_kinds \(id, kind\)\s+values \([^)]+\));",
+        r"\1 on conflict do nothing;",
+        str(spec["sql"]),
+    )
+    apply_sql(sql)
+
+
+def _drop_notes(spec: dict[str, object]) -> None:
+    functions = spec["functions"]
+    assert isinstance(functions, tuple)
+    drops = "\n".join(f"drop function if exists {name};" for name in functions)
+    apply_sql(
+        f"drop trigger if exists {spec['trigger']} on conv_network_deletions;\n"
+        f"drop table if exists {spec['table']};\n"
+        f"{drops}\n"
+        f"delete from conv_accounts where id = '{_NOTE_ACCOUNT}';\n"
+        f"delete from workspaces where id = '{_NOTE_WORKSPACE}';\n"
+        f"delete from tenants where id = '{_NOTE_TENANT}';"
+    )
+
+
+def _note_org() -> str:
+    return f"""
+        insert into tenants (id, slug, name_en, name_ar)
+            values ('{_NOTE_TENANT}', 'note28', 'Notes', 'Notes');
+        insert into workspaces (id, tenant_id, slug, name_en, name_ar)
+            values ('{_NOTE_WORKSPACE}', '{_NOTE_TENANT}', 'main', 'Main', 'Main');
+        insert into conv_accounts (id, tenant_id, workspace_id, network, external_id,
+                                   handle, connected_at)
+            values ('{_NOTE_ACCOUNT}', '{_NOTE_TENANT}', '{_NOTE_WORKSPACE}',
+                    'place.network', 'acct-28', 'notes', now());
+    """
+
+
+@pytest.mark.parametrize("network", ("place", "bluesky", "mastodon"))
+def test_a_person_tombstone_leaves_the_post_note(loaded_schema: None, network: str) -> None:
+    """A person and a post share external id 42.
+
+    A person tombstone must leave the post's note. A content tombstone
+    still clears that note.
+    """
+    assert loaded_schema is None
+    spec = _note_sql(network)
+    table = spec["table"]
+    note = "00000000-0000-7000-8000-00000000f286"
+    person = "00000000-0000-7000-8000-00000000f287"
+    content = "00000000-0000-7000-8000-00000000f288"
+    _install_notes(spec)
+    try:
+        result = _script(_note_org() + f"""
+            insert into {table} (id, tenant_id, account_id, external_id, body)
+                values ('{note}', '{_NOTE_TENANT}', '{_NOTE_ACCOUNT}', '42', 'post-note');
+            insert into conv_network_deletions (id, tenant_id, account_id, external_id,
+                                                subject, kind, network_at)
+                values ('{person}', '{_NOTE_TENANT}', '{_NOTE_ACCOUNT}', '42',
+                        'person', 'suspended', now());
+            do $check$
+            begin
+                if (select body from {table} where id = '{note}')
+                    is distinct from 'post-note' then
+                    raise exception 'person tombstone cleared the post note';
+                end if;
+            end
+            $check$;
+            insert into conv_network_deletions (id, tenant_id, account_id, external_id,
+                                                subject, kind, network_at)
+                values ('{content}', '{_NOTE_TENANT}', '{_NOTE_ACCOUNT}', '42',
+                        'content', 'deleted', now());
+            do $check$
+            begin
+                if (select body from {table} where id = '{note}') is distinct from '' then
+                    raise exception 'content tombstone left the post note';
+                end if;
+            end
+            $check$;
+            select 'ok';
+        """)
+        assert result == "ok"
+    finally:
+        _drop_notes(spec)
+
+
+def _advisory_session(sql: str) -> subprocess.Popen[bytes]:
+    command = _runner()
+    if command is None:
+        pytest.skip("no disposable Postgres: set KAZMAX_TEST_PG_CONTAINER or KAZMAX_TEST_DATABASE")
+    proc = subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    assert proc.stdin is not None
+    proc.stdin.write(sql.encode("utf-8"))
+    proc.stdin.close()
+    return proc
+
+
+def _finish_session(proc: subprocess.Popen[bytes], timeout: float) -> str:
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, err = proc.communicate()
+        raise AssertionError((err or out).decode("utf-8", "replace")[-500:]) from None
+    if proc.returncode != 0:
+        raise AssertionError((err or out).decode("utf-8", "replace")[-500:])
+    return out.decode("utf-8", "replace")
+
+
+def _lock_count(where: str) -> int:
+    text = apply_sql(f"select count(*) from pg_locks where locktype = 'advisory' and {where}")
+    return int(text.strip() or "0")
+
+
+@pytest.mark.parametrize("network", ("place", "bluesky", "mastodon"))
+def test_a_content_note_and_a_tombstone_cannot_both_commit_text(
+    loaded_schema: None, network: str,
+) -> None:
+    """A content insert and a content tombstone overlap before either commits.
+
+    The note insert checks the tombstone, then waits, still uncommitted.
+    The tombstone runs during that wait. Both may commit. The note must
+    not still hold text. The pause lock forces that order on two connections.
+    """
+    import time
+
+    assert loaded_schema is None
+    spec = _note_sql(network)
+    table = str(spec["table"])
+    pause = int(spec["pause"])
+    note = "00000000-0000-7000-8000-00000000f284"
+    deletion = "00000000-0000-7000-8000-00000000f285"
+    _install_notes(spec)
+    apply_sql(_note_org())
+    holder = _advisory_session(
+        f"select pg_advisory_lock({pause}); select pg_sleep(45); "
+        f"select pg_advisory_unlock({pause});\n"
+    )
+    note_session: subprocess.Popen[bytes] | None = None
+    tombstone: subprocess.Popen[bytes] | None = None
+    try:
+        deadline = time.time() + 15
+        while _lock_count(f"classid = 0 and objid = {pause} and objsubid = 1 and granted") < 1:
+            if time.time() > deadline:
+                raise AssertionError("the pause lock was not taken")
+            time.sleep(0.05)
+        note_session = _advisory_session(
+            "begin;\n"
+            f"insert into {table} (id, tenant_id, account_id, external_id, body) "
+            f"values ('{note}', '{_NOTE_TENANT}', '{_NOTE_ACCOUNT}', '42', 'kept');\n"
+            f"select pg_advisory_lock({pause});\n"
+            "commit;\n"
+            "select 'note-done';\n"
+        )
+        deadline = time.time() + 15
+        waiting = (
+            f"classid = 0 and objid = {pause} and objsubid = 1 and not granted"
+        )
+        while _lock_count(waiting) < 1:
+            if note_session.poll() is not None:
+                raise AssertionError(_finish_session(note_session, 1))
+            if time.time() > deadline:
+                seen = apply_sql(
+                    "select classid::text || ':' || objid::text || ':' || objsubid::text "
+                    "|| ':' || granted::text from pg_locks where locktype = 'advisory'"
+                )
+                raise AssertionError(f"the note insert did not pause\n{seen}")
+            time.sleep(0.05)
+        tombstone = _advisory_session(
+            "begin;\n"
+            "insert into conv_network_deletions (id, tenant_id, account_id, external_id, "
+            "subject, kind, network_at) "
+            f"values ('{deletion}', '{_NOTE_TENANT}', '{_NOTE_ACCOUNT}', '42', "
+            "'content', 'deleted', now());\n"
+            "commit;\n"
+            "select 'tombstone-done';\n"
+        )
+        deadline = time.time() + 15
+        overlapped = False
+        while time.time() < deadline:
+            if _lock_count(waiting) < 1:
+                raise AssertionError("the note committed before the tombstone overlapped it")
+            if tombstone.poll() is not None or _lock_count(f"not granted and not ({waiting})") > 0:
+                overlapped = True
+                break
+            time.sleep(0.05)
+        if not overlapped:
+            raise AssertionError("the tombstone did not run while the note was open")
+        pid = apply_sql(
+            "select pid from pg_locks where locktype = 'advisory' and granted "
+            f"and classid = 0 and objid = {pause} and objsubid = 1"
+        ).strip().splitlines()[0].strip()
+        apply_sql(f"select pg_terminate_backend({pid})")
+        _finish_session(note_session, 20)
+        _finish_session(tombstone, 20)
+        body = apply_sql(f"select body from {table} where id = '{note}'").strip()
+        assert body == "", body
+    finally:
+        for proc in (holder, note_session, tombstone):
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+        granted = apply_sql(
+            "select pid from pg_locks where locktype = 'advisory' and granted "
+            f"and classid = 0 and objid = {pause} and objsubid = 1"
+        )
+        for pid in granted.splitlines():
+            pid = pid.strip()
+            if pid.isdigit():
+                apply_sql(f"select pg_terminate_backend({int(pid)})")
+        _drop_notes(spec)
+

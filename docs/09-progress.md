@@ -177,6 +177,13 @@ written while the tombstone was lifted. The tombstone does not change the
 external id it names. `examples/mastodon` still fails the check: it returns
 its own result types and does not answer a wired call. That failure is the
 record that the check catches a module that does not answer.
+Finding 28 is settled. A person tombstone does not clear a note that shares
+its external id. The note write and the content tombstone take one
+transaction lock on the tenant, the account, the subject `content` and the
+external id, in the starter and in the Bluesky and Mastodon note migrations.
+A person and a post that share external id 42 keep the post's note. A
+content insert and a content tombstone on two connections, forced to overlap
+before either commits, cannot both commit while the note still holds text.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -186,7 +193,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,102 pass, including the schema load when
+- **Tests:** 2,108 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -805,6 +812,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 28. A person tombstone does not clear a
+  post note that shares its external id. The note write and the content
+  tombstone take one lock on the tenant, the account, the subject and the
+  external id. 2,108 tests. 2,700 options, 114 wired. The schema loaded.
+  Next: significant finding 29, a profile's `options_off` choices disappear
+  during addition.
 - **18 Dec 2026**, step 14 finding 27. The deletion proof no longer certifies
   a partial clear, another network's account, or a constraint that rejects
   the probe word. An insert that does not clear stays a failure. 2,102
