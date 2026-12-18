@@ -47,8 +47,13 @@ LAYERS: dict[str, tuple[str, ...]] = {
     # The conformance checks. Module ports are added below, with the other layers.
     # The socket guard lives in security's adapters: that is the only package
     # the socket gate allows to import socket. The check may import that one module.
+    # The binding check calls the runtime's registry, intake and dispatcher.
+    # Those three modules are the call. Nothing else of those packages.
     "kazmax.testing": (
         "kazmax.kernel", "kazmax.options", "kazmax.modules.security.adapters.isolate",
+        "kazmax.modules.runtime.services.registry",
+        "kazmax.modules.runtime.services.host",
+        "kazmax.modules.flows.services.dispatch",
     ),
     "kazmax.config": ("kazmax.kernel",),
     "kazmax.events": ("kazmax.kernel",),
@@ -289,18 +294,6 @@ class _RecordingHttp:
         return _Recorded()
 
 
-class _Arg:
-    """A present argument. It is not a secret and it has no address of its own."""
-
-    text = "made-up"
-    title = "title"
-    body = "body"
-    buttons = ()
-    extras: dict[str, object] = {}
-    language = "en"
-    tenant_id = None
-
-
 #: Config values that keep a send on the loopback address and do not open a store.
 _SAFE_CONFIG = {
     "base_url": "http://127.0.0.1",
@@ -422,21 +415,70 @@ def _method_wired(cls: type, name: str, options: dict[str, Option], class_wired:
     return class_wired
 
 
+def _real_argument(name: str) -> object:
+    """One realistic value. It is a port type where the port has one, never a probe class."""
+    from datetime import datetime, timezone
+    from uuid import uuid4
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+    from kazmax.modules.conversations.ports import (
+        ConnectedAccountId, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
+    )
+    from kazmax.modules.governor.ports import binding_permit
+
+    text = "Hello from the harbour."
+    now = datetime.now(timezone.utc)
+    if name == "ctx":
+        return Context(
+            tenant_id=TenantId(new_id()), actor=Actor(ActorKind.SYSTEM, new_id()),
+            trace_id="harbour-trace", workspace_id=WorkspaceId(new_id()),
+        )
+    if name == "permit":
+        return binding_permit(
+            TenantId(new_id()), "conversations.reply", "x.network", str(uuid4()), "", "",
+        )
+    if name == "content":
+        return OutgoingContent(text=text, language="en", extras={"effect_id": new_id()})
+    if name == "proposed":
+        return ProposedAction("conversations.reply", ConnectedAccountId(new_id()), text=text)
+    if name in {"account_id", "connection_id"}:
+        return ConnectedAccountId(new_id())
+    if name in {"person_id"}:
+        return NetworkPersonId(new_id())
+    if name in {"interaction_id"}:
+        return InteractionId(new_id())
+    if name == "body":
+        return text.encode()
+    if name in {"headers", "query"}:
+        return {"x-signature": "v1=harbour"}
+    if name == "secret":
+        return "harbour-secret"
+    if name == "cursor":
+        return "harbour-cursor"
+    if name == "since":
+        return now
+    if name == "buttons":
+        return ("Approve", "Reject")
+    if name in {"limit"}:
+        return 20
+    if name == "text":
+        return text
+    return f"{name}-harbour"
+
+
 def _reachable_args(method: object) -> tuple[list[object], dict[str, object]]:
-    """Present arguments, so a guard on None does not hide a later send."""
+    """Present arguments, so a guard on None does not hide a later send.
+
+    The values are the same kinds a real call passes. A type named ``_Arg`` is
+    not one of them.
+    """
     args: list[object] = []
     kwargs: dict[str, object] = {}
     for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
         if p.name == "self":
             continue
-        if p.name == "body":
-            value: object = b"{}"
-        elif p.name in {"headers", "query"}:
-            value = {}
-        elif p.name == "secret":
-            value = ""
-        else:
-            value = _Arg()
+        value = _real_argument(p.name)
         if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
             args.append(value)
         elif p.kind is p.KEYWORD_ONLY:

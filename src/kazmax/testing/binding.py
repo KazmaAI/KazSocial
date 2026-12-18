@@ -1,0 +1,409 @@
+"""Drive a module through the runtime registry, the dispatcher and intake.
+
+The arguments are the port's own types, with realistic values. A module cannot
+recognise the check by a stand-in type. A result that is not the port's result
+is a problem. ``NotWired`` from a stub is not, and neither is an exception
+from inside a wired method: that method still has to work, which is a separate
+check.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+from collections.abc import Sequence
+from datetime import datetime, timezone
+
+from kazmax.kernel.loader import ModuleInfo
+
+_TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
+_CURSORS = ("harbour-cursor", "ferry-cursor")
+_ROLE_PARAMS = {
+    "in_reply_to": 5,
+    "person": 5,
+    "conversation": 5,
+    "new": 4,
+    "external": 4,
+}
+
+
+class _Http:
+    """A client that never opens a socket. The adapter may call it."""
+
+    async def request(self, ctx: object, request: object) -> object:
+        del ctx, request
+
+        class _Answer:
+            status = 200
+            status_code = 200
+            body = b'{"items":[],"external_id":"harbour-1"}'
+
+        return _Answer()
+
+
+def _config() -> dict[str, object]:
+    return {
+        "http": _Http(),
+        "base_url": "http://127.0.0.1",
+        "allow_private": True,
+        "now": 1_700_000_000,
+        "timeout_s": 10.0,
+    }
+
+
+class _Database:
+    """Says the module and its option are on. No real database."""
+
+    async def transaction(self, ctx: object, work: object) -> object:
+        del ctx
+
+        class _Session:
+            async def fetch_value(self, sql: str, args: object) -> bool:
+                del sql, args
+                return True
+
+        return await work(_Session())  # type: ignore[operator]
+
+
+class _Guard:
+    """Calls the real adapter and records a result that is not the port's."""
+
+    def __init__(self, inner: object, module_id: str, sink: list[str], actions: set[str]) -> None:
+        self._inner = inner
+        self._module_id = module_id
+        self._sink = sink
+        self._actions = actions
+
+    def __getattr__(self, name: str) -> object:
+        value = getattr(self._inner, name)
+        if not inspect.iscoroutinefunction(value):
+            return value
+
+        async def call(*args: object, **kwargs: object) -> object:
+            result = await value(*args, **kwargs)
+            self._check(name, result)
+            return result
+
+        return call
+
+    def _check(self, name: str, result: object) -> None:
+        from kazmax.kernel.effects import EffectResult
+        from kazmax.modules.conversations.ports import FetchResult, ReceivedInteraction
+
+        if name == "fetch_new":
+            if not isinstance(result, FetchResult):
+                self._note(f"{name} returned {type(result).__name__}, not FetchResult")
+            elif any(not isinstance(item, ReceivedInteraction) for item in result.interactions):
+                self._note(f"{name} returned {type(result).__name__}, not FetchResult")
+            return
+        if name in {"receive", "conversation"}:
+            if not isinstance(result, tuple) or any(
+                not isinstance(item, ReceivedInteraction) for item in result
+            ):
+                self._note(f"{name} returned {type(result).__name__}, not the port result")
+            return
+        if name in self._actions:
+            if not isinstance(result, EffectResult):
+                self._note(f"{name} returned {type(result).__name__}, not EffectResult")
+
+    def _note(self, text: str) -> None:
+        item = f"{self._module_id}: {text}"
+        if item not in self._sink:
+            self._sink.append(item)
+
+
+class _Registry:
+    def __init__(self, inner: object, guarded: dict[str, _Guard]) -> None:
+        self._inner = inner
+        self._guarded = guarded
+
+    def network(self, network_id: str) -> object:
+        found = self._inner.network(network_id)  # type: ignore[attr-defined]
+        return self._guarded.get(str(network_id), found)
+
+    def channel(self, channel_id: str) -> object:
+        return self._inner.channel(channel_id)  # type: ignore[attr-defined]
+
+    def binding(self, network_id: str, action: str) -> tuple[str, str]:
+        return self._inner.binding(network_id, action)  # type: ignore[attr-defined]
+
+    def intake(self, network_id: str) -> str:
+        return self._inner.intake(network_id)  # type: ignore[attr-defined]
+
+
+def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object] | str:
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.registry import build_registries
+    from kazmax.modules.runtime.services.registry import build_registry
+
+    modules = tuple(installed)
+    try:
+        registries = build_registries(modules)
+        registry = build_registry(modules, registries, _config())
+    except ConfigError as exc:
+        return str(exc)
+    return registries, registry
+
+
+def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    """Each channel option of *module* is the adapter the runtime reaches."""
+    from kazmax.kernel.registry import RegistryKind
+    from kazmax.modules.channels.ports import ChannelPort
+
+    built = _built(installed)
+    if isinstance(built, str):
+        return [f"{module.id}: {built}"]
+    registries, registry = built
+    out: list[str] = []
+    for entry in registries.entries:  # type: ignore[attr-defined]
+        if entry.kind is not RegistryKind.OPTIONS or entry.module != module.id:
+            continue
+        anchor = getattr(entry.value, "anchor", "")
+        cls = _load_anchor(anchor)
+        if not isinstance(cls, type) or not issubclass(cls, ChannelPort):
+            continue
+        try:
+            adapter = registry.channel(entry.id)  # type: ignore[attr-defined]
+        except Exception as exc:  # ConfigError, and a loader error
+            out.append(f"{module.id}: no adapter is reachable for {entry.id} ({exc})")
+            continue
+        option_id = getattr(adapter, "option_id", "")
+        if option_id != entry.id:
+            out.append(f"{module.id}: adapter option {option_id} is not {entry.id}")
+    return out
+
+
+def network_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    """The runtime can bind this network, and a returned value has the port's type."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(_network_runtime(module, installed))
+    finally:
+        loop.close()
+
+
+async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.registry import RegistryKind
+
+    built = _built(installed)
+    if isinstance(built, str):
+        return [f"{module.id}: {built}"]
+    registries, registry = built
+    out: list[str] = []
+    for entry in registries.entries:  # type: ignore[attr-defined]
+        if entry.kind is not RegistryKind.NETWORKS or entry.module != module.id:
+            continue
+        try:
+            adapter = registry.network(entry.id)  # type: ignore[attr-defined]
+        except ConfigError as exc:
+            out.append(f"{module.id}: no adapter is reachable for {entry.id} ({exc})")
+            continue
+        option_id = getattr(adapter, "option_id", "")
+        if option_id != entry.id:
+            out.append(f"{module.id}: adapter option {option_id} is not {entry.id}")
+        actions = _action_problems(module, registries, adapter, out)
+        await _drive(module, registries, registry, adapter, entry.id, actions, out)
+    return out
+
+
+def _action_problems(
+    module: ModuleInfo, registries: object, adapter: object, out: list[str],
+) -> list[tuple[str, str, str]]:
+    """Bindings the dispatcher can call. A bad binding is recorded and left out."""
+    import importlib
+
+    from kazmax.kernel.registry import RegistryKind
+
+    try:
+        kinds = importlib.import_module(module.package + ".kinds")
+    except ImportError:
+        return []
+    declared = getattr(kinds, "ACTION_METHODS", ())
+    seen: set[str] = set()
+    ready: list[tuple[str, str, str]] = []
+    for item in declared:
+        action, method, role = item[0], item[1], item[2]
+        if action in seen:
+            out.append(f"{module.id}: {action} is bound twice")
+        seen.add(action)
+        try:
+            registries.get(RegistryKind.ACTION_KINDS, action)  # type: ignore[attr-defined]
+        except KeyError:
+            out.append(f"{module.id}: {action} is not an action kind")
+        fn = getattr(adapter, method, None)
+        if fn is None:
+            out.append(f"{module.id}: {method} is not on the adapter")
+            continue
+        params = [p for p in inspect.signature(fn).parameters.values() if p.name != "self"]
+        if len(params) != _ROLE_PARAMS.get(role, -1):
+            out.append(f"{module.id}: {method} does not match role {role}")
+            continue
+        ready.append((action, method, role))
+    return ready
+
+
+def _load_anchor(anchor: str) -> object:
+    import importlib
+
+    kind, _, target = anchor.partition(":")
+    if kind != "py" or ":" not in target:
+        return None
+    module_name, _, qualname = target.partition(":")
+    try:
+        obj = importlib.import_module(module_name)
+    except ImportError:
+        return None
+    for part in qualname.split("."):
+        obj = getattr(obj, part, None)
+        if obj is None:
+            return None
+    return obj
+
+
+async def _drive(
+    module: ModuleInfo, registries: object, registry: object, adapter: object,
+    network_id: str, actions: list[tuple[str, str, str]], out: list[str],
+) -> None:
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.errors import NotWired, PolicyRefused
+    from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+    from kazmax.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, ConversationId, Interaction,
+        InteractionId, NetworkCapabilities, NetworkId, NetworkPersonId, OutgoingContent, Visibility,
+        content_digest,
+    )
+    from kazmax.modules.flows.services.dispatch import perform_network
+    from kazmax.modules.runtime.services.host import Host
+
+    now = datetime.now(timezone.utc)
+    tenant = TenantId(new_id())
+    ctx = Context(
+        tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="harbour-trace",
+        workspace_id=WorkspaceId(new_id()),
+    )
+    account = ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,  # type: ignore[arg-type]
+        network=NetworkId(network_id), external_id="harbour-account", handle="harbour",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    )
+    try:
+        caps = await adapter.capabilities(ctx, account.id)  # type: ignore[attr-defined]
+    except Exception:
+        caps = None
+    if isinstance(caps, NetworkCapabilities) and str(caps.network) != network_id:
+        out.append(f"{module.id}: capabilities names {caps.network}, not {network_id}")
+    names = {method for _action, method, _role in actions}
+    guard = _Guard(adapter, module.id, out, names)
+    guarded = _Registry(registry, {network_id: guard})
+    conversations = _Conversations(account, registries)
+    host = Host(guarded, conversations, _Flows())
+    mode = guarded.intake(network_id)
+    for variant in (0, 1):
+        conversations.variant = variant
+        try:
+            if mode == "stream":
+                await host.poll(ctx, account.id)
+            elif mode == "webhook":
+                await host.webhook(
+                    ctx, account.id, {"x-signature": f"v1={variant}"}, _TEXTS[variant].encode(),
+                )
+            else:
+                await host.poll(ctx, account.id)
+        except NotWired:
+            pass
+        except AttributeError:
+            if not any("fetch_new returned" in item for item in out):
+                out.append(f"{module.id}: fetch_new returned its own type, not FetchResult")
+        interaction = Interaction(
+            id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
+            kind="note", external_id=f"post-{variant}", visibility=Visibility.PUBLIC,
+            occurred_at=now, received_at=now, person_id=NetworkPersonId(new_id()),
+            conversation_id=ConversationId(new_id()),
+        )
+        content = OutgoingContent(text=_TEXTS[variant], language="en", extras={"effect_id": new_id()})
+        for action, method, role in actions:
+            from kazmax.modules.governor.ports import binding_permit
+
+            permit = binding_permit(
+                tenant, action, network_id, str(account.id), str(interaction.id),
+                content_digest(content.text),
+            )
+            try:
+                await perform_network(
+                    guard, method, role, ctx, permit, interaction, interaction.person_id,
+                    content, conversations,
+                )
+            except NotWired:
+                pass
+            except PolicyRefused as exc:
+                if getattr(exc, "policy_id", "") == "runtime.dispatch":
+                    out.append(f"{module.id}: {method} is not on the adapter")
+            except TypeError as exc:
+                if "positional" in str(exc) or "argument" in str(exc):
+                    out.append(f"{module.id}: {method} does not match role {role}")
+            except Exception:
+                pass
+
+
+class _Conversations:
+    def __init__(self, account: object, registries: object) -> None:
+        from kazmax.kernel.ids import new_id
+
+        self._account = account
+        self._cursor_id = new_id()
+        self.variant = 0
+        self.registries = registries
+        self.config = {"database": _Database()}
+
+    async def get_account(self, ctx: object, account_id: object) -> object:
+        del ctx, account_id
+        return self._account
+
+    async def intake_cursor(self, ctx: object, account_id: object, stream: str) -> object:
+        del ctx, account_id, stream
+
+        class _Previous:
+            pass
+
+        found = _Previous()
+        found.id = self._cursor_id  # type: ignore[attr-defined]
+        found.cursor = _CURSORS[self.variant]  # type: ignore[attr-defined]
+        return found
+
+    async def observe_person(self, ctx: object, person: object) -> object:
+        del ctx
+        return person.id  # type: ignore[attr-defined]
+
+    async def upsert_conversation(self, ctx: object, conversation: object) -> object:
+        del ctx
+        return conversation.id  # type: ignore[attr-defined]
+
+    async def advance_intake(self, ctx: object, cursor: object, interactions: object) -> tuple[object, ...]:
+        del ctx, cursor
+        return tuple(item.id for item in interactions)  # type: ignore[attr-defined]
+
+    async def claim_intake_work(self, ctx: object, account_id: object, skip: object) -> None:
+        del ctx, account_id, skip
+        return None
+
+    async def get_person(self, ctx: object, person_id: object) -> object:
+        del ctx, person_id
+
+        class _Person:
+            external_user_id = "person-harbour"
+
+        return _Person()
+
+    async def get_conversation(self, ctx: object, conversation_id: object) -> object:
+        del ctx, conversation_id
+
+        class _Thread:
+            external_id = "thread-harbour"
+
+        return _Thread()
+
+
+class _Flows:
+    async def run(self, ctx: object, interaction_id: object) -> None:
+        del ctx, interaction_id

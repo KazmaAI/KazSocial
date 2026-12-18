@@ -48,6 +48,9 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
         out.append(f"{module.id}: a staff channel registers a private interaction kind")
     out.extend(_registry_problems(module))
     out.extend(_simulator_problems(module))
+    from kazmax.testing.binding import channel_runtime_problems
+
+    out.extend(channel_runtime_problems(module, installed))
     return sorted(out)
 
 

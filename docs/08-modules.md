@@ -2187,6 +2187,14 @@ Still before wiring anything:
     `add_module` restores the module, leaves the unresolved options off,
     and names them. A deliberate on clears one option and leaves its
     siblings unresolved.
+    Finding 25 is settled. The check builds the runtime registry and
+    drives intake and each declared action through `Host` and
+    `perform_network`. The arguments are the port's types. A result that
+    is not `FetchResult` or `EffectResult` fails. A network id without
+    that adapter, a bad role, a duplicate binding, a missing method, a
+    signature the role cannot call, and an unknown action id fail.
+    `kazmax.testing` may import the registry, the host and the dispatcher,
+    and nothing else of those packages.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

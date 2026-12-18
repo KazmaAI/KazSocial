@@ -67,6 +67,9 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
         out.append(f"{module.id}: private kind {kind} is not an interaction kind")
     out.extend(_intake_problems(module))
     out.extend(_uuid_problems(module, installed))
+    from kazmax.testing.binding import network_runtime_problems
+
+    out.extend(network_runtime_problems(module, installed))
     return sorted(out)
 
 

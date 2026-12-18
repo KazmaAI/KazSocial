@@ -135,6 +135,17 @@ An option turned off on a module that stayed on remains `organisation`.
 names them on the return. A deliberate choice turns one of them on and
 leaves the others unresolved. The classification runs once, on the first
 install of the rules after the upgrade.
+Finding 25 is settled. The check builds the runtime registry. A network id
+that is not the adapter's option id is not reachable. An action role the
+runtime rejects, a duplicate binding, a method the adapter does not have,
+a signature the role cannot call, and an action id that is not an action
+kind each fail the check. Intake and each declared action run through
+`Host` and `perform_network`, twice, with the port's own types and two
+different realistic values. A `FetchResult` or an `EffectResult` passes.
+A module that returns its own result type fails. A module that returns
+the port type only when it sees `_Arg`, or only for one of the two texts,
+fails. `NotWired` from a stub is still allowed. A wired method that raises
+is finding 26.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -144,7 +155,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,080 pass, including the schema load when
+- **Tests:** 2,090 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -750,6 +761,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 25. The check drives each declared action
+  and intake through the runtime, with real port values. A module that
+  returns its own result type fails, including one that only does so when
+  it does not see the check's old probe. 2,090 tests. 2,700 options,
+  114 wired. The schema loaded. Next: high finding 26, a wired method and
+  a webhook verifier must actually work, and a staff module needs its
+  simulator.
 - **18 Dec 2026**, step 14 finding 24. An upgrade from a 0007 removal
   keeps those options off and names them unresolved. It does not store
   them as the organisation's own off. 2,080 tests. 2,700 options, 114 wired.

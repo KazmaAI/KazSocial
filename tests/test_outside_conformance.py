@@ -535,3 +535,204 @@ def test_a_channel_that_also_implements_network_port_is_refused(tmp_path: Path) 
     assert _kind(module) == "channel"
     found = channel_problems(module, installed)
     assert any("implements NetworkPort" in item for item in found), found
+
+
+def _actions(root: Path, package: str, *, role: str = "in_reply_to", method: str = "reply",
+             action: str = "conversations.reply", twice: bool = False) -> None:
+    """Declare one action binding on the outside network."""
+    kinds = root / package / "kinds.py"
+    rows = f"('{action}', '{method}', '{role}'),"
+    if twice:
+        rows += "\n    " + rows
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8") + "\nACTION_METHODS = (\n    " + rows + "\n)\n",
+        encoding="utf-8",
+    )
+
+
+def _wire(root: Path, package: str) -> None:
+    """Mark the network option wired, so a return is not a stub failure."""
+    options = root / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    text = text.replace(
+        '"py:' + package + '.adapters.network:SampleNetwork"),',
+        '"py:' + package + '.adapters.network:SampleNetwork", status=Status.WIRED),',
+    )
+    options.write_text(text, encoding="utf-8")
+
+
+def _bodies(root: Path, package: str, fetch: str, reply: str) -> None:
+    adapter = root / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def fetch_new(self, ctx, account_id, cursor):\n        not_wired(self.option_id)",
+        "    async def fetch_new(self, ctx, account_id, cursor):\n" + fetch,
+    )
+    text = text.replace(
+        "    async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):\n"
+        "        not_wired(self.option_id)",
+        "    async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):\n"
+        + reply,
+    )
+    adapter.write_text(text, encoding="utf-8")
+
+
+_OWN = """
+class OwnPage:
+    def __init__(self) -> None:
+        self.items = ()
+        self.cursor = ""
+        self.outcome = "done"
+
+class OwnCall:
+    def __init__(self) -> None:
+        self.outcome = "done"
+        self.external_id = "1"
+        self.detail = ""
+"""
+
+_PORT_FETCH = """        from kazmax.modules.conversations.ports import FetchResult
+        return FetchResult(())
+"""
+
+_PORT_REPLY = """        from uuid import uuid4
+        from kazmax.kernel.effects import EffectResult, Outcome
+        return EffectResult(Outcome.DONE, uuid4())
+"""
+
+_OWN_FETCH = "        return OwnPage()\n"
+_OWN_REPLY = "        return OwnCall()\n"
+
+
+def test_a_malformed_action_role_is_refused(tmp_path: Path) -> None:
+    """A role build_registry rejects must not leave the check clean."""
+    _network(tmp_path, "kx_bind_role")
+    _actions(tmp_path, "kx_bind_role", role="sideways")
+    module, installed = _load(tmp_path, "kx_bind_role", "sample.network")
+    found = network_problems(module, installed)
+    assert any("ACTION_METHODS" in item for item in found), found
+
+
+def test_a_network_id_without_its_adapter_is_refused(tmp_path: Path) -> None:
+    """The runtime looks the adapter up by the network id, not a different option id."""
+    _network(tmp_path, "kx_bind_id")
+    kinds = tmp_path / "kx_bind_id" / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8").replace(
+            'Declaration("sample.network"', 'Declaration("sample.service"', 1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_bind_id", "sample.network")
+    found = network_problems(module, installed)
+    assert any("no adapter is reachable" in item for item in found), found
+
+
+def test_an_action_bound_twice_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_bind_twice")
+    _actions(tmp_path, "kx_bind_twice", twice=True)
+    module, installed = _load(tmp_path, "kx_bind_twice", "sample.network")
+    found = network_problems(module, installed)
+    assert any("bound twice" in item for item in found), found
+
+
+def test_a_role_that_does_not_match_the_method_is_refused(tmp_path: Path) -> None:
+    """in_reply_to passes the interaction id. publish does not take it."""
+    _network(tmp_path, "kx_bind_sig")
+    _actions(tmp_path, "kx_bind_sig", method="publish")
+    module, installed = _load(tmp_path, "kx_bind_sig", "sample.network")
+    found = network_problems(module, installed)
+    assert any("does not match role" in item for item in found), found
+
+
+def test_an_action_method_that_is_not_on_the_adapter_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_bind_missing")
+    _actions(tmp_path, "kx_bind_missing", method="not_a_method")
+    module, installed = _load(tmp_path, "kx_bind_missing", "sample.network")
+    found = network_problems(module, installed)
+    assert any("is not on the adapter" in item for item in found), found
+
+
+def test_an_unknown_action_id_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_bind_action")
+    _actions(tmp_path, "kx_bind_action", action="sample.not_an_action")
+    module, installed = _load(tmp_path, "kx_bind_action", "sample.network")
+    found = network_problems(module, installed)
+    assert any("is not an action kind" in item for item in found), found
+
+
+def test_capabilities_for_another_network_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_bind_caps")
+    adapter = tmp_path / "kx_bind_caps" / "adapters" / "network.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace(
+            "NetworkId('sample.network')", "NetworkId('sample.other')", 1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_bind_caps", "sample.network")
+    found = network_problems(module, installed)
+    assert any("capabilities names" in item for item in found), found
+
+
+def test_a_module_that_returns_its_own_result_type_is_refused(tmp_path: Path) -> None:
+    """Mastodon returned MastodonPage and MastodonCall. The port types are required."""
+    _network(tmp_path, "kx_bind_own")
+    _wire(tmp_path, "kx_bind_own")
+    _actions(tmp_path, "kx_bind_own")
+    adapter = tmp_path / "kx_bind_own" / "adapters" / "network.py"
+    adapter.write_text(adapter.read_text(encoding="utf-8").replace(
+        "class SampleNetwork", _OWN + "class SampleNetwork", 1,
+    ))
+    _bodies(tmp_path, "kx_bind_own", _OWN_FETCH, _OWN_REPLY)
+    module, installed = _load(tmp_path, "kx_bind_own", "sample.network")
+    found = network_problems(module, installed)
+    assert any("not FetchResult" in item for item in found), found
+    assert any("not EffectResult" in item for item in found), found
+
+
+def test_a_module_keyed_on_the_check_probe_is_refused(tmp_path: Path) -> None:
+    """A module that answers the port type only for _Arg, or for one canned text, fails.
+
+    The check calls with real port values, twice, and neither call is that probe.
+    """
+    _network(tmp_path, "kx_bind_probe")
+    _wire(tmp_path, "kx_bind_probe")
+    _actions(tmp_path, "kx_bind_probe")
+    fetch = """        probe = type(ctx).__name__ == "_Arg" or cursor == "made-up"
+        if probe:
+            from kazmax.modules.conversations.ports import FetchResult
+            return FetchResult(())
+        return OwnPage()
+"""
+    reply = """        text = getattr(content, "text", "")
+        probe = type(content).__name__ == "_Arg" or text in {"made-up", "Hello from the harbour."}
+        if probe:
+            from uuid import uuid4
+            from kazmax.kernel.effects import EffectResult, Outcome
+            return EffectResult(Outcome.DONE, uuid4())
+        return OwnCall()
+"""
+    adapter = tmp_path / "kx_bind_probe" / "adapters" / "network.py"
+    adapter.write_text(adapter.read_text(encoding="utf-8").replace(
+        "class SampleNetwork", _OWN + "class SampleNetwork", 1,
+    ))
+    _bodies(tmp_path, "kx_bind_probe", fetch, reply)
+    module, installed = _load(tmp_path, "kx_bind_probe", "sample.network")
+    found = network_problems(module, installed)
+    assert any("not FetchResult" in item for item in found), found
+    assert any("not EffectResult" in item for item in found), found
+
+
+def test_a_real_port_result_passes_the_binding(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_bind_real")
+    _wire(tmp_path, "kx_bind_real")
+    _actions(tmp_path, "kx_bind_real")
+    _bodies(tmp_path, "kx_bind_real", _PORT_FETCH, _PORT_REPLY)
+    module, installed = _load(tmp_path, "kx_bind_real", "sample.network")
+    found = network_problems(module, installed)
+    assert found == [], found
