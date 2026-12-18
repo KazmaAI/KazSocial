@@ -1,0 +1,221 @@
+"""The deletion proof must not certify an unrelated or incomplete deletion.
+
+The review's failures: a second network is checked against the first
+network's account; a table with ``body`` and ``original_text`` passes when
+only ``body`` is cleared; a constraint that rejects the word ``back`` is
+counted as tombstone protection; an insert that does not clear is saved by
+a later kind update.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.loader import ModuleInfo
+from kazmax.kernel.manifest import ModuleManifest
+from kazmax.testing.deletion import prove_deletion
+
+TENANT = "00000000-0000-7000-8000-0000000000c1"
+ACCOUNT = "00000000-0000-7000-8000-0000000000c4"
+ROW = "00000000-0000-7000-8000-0000000000d1"
+PROBE = "back"
+
+
+def _module(folder: Path, columns: tuple[str, ...]) -> ModuleInfo:
+    migrations = folder / "migrations"
+    migrations.mkdir(parents=True)
+    cols = ",\n".join(f"    {name} text not null default ''" for name in columns)
+    (migrations / "0001_notes.sql").write_text(
+        "create table sample_notes (\n"
+        "    id uuid primary key,\n"
+        "    tenant_id uuid not null,\n"
+        "    account_id uuid not null,\n"
+        "    external_id text not null,\n"
+        f"{cols}\n"
+        ");\n",
+        encoding="utf-8",
+    )
+    manifest = ModuleManifest(
+        id="sample.network", version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=6, kernel="0.1.0",
+    )
+    return ModuleInfo(manifest, "sample_network", folder, builtin=False)
+
+
+class _Db:
+    """A stand-in for the proof's SQL. Hooks are the trigger under test."""
+
+    def __init__(
+        self, columns: tuple[str, ...], *, clear: tuple[str, ...] = (),
+        clear_on_insert: bool = True, clear_on_kind: bool = True,
+        reject_probe_always: bool = False,
+    ) -> None:
+        self.columns = ("id", "tenant_id", "account_id", "external_id", *columns)
+        self.content = columns
+        self.clear = clear or columns
+        self.clear_on_insert = clear_on_insert
+        self.clear_on_kind = clear_on_kind
+        self.reject_probe_always = reject_probe_always
+        self.rows = {
+            ROW: {
+                "id": ROW, "tenant_id": TENANT, "account_id": ACCOUNT,
+                "external_id": "seed", **{name: "seed" for name in columns},
+            },
+        }
+        self.tombstones: dict[str, dict[str, str]] = {}
+
+    def run(self, sql: str) -> str:
+        text = " ".join(sql.split())
+        if "information_schema.columns" in text:
+            kinds = {
+                "id": "uuid", "tenant_id": "uuid", "account_id": "uuid",
+                "external_id": "text", **{name: "text" for name in self.content},
+            }
+            return "\n".join(f"{name}|{kinds[name]}" for name in self.columns)
+        if text.startswith("select id::text"):
+            for row in self.rows.values():
+                if row["tenant_id"] == TENANT:
+                    return row["id"]
+            return ""
+        if text.startswith("select '|'"):
+            return self._read_cell(text)
+        if text.startswith("insert into conv_network_deletions"):
+            self._insert_tombstone(text)
+            return ""
+        if text.startswith("update conv_network_deletions"):
+            self._update_tombstone(text)
+            return ""
+        if text.startswith("insert into sample_notes"):
+            self._clone(text)
+            return ""
+        if text.startswith("update sample_notes"):
+            self._update_row(text)
+            return ""
+        raise AssertionError(text)
+
+    def _read_cell(self, text: str) -> str:
+        column = re.search(r"coalesce\((\w+),", text).group(1)  # type: ignore[union-attr]
+        row_id = re.search(r"where id = '([^']+)'", text).group(1)  # type: ignore[union-attr]
+        row = self.rows.get(row_id)
+        if row is None:
+            return ""
+        return "|" + row[column] + "|"
+
+    def _values(self, text: str) -> list[str]:
+        raw = text.split("values (", 1)[1].rsplit(")", 1)[0]
+        return [part.strip().strip("'") for part in raw.split(",")]
+
+    def _insert_tombstone(self, text: str) -> None:
+        names = re.search(r"\(([^)]+)\) values", text).group(1)  # type: ignore[union-attr]
+        fields = [name.strip() for name in names.split(",")]
+        values = self._values(text)
+        row = dict(zip(fields, values, strict=True))
+        row["lifted_at"] = ""
+        self.tombstones[row["id"]] = row
+        if self.clear_on_insert:
+            self._clear(row["external_id"])
+
+    def _update_tombstone(self, text: str) -> None:
+        row_id = re.search(r"where id = '([^']+)'", text).group(1)  # type: ignore[union-attr]
+        row = self.tombstones[row_id]
+        if "lifted_at = now()" in text:
+            row["lifted_at"] = "now"
+            return
+        assignments = text.split(" set ", 1)[1].split(" where ", 1)[0]
+        for part in assignments.split(","):
+            name, value = part.split("=", 1)
+            raw = value.strip().strip("'")
+            row[name.strip()] = "" if raw.lower() == "null" else raw
+        if "kind" in text and self.clear_on_kind and not row["lifted_at"]:
+            self._clear(row["external_id"])
+
+    def _clear(self, external_id: str) -> None:
+        for row in self.rows.values():
+            if row["external_id"] != external_id or row["account_id"] != ACCOUNT:
+                continue
+            for name in self.clear:
+                row[name] = ""
+
+    def _clone(self, text: str) -> None:
+        columns = [name.strip() for name in text.split("(", 1)[1].split(")", 1)[0].split(",")]
+        exprs = [part.strip() for part in text.split(" select ", 1)[1].split(" from ", 1)[0].split(",")]
+        source_id = re.search(r"where id = '([^']+)'", text).group(1)  # type: ignore[union-attr]
+        source = self.rows[source_id]
+        made = {}
+        for name, expr in zip(columns, exprs, strict=True):
+            if expr.startswith("'"):
+                made[name] = expr.strip("'")
+            else:
+                made[name] = source[expr]
+        self.rows[made["id"]] = made
+
+    def _update_row(self, text: str) -> None:
+        row_id = re.search(r"where id = '([^']+)'", text).group(1)  # type: ignore[union-attr]
+        row = self.rows[row_id]
+        assignments = text.split(" set ", 1)[1].split(" where ", 1)[0]
+        parsed = []
+        for part in assignments.split(","):
+            name, value = part.split("=", 1)
+            parsed.append((name.strip(), value.strip().strip("'")))
+        if self.reject_probe_always and any(value == PROBE for _name, value in parsed):
+            raise RuntimeError("check constraint rejects back")
+        external = row["external_id"]
+        for name, value in parsed:
+            if name == "external_id":
+                external = value
+        active = [
+            item for item in self.tombstones.values()
+            if not item["lifted_at"] and item["external_id"] == external
+            and item["account_id"] == row["account_id"]
+        ]
+        if active and any(name in self.content and value not in ("",) for name, value in parsed):
+            raise RuntimeError("active tombstone refuses text")
+        for name, value in parsed:
+            row[name] = value
+
+
+def _prove(tmp_path: Path, db: _Db, columns: tuple[str, ...]) -> list[str]:
+    module = _module(tmp_path, columns)
+    return prove_deletion(db.run, module, TENANT, ACCOUNT)
+
+
+def test_clearing_only_body_does_not_certify_original_text(tmp_path: Path) -> None:
+    db = _Db(("body", "original_text"), clear=("body",))
+    found = _prove(tmp_path, db, ("body", "original_text"))
+    assert any("original_text" in item for item in found)
+
+
+def test_a_constraint_on_back_is_not_tombstone_protection(tmp_path: Path) -> None:
+    db = _Db(("body",), reject_probe_always=True)
+    found = _prove(tmp_path, db, ("body",))
+    assert found
+    assert any("before" in item for item in found)
+
+
+def test_an_insert_that_does_not_clear_is_not_saved_by_a_kind_update(tmp_path: Path) -> None:
+    db = _Db(("body",), clear_on_insert=False, clear_on_kind=True)
+    found = _prove(tmp_path, db, ("body",))
+    assert any("inserted" in item for item in found)
+
+
+def test_a_trigger_that_clears_every_copy_passes(tmp_path: Path) -> None:
+    db = _Db(("body", "original_text"))
+    assert _prove(tmp_path, db, ("body", "original_text")) == []
+
+
+def test_each_network_is_proved_against_its_own_account() -> None:
+    from kazmax.kernel.loader import find_plugins
+    from kazmax.testing.check import _account_for, _fixture_sql
+
+    chosen = [item for item in find_plugins() if item.id in {"bluesky.network", "mastodon.network"}]
+    assert {item.id for item in chosen} == {"bluesky.network", "mastodon.network"}
+    accounts = {_account_for(item.id) for item in chosen}
+    assert len(accounts) == 2
+    sql = _fixture_sql(chosen)
+    assert "bluesky.network" in sql
+    assert "mastodon.network" in sql
+    for item in chosen:
+        assert _account_for(item.id) in sql
+    assert sql.index(_account_for("bluesky.network")) != sql.index(_account_for("mastodon.network"))

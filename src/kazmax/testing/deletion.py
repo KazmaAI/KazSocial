@@ -1,10 +1,12 @@
 """Prove a network deletion on the check database.
 
-The proof stores two rows. A tombstone for one of them must clear that row's
-text and leave the other row alone. Writing text back onto the cleared row,
-while the tombstone is still active, must be refused. A later lift must not
-write the text back. Tombstone ids are new on every run. Reading the
-trigger's column list is not this proof.
+The proof stores two rows. A tombstone for one of them must clear every text
+copy on that row and leave the other row alone. The same text is written
+before the tombstone, so a constraint that rejects one word is not protection.
+The insert must clear by itself. A later kind change must clear a row the
+insert did not touch. Writing the text back while the tombstone is active
+must be refused. A lift must not write it back. Tombstone ids are new on
+every run.
 
 A module that stores no text copy has nothing to prove. The proof does not
 require a column named ``body``.
@@ -20,6 +22,7 @@ from kazmax.kernel.sql import module_sql, table_bodies
 
 _TEXT = frozenset({"text", "varchar"})
 _NOT_COPY = frozenset({"external_id", "id"})
+_PROBE = "back"
 
 
 def _columns(run: Callable[[str], str], table: str) -> list[tuple[str, str]]:
@@ -40,25 +43,28 @@ def _columns(run: Callable[[str], str], table: str) -> list[tuple[str, str]]:
     return found
 
 
-def _content_column(columns: list[tuple[str, str]]) -> str:
-    """The text copy, preferring ``body``. Empty when the table stores none."""
+def _content_columns(columns: list[tuple[str, str]]) -> tuple[str, ...]:
+    """Every text copy. ``body`` is first when the table has one."""
     names = [
         name for name, udt in columns
         if udt in _TEXT and name not in _NOT_COPY and not name.endswith("_ref")
     ]
     if "body" in names:
-        return "body"
-    return names[0] if names else ""
+        names.remove("body")
+        names.insert(0, "body")
+    return tuple(names)
 
 
-def content_tables(run: Callable[[str], str], module: ModuleInfo) -> list[tuple[str, str]]:
-    """``(table, text column)`` pairs. Empty when the module stores no copy."""
+def content_tables(
+    run: Callable[[str], str], module: ModuleInfo,
+) -> list[tuple[str, tuple[str, ...]]]:
+    """``(table, text columns)`` pairs. Empty when the module stores no copy."""
     names = [name for name in sorted(table_bodies(module_sql(module.path))) if name.isidentifier()]
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, tuple[str, ...]]] = []
     for name in names:
-        column = _content_column(_columns(run, name))
-        if column:
-            found.append((name, column))
+        columns = _content_columns(_columns(run, name))
+        if columns:
+            found.append((name, columns))
     return found
 
 
@@ -110,9 +116,9 @@ def _tombstone(
     )
 
 
-def _write_back(run: Callable[[str], str], table: str, column: str, row_id: str) -> bool:
-    """Whether the update stayed. A refusal leaves the copy empty and returns False."""
-    statement = f"update {table} set {column} = 'back' where id = {_sql(row_id)};"
+def _assign(run: Callable[[str], str], table: str, row_id: str, assignments: list[str]) -> bool:
+    """Whether the update was accepted. A refusal is False. A bad statement raises."""
+    statement = f"update {table} set {', '.join(assignments)} where id = {_sql(row_id)};"
     try:
         run(statement)
     except RuntimeError as exc:
@@ -120,7 +126,7 @@ def _write_back(run: Callable[[str], str], table: str, column: str, row_id: str)
         if "does not exist" in text or "syntax error" in text:
             raise
         return False
-    return _read(run, table, column, row_id) == "back"
+    return True
 
 
 def prove_deletion(
@@ -129,23 +135,26 @@ def prove_deletion(
     tenant: str,
     account: str,
 ) -> list[str]:
-    """English problems. Empty when the copy is cleared, scoped, and not restored."""
+    """English problems. Empty when every copy is cleared, scoped, and not restored."""
     tables = content_tables(run, module)
     if not tables:
         return []
-    problems: list[str] = []
-    for table, column in tables:
-        item = _prove_table(run, module, table, column, tenant, account)
+    for table, columns in tables:
+        item = _prove_table(run, module, table, columns, tenant, account)
         if item:
             return [item]
-    return problems
+    return []
+
+
+def _kept(run: Callable[[str], str], table: str, columns: tuple[str, ...], row_id: str, value: str) -> bool:
+    return all(_read(run, table, column, row_id) == value for column in columns)
 
 
 def _prove_table(
     run: Callable[[str], str],
     module: ModuleInfo,
     table: str,
-    column: str,
+    columns: tuple[str, ...],
     tenant: str,
     account: str,
 ) -> str:
@@ -156,30 +165,54 @@ def _prove_table(
     external = "obj-" + uuid.uuid4().hex
     control_external = "ctl-" + uuid.uuid4().hex
     control_id = str(uuid.uuid4())
-    assignments = [f"{column} = 'kept'"]
+    probe = [f"{column} = {_sql(_PROBE)}" for column in columns]
     if "external_id" in names:
-        assignments.append(f"external_id = {_sql(external)}")
-    run(f"update {table} set {', '.join(assignments)} where id = {_sql(target_id)};")
-    overrides = {"id": control_id, column: "control"}
+        probe.append(f"external_id = {_sql(external)}")
+    if not _assign(run, table, target_id, probe) or not _kept(run, table, columns, target_id, _PROBE):
+        return f"{module.id}: the probe text could not be written before the deletion"
+    overrides = {"id": control_id, **{column: "control" for column in columns}}
     if "external_id" in names:
         overrides["external_id"] = control_external
     _clone(run, table, target_id, overrides)
     tombstone_id = str(uuid.uuid4())
-    _tombstone(run, tombstone_id, tenant, account, external if "external_id" in names else control_external)
-    if _read(run, table, column, target_id) not in ("",):
-        run(f"update conv_network_deletions set kind = 'withheld' where id = {_sql(tombstone_id)};")
-        if _read(run, table, column, target_id) not in ("",):
-            return f"{module.id}: a kind-only deletion did not clear the copy"
-    if _read(run, table, column, control_id) != "control":
+    subject = external if "external_id" in names else control_external
+    _tombstone(run, tombstone_id, tenant, account, subject)
+    for column in columns:
+        if _read(run, table, column, target_id) != "":
+            return f"{module.id}: an inserted tombstone did not clear the copy in {column}"
+    if not _kept(run, table, columns, control_id, "control"):
         return f"{module.id}: a deletion cleared a row other than the deleted one"
-    if _write_back(run, table, column, target_id):
-        run(f"update conv_network_deletions set kind = 'protected' where id = {_sql(tombstone_id)};")
-        if _read(run, table, column, target_id) == "back":
-            return f"{module.id}: a kind-only deletion did not clear the copy"
-        return f"{module.id}: an active tombstone accepted text"
+    for column in columns:
+        _assign(run, table, target_id, [f"{column} = {_sql(_PROBE)}"])
+        if _read(run, table, column, target_id) != _PROBE:
+            continue
+        # Text landed on an active tombstone. A kind-only update must still
+        # clear it. The old body returns early when the previous lift is null.
+        run(
+            "update conv_network_deletions "
+            f"set kind = 'withheld' where id = {_sql(tombstone_id)};"
+        )
+        if _read(run, table, column, target_id) == _PROBE:
+            return f"{module.id}: a kind-only deletion did not clear the copy in {column}"
+        return f"{module.id}: an active tombstone accepted text in {column}"
     run(f"update conv_network_deletions set lifted_at = now() where id = {_sql(tombstone_id)};")
-    if _read(run, table, column, target_id) not in ("",):
-        return f"{module.id}: a lift wrote the copy back"
-    if _read(run, table, column, control_id) != "control":
+    for column in columns:
+        if _read(run, table, column, target_id) not in ("",):
+            return f"{module.id}: a lift wrote the copy back"
+    if not _kept(run, table, columns, control_id, "control"):
+        return f"{module.id}: a deletion cleared a row other than the deleted one"
+    # The tombstone keeps its external id. A kind change that drops the lift
+    # must clear text written while it was lifted. An insert-only trigger does not.
+    restored = [f"{column} = {_sql(_PROBE)}" for column in columns]
+    if not _assign(run, table, target_id, restored) or not _kept(run, table, columns, target_id, _PROBE):
+        return f"{module.id}: a kind-only deletion did not clear the copy"
+    run(
+        "update conv_network_deletions "
+        f"set kind = 'withheld', lifted_at = null where id = {_sql(tombstone_id)};"
+    )
+    for column in columns:
+        if _read(run, table, column, target_id) != "":
+            return f"{module.id}: a kind-only deletion did not clear the copy in {column}"
+    if not _kept(run, table, columns, control_id, "control"):
         return f"{module.id}: a deletion cleared a row other than the deleted one"
     return ""

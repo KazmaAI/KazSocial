@@ -2210,6 +2210,11 @@ Still before wiring anything:
     governor and in that module. A module that imports the factory, calls
     `Permit` through an alias, or passes the class to a helper that calls
     it, fails. No public function outside the governor returns a new permit.
+    Finding 27 is settled. The deletion proof gives each network its own
+    account, writes the probe text before the tombstone, and checks every
+    text copy. An insert that does not clear is a failure on its own. A
+    later kind change that drops the lift must clear text written while
+    the tombstone was lifted.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

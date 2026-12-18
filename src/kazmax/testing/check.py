@@ -296,6 +296,10 @@ _REMEDIES: tuple[tuple[str, str, str, str], ...] = (
      "إثبات الحذف لم يجد صفا.",
      "The proof needs one row in the table that stores the copy.",
      "الإثبات يحتاج صفا واحدا في الجدول الذي يخزّن النسخة."),
+    ("could not be written before",
+     "تعذّر كتابة نص الفحص قبل الحذف.",
+     "The proof writes one text before the tombstone. A constraint that rejects that word is not protection.",
+     "الإثبات يكتب نصا واحدا قبل الشاهد. قيد يرفض هذه الكلمة ليس حماية."),
     ("declares a network id",
      "قناة موظفين تعلن معرّف شبكة.",
      "Remove NETWORKS. A staff channel declares no network id.",
@@ -682,11 +686,11 @@ def _columns(table: str) -> list[tuple[str, str, str, str]]:
     return rows
 
 
-def _cell(name: str, nullable: str, default: str, udt: str) -> object:
+def _cell(name: str, nullable: str, default: str, udt: str, account: str = _ACCOUNT) -> object:
     if name == "tenant_id":
         return uuid.UUID(_TENANT)
     if name == "account_id":
-        return uuid.UUID(_ACCOUNT)
+        return uuid.UUID(account)
     if name == "workspace_id":
         return uuid.UUID(_WORKSPACE)
     if name == "id" and udt == "uuid":
@@ -712,7 +716,7 @@ def _cell(name: str, nullable: str, default: str, udt: str) -> object:
     return _SKIP
 
 
-def _insert_sql(table: str) -> str | Explained:
+def _insert_sql(table: str, account: str = _ACCOUNT) -> str | Explained:
     if not table.isidentifier():
         return _item(
             f"{table}: the table name is not an identifier",
@@ -731,7 +735,7 @@ def _insert_sql(table: str) -> str | Explained:
     names: list[str] = []
     values: list[str] = []
     for name, nullable, default, udt in columns:
-        value = _cell(name, nullable, default, udt)
+        value = _cell(name, nullable, default, udt, account)
         if value is _SKIP:
             continue
         if not name.isidentifier():
@@ -741,8 +745,28 @@ def _insert_sql(table: str) -> str | Explained:
     return f"insert into {table} ({', '.join(names)}) values ({', '.join(values)});"
 
 
-def _fixture_sql(module: ModuleInfo) -> str:
-    network = _network_id(module).replace("'", "")
+def _account_for(module_id: str) -> str:
+    """One account id for this module. A second network does not reuse it."""
+    return str(uuid.uuid5(uuid.UUID(_ACCOUNT), module_id))
+
+
+def _fixture_sql(modules: Sequence[ModuleInfo]) -> str:
+    """One connected account per network. Other modules keep the shared account."""
+    # _ACCOUNT stays, so the row-security insert names an account that exists.
+    # Each network also gets its own account. The proof uses that one.
+    rows: list[tuple[str, str]] = [(_ACCOUNT, "check.network")]
+    seen: set[str] = {_ACCOUNT}
+    networks = [module for module in modules if _kind(module) == "network"]
+    for module in networks:
+        account = _account_for(module.id)
+        if account in seen:
+            continue
+        seen.add(account)
+        rows.append((account, _network_id(module).replace("'", "")))
+    values = ",\n".join(
+        f"('{account}', '{_TENANT}', '{_WORKSPACE}', '{network}', 'check', 'check', now())"
+        for account, network in rows
+    )
     return (
         "insert into tenants (id, slug, name_en, name_ar) values "
         f"('{_TENANT}', 'modulecheck', 'Check', 'فحص');\n"
@@ -750,8 +774,7 @@ def _fixture_sql(module: ModuleInfo) -> str:
         f"('{_WORKSPACE}', '{_TENANT}', 'main', 'Main', 'رئيسي');\n"
         "insert into conv_accounts (id, tenant_id, workspace_id, network, "
         "external_id, handle, connected_at) values "
-        f"('{_ACCOUNT}', '{_TENANT}', '{_WORKSPACE}', '{network}', "
-        "'check', 'check', now());\n"
+        f"{values};\n"
     )
 
 
@@ -875,7 +898,7 @@ def _prove(modules: Sequence[ModuleInfo]) -> list[Explained]:
     found: list[Explained] = []
     for module in networks:
         try:
-            problems = prove_deletion(run, module, _TENANT, _ACCOUNT)
+            problems = prove_deletion(run, module, _TENANT, _account_for(module.id))
         except RuntimeError as exc:
             return [_item(
                 f"{module.id}: the deletion proof could not run: {exc}",
@@ -961,10 +984,11 @@ def _database_body(
         f"then create role {_ROLE} nosuperuser nobypassrls; end if; end $$;\n"
         f"grant usage on schema public to {_ROLE};"
     ))
-    _psql(_DATABASE, _fixture_sql(modules[0]))
+    _psql(_DATABASE, _fixture_sql(modules))
     for module in modules:
+        account = _account_for(module.id) if _kind(module) == "network" else _ACCOUNT
         for table in _tables(module):
-            statement = _insert_sql(table)
+            statement = _insert_sql(table, account)
             if isinstance(statement, Explained):
                 return [statement]
             try:

@@ -168,6 +168,15 @@ log. `kazmax.options` cannot import `kazmax.testing`, so the option gate
 receives the factory as an argument from the check and from the tests
 that drive built-in adapters.
 `Permit.allows` does not prove that decision exists. That is a known debt.
+Finding 27 is settled. The deletion proof uses one account per network,
+writes the probe text `back` before the tombstone, and requires every text
+copy to be cleared. An insert that does not clear is a failure even when a
+later kind change would clear the row. A constraint that rejects `back` is
+not counted as protection. A kind change that drops the lift must clear text
+written while the tombstone was lifted. The tombstone does not change the
+external id it names. `examples/mastodon` still fails the check: it returns
+its own result types and does not answer a wired call. That failure is the
+record that the check catches a module that does not answer.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -177,7 +186,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,097 pass, including the schema load when
+- **Tests:** 2,102 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -796,6 +805,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 27. The deletion proof no longer certifies
+  a partial clear, another network's account, or a constraint that rejects
+  the probe word. An insert that does not clear stays a failure. 2,102
+  tests. 2,700 options, 114 wired. The schema loaded. Mastodon still fails
+  the check because it does not answer. Next: high finding 28, the deletion
+  trigger cannot erase unrelated content or permit concurrent resurrection.
 - **18 Dec 2026**, step 14 permit repair. The check permit left
   `governor/ports.py`. Only the governor and `kazmax.testing.permits`
   construct a `Permit`. A module that imports the factory, or builds a
