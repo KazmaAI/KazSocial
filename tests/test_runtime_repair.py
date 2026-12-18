@@ -10,7 +10,7 @@ import asyncio
 import hashlib
 import os
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -26,6 +26,8 @@ from kazmax.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
+    Conversation,
+    ConversationId,
     Draft,
     DraftId,
     DraftState,
@@ -36,11 +38,13 @@ from kazmax.modules.conversations.ports import (
     IntakeReceive,
     Interaction,
     InteractionId,
+    NetworkCapabilities,
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
     ProposedAction,
     ReceivedInteraction,
+    ReplyWindow,
     Visibility,
 )
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
@@ -2339,6 +2343,458 @@ async def _effect_count(ready, interaction) -> str:
         "select count(*)::text from effect_journal "
         f"where idempotency_key = 'conversations.reply:{interaction}:1'"
     ))
+
+
+_DM_TENANT = "00000000-0000-7000-8000-0000000001c1"
+_DM_WORKSPACE = "00000000-0000-7000-8000-0000000001c2"
+
+
+def test_a_private_send_addresses_only_the_author(ready: SimpleNamespace) -> None:
+    """A draft that answers person A is not sent to person B, or from another account.
+
+    The review's failure: ``send_private`` drops the account and accepts the
+    caller's person. The network is then given person B's id. An opt-out on
+    the author is refused before a permit, and a send that does not match
+    leaves no journal row.
+    """
+    run(_private_author(ready))
+
+
+def test_intake_keeps_one_thread_per_account_and_the_send_uses_it(ready: SimpleNamespace) -> None:
+    """A private message stores a thread for that account, and the send uses it.
+
+    The review's failure: the host never writes ``conversation_id``, so a
+    conversation-role adapter cannot address the thread. Another account's
+    thread with the same external id is not reused. Two connections inserting
+    one thread leave one row; the second waits on the first's lock.
+    """
+    run(_private_thread(ready))
+
+
+def test_a_closed_reply_window_needs_this_accounts_approved_template(ready: SimpleNamespace) -> None:
+    """A free-form private send outside the window is refused before a permit.
+
+    The review's failure: the shared reply window and the approved template
+    are not checked. An unknown window refuses. An open window allows
+    free text. A closed window allows only a template approved for this
+    account. Another account's template does not.
+    """
+    run(_private_window(ready))
+
+
+class _PrivateNet:
+    """A network double. The role and the window flags are the test's."""
+
+    def __init__(self, floors: tuple[str, ...]) -> None:
+        self._floors = floors
+        self.role = "person"
+        self.reply_window = False
+        self.approved_templates = False
+        self.sent: list[tuple] = []
+
+    async def capabilities(self, ctx, account_id):
+        del ctx, account_id
+        return NetworkCapabilities(
+            network=NetworkId("x.network"), private_messages=True,
+            reply_window=self.reply_window, approved_templates=self.approved_templates,
+        )
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def send_private(self, ctx, permit, account_id, target, content):
+        del ctx, permit
+        self.sent.append((str(account_id), str(target), content.text, content.template_id))
+        return EffectResult(
+            Outcome.DONE, content.extras["effect_id"], external_id=f"dm-{len(self.sent)}",
+        )
+
+    def network(self, network_id: str):
+        del network_id
+        return self
+
+    def binding(self, network_id: str, action: str):
+        del network_id
+        if action == "conversations.send_private":
+            return ("send_private", self.role)
+        return ("reply", "in_reply_to")
+
+
+class _Intake:
+    def __init__(self, items) -> None:
+        self.items = items
+
+    def intake(self, network_id: str) -> str:
+        del network_id
+        return "polling"
+
+    def network(self, network_id: str):
+        del network_id
+        return self
+
+    async def fetch_new(self, ctx, account_id, cursor):
+        del ctx, account_id, cursor
+        return FetchResult(interactions=tuple(self.items), cursor="dm-cursor")
+
+
+class _NoFlow:
+    async def run(self, ctx, interaction_id):
+        del ctx, interaction_id
+        raise PolicyRefused("No flow matches.", policy_id="flows.match")
+
+
+async def _dm_org(ready: SimpleNamespace):
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_DM_TENANT}', 'dm-repair', 'DM', 'خاص', 'individual') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_DM_WORKSPACE}', '{_DM_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    applied = await ready.migrator.fetch_text(
+        "select count(*) from profile_modules "
+        f"where tenant_id = '{_DM_TENANT}' and module_id = 'networks.x'"
+    )
+    if applied in (None, "", "0"):
+        profiles = load_registered(ready.started.modules)
+        sqls: list[str] = []
+        apply_profile(
+            profiles["profiles.personal"], profiles, ready.started.modules,
+            ready.started.registries, _DM_TENANT, sqls.append,
+        )
+        await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(_DM_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="dm", workspace_id=UUID(_DM_WORKSPACE),
+    )
+    store = PostgresConversationStore(
+        {"database": ready.app}, registries=ready.started.registries,
+    )
+    floors = tuple(
+        entry.id for entry in ready.started.registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+    )
+    net = _PrivateNet(floors)
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, net, _Rules(), ready.started.registries, ready.app,
+    )
+    flows = FlowService(
+        PostgresFlowStore(config), store, ready.started.registries, governor,
+        EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+        net, adapters=net, modules=ready.started.modules,
+    )
+    return SimpleNamespace(ctx=ctx, store=store, net=net, flows=flows, governor=governor)
+
+
+async def _dm_account(store, ctx, label: str, window: ReplyWindow = ReplyWindow.UNKNOWN):
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_DM_WORKSPACE)),
+        network=NetworkId("x.network"), external_id=f"acct-{label}-{uuid4().hex[:8]}",
+        handle=label, status=AccountStatus.CONNECTED, connected_at=now, reply_window=window,
+    ))
+    return account_id, now
+
+
+async def _dm_person(store, ctx, account_id, label: str, now: datetime):
+    return await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id=f"user-{label}-{uuid4().hex[:8]}", handle=label,
+        first_seen=now, last_seen=now,
+    ))
+
+
+async def _dm_draft(store, ctx, account_id, interaction_id, text: str, now: datetime, *,
+                    conversation_id=None, template_id=None, number: int = 1):
+    draft_id = DraftId(new_id())
+    extras = {} if template_id is None else {"template_id": str(template_id)}
+    await store.create_draft(ctx, Draft(
+        id=draft_id, account_id=account_id, action="conversations.send_private",
+        state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction_id,
+        conversation_id=conversation_id,
+    ), DraftVersion(
+        id=new_id(), draft_id=draft_id, number=number, text=text, language="en",
+        written_at=now, by_agent=True, extras=extras,
+    ))
+    return draft_id
+
+
+async def _dm_effects(ready, interaction_id, number: int = 1) -> str:
+    return str(await ready.migrator.fetch_text(
+        "select count(*)::text from effect_journal "
+        f"where idempotency_key = 'conversations.send_private:{interaction_id}:{number}'"
+    ))
+
+
+async def _private_author(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "author")
+    author = await _dm_person(world.store, world.ctx, account_id, "ann", now)
+    other = await _dm_person(world.store, world.ctx, account_id, "boa", now)
+    interaction = Interaction(
+        id=InteractionId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.private_message", external_id=f"dm-{uuid4().hex[:8]}",
+        visibility=Visibility.PRIVATE, occurred_at=now, received_at=now, person_id=author,
+        text="from ann", language="en", text_expires_at=now + timedelta(days=1),
+    )
+    await world.store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="intake", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (interaction,))
+    draft_id = await _dm_draft(
+        world.store, world.ctx, account_id, interaction.id, "note", now,
+    )
+    with pytest.raises(PolicyRefused) as mismatched:
+        await world.flows.send_private(world.ctx, account_id, other, draft_id)
+    assert mismatched.value.policy_id == "flows.send_private"
+    assert world.net.sent == []
+    assert await _dm_effects(ready, interaction.id) == "0"
+    with pytest.raises(PolicyRefused) as wrong_account:
+        await world.flows.send_private(world.ctx, ConnectedAccountId(new_id()), author, draft_id)
+    assert wrong_account.value.policy_id == "flows.send_private"
+    assert world.net.sent == []
+    await ready.app.transaction(
+        world.ctx, lambda session: session.execute(
+            "update conv_people set tags = array['never_reply'] where id = %s", (author,),
+        ),
+    )
+    with pytest.raises(PolicyRefused) as opted:
+        await world.flows.send_private(world.ctx, account_id, author, draft_id)
+    assert opted.value.policy_id == "conversations.floor.private_opt_out"
+    assert world.net.sent == []
+    assert await _dm_effects(ready, interaction.id) == "0"
+
+
+async def _private_thread(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "thread")
+    account = await world.store.get_account(world.ctx, account_id)
+    other_id, _other_now = await _dm_account(world.store, world.ctx, "other-thread")
+    foreign = new_id()
+    await ready.migrator.execute(
+        "insert into conv_threads (id, tenant_id, account_id, network, external_id, visibility, "
+        "started_at, last_activity_at) values ("
+        f"'{foreign}', '{_DM_TENANT}', '{other_id}', 'x.network', 'thread-a', 'private', "
+        "now(), now())"
+    )
+    received = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.private_message", external_id=f"in-{uuid4().hex[:8]}",
+        external_user_id=f"user-thread-{uuid4().hex[:8]}", occurred_at=now,
+        visibility=Visibility.PRIVATE, text="on the thread", handle="ann",
+        conversation_external_id="thread-a",
+    )
+    host = Host(_Intake((received,)), world.store, _NoFlow())
+    await host.poll(world.ctx, account_id)
+    row = await ready.app.transaction(
+        world.ctx, lambda session: session.fetch_one(
+            "select id, person_id, conversation_id from conv_interactions "
+            "where external_id = %s",
+            (received.external_id,),
+        ),
+    )
+    assert row["conversation_id"] is not None
+    assert str(row["conversation_id"]) != str(foreign)
+    thread = await world.store.get_conversation(world.ctx, row["conversation_id"])
+    assert thread.account_id == account_id
+    assert thread.external_id == "thread-a"
+    assert thread.visibility is Visibility.PRIVATE
+    shared = await ready.migrator.fetch_text(
+        "select count(*)::text from conv_threads "
+        f"where tenant_id = '{_DM_TENANT}' and external_id = 'thread-a'"
+    )
+    assert shared == "2"
+    bare = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.private_message", external_id=f"bare-{uuid4().hex[:8]}",
+        external_user_id=received.external_user_id, occurred_at=now,
+        visibility=Visibility.PRIVATE, text="no thread", handle="ann",
+    )
+    await Host(_Intake((bare,)), world.store, _NoFlow()).poll(world.ctx, account_id)
+    bare_row = await ready.app.transaction(
+        world.ctx, lambda session: session.fetch_one(
+            "select id, person_id, conversation_id from conv_interactions "
+            "where external_id = %s",
+            (bare.external_id,),
+        ),
+    )
+    assert bare_row["conversation_id"] is None
+    world.net.role = "conversation"
+    bare_draft = await _dm_draft(
+        world.store, world.ctx, account_id, bare_row["id"], "nowhere", now,
+    )
+    with pytest.raises(PolicyRefused) as missing:
+        await world.flows.send_private(world.ctx, account_id, bare_row["person_id"], bare_draft)
+    assert missing.value.policy_id == "runtime.dispatch"
+    assert world.net.sent == []
+    assert await _dm_effects(ready, bare_row["id"]) == "0"
+    draft_id = await _dm_draft(
+        world.store, world.ctx, account_id, row["id"], "hello thread", now,
+        conversation_id=row["conversation_id"],
+    )
+    result = await world.flows.send_private(world.ctx, account_id, row["person_id"], draft_id)
+    assert result.outcome is Outcome.DONE
+    assert world.net.sent == [(str(account_id), "thread-a", "hello thread", None)]
+    await _one_thread_row(ready, world, account_id, now)
+
+
+async def _one_thread_row(ready, world, account_id, now) -> None:
+    """Two connections insert one thread. The second blocks until the first commits."""
+    import psycopg
+
+    external = f"race-{uuid4().hex[:8]}"
+    held = new_id()
+    dsn = ready.vault._values[_APP_REF]
+    holder = await psycopg.AsyncConnection.connect(dsn, autocommit=False)
+    task = None
+    committed = False
+    try:
+        await holder.execute(
+            "select set_config('kazmax.tenant_id', %s, true)", (_DM_TENANT,),
+        )
+        await holder.execute(
+            "insert into conv_threads (id, tenant_id, account_id, network, external_id, "
+            "visibility, started_at, last_activity_at) values (%s, %s, %s, 'x.network', %s, "
+            "'private', now(), now())",
+            (held, _DM_TENANT, account_id, external),
+        )
+        task = asyncio.create_task(world.store.upsert_conversation(world.ctx, Conversation(
+            id=ConversationId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+            external_id=external, visibility=Visibility.PRIVATE, started_at=now,
+            last_activity_at=now,
+        )))
+        seen = False
+        for _ in range(50):
+            waiting = await ready.migrator.fetch_text(
+                "select count(*)::text from pg_stat_activity "
+                "where wait_event_type = 'Lock' and query like '%%conv_threads%%'"
+            )
+            if waiting not in (None, "", "0"):
+                seen = True
+                break
+            if task.done():
+                break
+            await asyncio.sleep(0.05)
+        assert seen is True
+        assert task.done() is False
+        await holder.commit()
+        committed = True
+        found = await asyncio.wait_for(task, 10)
+    finally:
+        if not committed:
+            await holder.rollback()
+        if task is not None and not task.done():
+            task.cancel()
+        await holder.close()
+    assert str(found) == str(held)
+    count = await ready.migrator.fetch_text(
+        "select count(*)::text from conv_threads "
+        f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}' "
+        f"and external_id = '{external}'"
+    )
+    assert count == "1"
+
+
+async def _private_window(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    world.net.reply_window = True
+    world.net.approved_templates = True
+    account_id, now = await _dm_account(world.store, world.ctx, "window")
+    person = await _dm_person(world.store, world.ctx, account_id, "win", now)
+    interaction = await _window_interaction(world, account_id, person, now, None)
+    draft_id = await _dm_draft(
+        world.store, world.ctx, account_id, interaction.id, "free", now,
+    )
+    with pytest.raises(PolicyRefused) as unknown:
+        await world.flows.send_private(world.ctx, account_id, person, draft_id)
+    assert unknown.value.policy_id == "conversations.floor.reply_window"
+    assert world.net.sent == []
+    assert await _dm_effects(ready, interaction.id) == "0"
+
+    await ready.app.transaction(
+        world.ctx, lambda session: session.execute(
+            "update conv_accounts set reply_window = 'timed' where id = %s", (account_id,),
+        ),
+    )
+    open_end = now + timedelta(hours=1)
+    open_interaction = await _window_interaction(world, account_id, person, now, open_end)
+    open_draft = await _dm_draft(
+        world.store, world.ctx, account_id, open_interaction.id, "inside", now,
+        conversation_id=open_interaction.conversation_id,
+    )
+    opened = await world.flows.send_private(world.ctx, account_id, person, open_draft)
+    assert opened.outcome is Outcome.DONE
+    author = await world.store.get_person(world.ctx, person)
+    assert world.net.sent[-1][1] == author.external_user_id
+    assert world.net.sent[-1][3] is None
+
+    past = now - timedelta(minutes=1)
+    closed = await _window_interaction(world, account_id, person, now, past)
+    closed_draft = await _dm_draft(
+        world.store, world.ctx, account_id, closed.id, "late", now,
+        conversation_id=closed.conversation_id,
+    )
+    before = len(world.net.sent)
+    with pytest.raises(PolicyRefused) as late:
+        await world.flows.send_private(world.ctx, account_id, person, closed_draft)
+    assert late.value.policy_id == "conversations.floor.reply_window"
+    assert len(world.net.sent) == before
+    assert await _dm_effects(ready, closed.id) == "0"
+
+    foreign_account, _foreign_now = await _dm_account(world.store, world.ctx, "tpl-other")
+    foreign_template = new_id()
+    own_template = new_id()
+    await ready.migrator.execute(
+        "insert into conv_message_templates (id, tenant_id, account_id, network, external_id, "
+        "name, language, status, approved_at) values "
+        f"('{foreign_template}', '{_DM_TENANT}', '{foreign_account}', 'x.network', "
+        f"'tpl-foreign-{uuid4().hex[:6]}', 'other', 'en', 'approved', now()), "
+        f"('{own_template}', '{_DM_TENANT}', '{account_id}', 'x.network', "
+        f"'tpl-own-{uuid4().hex[:6]}', 'own', 'en', 'approved', now())"
+    )
+    await world.store.add_version(world.ctx, DraftVersion(
+        id=new_id(), draft_id=closed_draft, number=2, text="late", language="en",
+        written_at=now, by_agent=True, extras={"template_id": str(foreign_template)},
+    ))
+    with pytest.raises(PolicyRefused) as foreign:
+        await world.flows.send_private(world.ctx, account_id, person, closed_draft)
+    assert foreign.value.policy_id == "conversations.floor.reply_window"
+    assert len(world.net.sent) == before
+    await world.store.add_version(world.ctx, DraftVersion(
+        id=new_id(), draft_id=closed_draft, number=3, text="late", language="en",
+        written_at=now, by_agent=True, extras={"template_id": str(own_template)},
+    ))
+    sent = await world.flows.send_private(world.ctx, account_id, person, closed_draft)
+    assert sent.outcome is Outcome.DONE
+    assert str(world.net.sent[-1][3]) == str(own_template)
+
+
+async def _window_interaction(world, account_id, person, now, ends):
+    thread_id = None
+    if ends is not None:
+        thread_id = ConversationId(new_id())
+        await world.store.upsert_conversation(world.ctx, Conversation(
+            id=thread_id, account_id=account_id, network=NetworkId("x.network"),
+            external_id=f"win-{uuid4().hex[:8]}", visibility=Visibility.PRIVATE,
+            started_at=now, last_activity_at=now, reply_window_ends_at=ends,
+        ))
+    interaction = Interaction(
+        id=InteractionId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.private_message", external_id=f"win-{uuid4().hex[:8]}",
+        visibility=Visibility.PRIVATE, occurred_at=now, received_at=now, person_id=person,
+        text="window", language="en", conversation_id=thread_id,
+        text_expires_at=now + timedelta(days=1),
+    )
+    await world.store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream=f"win-{uuid4().hex[:8]}",
+        receive_via=IntakeReceive.POLLING, cursor="1", last_polled_at=now,
+    ), (interaction,))
+    return await world.store.get_interaction(world.ctx, interaction.id)
 
 
 async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:

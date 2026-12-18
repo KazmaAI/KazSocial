@@ -17,7 +17,7 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12 and 13 are settled. An approval policy is resolved
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
 for the account, the workspace and the flow's named policy. Another
 account's policy is not a candidate. A named policy that does not cover
 this account is refused, and two policies of equal specificity and
@@ -60,6 +60,19 @@ does not grant. An opt-out or a restriction stored after the claim sends
 nothing, and a floor that now refuses sends nothing. A claim with no
 journal row still sends once, through `_permit_for_claimed`. The stop
 switch stays in `EffectService.perform`.
+Finding 14 is settled. A private send names the account, the person and the
+thread of the interaction it answers. Intake stores one thread for that
+account and external id. A second insert keeps the first row, including
+when the second connection waits on the first's lock. A conversation-role
+send uses that thread's external id. A missing thread is refused before a
+permit and writes no journal row. Another account's thread with the same
+external id is not used. The opt-out, the reply window and the approved
+template are read before the permit. An unknown or closed window refuses a
+free-form send. A closed window allows only a template approved for this
+account. A network that declares no reply window, and whose account is not
+`timed`, is treated as window kind `none`, so an `unknown` stored window
+on X does not refuse a private send. A `timed` account is still enforced.
+A draft whose conversation differs from the interaction's is refused.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -72,7 +85,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,058 pass, including the schema load when
+- **Tests:** 2,061 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -679,6 +692,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 14. A private send agrees on the account,
+  the person and the thread. Intake stores the thread. A closed reply
+  window needs this account's approved template. 2,061 tests. The schema
+  loaded. Next: high finding 15, a committed cursor cannot skip unfinished
+  work.
 - **18 Dec 2026**, step 14 send gate. Every send path re-checks the feature,
   the person's opt-out and restriction, and the adapter's floors inside
   `_deliver`, before the journal opens. A claim with no journal row does

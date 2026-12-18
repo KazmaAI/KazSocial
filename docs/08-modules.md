@@ -2093,6 +2093,15 @@ Still before wiring anything:
     journal. A floor grants only when `allowed is True`. Recovery after a
     claim uses that gate, so an opt-out or a floor that now refuses sends
     nothing. A claim with no journal row sends once.
+    Finding 14 is settled. Intake writes one account-bound thread when the
+    network reports a conversation id, and `upsert_conversation` keeps the
+    first row when two connections insert it. `send_private` requires the
+    caller account, the person and the draft's conversation to be the
+    interaction's. A conversation-role send uses that thread. No thread is
+    a refusal before the permit, and it writes no journal row. The opt-out,
+    `kazmax_private_send_allowed` and `kazmax_template_send_allowed` run
+    before the permit. A network with no reply window and an account that
+    is not `timed` uses window kind `none`.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

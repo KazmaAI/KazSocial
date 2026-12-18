@@ -16,6 +16,8 @@ from kazmax.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
+    Conversation,
+    ConversationId,
     Draft,
     DraftId,
     DraftState,
@@ -31,6 +33,7 @@ from kazmax.modules.conversations.ports import (
     PublicationId,
     PublicationState,
     ReplyWindow,
+    ThreadStatus,
     Visibility,
 )
 
@@ -409,6 +412,63 @@ async def get_publication(adapter, ctx, publication_id: PublicationId) -> Public
         if row is None:
             raise _missing("publication")
         return _publication(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+def _conversation(row: dict) -> Conversation:
+    return Conversation(
+        id=ConversationId(row["id"]),
+        account_id=ConnectedAccountId(row["account_id"]),
+        network=NetworkId(str(row["network"])),
+        external_id=str(row["external_id"]),
+        visibility=Visibility(str(row["visibility"])),
+        started_at=row["started_at"],
+        last_activity_at=row["last_activity_at"],
+        status=ThreadStatus(str(row["status"])),
+        reply_window_ends_at=row["reply_window_ends_at"],
+    )
+
+
+async def upsert_conversation(adapter, ctx, conversation: Conversation) -> ConversationId:
+    """One thread per account and external id. A second insert keeps the first row.
+
+    Status and visibility stay as stored. Intake must not unblock a thread or
+    change who can see it. A later activity time and a reported window end
+    are recorded.
+    """
+
+    async def work(session):
+        row = await session.fetch_one(
+            "insert into conv_threads (id, tenant_id, account_id, network, external_id, "
+            "visibility, status, started_at, last_activity_at, reply_window_ends_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, account_id, external_id) do update set "
+            "last_activity_at = greatest(conv_threads.last_activity_at, excluded.last_activity_at), "
+            "reply_window_ends_at = coalesce("
+            "excluded.reply_window_ends_at, conv_threads.reply_window_ends_at) "
+            "returning id",
+            (
+                conversation.id, ctx.tenant_id, conversation.account_id,
+                str(conversation.network), conversation.external_id,
+                conversation.visibility.value, conversation.status.value,
+                conversation.started_at, conversation.last_activity_at,
+                conversation.reply_window_ends_at,
+            ),
+        )
+        return ConversationId(row["id"])
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def get_conversation(adapter, ctx, conversation_id: ConversationId) -> Conversation:
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_threads where id = %s", (conversation_id,),
+        )
+        if row is None:
+            raise _missing("conversation")
+        return _conversation(row)
 
     return await _db(adapter).transaction(ctx, work)
 

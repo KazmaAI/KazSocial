@@ -14,8 +14,8 @@ from datetime import datetime, timedelta, timezone
 from kazmax.kernel.errors import ConfigError, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, IntakeCursor, IntakeReceive, Interaction, InteractionId, NetworkId,
-    NetworkPerson, NetworkPersonId, Visibility,
+    ConnectedAccountId, Conversation, ConversationId, IntakeCursor, IntakeReceive, Interaction,
+    InteractionId, NetworkId, NetworkPerson, NetworkPersonId, Visibility,
 )
 
 _STREAM = "intake"
@@ -123,12 +123,21 @@ class Host:
                 last_seen=item.occurred_at, display_name=item.display_name, language=item.language,
             ))
             expires = now + timedelta(days=1) if item.visibility is Visibility.PRIVATE else None
+            conversation_id = None
+            if item.conversation_external_id:
+                conversation_id = await self._conversations.upsert_conversation(ctx, Conversation(
+                    id=ConversationId(new_id()), account_id=ConnectedAccountId(account.id),
+                    network=NetworkId(str(account.network)),
+                    external_id=str(item.conversation_external_id), visibility=item.visibility,
+                    started_at=item.occurred_at, last_activity_at=item.occurred_at,
+                ))
             stored.append(Interaction(
                 id=InteractionId(new_id()), account_id=ConnectedAccountId(account.id),
                 network=NetworkId(str(account.network)), kind=item.kind, external_id=item.external_id,
                 visibility=item.visibility, occurred_at=item.occurred_at, received_at=now,
-                person_id=person_id, text=item.text, language=item.language,
-                in_reply_to_external_id=item.in_reply_to_external_id, text_expires_at=expires,
+                person_id=person_id, conversation_id=conversation_id, text=item.text,
+                language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
+                text_expires_at=expires,
             ))
         cursor_id = new_id() if previous is None else previous.id
         await self._conversations.advance_intake(ctx, IntakeCursor(

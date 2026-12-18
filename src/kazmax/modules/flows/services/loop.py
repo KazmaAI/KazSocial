@@ -16,17 +16,17 @@ from zoneinfo import ZoneInfo
 from kazmax.kernel.context import Context
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import ConfigError, PolicyRefused, not_wired
+from kazmax.kernel.errors import ConfigError, NotWired, PolicyRefused, not_wired
 from kazmax.kernel.fence import FenceSource, FencedText
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
 from kazmax.modules.agent.ports import AgentRequest
 from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, ConversationId, ConversationStorePort, Draft, DraftBrief, DraftId,
-    DraftState, DraftVersion, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
-    Publication, PublicationState, Visibility, content_digest, floor_gap,
-    floor_verdict_problem, network_floors,
+    ConnectedAccountId, ConversationStorePort, Draft, DraftBrief, DraftId,
+    DraftState, DraftVersion, InteractionId, MessageTemplateId, NetworkPersonId, OutgoingContent,
+    ProposedAction, Publication, PublicationState, ReplyWindow, ThreadStatus, Visibility,
+    content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
 from kazmax.modules.effects.ports import (
     IN_FLIGHT_EFFECT, STALE_EFFECT, EffectIntent, EffectStatus,
@@ -57,6 +57,27 @@ _PUBLIC = frozenset({
 #: A closed approval that must not send. The waiting run is refused.
 #: Superseded and escalated are not here: the run stays for a replacement.
 _CLOSED = frozenset({"rejected", "expired", "cancelled", "changes_requested"})
+_PRIVATE_REFUSAL = {
+    "flows.send_private": (
+        "The private send does not match this person and account. "
+        "الإرسال الخاص لا يطابق هذا الشخص وهذا الحساب."
+    ),
+    "conversations.floor.private_opt_out": (
+        "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد."
+    ),
+    "conversations.person.restricted": (
+        "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد."
+    ),
+    "conversations.person.unreadable": (
+        "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد."
+    ),
+    "conversations.floor.reply_window": (
+        "The reply window is closed. نافذة الرد مغلقة."
+    ),
+    "runtime.dispatch": (
+        "The private conversation has no id. المحادثة الخاصة بلا معرّف."
+    ),
+}
 
 
 class FlowService:
@@ -253,7 +274,6 @@ class FlowService:
         The wording is the draft. The result is what the network did. Expired
         private text stays the job ``clear_expired_private_text``.
         """
-        del account_id
         draft = await self._conversations.get_draft(ctx, draft_id)
         if draft.in_reply_to is None:
             raise PolicyRefused(
@@ -267,16 +287,22 @@ class FlowService:
         flow = await self._store.get_flow(ctx, matched[0]) if matched else None
         _run_id, result = await self._send(
             ctx, interaction, draft, version, flow, "flows.send_private",
-            "conversations.send_private", person_id=person_id,
+            "conversations.send_private", person_id=person_id, account_id=account_id,
         )
         return result
 
     async def _send(
         self, ctx, interaction, draft, version, flow, flow_action: str, network_action: str,
-        person_id=None,
+        person_id=None, account_id=None,
     ):
         """Ask the governor, then send through the effect journal. A refusal is recorded."""
         self._refuse_public(interaction, network_action)
+        if network_action == "conversations.send_private":
+            self._refuse_private(await self._private_problem(
+                ctx, interaction.account_id if account_id is None else account_id,
+                interaction.person_id if person_id is None else person_id,
+                interaction, draft, version,
+            ))
         use = UseKind.PRIVATE_MESSAGE if network_action == "conversations.send_private" else (
             UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
         )
@@ -349,10 +375,14 @@ class FlowService:
         draft = await self._conversations.get_draft(ctx, waiting.draft_id)
         version = (await self._conversations.versions(ctx, waiting.draft_id))[-1]
         network_action = _NETWORK_ACTION.get(str(waiting.action_id), "conversations.reply")
+        audience = waiting.person_id or interaction.person_id
+        if network_action == "conversations.send_private":
+            self._refuse_private(await self._private_problem(
+                ctx, interaction.account_id, audience, interaction, draft, version,
+            ))
         use = UseKind.PRIVATE_MESSAGE if network_action == "conversations.send_private" else (
             UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
         )
-        audience = waiting.person_id or interaction.person_id
         proposed = ProposedAction(
             action=network_action, account_id=interaction.account_id,
             interaction_id=interaction.id, person_id=audience, text=version.text,
@@ -643,7 +673,9 @@ class FlowService:
 
         async def act(record):
             content = OutgoingContent(
-                text=version.text, language=version.language, extras={"effect_id": record.id},
+                text=version.text, language=version.language,
+                template_id=None if network_action != "conversations.send_private" else _template_id(version),
+                extras={"effect_id": record.id},
             )
             await self._conversations.record_publication(ctx, Publication(
                 id=publication_id, account_id=interaction.account_id, action=network_action,
@@ -682,6 +714,16 @@ class FlowService:
         """
         if not await self._outward_open(ctx, interaction, network_action):
             return "The action is switched off. الإجراء متوقف."
+        if network_action == "conversations.send_private":
+            problem = await self._private_problem(
+                ctx, interaction.account_id,
+                audience or getattr(interaction, "person_id", None),
+                interaction, draft, version,
+            )
+            if problem:
+                return _PRIVATE_REFUSAL.get(
+                    problem, "The private send is not allowed. الإرسال الخاص غير مسموح.",
+                )
         for person_id in _person_ids(audience, getattr(interaction, "person_id", None)):
             if await self._person_closed(ctx, person_id):
                 return (
@@ -826,6 +868,116 @@ class FlowService:
             for row in rows
         )
 
+    async def _private_problem(self, ctx, account_id, person_id, interaction, draft, version) -> str | None:
+        """Why this private send must not be permitted. None means it may be asked.
+
+        The draft, the interaction, the account, the person and the thread are
+        one send. The shared opt-out, reply window and approved template are
+        read before a permit. A conversation-role network with no stored thread
+        is a refusal, not an unknown network outcome.
+        """
+        if (
+            account_id != interaction.account_id
+            or getattr(draft, "account_id", None) != interaction.account_id
+            or person_id != getattr(interaction, "person_id", None)
+            or person_id is None
+        ):
+            return "flows.send_private"
+        if getattr(draft, "conversation_id", None) != getattr(interaction, "conversation_id", None):
+            return "flows.send_private"
+        closed = await self._person_closed(ctx, person_id)
+        if closed:
+            return closed
+        try:
+            person = await self._conversations.get_person(ctx, person_id)
+        except (ConfigError, NotWired):
+            return "conversations.person.unreadable"
+        if (
+            person.account_id != interaction.account_id
+            or str(person.network) != str(interaction.network)
+        ):
+            return "flows.send_private"
+        thread = None
+        if interaction.conversation_id is not None:
+            try:
+                thread = await self._conversations.get_conversation(ctx, interaction.conversation_id)
+            except (ConfigError, NotWired):
+                return "runtime.dispatch"
+            if (
+                thread.account_id != interaction.account_id
+                or str(thread.network) != str(interaction.network)
+                or (
+                    interaction.visibility is Visibility.PRIVATE
+                    and thread.visibility is not Visibility.PRIVATE
+                )
+                or thread.status is ThreadStatus.BLOCKED
+            ):
+                return "flows.send_private"
+        try:
+            account = await self._conversations.get_account(ctx, interaction.account_id)
+            _method, role = self._binding(str(account.network), "conversations.send_private")
+        except (ConfigError, NotWired, PolicyRefused):
+            return "runtime.dispatch"
+        if role == "conversation" and thread is None:
+            return "runtime.dispatch"
+        template = _template_id(version)
+        if template is False:
+            return "conversations.floor.reply_window"
+        try:
+            adapter = self._adapter_for(str(account.network))
+            caps = getattr(adapter, "capabilities", None)
+            if caps is None:
+                return "conversations.floor.reply_window"
+            found = await caps(ctx, account.id)
+        except (ConfigError, NotWired, PolicyRefused):
+            return "conversations.floor.reply_window"
+        except Exception:
+            return "conversations.floor.reply_window"
+        if getattr(found, "private_messages", False) is not True:
+            return "flows.send_private"
+        if template is not None and getattr(found, "approved_templates", False) is not True:
+            return "conversations.floor.reply_window"
+        status = None
+        if template is not None:
+            if not await self._sql_true(
+                ctx, "select kazmax_template_send_allowed(%s, %s, %s)",
+                (ctx.tenant_id, account.id, template),
+            ):
+                return "conversations.floor.reply_window"
+            status = "approved"
+        kind = account.reply_window.value
+        if (
+            getattr(found, "reply_window", True) is not True
+            and account.reply_window is not ReplyWindow.TIMED
+        ):
+            kind = ReplyWindow.NONE.value
+        window = None if thread is None else thread.reply_window_ends_at
+        if not await self._sql_true(
+            ctx, "select kazmax_private_send_allowed(%s, %s, %s, %s)",
+            (window, status, datetime.now(timezone.utc), kind),
+        ):
+            return "conversations.floor.reply_window"
+        return None
+
+    async def _sql_true(self, ctx, sql: str, args) -> bool:
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            return await session.fetch_value(sql, args)
+
+        return await database.transaction(ctx, work) is True
+
+    @staticmethod
+    def _refuse_private(problem: str | None) -> None:
+        if not problem:
+            return
+        raise PolicyRefused(
+            _PRIVATE_REFUSAL.get(
+                problem, "The private send is not allowed. الإرسال الخاص غير مسموح.",
+            ),
+            policy_id=problem,
+        )
+
     @staticmethod
     def _refuse_public(interaction, network_action: str) -> None:
         if getattr(interaction, "visibility", None) is Visibility.PRIVATE and network_action in _PUBLIC:
@@ -904,6 +1056,17 @@ def _delivery_key(interaction) -> str:
     return hashlib.sha256(
         f"{interaction.account_id}:{interaction.external_id}".encode(),
     ).hexdigest()
+
+
+def _template_id(version):
+    """The draft's template, None when it names none, False when the id is not a uuid."""
+    raw = dict(getattr(version, "extras", {}) or {}).get("template_id")
+    if raw in (None, ""):
+        return None
+    try:
+        return MessageTemplateId(UUID(str(raw)))
+    except (TypeError, ValueError):
+        return False
 
 
 def _person_ids(*ids):
