@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 67 | 4 | 63 |
+| conversations | 67 | 6 | 61 |
 | evals | 41 | 0 | 41 |
 | flows | 20 | 6 | 14 |
 | governor | 161 | 14 | 147 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 15 | 6 | 9 |
-| **all** | **2699** | **112** | **2587** |
+| **all** | **2699** | **114** | **2585** |
 
 ## core
 
@@ -1985,14 +1985,14 @@ calling it raises `NotWired`.
 | `conversations.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.snooze` |
 | `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazmax.modules.conversations.services.inbox:InboxService.set_status` |
 | `conversations.intake.advance` | Advance an intake cursor with the interactions it covers | تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.advance_intake` |
-| `conversations.job.clear_expired_private_text` | Clear expired private text | مسح النص الخاص المنتهي | stub | `py:kazmax.modules.conversations.services.private:PrivateTextService.clear_expired_private_text` |
+| `conversations.job.clear_expired_private_text` | Clear expired private text | مسح النص الخاص المنتهي | wired | `py:kazmax.modules.conversations.services.private:PrivateTextService.clear_expired_private_text` |
 | `conversations.job.deletion_deadline` | Check the 24-hour deletion limit | فحص مهلة الحذف البالغة 24 ساعة | stub | `py:kazmax.modules.conversations.services.private:PrivateTextService.check_deletion_deadline` |
 | `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazmax.modules.conversations.adapters.simulated:SimulatedNetwork` |
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazmax.modules.conversations.ports:NetworkPort` |
 | `conversations.people.subject_digest` | Digest of a person for consent | بصمة الشخص للموافقة | stub | `py:kazmax.modules.conversations.services.private:PeopleService.subject_digest` |
 | `conversations.person_counts` | How often a person interacted, by kind | عدد تفاعلات الشخص حسب النوع | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.person_interactions` |
 | `conversations.private.opt_out` | Honour a request to stop private messages | احترام طلب إيقاف الرسائل الخاصة | wired | `py:kazmax.modules.conversations.services.private:ThreadService.opt_out` |
-| `conversations.private.release_text` | Release one interaction's private text | تحرير نص تفاعل واحد | stub | `py:kazmax.modules.conversations.ports:ConversationStorePort.release_interaction_text` |
+| `conversations.private.release_text` | Release one interaction's private text | تحرير نص تفاعل واحد | wired | `py:kazmax.modules.conversations.ports:ConversationStorePort.release_interaction_text` |
 | `conversations.publication.get` | Show a publication | عرض سجل نشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publication` |
 | `conversations.publication.list` | List publications | عرض سجلات النشر | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.publications` |
 | `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazmax.modules.conversations.adapters.in_memory:InMemoryConversationStore` |

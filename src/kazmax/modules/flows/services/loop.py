@@ -321,6 +321,7 @@ class FlowService:
                 interaction_id=interaction.id, account_id=interaction.account_id,
                 person_id=audience, draft_id=draft.id, decision_id=decision.id,
             ))
+            await self._release_inbound(ctx, interaction.id)
             floor = decision.floor_ids[0] if decision.floor_ids else (
                 decision.step.value if decision.step else "governor.decide"
             )
@@ -344,6 +345,7 @@ class FlowService:
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
             await self._store.release_answer(ctx, interaction.account_id, post_key)
             await self._store.start_run(ctx, run)
+            await self._release_inbound(ctx, interaction.id)
             return run.id, result
         run = FlowRun(
             id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
@@ -352,6 +354,8 @@ class FlowService:
             answer_id=answer_id,
         )
         await self._store.start_run(ctx, run)
+        if status is FlowRunStatus.DONE:
+            await self._release_inbound(ctx, interaction.id)
         if (
             status is FlowRunStatus.DONE
             and decision.approval_request_id is not None
@@ -411,6 +415,8 @@ class FlowService:
             and decision.approval_request_id is not None
         ):
             await self._approvals.mark_sent(ctx, decision.approval_request_id)
+        if status is not FlowRunStatus.UNKNOWN:
+            await self._release_inbound(ctx, interaction.id)
         return result
 
     async def _runs_for_interaction(self, ctx, interaction_id):
@@ -649,6 +655,7 @@ class FlowService:
             interaction_id=interaction.id, account_id=interaction.account_id, person_id=audience,
             draft_id=draft.id, decision_id=decision.id, answer_id=answer.id,
         ), answer)
+        await self._release_inbound(ctx, interaction.id)
         return run_id, None
 
     async def _deliver(self, ctx, interaction, draft, version, network_action, audience, permit):
@@ -798,6 +805,14 @@ class FlowService:
         if record.status is EffectStatus.RECONCILED_ABSENT:
             await self._store.release_answer(ctx, interaction.account_id, post_key)
 
+    async def _release_inbound(self, ctx, interaction_id) -> None:
+        """Temporary private text does not stay after a handled or refused reply.
+
+        An unknown send keeps the text until its expiry. The cleanup job clears
+        that row.
+        """
+        await self._conversations.release_interaction_text(ctx, interaction_id)
+
     async def _keep_draft(self, ctx, interaction, flow):
         """Store a draft and do not send it. ``flows.draft`` is not a public reply."""
         outside = FencedText(
@@ -828,6 +843,7 @@ class FlowService:
             ask_kind=AskKind.TASK, interaction_id=interaction.id, account_id=interaction.account_id,
             person_id=interaction.person_id, draft_id=draft.id,
         ))
+        await self._release_inbound(ctx, interaction.id)
         return run_id
 
     async def _conditions(self, ctx, flow, interaction, account) -> bool:

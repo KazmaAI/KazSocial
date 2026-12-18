@@ -157,6 +157,7 @@ OPTIONS: tuple[Option, ...] = (
     Option("conversations.job.clear_expired_private_text", _M,
            B("Clear expired private text", "مسح النص الخاص المنتهي"),
            f"{_P}.services.private:PrivateTextService.clear_expired_private_text",
+           status=Status.WIRED,
            notes="The job only. A handled reply releases that one interaction."),
     Option("conversations.job.deletion_deadline", _M,
            B("Check the 24-hour deletion limit", "فحص مهلة الحذف البالغة 24 ساعة"),
@@ -166,6 +167,7 @@ OPTIONS: tuple[Option, ...] = (
     Option("conversations.private.release_text", _M,
            B("Release one interaction's private text", "تحرير نص تفاعل واحد"),
            f"{_P}.ports:ConversationStorePort.release_interaction_text",
+           status=Status.WIRED,
            notes="Clears a private row unless consent is valid. "
                  "Flows call it when a reply is handled or refused."),
     Option("conversations.approval.publish", _M, B("Approval of publishing", "اعتماد النشر"),

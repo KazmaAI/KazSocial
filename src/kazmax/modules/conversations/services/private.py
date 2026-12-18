@@ -90,8 +90,8 @@ class PrivateTextService:
         self._store = store
 
     async def clear_expired_private_text(self, ctx: Context) -> int:
-        """How many private texts were cleared. Flows asks the store port for the same work."""
-        not_wired("conversations.job.clear_expired_private_text")
+        """How many private texts were cleared. A read clears one expired row too."""
+        return await self._store.clear_expired_private_text(ctx)
 
     async def check_deletion_deadline(self, ctx: Context) -> int:
         """Rows still unhandled, or handled more than 24 hours after they were received.

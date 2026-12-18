@@ -84,6 +84,15 @@ stored interaction once. A claim older than 60 seconds can be claimed again.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
+Finding 16 is settled. Private text without consent is kept only until
+`kazmax_private_text_max_age`. A setting of 0 stores the interaction with
+empty text, so intake does not ask for a day the organisation refused. A
+missing expiry uses that cap. A longer request is shortened. A read of an
+expired row clears it, and the job clears the rows nobody read. Consent, a
+public row and an expiry that has not passed stay. A handled or refused
+interaction releases its text. A model failure does not, so the retry still
+has the words. An unknown send keeps the text until the cap. Two reads of
+one expired row overlap on its lock and leave the text clear.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -93,7 +102,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,063 pass, including the schema load when
+- **Tests:** 2,069 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -101,7 +110,7 @@ Personal path adds Bluesky with `add_module`.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,699 options in the
-  catalogue (112 wired). `profiles.load`, `profiles.validate`,
+  catalogue (114 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
@@ -699,6 +708,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 16. Private text without consent follows
+  the organisation's cap. A setting of 0 stores no text. A read and the
+  job clear an expired row. Handling and refusal release it. A model
+  failure keeps it for the retry. 2,069 tests. 2,699 options, 114 wired.
+  The schema loaded. Next: high finding 17, reconciliation cannot
+  overwrite the wrong effect.
 - **18 Dec 2026**, step 14 finding 15. A committed cursor stores pending
   work with each interaction. A model failure does not skip the rest, and
   a replay hands the stored id. Two workers claim each row once. 2,063

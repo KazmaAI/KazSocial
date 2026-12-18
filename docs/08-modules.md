@@ -988,11 +988,19 @@ or monitoring of a protest, a rally or a community organising meeting.
    gone, the guard clears the text and lets the update through. It raises
    only when the update itself writes text without a right to keep it.
    `conversations.job.clear_expired_private_text` clears only expired rows.
+   A read of one expired row clears that row, so the text is not returned
+   and does not stay for a later select. The expiry is
+   `kazmax_private_text_max_age`, not a fixed day. A setting of 0 stores
+   the interaction with empty text, and intake still succeeds. A missing
+   expiry uses the cap. A longer request is shortened to it. A shorter
+   request is kept.
    `ConversationStorePort.release_interaction_text` clears one private
    interaction unless consent is valid. It does not touch a public row.
    An expiry alone does not keep the private text. Flows ask
-   for that release when a reply is handled or refused. A dismissal asks
-   for it too.
+   for that release when a reply is handled or refused. Intake asks for
+   it when the work will not be retried. A model failure does not, so the
+   retry still has the text. An unknown send keeps the text until the cap.
+   A dismissal asks for it too.
 2. **Outbound direct messages and outbound X Chat messages** are not
    interactions. They are `conv_publications` of the draft that was sent.
    The text is `conv_draft_versions.text`, which the organisation wrote.
@@ -1250,7 +1258,7 @@ is not stored. Join and leave events are not stored.
 | `x.workflow.chat.settings_update` | `(ctx, account_id, settings) -> EffectResult` | Stays. |
 | `x.workflow.policy.dm` | the policy class | Stays. It may add opt-out words. It cannot remove the floor words. |
 | Port `save_dm_conversation`, `save_dm_event`, `dm_event_records`, `save_chat_conversation`, `chat_conversation_record`, `save_chat_message`, `chat_message_records` | removed with the tables | `ConversationStorePort` for the shared rows. `save_chat_state` and `chat_state` for `x_chat_state`. |
-| `conversations.job.clear_expired_private_text` | `(ctx) -> int` | New. The store port has the same method. Flows asks the port. |
+| `conversations.job.clear_expired_private_text` | `(ctx) -> int` | Wired. It clears expired private text that has no consent. A read clears one such row. |
 | `conversations.people.subject_digest` | `(ctx, network, external_user_id) -> bytes` | New. The vault holds the key. |
 
 ### Operator list read on 17 Dec 2026

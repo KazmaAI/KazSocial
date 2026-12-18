@@ -9,13 +9,13 @@ flow service that was injected.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, IntakeCursor, IntakeReceive, Interaction,
-    InteractionId, NetworkId, NetworkPerson, NetworkPersonId, Visibility,
+    InteractionId, NetworkId, NetworkPerson, NetworkPersonId,
 )
 
 _STREAM = "intake"
@@ -122,7 +122,6 @@ class Host:
                 handle=item.handle or item.external_user_id, first_seen=item.occurred_at,
                 last_seen=item.occurred_at, display_name=item.display_name, language=item.language,
             ))
-            expires = now + timedelta(days=1) if item.visibility is Visibility.PRIVATE else None
             conversation_id = None
             if item.conversation_external_id:
                 conversation_id = await self._conversations.upsert_conversation(ctx, Conversation(
@@ -137,7 +136,6 @@ class Host:
                 visibility=item.visibility, occurred_at=item.occurred_at, received_at=now,
                 person_id=person_id, conversation_id=conversation_id, text=item.text,
                 language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
-                text_expires_at=expires,
             ))
         cursor_id = new_id() if previous is None else previous.id
         await self._conversations.advance_intake(ctx, IntakeCursor(
@@ -159,6 +157,7 @@ class Host:
             try:
                 ran = await self._hand(ctx, interaction_id)
             except PolicyRefused:
+                await self._conversations.release_interaction_text(ctx, interaction_id)
                 await self._conversations.finish_intake_work(ctx, interaction_id)
                 continue
             except KillSwitchEngaged:
@@ -168,6 +167,7 @@ class Host:
                 await self._conversations.release_intake_work(ctx, interaction_id)
                 skipped.add(interaction_id)
                 continue
+            await self._conversations.release_interaction_text(ctx, interaction_id)
             await self._conversations.finish_intake_work(ctx, interaction_id)
             if ran:
                 handed += 1

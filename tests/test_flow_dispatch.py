@@ -48,6 +48,9 @@ class _People:
         self.drafts.append(draft)
         return draft.id
 
+    async def release_interaction_text(self, ctx, interaction_id):
+        del ctx, interaction_id
+
 
 class _FlowStore:
     def __init__(self, flow: Flow) -> None:

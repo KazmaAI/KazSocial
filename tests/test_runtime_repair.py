@@ -3023,6 +3023,332 @@ async def _cursor_claim_race(ready: SimpleNamespace) -> None:
     assert cursor == "race-past"
 
 
+_READ_TENANT = "00000000-0000-7000-8000-0000000001e1"
+_READ_WORKSPACE = "00000000-0000-7000-8000-0000000001e2"
+_ZERO_TENANT = "00000000-0000-7000-8000-0000000001e3"
+_ZERO_WORKSPACE = "00000000-0000-7000-8000-0000000001e4"
+_CAP_TENANT = "00000000-0000-7000-8000-0000000001e5"
+_CAP_WORKSPACE = "00000000-0000-7000-8000-0000000001e6"
+_REL_TENANT = "00000000-0000-7000-8000-0000000001e7"
+_REL_WORKSPACE = "00000000-0000-7000-8000-0000000001e8"
+
+
+def test_a_read_clears_private_text_after_its_expiry(ready: SimpleNamespace) -> None:
+    """A private row with no consent stays readable after expiry until something updates it.
+
+    The review's failure: the guard runs on insert and update only. Time passing
+    is not an update, so a later read still returns the text.
+    """
+    run(_read_clears_expired(ready))
+
+
+def test_the_cleanup_job_clears_only_expired_text_without_consent(ready: SimpleNamespace) -> None:
+    """The scheduled clear removes expired private text that nobody has read.
+
+    Consent, a public row and an expiry that has not passed stay. A second
+    pass clears nothing.
+    """
+    run(_job_clears_expired(ready))
+
+
+def test_immediate_removal_stores_the_interaction_and_not_the_text(ready: SimpleNamespace) -> None:
+    """A cap of 0 days is immediate removal. Intake must not fail by asking for one day."""
+    run(_immediate_removal(ready))
+
+
+def test_the_expiry_is_the_organisations_cap(ready: SimpleNamespace) -> None:
+    """A cap of 7 days keeps temporary text for 7 days, not a fixed day."""
+    run(_cap_is_seven_days(ready))
+
+
+def test_handling_and_refusal_release_private_text(ready: SimpleNamespace) -> None:
+    """A handled or refused private interaction drops its text. A model failure keeps it.
+
+    The retry still has the words. A public row is not released.
+    """
+    run(_release_after_handling(ready))
+
+
+def test_two_reads_of_one_expired_row_clear_it_once(ready: SimpleNamespace) -> None:
+    """Two connections read one expired row. The second waits on the first's lock.
+
+    Both finish, and the text is gone.
+    """
+    run(_two_reads_clear(ready))
+
+
+class _Boom:
+    async def run(self, ctx, interaction_id):
+        del ctx, interaction_id
+        raise RuntimeError("model failed")
+
+
+class _RefuseFlow:
+    async def run(self, ctx, interaction_id):
+        del ctx, interaction_id
+        raise PolicyRefused(
+            "No flow matches this interaction. لا تدفق يطابق هذا التفاعل.",
+            policy_id="flows.match",
+        )
+
+
+async def _set_days(ready: SimpleNamespace, tenant: str, days: int) -> None:
+    await ready.migrator.execute(
+        "insert into tenant_settings (id, tenant_id, key, value) values "
+        f"('{new_id()}', '{tenant}', 'conversations.private_text.max_days', to_jsonb({int(days)})) "
+        "on conflict (tenant_id, key) do update set value = excluded.value"
+    )
+
+
+async def _stored_row(ready, ctx, external_id: str):
+    return await ready.app.transaction(
+        ctx, lambda session: session.fetch_one(
+            "select id, text, text_expires_at from conv_interactions where external_id = %s",
+            (external_id,),
+        ),
+    )
+
+
+async def _age_private_text(ready: SimpleNamespace, interaction_id) -> None:
+    await ready.migrator.execute(
+        "alter table conv_interactions disable trigger conv_interactions_private_text"
+    )
+    try:
+        await ready.migrator.execute(
+            "update conv_interactions set text_expires_at = now() - interval '1 minute' "
+            f"where id = '{interaction_id}'"
+        )
+    finally:
+        await ready.migrator.execute(
+            "alter table conv_interactions enable trigger conv_interactions_private_text"
+        )
+
+
+async def _private_intake(store, ctx, account_id, external_id: str, text: str, now: datetime, *,
+                          consent=None, public: bool = False):
+    interaction = Interaction(
+        id=InteractionId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention" if public else "conversations.private_message",
+        external_id=external_id,
+        visibility=Visibility.PUBLIC if public else Visibility.PRIVATE,
+        occurred_at=now, received_at=now, text=text, language="en",
+        text_expires_at=None if public else now + timedelta(days=1),
+        consent_record_id=consent,
+    )
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream=f"keep-{external_id}",
+        receive_via=IntakeReceive.POLLING, cursor="1", last_polled_at=now,
+    ), (interaction,))
+    return interaction.id
+
+
+async def _read_clears_expired(ready: SimpleNamespace) -> None:
+    ctx, store = await _skip_org(ready, _READ_TENANT, _READ_WORKSPACE, "keep-read")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-read", handle="read",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    external = f"secret-{uuid4().hex[:8]}"
+    interaction_id = await _private_intake(store, ctx, account, external, "secret words", now)
+    before = await _stored_row(ready, ctx, external)
+    assert before["text"] == "secret words"
+    await _age_private_text(ready, interaction_id)
+    aged = await _stored_row(ready, ctx, external)
+    assert aged["text"] == "secret words"
+    found = await store.get_interaction(ctx, interaction_id)
+    assert found.text == ""
+    after = await _stored_row(ready, ctx, external)
+    assert after["text"] == ""
+
+
+async def _job_clears_expired(ready: SimpleNamespace) -> None:
+    from kazmax.modules.conversations.services.private import PrivateTextService
+
+    ctx, store = await _skip_org(ready, _READ_TENANT, _READ_WORKSPACE, "keep-read")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-job-{uuid4().hex[:6]}", handle="job",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person = await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account, network=NetworkId("x.network"),
+        external_user_id=f"user-job-{uuid4().hex[:6]}", handle="ann",
+        first_seen=now, last_seen=now,
+    ))
+    consent = new_id()
+    await ready.migrator.execute(
+        f"update conv_people set subject_key_hash = decode('01020304', 'hex') where id = '{person}'"
+    )
+    await ready.migrator.execute(
+        "insert into consent_records (id, tenant_id, subject_kind, subject_key_hash, purpose, "
+        "granted) values ("
+        f"'{consent}', '{_READ_TENANT}', 'audience_person', decode('01020304', 'hex'), "
+        "'store_private_text', true)"
+    )
+    expired = f"exp-{uuid4().hex[:8]}"
+    kept = f"consent-{uuid4().hex[:8]}"
+    fresh = f"fresh-{uuid4().hex[:8]}"
+    public = f"pub-{uuid4().hex[:8]}"
+    expired_id = await _private_intake(store, ctx, account, expired, "secret words", now)
+    consented = Interaction(
+        id=InteractionId(new_id()), account_id=account, network=NetworkId("x.network"),
+        kind="conversations.private_message", external_id=kept, visibility=Visibility.PRIVATE,
+        occurred_at=now, received_at=now, person_id=person, text="kept words", language="en",
+        text_expires_at=now + timedelta(days=1), consent_record_id=consent,
+    )
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account, stream=f"keep-{kept}",
+        receive_via=IntakeReceive.POLLING, cursor="1", last_polled_at=now,
+    ), (consented,))
+    await _private_intake(store, ctx, account, fresh, "still kept", now)
+    await _private_intake(store, ctx, account, public, "public words", now, public=True)
+    await _age_private_text(ready, expired_id)
+    await _age_private_text(ready, consented.id)
+    cleared = await PrivateTextService(store).clear_expired_private_text(ctx)
+    assert cleared == 1
+    assert (await _stored_row(ready, ctx, expired))["text"] == ""
+    assert (await _stored_row(ready, ctx, kept))["text"] == "kept words"
+    assert (await _stored_row(ready, ctx, fresh))["text"] == "still kept"
+    assert (await _stored_row(ready, ctx, public))["text"] == "public words"
+    assert await PrivateTextService(store).clear_expired_private_text(ctx) == 0
+    await store.release_interaction_text(ctx, consented.id)
+    assert (await _stored_row(ready, ctx, kept))["text"] == "kept words"
+    fresh_row = await _stored_row(ready, ctx, fresh)
+    await store.release_interaction_text(ctx, fresh_row["id"])
+    assert (await _stored_row(ready, ctx, fresh))["text"] == ""
+
+
+async def _poll_private(ready, ctx, store, account, text: str, flows):
+    account_row = await store.get_account(ctx, account)
+    external = f"in-{uuid4().hex[:8]}"
+    item = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account_row.external_id,
+        kind="conversations.private_message", external_id=external,
+        external_user_id=f"user-{uuid4().hex[:6]}", occurred_at=datetime.now(timezone.utc),
+        visibility=Visibility.PRIVATE, text=text, handle="ann",
+    )
+    host = Host(_Registry(_RepeatBatch((item,), f"cur-{external}")), store, flows)
+    await host.poll(ctx, account)
+    return await _stored_row(ready, ctx, external)
+
+
+async def _immediate_removal(ready: SimpleNamespace) -> None:
+    ctx, store = await _skip_org(ready, _ZERO_TENANT, _ZERO_WORKSPACE, "keep-zero")
+    await _set_days(ready, _ZERO_TENANT, 0)
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-zero", handle="zero",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    row = await _poll_private(ready, ctx, store, account, "do not keep", _Boom())
+    assert row is not None
+    assert row["text"] == ""
+
+
+async def _cap_is_seven_days(ready: SimpleNamespace) -> None:
+    ctx, store = await _skip_org(ready, _CAP_TENANT, _CAP_WORKSPACE, "keep-cap")
+    await _set_days(ready, _CAP_TENANT, 7)
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-cap", handle="cap",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    row = await _poll_private(ready, ctx, store, account, "for a week", _Boom())
+    assert row["text"] == "for a week"
+    expires = row["text_expires_at"]
+    assert expires > datetime.now(timezone.utc) + timedelta(days=6)
+    assert expires <= datetime.now(timezone.utc) + timedelta(days=7)
+
+
+async def _release_after_handling(ready: SimpleNamespace) -> None:
+    ctx, store = await _skip_org(ready, _REL_TENANT, _REL_WORKSPACE, "keep-rel")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-rel", handle="rel",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    account_row = await store.get_account(ctx, account)
+    private_id = f"rel-{uuid4().hex[:8]}"
+    public_id = f"pub-{uuid4().hex[:8]}"
+    moment = datetime.now(timezone.utc)
+    private = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account_row.external_id,
+        kind="conversations.private_message", external_id=private_id,
+        external_user_id="user-rel", occurred_at=moment, visibility=Visibility.PRIVATE,
+        text="temporary", handle="ann",
+    )
+    public = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account_row.external_id,
+        kind="conversations.mention", external_id=public_id,
+        external_user_id="user-rel-pub", occurred_at=moment, visibility=Visibility.PUBLIC,
+        text="visible", handle="bob",
+    )
+    host = Host(_Registry(_RepeatBatch((private, public), "rel-1")), store, _Flows())
+    assert await host.poll(ctx, account) == 2
+    assert (await _stored_row(ready, ctx, private_id))["text"] == ""
+    assert (await _stored_row(ready, ctx, public_id))["text"] == "visible"
+    refused = await _poll_private(ready, ctx, store, account, "refused words", _RefuseFlow())
+    assert refused["text"] == ""
+    failed = await _poll_private(ready, ctx, store, account, "retry words", _Boom())
+    assert failed["text"] == "retry words"
+
+
+async def _two_reads_clear(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    ctx, store = await _skip_org(ready, _READ_TENANT, _READ_WORKSPACE, "keep-read")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-race-{uuid4().hex[:6]}",
+        handle="race", status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    external = f"race-{uuid4().hex[:8]}"
+    interaction_id = await _private_intake(store, ctx, account, external, "race words", now)
+    await _age_private_text(ready, interaction_id)
+    dsn = ready.vault._values[_APP_REF]
+    holder = await psycopg.AsyncConnection.connect(dsn, autocommit=False)
+    task = None
+    committed = False
+    try:
+        await holder.execute("select set_config('kazmax.tenant_id', %s, true)", (_READ_TENANT,))
+        await holder.execute(
+            "select id from conv_interactions where id = %s for update", (interaction_id,),
+        )
+        task = asyncio.create_task(store.get_interaction(ctx, interaction_id))
+        seen = False
+        for _ in range(50):
+            waiting = await ready.migrator.fetch_text(
+                "select count(*)::text from pg_stat_activity "
+                "where wait_event_type = 'Lock' and query like '%%kazmax_read_interaction_text%%'"
+            )
+            if waiting not in (None, "", "0"):
+                seen = True
+                break
+            if task.done():
+                break
+            await asyncio.sleep(0.05)
+        assert seen is True
+        assert task.done() is False
+        await holder.commit()
+        committed = True
+        found = await asyncio.wait_for(task, 10)
+    finally:
+        if not committed:
+            await holder.rollback()
+        if task is not None and not task.done():
+            task.cancel()
+        await holder.close()
+    assert found.text == ""
+    assert (await _stored_row(ready, ctx, external))["text"] == ""
+
+
 async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:
     draft_id = DraftId(new_id())
     await store.create_draft(ctx, Draft(

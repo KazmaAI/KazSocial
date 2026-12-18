@@ -292,6 +292,10 @@ async def person_interactions(adapter, ctx, person_id, kinds: frozenset[str]) ->
 
 async def get_interaction(adapter, ctx, interaction_id: InteractionId) -> Interaction:
     async def work(session):
+        await session.execute(
+            "select kazmax_read_interaction_text(%s, %s)",
+            (ctx.tenant_id, interaction_id),
+        )
         row = await session.fetch_one(
             "select * from conv_interactions where id = %s", (interaction_id,),
         )
@@ -495,12 +499,45 @@ async def intake_cursor(adapter, ctx, account_id, stream: str):
     return await _db(adapter).transaction(ctx, work)
 
 
+async def _retained_private(session, ctx, item: Interaction, immediate: bool | None):
+    """How long private text without consent may stay.
+
+    The cap is ``kazmax_private_text_max_age``. Zero stores no text, so intake
+    does not ask for a day the organisation refused. A missing expiry uses the
+    cap. A longer request is shortened to it. A shorter request is kept.
+    """
+    if (
+        item.visibility is not Visibility.PRIVATE
+        or not item.text
+        or item.consent_record_id is not None
+    ):
+        return item.text, item.text_expires_at, immediate
+    if immediate is None:
+        immediate = bool(await session.fetch_value(
+            "select kazmax_private_text_max_age(%s) <= interval '0'",
+            (ctx.tenant_id,),
+        ))
+    if immediate:
+        return "", None, immediate
+    cap_end = await session.fetch_value(
+        "select least(%s::timestamptz, now()) + kazmax_private_text_max_age(%s) "
+        "- interval '1 second'",
+        (item.received_at, ctx.tenant_id),
+    )
+    expires = item.text_expires_at
+    if expires is None or expires > cap_end:
+        return item.text, cap_end, immediate
+    return item.text, expires, immediate
+
+
 async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...]):
     """Store the interactions, pending work for each stored id, and the cursor."""
 
     async def work(session):
         stored: list[InteractionId] = []
+        immediate: bool | None = None
         for item in interactions:
+            text, expires, immediate = await _retained_private(session, ctx, item, immediate)
             await session.execute(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
                 "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
@@ -510,8 +547,8 @@ async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple
                 (
                     item.id, ctx.tenant_id, item.account_id, str(item.network), item.kind,
                     item.external_id, item.visibility.value, item.occurred_at, item.received_at,
-                    item.person_id, item.conversation_id, item.text, item.consent_record_id,
-                    item.text_expires_at, item.language, item.in_reply_to_external_id,
+                    item.person_id, item.conversation_id, text, item.consent_record_id,
+                    expires, item.language, item.in_reply_to_external_id,
                 ),
             )
             row = await session.fetch_one(
@@ -576,6 +613,26 @@ async def finish_intake_work(adapter, ctx, interaction_id: InteractionId) -> Non
         await session.execute(
             "update conv_intake_work set status = 'done', claimed_at = null "
             "where tenant_id = %s and interaction_id = %s and status = 'claimed'",
+            (ctx.tenant_id, interaction_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def clear_expired_private_text(adapter, ctx) -> int:
+    async def work(session):
+        found = await session.fetch_value(
+            "select kazmax_clear_expired_private_text(%s)", (ctx.tenant_id,),
+        )
+        return int(found or 0)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def release_interaction_text(adapter, ctx, interaction_id: InteractionId) -> None:
+    async def work(session):
+        await session.execute(
+            "select kazmax_release_interaction_text(%s, %s)",
             (ctx.tenant_id, interaction_id),
         )
 
