@@ -406,13 +406,16 @@ def test_a_failed_install_refuses_and_leaves_the_rules_missing(ready: SimpleName
     from kazmax.modules.profiles.services.profiles import install_rules_at_start
 
     migrator = ready.migrator
-    source = Path("src/kazmax/modules/profiles/migrations/0004_rule_install.sql").read_text(encoding="utf-8")
+    source = Path(
+        "src/kazmax/modules/profiles/migrations/0009_module_catalog.sql",
+    ).read_text(encoding="utf-8")
     begin = source.index("create function kazmax_install_rules")
-    end = source.index("create or replace function kazmax_option_enabled")
+    end = source.index("create function kazmax_addition_catalog_problem")
     restore = "create or replace function " + source[begin + len("create function "):end]
     run(migrator.execute(
         "create or replace function kazmax_install_rules("
-        "p_locks jsonb, p_requires jsonb, p_bounds jsonb, p_public jsonb, p_modules jsonb) "
+        "p_locks jsonb, p_requires jsonb, p_bounds jsonb, p_public jsonb, "
+        "p_modules jsonb, p_catalog jsonb) "
         "returns void language plpgsql as $$ begin "
         "raise exception 'install failed on purpose'; end; $$;"
     ))

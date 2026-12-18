@@ -62,6 +62,11 @@ OPTIONS: tuple[Option, ...] = (
         "table:profile_module_requires",
     ),
     Option(
+        _M + ".table.profile_module_catalog", _M,
+        B("Table: module catalogue", "جدول: فهرس الوحدات"),
+        "table:profile_module_catalog",
+    ),
+    Option(
         _M + ".table.setting_bounds", _M,
         B("Table: setting floors", "جدول: حدود الإعدادات"),
         "table:setting_bounds",

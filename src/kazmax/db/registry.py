@@ -67,6 +67,7 @@ TABLES: dict[str, TableInfo] = {
     "profile_options": _t("profiles", D.ORGANISATION),
     "profile_locks": _g("profiles", D.SYSTEM),
     "profile_module_requires": _g("profiles", D.SYSTEM),
+    "profile_module_catalog": _g("profiles", D.SYSTEM),
     "setting_bounds": _g("profiles", D.SYSTEM),
     "profile_resets": _t("profiles", D.ORGANISATION),
     "public_actions": _g("profiles", D.SYSTEM),

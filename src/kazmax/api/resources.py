@@ -2754,6 +2754,9 @@ INTERNAL_TABLES: dict[str, str] = {
     "profile_options": "Not in the API yet: the profiles module's routes come with the api module.",
     "profile_locks": "Floors and held options. Not an organisation's rows.",
     "profile_module_requires": "Which module requires another. Not an organisation's rows.",
+    "profile_module_catalog": (
+        "Which option, input, network and profile a module owns. Not an organisation's rows."
+    ),
     "setting_bounds": "The numeric floor of a setting. Not an organisation's rows.",
     "profile_resets": "Not in the API yet: the profiles module's routes come with the api module.",
     "public_actions": "Action kinds that are public. Not an organisation's rows.",

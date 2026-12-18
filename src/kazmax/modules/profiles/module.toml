@@ -7,4 +7,4 @@ kernel = ">=0.1,<1"
 requires = ["storage", "tenancy"]
 prefixes = ["profiles."]
 table_prefixes = ["profile_"]
-global_tables = ["profile_locks", "profile_module_requires", "setting_bounds", "public_actions", "profile_rule_installs"]
+global_tables = ["profile_locks", "profile_module_requires", "profile_module_catalog", "setting_bounds", "public_actions", "profile_rule_installs"]

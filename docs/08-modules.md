@@ -589,7 +589,10 @@ including `governor.circuit.default` and `governor.public_approval`, and
 those cover the new network. The database reads the same function and
 refuses the whole call when a proposed setting differs. It also refuses a
 held option, a loosened floor, a missing input, or a module that is not
-installed. The same call again writes nothing. `remove_module` turns that
+installed. `profile_module_catalog` is the authority for which option,
+required input and network belong to a module. A caller that omits a
+dependency, sends an empty input list for a required input, or names
+another module's option is refused, and nothing is written. The same call again writes nothing. `remove_module` turns that
 module off and turns off the options that were on. It does not delete the
 organisation's rows. `kept_floors` stays true, so `kazmax_option_enabled`
 still answers the module's floors, and a later `add_module` can tell that
@@ -2146,6 +2149,11 @@ Still before wiring anything:
     to name it. The addition uses the same extends chain as `apply_profile`.
     Naming options does not drop an inherited input. A profile that does not
     name the module is not used to add it.
+    Finding 20 is settled. `profile_module_catalog` records each module's
+    options, shipped profiles, required inputs and network ids.
+    `kazmax_add_module` refuses a missing dependency and an input list that
+    is not the profile's. `kazmax_remove_module` refuses another module's
+    option and a list that leaves one of the module's options enabled.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -896,6 +896,7 @@ def add_module(
     resolved = replace(resolved, settings=written)
     write(_addition_sql(
         resolved, module_id, tenant_id, modules, inputs,
+        None if source is None else source.id,
     ))
     return resolved
 
@@ -906,6 +907,7 @@ def _addition_sql(
     tenant_id: str,
     installed: Sequence[ModuleInfo],
     inputs: Sequence[str],
+    profile_id: str | None,
 ) -> str:
     """The statement that inserts *resolved* beside the choices already stored."""
     if not _UUID.fullmatch(tenant_id):
@@ -913,12 +915,15 @@ def _addition_sql(
             "The organisation id is not valid.", "معرّف الجهة غير صالح.")))
     if not _SAFE.fullmatch(module_id):
         raise ProfileRefused(_unknown(module_id))
+    if profile_id is not None and not _SAFE.fullmatch(profile_id):
+        raise ProfileRefused(_unknown(profile_id))
+    named = "null" if profile_id is None else f"'{profile_id}'"
     present = _installed_json(installed)
     return (
         f"select kazmax_add_module('{tenant_id}', '{module_id}', "
         f"{_sql_list(resolved.modules)}, {_sql_list(resolved.stored_options)}, "
         f"{_sql_list(resolved.options_off)}, {_sql_settings(resolved.settings)}, "
-        f"{_sql_list(inputs)}, {present});"
+        f"{_sql_list(inputs)}, {present}, {named});"
     )
 
 
@@ -1162,7 +1167,7 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
         for entry in registries.entries
         if entry.kind is RegistryKind.PUBLIC_ACTIONS
     ]
-    return _rules_sql(locks, edges, bounds, public, modules)
+    return _rules_sql(locks, edges, bounds, public, modules, _catalog_rows(registries, modules))
 
 
 def _json_text(value: str) -> str:
@@ -1185,14 +1190,53 @@ def _installed_json(modules: Sequence[ModuleInfo]) -> str:
     return _json_array(items)
 
 
+def _catalog_rows(
+    registries: Registries, modules: Sequence[ModuleInfo],
+) -> tuple[tuple[str, str, str, str], ...]:
+    """Option, network, profile and required-input rows the database checks."""
+    rows: set[tuple[str, str, str, str]] = set()
+    for entry in registries.entries:
+        if entry.kind is RegistryKind.OPTIONS:
+            rows.add((entry.module, "option", entry.id, ""))
+        elif entry.kind is RegistryKind.NETWORKS:
+            rows.add((entry.module, "network", entry.id, ""))
+    loaded = load_registered(modules)
+    for module in modules:
+        for profile_id in _shipped_profile_ids(module.id, modules):
+            if profile_id not in loaded:
+                continue
+            rows.add((module.id, "profile", profile_id, profile_id))
+            chain = _chain(loaded[profile_id], loaded)
+            if isinstance(chain, ProfileProblem):
+                raise ProfileRefused(chain)
+            _named, _options, _settings, _notices, inputs = _merged(chain)
+            for key in inputs:
+                rows.add((module.id, "input", key, profile_id))
+    return tuple(sorted(rows))
+
+
+def _catalog_json(rows: Sequence[tuple[str, str, str, str]]) -> str:
+    items = []
+    for module_id, kind, entry_id, profile_id in rows:
+        profile = '""' if profile_id == "" else _json_text(profile_id)
+        items.append(
+            "{" + _json_text("module_id") + ":" + _json_text(module_id)
+            + "," + _json_text("kind") + ":" + _json_text(kind)
+            + "," + _json_text("entry_id") + ":" + _json_text(entry_id)
+            + "," + _json_text("profile_id") + ":" + profile + "}"
+        )
+    return _json_array(items)
+
+
 def _rules_sql(
     locks: Sequence[tuple[str, str, str]],
     edges: Sequence[tuple[str, str]],
     bounds: Sequence[tuple[str, int | None, int | None, str]],
     public: Sequence[tuple[str, str]],
     modules: Sequence[ModuleInfo],
+    catalog: Sequence[tuple[str, str, str, str]],
 ) -> str:
-    """One statement. The database replaces all four sets together or nothing."""
+    """One statement. The database replaces the rule sets together or nothing."""
     lock_items = [
         "{" + _json_text("entry_id") + ":" + _json_text(entry)
         + "," + _json_text("module_id") + ":" + _json_text(module)
@@ -1230,5 +1274,6 @@ def _rules_sql(
         + _json_array(edge_items) + ", "
         + _json_array(bound_items) + ", "
         + _json_array(public_items) + ", "
-        + _installed_json(modules) + ");\n"
+        + _installed_json(modules) + ", "
+        + _catalog_json(catalog) + ");\n"
     )

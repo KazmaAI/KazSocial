@@ -378,7 +378,10 @@ def test_applying_does_not_store_a_floor() -> None:
 def test_the_installer_copies_registries_and_an_outside_module(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Floors, held ids, requires and bounds come from the registries, including an outside module."""
+    """Floors, held ids, requires, bounds and the module catalogue come from the registries.
+
+    A private action is an option in the catalogue. It is not a public action.
+    """
     from types import SimpleNamespace
 
     from kazmax.kernel.loader import MODULES_PACKAGE, MODULES_ROOT, find_modules
@@ -394,9 +397,14 @@ def test_the_installer_copies_registries_and_an_outside_module(
     assert '"maximum":30' in sql
     assert '"module_id":"tenancy","requires_id":"storage"' in sql
     assert '"action_id":"conversations.reply","module_id":"conversations"' in sql
-    assert "x.bookmark" not in sql
-    assert "conversations.send_private" not in sql
-    assert "governor.role_grant" not in sql
+    public = sql.split("::jsonb")[3]
+    catalog = sql.split("::jsonb")[5]
+    assert "x.bookmark" not in public
+    assert "conversations.send_private" not in public
+    assert "governor.role_grant" not in public
+    assert '"entry_id":"approvals.governor.role_grant"' in catalog
+    assert '"entry_id":"privacy.residency.region"' in catalog
+    assert '"kind":"network"' in catalog
     monkeypatch.syspath_prepend(str(tmp_path))
     folder = tmp_path / "outside_locks"
     folder.mkdir()

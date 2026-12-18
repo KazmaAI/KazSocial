@@ -135,6 +135,23 @@ class ProfileLock:
 
 
 @dataclass(frozen=True, slots=True)
+class ProfileModuleCatalog:
+    """``profile_module_catalog``: an option, input, network or profile of a module.
+
+    Not an organisation's row. ``install_rules`` fills it. Addition and removal
+    check the caller's lists against it.
+    """
+
+    id: UUID
+    module_id: str
+    kind: str
+    entry_id: str
+    profile_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class ProfileModuleRequire:
     """``profile_module_requires``: one module requires another."""
 

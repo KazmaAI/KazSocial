@@ -154,7 +154,9 @@ the organisation already set, turn on a held option, loosen a floor, leave
 a required input unset, or name a module that is not installed. The message
 is English and Arabic and says what to do. The same call again, with the
 same options and the same settings, writes nothing. The database reads
-`kazmax_tenant_settings_json` again and refuses a different value.
+`kazmax_tenant_settings_json` again and refuses a different value. It also
+refuses a missing dependency, a required input that was left out, and an
+option that belongs to another module.
 
 `remove_module` turns that module off and turns off the options that were
 on. It does not delete the organisation's rows. `kept_floors` stays true,

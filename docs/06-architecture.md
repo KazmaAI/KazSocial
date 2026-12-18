@@ -155,7 +155,8 @@ Instagram, WhatsApp and Messenger stay off. An outside model stays off.
 The options that wait for X stay off.
 
 `install_rules` fills `profile_locks`, `profile_module_requires`,
-`setting_bounds` and `public_actions` from the registries. It is not called
+`setting_bounds`, `public_actions` and `profile_module_catalog` from the
+registries and the profiles a module ships. It is not called
 from `MigrationRunner.upgrade` yet. That call is the first task of step 9.
 Until it has run, a guard fails closed: a missing install row refuses the
 write, in English and Arabic.
@@ -206,10 +207,11 @@ the vault (`secret_refs`).
 `conv_private_kinds` (interaction kinds that require private visibility),
 `profile_locks` (floors and held options; not an organisation's toggles),
 `profile_module_requires` (a module requires another),
+`profile_module_catalog` (the options, required inputs, networks and profiles of a module),
 `setting_bounds` (the numeric floor of a setting, and its declared value type when it has one),
 `public_actions` (action kinds that are public, filled from the registries),
 `profile_rule_installs` (one row: when the rules were installed, the digest of
-the four sets, and the module ids and versions they came from).
+the rule sets, and the module ids and versions they came from).
 
 `tenant_routes` is the only global table that names a tenant. It maps an
 outside key to its organisation for the work that arrives before any

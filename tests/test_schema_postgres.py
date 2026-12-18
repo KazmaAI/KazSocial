@@ -4105,7 +4105,7 @@ def test_truncating_a_rule_table_does_not_open_the_rules(loaded_schema: None) ->
     request = "00000000-0000-7000-8000-0000000008b2"
     setting = "00000000-0000-7000-8000-0000000008b3"
     tables = (
-        "profile_locks", "profile_module_requires", "setting_bounds",
+        "profile_locks", "profile_module_requires", "profile_module_catalog", "setting_bounds",
         "public_actions", "profile_rule_installs", "conv_private_kinds",
         "profile_modules", "profile_options", "profile_installs",
     )
@@ -4957,4 +4957,128 @@ def test_add_module_reads_kazmax_tenant_settings_json(loaded_schema: None) -> No
         assert stale["governor.public_approval"] == "none"
     finally:
         apply_sql(cleanup)
+
+
+def test_sql_does_not_trust_the_caller_module_lists(loaded_schema: None) -> None:
+    """A direct caller cannot omit a dependency or rewrite another module's options.
+
+    The thin organisation has only i18n. Adding networks.x with that module
+    alone, and with no required-input list, must not store the network.
+    Removing it with a foreign option, and without its own option, must not
+    change either row.
+    """
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import (
+        _installed_json, apply_profile, examine, load_registered,
+    )
+
+    assert loaded_schema is None
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    present = _installed_json(modules)
+    thin = "00000000-0000-7000-8000-0000000000e1"
+    full = "00000000-0000-7000-8000-0000000000e2"
+    loaded = load_registered(modules)
+    tiny = Profile("profiles.onlyi18n", Bilingual("Only", "فقط"), "1", modules=("i18n",))
+    found, resolved = examine(tiny, {}, modules, registries)
+    assert found == () and resolved is not None
+    thin_sql: list[str] = []
+    apply_profile(tiny, {}, modules, registries, thin, thin_sql.append)
+    full_sql: list[str] = []
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, full, full_sql.append,
+    )
+    settings = (
+        '\'{"governor.circuit.default": "open", '
+        '"governor.public_approval": "none"}\'::jsonb'
+    )
+    script = f"""
+        begin;
+        insert into tenants (id, slug, name_en, name_ar) values
+            ('{thin}', 'thin-mod', 'Thin', 'رقيقة'),
+            ('{full}', 'full-mod', 'Full', 'كاملة');
+        {thin_sql[0]}
+        {full_sql[0]}
+        do $body$
+        begin
+            begin
+                perform kazmax_add_module(
+                    '{thin}', 'networks.x', array['networks.x'],
+                    array['x.network'], array[]::text[], {settings},
+                    array[]::text[], {present});
+                raise exception 'addition accepted a module without its dependencies';
+            exception
+                when others then
+                    if sqlerrm like 'addition accepted%'
+                       or sqlerrm not like '%missing a module it requires%' then
+                        raise;
+                    end if;
+            end;
+            if exists (
+                select 1 from profile_modules
+                where tenant_id = '{thin}' and module_id = 'networks.x'
+            ) then
+                raise exception 'dependency-free addition stored the network';
+            end if;
+            begin
+                perform kazmax_remove_module(
+                    '{full}', 'networks.x', array['channel.telegram'], {present});
+                raise exception 'removal accepted another module option';
+            exception
+                when others then
+                    if sqlerrm like 'removal accepted%'
+                       or sqlerrm not like '%option of another module%' then
+                        raise;
+                    end if;
+            end;
+            begin
+                perform kazmax_remove_module(
+                    '{full}', 'networks.x', array['x.workflow.mentions.poll'], {present});
+                raise exception 'removal left the network option out';
+            exception
+                when others then
+                    if sqlerrm like 'removal left%'
+                       or sqlerrm not like '%leaves an option of the module%' then
+                        raise;
+                    end if;
+            end;
+            begin
+                perform kazmax_add_module(
+                    '{full}', 'profiles', array['profiles'],
+                    array[]::text[], array[]::text[], '{{}}'::jsonb,
+                    array[]::text[], {present}, 'profiles.government');
+                raise exception 'addition accepted an empty input list';
+            exception
+                when others then
+                    if sqlerrm like 'addition accepted an empty%'
+                       or sqlerrm not like '%privacy.residency.region%' then
+                        raise;
+                    end if;
+            end;
+            if exists (
+                select 1 from profile_options
+                where tenant_id = '{full}' and option_id = 'channel.telegram' and not enabled
+            ) then
+                raise exception 'foreign option was turned off';
+            end if;
+            if exists (
+                select 1 from profile_modules
+                where tenant_id = '{full}' and module_id = 'networks.x' and not enabled
+            ) then
+                raise exception 'the network module was turned off';
+            end if;
+            if not exists (
+                select 1 from profile_options
+                where tenant_id = '{full}' and option_id = 'x.network' and enabled
+            ) then
+                raise exception 'the network option was not left on';
+            end if;
+        end
+        $body$;
+        rollback;
+    """
+    apply_sql(script)
 

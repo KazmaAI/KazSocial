@@ -111,6 +111,11 @@ more than one profile requires the caller to name it. The addition uses
 the same extends chain as `apply_profile`, so a parent input stays required
 when the caller names the options. A profile that does not name the module
 is not used to add it.
+Finding 20 is settled. The database keeps a catalogue of each module's
+options, profiles, required inputs and networks. An addition that omits a
+dependency, or sends an input list other than the profile's, writes nothing.
+A removal that names another module's option, or leaves one of the module's
+options enabled, writes nothing.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -120,14 +125,14 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,075 pass, including the schema load when
+- **Tests:** 2,076 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
   pgvector Postgres 18 container published on 127.0.0.1, or
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 34, in `src/kazmax/modules/`, with 2,699 options in the
+- **Modules:** 34, in `src/kazmax/modules/`, with 2,700 options in the
   catalogue (114 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
@@ -726,6 +731,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 20. The database checks an addition and
+  a removal against the module catalogue. A missing dependency, a wrong
+  input list and another module's option write nothing. 2,076 tests.
+  2,700 options, 114 wired. The schema loaded. Next: high finding 21, an
+  explicit off choice made during removal cannot be undone.
 - **18 Dec 2026**, step 14 finding 19. Another module's profile cannot add
   this module, and a child profile keeps the parent's required input.
   2,075 tests. 2,699 options, 114 wired. The schema loaded. Next: high
