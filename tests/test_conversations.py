@@ -23,9 +23,9 @@ def test_conversations_catalogue_counts() -> None:
     py = sum(1 for opt in OPTIONS if opt.anchor.startswith("py:"))
     tables = sum(1 for opt in OPTIONS if opt.anchor.startswith("table:"))
     # Approvals stayed. The four shared tools moved to the tools module.
-    # conv_message_templates is the fourteenth table option.
+    # conv_intake_work is the fifteenth table option.
     assert py == 52
-    assert tables == 14
+    assert tables == 15
 
 
 def test_the_inbox_service_is_not_wired() -> None:

@@ -2105,6 +2105,11 @@ Still before wiring anything:
     `kazmax_private_send_allowed` and `kazmax_template_send_allowed` run
     before the permit. A network with no reply window and an account that
     is not `timed` uses window kind `none`.
+    Finding 15 is settled. `conv_intake_work` is inserted with the
+    interaction and the cursor. `claim_intake_work` hands one pending row,
+    or a claim older than 60 seconds, and a second caller does not receive
+    it. A model failure releases that row. The other rows in the batch
+    still run, and a later poll runs whatever is still pending.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 66 | 4 | 62 |
+| conversations | 67 | 4 | 63 |
 | evals | 41 | 0 | 41 |
 | flows | 20 | 6 | 14 |
 | governor | 161 | 14 | 147 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 15 | 6 | 9 |
-| **all** | **2698** | **112** | **2586** |
+| **all** | **2699** | **112** | **2587** |
 
 ## core
 
@@ -2005,6 +2005,7 @@ calling it raises `NotWired`.
 | `conversations.table.identity_links` | Table: identity links | جدول: روابط الهوية | stub | `table:conv_identity_links` |
 | `conversations.table.inbox_items` | Table: inbox items | جدول: عناصر صندوق الوارد | stub | `table:conv_inbox_items` |
 | `conversations.table.intake_cursors` | Table: intake cursors | جدول: مؤشرات الاستقبال | stub | `table:conv_intake_cursors` |
+| `conversations.table.intake_work` | Table: intake work | جدول: عمل الاستقبال | stub | `table:conv_intake_work` |
 | `conversations.table.interactions` | Table: interactions | جدول: التفاعلات | stub | `table:conv_interactions` |
 | `conversations.table.message_templates` | Table: message templates | جدول: قوالب الرسائل | stub | `table:conv_message_templates` |
 | `conversations.table.network_deletions` | Table: network deletions | جدول: عمليات الحذف على المنصة | stub | `table:conv_network_deletions` |

@@ -53,6 +53,7 @@ OPTIONS: tuple[Option, ...] = (
     _table("conversations.table.publications", "conv_publications", "publications", "المنشورات"),
     _table("conversations.table.inbox_items", "conv_inbox_items", "inbox items", "عناصر صندوق الوارد"),
     _table("conversations.table.intake_cursors", "conv_intake_cursors", "intake cursors", "مؤشرات الاستقبال"),
+    _table("conversations.table.intake_work", "conv_intake_work", "intake work", "عمل الاستقبال"),
     _table("conversations.table.network_deletions", "conv_network_deletions",
            "network deletions", "عمليات الحذف على المنصة"),
     _table("conversations.table.message_templates", "conv_message_templates",
@@ -63,7 +64,8 @@ OPTIONS: tuple[Option, ...] = (
            B("Advance an intake cursor with the interactions it covers",
              "تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها"),
            f"{_P}.ports:ConversationStorePort.advance_intake",
-           notes="The cursor moves only in the same transaction that stores those interactions."),
+           notes="The cursor, the interactions and their pending work commit together. "
+                 "The stored ids are what a later claim hands to a flow."),
     Option("conversations.inbox.list", _M,
            B("Unified inbox", "صندوق الوارد الموحّد"),
            f"{_P}.services.inbox:InboxService.items"),

@@ -30,6 +30,7 @@ from kazmax.modules.conversations.ports import (
     InboxItem,
     InboxItemId,
     InboxStatus,
+    IntakeBatch,
     IntakeCursor,
     Interaction,
     InteractionId,
@@ -191,5 +192,16 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
-    ) -> IntakeCursor:
+    ) -> IntakeBatch:
         return await store_sql.advance_intake(self, ctx, cursor, interactions)
+
+    async def claim_intake_work(
+        self, ctx: Context, account_id: ConnectedAccountId, skip: tuple[InteractionId, ...],
+    ) -> InteractionId | None:
+        return await store_sql.claim_intake_work(self, ctx, account_id, skip)
+
+    async def finish_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
+        await store_sql.finish_intake_work(self, ctx, interaction_id)
+
+    async def release_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
+        await store_sql.release_intake_work(self, ctx, interaction_id)

@@ -22,6 +22,7 @@ from kazmax.modules.conversations.ports import (
     DraftId,
     DraftState,
     DraftVersion,
+    IntakeBatch,
     IntakeCursor,
     IntakeReceive,
     Interaction,
@@ -495,7 +496,10 @@ async def intake_cursor(adapter, ctx, account_id, stream: str):
 
 
 async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...]):
+    """Store the interactions, pending work for each stored id, and the cursor."""
+
     async def work(session):
+        stored: list[InteractionId] = []
         for item in interactions:
             await session.execute(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
@@ -510,6 +514,22 @@ async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple
                     item.text_expires_at, item.language, item.in_reply_to_external_id,
                 ),
             )
+            row = await session.fetch_one(
+                "select id from conv_interactions "
+                "where tenant_id = %s and account_id = %s and external_id = %s",
+                (ctx.tenant_id, item.account_id, item.external_id),
+            )
+            if row is None:
+                raise _missing("interaction")
+            found = InteractionId(row["id"])
+            stored.append(found)
+            await session.execute(
+                "insert into conv_intake_work "
+                "(id, tenant_id, account_id, interaction_id, status, queued_at) "
+                "values (%s, %s, %s, %s, 'pending', clock_timestamp()) "
+                "on conflict (tenant_id, interaction_id) do nothing",
+                (new_id(), ctx.tenant_id, item.account_id, found),
+            )
         await session.execute(
             "insert into conv_intake_cursors (id, tenant_id, account_id, stream, cursor, "
             "last_polled_at, last_error_code, receive_via) "
@@ -522,6 +542,52 @@ async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple
                 cursor.last_polled_at, cursor.last_error_code, cursor.receive_via.value,
             ),
         )
-        return cursor
+        return IntakeBatch(cursor=cursor, interaction_ids=tuple(stored))
 
     return await _db(adapter).transaction(ctx, work)
+
+
+async def claim_intake_work(adapter, ctx, account_id, skip: tuple[InteractionId, ...]):
+    """One pending row, or a claim older than 60 seconds. None when nothing is left."""
+
+    async def work(session):
+        sql = (
+            "update conv_intake_work as work set status = 'claimed', "
+            "claimed_at = clock_timestamp() where work.id = ("
+            "select id from conv_intake_work where tenant_id = %s and account_id = %s "
+            "and (status = 'pending' or (status = 'claimed' and claimed_at < "
+            "clock_timestamp() - interval '60 seconds')) "
+        )
+        params: list[object] = [ctx.tenant_id, account_id]
+        if skip:
+            sql += "and not (interaction_id = any(%s)) "
+            params.append([item for item in skip])
+        sql += "order by queued_at, id for update skip locked limit 1) returning interaction_id"
+        row = await session.fetch_one(sql, tuple(params))
+        if row is None:
+            return None
+        return InteractionId(row["interaction_id"])
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def finish_intake_work(adapter, ctx, interaction_id: InteractionId) -> None:
+    async def work(session):
+        await session.execute(
+            "update conv_intake_work set status = 'done', claimed_at = null "
+            "where tenant_id = %s and interaction_id = %s and status = 'claimed'",
+            (ctx.tenant_id, interaction_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def release_intake_work(adapter, ctx, interaction_id: InteractionId) -> None:
+    async def work(session):
+        await session.execute(
+            "update conv_intake_work set status = 'pending', claimed_at = null "
+            "where tenant_id = %s and interaction_id = %s and status = 'claimed'",
+            (ctx.tenant_id, interaction_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)

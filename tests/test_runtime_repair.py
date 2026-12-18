@@ -88,6 +88,11 @@ _OUTCOME_WORKSPACE = "00000000-0000-7000-8000-0000000001a2"
 _RESUME_TENANT = "00000000-0000-7000-8000-0000000001b1"
 _RESUME_WORKSPACE = "00000000-0000-7000-8000-0000000001b2"
 _RESUME_LOCK = 14001413
+_SKIP_TENANT = "00000000-0000-7000-8000-0000000001d1"
+_SKIP_WORKSPACE = "00000000-0000-7000-8000-0000000001d2"
+_SKIP_RACE_TENANT = "00000000-0000-7000-8000-0000000001c3"
+_SKIP_RACE_WORKSPACE = "00000000-0000-7000-8000-0000000001c4"
+_CURSOR_LOCK = 14001415
 
 
 def _listen() -> SimpleNamespace:
@@ -2795,6 +2800,227 @@ async def _window_interaction(world, account_id, person, now, ends):
         receive_via=IntakeReceive.POLLING, cursor="1", last_polled_at=now,
     ), (interaction,))
     return await world.store.get_interaction(world.ctx, interaction.id)
+
+
+def test_a_committed_cursor_cannot_skip_unfinished_work(ready: SimpleNamespace) -> None:
+    """Ten messages commit with the cursor. The model fails on the first.
+
+    The review's failure: the other nine were stored under ids the replay
+    never looks up, so the advanced cursor skips them for good.
+    """
+    run(_cursor_does_not_skip(ready))
+
+
+def test_two_workers_claim_each_unfinished_interaction_once(ready: SimpleNamespace) -> None:
+    """Two polls of one batch overlap. Each stored interaction is handed once."""
+    run(_cursor_claim_race(ready))
+
+
+class _RepeatBatch:
+    def __init__(self, items, cursor: str) -> None:
+        self.items = items
+        self.cursor = cursor
+        self.seen: list = []
+
+    async def fetch_new(self, ctx, account_id, cursor):
+        del ctx, account_id
+        self.seen.append(cursor)
+        return FetchResult(interactions=tuple(self.items), cursor=self.cursor)
+
+
+class _FailOnce:
+    """The first hand is the model failure. Later hands succeed."""
+
+    def __init__(self) -> None:
+        self.calls: list = []
+        self.failed = False
+
+    async def run(self, ctx, interaction_id):
+        del ctx
+        self.calls.append(interaction_id)
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("model failed")
+        return interaction_id
+
+
+class _FailOnceLocked(_FailOnce):
+    def __init__(self, dsn: str) -> None:
+        super().__init__()
+        self._dsn = dsn
+        self.in_send = asyncio.Event()
+        self.release = asyncio.Event()
+        self._conn = None
+
+    async def run(self, ctx, interaction_id):
+        self.calls.append(interaction_id)
+        if not self.failed:
+            self.failed = True
+            import psycopg
+
+            self._conn = await psycopg.AsyncConnection.connect(self._dsn, autocommit=True)
+            await self._conn.execute(f"select pg_advisory_lock({_CURSOR_LOCK})")
+            self.in_send.set()
+            await self.release.wait()
+            await self._conn.execute(f"select pg_advisory_unlock({_CURSOR_LOCK})")
+            await self._conn.close()
+            raise RuntimeError("model failed")
+        del ctx
+        return interaction_id
+
+
+def _ten(external_account: str, now: datetime) -> tuple[ReceivedInteraction, ...]:
+    return tuple(
+        ReceivedInteraction(
+            network=NetworkId("x.network"), external_account_id=external_account,
+            kind="conversations.mention", external_id=f"m-{number:02d}",
+            external_user_id=f"user-{number:02d}", occurred_at=now,
+            visibility=Visibility.PUBLIC, text=f"message {number}", handle=f"h{number}",
+        )
+        for number in range(10)
+    )
+
+
+async def _skip_org(ready: SimpleNamespace, tenant: str, workspace: str, slug: str):
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', '{slug}', 'Skip', 'تجاوز', 'individual') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'home', 'Home', 'البيت') on conflict (id) do nothing"
+    )
+    applied = await ready.migrator.fetch_text(
+        "select count(*) from profile_modules "
+        f"where tenant_id = '{tenant}' and module_id = 'networks.x'"
+    )
+    if applied in (None, "", "0"):
+        profiles = load_registered(ready.started.modules)
+        sqls: list[str] = []
+        apply_profile(
+            profiles["profiles.personal"], profiles, ready.started.modules,
+            ready.started.registries, tenant, sqls.append,
+        )
+        await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id=slug, workspace_id=UUID(workspace),
+    )
+    store = PostgresConversationStore(
+        {"database": ready.app}, registries=ready.started.registries,
+    )
+    return ctx, store
+
+
+async def _stored_ids(ready, ctx, account) -> dict[str, object]:
+    rows = await ready.app.transaction(
+        ctx, lambda session: session.fetch_all(
+            "select external_id, id from conv_interactions where account_id = %s "
+            "order by external_id",
+            (account,),
+        ),
+    )
+    return {str(row["external_id"]): row["id"] for row in rows}
+
+
+async def _work_status(ready, ctx, account) -> dict[str, str]:
+    rows = await ready.app.transaction(
+        ctx, lambda session: session.fetch_all(
+            "select i.external_id, w.status from conv_intake_work w "
+            "join conv_interactions i on i.id = w.interaction_id "
+            "where w.account_id = %s",
+            (account,),
+        ),
+    )
+    return {str(row["external_id"]): str(row["status"]) for row in rows}
+
+
+async def _cursor_does_not_skip(ready: SimpleNamespace) -> None:
+    ctx, store = await _skip_org(ready, _SKIP_TENANT, _SKIP_WORKSPACE, "skip-cursor")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-skip", handle="skip",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    batch = _ten("acct-skip", now)
+    flows = _FailOnce()
+    host = Host(_Registry(_RepeatBatch(batch, "past-10")), store, flows)
+    handed = await host.poll(ctx, account)
+    stored = await _stored_ids(ready, ctx, account)
+    assert handed == 9
+    assert len(stored) == 10
+    assert flows.calls[0] == stored["m-00"]
+    assert set(flows.calls[1:]) == {stored[f"m-{number:02d}"] for number in range(1, 10)}
+    status = await _work_status(ready, ctx, account)
+    assert status["m-00"] == "pending"
+    assert all(status[f"m-{number:02d}"] == "done" for number in range(1, 10))
+    cursor = await ready.migrator.fetch_text(
+        "select cursor from conv_intake_cursors "
+        f"where tenant_id = '{_SKIP_TENANT}' and account_id = '{account}'"
+    )
+    assert cursor == "past-10"
+    replayed = await host.poll(ctx, account)
+    assert replayed == 1
+    assert flows.calls[-1] == stored["m-00"]
+    assert len(await _stored_ids(ready, ctx, account)) == 10
+    assert (await _work_status(ready, ctx, account))["m-00"] == "done"
+    quiet = _Flows()
+    empty = Host(_Registry(_RepeatBatch((), "past-10")), store, quiet)
+    assert await empty.poll(ctx, account) == 0
+    assert quiet.ran == []
+
+
+async def _cursor_claim_race(ready: SimpleNamespace) -> None:
+    ctx, store = await _skip_org(ready, _SKIP_RACE_TENANT, _SKIP_RACE_WORKSPACE, "skip-race")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-race-skip", handle="race",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    batch = _ten("acct-race-skip", now)
+    flows = _FailOnceLocked(ready.vault._values[_APP_REF])
+    host = Host(_Registry(_RepeatBatch(batch, "race-past")), store, flows)
+    barrier = asyncio.Barrier(2)
+
+    async def poll():
+        await barrier.wait()
+        return await host.poll(ctx, account)
+
+    first = asyncio.create_task(poll())
+    second = asyncio.create_task(poll())
+    try:
+        await _wait_for_overlap(flows, first, second)
+        if flows.in_send.is_set():
+            import psycopg
+
+            conn = await psycopg.AsyncConnection.connect(flows._dsn, autocommit=True)
+            try:
+                got = (await (await conn.execute(
+                    f"select pg_try_advisory_lock({_CURSOR_LOCK})"
+                )).fetchone())[0]
+                assert got is False
+            finally:
+                await conn.close()
+    finally:
+        flows.release.set()
+        await asyncio.gather(first, second)
+    stored = await _stored_ids(ready, ctx, account)
+    assert len(stored) == 10
+    assert set(flows.calls) <= set(stored.values())
+    await host.poll(ctx, account)
+    counts: dict[object, int] = {}
+    for item_id in flows.calls:
+        counts[item_id] = counts.get(item_id, 0) + 1
+    assert set(counts) == set(stored.values())
+    assert sorted(counts.values()) == [1] * 9 + [2]
+    assert all(value == "done" for value in (await _work_status(ready, ctx, account)).values())
+    cursor = await ready.migrator.fetch_text(
+        "select cursor from conv_intake_cursors "
+        f"where tenant_id = '{_SKIP_RACE_TENANT}' and account_id = '{account}'"
+    )
+    assert cursor == "race-past"
 
 
 async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:

@@ -30,6 +30,7 @@ from kazmax.modules.conversations.ports import (
     InboxItem,
     InboxItemId,
     InboxStatus,
+    IntakeBatch,
     IntakeCursor,
     Interaction,
     InteractionId,
@@ -191,5 +192,16 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
-    ) -> IntakeCursor:
+    ) -> IntakeBatch:
+        self._not_wired()
+
+    async def claim_intake_work(
+        self, ctx: Context, account_id: ConnectedAccountId, skip: tuple[InteractionId, ...],
+    ) -> InteractionId | None:
+        self._not_wired()
+
+    async def finish_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
+        self._not_wired()
+
+    async def release_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
         self._not_wired()

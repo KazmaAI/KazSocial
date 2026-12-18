@@ -2736,6 +2736,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_accounts": _NOT_YET,
     "conv_identity_links": _NOT_YET,
     "conv_intake_cursors": _NOT_YET,
+    "conv_intake_work": _NOT_YET,
     "conv_network_deletions": "Tombstone of a network deletion. No content. Not exposed.",
     "conv_message_templates": "A template a network approved. Not exposed yet.",
     "instagram_account_details": "What Instagram alone stores for a connected account. Not exposed yet.",

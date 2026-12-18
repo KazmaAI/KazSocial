@@ -413,6 +413,10 @@ class FlowService:
             await self._approvals.mark_sent(ctx, decision.approval_request_id)
         return result
 
+    async def _runs_for_interaction(self, ctx, interaction_id):
+        """Runs already stored for this interaction. Intake does not start another."""
+        return await self._store.runs_for_interaction(ctx, interaction_id)
+
     async def _resume_completed(self, ctx: Context) -> int:
         """Resume each approval that left pending. One event is one outcome.
 

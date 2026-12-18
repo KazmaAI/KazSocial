@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from kazmax.kernel.errors import ConfigError, NotWired, PolicyRefused
+from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, IntakeCursor, IntakeReceive, Interaction,
@@ -144,18 +144,43 @@ class Host:
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
         ), tuple(stored))
+        return await self._drain(ctx, account.id)
+
+    async def _drain(self, ctx, account_id) -> int:
+        """Hand pending work one claim at a time. A failure does not skip the rest."""
         handed = 0
-        for item in stored:
+        skipped: set = set()
+        while True:
+            interaction_id = await self._conversations.claim_intake_work(
+                ctx, account_id, tuple(skipped),
+            )
+            if interaction_id is None:
+                return handed
             try:
-                await self._conversations.get_interaction(ctx, item.id)
-            except ConfigError:
+                ran = await self._hand(ctx, interaction_id)
+            except PolicyRefused:
+                await self._conversations.finish_intake_work(ctx, interaction_id)
                 continue
+            except KillSwitchEngaged:
+                await self._conversations.release_intake_work(ctx, interaction_id)
+                raise
+            except Exception:
+                await self._conversations.release_intake_work(ctx, interaction_id)
+                skipped.add(interaction_id)
+                continue
+            await self._conversations.finish_intake_work(ctx, interaction_id)
+            if ran:
+                handed += 1
+
+    async def _hand(self, ctx, interaction_id) -> bool:
+        """True when this pass handed the interaction to a flow."""
+        item = await self._conversations.get_interaction(ctx, interaction_id)
+        lookup = getattr(self._flows, "_runs_for_interaction", None)
+        if lookup is not None and await lookup(ctx, interaction_id):
+            return False
+        if item.person_id is not None:
             person = await self._conversations.get_person(ctx, item.person_id)
             if person.restricted or "never_reply" in person.tags:
-                continue
-            try:
-                await self._flows.run(ctx, item.id)
-            except PolicyRefused:
-                continue
-            handed += 1
-        return handed
+                return False
+        await self._flows.run(ctx, item.id)
+        return True

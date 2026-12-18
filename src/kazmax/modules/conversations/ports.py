@@ -164,6 +164,14 @@ class IntakeReceive(StrEnum):
     WEBHOOK = "webhook"
 
 
+class IntakeWorkStatus(StrEnum):
+    """Whether one stored interaction has been handed to a flow."""
+
+    PENDING = "pending"
+    CLAIMED = "claimed"
+    DONE = "done"
+
+
 class DeletionKind(StrEnum):
     CONTENT = "content"  # a post or message was deleted, hidden or withheld
     PERSON = "person"  # an account was deleted, suspended or made private
@@ -391,6 +399,25 @@ class IntakeCursor:
     cursor: str | None = None
     last_polled_at: datetime | None = None
     last_error_code: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class IntakeWork:
+    """``conv_intake_work``: one stored interaction waiting to be handed to a flow."""
+
+    id: UUID
+    account_id: ConnectedAccountId
+    interaction_id: InteractionId
+    status: IntakeWorkStatus
+    claimed_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IntakeBatch:
+    """The cursor that committed, and the stored id of each interaction it covers."""
+
+    cursor: IntakeCursor
+    interaction_ids: tuple[InteractionId, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -665,7 +692,7 @@ class ConversationStorePort(Port):
     Tables: ``conv_accounts``, ``conv_people``, ``conv_handles``,
     ``conv_identity_links``, ``conv_interactions``, ``conv_threads``,
     ``conv_drafts``, ``conv_draft_versions``, ``conv_publications``,
-    ``conv_inbox_items``, ``conv_intake_cursors``.
+    ``conv_inbox_items``, ``conv_intake_cursors``, ``conv_intake_work``.
     """
 
     @abstractmethod
@@ -867,14 +894,34 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
-    ) -> IntakeCursor:
-        """Store *interactions* and move *cursor* in the same transaction.
+    ) -> IntakeBatch:
+        """Store *interactions*, their pending work and *cursor* in one transaction.
 
-        The cursor never moves in a transaction that does not store the
-        interactions that read covered. An empty batch is allowed: a read
-        that found nothing still covered that range. A repeat interaction
-        is kept once. The row is deleted with the account.
+        The returned ids are the stored rows. A repeat keeps the row already
+        stored, and its id, and does not open new work when that work is
+        already claimed or done. The cursor never moves in a transaction
+        that does not store the interactions that read covered. An empty
+        batch is allowed: a read that found nothing still covered that range.
+        The rows are deleted with the account.
         """
+
+    @abstractmethod
+    async def claim_intake_work(
+        self, ctx: Context, account_id: ConnectedAccountId, skip: tuple[InteractionId, ...],
+    ) -> InteractionId | None:
+        """Claim one pending interaction for this account, or none.
+
+        A second caller does not receive the same row. A claim older than
+        60 seconds is pending again. *skip* stays pending for this pass.
+        """
+
+    @abstractmethod
+    async def finish_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """Mark claimed work done. A row that is not claimed stays as it is."""
+
+    @abstractmethod
+    async def release_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """Put claimed work back to pending. A row that is not claimed stays as it is."""
 
 
 class NetworkPort(Port):

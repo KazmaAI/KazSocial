@@ -73,6 +73,14 @@ account. A network that declares no reply window, and whose account is not
 `timed`, is treated as window kind `none`, so an `unknown` stored window
 on X does not refuse a private send. A `timed` account is still enforced.
 A draft whose conversation differs from the interaction's is refused.
+Finding 15 is settled. `advance_intake` stores each interaction, a pending
+`conv_intake_work` row, and the cursor in one transaction, and returns the
+stored interaction ids. A repeat keeps the stored id and does not reopen
+work that is claimed or done. Intake then claims pending work one row at a
+time. A model failure releases that row and the rest of the batch still
+runs. The next poll claims what is still pending, including when the fetch
+is empty because the cursor already moved. Two polls of one batch hand each
+stored interaction once. A claim older than 60 seconds can be claimed again.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -85,14 +93,14 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,061 pass, including the schema load when
+- **Tests:** 2,063 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
   pgvector Postgres 18 container published on 127.0.0.1, or
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 34, in `src/kazmax/modules/`, with 2,698 options in the
+- **Modules:** 34, in `src/kazmax/modules/`, with 2,699 options in the
   catalogue (112 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
@@ -691,6 +699,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 15. A committed cursor stores pending
+  work with each interaction. A model failure does not skip the rest, and
+  a replay hands the stored id. Two workers claim each row once. 2,063
+  tests. 2,699 options, 112 wired. The schema loaded. Next: high finding
+  16, temporary private content is cleared from the effective retention.
 - **18 Dec 2026**, step 13 leftover. `profiles.load`, `profiles.validate`
   and `profiles.apply` are wired. `running_stub_problems` is empty, and a
   new running stub fails the gate. 2,061 tests. 2,698 options, 112 wired.
