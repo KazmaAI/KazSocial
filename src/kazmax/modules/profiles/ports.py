@@ -13,6 +13,7 @@ from uuid import UUID
 
 from kazmax.kernel.errors import KazmaXError
 from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.registry import RegistryKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,3 +192,59 @@ class ProfileRuleInstall:
     single: bool
     created_at: datetime
     updated_at: datetime
+
+
+def module_of(registries: object, option_id: str) -> str | None:
+    """The module that declares *option_id*, when the registries know it."""
+    if registries is None or not option_id:
+        return None
+    for entry in getattr(registries, "entries", ()):
+        if entry.kind is RegistryKind.OPTIONS and entry.id == option_id:
+            return entry.module
+    return None
+
+
+def option_for_action(registries: object, action: str) -> str | None:
+    """The option whose notes name *action* as its kind. None when there is none."""
+    marker = f"Kind: {action}"
+    if registries is None or not action:
+        return None
+    for entry in getattr(registries, "entries", ()):
+        if entry.kind is not RegistryKind.OPTIONS:
+            continue
+        notes = getattr(entry.value, "notes", "") or ""
+        if any(line.strip() == marker for line in str(notes).splitlines()):
+            return entry.id
+    return None
+
+
+async def operation_open(database: object, ctx: object, module_id: str, *option_ids: str) -> bool:
+    """True when *module_id* is enabled and each option is enabled.
+
+    A missing row is closed. ``kept_floors`` does not keep the module
+    operational: floors still answer through ``kazmax_option_enabled``, and
+    this check does not. A read error is closed.
+    """
+    if database is None or not module_id:
+        return False
+
+    async def work(session):
+        module = await session.fetch_value(
+            "select enabled from profile_modules where tenant_id = %s and module_id = %s",
+            (ctx.tenant_id, module_id),
+        )
+        if module is not True:
+            return False
+        for option_id in option_ids:
+            enabled = await session.fetch_value(
+                "select kazmax_option_enabled(%s, %s)",
+                (ctx.tenant_id, option_id),
+            )
+            if enabled is not True:
+                return False
+        return True
+
+    try:
+        return bool(await database.transaction(ctx, work))  # type: ignore[attr-defined]
+    except Exception:
+        return False

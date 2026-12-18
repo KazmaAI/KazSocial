@@ -52,10 +52,38 @@ class _Channel:
         return ()
 
 
+class _Open:
+    """The connection is active and the channel option is on. No other rows."""
+
+    async def transaction(self, ctx, work):
+        del ctx
+
+        class Session:
+            async def fetch_value(self, sql, args):
+                del args
+                if "channel_connections" in sql:
+                    return "active"
+                return True
+
+        return await work(Session())
+
+
+class _Regs:
+    def __init__(self) -> None:
+        from types import SimpleNamespace
+
+        from kazmax.kernel.registry import RegistryKind
+
+        self.entries = (SimpleNamespace(
+            kind=RegistryKind.OPTIONS, id="channel.telegram", module="channels",
+            value=SimpleNamespace(notes=""),
+        ),)
+
+
 def test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store() -> None:
     vault = _Vault()
     channel = _Channel(vault)
-    desk = ApprovalDesk(None, channel, None, None)
+    desk = ApprovalDesk(_Open(), channel, None, None, registries=_Regs())
     desk.connection = ChannelConnection(
         id=UUID("00000000-0000-7000-8000-0000000000bb"),
         kind="channel.telegram", name="desk", adapter="channel.telegram",

@@ -61,6 +61,8 @@ _REF = "secret://00000000-0000-7000-8000-0000000000f1"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000f2"
 _TENANT = "00000000-0000-7000-8000-0000000000d1"
 _WORKSPACE = "00000000-0000-7000-8000-0000000000d2"
+_OPT_TENANT = "00000000-0000-7000-8000-0000000000d3"
+_OPT_WORKSPACE = "00000000-0000-7000-8000-0000000000d4"
 _RACE_TENANT = "00000000-0000-7000-8000-0000000000e1"
 _RACE_WORKSPACE = "00000000-0000-7000-8000-0000000000e2"
 _DELIVERY_LOCK = 14001403
@@ -178,14 +180,26 @@ def test_intake_keeps_an_opt_out_and_does_not_process_it(ready: SimpleNamespace)
 async def _opt_out(ready: SimpleNamespace) -> None:
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
-        f"('{_TENANT}', 'repair', 'Repair', 'إصلاح', 'individual') on conflict (id) do nothing"
+        f"('{_OPT_TENANT}', 'optout', 'Opt', 'إيقاف', 'individual') on conflict (id) do nothing"
     )
     await ready.migrator.execute(
         "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
-        f"('{_WORKSPACE}', '{_TENANT}', 'home', 'Home', 'البيت') on conflict (id) do nothing"
+        f"('{_OPT_WORKSPACE}', '{_OPT_TENANT}', 'home', 'Home', 'البيت') on conflict (id) do nothing"
     )
-    ctx = _ctx()
-    store = PostgresConversationStore({"database": ready.app})
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.personal"], profiles, ready.started.modules,
+        ready.started.registries, _OPT_TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(_OPT_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="opt-out", workspace_id=UUID(_OPT_WORKSPACE),
+    )
+    store = PostgresConversationStore(
+        {"database": ready.app}, registries=ready.started.registries,
+    )
     now = datetime.now(timezone.utc)
     account = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
@@ -539,6 +553,210 @@ async def _stale_delivery(ready: SimpleNamespace) -> None:
         "flows.answer", "conversations.reply",
     )
     assert world.sender.sent == ["After the check."]
+
+
+def test_a_removed_network_does_not_take_in_or_draft(ready: SimpleNamespace) -> None:
+    """Removing the network module stops intake. The connection row can stay.
+
+    The review's failure: the host still polls, stores the interaction and
+    runs the flow after the module is off.
+    """
+    run(_removed_network(ready))
+
+
+def test_a_disconnected_account_is_not_polled(ready: SimpleNamespace) -> None:
+    """An account that is not connected is not read and not drafted."""
+    run(_disconnected_account(ready))
+
+
+def test_a_disabled_connection_does_not_issue_or_verify(ready: SimpleNamespace) -> None:
+    """A staff connection that is disabled does not mint a code or verify a webhook.
+
+    The review's failure: the desk still redeems and verifies after the
+    connection is disabled, and after the channel is removed.
+    """
+    run(_disabled_connection(ready))
+
+
+def test_a_reply_option_that_is_off_does_not_send(ready: SimpleNamespace) -> None:
+    """The network stays on. The reply option is off. Nothing is sent.
+
+    The check runs again at the send, not only when the flow is chosen.
+    """
+    run(_reply_off(ready))
+
+
+_ACCESS_TENANT = "00000000-0000-7000-8000-0000000000a4"
+_ACCESS_WORKSPACE = "00000000-0000-7000-8000-0000000000a5"
+
+
+async def _access_world(ready: SimpleNamespace):
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_ACCESS_TENANT}', 'access', 'Access', 'وصول', 'individual') "
+        "on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_ACCESS_WORKSPACE}', '{_ACCESS_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    applied = await ready.migrator.fetch_text(
+        "select count(*) from profile_modules "
+        f"where tenant_id = '{_ACCESS_TENANT}' and module_id = 'networks.x'"
+    )
+    if applied in (None, "", "0"):
+        profiles = load_registered(ready.started.modules)
+        sqls: list[str] = []
+        apply_profile(
+            profiles["profiles.personal"], profiles, ready.started.modules,
+            ready.started.registries, _ACCESS_TENANT, sqls.append,
+        )
+        await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(_ACCESS_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="access", workspace_id=UUID(_ACCESS_WORKSPACE),
+    )
+    store = PostgresConversationStore(
+        {"database": ready.app}, registries=ready.started.registries,
+    )
+    return ctx, store
+
+
+async def _removed_network(ready: SimpleNamespace) -> None:
+    ctx, store = await _access_world(ready)
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-access", handle="access",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    flows = _Flows()
+    host = Host(_Registry(_Poll(())), store, flows)
+
+    async def once(external_id: str) -> None:
+        host._registry._adapter.items = (ReceivedInteraction(
+            network=NetworkId("x.network"), external_account_id="acct-access",
+            kind="conversations.mention", external_id=external_id, external_user_id="person-access",
+            occurred_at=now, visibility=Visibility.PUBLIC, text="hello", handle="ada",
+        ),)
+        await host.poll(ctx, account)
+
+    await once("post-open")
+    assert flows.ran
+    await ready.migrator.execute(
+        "update profile_modules set enabled = false, kept_floors = true "
+        f"where tenant_id = '{_ACCESS_TENANT}' and module_id = 'networks.x'"
+    )
+    ran = len(flows.ran)
+    await once("post-removed")
+    assert len(flows.ran) == ran
+    stored = await ready.migrator.fetch_text(
+        "select count(*) from conv_interactions "
+        f"where tenant_id = '{_ACCESS_TENANT}' and external_id = 'post-removed'"
+    )
+    assert stored in (None, "", "0")
+
+
+async def _disconnected_account(ready: SimpleNamespace) -> None:
+    ctx, store = await _access_world(ready)
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-off", handle="off",
+        status=AccountStatus.DISCONNECTED, connected_at=now,
+    ))
+    flows = _Flows()
+    host = Host(_Registry(_Poll((ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id="acct-off",
+        kind="conversations.mention", external_id="post-off", external_user_id="person-off",
+        occurred_at=now, visibility=Visibility.PUBLIC, text="hello", handle="off",
+    ),))), store, flows)
+    assert await host.poll(ctx, account) == 0
+    assert flows.ran == []
+    stored = await ready.migrator.fetch_text(
+        "select count(*) from conv_interactions "
+        f"where tenant_id = '{_ACCESS_TENANT}' and external_id = 'post-off'"
+    )
+    assert stored in (None, "", "0")
+
+
+async def _disabled_connection(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.ports import ChannelConnection
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    ctx, _store = await _access_world(ready)
+    user, member, hook, connection = new_id(), new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'access@madeup.test', 'access@madeup.test', 'access') "
+        "on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{_ACCESS_TENANT}', '{user}', 'active', 'access') "
+        "on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook}', '{_ACCESS_TENANT}', 'access-hook', 'channel') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, status) "
+        f"values ('{connection}', '{_ACCESS_TENANT}', 'channel.telegram', 'desk', '{hook}', 'disabled')"
+    )
+    seen = {"verified": 0}
+
+    class _Channel:
+        config = {"secrets": ready.vault}
+
+        async def verify_webhook(self, headers, body, secret):
+            del headers, body, secret
+            seen["verified"] += 1
+            return False
+
+        async def parse_webhook(self, headers, body):
+            del headers, body
+            return ()
+
+        async def send_card(self, ctx, connection, chat_id, card):
+            del ctx, connection, chat_id, card
+            raise AssertionError("a disabled connection sent a card")
+
+    ready.vault._values[f"secret://{hook}"] = "hook-secret"
+    desk = ApprovalDesk(ready.app, _Channel(), None, None, registries=ready.started.registries)
+    desk.connection = ChannelConnection(
+        id=connection, kind="channel.telegram", name="desk", adapter="channel.telegram",
+        secret_refs={"webhook_secret": f"secret://{hook}"},
+    )
+    try:
+        await desk.issue_code(ctx, member)
+    except PolicyRefused:
+        pass
+    links = await ready.migrator.fetch_text(
+        "select count(*) from channel_links "
+        f"where tenant_id = '{_ACCESS_TENANT}' and connection_id = '{connection}'"
+    )
+    assert links in (None, "", "0")
+    await desk.receive(ctx, {"X-Telegram-Bot-Api-Secret-Token": "hook-secret"}, b"{}")
+    assert seen["verified"] == 0
+
+
+async def _reply_off(ready: SimpleNamespace) -> None:
+    world = await _delivery_world(ready, "replyoff", hold=False)
+    await ready.migrator.execute(
+        "insert into profile_options (id, tenant_id, option_id, enabled) values "
+        f"('{new_id()}', '{_RACE_TENANT}', 'conversations.approval.reply', false) "
+        "on conflict (tenant_id, option_id) do update set enabled = false"
+    )
+    try:
+        await world.flows._send(
+            world.ctx, world.interaction, world.draft, world.version, None,
+            "flows.answer", "conversations.reply",
+        )
+    except Exception:
+        pass
+    assert world.sender.sent == []
 
 
 async def _wait_for_overlap(sender, first, second) -> None:

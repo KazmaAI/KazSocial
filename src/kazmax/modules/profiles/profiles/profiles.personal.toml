@@ -27,6 +27,8 @@ options_on = [
     "model.provider.ollama",
     "model.policy.local_only",
     "channel.telegram",
+    "conversations.approval.reply",
+    "conversations.approval.send_private",
     "x.network",
     "x.workflow.mentions.poll",
     "x.workflow.mentions.summon_detection",

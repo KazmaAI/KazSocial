@@ -205,7 +205,10 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         "base_url": f"http://127.0.0.1:{channel_port}", "secrets": secrets,
         "http": PinnedHttpClient(), "allow_private": True,
     })
-    desk = ApprovalDesk(ready.app, telegram, governor._open_request, governor._mark_executed)
+    desk = ApprovalDesk(
+        ready.app, telegram, governor._open_request, governor._mark_executed,
+        registries=ready.started.registries,
+    )
     desk.connection = ChannelConnection(
         id=connection_id, kind="channel.telegram", name="desk", adapter="channel.telegram",
         secret_refs={"bot_token": f"secret://{bot_ref}", "webhook_secret": f"secret://{hook_ref}"},
@@ -672,6 +675,7 @@ async def _two_channels(ready: SimpleNamespace) -> None:
     desk = ApprovalDesk(
         _QuietDb(), None, _request, _done, links=store,
         adapters=_Reg({"channel.alpha": alpha, "channel.beta": beta}),
+        registries=_ChannelRegs(),
     )
     desk.connection = ChannelConnection(
         id=alpha_id, kind="channel.alpha", name="alpha", adapter="channel.alpha",
@@ -707,6 +711,21 @@ async def _two_channels(ready: SimpleNamespace) -> None:
     assert beta.sent == ["channel.beta:chat-beta:the other card"]
 
 
+class _ChannelRegs:
+    """The two made-up channels, so the desk can see that each option is on."""
+
+    def __init__(self) -> None:
+        from kazmax.kernel.registry import RegistryKind
+
+        self.entries = tuple(
+            SimpleNamespace(
+                kind=RegistryKind.OPTIONS, id=option_id, module="channels",
+                value=SimpleNamespace(notes=""),
+            )
+            for option_id in ("channel.alpha", "channel.beta")
+        )
+
+
 class _QuietDb:
     async def transaction(self, ctx, work):
         del ctx
@@ -714,6 +733,12 @@ class _QuietDb:
         class Session:
             async def execute(self, sql, args):
                 del sql, args
+
+            async def fetch_value(self, sql, args):
+                del args
+                if "channel_connections" in sql:
+                    return "active"
+                return True
 
         return await work(Session())
 

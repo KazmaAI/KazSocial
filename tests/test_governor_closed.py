@@ -181,7 +181,12 @@ class _Db:
                 db.sqls.append(sql)
                 db.args.append(args)
                 if "kazmax_option_enabled" in sql:
-                    return db.values.get("option")
+                    option = db.values.get("option")
+                    if isinstance(option, dict):
+                        return option.get(args[1])
+                    return option
+                if "profile_modules" in sql:
+                    return db.values.get("module", True)
                 if "kazmax_tenant_setting_text" in sql:
                     return db.values.get(args[1])
                 if "kazmax_action_is_public" in sql:
@@ -247,6 +252,32 @@ def test_a_read_error_and_a_missing_setting_refuse() -> None:
     unread, missing = _run(check())
     assert unread is not None and unread.reason.en == "The feature could not be read."
     assert missing is not None and missing.reason.en == "Public approval is not set."
+
+
+def test_a_disabled_reply_option_does_not_grant_while_the_network_stays_on() -> None:
+    """The network can stay on while the reply action is off.
+
+    The review's failure: the feature step reads only the network option, so
+    a disabled reply option still grants.
+    """
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.conversations.ports import AccountStatus
+
+    registries = registries_at_start(find_builtin())
+    people = _People()
+    people.account.network = "x.network"
+    people.account.status = AccountStatus.CONNECTED
+    database = _Db({
+        "option": {"x.network": True, "conversations.approval.reply": False},
+        "module": True,
+    })
+    governor = _governor(people=people, database=database, registries=registries)
+    decision = _run(governor.check_feature(_ctx(), _proposed(uuid4())))
+    assert decision is not None and decision.outcome is Outcome.DENY
+    assert any(
+        len(args) > 1 and args[1] == "conversations.approval.reply" for args in database.args
+    )
 
 
 def test_the_feature_uses_the_account_network_and_not_a_platform_name() -> None:

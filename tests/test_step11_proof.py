@@ -235,7 +235,10 @@ async def _paths(
         "base_url": f"http://127.0.0.1:{model_port}", "model": "local", "http": http,
     })))
     links = PostgresChannelLinks({"database": ready.app})
-    desk = ApprovalDesk(ready.app, None, governor._open_request, governor._mark_executed, links, registry)
+    desk = ApprovalDesk(
+        ready.app, None, governor._open_request, governor._mark_executed, links, registry,
+        registries=ready.started.registries,
+    )
     flow = FlowService(
         flows, store, ready.started.registries, governor,
         EffectService(journal, PostgresKillSwitch(config), None), network, drafting, desk,
@@ -440,6 +443,21 @@ async def _organisations(ready) -> None:
         _PERSONAL, added.append, query=query,
     )
     await ready.migrator.execute(added[0])
+    company_stored = await ready.migrator.fetch_text(
+        f"select kazmax_tenant_settings_json('{_COMPANY}'::uuid)::text"
+    )
+
+    def company_query(sql: str) -> str:
+        if "kazmax_tenant_settings_json" not in sql:
+            raise AssertionError(sql)
+        return company_stored
+
+    slack: list[str] = []
+    add_module(
+        "slack.channel", profiles, ready.started.modules, ready.started.registries,
+        _COMPANY, slack.append, query=company_query,
+    )
+    await ready.migrator.execute(slack[0])
 
 
 async def _approver(ready, tenant: str):
@@ -475,7 +493,7 @@ async def _slack_connection(ready, tenant: str):
     )
     await ready.migrator.execute(
         "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, status) "
-        f"values ('{connection}', '{tenant}', 'slack.channel', 'slack', '{hook}', 'disabled')"
+        f"values ('{connection}', '{tenant}', 'slack.channel', 'slack', '{hook}', 'active')"
     )
     return connection, hook
 
@@ -484,7 +502,7 @@ async def _telegram_connection(ready, tenant: str, hook: str):
     connection = new_id()
     await ready.migrator.execute(
         "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, status) "
-        f"values ('{connection}', '{tenant}', 'channel.telegram', 'telegram', '{hook}', 'disabled')"
+        f"values ('{connection}', '{tenant}', 'channel.telegram', 'telegram', '{hook}', 'active')"
     )
     return connection
 

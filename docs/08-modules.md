@@ -2048,7 +2048,10 @@ Still before wiring anything:
     the send, and a stale in-flight row is reconciled instead of sent.
     A request timeout that meets that mark is refused by the pinned client
     and by start, so a slow send still in flight is not reconciled as absent.
-    Still open: a removed module does not keep running, an approval card
+    Finding 4 is settled: intake, the desk, the feature step and the send
+    each require the module, the option, a connected account and an active
+    connection. `kept_floors` does not keep a removed module running.
+    Still open: an approval card
     goes through the journal, and a one-time code is consumed once.
 
 Option ids are not published yet, so this is the last time renaming them is

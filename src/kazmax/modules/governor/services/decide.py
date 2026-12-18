@@ -348,7 +348,11 @@ class Governor:
         return await self._named_circuit(ctx, proposed, use, circuit, mode)
 
     async def check_feature(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 4: the option of the network this account belongs to. The registry holds its name."""
+        """Step 4: the network module, the network option, the account and the action option.
+
+        A removed module is not operational. ``kept_floors`` does not turn it back on.
+        The action's own option can be off while the network option stays on.
+        """
         try:
             account = await self._people.get_account(ctx, proposed.account_id)
         except Exception:
@@ -379,6 +383,30 @@ class Governor:
             return self._deny(
                 ctx, proposed, None, CheckStep.FEATURE,
                 f"{title.en} is switched off.", f"{title.ar} متوقف.",
+            )
+        from kazmax.modules.conversations.ports import AccountStatus
+        from kazmax.modules.profiles.ports import module_of, operation_open, option_for_action
+
+        if getattr(account, "status", None) is not AccountStatus.CONNECTED:
+            return self._deny(
+                ctx, proposed, None, CheckStep.FEATURE,
+                "The account is not connected.", "الحساب غير متصل.",
+            )
+        module_id = module_of(self._registries, network_id)
+        if module_id is None or not await operation_open(self._database, ctx, module_id):
+            return self._deny(
+                ctx, proposed, None, CheckStep.FEATURE,
+                "The network module is switched off.", "وحدة الشبكة متوقفة.",
+            )
+        action_option = option_for_action(self._registries, proposed.action)
+        action_module = None if action_option is None else module_of(self._registries, action_option)
+        if (
+            action_option is None or action_module is None
+            or not await operation_open(self._database, ctx, action_module, action_option)
+        ):
+            return self._deny(
+                ctx, proposed, None, CheckStep.FEATURE,
+                "The action is switched off.", "الإجراء متوقف.",
             )
         return None
 

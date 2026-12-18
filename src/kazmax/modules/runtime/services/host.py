@@ -35,6 +35,8 @@ class Host:
         """Read new interactions for one account. How many were handed to flows."""
         account = await self._conversations.get_account(ctx, account_id)
         mode = self._guard(str(account.network))
+        if not await self._operational(ctx, account):
+            return 0
         if mode != "polling":
             return 0
         adapter = self._registry.network(str(account.network))
@@ -54,6 +56,8 @@ class Host:
                 "This network does not receive webhooks. هذه الشبكة لا تستقبل خطافات.",
                 policy_id="runtime.intake",
             )
+        if not await self._operational(ctx, account):
+            return 0
         adapter = self._registry.network(str(account.network))
         if not await adapter.verify_webhook(headers, body):
             return 0
@@ -71,6 +75,25 @@ class Host:
         return await self._effects.record_reconciliation(
             ctx, effect_id, result, checked_by=str(network_id),
         )
+
+    async def _operational(self, ctx, account) -> bool:
+        """The account is connected and its network module and option are on.
+
+        A missing row is off. ``kept_floors`` does not keep intake running.
+        """
+        from kazmax.modules.conversations.ports import AccountStatus
+        from kazmax.modules.profiles.ports import module_of, operation_open
+
+        if getattr(account, "status", None) is not AccountStatus.CONNECTED:
+            return False
+        conversations = self._conversations
+        config = getattr(conversations, "config", None)
+        database = None if not isinstance(config, dict) else config.get("database")
+        network_id = str(account.network)
+        module_id = module_of(getattr(conversations, "registries", None), network_id)
+        if database is None or module_id is None:
+            return False
+        return await operation_open(database, ctx, module_id, network_id)
 
     def _guard(self, network_id: str) -> str:
         mode = self._registry.intake(network_id)

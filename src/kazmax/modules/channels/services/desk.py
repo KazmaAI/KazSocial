@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.paging import PageRequest
 from kazmax.modules.security.ports import parse_secret_uri
@@ -19,23 +19,29 @@ from kazmax.modules.conversations.ports import ProposedAction
 class ApprovalDesk:
     """Links a member with a one-time code, sends a card, and accepts it."""
 
-    def __init__(self, database, channel, opener, executed, links=None, adapters=None) -> None:
+    def __init__(
+        self, database, channel, opener, executed, links=None, adapters=None, registries=None,
+    ) -> None:
         self._database = database
         self._channel = channel
         self._opener = opener
         self._executed = executed
         self.connection: ChannelConnection | None = None
         self._adapters = adapters
+        self._registries = registries
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
 
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
+        await self._require_open(ctx)
         connection = self._connection()
         issued = await self._store.issue_code(ctx, member_id, connection.kind, connection.id)
         return issued.code
 
     async def receive(self, ctx: Context, headers, body: bytes) -> None:
         """A verified webhook links a code or decides a card. A bad secret changes nothing."""
+        if not await self._open(ctx):
+            return
         connection = self._connection()
         channel = self._adapter(connection)
         secret = await self._webhook_secret(ctx, connection, channel)
@@ -52,6 +58,7 @@ class ApprovalDesk:
     async def open_card(self, ctx: Context, interaction, draft, version, decision) -> None:
         """One request, then one card to each linked member."""
         del decision
+        await self._require_open(ctx)
         request_id = await self._opener(ctx, ProposedAction(
             action="conversations.reply", account_id=interaction.account_id,
             interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
@@ -94,6 +101,36 @@ class ApprovalDesk:
         if not isinstance(plain, str) or not plain.strip():
             return ""
         return plain
+
+    async def _require_open(self, ctx: Context) -> None:
+        if not await self._open(ctx):
+            raise PolicyRefused(
+                "The channel is switched off. القناة متوقفة.", policy_id="channels.desk",
+            )
+
+    async def _open(self, ctx: Context) -> bool:
+        """The connection is active and its module and option are on."""
+        from kazmax.modules.profiles.ports import module_of, operation_open
+
+        connection = self._connection()
+        if connection.enabled is not True or self._database is None:
+            return False
+        async def read(session):
+            return await session.fetch_value(
+                "select status from channel_connections where id = %s", (connection.id,),
+            )
+
+        try:
+            status = await self._database.transaction(ctx, read)
+        except Exception:
+            return False
+        if status != "active":
+            return False
+        option_id = str(connection.adapter)
+        module_id = module_of(self._registries, option_id)
+        if self._registries is None or module_id is None:
+            return False
+        return await operation_open(self._database, ctx, module_id, option_id)
 
     def _connection(self) -> ChannelConnection:
         if self.connection is None:

@@ -207,7 +207,8 @@ _FLOORS = (
 )
 _PERSONAL_OPTIONS = tuple(sorted((
     *_FLOORS,
-    "channel.telegram", "model.policy.local_only", "model.provider.ollama",
+    "channel.telegram", "conversations.approval.reply",
+    "conversations.approval.send_private", "model.policy.local_only", "model.provider.ollama",
     "x.network", "x.workflow.dm.poll", "x.workflow.mentions.poll",
     "x.workflow.mentions.summon_detection",
 )))

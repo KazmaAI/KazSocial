@@ -388,6 +388,10 @@ class FlowService:
         return run_id, None
 
     async def _deliver(self, ctx, interaction, draft, version, network_action, audience, permit):
+        if not await self._outward_open(ctx, interaction, network_action):
+            return new_id(), "", EffectResult(
+                Outcome.REFUSED, new_id(), detail="The action is switched off. الإجراء متوقف.",
+            )
         account = await self._conversations.get_account(ctx, interaction.account_id)
         now = datetime.now(timezone.utc)
         publication_id = new_id()
@@ -438,6 +442,20 @@ class FlowService:
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
         return answer_id, post_key, result
+
+    async def _outward_open(self, ctx, interaction, network_action) -> bool:
+        """The feature step again, immediately before the network call."""
+        if self._governor is None:
+            return False
+        proposed = ProposedAction(
+            action=network_action, account_id=interaction.account_id,
+            interaction_id=interaction.id, person_id=interaction.person_id,
+        )
+        try:
+            decision = await self._governor.check_feature(ctx, proposed)
+        except Exception:
+            return False
+        return decision is None
 
     async def _reconcile_stale(self, ctx, interaction, effect_id, post_key) -> None:
         """Ask the network about a dead in-flight send. This call does not send."""

@@ -21,7 +21,7 @@ Step 14 is open. The second outside review is recorded, unchanged, at
 account, action, interaction, draft, version and content digest, and
 that approval is claimed before the send. One delivery claims the answer
 slot and the journal in one database function before the network call.
-Findings 4, 7 and 8 are not settled.
+Finding 4 is settled. Findings 7 and 8 are not settled.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -34,7 +34,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,036 pass, including the schema load when
+- **Tests:** 2,041 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -190,6 +190,11 @@ first part is its eight critical runtime findings, in this order:
    version can send. A younger in-flight row is left for its owner.
 6. Intake, the desk, the governor's feature step and the moment before
    execution each read the module, the option, the account and the connection.
+   **Settled.** A removed network is not polled and is not drafted. A
+   disconnected account is not polled. A disabled connection does not mint
+   a code or verify a webhook. The reply option can be off while the
+   network stays on, and then nothing is sent. `kept_floors` still answers
+   a floor. It does not keep the module running.
 7. An approval card is journaled. The stop switch is checked first. An
    unknown outcome is not resent.
 8. A one-time code is consumed once, with the sender and the direct chat,
@@ -616,6 +621,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 4. A removed module, a disconnected
+  account, a disabled connection and a reply option that is off do not
+  run. 2,041 tests. The schema loaded. Next: critical finding 7, an
+  approval card goes through the journal and the stop switch.
 - **18 Dec 2026**, step 14 stale mark. A request must end before a delivery
   is stale. The pinned client and start both refuse a timeout that meets
   the 60 second mark. 2,036 tests. The schema loaded. Next: critical
