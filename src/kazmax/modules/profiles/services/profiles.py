@@ -808,6 +808,71 @@ def _read_settings(tenant_id: str, query: Callable[[str], str]) -> dict[str, obj
     return found
 
 
+def _read_option_choices(
+    tenant_id: str, query: Callable[[str], str],
+) -> dict[str, tuple[bool, str | None, str | None]]:
+    """Stored option rows: enabled, off_cause, removed_with.
+
+    The text comes from ``kazmax_tenant_option_choices_json``. A caller map
+    is not an origin.
+    """
+    _tenant(tenant_id)
+    raw = query(
+        f"select kazmax_tenant_option_choices_json('{tenant_id}'::uuid)::text"
+    ).strip()
+    if raw in ("", "null"):
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ProfileRefused(_unreadable_choices()) from exc
+    if not isinstance(parsed, list):
+        raise ProfileRefused(_unreadable_choices())
+    found: dict[str, tuple[bool, str | None, str | None]] = {}
+    for item in parsed:
+        if not isinstance(item, dict) or not isinstance(item.get("option_id"), str):
+            raise ProfileRefused(_unreadable_choices())
+        enabled = item.get("enabled")
+        cause = item.get("off_cause")
+        removed = item.get("removed_with")
+        if not isinstance(enabled, bool):
+            raise ProfileRefused(_unreadable_choices())
+        if cause is not None and not isinstance(cause, str):
+            raise ProfileRefused(_unreadable_choices())
+        if removed is not None and not isinstance(removed, str):
+            raise ProfileRefused(_unreadable_choices())
+        found[item["option_id"]] = (enabled, cause, removed)
+    return found
+
+
+def _unreadable_choices() -> ProfileProblem:
+    return _problem("unreadable_choices", _say(
+        "The organisation's option choices could not be read.",
+        "تعذّرت قراءة خيارات الجهة.",
+    ))
+
+
+def _effective_options(
+    resolved: Resolved,
+    origins: Mapping[str, tuple[bool, str | None, str | None]],
+) -> Resolved:
+    """Drop organisation offs. Keep removal offs this addition turns back on."""
+    organisation_off = {
+        option_id
+        for option_id, (enabled, cause, _removed) in origins.items()
+        if not enabled and cause == "organisation"
+    }
+    modules = set(resolved.modules)
+    restored = {
+        option_id
+        for option_id, (enabled, cause, removed) in origins.items()
+        if not enabled and cause == "removal" and removed in modules
+    }
+    stored = tuple(sorted((set(resolved.stored_options) - organisation_off) | restored))
+    turned_on = tuple(sorted((set(resolved.options_on) - organisation_off) | restored))
+    return replace(resolved, stored_options=stored, options_on=turned_on)
+
+
 def add_module(
     module_id: str,
     profiles: Mapping[str, Profile],
@@ -831,11 +896,13 @@ def add_module(
     stays required. Options come from that profile, or from *options_on* when
     the caller passes them. Passing options does not drop a required input.
     *query* runs ``kazmax_tenant_settings_json`` and
-    returns its text. A profile value for a key the organisation already set
-    is not written. A value passed in *settings* that differs refuses the
-    whole addition. The same call again writes nothing. A module
-    ``remove_module`` turned off comes back, with the options that removal
-    turned off. An option the organisation turned off stays off.
+    ``kazmax_tenant_option_choices_json`` and returns each text. A profile
+    value for a key the organisation already set is not written. A value
+    passed in *settings* that differs refuses the whole addition. The same
+    call again writes nothing and does not raise. A module ``remove_module``
+    turned off comes back, with the options that removal turned off. An
+    option the organisation turned off stays off. The returned options are
+    the ones that call leaves on.
 
     The checks are ``examine`` and ``setting_refusal``. A refusal writes nothing.
     The database reads the settings again and is the authority.
@@ -860,14 +927,23 @@ def add_module(
                     "turn it on. Apply one profile with reset true to start over.",
                     f"الجهة أوقفت الوحدة {item}. هذه الإضافة لا تشغلها. "
                     "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.")))
+    origins = _read_option_choices(tenant_id, query)
     if existing_options is not None:
+        named_ids = set(named)
         for item in chosen:
-            if existing_options.get(item) is False:
-                raise ProfileRefused(_problem("choice_kept", _say(
-                    f"The organisation turned {item} off. This addition does not turn it on. "
-                    "Apply one profile with reset true to start over.",
-                    f"الجهة أوقفت {item}. هذه الإضافة لا تشغله. "
-                    "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.")))
+            if existing_options.get(item) is not False:
+                continue
+            row = origins.get(item)
+            if row is not None and (
+                (not row[0] and row[1] == "organisation")
+                or (row[1] == "removal" and row[2] in named_ids)
+            ):
+                continue
+            raise ProfileRefused(_problem("choice_kept", _say(
+                f"The organisation turned {item} off. This addition does not turn it on. "
+                "Apply one profile with reset true to start over.",
+                f"الجهة أوقفت {item}. هذه الإضافة لا تشغله. "
+                "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.")))
         for item in turned_off:
             if existing_options.get(item) is True:
                 raise ProfileRefused(_problem("choice_kept", _say(
@@ -894,6 +970,7 @@ def add_module(
         raise ProfileRefused(_for_addition(refused.problem)) from refused
     written = tuple((key, value) for key, value in resolved.settings if key not in filled)
     resolved = replace(resolved, settings=written)
+    resolved = _effective_options(resolved, origins)
     write(_addition_sql(
         resolved, module_id, tenant_id, modules, inputs,
         None if source is None else source.id,

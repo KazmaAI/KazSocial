@@ -436,6 +436,8 @@ async def _organisations(ready) -> None:
     )
 
     def query(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
         if "kazmax_tenant_settings_json" not in sql:
             raise AssertionError(sql)
         return stored
@@ -451,6 +453,8 @@ async def _organisations(ready) -> None:
     )
 
     def company_query(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
         if "kazmax_tenant_settings_json" not in sql:
             raise AssertionError(sql)
         return company_stored

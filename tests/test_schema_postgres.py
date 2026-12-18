@@ -4536,6 +4536,8 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
     assert found == () and resolved is not None
 
     def query(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
         assert sql == f"select kazmax_tenant_settings_json('{_TENANT}'::uuid)::text"
         return json.dumps([{"key": key, "value": value} for key, value in resolved.settings])
 
@@ -4724,10 +4726,8 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
         "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
     ) + _fail(
         invoke("profiles", ("profiles",), ("profiles.load",)),
-        "the organisation turned this option off. This addition does not turn it on. "
-        "Apply one profile with reset true to start over. "
-        "الجهة أوقفت هذا الخيار. هذه الإضافة لا تشغله. "
-        "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
+        "Module profiles ships more than one profile. Name the profile. "
+        "الوحدة profiles تشحن أكثر من ملف. سمّ الملف.",
     ) + _fail(
         invoke("profiles", ("profiles",), (), ("channel.telegram",)),
         "this addition would turn off a choice the organisation made. "
@@ -5116,6 +5116,8 @@ def test_an_explicit_off_during_removal_is_not_restored(loaded_schema: None) -> 
     added: list[str] = []
 
     def query(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
         assert "kazmax_tenant_settings_json" in sql
         return json.dumps([{"key": key, "value": value} for key, value in resolved.settings])
 
@@ -5159,4 +5161,140 @@ def test_an_explicit_off_during_removal_is_not_restored(loaded_schema: None) -> 
         f"where tenant_id = '{tenant}' and module_id = 'networks.x'"
     ).strip()
     assert stayed == ""
+
+
+def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_schema: None) -> None:
+    """Disable bluesky.reply, remove Bluesky, then restore the same addition twice.
+
+    The first restore leaves reply off and turns a removal option back on.
+    The same statement again does not raise. The Resolved from the call made
+    while the module is absent lists the options the database will store as
+    on, so reply is absent and bluesky.publish is present.
+    """
+    import sys
+
+    from kazmax.kernel.loader import find_builtin, find_modules, find_plugins
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import (
+        add_module, choice_sql, examine, install_rules, load_registered, remove_module,
+    )
+
+    assert loaded_schema is None
+    root = Path(__file__).resolve().parents[1] / "examples" / "bluesky"
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+    class _Entry:
+        name = "bluesky.network"
+        value = "kazmax_bluesky_network"
+
+    extra = find_plugins((_Entry(),))
+    builtin = find_builtin()
+    seen = {module.id for module in builtin}
+    modules = tuple(sorted(
+        (*builtin, *(item for item in extra if item.id not in seen)), key=lambda item: item.id))
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    found, company = examine(loaded["profiles.company"], loaded, modules, registries)
+    assert found == () and company is not None
+    tenant = "00000000-0000-7000-8000-0000000000e4"
+    applied: list[str] = []
+    from kazmax.modules.profiles.services.profiles import apply_profile
+    apply_profile(
+        loaded["profiles.company"], loaded, modules, registries, tenant, applied.append,
+    )
+
+    def settings_of(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return json.dumps([{"key": key, "value": value} for key, value in company.settings])
+
+    statement: list[str] = []
+    add_module(
+        "bluesky.network", loaded, modules, registries, tenant, statement.append,
+        query=settings_of,
+    )
+    assert "bluesky.reply" in statement[0]
+    turned = choice_sql(registries, tenant, "bluesky.reply", False)
+    removed: list[str] = []
+    remove_module("bluesky.network", modules, registries, tenant, removed.append)
+    base = find_modules()
+    original_rules = install_rules(registries_at_start(base), base)
+    try:
+        apply_sql(install_rules(registries, modules))
+        apply_sql(
+            "begin;\n"
+            "insert into tenants (id, slug, name_en, name_ar) "
+            f"values ('{tenant}', 'restore-twice', 'Restore', 'إعادة');\n"
+            f"{applied[0]}\n{statement[0]}\n{turned}\n{removed[0]}\ncommit;"
+        )
+
+        def live(sql: str) -> str:
+            return apply_sql(sql).strip()
+
+        reported: list[str] = []
+        resolved = add_module(
+            "bluesky.network", loaded, modules, registries, tenant, reported.append,
+            query=live,
+        )
+        script = f"""
+            begin;
+            {statement[0]}
+            do $body$
+            begin
+                if (select enabled::text || ':' || coalesce(off_cause, '')
+                    from profile_options
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                    is distinct from 'false:organisation' then
+                    raise exception 'first restore turned reply on';
+                end if;
+                if (select enabled from profile_options
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.publish')
+                    is not true then
+                    raise exception 'first restore left publish off';
+                end if;
+            end
+            $body$;
+            {statement[0]}
+            do $body$
+            begin
+                if (select enabled::text || ':' || coalesce(off_cause, '')
+                    from profile_options
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                    is distinct from 'false:organisation' then
+                    raise exception 'second restore turned reply on';
+                end if;
+                if (select enabled from profile_options
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.publish')
+                    is not true then
+                    raise exception 'second restore left publish off';
+                end if;
+                if (select enabled from profile_modules
+                    where tenant_id = '{tenant}' and module_id = 'bluesky.network')
+                    is not true then
+                    raise exception 'second restore left the module off';
+                end if;
+            end
+            $body$;
+            commit;
+        """
+        apply_sql(script)
+        assert "bluesky.reply" not in resolved.stored_options
+        assert "bluesky.reply" not in resolved.options_on
+        assert "bluesky.publish" in resolved.stored_options
+        again: list[str] = []
+        repeated = add_module(
+            "bluesky.network", loaded, modules, registries, tenant, again.append,
+            query=live,
+        )
+        apply_sql(again[0])
+        assert "bluesky.reply" not in repeated.stored_options
+        assert "bluesky.publish" in repeated.stored_options
+        stored = apply_sql(
+            "select enabled::text || ':' || coalesce(off_cause, '') from profile_options "
+            f"where tenant_id = '{tenant}' and option_id = 'bluesky.reply'"
+        ).strip()
+        assert stored == "false:organisation"
+    finally:
+        apply_sql(original_rules)
 

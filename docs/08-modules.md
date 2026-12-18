@@ -599,7 +599,10 @@ still answers the module's floors, and a later `add_module` can tell that
 removal from an off the organisation chose itself. Options that removal
 turned off are `off_cause` `removal`, with `removed_with` naming the module.
 An option the organisation had already turned off is `off_cause`
-`organisation` and stays off when the module comes back. A choice made
+`organisation` and stays off when the module comes back. Naming that
+option again does not refuse the addition, and the returned options do
+not list it. The service reads `kazmax_tenant_option_choices_json` and
+returns the options that call leaves on. A choice made
 while the module is absent is the same organisation off: `choice_sql`
 records `off_cause` `organisation` and clears `removed_with`, and
 `module_choice_sql` clears `kept_floors`. The next addition does not
@@ -2163,6 +2166,10 @@ Still before wiring anything:
     `removed_with`. A module choice records `kept_floors` false. An off
     made after `remove_module` is the organisation's, so the next addition
     does not turn that option or that module back on.
+    Finding 22 is settled. A repeated restoration leaves an
+    organisation-off option off and does not raise. `add_module` returns
+    the options the database leaves on, read from
+    `kazmax_tenant_option_choices_json`, not the profile's proposal.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

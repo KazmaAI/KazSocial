@@ -153,7 +153,10 @@ The add is refused, and nothing is written, when it would change a setting
 the organisation already set, turn on a held option, loosen a floor, leave
 a required input unset, or name a module that is not installed. The message
 is English and Arabic and says what to do. The same call again, with the
-same options and the same settings, writes nothing. The database reads
+same options and the same settings, writes nothing and does not raise,
+even when the profile names an option the organisation turned off. That
+option stays off, and the returned options do not list it. The service
+reads `kazmax_tenant_option_choices_json` for that. The database reads
 `kazmax_tenant_settings_json` again and refuses a different value. It also
 refuses a missing dependency, a required input that was left out, and an
 option that belongs to another module.

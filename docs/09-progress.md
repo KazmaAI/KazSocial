@@ -119,6 +119,10 @@ options enabled, writes nothing.
 Finding 21 is settled. `choice_sql` records `off_cause` `organisation` and
 clears `removed_with`. `module_choice_sql` clears `kept_floors`. An off
 made while a module is removed is not restored by the next addition.
+Finding 22 is settled. Disabling `bluesky.reply`, removing Bluesky and
+adding it again leaves reply off. The same addition a second time does
+not raise. The returned options omit reply and include an option the
+removal turned off. The service reads `kazmax_tenant_option_choices_json`.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -128,7 +132,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,077 pass, including the schema load when
+- **Tests:** 2,078 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -734,6 +738,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 22. A repeated restoration is idempotent.
+  An organisation-off option stays off, and `add_module` returns the
+  options the database leaves on. 2,078 tests. 2,700 options, 114 wired.
+  The schema loaded. Next: high finding 23, concurrent lifecycle
+  operations cannot leave an enabled module whose requirement is off.
 - **18 Dec 2026**, step 14 finding 21. An explicit off while a module is
   removed is the organisation's choice. The next addition does not turn
   that option or that module back on. 2,077 tests. 2,700 options, 114

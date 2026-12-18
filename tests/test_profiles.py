@@ -593,6 +593,8 @@ def test_adding_a_network_keeps_governor_settings_the_organisation_already_set()
     written: list[str] = []
 
     def stored(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
         assert sql == f"select kazmax_tenant_settings_json('{tenant}'::uuid)::text"
         return (
             '[{"key": "governor.circuit.default", "value": "open"},'
