@@ -146,8 +146,10 @@ Return that text. The service reads the organisation's settings from it. Do
 not pass a map of settings. A key that is already set stays, including
 `governor.circuit.default` and `governor.public_approval`. Those two cover
 the new network when they are already set. The call does not turn off or
-change a choice the organisation already made. Do not write one combined
-profile.
+change a choice the organisation already made. An option the profile lists
+in `options_off`, when the organisation has no row for it yet, is stored
+off with origin `organisation`. A later addition does not turn it on. Do
+not write one combined profile.
 
 The add is refused, and nothing is written, when it would change a setting
 the organisation already set, turn on a held option, loosen a floor, leave

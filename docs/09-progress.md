@@ -184,6 +184,11 @@ external id, in the starter and in the Bluesky and Mastodon note migrations.
 A person and a post that share external id 42 keep the post's note. A
 content insert and a content tombstone on two connections, forced to overlap
 before either commits, cannot both commit while the note still holds text.
+Finding 29 is settled. `kazmax_add_module` stores a profile's `options_off`
+for an option that has no row yet. The guard records `off_cause`
+`organisation`, the same origin `apply_profile` records. An option this
+addition also turns on stays on. A later addition does not turn the stored
+off on.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -193,7 +198,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,108 pass, including the schema load when
+- **Tests:** 2,109 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -812,6 +817,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 29. Adding a module stores the profile's
+  explicit offs. The origin is `organisation`, the same origin apply
+  records. A later addition does not turn that option on. 2,109 tests.
+  2,700 options, 114 wired. The schema loaded. Next: significant finding
+  30, setting validation differs between Python and SQL.
 - **18 Dec 2026**, step 14 finding 28. A person tombstone does not clear a
   post note that shares its external id. The note write and the content
   tombstone take one lock on the tenant, the account, the subject and the

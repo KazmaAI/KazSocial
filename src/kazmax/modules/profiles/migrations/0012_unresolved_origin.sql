@@ -293,6 +293,17 @@ begin
             select 1 from profile_options as existing
             where existing.tenant_id = p_tenant and existing.option_id = chosen.option_id
         );
+    -- A profile off is the same kind of choice apply stores: disabled, and
+    -- the guard records off_cause organisation. A later addition does not
+    -- turn that row on. An option this addition also turns on is left on.
+    insert into profile_options (id, tenant_id, option_id, enabled)
+        select gen_random_uuid(), p_tenant, chosen.option_id, false
+        from unnest(coalesce(p_options_off, array[]::text[])) as chosen(option_id)
+        where chosen.option_id <> all(coalesce(p_options, array[]::text[]))
+          and not exists (
+            select 1 from profile_options as existing
+            where existing.tenant_id = p_tenant and existing.option_id = chosen.option_id
+        );
     insert into tenant_settings (id, tenant_id, key, value)
         select gen_random_uuid(), p_tenant, incoming.key, incoming.value
         from jsonb_each(coalesce(p_settings, '{}'::jsonb)) as incoming(key, value)

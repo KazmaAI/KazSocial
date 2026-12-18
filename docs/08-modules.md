@@ -2223,6 +2223,11 @@ Still before wiring anything:
     and Mastodon each do this. Two connections that overlap a content
     insert and a content tombstone cannot both commit while the note
     still holds text.
+    Finding 29 is settled. `kazmax_add_module` inserts a profile off that
+    has no row yet, disabled. The option guard records `off_cause`
+    `organisation`, which is the origin `apply_profile` already records.
+    An option named in both lists stays on. A later addition does not
+    turn the stored off on.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

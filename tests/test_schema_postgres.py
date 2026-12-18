@@ -5844,3 +5844,102 @@ def test_a_content_note_and_a_tombstone_cannot_both_commit_text(
                 apply_sql(f"select pg_terminate_backend({int(pid)})")
         _drop_notes(spec)
 
+
+def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -> None:
+    """A profile that disables an option must leave that choice stored.
+
+    Bluesky's reply is moved to options_off. Adding the module stores the
+    row disabled, with the same origin apply records. A later addition that
+    names reply does not turn it on.
+    """
+    import json
+    from dataclasses import replace
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import (
+        add_module, apply_profile, examine, load_registered,
+    )
+
+    assert loaded_schema is None
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    tenant = "00000000-0000-7000-8000-0000000000e8"
+    found, company = examine(loaded["profiles.company"], loaded, modules, registries)
+    assert found == () and company is not None
+    applied: list[str] = []
+    apply_profile(
+        loaded["profiles.company"], loaded, modules, registries, tenant, applied.append,
+    )
+    source = loaded["bluesky.profile"]
+    assert "bluesky.reply" in source.options_on
+    disabled = replace(
+        source,
+        options_on=tuple(item for item in source.options_on if item != "bluesky.reply"),
+        options_off=("bluesky.reply",),
+    )
+    profiles = dict(loaded)
+    profiles["bluesky.profile"] = disabled
+
+    def settings_of(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        if "kazmax_tenant_settings_json" in sql:
+            return json.dumps([
+                {"key": key, "value": value} for key, value in company.settings
+            ])
+        raise AssertionError(sql)
+
+    first: list[str] = []
+    added = add_module(
+        "bluesky.network", profiles, modules, registries, tenant, first.append,
+        query=settings_of, settings={}, profile_id="bluesky.profile",
+    )
+    assert "bluesky.reply" not in added.options_on
+    assert "bluesky.publish" in added.options_on
+
+    def later(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return json.dumps([{
+                "option_id": "bluesky.reply", "enabled": False,
+                "off_cause": "organisation", "removed_with": None,
+            }])
+        return settings_of(sql)
+
+    second: list[str] = []
+    again = add_module(
+        "bluesky.network", loaded, modules, registries, tenant, second.append,
+        query=later, settings={}, profile_id="bluesky.profile",
+    )
+    assert "bluesky.reply" not in again.options_on
+    result = _script(f"""
+        insert into tenants (id, slug, name_en, name_ar)
+            values ('{tenant}', 'profile-off', 'Off', 'إيقاف');
+        {applied[0]}
+        {first[0]}
+        do $body$
+        begin
+            if (select enabled::text || ':' || coalesce(off_cause, '')
+                from profile_options
+                where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                is distinct from 'false:organisation' then
+                raise exception 'profile off was not stored';
+            end if;
+        end
+        $body$;
+        {second[0]}
+        do $body$
+        begin
+            if (select enabled::text || ':' || coalesce(off_cause, '')
+                from profile_options
+                where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                is distinct from 'false:organisation' then
+                raise exception 'later addition turned the profile off on';
+            end if;
+        end
+        $body$;
+        select 'ok';
+    """)
+    assert result == "ok"
+
