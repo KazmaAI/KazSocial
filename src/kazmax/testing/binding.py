@@ -315,6 +315,9 @@ async def _drive(
         except AttributeError:
             if not any("fetch_new returned" in item for item in out):
                 out.append(f"{module.id}: fetch_new returned its own type, not FetchResult")
+        except Exception:
+            # stub_problems reports a wired method that raises. The drive must not abort.
+            pass
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
             kind="note", external_id=f"post-{variant}", visibility=Visibility.PUBLIC,

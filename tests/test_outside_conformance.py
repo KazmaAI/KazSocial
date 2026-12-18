@@ -287,6 +287,24 @@ def _channel(root: Path, package: str) -> None:
         "(tenant_id = current_setting('kazmax.tenant_id')::uuid);\n",
         encoding="utf-8",
     )
+    (folder / "simulator.py").write_text(textwrap.dedent("""\
+        class SampleSimulator:
+            def __init__(self) -> None:
+                self._codes: dict[str, str] = {}
+
+            def send_card(self, text, draft_id, version, buttons=()):
+                del text, buttons
+                if not draft_id or not version:
+                    raise ValueError("blank")
+
+            def issue_code(self, member: str) -> str:
+                code = "code-" + member
+                self._codes[code] = member
+                return code
+
+            def redeem(self, code: str) -> str:
+                return self._codes.pop(code)
+    """), encoding="utf-8")
 
 
 def test_an_outside_module_loads_beside_the_built_in_modules(tmp_path: Path) -> None:
@@ -728,9 +746,69 @@ def test_a_module_keyed_on_the_check_probe_is_refused(tmp_path: Path) -> None:
     assert any("not EffectResult" in item for item in found), found
 
 
+def test_a_wired_method_that_raises_not_wired_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_wired_stub")
+    _wire(tmp_path, "kx_wired_stub")
+    module, installed = _load(tmp_path, "kx_wired_stub", "sample.network")
+    found = network_problems(module, installed)
+    assert any("a wired method raised NotWired" in item for item in found), found
+
+
+def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_wired_err")
+    _wire_methods(tmp_path, "kx_wired_err", ("fetch_new",))
+    _bodies(tmp_path, "kx_wired_err", '        raise RuntimeError("broke")\n', _PORT_REPLY)
+    module, installed = _load(tmp_path, "kx_wired_err", "sample.network")
+    found = network_problems(module, installed)
+    assert any("a wired method raised RuntimeError" in item for item in found), found
+
+
+def test_a_verifier_that_accepts_any_body_is_refused(tmp_path: Path) -> None:
+    _network(tmp_path, "kx_webhook_open")
+    adapter = tmp_path / "kx_webhook_open" / "adapters" / "network.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace(
+            "    async def verify_webhook(self, headers, body):\n        return False",
+            "    async def verify_webhook(self, headers, body):\n        return bool(body)",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_webhook_open", "sample.network")
+    found = network_problems(module, installed)
+    assert any("accepted a webhook that was not signed" in item for item in found), found
+
+
+def test_a_staff_module_without_a_simulator_is_refused(tmp_path: Path) -> None:
+    _channel(tmp_path, "kx_no_sim")
+    (tmp_path / "kx_no_sim" / "simulator.py").unlink()
+    module, installed = _load(tmp_path, "kx_no_sim", "sample.channel")
+    found = channel_problems(module, installed)
+    assert any("no staff simulator" in item for item in found), found
+
+
+def _wire_methods(root: Path, package: str, names: tuple[str, ...]) -> None:
+    """Mark those methods wired. The class option stays a stub."""
+    options = root / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    extra = []
+    for name in names:
+        extra.append(
+            f'    Option("sample.{name}", "sample.network", B("Sample", "عينة"),\n'
+            f'           "py:{package}.adapters.network:SampleNetwork.{name}",\n'
+            f'           status=Status.WIRED),'
+        )
+    text = text.replace("\n)\n", "\n" + "\n".join(extra) + "\n)\n", 1)
+    options.write_text(text, encoding="utf-8")
+
+
 def test_a_real_port_result_passes_the_binding(tmp_path: Path) -> None:
     _network(tmp_path, "kx_bind_real")
-    _wire(tmp_path, "kx_bind_real")
+    _wire_methods(tmp_path, "kx_bind_real", ("fetch_new", "reply"))
     _actions(tmp_path, "kx_bind_real")
     _bodies(tmp_path, "kx_bind_real", _PORT_FETCH, _PORT_REPLY)
     module, installed = _load(tmp_path, "kx_bind_real", "sample.network")

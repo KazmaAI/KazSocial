@@ -146,6 +146,14 @@ A module that returns its own result type fails. A module that returns
 the port type only when it sees `_Arg`, or only for one of the two texts,
 fails. `NotWired` from a stub is still allowed. A wired method that raises
 is finding 26.
+Finding 26 is settled for an outside module. A wired method that raises
+`NotWired` or any other error fails the check. `verify_webhook` is false
+for a missing signature, a wrong signature, a stale timestamp and a body
+that is not text. A staff module that is not built in must ship its
+simulator. The built-in network classes stay marked wired while single
+methods are still stubs, so that rule is not applied inside
+`kazmax.modules`. The product `channels` module is the desk, so it is not
+asked for a staff simulator.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -155,7 +163,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,090 pass, including the schema load when
+- **Tests:** 2,094 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -761,6 +769,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 26. A wired method on an outside module
+  must answer. A webhook verifier that accepts an unsigned body fails.
+  A staff module without its simulator fails. 2,094 tests. 2,700 options,
+  114 wired. The schema loaded. Next: high finding 27, the deletion proof
+  cannot certify an unrelated or incomplete deletion.
 - **18 Dec 2026**, step 14 finding 25. The check drives each declared action
   and intake through the runtime, with real port values. A module that
   returns its own result type fails, including one that only does so when

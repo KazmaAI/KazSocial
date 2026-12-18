@@ -96,9 +96,19 @@ def _simulators(module: ModuleInfo) -> list[type]:
 
 
 def _simulator_problems(module: ModuleInfo) -> list[str]:
-    """The guide's staff rules: a bound card, and a code that is not reused."""
+    """The guide's staff rules: a bound card, and a code that is not reused.
+
+    A staff module with no simulator has not shown those rules. Discovery of
+    nothing is not a pass.
+    """
+    found = _simulators(module)
+    if not found:
+        # The product channels module is the desk. A copied staff module ships a simulator.
+        if module.builtin:
+            return []
+        return [f"{module.id}: no staff simulator"]
     out: list[str] = []
-    for cls in _simulators(module):
+    for cls in found:
         try:
             sim = cls()
         except Exception as exc:  # noqa: BLE001 - reported

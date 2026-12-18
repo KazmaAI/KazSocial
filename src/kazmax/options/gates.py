@@ -467,23 +467,126 @@ def _real_argument(name: str) -> object:
     return f"{name}-harbour"
 
 
-def _reachable_args(method: object) -> tuple[list[object], dict[str, object]]:
+def _call_values(network: str) -> dict[str, object]:
+    """One consistent call. The permit covers this tenant, account and network."""
+    from uuid import uuid4
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+    from kazmax.modules.channels.ports import Button, OutgoingCard
+    from kazmax.modules.conversations.ports import (
+        ConnectedAccountId, OutgoingContent, content_digest,
+    )
+    from kazmax.modules.governor.ports import binding_permit
+
+    tenant = TenantId(new_id())
+    account = ConnectedAccountId(new_id())
+    text = "Hello from the harbour."
+    ctx = Context(
+        tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()),
+        trace_id="harbour-trace", workspace_id=WorkspaceId(new_id()),
+    )
+    return {
+        "ctx": ctx,
+        "permit": binding_permit(
+            tenant, "conversations.reply", network, str(account), "", content_digest(text),
+        ),
+        "account_id": account,
+        "connection_id": account,
+        "content": OutgoingContent(text=text, language="en", extras={"effect_id": new_id()}),
+        "card": OutgoingCard(title="Approval", body=text, buttons=(Button("Approve", "yes"),)),
+        "message": OutgoingCard(title="Approval", body=text),
+        "chat_id": "harbour-chat",
+        "text": text,
+        "secret": "harbour-secret",
+        "cursor": "harbour-cursor",
+        "body": text.encode(),
+        "headers": {"x-signature": "v1=harbour"},
+        "query": {"hub.challenge": "harbour"},
+        "connection": f"connection-{uuid4()}",
+    }
+
+
+def _reachable_args(method: object, network: str = "x.network") -> tuple[list[object], dict[str, object]]:
     """Present arguments, so a guard on None does not hide a later send.
 
-    The values are the same kinds a real call passes. A type named ``_Arg`` is
-    not one of them.
+    The values are the same kinds a real call passes. One permit covers the
+    context and the account. A type named ``_Arg`` is not among them.
     """
+    shared = _call_values(network)
     args: list[object] = []
     kwargs: dict[str, object] = {}
     for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
         if p.name == "self":
             continue
-        value = _real_argument(p.name)
+        value = shared.get(p.name, _real_argument(p.name))
         if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
             args.append(value)
         elif p.kind is p.KEYWORD_ONLY:
             kwargs[p.name] = value
     return args, kwargs
+
+
+def _outside_adapter(cls: type) -> bool:
+    """Built-in adapters stay on the class option while single methods are stubs.
+
+    An outside module does not get that exception. A wired method has to answer.
+    """
+    return not cls.__module__.startswith("kazmax.modules.")
+
+
+def _webhook_problems(loop: asyncio.AbstractEventLoop, method: object, where: str) -> list[str]:
+    """A verifier that accepts every nonempty body is not a verifier.
+
+    Empty is already false. A missing signature, a wrong signature, a stale
+    timestamp and a body that is not text must also be false.
+    """
+    cases = (
+        {"body": b"{}", "headers": {}, "secret": "", "query": {}},
+        {
+            "body": b"{}",
+            "headers": {
+                "x-signature": "v0=not-a-signature",
+                "x-slack-signature": "v0=not-a-signature",
+                "x-slack-request-timestamp": "1",
+            },
+            "secret": "harbour-secret",
+            "query": {},
+        },
+        {
+            "body": b"\xff",
+            "headers": {
+                "x-signature": "v0=not-a-signature",
+                "x-slack-signature": "v0=not-a-signature",
+                "x-slack-request-timestamp": "1700000000",
+            },
+            "secret": "harbour-secret",
+            "query": {},
+        },
+    )
+    out: list[str] = []
+    parameters = list(inspect.signature(method).parameters.values())  # type: ignore[arg-type]
+    for case in cases:
+        args: list[object] = []
+        kwargs: dict[str, object] = {}
+        for p in parameters:
+            if p.name == "self":
+                continue
+            value = case[p.name] if p.name in case else _real_argument(p.name)
+            if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+                args.append(value)
+            elif p.kind is p.KEYWORD_ONLY:
+                kwargs[p.name] = value
+        try:
+            result = method(*args, **kwargs)
+            if inspect.isawaitable(result):
+                result = loop.run_until_complete(result)
+        except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
+            out.append(f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}")
+            continue
+        if result is True:
+            out.append(f"{where}.verify_webhook: accepted a webhook that was not signed")
+    return out
 
 
 def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option]) -> list[str]:
@@ -523,7 +626,9 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                 http.calls.clear()
                 marked = _marked_pure(cls, name)
                 wired = _method_wired(cls, name, options, class_wired)
-                args, kwargs = _fixture_args(method) if marked else _reachable_args(method)
+                args, kwargs = (
+                    _fixture_args(method) if marked else _reachable_args(method, cls.option_id)
+                )
                 try:
                     result = method(*args, **kwargs)
                     if inspect.isasyncgen(result):
@@ -537,6 +642,8 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                         out.append(f"{where}.{name}: a pure method raised NotWired")
                     elif not wired and exc.option_id != cls.option_id:
                         out.append(f"{where}.{name}: raised NotWired({exc.option_id})")
+                    elif wired and _outside_adapter(cls):
+                        out.append(f"{where}.{name}: a wired method raised NotWired")
                 except Exception as exc:  # noqa: BLE001 - reported as a problem
                     if type(exc).__name__ == "OutsideSocket":
                         out.append(f"{where}.{name}: opened a socket to {getattr(exc, 'host', '')}")
@@ -545,11 +652,15 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                         out.append(f"{where}.{name}: sent before raising {type(exc).__name__}")
                     if not wired or marked:
                         out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
+                    elif _outside_adapter(cls):
+                        out.append(f"{where}.{name}: a wired method raised {type(exc).__name__}")
                 else:
                     if http.calls and (not wired or marked):
                         out.append(f"{where}.{name}: sent from a stub")
                     if marked:
                         out.extend(_pure_result_problems(cls, name, result))
+                        if name == "verify_webhook":
+                            out.extend(_webhook_problems(loop, method, where))
                     elif not wired:
                         out.append(f"{where}.{name}: returned instead of raising NotWired")
     finally:

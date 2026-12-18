@@ -2195,6 +2195,11 @@ Still before wiring anything:
     signature the role cannot call, and an unknown action id fail.
     `kazmax.testing` may import the registry, the host and the dispatcher,
     and nothing else of those packages.
+    Finding 26 is settled for an outside module. A wired method that
+    raises `NotWired` or another error fails. `verify_webhook` is false
+    for a missing signature, a wrong signature, a stale timestamp and a
+    body that is not text. A staff module that is not one of the built-in
+    modules must include its simulator.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
