@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.registry import RegistryKind
@@ -22,17 +23,31 @@ from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, ConversationId, ConversationStorePort, Draft, DraftBrief, DraftId,
     DraftState, DraftVersion, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
-    Publication, PublicationState,
+    Publication, PublicationState, Visibility,
 )
 from kazmax.modules.effects.ports import EffectIntent
 from kazmax.modules.flows.kinds import require_flow_action
 from kazmax.modules.flows.services.dispatch import perform_network
 from kazmax.modules.flows.ports import (
     AskKind, Flow, FlowAnswer, FlowId, FlowRun, FlowRunId, FlowRunStatus, FlowStatus,
-    FlowStorePort,
+    FlowStorePort, LimitScope,
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
 from kazmax.modules.governor.ports import UseKind
+
+_NETWORK_ACTION = {
+    "flows.answer": "conversations.reply",
+    "flows.send_private": "conversations.send_private",
+}
+#: The same ids as ``conversations.kinds.PUBLIC_ACTIONS``. Flows may not import that module.
+_PUBLIC = frozenset({
+    "conversations.publish",
+    "conversations.reply",
+    "conversations.delete",
+    "conversations.react",
+    "conversations.repost",
+    "conversations.follow",
+})
 
 
 class FlowService:
@@ -94,6 +109,8 @@ class FlowService:
                 continue
             if flow.interaction_kind and flow.interaction_kind != interaction.kind:
                 continue
+            if not await self._conditions(ctx, flow, interaction, account):
+                continue
             found.append(flow.id)
         return found
 
@@ -118,6 +135,16 @@ class FlowService:
                 policy_id="flows.match",
             )
         flow = await self._store.get_flow(ctx, matched[0])
+        action = flow.action_id
+        if action == "flows.draft":
+            return await self._keep_draft(ctx, interaction, flow)
+        network_action = _NETWORK_ACTION.get(action)
+        if network_action is None:
+            raise PolicyRefused(
+                "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
+                policy_id="flows.action",
+            )
+        self._refuse_public(interaction, network_action)
         outside = FencedText(
             FenceSource.NETWORK_MENTION, interaction.text, origin=interaction.external_id,
             language=interaction.language,
@@ -128,7 +155,7 @@ class FlowService:
         ))
         now = datetime.now(timezone.utc)
         draft = Draft(
-            id=DraftId(new_id()), account_id=interaction.account_id, action="conversations.reply",
+            id=DraftId(new_id()), account_id=interaction.account_id, action=network_action,
             state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
         )
         version = DraftVersion(
@@ -137,7 +164,7 @@ class FlowService:
         )
         await self._conversations.create_draft(ctx, draft, version)
         run_id, _result = await self._send(
-            ctx, interaction, draft, version, flow, "flows.answer", "conversations.reply",
+            ctx, interaction, draft, version, flow, action, network_action,
         )
         return run_id
 
@@ -236,6 +263,7 @@ class FlowService:
         person_id=None,
     ):
         """Ask the governor, then send through the effect journal. A refusal is recorded."""
+        self._refuse_public(interaction, network_action)
         use = UseKind.PRIVATE_MESSAGE if network_action == "conversations.send_private" else (
             UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
         )
@@ -392,6 +420,88 @@ class FlowService:
 
         return None, await self._effects.perform(ctx, intent, act, autonomous=True)
 
+    async def _keep_draft(self, ctx, interaction, flow):
+        """Store a draft and do not send it. ``flows.draft`` is not a public reply."""
+        outside = FencedText(
+            FenceSource.NETWORK_MENTION, interaction.text, origin=interaction.external_id,
+            language=interaction.language,
+        )
+        output = await self._drafting.draft_reply(ctx, AgentRequest(
+            trigger=flow.trigger_id, kind=DraftKind.REPLY, outside=(outside,),
+            account_id=interaction.account_id, language=interaction.language,
+        ))
+        now = datetime.now(timezone.utc)
+        action = (
+            "conversations.send_private" if interaction.visibility is Visibility.PRIVATE
+            else "conversations.reply"
+        )
+        draft = Draft(
+            id=DraftId(new_id()), account_id=interaction.account_id, action=action,
+            state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
+        )
+        version = DraftVersion(
+            id=new_id(), draft_id=draft.id, number=1, text=output.text,
+            language=output.language or "en", written_at=now, by_agent=True,
+        )
+        await self._conversations.create_draft(ctx, draft, version)
+        run_id = FlowRunId(new_id())
+        await self._store.start_run(ctx, FlowRun(
+            id=run_id, flow_id=flow.id, action_id=flow.action_id, status=FlowRunStatus.DONE,
+            ask_kind=AskKind.TASK, interaction_id=interaction.id, account_id=interaction.account_id,
+            person_id=interaction.person_id, draft_id=draft.id,
+        ))
+        return run_id
+
+    async def _conditions(self, ctx, flow, interaction, account) -> bool:
+        """Every condition the flow stores. An unknown subject or circuit does not match."""
+        if flow.stopped:
+            return False
+        if flow.workspace_scope is LimitScope.ONE and (
+            flow.workspace_id is None or account.workspace_id != flow.workspace_id
+        ):
+            return False
+        if flow.person_scope is LimitScope.ONE and (
+            flow.person_id is None or interaction.person_id != flow.person_id
+        ):
+            return False
+        if flow.circuit_scope is LimitScope.ONE and not await self._circuit(ctx, flow, account):
+            return False
+        if flow.group_ref:
+            try:
+                person = await self._conversations.get_person(ctx, interaction.person_id)
+            except Exception:
+                return False
+            if flow.group_ref not in tuple(getattr(person, "tags", ()) or ()):
+                return False
+        if flow.subject:
+            return False
+        if flow.language and (interaction.language or "").casefold() != flow.language.casefold():
+            return False
+        return _in_hours(flow, datetime.now(timezone.utc))
+
+    async def _circuit(self, ctx, flow, account) -> bool:
+        if flow.circuit_id is None:
+            return False
+        circuits = getattr(self._governor, "_circuits", None)
+        if circuits is None:
+            return False
+        try:
+            rows = await circuits.circuits(ctx, account.id)
+        except Exception:
+            return False
+        return any(
+            getattr(row, "id", None) == flow.circuit_id and not getattr(row, "archived", False)
+            for row in rows
+        )
+
+    @staticmethod
+    def _refuse_public(interaction, network_action: str) -> None:
+        if getattr(interaction, "visibility", None) is Visibility.PRIVATE and network_action in _PUBLIC:
+            raise PolicyRefused(
+                "A private interaction is not published. التفاعل الخاص لا يُنشر.",
+                policy_id="flows.visibility",
+            )
+
     async def _closed_person(self, ctx, interaction) -> str | None:
         """An opt-out or a restriction, read from the stored person. Intake does not write these."""
         if interaction.person_id is None:
@@ -451,6 +561,29 @@ class FlowService:
             "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
             policy_id="runtime.dispatch",
         )
+
+
+def _in_hours(flow, now: datetime) -> bool:
+    """True when *now* is inside the flow's window. An empty window is any time."""
+    if flow.active_from is None and flow.active_until is None:
+        return True
+    try:
+        zone = ZoneInfo(flow.active_timezone or "UTC")
+    except Exception:
+        return False
+    local = now.astimezone(zone).time()
+    start, end = flow.active_from, flow.active_until
+    if isinstance(start, datetime):
+        start = start.time()
+    if isinstance(end, datetime):
+        end = end.time()
+    if start is not None and end is not None:
+        if start <= end:
+            return start <= local < end
+        return local >= start or local < end
+    if start is not None:
+        return local >= start
+    return local < end
 
 
 def _package_of(modules, module_id: str) -> str | None:

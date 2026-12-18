@@ -17,9 +17,9 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6 and 5 are settled. A floor verdict grants only when
-it is a real `FloorVerdict` and `allowed is True`. Findings 1, 2, 3, 4, 7
-and 8 are not settled.
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5 and 1 are settled. A flow evaluates every
+stored condition and sends only its own action. A private interaction
+cannot become a public action. Findings 2, 3, 4, 7 and 8 are not settled.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -29,7 +29,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,025 pass, including the schema load when
+- **Tests:** 2,029 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -159,7 +159,12 @@ first part is its eight critical runtime findings, in this order:
    gate. `tests/test_floor_shape.py` passes the string `"false"` and a
    lookalike object. Neither grants. A real `False` still names its floor.
 3. A flow evaluates every condition and dispatches its own action. A
-   private interaction never produces a public action.
+   private interaction never produces a public action. **Settled.**
+   `tests/test_flow_dispatch.py` uses the review's draft-only Arabic flow
+   on another workspace, a matching draft flow, and a matching public
+   action on a private interaction. None of them reaches `conversations.reply`.
+   A named subject does not match, because an interaction stores no subject.
+   That is the stricter reading.
 4. An approval and its permit bind one account, action, interaction, draft,
    version and content digest, and that approval is claimed before the send.
 5. One delivery claims the answer slot and the journal before any external
@@ -592,6 +597,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 1. A flow runs its own action after
+  every stored condition. A private interaction is not published. 2,029
+  tests. The schema loaded. Next: critical finding 2, an approval must
+  bind the draft it approved.
 - **18 Dec 2026**, step 14 finding 5. A floor verdict grants only when
   `allowed is True` on a real `FloorVerdict`. The string `"false"` denies.
   2,025 tests. The schema loaded. Next: critical finding 1, a private or
