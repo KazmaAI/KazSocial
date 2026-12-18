@@ -73,6 +73,9 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def upsert_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
         self._not_wired()
 
+    async def observe_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
+        self._not_wired()
+
     async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:
         self._not_wired()
 

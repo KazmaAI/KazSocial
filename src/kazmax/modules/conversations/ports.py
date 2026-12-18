@@ -616,7 +616,20 @@ class ConversationStorePort(Port):
 
     @abstractmethod
     async def upsert_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
-        """Add a person, or update what is known; a new handle goes into the history."""
+        """Add a person, or update what is known; a new handle goes into the history.
+
+        This is the organisation's write. It may set tags, a restriction and an opt-out.
+        Intake uses :meth:`observe_person` and must not call this.
+        """
+
+    @abstractmethod
+    async def observe_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
+        """Record what the network itself reported about a person.
+
+        A new person starts with no tags, no restriction and no consent digest.
+        A person already stored keeps those, and keeps every group and opt-out.
+        Handle, display name, language and last-seen time may change.
+        """
 
     @abstractmethod
     async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:

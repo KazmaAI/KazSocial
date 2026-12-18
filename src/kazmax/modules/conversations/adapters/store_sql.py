@@ -225,6 +225,41 @@ async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
     return await _db(adapter).transaction(ctx, work)
 
 
+async def observe_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
+    """Network-observed identity only. Tags, restriction and consent stay as stored."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+            "handle, display_name, language, verified, suspected_bot, followers, tags, "
+            "restricted, subject_key_hash, first_seen, last_seen, deleted_on_network_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, '{}'::text[], false, null, %s, %s, %s) "
+            "on conflict (tenant_id, account_id, external_user_id) do update set "
+            "handle = excluded.handle, display_name = excluded.display_name, "
+            "language = excluded.language, verified = excluded.verified, "
+            "suspected_bot = excluded.suspected_bot, followers = excluded.followers, "
+            "last_seen = excluded.last_seen, "
+            "deleted_on_network_at = excluded.deleted_on_network_at "
+            "returning id",
+            (
+                person.id, ctx.tenant_id, person.account_id, str(person.network),
+                person.external_user_id, person.handle, person.display_name, person.language,
+                person.verified, person.suspected_bot, person.followers,
+                person.first_seen, person.last_seen, person.deleted_on_network_at,
+            ),
+        )
+        found = row["id"]
+        await session.execute(
+            "insert into conv_handles (id, tenant_id, person_id, handle, seen_from) "
+            "select %s, %s, %s, %s, %s where not exists ("
+            "select 1 from conv_handles where person_id = %s and handle = %s and seen_to is null)",
+            (new_id(), ctx.tenant_id, found, person.handle, person.last_seen, found, person.handle),
+        )
+        return NetworkPersonId(found)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def get_person(adapter, ctx, person_id: NetworkPersonId) -> NetworkPerson:
     async def work(session):
         row = await session.fetch_one("select * from conv_people where id = %s", (person_id,))

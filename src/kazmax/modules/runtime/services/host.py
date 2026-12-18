@@ -84,7 +84,7 @@ class Host:
         for item in received:
             if item.external_account_id != account.external_id:
                 continue
-            person_id = await self._conversations.upsert_person(ctx, NetworkPerson(
+            person_id = await self._conversations.observe_person(ctx, NetworkPerson(
                 id=NetworkPersonId(new_id()), account_id=account.id,
                 network=NetworkId(str(account.network)), external_user_id=item.external_user_id,
                 handle=item.handle or item.external_user_id, first_seen=item.occurred_at,
@@ -108,6 +108,9 @@ class Host:
             try:
                 await self._conversations.get_interaction(ctx, item.id)
             except ConfigError:
+                continue
+            person = await self._conversations.get_person(ctx, item.person_id)
+            if person.restricted or "never_reply" in person.tags:
                 continue
             try:
                 await self._flows.run(ctx, item.id)

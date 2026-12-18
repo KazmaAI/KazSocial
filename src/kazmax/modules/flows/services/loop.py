@@ -110,6 +110,7 @@ class FlowService:
         ``ConversationStorePort.release_interaction_text``.
         """
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        self._refuse_closed(await self._closed_person(ctx, interaction))
         matched = await self.match(ctx, interaction_id)
         if not matched:
             raise PolicyRefused(
@@ -151,6 +152,7 @@ class FlowService:
         ``clear_expired_private_text`` still clears rows whose expiry passed.
         """
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        self._refuse_closed(await self._closed_person(ctx, interaction))
         draft = await self._conversations.get_draft(ctx, draft_id)
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         matched = await self.match(ctx, interaction_id)
@@ -221,6 +223,7 @@ class FlowService:
                 policy_id="flows.send_private",
             )
         interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
+        self._refuse_closed(await self._closed_person(ctx, interaction))
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         _run_id, result = await self._send(
             ctx, interaction, draft, version, None, "flows.send_private",
@@ -300,6 +303,7 @@ class FlowService:
                 "Nothing is waiting for approval. لا شيء ينتظر الاعتماد.", policy_id="approval",
             )
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        self._refuse_closed(await self._closed_person(ctx, interaction))
         draft = await self._conversations.get_draft(ctx, waiting.draft_id)
         version = (await self._conversations.versions(ctx, waiting.draft_id))[-1]
         use = UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
@@ -387,6 +391,29 @@ class FlowService:
             return result
 
         return None, await self._effects.perform(ctx, intent, act, autonomous=True)
+
+    async def _closed_person(self, ctx, interaction) -> str | None:
+        """An opt-out or a restriction, read from the stored person. Intake does not write these."""
+        if interaction.person_id is None:
+            return None
+        try:
+            person = await self._conversations.get_person(ctx, interaction.person_id)
+        except Exception:
+            return "conversations.person.unreadable"
+        if getattr(person, "restricted", False):
+            return "conversations.person.restricted"
+        if "never_reply" in tuple(getattr(person, "tags", ()) or ()):
+            return "conversations.floor.private_opt_out"
+        return None
+
+    @staticmethod
+    def _refuse_closed(policy_id: str | None) -> None:
+        if not policy_id:
+            return
+        raise PolicyRefused(
+            "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد.",
+            policy_id=policy_id,
+        )
 
     def _adapter_for(self, network_id: str):
         """The account's adapter. A registry wins. One injected adapter is the step 9 path."""
