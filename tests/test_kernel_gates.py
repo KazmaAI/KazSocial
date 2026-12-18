@@ -514,3 +514,76 @@ def test_permit_checker_catches_permits_made_elsewhere() -> None:
     })
     assert found == ["kazmax.modules.flows.services.y:2 creates a Permit; only governor may",
                      "kazmax.modules.memory.services.x:2 creates a Permit; only governor may"]
+
+
+def test_a_module_cannot_import_the_check_permit_factory() -> None:
+    found = gates.permit_problems({
+        "kazmax.modules.memory.services.x": (
+            "from kazmax.testing.permits import _permit_for_check\n"
+            "p = _permit_for_check()\n",
+            False,
+        ),
+        "kazmax.modules.governor.services.issue": (
+            "import importlib\n"
+            "importlib.import_module('kazmax.testing.permits')\n",
+            False,
+        ),
+    })
+    assert found == [
+        "kazmax.modules.governor.services.issue:2 obtains a Permit from the check factory; only governor may",
+        "kazmax.modules.memory.services.x:1 obtains a Permit from the check factory; only governor may",
+        "kazmax.modules.memory.services.x:2 obtains a Permit from the check factory; only governor may",
+    ]
+
+
+def test_a_helper_that_builds_a_permit_fails() -> None:
+    aliased = gates.permit_problems({
+        "kazmax.modules.flows.services.y": (
+            "from kazmax.kernel.permit import Permit as Leave\n"
+            "def _issue():\n"
+            "    return Leave()\n"
+            "p = _issue()\n",
+            False,
+        ),
+    })
+    passed = gates.permit_problems({
+        "kazmax.modules.flows.services.y": (
+            "def issue(build):\n"
+            "    return build()\n"
+            "p = issue(Permit)\n",
+            False,
+        ),
+    })
+    assert aliased == ["kazmax.modules.flows.services.y:3 creates a Permit; only governor may"]
+    assert passed == ["kazmax.modules.flows.services.y:3 creates a Permit; only governor may"]
+
+
+def test_no_public_function_outside_the_governor_returns_a_permit() -> None:
+    found = gates.permit_problems({
+        "kazmax.options.sample": (
+            "from kazmax.kernel.permit import Permit\n"
+            "def _mint():\n"
+            "    return Permit()\n"
+            "def issue():\n"
+            "    return _mint()\n",
+            False,
+        ),
+        "kazmax.testing.permits": (
+            "from kazmax.kernel.permit import Permit\n"
+            "def _permit_for_check():\n"
+            "    return Permit()\n",
+            False,
+        ),
+        "kazmax.testing.permits.public": (
+            "from kazmax.kernel.permit import Permit\n"
+            "def permit_for_check():\n"
+            "    return Permit()\n",
+            False,
+        ),
+    })
+    assert found == [
+        "kazmax.options.sample:3 creates a Permit; only governor may",
+        "kazmax.options.sample:4 a public function returns a new Permit; only governor may",
+        "kazmax.testing.permits.public:2 a public function returns a new Permit; only governor may",
+        "kazmax.testing.permits.public:3 creates a Permit; only governor may",
+    ]

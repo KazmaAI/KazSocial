@@ -2,9 +2,9 @@
 
 Every step runs in the fixed order of ``CHECK_ORDER`` and the first refusal ends the check. The
 decision is logged before anything acts on it. Only an allowed decision becomes a ``Permit``.
-This package is the only place that creates one (``tests/test_kernel_gates.py`` checks it). The
-module check asks :func:`kazmax.modules.governor.ports.binding_permit`
-for the permit it drives through the dispatcher.
+This package is the only place that creates a production permit
+(``tests/test_kernel_gates.py`` checks it). The module check uses the private
+factory in ``kazmax.testing.permits``, which a module cannot import.
 
 A step that cannot read what it needs refuses. It does not treat the gap as permission.
 The database is a required dependency. A profile's missing setting is a refusal of its own.

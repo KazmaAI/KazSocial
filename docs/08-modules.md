@@ -272,14 +272,17 @@ table may reference a table of the legacy migrations.
   | `governor`: an approval is needed | `channels` sends the approval card to the right person |
   | `conversations`: an interaction arrived | `flows` runs the rules that match it |
 
-- **No permit, no outward action.** `Permit` is a kernel type that only the
-  `governor` creates (a gate checks this). The effect journal refuses to
-  begin an action on a network without a permit, so the stop-all switch and
-  every other check cannot be skipped by a module that forgets to ask. A
-  permit names the action, the account and the decision behind it, and it
-  expires within seconds. Deliveries to staff, such as notifications,
-  approval cards and outgoing webhooks, go through the journal without a
-  permit, so that alerts still arrive during a crisis.
+- **No permit, no outward action.** `Permit` is a kernel type. The governor
+  creates a production permit from a stored decision (a gate checks this).
+  The module check's private factory, `kazmax.testing.permits`, is the only
+  other constructor, and a module that imports it fails the gate. No public
+  function outside the governor returns a new permit. The effect journal
+  refuses to begin an action on a network without a permit, so the stop-all
+  switch and every other check cannot be skipped by a module that forgets
+  to ask. A permit names the action, the account and the decision behind
+  it, and it expires within seconds. Deliveries to staff, such as
+  notifications, approval cards and outgoing webhooks, go through the
+  journal without a permit, so that alerts still arrive during a crisis.
 
 ## Conversations: one shape for every network
 
@@ -2200,6 +2203,13 @@ Still before wiring anything:
     for a missing signature, a wrong signature, a stale timestamp and a
     body that is not text. A staff module that is not one of the built-in
     modules must include its simulator.
+    The check permit is not issued from `governor/ports.py`. That function
+    minted a permit with a random decision id, and any module can import
+    another module's ports. The check calls the private factory in
+    `kazmax.testing.permits`. The gate allows `Permit(...)` only in the
+    governor and in that module. A module that imports the factory, calls
+    `Permit` through an alias, or passes the class to a helper that calls
+    it, fails. No public function outside the governor returns a new permit.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

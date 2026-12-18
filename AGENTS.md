@@ -58,7 +58,10 @@ whether the work is finished or not:
   carries a `Permit` when
   [src/kazmax/modules/effects/permit.py](src/kazmax/modules/effects/permit.py)
   says the kind needs one. `tests/test_kernel_gates.py`
-  (`permit_problems`) allows only the governor to construct a `Permit`.
+  (`permit_problems`) allows only the governor to construct a production
+  `Permit`. The check's private factory in `kazmax.testing.permits` is the
+  one other constructor. A module that imports it fails. No public function
+  outside the governor returns a new permit.
 - **Outside text is data.** It reaches a model inside the data fence, and it
   is never stored as something the organisation or a member said.
 - **There is one text normaliser:** `kazmax.kernel.text.fold`.

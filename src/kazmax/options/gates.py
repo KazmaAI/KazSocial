@@ -415,7 +415,14 @@ def _method_wired(cls: type, name: str, options: dict[str, Option], class_wired:
     return class_wired
 
 
-def _real_argument(name: str) -> object:
+def _issued(issue: object, *args: object) -> object:
+    """A permit from the check factory, or None when this call has no factory."""
+    if issue is None:
+        return None
+    return issue(*args)  # type: ignore[operator]
+
+
+def _real_argument(name: str, issue: object = None) -> object:
     """One realistic value. It is a port type where the port has one, never a probe class."""
     from datetime import datetime, timezone
     from uuid import uuid4
@@ -425,7 +432,6 @@ def _real_argument(name: str) -> object:
     from kazmax.modules.conversations.ports import (
         ConnectedAccountId, InteractionId, NetworkPersonId, OutgoingContent, ProposedAction,
     )
-    from kazmax.modules.governor.ports import binding_permit
 
     text = "Hello from the harbour."
     now = datetime.now(timezone.utc)
@@ -435,8 +441,8 @@ def _real_argument(name: str) -> object:
             trace_id="harbour-trace", workspace_id=WorkspaceId(new_id()),
         )
     if name == "permit":
-        return binding_permit(
-            TenantId(new_id()), "conversations.reply", "x.network", str(uuid4()), "", "",
+        return _issued(
+            issue, TenantId(new_id()), "conversations.reply", "x.network", str(uuid4()), "", "",
         )
     if name == "content":
         return OutgoingContent(text=text, language="en", extras={"effect_id": new_id()})
@@ -467,7 +473,7 @@ def _real_argument(name: str) -> object:
     return f"{name}-harbour"
 
 
-def _call_values(network: str) -> dict[str, object]:
+def _call_values(network: str, issue: object = None) -> dict[str, object]:
     """One consistent call. The permit covers this tenant, account and network."""
     from uuid import uuid4
 
@@ -477,7 +483,6 @@ def _call_values(network: str) -> dict[str, object]:
     from kazmax.modules.conversations.ports import (
         ConnectedAccountId, OutgoingContent, content_digest,
     )
-    from kazmax.modules.governor.ports import binding_permit
 
     tenant = TenantId(new_id())
     account = ConnectedAccountId(new_id())
@@ -488,8 +493,8 @@ def _call_values(network: str) -> dict[str, object]:
     )
     return {
         "ctx": ctx,
-        "permit": binding_permit(
-            tenant, "conversations.reply", network, str(account), "", content_digest(text),
+        "permit": _issued(
+            issue, tenant, "conversations.reply", network, str(account), "", content_digest(text),
         ),
         "account_id": account,
         "connection_id": account,
@@ -507,19 +512,22 @@ def _call_values(network: str) -> dict[str, object]:
     }
 
 
-def _reachable_args(method: object, network: str = "x.network") -> tuple[list[object], dict[str, object]]:
+def _reachable_args(
+    method: object, network: str = "x.network", issue: object = None,
+) -> tuple[list[object], dict[str, object]]:
     """Present arguments, so a guard on None does not hide a later send.
 
     The values are the same kinds a real call passes. One permit covers the
     context and the account. A type named ``_Arg`` is not among them.
+    ``issue`` is the check factory. This module does not construct a permit.
     """
-    shared = _call_values(network)
+    shared = _call_values(network, issue)
     args: list[object] = []
     kwargs: dict[str, object] = {}
     for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
         if p.name == "self":
             continue
-        value = shared.get(p.name, _real_argument(p.name))
+        value = shared.get(p.name, _real_argument(p.name, issue))
         if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
             args.append(value)
         elif p.kind is p.KEYWORD_ONLY:
@@ -535,7 +543,9 @@ def _outside_adapter(cls: type) -> bool:
     return not cls.__module__.startswith("kazmax.modules.")
 
 
-def _webhook_problems(loop: asyncio.AbstractEventLoop, method: object, where: str) -> list[str]:
+def _webhook_problems(
+    loop: asyncio.AbstractEventLoop, method: object, where: str, issue: object = None,
+) -> list[str]:
     """A verifier that accepts every nonempty body is not a verifier.
 
     Empty is already false. A missing signature, a wrong signature, a stale
@@ -572,7 +582,7 @@ def _webhook_problems(loop: asyncio.AbstractEventLoop, method: object, where: st
         for p in parameters:
             if p.name == "self":
                 continue
-            value = case[p.name] if p.name in case else _real_argument(p.name)
+            value = case[p.name] if p.name in case else _real_argument(p.name, issue)
             if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
                 args.append(value)
             elif p.kind is p.KEYWORD_ONLY:
@@ -589,7 +599,9 @@ def _webhook_problems(loop: asyncio.AbstractEventLoop, method: object, where: st
     return out
 
 
-def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option]) -> list[str]:
+def stub_problems(
+    adapters: Iterable[type[Adapter]], options: dict[str, Option], issue: object = None,
+) -> list[str]:
     """Check every adapter, stub or wired.
 
     A pure method is called with a fixture and its result is checked. It is
@@ -627,7 +639,7 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                 marked = _marked_pure(cls, name)
                 wired = _method_wired(cls, name, options, class_wired)
                 args, kwargs = (
-                    _fixture_args(method) if marked else _reachable_args(method, cls.option_id)
+                    _fixture_args(method) if marked else _reachable_args(method, cls.option_id, issue)
                 )
                 try:
                     result = method(*args, **kwargs)
@@ -660,7 +672,7 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
                     if marked:
                         out.extend(_pure_result_problems(cls, name, result))
                         if name == "verify_webhook":
-                            out.extend(_webhook_problems(loop, method, where))
+                            out.extend(_webhook_problems(loop, method, where, issue))
                     elif not wired:
                         out.append(f"{where}.{name}: returned instead of raising NotWired")
     finally:

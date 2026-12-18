@@ -15,6 +15,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual
 from kazmax.modules.storage.services.migrations import schema_sql
 from kazmax.options import anchors, gates
+from kazmax.testing.permits import _permit_for_check
 from kazmax.options.catalog_doc import render
 from kazmax.options.model import Area, Option, Status
 from kazmax.options.registry import AREA_MODULES, all_options, by_id
@@ -152,7 +153,7 @@ def test_unregistered_adapter_is_caught() -> None:
 
 
 def test_every_stub_raises_not_wired_with_its_id(modules) -> None:
-    assert gates.stub_problems(gates.adapter_classes(modules), by_id()) == []
+    assert gates.stub_problems(gates.adapter_classes(modules), by_id(), _permit_for_check) == []
 
 
 def test_a_pure_method_answers_and_a_send_before_not_wired_is_caught() -> None:

@@ -275,6 +275,7 @@ async def _drive(
     )
     from kazmax.modules.flows.services.dispatch import perform_network
     from kazmax.modules.runtime.services.host import Host
+    from kazmax.testing.permits import _permit_for_check
 
     now = datetime.now(timezone.utc)
     tenant = TenantId(new_id())
@@ -326,9 +327,7 @@ async def _drive(
         )
         content = OutgoingContent(text=_TEXTS[variant], language="en", extras={"effect_id": new_id()})
         for action, method, role in actions:
-            from kazmax.modules.governor.ports import binding_permit
-
-            permit = binding_permit(
+            permit = _permit_for_check(
                 tenant, action, network_id, str(account.id), str(interaction.id),
                 content_digest(content.text),
             )

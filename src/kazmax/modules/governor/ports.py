@@ -16,7 +16,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time
 from enum import StrEnum
 from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
@@ -24,7 +24,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId, new_id
+from kazmax.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Port, tenantless
 from kazmax.kernel.permit import Permit
@@ -43,25 +43,6 @@ ApprovalDecisionId = NewType("ApprovalDecisionId", UUID)
 DelegationId = NewType("DelegationId", UUID)
 KillSwitchId = NewType("KillSwitchId", UUID)
 CommentId = NewType("CommentId", UUID)
-
-
-def binding_permit(
-    tenant_id: TenantId, action: str, network: str, account: str,
-    interaction_id: str, digest: str,
-) -> Permit:
-    """One real permit for the module check.
-
-    The check passes it to the dispatcher. Only this package constructs a
-    permit. The values are the ones a send carries: one action, one network,
-    one account, one interaction and the text's digest.
-    """
-    now = datetime.now(timezone.utc)
-    return Permit(
-        id=new_id(), tenant_id=tenant_id, action=action, network=network,
-        account=account, decision_id=new_id(), issued_at=now,
-        expires_at=now + timedelta(seconds=20), interaction_id=interaction_id,
-        content_digest=digest,
-    )
 
 
 class RiskLevel(StrEnum):

@@ -34,8 +34,14 @@ from kazmax.kernel.versions import KERNEL_VERSION, satisfies
 
 #: Legacy contracts a module may import until they move into modules.
 LEGACY_CONTRACTS: Final = ("kazmax.ports",)
-#: The only package that may create a :class:`~kazmax.kernel.permit.Permit`.
+#: The only package that may create a production :class:`~kazmax.kernel.permit.Permit`.
 PERMIT_ISSUER: Final = "kazmax.modules.governor"
+#: The check's private factory. ``Permit(...)`` is also allowed in this one module.
+PERMIT_FACTORY: Final = "kazmax.testing.permits"
+_PERMIT_CLASS_MODULE: Final = "kazmax.kernel.permit"
+_CREATE = "creates a Permit; only governor may"
+_OBTAINS = "obtains a Permit from the check factory; only governor may"
+_PUBLIC_PERMIT = "a public function returns a new Permit; only governor may"
 #: Global tables that may name a tenant: the tenants, and the routes to them.
 TENANT_NAMING_GLOBALS: Final = frozenset({"tenants", "tenant_routes"})
 
@@ -767,18 +773,293 @@ def contract_problems(modules: Sequence[ModuleInfo], decisions: str) -> list[str
 
 # -- permits --------------------------------------------------------------------
 
-def permit_problems(sources: Mapping[str, tuple[str, bool]], issuer: str = PERMIT_ISSUER) -> list[str]:
-    """Only the governor creates a permit."""
+def _dotted_name(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        inner = _dotted_name(node.value)
+        return f"{inner}.{node.attr}" if inner else ""
+    return ""
+
+
+def _constructor_names(tree: ast.AST) -> set[str]:
+    """Names in *tree* that mean the ``Permit`` class, including aliases."""
+    names = {"Permit"}
+    pending: list[tuple[str, ast.AST]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == _PERMIT_CLASS_MODULE:
+            for alias in node.names:
+                if alias.name == "Permit":
+                    names.add(alias.asname or alias.name)
+        elif (
+            isinstance(node, ast.Assign) and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
+            pending.append((node.targets[0].id, node.value))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            pending.append((node.target.id, node.value))
+    changed = True
+    while changed:
+        changed = False
+        for dest, value in pending:
+            if dest in names:
+                continue
+            if isinstance(value, ast.Name) and value.id in names:
+                names.add(dest)
+                changed = True
+            elif isinstance(value, ast.Attribute) and value.attr == "Permit":
+                names.add(dest)
+                changed = True
+    return names
+
+
+def _factory_bindings(tree: ast.AST, factory: str) -> tuple[set[str], set[str]]:
+    """``(function names, module names)`` bound to the check factory."""
+    functions: set[str] = set()
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == factory:
+            functions.update(alias.asname or alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == factory:
+                    modules.add(alias.asname or alias.name)
+    return functions, modules
+
+
+def _unwrap(expr: ast.AST) -> ast.AST:
+    while isinstance(expr, ast.Await):
+        expr = expr.value
+    return expr
+
+
+def _is_construct_call(node: ast.AST, constructors: set[str]) -> bool:
+    node = _unwrap(node)
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name) and func.id in constructors:
+        return True
+    return isinstance(func, ast.Attribute) and func.attr == "Permit"
+
+
+def _is_factory_call(node: ast.AST, functions: set[str], modules: set[str]) -> bool:
+    node = _unwrap(node)
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name) and func.id in functions:
+        return True
+    if isinstance(func, ast.Attribute):
+        dotted = _dotted_name(func.value)
+        return bool(dotted) and any(dotted == name or dotted.startswith(name + ".") for name in modules)
+    return False
+
+
+def _loads_factory(node: ast.AST, factory: str) -> bool:
+    """True when *node* loads the factory module by string."""
+    if not isinstance(node, ast.Call) or not node.args:
+        return False
+    func = node.func
+    name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+    if name not in {"import_module", "__import__"}:
+        return False
+    arg = node.args[0]
+    return isinstance(arg, ast.Constant) and arg.value in {factory, factory + "._permit_for_check"}
+
+
+def _factory_import_problems(modname: str, tree: ast.AST, factory: str) -> list[str]:
+    functions, modules = _factory_bindings(tree, factory)
+    out = []
+    for node in ast.walk(tree):
+        hit = False
+        if isinstance(node, ast.ImportFrom) and node.module == factory:
+            hit = True
+        elif isinstance(node, ast.Import) and any(alias.name == factory for alias in node.names):
+            hit = True
+        elif _loads_factory(node, factory) or _is_factory_call(node, functions, modules):
+            hit = True
+        if hit:
+            out.append(f"{modname}:{node.lineno} {_OBTAINS}")
+    return out
+
+
+def _owned(fn: ast.AST) -> list[ast.AST]:
+    """Nodes in *fn* that sit outside a nested function, class or lambda."""
+    found: list[ast.AST] = []
+    stack = list(ast.iter_child_nodes(fn))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        found.append(node)
+        stack.extend(ast.iter_child_nodes(node))
+    return found
+
+
+def _expr_obtains(
+    expr: ast.AST | None, constructors: set[str], functions: set[str], modules: set[str],
+    mints: set[str], local: set[str],
+) -> bool:
+    if expr is None:
+        return False
+    expr = _unwrap(expr)
+    if isinstance(expr, ast.IfExp):
+        return (_expr_obtains(expr.body, constructors, functions, modules, mints, local)
+                or _expr_obtains(expr.orelse, constructors, functions, modules, mints, local))
+    if isinstance(expr, ast.Name) and expr.id in local:
+        return True
+    if isinstance(expr, ast.Call):
+        if _is_construct_call(expr, constructors) or _is_factory_call(expr, functions, modules):
+            return True
+        return isinstance(expr.func, ast.Name) and expr.func.id in mints
+    return False
+
+
+def _local_new_names(
+    fn: ast.AST, constructors: set[str], functions: set[str], modules: set[str], mints: set[str],
+) -> set[str]:
+    assigns: list[tuple[str, ast.AST]] = []
+    for node in _owned(fn):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            assigns.append((node.targets[0].id, node.value))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            assigns.append((node.target.id, node.value))
+    names: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for dest, value in assigns:
+            if dest in names:
+                continue
+            if _expr_obtains(value, constructors, functions, modules, mints, names):
+                names.add(dest)
+                changed = True
+    return names
+
+
+def _returns_new(
+    fn: ast.AST, constructors: set[str], functions: set[str], modules: set[str], mints: set[str],
+) -> bool:
+    local = _local_new_names(fn, constructors, functions, modules, mints)
+    return any(
+        isinstance(node, ast.Return) and _expr_obtains(
+            node.value, constructors, functions, modules, mints, local,
+        )
+        for node in _owned(fn)
+    )
+
+
+def _mint_names(
+    tree: ast.AST, constructors: set[str], functions: set[str], modules: set[str],
+) -> set[str]:
+    defs = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    mints: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for fn in defs:
+            if fn.name in mints:
+                continue
+            if _returns_new(fn, constructors, functions, modules, mints):
+                mints.add(fn.name)
+                changed = True
+    return mints
+
+
+def _called_parameters(fn: ast.AST) -> set[str]:
+    params = {arg.arg for arg in [*fn.args.args, *fn.args.kwonlyargs, *fn.args.posonlyargs]}
+    return {
+        node.func.id for node in _owned(fn)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in params
+    }
+
+
+def _helper_construct_calls(tree: ast.AST, constructors: set[str]) -> list[ast.Call]:
+    """Calls that pass the ``Permit`` class into a function which calls that argument."""
+    called: dict[str, tuple[list[str], set[str]]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            used = _called_parameters(node)
+            if used:
+                params = [arg.arg for arg in [*node.args.posonlyargs, *node.args.args]]
+                called[node.name] = (params, used)
+    found: list[ast.Call] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+        if name not in called:
+            continue
+        params, used = called[name]
+        offset = 1 if isinstance(func, ast.Attribute) and params and params[0] in {"self", "cls"} else 0
+        pairs = [
+            (params[index + offset], arg)
+            for index, arg in enumerate(node.args) if index + offset < len(params)
+        ]
+        pairs.extend((kw.arg, kw.value) for kw in node.keywords if kw.arg)
+        for param, arg in pairs:
+            if param in used and _is_class_expr(arg, constructors):
+                found.append(node)
+                break
+    return found
+
+
+def _is_class_expr(expr: ast.AST, constructors: set[str]) -> bool:
+    """True when *expr* is the ``Permit`` class, not a call that builds one."""
+    expr = _unwrap(expr)
+    if isinstance(expr, ast.Name):
+        return expr.id in constructors
+    return isinstance(expr, ast.Attribute) and expr.attr == "Permit"
+
+
+def _permit_construction_problems(modname: str, tree: ast.AST, *, allow: bool) -> list[str]:
+    if allow:
+        return []
+    constructors = _constructor_names(tree)
+    out = [
+        f"{modname}:{node.lineno} {_CREATE}"
+        for node in ast.walk(tree) if _is_construct_call(node, constructors)
+    ]
+    out.extend(
+        f"{modname}:{node.lineno} {_CREATE}" for node in _helper_construct_calls(tree, constructors)
+    )
+    return out
+
+
+def _public_permit_returns(modname: str, tree: ast.AST, factory: str) -> list[str]:
+    constructors = _constructor_names(tree)
+    functions, modules = _factory_bindings(tree, factory)
+    mints = _mint_names(tree, constructors, functions, modules)
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name.startswith("_"):
+            continue
+        if node.name in mints:
+            out.append(f"{modname}:{node.lineno} {_PUBLIC_PERMIT}")
+    return out
+
+
+def permit_problems(
+    sources: Mapping[str, tuple[str, bool]], issuer: str = PERMIT_ISSUER, factory: str = PERMIT_FACTORY,
+) -> list[str]:
+    """Only the governor creates a permit.
+
+    The check factory module may also construct one, and only a private
+    function there may return it. No public function outside the governor
+    returns a new permit. A file under ``kazmax.modules`` other than the
+    governor may take a permit as an argument. Importing the factory, calling
+    ``Permit`` under another name, or passing the class to a helper that calls
+    it, each fail.
+    """
     out = []
     for modname, (text, _) in sources.items():
+        tree = ast.parse(text)
+        if not _within(modname, "kazmax.testing"):
+            out.extend(_factory_import_problems(modname, tree, factory))
         if _within(modname, issuer):
             continue
-        for node in ast.walk(ast.parse(text)):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            name = (func.id if isinstance(func, ast.Name)
-                    else func.attr if isinstance(func, ast.Attribute) else None)
-            if name == "Permit":
-                    out.append(f"{modname}:{node.lineno} creates a Permit; only governor may")
-    return sorted(out)
+        out.extend(_permit_construction_problems(modname, tree, allow=modname == factory))
+        out.extend(_public_permit_returns(modname, tree, factory))
+    return sorted(set(out))

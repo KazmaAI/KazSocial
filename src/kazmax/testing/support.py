@@ -17,6 +17,7 @@ from kazmax.kernel.registry import (
 from kazmax.kernel.sql import module_sql
 from kazmax.options.anchors import legacy_tables
 from kazmax.options.gates import adapter_registration_problems, stub_problems
+from kazmax.testing.permits import _permit_for_check
 from kazmax.kernel.base import Adapter
 
 _PRIVATE = re.compile(
@@ -216,5 +217,5 @@ def _not_wired(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]
     classes = _adapters(module)
     options = _option_index(installed)
     out = adapter_registration_problems(classes, options)
-    out.extend(stub_problems(classes, options))
+    out.extend(stub_problems(classes, options, _permit_for_check))
     return [f"{module.id}: {item}" for item in out]

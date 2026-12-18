@@ -1,9 +1,13 @@
 """The permit: the governor's leave for one outward action on a network.
 
-Only the ``governor`` module creates a permit (``tests/test_kernel_gates.py``
-checks this), and the effect journal refuses to begin an action on a network
-without one, so the stop-all switch and every other check cannot be skipped
-by a module that forgets to ask (docs/08-modules.md, "How modules talk").
+Only the ``governor`` module creates a production permit
+(``tests/test_kernel_gates.py`` checks this). The module check's private
+factory in ``kazmax.testing.permits`` is the only other constructor, and a
+module that imports it fails the gate. No public function outside the
+governor returns a new permit. The effect journal refuses to begin an action
+on a network without a permit, so the stop-all switch and every other check
+cannot be skipped by a module that forgets to ask (docs/08-modules.md,
+"How modules talk").
 A permit lives for seconds. Deliveries to staff, such as notifications,
 approval cards and outgoing webhooks, need no permit.
 """

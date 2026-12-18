@@ -26,6 +26,7 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.errors import NotWired, not_wired
 from kazmax.kernel.options import Status
 from kazmax.options import gates
+from kazmax.testing.permits import _permit_for_check
 from kazmax.options.anchors import resolve_py
 from kazmax.kernel.base import Adapter, Port
 
@@ -83,7 +84,7 @@ def test_every_adapter_is_its_own_option(adapters) -> None:
 
 
 def test_every_adapter_builds_bare_and_raises_not_wired_with_its_id(adapters) -> None:
-    assert gates.stub_problems(adapters, BY_ID) == []
+    assert gates.stub_problems(adapters, BY_ID, _permit_for_check) == []
 
 
 def test_adapters_keep_adapter_constructor(adapters) -> None:

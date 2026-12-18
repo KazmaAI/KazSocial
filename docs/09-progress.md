@@ -154,6 +154,20 @@ simulator. The built-in network classes stay marked wired while single
 methods are still stubs, so that rule is not applied inside
 `kazmax.modules`. The product `channels` module is the desk, so it is not
 asked for a staff simulator.
+The check does not take its permit from `governor/ports.py`. A function
+there built a valid `Permit` with a new `decision_id` and no stored
+decision, and every module may import a module's `ports.py`. The check
+calls `_permit_for_check` in `kazmax.testing.permits`. `permit_problems`
+allows `Permit(...)` only in the governor and in that module. A module
+that imports the factory fails. A call through an alias, or through a
+helper that is handed the class, fails. No public function outside the
+governor returns a new permit. The factory is private because the binding
+drive and the wired-method probe have no organisation database: `decide`
+then `permit` needs a stored allow decision, an account and the decision
+log. `kazmax.options` cannot import `kazmax.testing`, so the option gate
+receives the factory as an argument from the check and from the tests
+that drive built-in adapters.
+`Permit.allows` does not prove that decision exists. That is a known debt.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -163,7 +177,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,094 pass, including the schema load when
+- **Tests:** 2,097 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -731,6 +745,19 @@ These are left for the steps named; none of them blocks step 5.
   questions in docs/08 (self-hosted installs, outside models, a public
   company account without consent, reading list members and Space hosts
   live, opening one post by its link, XDK's session).
+- **Adapter `Permit.allows` does not prove the decision exists.**
+  `Permit.allows` compares the tenant, the action, the network, the account
+  and the expiry. It does not read `decision_id`. The X adapter
+  (`_require_permit`), the Bluesky example (`_covers`) and the network
+  starter's `outward_action` all stop there. `EffectIntent` does not carry
+  a permit, and the journal does not look up the decision. A permit object
+  whose decision row was never written still passes those checks. The
+  check factory relies on that: it has no decision row.
+  `GovernorService.permit` is the production check. It loads the decision
+  before it constructs the permit. Teaching every adapter to query the
+  decision log would make a network adapter depend on the governor's store.
+  That dependency is not this repair. The construction gate is what stops
+  a module from minting the object.
 
 ## How the moves were done
 
@@ -769,6 +796,14 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 permit repair. The check permit left
+  `governor/ports.py`. Only the governor and `kazmax.testing.permits`
+  construct a `Permit`. A module that imports the factory, or builds a
+  permit through a helper, fails. No public function outside the governor
+  returns one. `Permit.allows` still does not read the decision. That is a
+  known debt. 2,097 tests. 2,700 options, 114 wired. The schema loaded.
+  Next: high finding 27, the deletion proof cannot certify an unrelated
+  or incomplete deletion.
 - **18 Dec 2026**, step 14 finding 26. A wired method on an outside module
   must answer. A webhook verifier that accepts an unsigned body fails.
   A staff module without its simulator fails. 2,094 tests. 2,700 options,
