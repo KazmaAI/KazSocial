@@ -7,6 +7,7 @@ checks. It does not replace the choices an organisation already made.
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -742,6 +743,32 @@ def _addition_shape(
     return tuple(named), tuple(chosen), tuple(turned_off), proposal, source.inputs
 
 
+def _read_settings(tenant_id: str, query: Callable[[str], str]) -> dict[str, object]:
+    """The organisation's settings, from ``kazmax_tenant_settings_json``."""
+    _tenant(tenant_id)
+    raw = query(f"select kazmax_tenant_settings_json('{tenant_id}'::uuid)::text").strip()
+    if raw in ("", "null"):
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ProfileRefused(_problem("unknown_key", _say(
+            "The organisation's settings could not be read.",
+            "تعذّرت قراءة إعدادات الجهة."))) from exc
+    if not isinstance(parsed, list):
+        raise ProfileRefused(_problem("unknown_key", _say(
+            "The organisation's settings could not be read.",
+            "تعذّرت قراءة إعدادات الجهة.")))
+    found: dict[str, object] = {}
+    for item in parsed:
+        if not isinstance(item, dict) or not isinstance(item.get("key"), str):
+            raise ProfileRefused(_problem("unknown_key", _say(
+                "The organisation's settings could not be read.",
+                "تعذّرت قراءة إعدادات الجهة.")))
+        found[item["key"]] = item.get("value")
+    return found
+
+
 def add_module(
     module_id: str,
     profiles: Mapping[str, Profile],
@@ -750,34 +777,38 @@ def add_module(
     tenant_id: str,
     write: Callable[[str], None],
     *,
+    query: Callable[[str], str],
     profile_id: str | None = None,
     options_on: Sequence[str] | None = None,
     settings: Mapping[str, object] | None = None,
     supplied: Mapping[str, object] | None = None,
-    existing_settings: Mapping[str, object] | None = None,
     existing_modules: Mapping[str, bool] | None = None,
     existing_options: Mapping[str, bool] | None = None,
 ) -> Resolved:
     """Turn one module on for an organisation that already has a profile.
 
     Options come from that module's profile, or from *options_on* when the
-    caller passes them. Settings the organisation already has stay. Pass them
-    in *existing_settings*. A profile value for one of those keys is not
-    written. A value passed in *settings* that differs refuses the whole
-    addition. The same call again writes nothing.
+    caller passes them. *query* runs ``kazmax_tenant_settings_json`` and
+    returns its text. A profile value for a key the organisation already set
+    is not written. A value passed in *settings* that differs refuses the
+    whole addition. The same call again writes nothing. A module
+    ``remove_module`` turned off comes back, with the options that removal
+    turned off. An option the organisation turned off stays off.
 
     The checks are ``examine`` and ``setting_refusal``. A refusal writes nothing.
+    The database reads the settings again and is the authority.
     """
     if not _SAFE.fullmatch(module_id):
         raise ProfileRefused(_unknown(module_id))
+    stored = _read_settings(tenant_id, query)
     source = _own_profile(module_id, profile_id, profiles, modules)
     named, chosen, turned_off, proposal, inputs = _addition_shape(
         module_id, source, options_on, settings)
-    if settings is None and existing_settings is not None:
-        proposal = {key: value for key, value in proposal.items() if key not in existing_settings}
-    elif settings is not None and existing_settings is not None:
+    if settings is None:
+        proposal = {key: value for key, value in proposal.items() if key not in stored}
+    else:
         for key, value in proposal.items():
-            if key in existing_settings and existing_settings[key] != value:
+            if key in stored and stored[key] != value:
                 raise ProfileRefused(_setting_changed(key))
     if existing_modules is not None:
         for item in named:
@@ -804,11 +835,10 @@ def add_module(
                     "reset بقيمة true للبدء من جديد.")))
     examine_settings = dict(proposal)
     filled: set[str] = set()
-    if existing_settings is not None:
-        for key in _GOVERNOR_SETTINGS:
-            if key not in examine_settings and key in existing_settings:
-                examine_settings[key] = existing_settings[key]
-                filled.add(key)
+    for key in _GOVERNOR_SETTINGS:
+        if key not in examine_settings and key in stored:
+            examine_settings[key] = stored[key]
+            filled.add(key)
     addition = Profile(
         "addition", _say("Addition", "إضافة"), "1", "",
         named, chosen, turned_off, tuple(sorted(examine_settings.items())), (), inputs,
@@ -859,9 +889,10 @@ def remove_module(
     *,
     enabled_ids: Collection[str] | None = None,
 ) -> None:
-    """Turn one module off. Its options go off. Its rows stay.
+    """Turn one module off. Its options that were on go off. Its rows stay.
 
-    Floors of that module keep applying: the database sets ``kept_floors``.
+    The database sets ``kept_floors`` and marks those options ``removal``.
+    An option that was already off stays the organisation's choice.
     A module that another enabled module requires is refused, and nothing changes.
     """
     _tenant(tenant_id)

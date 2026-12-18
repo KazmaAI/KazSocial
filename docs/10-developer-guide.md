@@ -137,22 +137,32 @@ Use reset only to start over.
 
 Add a platform with `add_module`. The organisation must already have a
 profile. The call turns on the module, the options its profile names, or
-the options you pass, and the settings that are not set yet. Pass
-`existing_settings` as the settings the organisation has now. A key that
-is already set stays, including `governor.circuit.default` and
-`governor.public_approval`. Those two cover the new network when they are
-already set. The call does not turn off or change a choice the organisation
-already made. Do not write one combined profile.
+the options you pass, and the settings that are not set yet. Pass `query`.
+The service calls it with `select kazmax_tenant_settings_json(<organisation id>)::text`.
+Return that text. The service reads the organisation's settings from it. Do
+not pass a map of settings. A key that is already set stays, including
+`governor.circuit.default` and `governor.public_approval`. Those two cover
+the new network when they are already set. The call does not turn off or
+change a choice the organisation already made. Do not write one combined
+profile.
 
 The add is refused, and nothing is written, when it would change a setting
 the organisation already set, turn on a held option, loosen a floor, leave
 a required input unset, or name a module that is not installed. The message
 is English and Arabic and says what to do. The same call again, with the
-same options and the same settings, writes nothing.
+same options and the same settings, writes nothing. The database reads
+`kazmax_tenant_settings_json` again and refuses a different value.
 
-`remove_module` turns that module off and turns off its options. It does
-not delete the organisation's rows. The network's floors keep applying to
-the rows that remain. A module that another enabled module requires stays on.
+`remove_module` turns that module off and turns off the options that were
+on. It does not delete the organisation's rows. `kept_floors` stays true,
+so the network's floors keep applying to the rows that remain. An option
+the organisation had turned off stays off: its `off_cause` is
+`organisation`. An option this call turns off is `removal`, and
+`removed_with` names the module. A later `add_module` turns the module back
+on and turns those options back on. It does not turn on an option the
+organisation itself turned off. A module the organisation turned off
+(`kept_floors` false) does not come back until reset. A module that another
+enabled module requires stays on.
 
 Run the package's own tests with the environment's pytest, from the
 package directory. The repository's pytest discovery reads `tests` at

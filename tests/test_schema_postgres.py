@@ -11,6 +11,7 @@ contains ``test``. The container database is ``kazmax_test``, never ``kazmax``.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -4504,7 +4505,7 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
     from kazmax.kernel.i18n import Bilingual
     from kazmax.kernel.loader import find_builtin, find_plugins
     from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.ports import Profile, ProfileRefused
     from kazmax.modules.profiles.services.profiles import (
         _installed_json, _sql_list, add_module, apply_profile, examine,
         install_rules, load_registered, remove_module,
@@ -4532,19 +4533,28 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
         loaded["profiles.company"], loaded, modules, registries, _TENANT, company_sql.append)
     found, resolved = examine(loaded["profiles.company"], loaded, modules, registries)
     assert found == () and resolved is not None
+
+    def query(sql: str) -> str:
+        assert sql == f"select kazmax_tenant_settings_json('{_TENANT}'::uuid)::text"
+        return json.dumps([{"key": key, "value": value} for key, value in resolved.settings])
+
     added: list[str] = []
     add_module(
         "bluesky.network", loaded, modules, registries, _TENANT, added.append,
-        existing_settings=dict(resolved.settings),
+        query=query,
     )
     changed: list[str] = []
-    add_module(
-        "governor", {}, modules, registries, _TENANT, changed.append,
-        settings={
-            "governor.public_approval": "none",
-            "governor.circuit.default": "open",
-        },
-    )
+    with pytest.raises(ProfileRefused) as caught:
+        add_module(
+            "governor", {}, modules, registries, _TENANT, changed.append,
+            query=query,
+            settings={
+                "governor.public_approval": "none",
+                "governor.circuit.default": "open",
+            },
+        )
+    assert changed == []
+    assert caught.value.problem.code == "setting_changed"
     other = "00000000-0000-7000-8000-0000000000c8"
     trial_sql: list[str] = []
     apply_profile(
@@ -4633,6 +4643,23 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
             end $$;
         """
 
+    direct = invoke(
+        "bluesky.network",
+        ("bluesky.network", "governor"),
+        ("bluesky.network", "bluesky.reply", "bluesky.publish"),
+    )
+    back = invoke(
+        "bluesky.network",
+        ("bluesky.network", "governor"),
+        ("bluesky.publish", "bluesky.like"),
+    )
+    conflict = invoke(
+        "governor", ("governor",), (),
+        settings=(
+            "'{\"governor.public_approval\": \"none\", "
+            "\"governor.circuit.default\": \"open\"}'::jsonb"
+        ),
+    )
     result = _script(_FIXTURE + rules + f"""
         insert into tenants (id, slug, name_en, name_ar)
             values ('{other}', 'adder', 'Adder', 'مضيف');
@@ -4643,7 +4670,7 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
             values ('00000000-0000-7000-8000-0000000000c1', '{_TENANT}', 'profiles.load', false);
         create temp table choice_before as {choices(_TENANT)};
     """ + _fail(
-        changed[0],
+        conflict,
         "The organisation already set governor.public_approval. Leave it out of this addition, "
         "or apply one profile with reset true to start over. "
         "الجهة ضبطت governor.public_approval مسبقا. اتركه خارج هذه الإضافة، "
@@ -4772,6 +4799,8 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
         create temp table bsky_options as
             select id from profile_options
             where tenant_id = '{_TENANT}' and option_id like 'bluesky.%';
+        update profile_options set enabled = false
+            where tenant_id = '{_TENANT}' and option_id = 'bluesky.reply';
     """ + removed[0] + unchanged("choice_before", _TENANT) + f"""
         do $$
         begin
@@ -4817,6 +4846,114 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
         blocked[0],
         "a module cannot be turned off while another module requires it. Leave it on. "
         "لا يمكن إيقاف الوحدة بينما وحدة أخرى تحتاج إليها. اتركها مضاءة.",
+    ) + added[0] + f"""
+        do $$
+        begin
+            if (select enabled::text || ':' || kept_floors::text from profile_modules
+                where tenant_id = '{_TENANT}' and module_id = 'bluesky.network')
+                is distinct from 'true:false' then
+                raise exception 'bluesky not restored';
+            end if;
+            if (select enabled::text || ':' || coalesce(off_cause, '') from profile_options
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.reply')
+                is distinct from 'false:organisation' then
+                raise exception 'reply was turned back on';
+            end if;
+            if (select enabled from profile_options
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.publish') is not true then
+                raise exception 'publish not restored';
+            end if;
+            if (select enabled from profile_options
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.like') is not true then
+                raise exception 'like not restored';
+            end if;
+            if kazmax_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
+                raise exception 'floor off after return';
+            end if;
+        end $$;
+    """ + unchanged("choice_before", _TENANT) + removed[0] + direct + ";" + f"""
+        do $$
+        begin
+            if (select enabled::text || ':' || kept_floors::text from profile_modules
+                where tenant_id = '{_TENANT}' and module_id = 'bluesky.network')
+                is distinct from 'true:false' then
+                raise exception 'direct sql did not restore the module';
+            end if;
+            if (select enabled::text || ':' || coalesce(off_cause, '') from profile_options
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.reply')
+                is distinct from 'false:organisation' then
+                raise exception 'direct sql overrode the organisation';
+            end if;
+            if (select enabled from profile_options
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.like') is not true then
+                raise exception 'direct sql did not restore like';
+            end if;
+            if (select value::text from tenant_settings
+                where tenant_id = '{_TENANT}' and key = 'governor.circuit.default')
+                is distinct from '"open"' then
+                raise exception 'circuit changed on return';
+            end if;
+        end $$;
+        update profile_modules
+            set enabled = false, kept_floors = false
+            where tenant_id = '{_TENANT}' and module_id = 'bluesky.network';
+    """ + _fail(
+        back,
+        "the organisation turned this module off. This addition does not turn it on. "
+        "Apply one profile with reset true to start over. "
+        "الجهة أوقفت هذه الوحدة. هذه الإضافة لا تشغلها. "
+        "طبّق ملفا واحدا مع reset بقيمة true للبدء من جديد.",
     ) + "select 'ok';")
     assert result == "ok"
+
+
+def test_add_module_reads_kazmax_tenant_settings_json(loaded_schema: None) -> None:
+    """The service reads the database function. A caller map cannot change the value."""
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import ProfileRefused
+    from kazmax.modules.profiles.services.profiles import add_module
+
+    tenant = "00000000-0000-7000-8000-0000000000d1"
+    row = "00000000-0000-7000-8000-0000000000d2"
+    cleanup = (
+        f"delete from tenant_settings where tenant_id = '{tenant}'; "
+        f"delete from tenants where id = '{tenant}';"
+    )
+    apply_sql(cleanup)
+    modules = find_builtin()
+    registries = registries_at_start(modules)
+    try:
+        apply_sql(
+            "insert into tenants (id, slug, name_en, name_ar) "
+            f"values ('{tenant}', 'reader', 'Reader', 'قارئ'); "
+            "insert into tenant_settings (id, tenant_id, key, value) "
+            f"values ('{row}', '{tenant}', 'governor.public_approval', '\"required\"');"
+        )
+        seen: list[str] = []
+
+        def query(sql: str) -> str:
+            seen.append(sql)
+            return apply_sql(sql).strip()
+
+        written: list[str] = []
+        stale = {"governor.public_approval": "none"}
+        with pytest.raises(TypeError):
+            add_module(  # type: ignore[call-arg]
+                "i18n", {}, modules, registries, tenant, written.append,
+                query=query, existing_settings=stale,
+            )
+        with pytest.raises(ProfileRefused) as caught:
+            add_module(
+                "i18n", {}, modules, registries, tenant, written.append,
+                query=query, settings={"governor.public_approval": "none"},
+            )
+        assert written == []
+        assert caught.value.problem.code == "setting_changed"
+        assert seen == [f"select kazmax_tenant_settings_json('{tenant}'::uuid)::text"]
+        assert "required" in apply_sql(seen[0])
+        assert stale["governor.public_approval"] == "none"
+    finally:
+        apply_sql(cleanup)
 

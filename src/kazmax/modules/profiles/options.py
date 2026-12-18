@@ -18,11 +18,13 @@ OPTIONS: tuple[Option, ...] = (
         _M + ".add_module", _M,
         B("Add a module to an organisation", "إضافة وحدة إلى جهة"),
         "py:kazmax.modules.profiles.services.profiles:add_module",
+        status=Status.WIRED,
     ),
     Option(
         _M + ".remove_module", _M,
         B("Remove a module from an organisation", "إزالة وحدة من جهة"),
         "py:kazmax.modules.profiles.services.profiles:remove_module",
+        status=Status.WIRED,
     ),
     Option(
         _M + ".rules.install", _M,

@@ -16,7 +16,9 @@ Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 commit 1 is complete: an organisation adds a module without
-replacing the choices it already made.
+replacing the choices it already made. The return repair is in the
+same step: `remove_module` is not an off the organisation chose, so
+`add_module` can bring that module back.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -26,7 +28,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,016 pass, including the schema load when
+- **Tests:** 2,020 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -34,7 +36,8 @@ Personal path adds Bluesky with `add_module`.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,698 options in the
-  catalogue. No built-in option moved from stub to wired. The examples
+  catalogue (109 wired). `profiles.add_module` and `profiles.remove_module`
+  are wired. They are services, not adapters. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
   and `slack.send_card`. `profiles` holds the loader and the validator. `plugins` holds
   the installation record. `x.network`, `instagram.network`, `whatsapp.network`,
@@ -110,7 +113,7 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 13 commit 1 is done. `add_module` (`kazmax_add_module`) adds one
+Step 13 commit 1 is done. The return repair follows it. `add_module` (`kazmax_add_module`) adds one
 installed module, the options its profile or the caller names, and the
 settings the organisation has not set. A different setting, a held option,
 a loosened floor, a missing input and a module that is not installed each
@@ -119,6 +122,25 @@ addition again writes nothing. `remove_module` turns that module and its
 options off, deletes no rows, and keeps the module's floors applying
 through `kept_floors`. Reset still replaces every choice. It is how an
 organisation starts over. The guides say this in both languages.
+
+`kept_floors` is the module's removal mark. An option the organisation
+turned off is `off_cause` `organisation`. An option `remove_module` turned
+off is `off_cause` `removal`, and `removed_with` names the module.
+`add_module` after `remove_module` turns the module back on and turns those
+removal options back on. It does not turn on an option the organisation
+itself turned off. A module the organisation turned off (`kept_floors`
+false) stays off until reset. `add_module` reads settings with
+`kazmax_tenant_settings_json`. It does not take a map of them. The database
+reads that function again and still refuses a different value.
+
+The adapter gate `stub_problems` does not see a service function. It builds
+adapter classes and calls port methods. A module-level check,
+`running_stub_problems`, reads a stub function and reports it when the
+function does not call `not_wired`. It does not call the function. The
+list that remains is `profiles.load`, `profiles.validate` and
+`profiles.apply`: they run, and those options stay stub until a path
+freezes them. A new name in that list fails the test. `add_module` and
+`remove_module` are not in it.
 
 Next: the outside builder and the second outside review. The builder uses
 the guide, the starters and the check, and adds a platform with
@@ -543,6 +565,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 13 return repair. A module `remove_module` turned
+  off can come back, with the options that removal turned off. An option
+  the organisation turned off stays off. `add_module` reads
+  `kazmax_tenant_settings_json` and does not take a settings map.
+  `profiles.add_module` and `profiles.remove_module` are wired. 2,020 tests.
+  2,698 options, 109 wired. The schema loaded. Next: the outside builder.
 - **18 Dec 2026**, step 13 commit 1. `add_module` adds a platform to an
   organisation that already has a profile. Earlier choices stay. A second
   add of the same proposal writes nothing. `remove_module` turns the

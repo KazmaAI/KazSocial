@@ -258,6 +258,36 @@ def test_a_stub_that_returns_once_the_send_is_reachable_is_caught() -> None:
     assert not any("fetch_new" in item for item in allowed)
 
 
+def _service_returns() -> int:
+    return 1
+
+
+def _service_raises() -> None:
+    from kazmax.kernel.errors import not_wired
+    not_wired("sample.stub")
+
+
+def test_a_module_level_service_that_runs_while_stub_is_caught() -> None:
+    """A stub function that returns is reported. One that calls not_wired is not.
+
+    ``stub_problems`` builds adapter classes and calls port methods. It does
+    not see a service function. This check reads the function and does not
+    call it. ``profiles.load``, ``profiles.validate`` and ``profiles.apply``
+    stay in the list: they run, and those options stay stub until a path
+    freezes them. A new name in that list fails this test. ``add_module``
+    and ``remove_module`` are wired, so they are not in it.
+    """
+    where = f"py:{__name__}:"
+    returns = Option("sample.returns", Area.CORE, B, where + "_service_returns", Status.STUB)
+    raises = Option("sample.raises", Area.CORE, B, where + "_service_raises", Status.STUB)
+    wired = Option("sample.wired", Area.CORE, B, where + "_service_returns", Status.WIRED)
+    assert gates.running_stub_problems([returns]) == ["sample.returns"]
+    assert gates.running_stub_problems([raises]) == []
+    assert gates.running_stub_problems([wired]) == []
+    found = gates.running_stub_problems(all_options())
+    assert found == ["profiles.apply", "profiles.load", "profiles.validate"]
+
+
 def test_stub_that_does_not_raise_is_caught() -> None:
     opt = Option("core.sample", Area.CORE, B, f"py:{__name__}:_ReturningStub", Status.STUB)
     found = gates.stub_problems([_ReturningStub], {"core.sample": opt})

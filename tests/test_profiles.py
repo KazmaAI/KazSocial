@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 
 import pytest
@@ -513,8 +514,12 @@ def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing() -> None:
     tenant = "00000000-0000-7000-8000-000000000010"
     written: list[str] = []
 
+    def query(_sql: str) -> str:
+        return "[]"
+
     def refused(*args: object, **kwargs: object):
         written.clear()
+        kwargs.setdefault("query", query)
         with pytest.raises(ProfileRefused) as caught:
             add_module(  # type: ignore[arg-type]
                 *args, _MODULES, _REGISTRIES, tenant, written.append, **kwargs)
@@ -547,10 +552,14 @@ def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing() -> None:
     outside = refused("models", {}, options_on=("model.provider.openai",))
     assert outside.code == "outside_model"
     assert "Leave the outside model out" in outside.message.en
+    def stored(sql: str) -> str:
+        assert "kazmax_tenant_settings_json" in sql
+        return '[{"key": "governor.public_approval", "value": "required"}]'
+
     changed = refused(
         "governor", {},
         settings={"governor.public_approval": "none"},
-        existing_settings={"governor.public_approval": "required"},
+        query=stored,
     )
     assert changed.code == "setting_changed"
     assert "reset true" in changed.message.en
@@ -573,13 +582,17 @@ def test_adding_a_network_keeps_governor_settings_the_organisation_already_set()
 
     tenant = "00000000-0000-7000-8000-000000000010"
     written: list[str] = []
+
+    def stored(sql: str) -> str:
+        assert sql == f"select kazmax_tenant_settings_json('{tenant}'::uuid)::text"
+        return (
+            '[{"key": "governor.circuit.default", "value": "open"},'
+            ' {"key": "governor.public_approval", "value": "none"}]'
+        )
+
     add_module(
         "networks.x", {}, _MODULES, _REGISTRIES, tenant, written.append,
-        options_on=("x.network",),
-        existing_settings={
-            "governor.circuit.default": "open",
-            "governor.public_approval": "none",
-        },
+        options_on=("x.network",), query=stored,
     )
     assert "kazmax_add_module" in written[0]
     assert "governor.circuit.default" not in written[0]
@@ -590,6 +603,68 @@ def test_adding_a_network_keeps_governor_settings_the_organisation_already_set()
     assert "where not exists" in sql
     assert "The organisation already set" in sql
     assert "الجهة ضبطت" in sql
+
+
+def test_a_caller_map_cannot_hide_or_change_a_stored_setting() -> None:
+    """Settings come from kazmax_tenant_settings_json. A caller map is not an argument.
+
+    A map that says the approval is already ``none`` would hide the conflict.
+    A map that says the private-text cap is already 7 would omit that setting.
+    """
+    from kazmax.modules.profiles.services.profiles import add_module
+
+    assert "existing_settings" not in inspect.signature(add_module).parameters
+    tenant = "00000000-0000-7000-8000-000000000010"
+    stale = {
+        "governor.public_approval": "none",
+        "conversations.private_text.max_days": 7,
+    }
+    seen: list[str] = []
+
+    def query(sql: str) -> str:
+        seen.append(sql)
+        if len(seen) == 1:
+            return '[{"key": "governor.public_approval", "value": "required"}]'
+        return "[]"
+
+    written: list[str] = []
+    with pytest.raises(TypeError):
+        add_module(  # type: ignore[call-arg]
+            "governor", {}, _MODULES, _REGISTRIES, tenant, written.append,
+            query=query, existing_settings=stale,
+        )
+    with pytest.raises(ProfileRefused) as caught:
+        add_module(
+            "governor", {}, _MODULES, _REGISTRIES, tenant, written.append,
+            query=query, settings={"governor.public_approval": "none"},
+        )
+    assert written == []
+    assert caught.value.problem.code == "setting_changed"
+    assert "kazmax_tenant_settings_json" in seen[0]
+    profile = _profile(
+        "profiles.cap", modules=("conversations",),
+        settings=(("conversations.private_text.max_days", 7),),
+    )
+    written.clear()
+    add_module(
+        "conversations", {profile.id: profile}, _MODULES, _REGISTRIES, tenant,
+        written.append, query=query, profile_id=profile.id,
+    )
+    assert "conversations.private_text.max_days" in written[0]
+    assert '"conversations.private_text.max_days": 7' in written[0]
+    assert stale["governor.public_approval"] == "none"
+
+
+def test_add_module_and_remove_module_are_wired() -> None:
+    """The two operations run. Their options are wired. They are not adapters."""
+    from kazmax.kernel.options import Status
+    from kazmax.options.registry import by_id
+
+    found = by_id()
+    assert found["profiles.add_module"].status is Status.WIRED
+    assert found["profiles.remove_module"].status is Status.WIRED
+    assert ".adapters." not in found["profiles.add_module"].anchor
+    assert ".adapters." not in found["profiles.remove_module"].anchor
 
 
 def test_removing_a_required_module_writes_nothing() -> None:

@@ -425,10 +425,19 @@ async def _organisations(ready) -> None:
         ready.started.modules, ready.started.registries,
     )
     assert found == () and resolved is not None
+    stored = await ready.migrator.fetch_text(
+        f"select kazmax_tenant_settings_json('{_PERSONAL}'::uuid)::text"
+    )
+
+    def query(sql: str) -> str:
+        if "kazmax_tenant_settings_json" not in sql:
+            raise AssertionError(sql)
+        return stored
+
     added: list[str] = []
     add_module(
         "bluesky.network", profiles, ready.started.modules, ready.started.registries,
-        _PERSONAL, added.append, existing_settings=dict(resolved.settings),
+        _PERSONAL, added.append, query=query,
     )
     await ready.migrator.execute(added[0])
 

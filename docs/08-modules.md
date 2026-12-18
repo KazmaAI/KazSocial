@@ -576,16 +576,22 @@ organisation starts over. It is not how a platform is added.
 
 `add_module` turns one installed module on for an organisation that already
 has a profile. Options come from that module's profile, or from the caller.
-Settings the organisation already has are left as they are, including
-`governor.circuit.default` and `governor.public_approval`, and those cover
-the new network. The call does not turn off or change a stored choice. The
-database refuses the whole call when a proposed setting differs, a held
-option would be turned on, a floor would be loosened, a required input is
-unset, or the module is not installed. The same call again writes nothing.
-`remove_module` turns that module off and turns off its options. It does
-not delete the organisation's rows. `kept_floors` stays true, so
-`kazmax_option_enabled` still answers the module's floors. A module that
-another enabled module requires is not turned off. A model provider declares
+The service reads the organisation's settings with `kazmax_tenant_settings_json`.
+It does not take a map of those settings. A key that is already set stays,
+including `governor.circuit.default` and `governor.public_approval`, and
+those cover the new network. The database reads the same function and
+refuses the whole call when a proposed setting differs. It also refuses a
+held option, a loosened floor, a missing input, or a module that is not
+installed. The same call again writes nothing. `remove_module` turns that
+module off and turns off the options that were on. It does not delete the
+organisation's rows. `kept_floors` stays true, so `kazmax_option_enabled`
+still answers the module's floors, and a later `add_module` can tell that
+removal from an off the organisation chose itself. Options that removal
+turned off are `off_cause` `removal`, with `removed_with` naming the module.
+An option the organisation had already turned off is `off_cause`
+`organisation` and stays off when the module comes back. A module the
+organisation turned off (`kept_floors` false) does not come back until
+reset. A module that another enabled module requires is not turned off. A model provider declares
 `local` on its option. Profiles read that. Unknown stays outside, and so does
 `model.provider.openai_compatible`, because the endpoint is not known to be
 on the organisation's machine. A profile can name inputs the installer must

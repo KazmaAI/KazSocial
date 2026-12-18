@@ -14,6 +14,7 @@ import inspect
 import pkgutil
 import re
 import sys
+import textwrap
 from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
@@ -512,6 +513,40 @@ def stub_problems(adapters: Iterable[type[Adapter]], options: dict[str, Option])
     finally:
         loop.close()
     return out
+
+
+def running_stub_problems(options: Iterable[Option]) -> list[str]:
+    """A module-level function marked stub must call ``not_wired``.
+
+    A method is not checked here. ``stub_problems`` calls adapter methods.
+    This check reads the function. It does not call it: a service call needs
+    a tenant and a database, and a successful call writes.
+    """
+    from kazmax.options.anchors import resolve_py
+
+    out: list[str] = []
+    for opt in options:
+        if opt.status is not Status.STUB or not opt.anchor.startswith("py:"):
+            continue
+        try:
+            obj = resolve_py(opt.anchor.removeprefix("py:"))
+        except LookupError:
+            continue
+        if not inspect.isfunction(obj) or obj.__qualname__ != obj.__name__:
+            continue
+        try:
+            source = inspect.getsource(obj)
+        except (OSError, TypeError):
+            out.append(f"{opt.id}: service body cannot be read")
+            continue
+        try:
+            tree = ast.parse(textwrap.dedent(source))
+        except SyntaxError:
+            out.append(f"{opt.id}: service body cannot be read")
+            continue
+        if not _calls_not_wired(tree):
+            out.append(opt.id)
+    return sorted(out)
 
 
 # -- source rules -----------------------------------------------------------

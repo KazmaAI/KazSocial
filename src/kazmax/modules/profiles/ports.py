@@ -93,8 +93,10 @@ class ProfileModule:
     """``profile_modules``: a module the organisation has on or off.
 
     ``kept_floors`` is set by ``remove_module`` so that module's floors still
-    apply. The column is added in migration 0007 and is not a field here,
-    because the record check reads the original ``create table`` body.
+    apply, and so a later ``add_module`` can tell that removal from an
+    organisation's own off. Turning the module on clears it. The column is
+    added in migration 0007 and is not a field here, because the record
+    check reads the original ``create table`` body.
     """
 
     id: UUID
@@ -105,7 +107,13 @@ class ProfileModule:
 
 @dataclass(frozen=True, slots=True)
 class ProfileOption:
-    """``profile_options``: an option the organisation has on or off."""
+    """``profile_options``: an option the organisation has on or off.
+
+    ``off_cause`` is ``organisation`` when the organisation turned the option
+    off, and ``removal`` when ``remove_module`` did. ``removed_with`` names
+    that module. Both are added in migration 0008 and are not fields here,
+    because the record check reads the original ``create table`` body.
+    """
 
     id: UUID
     tenant_id: UUID
