@@ -14,8 +14,7 @@ order". This file says how far along that plan the code is.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
-Step 12 commits 1, 2 and 3 are in, including the isolation repair.
-Commit 4 of step 12 is not.
+Step 12 is complete, including the isolation repair.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. No core
 file was edited for that proof.*
@@ -107,7 +106,7 @@ transport stays for `networks.x`.
 The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
-## Where to pick up: step 12, commit 4
+## Where to pick up: step 13
 
 Step 11 is complete on the simulator. Step 12 commit 1 is the check.
 The review is `docs/reviews/2026-12-17-codex-guide-review.md`. Do not
@@ -193,26 +192,118 @@ Commit 3 settled, in the profile service, the starters and the guide:
   apply them, register the profile, run the check and publish a wheel.
   `tests/test_module_template.py` runs the wheel install and the package tests.
 
-Codex findings still open, in the review's numbering:
+Commit 4 settled the guide in both languages. The two files were compared
+paragraph by paragraph across the whole file. Each pair says the same thing.
+The Arabic verdict paragraph names `NetworkFloor` and `FloorVerdict`.
 
-- 36. Four instructions have two readings. Commit 4.
-- 37. The English and Arabic guides differ outside the runnable blocks. Commit 4, D-h.
-  The runnable fences were copied again in commit 2 because the test requires
-  the fence to match the starter. The surrounding prose is still commit 4.
+Step 13 is a third outside builder and a second outside review. The builder
+uses the guide, the starters, and the check, and no other repository
+context. The step is done when two proof runs in a row report only
+platform-side questions.
 
-STUCK items still open. Both files keep the gap list. The new line at the
-top of each only says what the proof wired.
+## Settlement
 
-The check (`python -m kazmax.testing`, `src/kazmax/testing/`):
+Each line is settled in a file, or it is a platform-side question. The
+English and Arabic guides are one pair. A section name is the heading in
+both `docs/10-developer-guide.md` and `docs/10-developer-guide.ar.md`.
 
-- Settled in commit 1. Bluesky `accept_challenge`, `receive` and `verify_webhook` return `None`, `()` and false. Slack `handshake` returns `None` for an empty request and echoes `url_verification`. An empty webhook does not return true. The staff-channel rules are in the channel check.
-
-The starters (`templates/network`, `templates/channel`) and `scripts/new_module.py` are settled in commit 2. See the list above.
-
-The guide, both languages (`docs/10-developer-guide.md`, `docs/10-developer-guide.ar.md`):
-
-- Bluesky 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15 and 17. The Arabic verdict paragraph does not name the verdict type.
-- Slack 1, 2, 4, 5, 7, 8, 9, 12 to 18, 20, 21, 23, 26 to 28, 30 to 34 and 36 to 40. The Arabic file was compared only on the channel section and lines 540–667.
+| Item | Where |
+|---|---|
+| Codex 1 | §6 Publishing, and `src/kazmax/modules/runtime` |
+| Codex 2 | §3 The effect journal. `floors` returns `NetworkFloor`. `check` returns `FloorVerdict`. |
+| Codex 3 | §3 Options, settings, and ports. Declaring an id does not add a method. |
+| Codex 4 | `src/kazmax/modules/governor/services/decide.py`. docs/09, Step 11 safety. |
+| Codex 5 | `templates/network` and `templates/channel`. Step 11, pure methods. |
+| Codex 6 | `templates/network/kazmax_place_network/checks.py` `outward_action` |
+| Codex 7 | `templates/network` `check`. A missing rule denies. |
+| Codex 8 | §5 A staff channel. `ChannelLinkStore` is the production store. |
+| Codex 9 | `src/kazmax/modules/channels/services/desk.py`. The card stores the connection's adapter. |
+| Codex 10 | §3 Start from the template. A second profile is refused. |
+| Codex 11 | §3 Turning the module on. The circuit and the approval are set. |
+| Codex 12 | §3 The adapter. `SecretStorePort.resolve`. `tests/test_secret_resolve.py` |
+| Codex 13 | Starters do not run a demo at import. Step 11, pure methods. |
+| Codex 14 | `src/kazmax/testing`. `floors` and `check` must return. |
+| Codex 15 | §6 Publishing. `contract` stays `draft` until a working path. |
+| Codex 16 | §3 Turning the module on. `tenancy.contact.email`. `tests/test_profiles.py` |
+| Codex 17 | `scripts/new_module.py`. Channel prefix `desk.`. Copy prefix `<name>ch.` |
+| Codex 18 | `src/kazmax/testing/check.py`. A named check keeps every plugin. |
+| Codex 19 | `src/kazmax/testing/deletion.py`. Tombstone ids are new each run. |
+| Codex 20 | `src/kazmax/testing/deletion.py`. No text column means nothing to prove. |
+| Codex 21 | `src/kazmax/testing/deletion.py`. A second row must survive. |
+| Codex 22 | `templates/network` migration. Text on an active tombstone is refused. |
+| Codex 23 | `src/kazmax/testing/check.py`. Row security covers insert and update. |
+| Codex 24 | `src/kazmax/modules/security/adapters/isolate.py` |
+| Codex 25 | `src/kazmax/testing/check.py`. The container name is unique to the run. |
+| Codex 26 | §3 The adapter. `INTAKE` and `fetch_new`. The store methods are unwired until a path uses them. |
+| Codex 27 | §3 Options. A private send is its own action. The window is the platform's. |
+| Codex 28 | §3 The effect journal. `unknown` is allowed. It is not a retry. |
+| Codex 29 | `templates/network` `place.reply` is a public action. |
+| Codex 30 | `src/kazmax/testing/channel.py`. A staff channel declares no network id, interaction kind, or floor. |
+| Codex 31 | `src/kazmax/testing`. Layers, kernel range, fingerprint, anchors, async, intake. |
+| Codex 32 | `src/kazmax/modules/profiles/services/profiles.py` `empty_profile_problem` |
+| Codex 33 | `scripts/new_module.py`. A broken name, prefix, or title is refused. |
+| Codex 34 | `templates/channel`. `acknowledge` text is optional. No literal `one-time`. |
+| Codex 35 | §3 Start from the template. `tests/test_module_template.py` |
+| Codex 36 | §2 held id, §6 outside package, §3 Migrations consent, §3 The adapter header. One reading each. |
+| Codex 37 | Both guides, compared across the whole file on 18 Dec 2026. |
+| Bluesky 1 | §3 The effect journal. `floors` and `check` return. They do not raise `NotWired`. |
+| Bluesky 2 | §3 Options. `FloorVerdict` fields and `ProposedAction` fields. |
+| Bluesky 3 | §3 The adapter. `INTAKE` in `kinds.py`. |
+| Bluesky 4 | §3 The effect journal. A stub `reconcile` raises `NotWired`. |
+| Bluesky 5 | §3 Options. `NetworkCapabilities` fields. |
+| Bluesky 6 | §3 The effect journal. Equal to the maximum is allowed. Two numbers: use the smaller. |
+| Bluesky 7 | §3 Migrations. The copy command issues a new private-kind uuid. |
+| Bluesky 8 | platform-side question. The opened chat pages state no window and no opt-in. |
+| Bluesky 9 | platform-side question. The OAuth page points at a specification this pass could not open. |
+| Bluesky 10 | §3 The effect journal. A recommendation is a floor only when the notes say so. |
+| Bluesky 11 | §3 Turning the module on. `value_type` `email` and top-level `inputs`. |
+| Bluesky 12 | platform-side question. The opened pages do not state a mute's write-point cost. |
+| Bluesky 13 | platform-side question. The opened pages do not name the poll call. |
+| Bluesky 14 | §3 The effect journal. Recommendations stay out of `FLOORS` unless the notes say so. |
+| Bluesky 15 | §3 The effect journal. The check proves the SQL. The Python method raises `NotWired`. |
+| Bluesky 16 | §3 Options. `OutboundRequest` fields, including defaults. |
+| Bluesky 17 | §3 Turning the module on. `options_on` is public actions that are not held. |
+| Bluesky 18 | §3 Start from the template. uv when the environment has no `pip` module. |
+| Slack 1 | §5 A staff channel. A channel declares no floors. |
+| Slack 2 | §2 Before you write code. The note is the page and the date on the declaration. |
+| Slack 3 | §5. Section 2's floors are for a network. |
+| Slack 4 | §5. Keep `storage`, `channels`, and `security`. |
+| Slack 5 | §4 Testing. `no floors` and `no network id` are network-only. |
+| Slack 6 | §5. `send_card` may call HTTP and then raise `NotWired`. The card has buttons. |
+| Slack 7 | §5 and `templates/channel`. The parameter list is the starter, which the guide quotes. |
+| Slack 8 | §3 The adapter. Empty secret is false. A platform call raises `NotWired`. |
+| Slack 9 | §3 The adapter. The network starter reads a header. The channel starter does not. |
+| Slack 10 | §5. Use the platform's header names. |
+| Slack 11 | §3 The adapter. An empty webhook does not return true. `tests` in the examples. |
+| Slack 12 | §5. A pure helper may answer a stale timestamp. The port method raises. |
+| Slack 13 | §5. A best practice is not a floor unless the notes say so. |
+| Slack 14 | §5. `handshake` echoes the platform's challenge. An empty request returns `None`. |
+| Slack 15 | §5. A staff channel does not set `INTAKE`. |
+| Slack 16 | §5. Keep the loopback URL. Do not address the platform host from a stub. |
+| Slack 17 | §5. Keep the sample timeout when the platform states none. |
+| Slack 18 | §5 and §7 item 6. A recommendation is a maximum only when the notes say so. |
+| Slack 19 | §5. Do not declare a number the platform did not state. |
+| Slack 20 | §3 Options. The profile value cannot exceed the declared maximum. |
+| Slack 21 | platform-side question. The page says characters and does not name the unit. |
+| Slack 22 | §5. `verify_webhook` receives the resolved secret. |
+| Slack 23 | §5. A staff channel has no email input unless the platform requires one. |
+| Slack 24 | §5. `ChannelLinkStore` is the production store. The simulator is not that store. |
+| Slack 25 | §5. The card records `draft_id`, `version`, and `buttons`. |
+| Slack 26 | §3 The adapter. Pure methods return. A platform call raises `NotWired`. |
+| Slack 27 | §5. A channel send does not take a `Permit`. |
+| Slack 28 | §5. Do not store inbound text as something a member said. |
+| Slack 29 | §7 item 6. A maximum only when the platform states the number. |
+| Slack 30 | §3 The effect journal. A value equal to the maximum is allowed. |
+| Slack 31 | §3 Turning the module on. A pure helper and a table option stay out of `options_on`. |
+| Slack 32 | §3 Turning the module on. A notice needs English, Arabic, and a source. A second notice is allowed. |
+| Slack 33 | §5. Notes may be English. Titles and notices are both languages. |
+| Slack 34 | §3 Start from the template. Package `0.0.0` is not kernel `0.1.0`. |
+| Slack 35 | `src/kazmax/testing/channel.py`. The check exercises the simulator. |
+| Slack 36 | §6 Publishing. The linked files are the contract keys and the port paths. |
+| Slack 37 | §5. The channel starter is the channel sample. The network sample is not copied onto it. |
+| Slack 38 | platform-side question. The page does not say a staff app must use mutual TLS. |
+| Slack 39 | §5. Marketplace rules apply to a listed app. This package is one organisation's staff channel. |
+| Slack 40 | platform-side question. Those pages were not opened. Do not invent what they might say. |
 
 ## Step 11 safety
 
@@ -433,6 +524,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 12 commit 4, both guides. One reading for the four
+  two-way instructions. `floors` returns `NetworkFloor` and `check` returns
+  `FloorVerdict` in the prose. The English and Arabic files were compared
+  paragraph by paragraph across the whole file. The settlement table lists
+  every Codex finding and every STUCK item. 2,012 tests. 2,696 options.
+  No built-in option moved from stub to wired. The schema loaded.
+  Next: step 13, a third outside builder and a second outside review.
 - **18 Dec 2026**, step 12 commit 3, the developer path. One secret path
   through `SecretStorePort.resolve`. Declared value types, including email,
   checked in Python and in SQL. A network profile sets the circuit and the

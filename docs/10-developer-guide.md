@@ -38,8 +38,8 @@ Read the platform's current developer terms. Record each rule with the page
 and the date you read it. Decide which rules are floors.
 
 A **floor** is a rule no profile, setting, or organisation can turn off.
-A **held** id stays off until you record a decision. A profile that lists
-it is refused. A **capability** is one option: a stable id, an English
+A **held** id stays off until you record a decision. A profile that turns
+it on is refused. It may be listed in `options_off`. A **capability** is one option: a stable id, an English
 title, an Arabic title, and an anchor. A **public action** is an action
 the audience can see. The governor treats it as public. A private reply is
 not a public action.
@@ -226,7 +226,8 @@ other outward action are not new methods on that port. Declare the id in
 `ACTION_KINDS`. Declare it in `PUBLIC_ACTIONS` when the audience can see
 it, and in `HELD` when it must stay off. Perform it the same way as
 publish: KazmaX issues the permit and journals the call, and your action
-uses `HttpClientPort`.
+uses `HttpClientPort`. Declaring the id does not add a method. The runtime
+dispatches it only when its action map names a port method.
 
 ```python runnable
 def demo_like() -> None:
@@ -268,7 +269,8 @@ deletions(ctx, account_id, since)
 
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
 allow_http, allow_private, local_only, follow_checked_redirects,
-client_certificate. headers and the fields after body have defaults. The
+client_certificate. `headers`, `body`, and the fields after `body` have
+defaults. `body` defaults to `None`. The
 class is in
 [src/kazmax/modules/security/ports.py](../src/kazmax/modules/security/ports.py).
 `NetworkPort` is in
@@ -292,8 +294,8 @@ effect_id, external_id, detail. `outcome` is `done`, `refused`, or
 `unknown`. Until the call exists, the method raises `NotWired`, like every
 other method that would call the platform.
 
-The first line of a record's docstring names the table in double
-backticks. Every field is a column.
+The first line of a record's docstring names the table in two backtick
+characters on each side, as in a Markdown code span. Every field is a column.
 
 ### The adapter, the secret, and HTTP
 
@@ -354,9 +356,11 @@ if __name__ == "guide_example":
     demo_resolve()
 ```
 
-A missing header is not an empty secret. The starter raises `NotWired`
-when the header is absent, and returns false when the value is empty or
-blank. When the platform has no inbound webhook, say so. Leave
+A missing header is not an empty secret. The network starter raises
+`NotWired` when its header is absent, and returns false when the value is
+empty or blank. The channel starter receives the secret as an argument and
+does not look for a header. When the platform has no inbound webhook, say
+so. Leave
 `verify_webhook` refusing an empty secret, and do not invent a header name
 the platform does not use. `accept_challenge` stays unwired when there is
 no handshake.
@@ -507,7 +511,7 @@ tombstone. The tombstone stays until the account is deleted.
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,
 `protected`, or `suspended`), `network_at`, `received_at`, `handled_at`,
-`lifted_at`, and `post_key`. `on_network_deletion` receives `network`,
+`lifted_at`, `post_key`, `created_at`, and `updated_at`. `on_network_deletion` receives `network`,
 `account`, `external_id`, `kind`, and `when`. It stores nothing. The SQL
 clears one object:
 
@@ -525,7 +529,8 @@ The check refuses a uuid another installed module already inserts. The
 columns you insert are `id` and
 `kind`. The kind must also be an `INTERACTION_KINDS` id. A public kind,
 such as a mention or a reply that arrived in public, is not inserted.
-Keeping private text needs a consent record. Do not infer or store a
+Keeping private text after its expiry needs a consent record. A row with
+a valid expiry may stay until that expiry. Do not infer or store a
 sensitive trait.
 
 ### The effect journal, the permit, and the governor
@@ -534,9 +539,10 @@ KazmaX calls `Governor.decide`, then `Governor.permit`. Only that permit
 is passed into your adapter. The adapter never constructs a `Permit`.
 KazmaX then calls `EffectService.perform`. That call checks the stop-all
 switch, journals the intent, runs your action, and records the outcome.
-An unknown outcome is not retried. Your module implements the action and
-`reconcile`, which returns done or refused. The action does not build a
-permit. It checks the one KazmaX passed with `Permit.allows`:
+An unknown outcome is not retried. Your module implements the action.
+Until `reconcile` is wired it raises `NotWired`. When it is wired it
+returns `EffectResult`, and `outcome` may be `unknown`. The action does
+not build a permit. It checks the one KazmaX passed with `Permit.allows`:
 
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
@@ -545,7 +551,7 @@ def outward_action(permit: object, ctx: object, action: str, network: str, accou
     This function does not construct a Permit. It uses Permit.allows for the
     tenant, the action, the network, the account and the expiry. Return
     ``refused`` when the permit does not cover this call. An unknown outcome
-    is not retried here. ``NetworkPort.reconcile`` reports done or refused.
+    is not retried here. ``NetworkPort.reconcile`` raises NotWired until wired.
     """
     from datetime import datetime, timezone
 
@@ -593,20 +599,34 @@ if __name__ == "guide_example":
 
 A missing answer refuses. The governor calls `NetworkPort.check`. If that
 call raises, including `NotWired`, the governor denies: it could not read
-the network's rules. Your module must implement `floors` and `check` so
-each floor returns a `FloorVerdict`. `check` returns one verdict for every
-id in `FLOORS`, and no other id. `allowed` false refuses. An exception is
-not a pass. An empty tuple is an answer only when `FLOORS` is empty, and
-this step then allows. `floors` returns the same ids. These two methods,
-and `capabilities`, do not raise `NotWired`. A profile
-cannot turn a floor off and cannot set a number past the maximum in
-`settings.py`.
+the network's rules. `floors` returns one `NetworkFloor` for every id in
+`FLOORS`. `check` returns one `FloorVerdict` for every id in `FLOORS`, and
+no other id. `allowed` false refuses. An exception is not a pass. An empty
+tuple is an answer only when `FLOORS` is empty, and this step then allows.
+These two methods, and `capabilities`, do not raise `NotWired`. A value
+equal to the maximum in `settings.py` is allowed. A greater value is past
+it. A profile cannot turn a floor off.
 
 Floors come from the platform's own pages. Write the page and the date in
 the declaration notes. The X rules in
 [docs/08-modules.md](08-modules.md) show that format. They are not a list
 to copy onto another network. A recommendation is not a floor unless you
 choose the stricter reading, and you say so in the notes.
+
+One reading for the choices a network page leaves open. A page that does
+not state a number is not a setting. When two pages state two numbers, use
+the smaller one and say so in the notes. Do not copy another network's
+floors. A private API the platform names, with no window and no opt-in on
+the pages you opened, is a private interaction kind and a send action that
+is not public. Do not invent the window. Do not redeclare
+`conversations.floor.private_opt_out`. `start_connect` and `finish_connect`
+stay `NotWired` until the platform's own page states the parameters. A
+password is not a setting. `fetch_new` stays `NotWired` until you have the
+platform's poll call. `delete` is a public action when the audience can see
+the removal. The SQL trigger clears the copy. The Python deletion method
+raises `NotWired` until it is wired. The check proves the SQL. `options_on`
+lists the module id and each public action that is not held. A table option
+and a pure helper stay out.
 
 ### Turning the module on
 
@@ -650,8 +670,9 @@ entry point beside the built-in modules, runs
 [src/kazmax/testing/channel.py](../src/kazmax/testing/channel.py), applies
 migrations on a new Postgres that listens on 127.0.0.1, and reads each of
 your tables as a role that is not a superuser. Docker must be able to run
-`pgvector/pgvector:pg18`. The container is named `kazmax-module-check`
-and is removed at the end. No live network is called.
+`pgvector/pgvector:pg18`. The container name starts with
+`kazmax-module-check-` and a new id. The check removes only the container
+that run created. No live network is called.
 
 The command prints each step it finished, in English and Arabic: the
 module loaded, migrations applied on `kazmax-module-check`, row security
@@ -670,13 +691,13 @@ The others say what is wrong and what to change. The usual ones:
 
 | What the English line contains | What to do |
 |---|---|
-| `no floors` | Add `FLOORS` in `kinds.py`. |
-| `no network id` | Add `NETWORKS` in `kinds.py`. |
+| `no floors` | A network adds `FLOORS` in `kinds.py`. A staff channel declares none. |
+| `no network id` | A network adds `NETWORKS` in `kinds.py`. A staff channel declares none. |
 | `not under its prefixes` | Start the id with your prefix. |
 | `does not fire on kind` | Listen for `kind` and `lifted_at`. |
 | `is not an interaction kind` | Declare the private kind in `INTERACTION_KINDS`. |
 | `returned instead of raising NotWired` | Raise `NotWired` from a method that would call the platform. |
-| `did not return a FloorVerdict` | Return one `FloorVerdict` per id in `FLOORS` from `floors` and `check`. |
+| `did not return a FloorVerdict` | `check` returns one `FloorVerdict` per id in `FLOORS`. `floors` returns `NetworkFloor`. |
 | `did not return NetworkCapabilities` | Return `NetworkCapabilities` from `capabilities`. |
 | `intake must be` | Set `INTAKE` in `kinds.py` to `polling`, `stream`, or `webhook`. |
 | `private kind uuid` | Use a new uuid. The copy command generates one. |
@@ -791,6 +812,31 @@ if __name__ == "guide_example":
 The production link store is `ChannelLinkStore` in
 `kazmax.modules.channels.ports`. A code seen twice links nobody.
 
+One reading for a staff channel. Section 2's floors are for a network. A
+staff channel declares none. The rows `no floors` and `no network id` are
+network-only. Require `storage`, `channels`, and `security`, as the channel
+starter does, because the migration needs the tenants table. A stub
+`send_card` may call `HttpClientPort` and then raise `NotWired`. The card
+records `draft_id`, `version`, and `buttons`. Use the platform's header
+names. Do not keep a rewritten sample name the platform does not use.
+After the secret and the required headers are present, a stub raises
+`NotWired`. It does not return true. A pure helper may answer a stale
+timestamp. The port method still raises. A best practice is not a floor
+unless the notes say you chose the stricter reading. `handshake` echoes a
+challenge the platform defines, and an empty request returns `None`. A
+staff channel does not set `INTAKE`. Keep the sample loopback URL. Do not
+address the platform's host from a stub. Keep the sample timeout when the
+platform states none. Do not invent a rate. A figure stated as a
+recommendation is a maximum only when the notes say you chose the stricter
+reading. A value equal to that maximum is allowed. Do not declare a number
+the platform did not state. `verify_webhook` receives the resolved secret,
+not the `secret://` reference. A staff channel has no monitored-email input
+unless the platform requires one. A channel send does not take a `Permit`.
+KazmaX journals the call. Do not store inbound text as something a member
+said. Notes and comments may be English. Titles and notices are English
+and Arabic. `kernel` is the range `>=0.1,<1`. The package version `0.0.0`
+is not that range.
+
 ## 6. Publishing, versions, and frozen contracts
 
 Ship the package with `pyproject.toml`. The version is your package
@@ -798,9 +844,11 @@ version. The entry point group is `kazmax.modules`. The entry name is the
 module id. Depend on KazmaX. Do not depend on a platform SDK at import
 time. Import it inside the adapter method that calls it.
 
-An outside package is not scanned by KazmaX's import gate. Keep any SDK
-import inside the adapter method anyway. Do not edit KazmaX's gate, and
-do not add an `sdk_homes` line for a package this repository does not scan.
+KazmaX's repository import gate does not scan an outside package. The
+module check still scans that package's imports of other KazmaX modules.
+Keep any SDK import inside the adapter method anyway. Do not edit
+KazmaX's gate, and do not add an `sdk_homes` line for a package this
+repository does not scan.
 
 `module.toml` `version` is the module version. It is not the kernel
 version. `kernel` is the range of KazmaX your manifest accepts, such as
@@ -845,11 +893,11 @@ knowledge, the HTTP API, and the UI.
    the prefix.
 3. Set the manifest id, the prefix, and the table prefix. Require only
    the modules whose ports you import.
-4. Declare the network id or, for a channel, declare none. Declare kinds,
+4. Declare the network id. For a channel, declare no network id. Declare kinds,
    public actions, floors, and held ids. Titles are English and Arabic.
 5. Add one option per capability. Point each anchor at real code or a
    real table.
-6. Add settings with a maximum. Do not let a profile go past it.
+6. Add a setting with a maximum only when the platform states the number. Do not let a profile go past it.
 7. Match every record field to a column.
 8. Implement the port. Stubs raise `NotWired`. Refuse an empty webhook
    secret. Send HTTP only through `HttpClientPort`. Keep secrets in the

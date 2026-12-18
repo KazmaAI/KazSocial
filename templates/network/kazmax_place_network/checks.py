@@ -88,7 +88,7 @@ def outward_action(permit: object, ctx: object, action: str, network: str, accou
     This function does not construct a Permit. It uses Permit.allows for the
     tenant, the action, the network, the account and the expiry. Return
     ``refused`` when the permit does not cover this call. An unknown outcome
-    is not retried here. ``NetworkPort.reconcile`` reports done or refused.
+    is not retried here. ``NetworkPort.reconcile`` raises NotWired until wired.
     """
     from datetime import datetime, timezone
 

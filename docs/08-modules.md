@@ -1997,6 +1997,10 @@ Still before wiring anything:
     replaces every module and option choice. The guide says how to install
     from a local path, apply migrations, register the profile, run the
     check and publish a wheel.
+    **Commit 4, 18 Dec 2026, both guides.** `floors` returns `NetworkFloor`.
+    `check` returns `FloorVerdict`. The four two-way instructions each have
+    one reading. The English and Arabic files were compared paragraph by
+    paragraph across the whole file. Step 12 is complete.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
