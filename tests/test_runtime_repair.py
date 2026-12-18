@@ -73,6 +73,10 @@ _CARD_WORKSPACE = "00000000-0000-7000-8000-0000000000e6"
 _POLICY_TENANT = "00000000-0000-7000-8000-0000000000f3"
 _POLICY_WORKSPACE = "00000000-0000-7000-8000-0000000000f4"
 _POLICY_OTHER_WORKSPACE = "00000000-0000-7000-8000-0000000000f5"
+_DESK_TENANT = "00000000-0000-7000-8000-0000000000f6"
+_DESK_WORKSPACE = "00000000-0000-7000-8000-0000000000f7"
+_LINK_TENANT = "00000000-0000-7000-8000-0000000000f8"
+_LINK_WORKSPACE = "00000000-0000-7000-8000-0000000000f9"
 
 
 def _listen() -> SimpleNamespace:
@@ -930,6 +934,19 @@ async def _card_once(ready: SimpleNamespace) -> None:
         "insert into members (id, tenant_id, user_id, status, display_name) values "
         f"('{member}', '{_CARD_TENANT}', '{user}', 'active', 'Card')"
     )
+    card_role = new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{card_role}', '{_CARD_TENANT}', 'card-reviewer', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_CARD_TENANT}', '{card_role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_CARD_TENANT}', '{member}', '{card_role}', 'tenant')"
+    )
     await ready.migrator.execute(
         "insert into secret_refs (id, tenant_id, name, purpose) values "
         f"('{hook}', '{_CARD_TENANT}', 'card-hook', 'channel')"
@@ -1390,3 +1407,251 @@ class _PolicyDesk:
 
 async def _claimed_unused() -> bool:
     return False
+
+
+def test_the_desk_does_not_disclose_a_draft_to_unrelated_staff(ready: SimpleNamespace) -> None:
+    """A linked employee who cannot approve this account does not receive the draft.
+
+    The review's failure: every active link with a direct chat is sent the
+    text. The approval guard rejects that employee only after the text is gone.
+    """
+    run(_desk_recipients(ready))
+
+
+def test_a_press_on_another_link_does_not_decide_the_card(ready: SimpleNamespace) -> None:
+    """A card is decided only by the link that was issued, and its channel stays.
+
+    The review's failure: the same member, linked on a second connection,
+    submits the card reference there. The original link is still valid, so
+    the decision is stored and the channel is overwritten.
+    """
+    run(_other_link(ready))
+
+
+async def _desk_recipients(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazmax.modules.channels.ports import ChannelConnection, SentMessage
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_DESK_TENANT}', 'desk-scope', 'Desk', 'مكتب', 'company') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_DESK_WORKSPACE}', '{_DESK_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.personal"], profiles, ready.started.modules,
+        ready.started.registries, _DESK_TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    ctx = Context(
+        tenant_id=TenantId(UUID(_DESK_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="desk-scope", workspace_id=UUID(_DESK_WORKSPACE),
+    )
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_DESK_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-desk", handle="desk",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    reviewer, support = await _member(ready, _DESK_TENANT, "reviewer-desk"), await _member(
+        ready, _DESK_TENANT, "support-desk",
+    )
+    role = new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_DESK_TENANT}', 'reviewer-desk', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_DESK_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_DESK_TENANT}', '{reviewer}', '{role}', 'tenant')"
+    )
+    connection, reviewer_link, support_link, hook = new_id(), new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook}', '{_DESK_TENANT}', 'desk-hook', 'channel')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, status) "
+        f"values ('{connection}', '{_DESK_TENANT}', 'channel.telegram', 'desk', '{hook}', 'active')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, "
+        "external_user_id, external_chat_id, verified_at) values "
+        f"('{reviewer_link}', '{_DESK_TENANT}', '{reviewer}', '{connection}', "
+        "'reviewer-user', 'chat-reviewer', now()), "
+        f"('{support_link}', '{_DESK_TENANT}', '{support}', '{connection}', "
+        "'support-user', 'chat-support', now())"
+    )
+    text = "Confidential draft for the reviewer only."
+    draft_id = await _draft_only(store, ctx, account_id, text, now)
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, None, _Rules(), ready.started.registries, ready.app,
+    )
+
+    class _Channel:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send_card(self, ctx, connection, chat_id, card):
+            del ctx, connection
+            self.sent.append(f"{chat_id}:{card.body}")
+            return SentMessage(external_id=f"msg-{len(self.sent)}", chat_id=chat_id)
+
+    channel = _Channel()
+    desk = ApprovalDesk(
+        ready.app, channel, governor._open_request, None,
+        links=PostgresChannelLinks({"database": ready.app}),
+        registries=ready.started.registries,
+        effects=EffectService(
+            PostgresEffectJournal(config), PostgresKillSwitch(config), None,  # type: ignore[arg-type]
+        ),
+    )
+    desk.connection = ChannelConnection(
+        id=connection, kind="channel.telegram", name="desk", adapter="channel.telegram",
+    )
+    interaction = SimpleNamespace(account_id=account_id, id=InteractionId(new_id()), person_id=None)
+    await desk.open_card(
+        ctx, interaction, SimpleNamespace(id=draft_id), SimpleNamespace(number=1, text=text), None,
+    )
+    assert channel.sent == [f"chat-reviewer:{text}"]
+    leaked = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from channel_messages where member_id = %s",
+        (support,),
+    ))
+    assert int(leaked) == 0
+    support_cards = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from channel_approval_cards where member_id = %s",
+        (support,),
+    ))
+    assert int(support_cards) == 0
+    reviewer_cards = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from channel_approval_cards where link_id = %s",
+        (reviewer_link,),
+    ))
+    assert int(reviewer_cards) == 1
+
+
+async def _other_link(ready: SimpleNamespace) -> None:
+    from kazmax.modules.channels.ports import ChannelConnection
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_LINK_TENANT}', 'link-bind', 'Link', 'ربط', 'company') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_LINK_WORKSPACE}', '{_LINK_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    ctx = Context(
+        tenant_id=TenantId(UUID(_LINK_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="link-bind", workspace_id=UUID(_LINK_WORKSPACE),
+    )
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_LINK_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-link", handle="link",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    member = await _member(ready, _LINK_TENANT, "two-links")
+    role = new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_LINK_TENANT}', 'reviewer-link', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_LINK_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_LINK_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    first, second, hook_a, hook_b = new_id(), new_id(), new_id(), new_id()
+    link_a, link_b = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook_a}', '{_LINK_TENANT}', 'alpha-hook', 'channel'), "
+        f"('{hook_b}', '{_LINK_TENANT}', 'beta-hook', 'channel')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, status) "
+        f"values ('{first}', '{_LINK_TENANT}', 'channel.alpha', 'alpha', '{hook_a}', 'active'), "
+        f"('{second}', '{_LINK_TENANT}', 'channel.beta', 'beta', '{hook_b}', 'active')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, "
+        "external_user_id, external_chat_id, verified_at) values "
+        f"('{link_a}', '{_LINK_TENANT}', '{member}', '{first}', 'user-a', 'chat-a', now()), "
+        f"('{link_b}', '{_LINK_TENANT}', '{member}', '{second}', 'user-b', 'chat-b', now())"
+    )
+    draft_id = await _draft_only(store, ctx, account_id, "Decide on the original link.", now)
+    request, card = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into approval_requests (id, tenant_id, workspace_id, subject_type, subject_id, "
+        "draft_id, draft_version, requested_by_kind, required_approvals, expires_at, summary, "
+        "action, subject_digest, account_id) values ("
+        f"'{request}', '{_LINK_TENANT}', '{_LINK_WORKSPACE}', 'thread', '{new_id()}', "
+        f"'{draft_id}', 1, 'agent', 1, now() + interval '1 day', 'waiting', "
+        f"'conversations.reply', 'digest', '{account_id}')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
+        "member_id, draft_id, draft_version, channel, expires_at) values ("
+        f"'{card}', '{_LINK_TENANT}', '{request}', '{link_a}', '{member}', "
+        f"'{draft_id}', 1, 'channel.alpha', now() + interval '1 day')"
+    )
+    desk = ApprovalDesk(ready.app, None, None, None)
+    desk.connection = ChannelConnection(
+        id=second, kind="channel.beta", name="beta", adapter="channel.beta",
+    )
+    await desk._press(ctx, SimpleNamespace(button_payload=f"approve:{card}", sender_id="user-b"))
+    stored = await ready.migrator.fetch_text(
+        "select status || ':' || channel from channel_approval_cards "
+        f"where id = '{card}'"
+    )
+    assert stored == "pending:channel.alpha"
+    decisions = await ready.migrator.fetch_text(
+        f"select count(*)::text from approval_decisions where request_id = '{request}'"
+    )
+    assert decisions == "0"
+
+
+async def _member(ready, tenant: str, name: str):
+    user, member = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', '{name}@madeup.test', '{name}@madeup.test', '{name}')"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{member}', '{tenant}', '{user}', 'active', '{name}')"
+    )
+    return member
+
+
+async def _draft_only(store, ctx, account_id, text: str, now: datetime) -> DraftId:
+    draft_id = DraftId(new_id())
+    await store.create_draft(ctx, Draft(
+        id=draft_id, account_id=account_id, action="conversations.reply",
+        state=DraftState.DRAFTING, created_at=now,
+    ), DraftVersion(
+        id=new_id(), draft_id=draft_id, number=1, text=text, language="en", written_at=now,
+        by_agent=True,
+    ))
+    return draft_id

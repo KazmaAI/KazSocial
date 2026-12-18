@@ -2069,6 +2069,11 @@ Still before wiring anything:
     policy for this account and workspace. Specificity outranks priority.
     A flow's named policy is used only when it covers them, and an equal
     pair is refused. The desk passes that policy to the opener.
+    Finding 10 is settled: `kazmax_member_may_review` is the same block
+    that guards a decision, including required roles. The desk does not
+    send the draft to anyone else. Finding 11 is settled: a press must
+    match the card's link, and the channel recorded at issue does not
+    change.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

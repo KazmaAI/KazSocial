@@ -82,6 +82,8 @@ class ApprovalDesk:
         await self._require_clear(ctx, effects, interaction)
         request_id = await self._request_id(ctx, interaction, draft, version, policy_id)
         for link in await self._links(ctx):
+            if not await self._may_review(ctx, link.member_id, request_id):
+                continue
             await self._deliver_card(
                 ctx, effects, interaction, request_id, link, draft, version,
             )
@@ -236,25 +238,46 @@ class ApprovalDesk:
             if link is None:
                 return
             card = await session.fetch_one(
-                "select member_id, status, expires_at from channel_approval_cards where id = %s",
+                "select link_id, member_id, status, expires_at, channel "
+                "from channel_approval_cards where id = %s",
                 (card_id,),
             )
-            same = card is not None and str(card["member_id"]) == str(link["member_id"])
+            same = (
+                card is not None
+                and str(card["member_id"]) == str(link["member_id"])
+                and str(card["link_id"]) == str(link["id"])
+            )
             if not same or card["status"] != "pending":
                 return
             expires = card["expires_at"]
             if expires is not None and expires <= datetime.now(timezone.utc):
                 await session.execute(
-                    "update channel_approval_cards set status = 'expired' where id = %s",
-                    (card_id,),
+                    "update channel_approval_cards set status = 'expired' where id = %s "
+                    "and link_id = %s",
+                    (card_id, link["id"]),
                 )
                 return
             await session.execute(
-                "update channel_approval_cards set status = %s, channel = %s where id = %s",
-                (status, connection.adapter, card_id),
+                "update channel_approval_cards set status = %s where id = %s and link_id = %s "
+                "and channel = %s",
+                (status, card_id, link["id"], card["channel"]),
             )
 
         await self._database.transaction(ctx, work)
+
+    async def _may_review(self, ctx, member_id, request_id) -> bool:
+        """True only when this member may decide this request. A read error hides the draft."""
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazmax_member_may_review(%s, %s, %s)",
+                (ctx.tenant_id, member_id, request_id),
+            )
+
+        try:
+            return await self._database.transaction(ctx, work) is True
+        except Exception:
+            return False
 
     async def _links(self, ctx: Context):
         connection = self._connection()

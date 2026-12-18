@@ -267,9 +267,12 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
     ada, ben, cy = members
     await desk.receive(ctx, _hook("forged"), _press(ada[1], await _card(ready, ctx, ada[0])))
     assert await _card_status(ready, ctx, ada[0]) == "pending"
-    with pytest.raises(Exception, match="may not approve"):
-        await desk.receive(ctx, _hook(_HOOK), _press(cy[1], await _card(ready, ctx, cy[0])))
-    assert await _card_status(ready, ctx, cy[0]) == "pending"
+    assert int(await _value(
+        ready, ctx, "select count(*) from channel_approval_cards where member_id = %s", (cy[0],),
+    )) == 0
+    assert int(await _value(
+        ready, ctx, "select count(*) from channel_messages where member_id = %s", (cy[0],),
+    )) == 0
     assert await _permits(ready, ctx, request) is False
     await desk.receive(ctx, _hook(_HOOK), _press(ada[1], await _card(ready, ctx, ada[0])))
     assert await _permits(ready, ctx, request) is True
