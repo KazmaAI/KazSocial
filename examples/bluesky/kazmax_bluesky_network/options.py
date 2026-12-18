@@ -11,9 +11,11 @@ _PKG = "kazmax_bluesky_network"
 
 def _py(
     option_id: str, en: str, ar: str, anchor: str, notes: str = "",
-    status: Status = Status.STUB,
+    status: Status = Status.STUB, *, action: str = "",
 ) -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, status=status, notes=notes)
+    return Option(
+        option_id, _AREA, B(en, ar), "py:" + anchor, status=status, notes=notes, action=action,
+    )
 
 
 _KINDS = f"{_PKG}.kinds"
@@ -36,10 +38,10 @@ OPTIONS = (
         "Private. The migration inserts the kind."),
     _py("bluesky.publish", "Publish", "نشر",
         f"{_KINDS}:PUBLIC_ACTIONS",
-        "A public action. NetworkPort.publish."),
+        "A public action. NetworkPort.publish.", action="bluesky.publish"),
     _py("bluesky.reply", "Reply", "رد",
         f"{_KINDS}:PUBLIC_ACTIONS",
-        "A public reply. NetworkPort.reply."),
+        "A public reply. NetworkPort.reply.", action="bluesky.reply"),
     _py("bluesky.fetch_new", "Poll for new posts", "استطلاع المنشورات الجديدة",
         f"{_PKG}.adapters.network:BlueskyNetwork.fetch_new",
         "Wired. The simulator address is base_url in the adapter configuration.",
@@ -49,25 +51,25 @@ OPTIONS = (
         "Wired. The simulator address is base_url. A permit must cover the call.",
         Status.WIRED),
     _py("bluesky.quote", "Quote", "اقتباس",
-        f"{_KINDS}:PUBLIC_ACTIONS"),
+        f"{_KINDS}:PUBLIC_ACTIONS", action="bluesky.quote"),
     _py("bluesky.repost", "Repost", "إعادة نشر",
-        f"{_KINDS}:PUBLIC_ACTIONS"),
+        f"{_KINDS}:PUBLIC_ACTIONS", action="bluesky.repost"),
     _py("bluesky.like", "Like", "إعجاب",
         f"{_KINDS}:PUBLIC_ACTIONS",
-        "Not a new method on NetworkPort."),
+        "Not a new method on NetworkPort.", action="bluesky.like"),
     _py("bluesky.follow", "Follow", "متابعة",
-        f"{_KINDS}:PUBLIC_ACTIONS"),
+        f"{_KINDS}:PUBLIC_ACTIONS", action="bluesky.follow"),
     _py("bluesky.block", "Block", "حظر",
-        f"{_KINDS}:PUBLIC_ACTIONS"),
+        f"{_KINDS}:PUBLIC_ACTIONS", action="bluesky.block"),
     _py("bluesky.mute", "Mute", "كتم",
         f"{_KINDS}:ACTION_KINDS",
-        "Private. Not a public action."),
+        "Private. Not a public action.", action="bluesky.mute"),
     _py("bluesky.send_private", "Send a direct message", "إرسال رسالة خاصة",
         f"{_KINDS}:ACTION_KINDS",
-        "NetworkPort.send_private. Not a public action."),
+        "NetworkPort.send_private. Not a public action.", action="bluesky.send_private"),
     _py("bluesky.delete", "Delete", "حذف",
         f"{_KINDS}:PUBLIC_ACTIONS",
-        "NetworkPort.delete."),
+        "NetworkPort.delete.", action="bluesky.delete"),
     _py("bluesky.floor.no_spam", "No automated or bulk interactions",
         "لا تفاعل آلي أو جماعي", f"{_KINDS}:FLOORS"),
     _py("bluesky.floor.no_impersonation", "No impersonation", "لا انتحال",

@@ -8,8 +8,8 @@ from kazmax.kernel.options import Option
 _AREA = "networks.instagram"
 
 
-def _o(option_id: str, en: str, ar: str, anchor: str, notes: str = "") -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes)
+def _o(option_id: str, en: str, ar: str, anchor: str, notes: str = "", *, action: str = "") -> Option:
+    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes, action=action)
 
 
 def _table(option_id: str, table: str, en: str, ar: str) -> Option:
@@ -34,34 +34,41 @@ OPTIONS = (
        "Approval: One private reply to a comment",
        "اعتماد: رد خاص واحد على تعليق",
        "kazmax.modules.networks.instagram.kinds:ACTION_KINDS",
-       "Kind: instagram.private_reply"),
+       action="instagram.private_reply"),
     _o("instagram.publish.image", "Publish an image", "نشر صورة",
        "kazmax.modules.networks.instagram.ports:InstagramPublish",
-       "Kind: instagram.publish.image\nNetworkPort.publish, extras instagram_publish."),
+       "NetworkPort.publish, extras instagram_publish.",
+       action="instagram.publish.image"),
     _o("instagram.publish.carousel", "Publish a carousel", "نشر مجموعة",
        "kazmax.modules.networks.instagram.ports:InstagramPublish",
-       "Kind: instagram.publish.carousel\nNetworkPort.publish, extras instagram_publish."),
+       "NetworkPort.publish, extras instagram_publish.",
+       action="instagram.publish.carousel"),
     _o("instagram.publish.reel", "Publish a reel", "نشر ريل",
        "kazmax.modules.networks.instagram.ports:InstagramPublish",
-       "Kind: instagram.publish.reel\nNetworkPort.publish, extras instagram_publish."),
+       "NetworkPort.publish, extras instagram_publish.",
+       action="instagram.publish.reel"),
     _o("instagram.publish.story", "Publish a story", "نشر قصة",
        "kazmax.modules.networks.instagram.ports:InstagramPublish",
-       "Kind: instagram.publish.story\nNetworkPort.publish, extras instagram_publish."),
+       "NetworkPort.publish, extras instagram_publish.",
+       action="instagram.publish.story"),
     _o("instagram.publishing_limit", "Publishing limit", "حد النشر",
        "kazmax.modules.networks.instagram.ports:InstagramPort.publishing_limit",
        "Reads content_publishing_limit. It does not publish."),
     _o("instagram.comment.reply", "Reply to a comment in public", "رد علني على تعليق",
        "kazmax.modules.conversations.ports:NetworkPort.reply",
-       "Kind: instagram.comment.reply\nNetworkPort.reply. The comment id is in_reply_to."),
+       "NetworkPort.reply. The comment id is in_reply_to.",
+       action="instagram.comment.reply"),
     _o("instagram.comment.hide", "Hide a comment", "إخفاء تعليق",
        "kazmax.modules.networks.instagram.ports:InstagramPort.hide_comment",
-       "Kind: instagram.comment.hide"),
+       action="instagram.comment.hide"),
     _o("instagram.comment.delete", "Delete a comment", "حذف تعليق",
        "kazmax.modules.conversations.ports:NetworkPort.delete",
-       "Kind: instagram.comment.delete\nNetworkPort.delete. external_id is the comment."),
+       "NetworkPort.delete. external_id is the comment.",
+       action="instagram.comment.delete"),
     _o("instagram.mention.reply", "Reply to a mention", "رد على إشارة",
        "kazmax.modules.networks.instagram.ports:InstagramReply",
-       "Kind: instagram.mention.reply\nNetworkPort.reply, extras instagram_reply."),
+       "NetworkPort.reply, extras instagram_reply.",
+       action="instagram.mention.reply"),
     _o("instagram.insights.media", "Media insights", "قراءات الوسائط",
        "kazmax.modules.networks.instagram.ports:InstagramPort.read_media_insights",
        "GET media insights. Story metrics last about 24 hours."),

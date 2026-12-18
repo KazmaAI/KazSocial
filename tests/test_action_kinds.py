@@ -8,14 +8,19 @@ from uuid import uuid4
 import pytest
 
 from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
+from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import RegistryKind, build_registries, registries_at_start
+from kazmax.kernel.options import Option
+from kazmax.kernel.registry import (
+    Registered, Registries, RegistryKind, action_option_problems, build_registries,
+    registries_at_start,
+)
 from kazmax.modules.conversations.kinds import require_stored_action
 from kazmax.modules.conversations.ports import Draft, DraftState
 from kazmax.modules.conversations.services.drafts import DraftService
 from kazmax.modules.flows.kinds import require_flow_action
 from kazmax.modules.governor.kinds import require_action, require_tool
-from kazmax.options.registry import all_options
+from kazmax.modules.profiles.ports import option_for_action
 
 
 def test_registered_actions_pass_and_an_unknown_id_is_refused() -> None:
@@ -33,15 +38,71 @@ def test_registered_actions_pass_and_an_unknown_id_is_refused() -> None:
         require_action(registries, "not.a.kind")
 
 
-def test_every_action_kind_has_an_approval_option() -> None:
-    """A new network adds its kind and its option. The governor is not edited."""
-    ids = set(build_registries(find_builtin()).ids(RegistryKind.ACTION_KINDS))
-    noted: set[str] = set()
-    for opt in all_options():
-        for line in opt.notes.splitlines():
-            if line.startswith("Kind: "):
-                noted.add(line.removeprefix("Kind: ").strip())
-    assert sorted(ids - noted) == []
+def test_every_action_kind_has_one_option() -> None:
+    """A new network adds its kind and its option. The governor is not edited.
+
+    The binding is the option's action field. Notes are not read, so rewording
+    a note does not drop the action. A duplicate is a failure, not the first match.
+    """
+    assert action_option_problems(build_registries(find_builtin())) == []
+
+
+def _option(option_id: str, action: str, notes: str = "") -> Option:
+    return Option(option_id, "demo", Bilingual("Reply", "رد"), "py:demo:Reply", notes=notes, action=action)
+
+
+def _registries(*entries: Registered) -> Registries:
+    return Registries(entries)
+
+
+def test_a_missing_action_option_fails_the_gate() -> None:
+    kind = Registered(
+        RegistryKind.ACTION_KINDS, "demo.reply", "demo",
+        type("K", (), {"id": "demo.reply", "title": Bilingual("Reply", "رد")})(),
+    )
+    assert action_option_problems(_registries(kind)) == [
+        "demo: action kind demo.reply has no option",
+    ]
+
+
+def test_a_duplicate_action_option_fails_the_gate_and_denies() -> None:
+    kind = Registered(
+        RegistryKind.ACTION_KINDS, "demo.reply", "demo",
+        type("K", (), {"id": "demo.reply", "title": Bilingual("Reply", "رد")})(),
+    )
+    first = Registered(
+        RegistryKind.OPTIONS, "demo.approval.a", "demo", _option("demo.approval.a", "demo.reply"),
+    )
+    second = Registered(
+        RegistryKind.OPTIONS, "demo.approval.b", "demo", _option("demo.approval.b", "demo.reply"),
+    )
+    registries = _registries(kind, first, second)
+    assert action_option_problems(registries) == [
+        "demo: action kind demo.reply is claimed by demo.approval.a, demo.approval.b",
+    ]
+    assert option_for_action(registries, "demo.reply") is None
+
+
+def test_notes_do_not_choose_the_option() -> None:
+    """Rewording the note, or writing another kind into it, does not switch the action."""
+    option = _option("demo.approval.reply", "demo.reply", notes="Kind: demo.other")
+    registries = _registries(Registered(RegistryKind.OPTIONS, option.id, "demo", option))
+    assert option_for_action(registries, "demo.reply") == "demo.approval.reply"
+    assert option_for_action(registries, "demo.other") is None
+
+
+def test_an_option_in_another_module_fails_the_gate() -> None:
+    kind = Registered(
+        RegistryKind.ACTION_KINDS, "demo.reply", "demo",
+        type("K", (), {"id": "demo.reply", "title": Bilingual("Reply", "رد")})(),
+    )
+    foreign = Registered(
+        RegistryKind.OPTIONS, "other.approval.reply", "other",
+        _option("other.approval.reply", "demo.reply"),
+    )
+    assert action_option_problems(_registries(kind, foreign)) == [
+        "demo: action kind demo.reply is claimed by other",
+    ]
 
 
 def test_flow_actions_and_tools_refuse_an_unregistered_id() -> None:

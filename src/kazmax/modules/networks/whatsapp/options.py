@@ -8,8 +8,8 @@ from kazmax.kernel.options import Option
 _AREA = "networks.whatsapp"
 
 
-def _o(option_id: str, en: str, ar: str, anchor: str, notes: str = "") -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes)
+def _o(option_id: str, en: str, ar: str, anchor: str, notes: str = "", *, action: str = "") -> Option:
+    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes, action=action)
 
 
 def _table(option_id: str, table: str, en: str, ar: str) -> Option:
@@ -31,7 +31,7 @@ OPTIONS = (
        "Approval: Send an approved template",
        "اعتماد: إرسال قالب معتمد",
        "kazmax.modules.networks.whatsapp.kinds:ACTION_KINDS",
-       "Kind: whatsapp.send_template"),
+       action="whatsapp.send_template"),
     _o("whatsapp.floor.opt_in",
        "No send without opt-in",
        "لا إرسال دون موافقة",

@@ -9,8 +9,8 @@ _AREA = "mastodon.network"
 _PKG = "kazmax_mastodon_network"
 
 
-def _py(option_id: str, en: str, ar: str, anchor: str, notes: str = "") -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes)
+def _py(option_id: str, en: str, ar: str, anchor: str, notes: str = "", *, action: str = "") -> Option:
+    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes, action=action)
 
 
 OPTIONS = (
@@ -31,13 +31,13 @@ OPTIONS = (
         "Private. The migration inserts the kind."),
     _py("mastodon.publish", "Publish", "نشر",
         f"{_PKG}.kinds:HELD",
-        "Held. NetworkPort.publish raises NotWired."),
+        "Held. NetworkPort.publish raises NotWired.", action="mastodon.publish"),
     _py("mastodon.reply", "Reply", "رد",
         f"{_PKG}.adapters.network:post_reply",
-        "Wired. NetworkPort.reply. A public action."),
+        "Wired. NetworkPort.reply. A public action.", action="mastodon.reply"),
     _py("mastodon.send_private", "Send a private reply", "إرسال رد خاص",
         f"{_PKG}.adapters.network:post_private",
-        "Wired. NetworkPort.send_private. Not a public action."),
+        "Wired. NetworkPort.send_private. Not a public action.", action="mastodon.send_private"),
     _py("mastodon.fetch", "Fetch mentions", "جلب الإشارات",
         f"{_PKG}.adapters.network:fetch_mentions",
         "Wired. NetworkPort.fetch_new polls mention notifications."),

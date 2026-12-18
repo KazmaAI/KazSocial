@@ -10,7 +10,10 @@ from collections.abc import Sequence
 from kazmax.kernel.gates import import_problems, record_problems, table_problems
 from kazmax.kernel.gates import module_files
 from kazmax.kernel.loader import ModuleInfo
-from kazmax.kernel.registry import RegistryKind, declarations, registry_problems
+from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.registry import (
+    RegistryKind, action_option_problems, build_registries, declarations, registry_problems,
+)
 from kazmax.kernel.sql import module_sql
 from kazmax.options.anchors import legacy_tables
 from kazmax.options.gates import adapter_registration_problems, stub_problems
@@ -58,6 +61,14 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     if not man.prefixes:
         out.append(f"{module.id}: no id prefix")
     out.extend(item for item in registry_problems(installed, {}) if module.id in item)
+    try:
+        built = build_registries(tuple(installed))
+    except ConfigError:
+        built = None
+    if built is not None:
+        out.extend(
+            item for item in action_option_problems(built) if item.startswith(f"{module.id}:")
+        )
     out.extend(kind_overlap_problems(module))
     out.extend(item for item in import_problems(installed) if item.startswith(module.package))
     out.extend(item for item in record_problems(installed) if item.startswith(f"{module.id}:"))

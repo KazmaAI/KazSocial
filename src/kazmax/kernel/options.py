@@ -54,3 +54,5 @@ class Option:
     #: True when a model provider runs on the organisation's machine.
     #: False means outside, including when that is not known.
     local: bool = False
+    #: The action kind this option governs. Empty when it governs none.
+    action: str = ""

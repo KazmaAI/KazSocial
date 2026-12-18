@@ -416,8 +416,11 @@ organisation kinds (`governor.schedule` through `governor.plugin_install`).
 `x.profile_change`. Block, mute and media upload are not kinds. The X
 methods that do them stay on the X services.
 
-Each kind has an approval option in the module that registers it. The note
-is `Kind: <id>`. A new network adds `x.approval.*` (or its own prefix) in
+Each kind has one option in the module that registers it. The option's
+`action` field is the kind id. `action_option_problems` fails when a kind
+has no option, when two options claim one kind, or when the option sits in
+another module. Notes are not read, so rewording a note does not switch
+the action off. A new network adds `x.approval.*` (or its own prefix) in
 its own `options.py`. It does not edit the governor. The old
 `approvals.action.*` ids are gone. The governor's own kinds use
 `approvals.governor.*`, because the governor owns the `approvals.` prefix.
@@ -2060,6 +2063,8 @@ Still before wiring anything:
     unrevoked, unexpired code and stores the sender and the direct chat.
     A second redemption cannot replace either. `redeem_code` takes the
     direct chat. The desk does not write it afterwards.
+    An action's option is the `action` field on the option. The gate
+    `action_option_problems` requires exactly one, in the owning module.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

@@ -8,8 +8,8 @@ from kazmax.kernel.options import Option
 _AREA = "networks.messenger"
 
 
-def _o(option_id: str, en: str, ar: str, anchor: str, notes: str = "") -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes)
+def _o(option_id: str, en: str, ar: str, anchor: str, notes: str = "", *, action: str = "") -> Option:
+    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes, action=action)
 
 
 def _table(option_id: str, table: str, en: str, ar: str) -> Option:
@@ -31,12 +31,12 @@ OPTIONS = (
        "Approval: A person replies within 7 days",
        "اعتماد: شخص يرد خلال 7 أيام",
        "kazmax.modules.networks.messenger.kinds:ACTION_KINDS",
-       "Kind: messenger.human_agent"),
+       action="messenger.human_agent"),
     _o("messenger.approval.private_reply",
        "Approval: One private reply to a comment",
        "اعتماد: رد خاص واحد على تعليق",
        "kazmax.modules.networks.messenger.kinds:ACTION_KINDS",
-       "Kind: messenger.private_reply"),
+       action="messenger.private_reply"),
     _o("messenger.floor.engaged_first",
        "Reply only after the person acts",
        "الرد فقط بعد أن يتصرف الشخص",

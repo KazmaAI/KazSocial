@@ -17,7 +17,7 @@ simulator. Step 10 is complete. Step 11 is complete on the simulator.
 Step 12 is complete, including the isolation repair.
 Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4 and 7 are settled. An approval binds one
+`docs/reviews/2026-12-18-codex-second-review.md`. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. An approval binds one
 account, action, interaction, draft, version and content digest, and
 that approval is claimed before the send. One delivery claims the answer
 slot and the journal in one database function before the network call.
@@ -28,7 +28,10 @@ draft and version leave one pending request. The insert is the claim.
 Finding 8 is settled. A one-time code is consumed by one conditional
 update that requires it to be unspent, unrevoked and unexpired, and that
 stores the sender and the direct chat in that same statement. A second
-redemption cannot replace either.
+redemption cannot replace either. An action's option is the option's
+`action` field. `option_for_action` does not read notes. Two options for
+one action deny. `action_option_problems` requires exactly one option,
+in the module that owns the kind.
 A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
@@ -41,7 +44,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,044 pass, including the schema load when
+- **Tests:** 2,049 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -222,6 +225,10 @@ first part is its eight critical runtime findings, in this order:
    the winner's sender or chat. `redeem_code` takes the direct chat.
    The desk does not write it afterwards. A direct message with no chat
    does not burn the code, because there is no destination to store.
+   An action's option is declared on the option (`action`), not parsed
+   from its notes. The registry gate requires exactly one option in the
+   owning module. A missing option and a duplicate each fail. Two claims
+   deny at the governor as well.
 
 The Mastodon gaps in `examples/mastodon/STUCK.md` stay guide questions.
 They are not this part.
@@ -644,6 +651,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 action options. An option declares the action
+  kind it governs. Notes are not read. The gate requires one option per
+  kind, in the owning module. 2,049 tests. The schema loaded. Next: high
+  finding 9, an approval policy is chosen for the account it belongs to.
 - **18 Dec 2026**, step 14 finding 8. A one-time code is consumed by one
   conditional update. The sender and the direct chat are stored together.
   A second redemption cannot replace them. 2,044 tests. The schema loaded.

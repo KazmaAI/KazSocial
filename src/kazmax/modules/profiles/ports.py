@@ -205,17 +205,23 @@ def module_of(registries: object, option_id: str) -> str | None:
 
 
 def option_for_action(registries: object, action: str) -> str | None:
-    """The option whose notes name *action* as its kind. None when there is none."""
-    marker = f"Kind: {action}"
+    """The one option that declares *action*. None when there is not exactly one.
+
+    Notes are not read. Two options for one action is closed, the same as none.
+    """
     if registries is None or not action:
         return None
+    found: str | None = None
     for entry in getattr(registries, "entries", ()):
         if entry.kind is not RegistryKind.OPTIONS:
             continue
-        notes = getattr(entry.value, "notes", "") or ""
-        if any(line.strip() == marker for line in str(notes).splitlines()):
-            return entry.id
-    return None
+        declared = getattr(entry.value, "action", "") or ""
+        if declared != action:
+            continue
+        if found is not None:
+            return None
+        found = entry.id
+    return found
 
 
 async def operation_open(database: object, ctx: object, module_id: str, *option_ids: str) -> bool:

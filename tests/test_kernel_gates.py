@@ -15,7 +15,7 @@ from conftest import SampleTree
 
 from kazmax.kernel import gates
 from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import RegistryKind, registry_problems
+from kazmax.kernel.registry import RegistryKind, action_option_problems, build_registries, registry_problems
 from kazmax.options.anchors import legacy_tables
 from kazmax.options.registry import area_options
 
@@ -452,6 +452,11 @@ def test_record_checker_catches_fields_and_enums_that_differ(sample_tree: Sample
 def test_module_declarations_are_owned_and_unique(real_modules) -> None:
     legacy = {RegistryKind.OPTIONS: frozenset(o.id for o in area_options())}
     assert registry_problems(real_modules, legacy) == []
+
+
+def test_every_action_kind_has_exactly_one_option(real_modules) -> None:
+    """The option's action field is the binding. A missing or second one fails."""
+    assert action_option_problems(build_registries(real_modules)) == []
 
 
 # -- rule 10: frozen contracts ------------------------------------------------

@@ -185,6 +185,43 @@ def registry_problems(modules: Sequence[ModuleInfo],
     return out
 
 
+def action_option_problems(registries: object) -> list[str]:
+    """Each action kind has one option, and that option's module owns the kind.
+
+    A missing option, a second option, an option in another module, or an
+    option that names an id that is not an action kind is a problem. Notes
+    are not read.
+    """
+    if not isinstance(registries, Registries):
+        return ["action options: the registries are not built"]
+    kinds: dict[str, str] = {}
+    claims: dict[str, list[tuple[str, str]]] = {}
+    for entry in registries.entries:
+        if entry.kind is RegistryKind.ACTION_KINDS:
+            kinds[entry.id] = entry.module
+        elif entry.kind is RegistryKind.OPTIONS:
+            declared = getattr(entry.value, "action", "") or ""
+            if declared:
+                claims.setdefault(declared, []).append((entry.id, entry.module))
+    out: list[str] = []
+    for action, owner in sorted(kinds.items()):
+        found = claims.get(action, [])
+        if not found:
+            out.append(f"{owner}: action kind {action} has no option")
+        elif len(found) > 1:
+            names = ", ".join(sorted(item[0] for item in found))
+            out.append(f"{owner}: action kind {action} is claimed by {names}")
+        elif found[0][1] != owner:
+            out.append(f"{owner}: action kind {action} is claimed by {found[0][1]}")
+    for action, found in sorted(claims.items()):
+        if action not in kinds:
+            for option_id, module_id in found:
+                out.append(
+                    f"{module_id}: option {option_id} names action {action}, which is not a kind"
+                )
+    return out
+
+
 def build_registries(modules: Sequence[ModuleInfo],
                      legacy_ids: Mapping[RegistryKind, frozenset[str]] | None = None) -> Registries:
     """Every declaration of *modules*; ``ConfigError`` when any of them has a problem."""

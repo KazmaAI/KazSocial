@@ -9,8 +9,8 @@ _AREA = "place.network"
 _PKG = "kazmax_place_network"
 
 
-def _py(option_id: str, en: str, ar: str, anchor: str, notes: str = "") -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes)
+def _py(option_id: str, en: str, ar: str, anchor: str, notes: str = "", *, action: str = "") -> Option:
+    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes, action=action)
 
 
 OPTIONS = (
@@ -27,10 +27,10 @@ OPTIONS = (
         "Private. The migration inserts the kind."),
     _py("place.publish", "Publish", "نشر",
         f"{_PKG}.kinds:PUBLIC_ACTIONS",
-        "A public action. NetworkPort.publish."),
+        "A public action. NetworkPort.publish.", action="place.publish"),
     _py("place.reply", "Reply", "رد",
         f"{_PKG}.kinds:ACTION_KINDS",
-        "A public action. NetworkPort.reply."),
+        "A public action. NetworkPort.reply.", action="place.reply"),
     _py("place.floor.one_rule", "One rule", "قاعدة واحدة",
         f"{_PKG}.kinds:FLOORS"),
     _py("place.held.until_terms",
