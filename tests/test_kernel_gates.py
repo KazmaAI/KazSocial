@@ -192,6 +192,25 @@ def test_a_child_process_is_caught() -> None:
     ) == []
 
 
+# -- a request ends before a delivery is stale --------------------------------
+
+
+def test_request_timeouts_end_before_a_delivery_is_stale(real_modules) -> None:
+    """Declared adapter timeouts, and the pinned client, stay under the stale mark."""
+    files = gates.request_timeout_files(real_modules)
+    files.update(gates.timeout_files_under((ROOT / "examples", ROOT / "templates")))
+    assert gates.request_window_problems(files) == []
+
+
+def test_a_request_that_meets_the_stale_mark_is_caught() -> None:
+    sample = "def send():\n    request_exceeds_delivery(timeout_s)\n    timeout_s = 60\n"
+    found = gates.request_window_problems({"adapters/slow.py": sample})
+    assert found == ["adapters/slow.py:3 timeout 60 meets the stale mark 60"]
+    assert gates.request_window_problems({"adapters/open.py": "timeout_s = 10\n"}) == [
+        "the pinned client does not refuse a request that meets the stale mark",
+    ]
+
+
 # -- rule 4: tables -----------------------------------------------------------
 
 _SECURED = ("create table {t} (id uuid primary key, tenant_id uuid not null{extra});\n"

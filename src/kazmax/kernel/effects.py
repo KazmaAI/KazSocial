@@ -19,6 +19,17 @@ class Outcome(StrEnum):
     UNKNOWN = "unknown"  # may or may not have happened
 
 
+#: A pending or running delivery at least this old is stale, not a live send.
+#: Every adapter request is shorter, so a request still open is not reconciled
+#: as absent and sent again.
+IN_FLIGHT_S = 60
+
+
+def request_exceeds_delivery(timeout_s: float) -> bool:
+    """True when *timeout_s* can still be open after a delivery is stale."""
+    return timeout_s >= IN_FLIGHT_S
+
+
 @dataclass(frozen=True, slots=True)
 class EffectResult:
     outcome: Outcome

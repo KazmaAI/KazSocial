@@ -2046,6 +2046,8 @@ Still before wiring anything:
     approval is claimed before the send. Finding 3 is settled:
     `kazmax_claim_delivery` claims the answer slot and the journal before
     the send, and a stale in-flight row is reconciled instead of sent.
+    A request timeout that meets that mark is refused by the pinned client
+    and by start, so a slow send still in flight is not reconciled as absent.
     Still open: a removed module does not keep running, an approval card
     goes through the journal, and a one-time code is consumed once.
 

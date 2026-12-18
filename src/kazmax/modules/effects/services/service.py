@@ -18,7 +18,7 @@ from typing import Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.effects import IN_FLIGHT_S, EffectResult, Outcome
 from kazmax.kernel.errors import KillSwitchEngaged, not_wired
 from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.modules.effects.ports import (
@@ -27,9 +27,6 @@ from kazmax.modules.effects.ports import (
 )
 
 logger = logging.getLogger(__name__)
-
-#: A pending or running row older than this is a dead worker, not a live send.
-IN_FLIGHT_S = 60
 
 
 def delivery_is_stale(record: EffectRecord, *, now: datetime | None = None) -> bool:

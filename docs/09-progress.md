@@ -22,6 +22,9 @@ account, action, interaction, draft, version and content digest, and
 that approval is claimed before the send. One delivery claims the answer
 slot and the journal in one database function before the network call.
 Findings 4, 7 and 8 are not settled.
+A request timeout must be shorter than the 60 second stale mark. The pinned
+client refuses a longer request before it connects. Start refuses when a
+declared adapter timeout meets the mark.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -31,7 +34,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,032 pass, including the schema load when
+- **Tests:** 2,036 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -179,7 +182,10 @@ first part is its eight critical runtime findings, in this order:
    journal row in one function. Only that insert sends. Two versions of
    one interaction, on two connections, produce one send. The first send
    holds an advisory lock until the other delivery has finished. A pending
-   row older than 60 seconds is reconciled and is not sent. When the
+   row older than 60 seconds is reconciled and is not sent. A request
+   timeout that meets that mark is refused by the pinned client, before
+   any connection, and start refuses when a declared adapter timeout
+   meets it. A row one second younger stays in flight. When the
    network says that send did not happen, the slot is released and a later
    version can send. A younger in-flight row is left for its owner.
 6. Intake, the desk, the governor's feature step and the moment before
@@ -610,6 +616,10 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 stale mark. A request must end before a delivery
+  is stale. The pinned client and start both refuse a timeout that meets
+  the 60 second mark. 2,036 tests. The schema loaded. Next: critical
+  finding 4, a disabled or removed platform must not keep running.
 - **18 Dec 2026**, step 14 finding 3. One delivery claims the answer slot
   and the journal before the network call. A stale in-flight row is
   reconciled and not sent. 2,032 tests. The schema loaded. Next: critical

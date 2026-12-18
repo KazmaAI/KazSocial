@@ -142,6 +142,33 @@ def test_a_broken_registry_refuses_before_migrations(monkeypatch: pytest.MonkeyP
     assert caught.value.__cause__ is not None
 
 
+def test_a_long_request_timeout_refuses_before_migrations(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A request that can outlive a stale delivery does not migrate and does not serve."""
+    import kazmax.kernel.gates as gates
+    from kazmax import start
+    from kazmax.modules.profiles.services.profiles import StartRefused
+
+    monkeypatch.setattr(
+        gates, "request_window_problems",
+        lambda files: ["security/adapters/http.py:1 timeout 60 meets the stale mark 60"],
+    )
+    seen: list[str] = []
+
+    class Migrations:
+        async def verify(self) -> list[str]:
+            seen.append("verify")
+            return []
+
+        async def apply(self, *, target: str | None = None, dry_run: bool = False) -> list[object]:
+            seen.append("apply")
+            return []
+
+    with pytest.raises(StartRefused, match="stale delivery") as caught:
+        run(start(Migrations(), object()))
+    assert seen == []
+    assert caught.value.__cause__ is not None
+
+
 def _outside(folder: Path) -> SimpleNamespace:
     """An entry-point module with one floor and one held id. No migrations."""
     folder.mkdir()

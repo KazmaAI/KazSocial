@@ -11,6 +11,7 @@ from urllib.parse import urljoin, urlsplit
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
+from kazmax.kernel.effects import request_exceeds_delivery
 from kazmax.kernel.errors import ConfigError
 from kazmax.modules.security.ports import (
     AddressVerdict,
@@ -253,6 +254,11 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             raise ConfigError("A client certificate is not wired. شهادة العميل غير موصولة.")
         if request.timeout_s <= 0:
             raise ConfigError("A timeout is required. المهلة مطلوبة.")
+        if request_exceeds_delivery(request.timeout_s):
+            raise ConfigError(
+                "A request must end before a delivery is stale. "
+                "يجب أن ينتهي الطلب قبل أن يبلى التسليم."
+            )
         if request.max_bytes <= 0:
             raise ConfigError("The response limit is not set. حد الاستجابة غير محدد.")
         current = request

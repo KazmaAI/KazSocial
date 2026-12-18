@@ -283,6 +283,120 @@ def subprocess_problems(files: Mapping[str, str], allow: tuple[str, ...] = ()) -
     return out
 
 
+# -- a request ends before a delivery is stale ----------------------------------
+
+_TIMEOUT_NAMES = frozenset({"timeout", "timeout_s", "TIMEOUT"})
+
+
+def request_timeout_files(modules: Sequence[ModuleInfo]) -> dict[str, str]:
+    """Each module's adapters, plus the security request type."""
+    files: dict[str, str] = {}
+    for module in modules:
+        adapters = module.path / "adapters"
+        if adapters.is_dir():
+            for path in sorted(adapters.rglob("*.py")):
+                if "__pycache__" in path.parts:
+                    continue
+                key = f"{module.id}/{path.relative_to(module.path).as_posix()}"
+                files[key] = path.read_text(encoding="utf-8")
+        if module.id == "security":
+            ports = module.path / "ports.py"
+            files[f"{module.id}/ports.py"] = ports.read_text(encoding="utf-8")
+    return files
+
+
+def timeout_files_under(roots: Sequence[Path]) -> dict[str, str]:
+    """Adapter modules and ``http_call.py`` under *roots*."""
+    files: dict[str, str] = {}
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.py")):
+            if any(part == "__pycache__" or "egg-info" in part for part in path.parts):
+                continue
+            if "adapters" in path.parts or path.name == "http_call.py":
+                files[path.as_posix()] = path.read_text(encoding="utf-8")
+    return files
+
+
+def request_window_problems(files: Mapping[str, str]) -> list[str]:
+    """Request timeouts that can still be open when a delivery is stale.
+
+    The pinned client must refuse a timeout that meets ``IN_FLIGHT_S``.
+    A declared adapter timeout that meets it is the same hole: a live send
+    would be reconciled as absent and sent again.
+    """
+    from kazmax.kernel.effects import IN_FLIGHT_S
+
+    out: list[str] = []
+    guarded = False
+    for name, text in sorted(files.items()):
+        tree = ast.parse(text)
+        if _calls_request_guard(tree):
+            guarded = True
+        for line, value in _timeout_numbers(tree):
+            if value >= IN_FLIGHT_S:
+                out.append(f"{name}:{line} timeout {value:g} meets the stale mark {IN_FLIGHT_S}")
+    if not guarded:
+        out.append("the pinned client does not refuse a request that meets the stale mark")
+    return sorted(out)
+
+
+def _calls_request_guard(tree: ast.AST) -> bool:
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and func.id == "request_exceeds_delivery":
+            return True
+        if isinstance(func, ast.Attribute) and func.attr == "request_exceeds_delivery":
+            return True
+    return False
+
+
+def _timeout_numbers(tree: ast.AST) -> list[tuple[int, float]]:
+    found: list[tuple[int, float]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg in _TIMEOUT_NAMES:
+            _add_number(found, node.value, node.lineno)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in _TIMEOUT_NAMES:
+                    _add_number(found, node.value, node.lineno)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.target.id in _TIMEOUT_NAMES:
+                _add_number(found, node.value, node.lineno)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _add_arg_defaults(found, node.args)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr == "get" and len(node.args) >= 2:
+                first = node.args[0]
+                if isinstance(first, ast.Constant) and first.value == "timeout_s":
+                    _add_number(found, node.args[1], getattr(node.args[1], "lineno", node.lineno))
+            if node.func.attr == "Timeout" and node.args:
+                _add_number(found, node.args[0], getattr(node.args[0], "lineno", node.lineno))
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id == "Timeout" and node.args:
+                _add_number(found, node.args[0], getattr(node.args[0], "lineno", node.lineno))
+    return found
+
+
+def _add_arg_defaults(found: list[tuple[int, float]], args: ast.arguments) -> None:
+    positional = list(args.posonlyargs) + list(args.args)
+    defaults = [None] * (len(positional) - len(args.defaults)) + list(args.defaults)
+    for arg, default in zip(positional, defaults):
+        if arg.arg in _TIMEOUT_NAMES:
+            _add_number(found, default, arg.lineno)
+    for arg, default in zip(args.kwonlyargs, args.kw_defaults):
+        if arg.arg in _TIMEOUT_NAMES:
+            _add_number(found, default, arg.lineno)
+
+
+def _add_number(found: list[tuple[int, float]], node: ast.AST | None, line: int) -> None:
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        found.append((line, float(node.value)))
+
+
 # -- rule 4: tables -------------------------------------------------------------
 
 def _requires_closure(module: ModuleInfo, by_id: Mapping[str, ModuleInfo]) -> set[str]:

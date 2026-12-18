@@ -30,6 +30,10 @@ _RULES = _say(
     "The rules were not installed, so KazmaX will not serve.",
     "لم تُثبَّت القواعد، ولن يعمل KazmaX.",
 )
+_WINDOW = _say(
+    "A request timeout meets a stale delivery, so KazmaX will not serve.",
+    "مهلة الطلب تبلغ التسليم البائد، ولن يعمل KazmaX.",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +50,8 @@ class Started:
 async def start(migrations: object, db: object) -> Started:
     """Build the registries, apply the migrations, then install the rules.
 
-    The registries come from the installed modules, including the
+    A request timeout that meets the stale delivery mark refuses the start
+    first. The registries come from the installed modules, including the
     ``kazmax.modules`` entry points. ``MigrationRunner.upgrade`` runs before
     ``install_rules``. Any failed step raises ``StartRefused``. The caller
     must not serve unless this function returns.
@@ -58,6 +63,11 @@ async def start(migrations: object, db: object) -> Started:
     from kazmax.modules.storage.services.migrations import MigrationRunner
 
     modules = loader.find_modules()
+    from kazmax.kernel.gates import request_timeout_files, request_window_problems
+
+    problems = request_window_problems(request_timeout_files(modules))
+    if problems:
+        raise StartRefused(_WINDOW) from ConfigError(problems[0])
     try:
         registries = registries_at_start(modules)
     except ConfigError as exc:

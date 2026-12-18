@@ -277,6 +277,40 @@ async def _limits() -> None:
         await server.wait_closed()
 
 
+def test_a_slow_send_cannot_still_be_in_flight_when_it_is_stale() -> None:
+    """A pending row 60 seconds old is stale. The request must already have ended.
+
+    The failure: the pinned client accepts a timeout of 60 seconds. That
+    request is still running when the row is reconciled as absent, and the
+    next attempt sends again.
+    """
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+
+    from kazmax.modules.effects.ports import EffectId, EffectRecord, EffectStatus
+    from kazmax.modules.effects.services.service import IN_FLIGHT_S, delivery_is_stale
+
+    now = datetime.now(timezone.utc)
+    aged = EffectRecord(
+        id=EffectId(uuid4()), kind="conversations.reply", target="account",
+        status=EffectStatus.PENDING, idempotency_key="slow", attempt=1,
+        created_at=now - timedelta(seconds=IN_FLIGHT_S),
+    )
+    younger = EffectRecord(
+        id=EffectId(uuid4()), kind="conversations.reply", target="account",
+        status=EffectStatus.RUNNING, idempotency_key="live", attempt=1,
+        created_at=now - timedelta(seconds=IN_FLIGHT_S - 1),
+    )
+    assert delivery_is_stale(aged, now=now)
+    assert not delivery_is_stale(younger, now=now)
+    request = OutboundRequest(
+        "GET", "http://127.0.0.1:9/still-sending",
+        allow_http=True, allow_private=True, timeout_s=float(IN_FLIGHT_S),
+    )
+    with pytest.raises(ConfigError, match="stale|يبلى"):
+        asyncio.run(PinnedHttpClient().request(None, request))  # type: ignore[arg-type]
+
+
 def test_tls_is_verified(tmp_path) -> None:
     key = tmp_path / "key.pem"
     cert = tmp_path / "cert.pem"
