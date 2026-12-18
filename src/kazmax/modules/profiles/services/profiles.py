@@ -1082,7 +1082,7 @@ def choice_sql(registries: Registries, tenant_id: str, option_id: str, enabled: 
         cause, removed = "null", "null"
     else:
         cause, removed = "'organisation'", "null"
-    return (
+    return _choice_lock(tenant_id) + (
         "insert into profile_options "
         "(id, tenant_id, option_id, enabled, off_cause, removed_with) "
         f"values (gen_random_uuid(), '{tenant_id}', '{option_id}', {flag}, "
@@ -1111,7 +1111,7 @@ def module_choice_sql(
         assignment = "enabled = true, kept_floors = false"
     else:
         assignment = "enabled = false, kept_floors = false"
-    return (
+    return _choice_lock(tenant_id) + (
         f"update profile_modules set {assignment} "
         f"where tenant_id = '{tenant_id}' and module_id = '{module_id}';"
     )
@@ -1133,11 +1133,16 @@ def setting_choice_sql(registries: Registries, tenant_id: str, key: str, value: 
         literal = f"to_jsonb('{value}'::text)"
     else:
         raise ProfileRefused(_beyond(key))
-    return (
+    return _choice_lock(tenant_id) + (
         "insert into tenant_settings (id, tenant_id, key, value) "
         f"values (gen_random_uuid(), '{tenant_id}', '{key}', {literal}) "
         "on conflict (tenant_id, key) do update set value = excluded.value;"
     )
+
+
+def _choice_lock(tenant_id: str) -> str:
+    """The same lock add, remove and apply take, before this choice writes."""
+    return f"select kazmax_profile_lock('{tenant_id}'); "
 
 
 class StartRefused(ConfigError):

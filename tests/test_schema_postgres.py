@@ -5298,3 +5298,119 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
     finally:
         apply_sql(original_rules)
 
+
+def test_concurrent_add_and_remove_cannot_leave_a_requirement_off(loaded_schema: None) -> None:
+    """One transaction adds security while another removes storage.
+
+    security requires storage. Both calls can pass their checks before either
+    writes. The organisation must not end with security on and storage off.
+    The two calls use two connections. A trigger waits on a lock this test
+    holds, so both reach that wait only after their own checks.
+    """
+    import subprocess
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import (
+        add_module, apply_profile, remove_module,
+    )
+
+    assert loaded_schema is None
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    tenant = "00000000-0000-7000-8000-0000000000e5"
+    tiny = Profile(
+        "profiles.storageonly", Bilingual("Storage", "تخزين"), "1",
+        modules=("i18n", "storage"),
+    )
+    applied: list[str] = []
+    apply_profile(tiny, {}, modules, registries, tenant, applied.append)
+    added: list[str] = []
+
+    def query(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        if "kazmax_tenant_settings_json" in sql:
+            return "[]"
+        raise AssertionError(sql)
+
+    add_module(
+        "security", {}, modules, registries, tenant, added.append,
+        query=query, options_on=(),
+    )
+    removed: list[str] = []
+    remove_module("storage", modules, registries, tenant, removed.append)
+    apply_sql(
+        "insert into tenants (id, slug, name_en, name_ar) "
+        f"values ('{tenant}', 'race-dep', 'Race', 'سباق');\n"
+        f"{applied[0]}"
+    )
+    container = os.environ["KAZMAX_TEST_PG_CONTAINER"]
+    command = [
+        "docker", "exec", "-i", container, "psql", "-v", "ON_ERROR_STOP=1",
+        "-U", "postgres", "-d", _TEST_DATABASE, "-q", "-t", "-A",
+    ]
+    lock = 88002323
+    holder = subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    assert holder.stdin is not None
+    holder.stdin.write(
+        f"select pg_advisory_lock({lock}); select pg_sleep(12); "
+        f"select pg_advisory_unlock({lock});\n".encode()
+    )
+    holder.stdin.close()
+    try:
+        seen = ""
+        for _ in range(50):
+            seen = apply_sql(
+                "select count(*) from pg_locks "
+                f"where locktype = 'advisory' and objid = {lock} and granted"
+            ).strip()
+            if seen == "1":
+                break
+            time.sleep(0.1)
+        assert seen == "1"
+        apply_sql(
+            "create or replace function kazmax_test_hold_profile() returns trigger "
+            "language plpgsql as $$ begin "
+            f"perform pg_advisory_lock({lock}); perform pg_advisory_unlock({lock}); "
+            "return new; end $$; "
+            "drop trigger if exists kazmax_test_hold_profile on profile_modules; "
+            "create trigger kazmax_test_hold_profile before insert or update "
+            "on profile_modules for each row "
+            "execute function kazmax_test_hold_profile();"
+        )
+
+        def run(sql: str) -> str:
+            proc = subprocess.run(command, input=sql.encode(), capture_output=True)
+            err = proc.stderr.decode("utf-8", "replace")
+            out = proc.stdout.decode("utf-8", "replace")
+            if proc.returncode == 0:
+                return ""
+            return (err or out or f"exit {proc.returncode}")[-400:]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            adding = pool.submit(run, f"begin; {added[0]} commit;")
+            removing = pool.submit(run, f"begin; {removed[0]} commit;")
+            add_error = adding.result(timeout=30)
+            remove_error = removing.result(timeout=30)
+        state = apply_sql(
+            "select module_id || ':' || enabled::text from profile_modules "
+            f"where tenant_id = '{tenant}' and module_id in ('security', 'storage') "
+            "order by module_id"
+        )
+        assert not ("security:true" in state and "storage:false" in state), (
+            state, add_error, remove_error,
+        )
+    finally:
+        holder.wait(timeout=20)
+        apply_sql(
+            "drop trigger if exists kazmax_test_hold_profile on profile_modules; "
+            "drop function if exists kazmax_test_hold_profile();"
+        )
+

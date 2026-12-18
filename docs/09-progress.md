@@ -123,6 +123,10 @@ Finding 22 is settled. Disabling `bluesky.reply`, removing Bluesky and
 adding it again leaves reply off. The same addition a second time does
 not raise. The returned options omit reply and include an option the
 removal turned off. The service reads `kazmax_tenant_option_choices_json`.
+Finding 23 is settled. Profile apply, add, remove and a deliberate choice
+take one tenant lock before they read what is enabled. Two connections,
+one adding `security` and one removing `storage`, cannot leave `security`
+on while `storage` is off.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -132,7 +136,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,078 pass, including the schema load when
+- **Tests:** 2,079 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -738,6 +742,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 23. Concurrent add and remove take one
+  tenant lock before they read dependencies. An enabled module cannot
+  keep a required module off. 2,079 tests. 2,700 options, 114 wired.
+  The schema loaded. Next: high finding 24, an upgrade from the 0007
+  removal must not reclassify those options as the organisation's own
+  off without surfacing them.
 - **18 Dec 2026**, step 14 finding 22. A repeated restoration is idempotent.
   An organisation-off option stays off, and `add_module` returns the
   options the database leaves on. 2,078 tests. 2,700 options, 114 wired.

@@ -2170,6 +2170,12 @@ Still before wiring anything:
     organisation-off option off and does not raise. `add_module` returns
     the options the database leaves on, read from
     `kazmax_tenant_option_choices_json`, not the profile's proposal.
+    Finding 23 is settled. `kazmax_profile_lock` is a tenant lock taken
+    before `kazmax_apply_profile`, `kazmax_add_module`,
+    `kazmax_remove_module` and a deliberate choice read what is enabled.
+    The second change waits, then checks again. Adding `security` while
+    another connection removes `storage` cannot leave `security` on and
+    `storage` off.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
