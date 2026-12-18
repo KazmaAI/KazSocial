@@ -676,6 +676,14 @@ class FlowService:
         if closed:
             return new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed)
         account = await self._conversations.get_account(ctx, interaction.account_id)
+        try:
+            adapter, method, role = self._prepare_dispatch(
+                account, network_action, interaction, audience,
+            )
+        except (ConfigError, PolicyRefused, NotWired) as exc:
+            return new_id(), post_key, EffectResult(
+                Outcome.REFUSED, new_id(), detail=exc.safe_message,
+            )
         now = datetime.now(timezone.utc)
         publication_id = new_id()
         answer_id = new_id()
@@ -703,12 +711,16 @@ class FlowService:
                 state=PublicationState.PENDING, created_at=now, draft_id=draft.id,
                 effect_id=record.id, permit_id=permit.id,
             ))
-            adapter = self._adapter_for(str(account.network))
-            method, role = self._binding(str(account.network), network_action)
-            result = await perform_network(
-                adapter, method, role, ctx, permit, interaction, audience, content,
-                self._conversations,
-            )
+            try:
+                result = await perform_network(
+                    adapter, method, role, ctx, permit, interaction, audience, content,
+                    self._conversations,
+                )
+            except (ConfigError, PolicyRefused, NotWired) as exc:
+                await self._conversations.set_publication_state(
+                    ctx, publication_id, PublicationState.FAILED, None, exc.safe_message,
+                )
+                return EffectResult(Outcome.REFUSED, record.id, detail=exc.safe_message)
             if result.outcome is Outcome.DONE:
                 state = PublicationState.PUBLISHED
             elif result.outcome is Outcome.UNKNOWN:
@@ -1055,6 +1067,37 @@ class FlowService:
             "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد.",
             policy_id=policy_id,
         )
+
+    def _prepare_dispatch(self, account, network_action, interaction, audience):
+        """The adapter, method and role. A gap here is a refusal before delivery.
+
+        The journal and the publication are not opened until this succeeds.
+        A missing adapter, a missing binding, a missing method or a missing
+        argument is proven. It is not an unknown send.
+        """
+        adapter = self._adapter_for(str(account.network))
+        method, role = self._binding(str(account.network), network_action)
+        if role not in {"in_reply_to", "person", "conversation", "new", "external"}:
+            raise PolicyRefused(
+                "The action role is not one this runtime calls. دور الإجراء غير معروف.",
+                policy_id="runtime.dispatch",
+            )
+        if getattr(adapter, method, None) is None:
+            raise PolicyRefused(
+                "The adapter has no such method. المحول بلا هذه الدالة.",
+                policy_id="runtime.dispatch",
+            )
+        if role == "conversation" and getattr(interaction, "conversation_id", None) is None:
+            raise PolicyRefused(
+                "The private conversation has no id. المحادثة الخاصة بلا معرّف.",
+                policy_id="runtime.dispatch",
+            )
+        if role == "person" and audience is None:
+            raise PolicyRefused(
+                "The private send has no person. الإرسال الخاص بلا شخص.",
+                policy_id="runtime.dispatch",
+            )
+        return adapter, method, role
 
     def _adapter_for(self, network_id: str):
         """The account's adapter. A registry wins. One injected adapter is the step 9 path."""

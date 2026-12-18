@@ -100,6 +100,11 @@ another effect writes nothing. A finished effect is not asked again.
 and its run in one transaction. Two checks take the row lock, and the
 second keeps the first outcome. Absence releases the answer slot there.
 A deleted publication stays deleted.
+Finding 18 is settled. A missing adapter, binding, method or role argument
+is a refusal before the journal and the publication exist. A dispatch
+refusal that still surfaces inside the send is recorded as refused, and
+the publication is marked failed. A transport failure after the call stays
+unknown.
 The Bluesky Personal path and the Slack Company path run through the
 runtime in one process, beside the step 9 X and Telegram paths. The
 Personal path adds Bluesky with `add_module`.*
@@ -109,7 +114,7 @@ Personal path adds Bluesky with `add_module`.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,073 pass, including the schema load when
+- **Tests:** 2,074 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -715,6 +720,11 @@ Two things to know about the tools:
 
 ## Log
 
+- **18 Dec 2026**, step 14 finding 18. A missing action binding is a refusal
+  before the journal and the publication. Two overlapping deliveries write
+  neither an unknown effect nor a pending publication. 2,074 tests.
+  2,699 options, 114 wired. The schema loaded. Next: high finding 19, a
+  different module's profile cannot bypass required inputs.
 - **18 Dec 2026**, step 14 finding 17. A reconciliation cannot write another
   account's result onto an effect, and it cannot change a finished effect.
   The publication and the run move with an unresolved effect, in one

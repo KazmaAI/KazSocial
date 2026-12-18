@@ -2130,6 +2130,13 @@ Still before wiring anything:
     publication stays deleted. The journal's own reconcile also leaves a
     finished row unchanged, and `record_reconciliation` refuses a foreign
     effect id or a foreign account.
+    Finding 18 is settled. `_prepare_dispatch` checks the adapter, the
+    binding, the method and the role's arguments before a journal row or a
+    publication exists. A missing binding is a refusal. Two such deliveries
+    overlap and neither writes an unknown effect or a pending publication.
+    A `ConfigError`, `PolicyRefused` or `NotWired` from the dispatch itself
+    is recorded as refused, and the publication is marked failed. A transport
+    failure after the call is still unknown.
 
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;

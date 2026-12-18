@@ -452,6 +452,16 @@ def test_two_deliveries_of_one_interaction_send_once(ready: SimpleNamespace) -> 
     run(_one_send(ready))
 
 
+def test_a_missing_binding_is_a_refusal_not_an_unknown_effect(ready: SimpleNamespace) -> None:
+    """A network with no action binding does not open a journal or a publication.
+
+    The review's failure: the lookup runs after the pending publication, inside
+    the handler that turns every exception into an unknown effect. Nothing was
+    sent. Two deliveries overlap, and neither writes that unknown row.
+    """
+    run(_missing_binding_refuses(ready))
+
+
 def test_a_stale_delivery_is_reconciled_and_not_sent(ready: SimpleNamespace) -> None:
     """A pending journal row left by a dead worker is not sent again.
 
@@ -539,6 +549,64 @@ async def _one_send(ready: SimpleNamespace) -> None:
         await asyncio.gather(first, second)
     assert sender.sent == [version_a.text] or sender.sent == [version_b.text]
     assert sender.reconciled == []
+
+
+class _UnboundNetwork:
+    """The starter's shape: the registry has the adapter and no action binding."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def network(self, network_id: str):
+        self.calls.append(f"network:{network_id}")
+        return self
+
+    def binding(self, network_id: str, action: str):
+        del network_id, action
+        self.calls.append("binding")
+        raise PolicyRefused(
+            "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
+            policy_id="runtime.dispatch",
+        )
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to, content
+        self.calls.append("reply")
+        return EffectResult(Outcome.DONE, new_id(), external_id="should-not-send")
+
+
+async def _missing_binding_refuses(ready: SimpleNamespace) -> None:
+    world = await _delivery_world(ready, "nobind", hold=False)
+    unbound = _UnboundNetwork()
+    world.flows._adapters = unbound
+    barrier = asyncio.Barrier(2)
+
+    async def deliver():
+        await barrier.wait()
+        return await world.flows._send(
+            world.ctx, world.interaction, world.draft, world.version, None,
+            "flows.answer", "conversations.reply",
+        )
+
+    first, second = await asyncio.gather(
+        deliver(), deliver(), return_exceptions=True,
+    )
+    for result in (first, second):
+        assert not isinstance(result, Exception)
+        assert result[1].outcome is Outcome.REFUSED
+    assert "reply" not in unbound.calls
+    unknown = await ready.migrator.fetch_text(
+        "select count(*) from effect_journal "
+        f"where tenant_id = '{_RACE_TENANT}' and status = 'unknown' "
+        f"and target = '{world.account_id}'"
+    )
+    pending = await ready.migrator.fetch_text(
+        "select count(*) from conv_publications "
+        f"where tenant_id = '{_RACE_TENANT}' and account_id = '{world.account_id}' "
+        "and state = 'pending'"
+    )
+    assert unknown == "0"
+    assert pending == "0"
 
 
 async def _stale_delivery(ready: SimpleNamespace) -> None:
