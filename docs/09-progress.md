@@ -599,19 +599,19 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 17 | settled | The two documented copies get river. and riverch. and do not share a profile id. | test_the_two_starters_do_not_share_a_prefix |
 | Codex 18 | settled | A named check keeps every installed plugin for uuid comparison. | test_a_named_check_keeps_every_plugin_for_comparison |
 | Codex 19 | settled | Tombstone ids are new each run, so two networks do not collide. | test_each_template_installs_and_checks_clean |
-| Codex 20 | partly | body is no longer required, but the check still fabricates uuids, zeroes and text, so a constrained schema can fail. | - |
+| Codex 20 | settled | A constrained required column and a non-content text column are placed and proved once the module declares fixtures.py; the check uses those values and treats their text columns as not content. | test_a_constrained_schema_is_placeable_with_a_declared_fixture |
 | Codex 21 | settled | A control row and its restoration are checked, a person tombstone clears no content row, and an insert under an active tombstone is refused or cleared. | test_a_person_tombstone_does_not_clear_a_content_row, test_an_insert_that_keeps_text_under_a_tombstone_is_reported |
 | Codex 22 | settled | The starter scopes the clear to content and locks the note write; the checker's post-deletion text probe reports a trigger that accepts it and a kind update that keeps it. | test_a_person_tombstone_leaves_the_post_note, test_repopulated_text_that_a_kind_update_clears_is_still_reported, test_repopulated_text_that_stays_is_reported |
 | Codex 23 | settled | Row security covers select, insert, update and delete on the real relations, and a refusal that is not row security is reported, not counted as isolation. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
-| Codex 24 | partly | The socket guard and the isolate patches are in, and the SDK and permit gates now run on the module; a journal requirement is still untested. | test_an_outside_import_and_a_made_permit_fail_the_check |
+| Codex 24 | debt | The socket guard, the isolate patches and the SDK and permit gates run on the module. Journal use cannot be exercised at the adapter boundary: the journal belongs to the runtime, and test_step11_proof proves its row end to end. | test_an_outside_import_and_a_made_permit_fail_the_check |
 | Codex 25 | settled | The container name is unique to the run and only that run's container is removed. | test_an_existing_container_name_is_not_removed |
 | Codex 26 | partly | Intake is implemented and the guide states polling, webhook and stream; the full intake walkthrough is still missing. | - |
 | Codex 27 | partly | The private send checks account, person, draft, thread, opt-out, window and template; the guide does not name every check. | - |
 | Codex 28 | settled | reconcile may stay unknown, and the journal's conversion is documented and tested. | test_reconciliation_maps_done_refused_and_unknown |
 | Codex 29 | partly | Reply is public in the starter; it still advertises private messages and deletion without matching action ids. | - |
 | Codex 30 | settled | An adapter that implements both ports is checked as a channel, and a channel declares no network id, kind or floor. | test_a_channel_that_also_implements_network_port_is_refused |
-| Codex 31 | partly | Layer, kernel, fingerprint, anchor, async and intake are checked, and a record naming a table no module creates is reported; a record with no table annotation is still silent. | - |
-| Codex 32 | partly | The testing gate now refuses a module with no profile and a profile with no usable version; a network profile that enables no action is still accepted, because the built-in validator accepts it and the two must give the same reason. | - |
+| Codex 31 | debt | Layer, kernel, fingerprint, anchor, async, intake and the port's parameter defaults are checked, and a record naming a table no module creates is reported. A dataclass in ports.py with no table annotation stays silent: it cannot be told from a value object without a marker, and a marker would rewrite dozens of frozen contracts. | test_a_required_argument_where_the_port_has_a_default_is_refused |
+| Codex 32 | settled | Both the built-in validator and the check refuse a network profile that enables no action, for the same English reason; one action clears it. An addition restores what a removal turned off, so it is not held to that rule. | test_a_network_profile_that_enables_no_action_is_refused |
 | Codex 33 | settled | Broken names, prefixes and quoted titles are refused; the developer's Arabic title is no longer rewritten. | test_an_accepted_arabic_title_is_not_rewritten |
 | Codex 34 | settled | acknowledge takes an optional text, and the simulator issues and spends fresh codes. | test_a_literal_staff_code_is_refused |
 | Codex 35 | partly | The guide has prerequisites, migration names, the wheel and a clean install; some commands mix roots and the channel path is thin. | test_a_published_wheel_installs_from_a_local_path |
@@ -971,6 +971,17 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 14, Group 2 of the partly findings. Codex 20: a
+  module's optional `fixtures.py` supplies values for constrained columns,
+  and a text column it names is not treated as a content copy; a starter
+  with a constrained `state` column passes only with it. Codex 31: the port
+  check compares parameter defaults, so a required argument where the port
+  has one fails. Codex 32: both validators refuse a network profile that
+  enables no action, with the same sentence; `add_module` is exempt because
+  it restores what a removal turned off. Codex 24 is debt: journal use is the
+  runtime's, proved end to end in test_step11_proof. 2,159 tests. 2,700
+  options, 117 wired. The schema loaded. Next: Group 3 (Codex 10, 11, 26, 27,
+  29, 35, 37 and Second 37).
 - **19 Dec 2026**, step 14, Group 1 of the partly findings. Codex 1: the
   entry-point proof asserts a done journal row for the Bluesky reply and the
   Slack card. Codex 8: a test proves the desk's default link store writes

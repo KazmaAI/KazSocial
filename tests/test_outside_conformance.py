@@ -51,7 +51,12 @@ def _methods(port: type, *, drop: str = "", extra: str = "", silent: str = "") -
     for name in sorted(port.__abstractmethods__):
         if name == drop:
             continue
-        params = [p.name for p in inspect.signature(getattr(port, name)).parameters.values()]
+        params = []
+        for p in inspect.signature(getattr(port, name)).parameters.values():
+            if p.default is inspect.Parameter.empty:
+                params.append(p.name)
+            else:
+                params.append(f"{p.name}={p.default!r}")
         if name == extra:
             params.append("extra")
         lines.append(f"    async def {name}({', '.join(params)}):")
@@ -964,3 +969,18 @@ def registry_entry(registries, entry_id: str) -> str:
     from kazmax.kernel.registry import RegistryKind
 
     return registries.get(RegistryKind.CHANNEL_CAPABILITIES, entry_id).module
+
+
+def test_a_required_argument_where_the_port_has_a_default_is_refused(tmp_path: Path) -> None:
+    """The port defaults the argument. Requiring it breaks the port's callers."""
+    _channel(tmp_path, "kx_conf_default")
+    adapter = tmp_path / "kx_conf_default" / "adapters" / "channel.py"
+    text = adapter.read_text(encoding="utf-8")
+    line = next(row for row in text.splitlines() if row.startswith("    async def acknowledge("))
+    assert "text=None" in line, line
+    adapter.write_text(
+        text.replace(line, line.replace("text=None", "text"), 1), encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_default", "sample.channel")
+    found = channel_problems(module, installed)
+    assert any("wrong port signature" in item for item in found), found

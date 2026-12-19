@@ -462,6 +462,7 @@ def test_a_network_profile_must_set_the_circuit_and_the_approval() -> None:
     found, resolved = examine(
         _profile(
             modules=("networks.x",),
+            options_on=("x.approval.quote",),
             settings=(
                 ("governor.circuit.default", "closed"),
                 ("governor.public_approval", "required"),
@@ -470,6 +471,17 @@ def test_a_network_profile_must_set_the_circuit_and_the_approval() -> None:
         {}, _MODULES, _REGISTRIES)
     assert found == ()
     assert resolved is not None
+    found, resolved = examine(
+        _profile(
+            modules=("networks.x",),
+            settings=(
+                ("governor.circuit.default", "closed"),
+                ("governor.public_approval", "required"),
+            ),
+        ),
+        {}, _MODULES, _REGISTRIES)
+    assert resolved is None
+    assert [item.code for item in found] == ["network_action"]
 
 
 def test_an_email_is_a_declared_type_and_the_token_pattern_stays() -> None:
@@ -794,7 +806,7 @@ def test_another_modules_profile_cannot_skip_required_inputs(
         'id = "place.child"\nversion = "1"\nextends = "place.parent"\n'
         'title_en = "Place child"\ntitle_ar = "فرع المكان"\n'
         'modules = ["place.network"]\n'
-        'options_on = ["place.network"]\n',
+        'options_on = ["place.network", "place.reply"]\n',
         encoding="utf-8",
     )
     (desk / "profiles" / "desk.profile.toml").write_text(
@@ -813,9 +825,15 @@ def test_another_modules_profile_cannot_skip_required_inputs(
         "place.network", "place.network", B("Place", "مكان"),
         "py:place_mod.adapters.network:PlaceNetwork",
     )
+    action = Option(
+        "place.reply", "place.network", B("Reply", "رد"),
+        "py:place_mod.adapters.network:PlaceNetwork.reply",
+        action="place.reply",
+    )
     registries = Registries((
         *_REGISTRIES.entries,
         Registered(RegistryKind.OPTIONS, option.id, "place.network", option),
+        Registered(RegistryKind.OPTIONS, action.id, "place.network", action),
     ))
     loaded = load_registered(modules)
     tenant = "00000000-0000-7000-8000-000000000010"

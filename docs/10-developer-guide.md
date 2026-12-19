@@ -564,6 +564,18 @@ if __name__ == "guide_example":
 
 ### Migrations, deletions, and private kinds
 
+**When the check cannot guess a value.** The check places one row in every
+table your migrations create, with `tenant_id`, `id`, and each column that is
+neither nullable nor defaulted. For those it supplies a uuid, a zero, a
+false, a timestamp, `'{}'`, or the word `check`. A column with a real
+constraint (`state text not null check (state in ('open', 'closed'))`)
+refuses that word. Ship `fixtures.py` beside the package with
+`ROWS = {"<table>": {"<column>": <value>}}`; the check uses those values for
+the insert, the row-security probe and the deletion proof. Every text column
+it names is treated as not a content copy, so no tombstone is expected to
+clear it: name only columns that hold no personal content. A content copy
+that a tombstone must clear stays out of that map.
+
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is
 [templates/network/kazmax_place_network/migrations/0001_notes.sql](../templates/network/kazmax_place_network/migrations/0001_notes.sql).

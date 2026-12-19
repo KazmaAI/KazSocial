@@ -761,7 +761,26 @@ def _cell(name: str, nullable: str, default: str, udt: str, account: str = _ACCO
     return _SKIP
 
 
-def _insert_sql(table: str, account: str = _ACCOUNT) -> str | Explained:
+def _module_fixtures(module: ModuleInfo) -> dict[str, dict[str, object]]:
+    """The module's declared fixture values, from an optional ``fixtures.py``.
+
+    ``ROWS`` maps a table to column values the check uses instead of its
+    synthetic ones. A text column named there is not a content copy: the
+    module says a tombstone does not clear it.
+    """
+    import importlib
+
+    try:
+        source = importlib.import_module(f"{module.package}.fixtures")
+    except ImportError:
+        return {}
+    rows = getattr(source, "ROWS", {})
+    return rows if isinstance(rows, dict) else {}
+
+
+def _insert_sql(
+    table: str, account: str = _ACCOUNT, overrides: dict[str, object] | None = None,
+) -> str | Explained:
     if not table.isidentifier():
         return _item(
             f"{table}: the table name is not an identifier",
@@ -780,6 +799,10 @@ def _insert_sql(table: str, account: str = _ACCOUNT) -> str | Explained:
     names: list[str] = []
     values: list[str] = []
     for name, nullable, default, udt in columns:
+        if overrides and name in overrides:
+            names.append(name)
+            values.append(_sql_text(overrides[name]))
+            continue
         value = _cell(name, nullable, default, udt, account)
         if value is _SKIP:
             continue
@@ -829,19 +852,22 @@ def _tables(module: ModuleInfo) -> list[str]:
     return sorted(table_bodies(module_sql(module.path)))
 
 
-def _leak_insert(table: str) -> str:
+def _leak_insert(table: str, overrides: dict[str, object] | None = None) -> str:
     """Insert a row that claims the owner's tenant. The session tenant is the other one.
 
     The values are literals. A select would see no row and look like a refusal.
     """
-    statement = _insert_sql(table)
+    statement = _insert_sql(table, overrides=overrides)
     if not isinstance(statement, str):
         return "select 1"
     return statement.rstrip().rstrip(";")
 
 
-def _security(tables: Sequence[str]) -> list[Explained]:
+def _security(
+    tables: Sequence[str], fixtures: dict[str, dict[str, object]] | None = None,
+) -> list[Explained]:
     """Read and write *tables* as a role that is not a superuser."""
+    fixtures = fixtures or {}
     out: list[Explained] = []
     for table in tables:
         if not table.isidentifier():
@@ -871,7 +897,7 @@ begin
     raise exception 'leaked-write';
   end if;
   begin
-    {_leak_insert(table)};
+    {_leak_insert(table, fixtures.get(table))};
     raise exception 'wrote';
   exception
     when others then
@@ -982,7 +1008,9 @@ end $$;
     return out
 
 
-def _prove(modules: Sequence[ModuleInfo]) -> list[Explained]:
+def _prove(
+    modules: Sequence[ModuleInfo], fixtures: dict[str, dict[str, object]] | None = None,
+) -> list[Explained]:
     """Kind-only deletion clears the copy. A lift writes nothing back."""
     from kazmax.testing.deletion import prove_deletion
 
@@ -998,6 +1026,9 @@ def _prove(modules: Sequence[ModuleInfo]) -> list[Explained]:
         try:
             problems = prove_deletion(
                 run, module, _TENANT, _account_for(module.id), tables=tuple(_actual(module)),
+                not_content={
+                    table: tuple(values) for table, values in (fixtures or {}).items()
+                },
             )
         except RuntimeError as exc:
             return [_item(
@@ -1102,10 +1133,13 @@ def _database_body(
         f"grant usage on schema public to {_ROLE};"
     ))
     _psql(_DATABASE, _fixture_sql(modules))
+    fixtures: dict[str, dict[str, object]] = {}
+    for module in modules:
+        fixtures.update(_module_fixtures(module))
     for module in modules:
         account = _account_for(module.id) if _kind(module) == "network" else _ACCOUNT
         for table in _actual(module):
-            statement = _insert_sql(table, account)
+            statement = _insert_sql(table, account, fixtures.get(table))
             if isinstance(statement, Explained):
                 return [statement]
             try:
@@ -1117,14 +1151,14 @@ def _database_body(
                     "Make a row insertable with tenant_id and the columns you require.",
                     "اجعل الصف قابلا للإدراج مع tenant_id والأعمدة المطلوبة.",
                 )]
-    secured = _security([table for module in modules for table in _actual(module)])
+    secured = _security([table for module in modules for table in _actual(module)], fixtures)
     if secured:
         return secured
     _done(
         "Row security checked as a non-superuser.",
         "فُحص أمن الصفوف بدور ليس مستخدما فائقا.",
     )
-    return _prove(modules)
+    return _prove(modules, fixtures)
 
 
 def modules_under_check(

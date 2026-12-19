@@ -412,6 +412,35 @@ def network_governor_problems(
     return tuple(found)
 
 
+def _is_action(registries: Registries, option_id: str) -> bool:
+    """Whether *option_id* is an action the runtime can dispatch."""
+    try:
+        registries.get(RegistryKind.ACTION_KINDS, option_id)
+        return True
+    except KeyError:
+        pass
+    try:
+        option = registries.get(RegistryKind.OPTIONS, option_id)
+    except KeyError:
+        return False
+    return bool(getattr(option.value, "action", ""))
+
+
+def network_action_problems(
+    module_ids: Sequence[str],
+    option_ids: Sequence[str],
+    registries: Registries,
+) -> tuple[ProfileProblem, ...]:
+    """A profile that turns a network on must turn on at least one action."""
+    if not _names_network(module_ids, option_ids):
+        return ()
+    if any(_is_action(registries, option_id) for option_id in option_ids):
+        return ()
+    return (_problem("network_action", _say(
+        "A profile that turns a network on must enable an action.",
+        "ملف تعريف يشغّل شبكة يجب أن يشغّل إجراء.")),)
+
+
 def empty_profile_problem(
     module_ids: Sequence[str], option_ids: Sequence[str],
 ) -> ProfileProblem | None:
@@ -428,6 +457,8 @@ def examine(
     profiles: Mapping[str, Profile],
     modules: Sequence[ModuleInfo],
     registries: Registries,
+    *,
+    addition: bool = False,
 ) -> tuple[tuple[ProfileProblem, ...], Resolved | None]:
     """The problems in *profile*, and the resolved set when there are none.
 
@@ -488,6 +519,10 @@ def examine(
         if owner is not None and owner not in present:
             found.append(_needs(key, owner))
     found.extend(network_governor_problems(named, on, settings))
+    # An addition restores what a removal turned off, so its option list alone
+    # does not describe what it enables. A profile that is applied does.
+    if not addition:
+        found.extend(network_action_problems(named, on, registries))
     empty = empty_profile_problem(named, on)
     if empty is not None:
         found.append(empty)
@@ -971,7 +1006,7 @@ def add_module(
         "addition", _say("Addition", "إضافة"), "1", "",
         named, chosen, turned_off, tuple(sorted(examine_settings.items())), (), inputs,
     )
-    found, resolved = examine(addition, {}, modules, registries)
+    found, resolved = examine(addition, {}, modules, registries, addition=True)
     if found or resolved is None:
         raise ProfileRefused(_for_addition(found[0]))
     try:

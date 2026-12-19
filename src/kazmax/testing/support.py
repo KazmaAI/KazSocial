@@ -184,9 +184,13 @@ def port_method_problems(cls: type, port: type) -> list[str]:
         if not inspect.iscoroutinefunction(impl):
             out.append(f"{cls.__name__}.{name} is not async")
             continue
-        got = [p.name for p in inspect.signature(impl).parameters.values()]
-        want = [p.name for p in inspect.signature(original).parameters.values()]
-        if got != want:
+        got = list(inspect.signature(impl).parameters.values())
+        want = list(inspect.signature(original).parameters.values())
+        if [p.name for p in got] != [p.name for p in want] or any(
+            mine.default is inspect.Parameter.empty
+            and theirs.default is not inspect.Parameter.empty
+            for mine, theirs in zip(got, want, strict=True)
+        ):
             out.append(f"{cls.__name__}.{name} wrong port signature")
     return out
 

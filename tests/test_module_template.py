@@ -513,6 +513,36 @@ def test_profile_rules_match_the_built_in_validator() -> None:
         assert got == [item.message.en for item in real]
 
 
+def test_a_network_profile_that_enables_no_action_is_refused() -> None:
+    """Both validators refuse it for the same reason, and one action clears it."""
+    from kazmax.kernel.i18n import Bilingual as B
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import examine
+    from kazmax.testing.profiles import examine_profile
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    settings = (("governor.circuit.default", "closed"), ("governor.public_approval", "required"))
+
+    def one(options_on: tuple[str, ...]) -> Profile:
+        return Profile(
+            "profiles.trial", B("Trial", "تجربة"), "1", "",
+            ("networks.x",), options_on, (), settings, (), (),
+        )
+
+    idle = one(())
+    real, resolved = examine(idle, {}, modules, registries)
+    assert resolved is None
+    assert any(item.code == "network_action" for item in real), real
+    assert examine_profile(idle, {}, modules, registries) == [
+        item.message.en for item in real
+    ]
+    _real, resolved = examine(one(("x.approval.quote",)), {}, modules, registries)
+    assert resolved is not None
+
+
 _OLD_DELETION = (
     "if TG_OP = 'UPDATE' and (NEW.lifted_at is not null or OLD.lifted_at is null) then"
 )
@@ -592,6 +622,39 @@ def test_a_trigger_that_clears_every_row_fails_the_check(tmp_path: Path) -> None
     checked = _checked(dest, "glen.network", "kazmax-glen-network")
     assert checked.returncode != 0, checked.stdout
     assert "other than the deleted" in checked.stdout
+
+
+def test_a_constrained_schema_is_placeable_with_a_declared_fixture(tmp_path: Path) -> None:
+    """A required constrained column and a non-content text column need a fixture.
+
+    The check fabricates a uuid, a zero or a word for a column it does not know.
+    A module with a legitimate constraint declares the value in ``fixtures.py``,
+    and a text column it names there is not a content copy.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "moss")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "    cleared_at timestamptz," in text
+    sql_path.write_text(
+        text.replace(
+            "    cleared_at timestamptz,",
+            "    cleared_at timestamptz,\n"
+            "    state text not null check (state in ('alpha', 'beta')),",
+            1,
+        ),
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "could not place a row" in checked.stdout
+    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+        'ROWS = {"moss_notes": {"state": "alpha"}}\n',
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode == 0, checked.stdout
+    assert "No problems." in checked.stdout
 
 
 def test_a_write_policy_that_ignores_the_tenant_fails_the_check(tmp_path: Path) -> None:

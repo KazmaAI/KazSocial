@@ -15,7 +15,7 @@ require a column named ``body``.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql, table_bodies
@@ -44,11 +44,14 @@ def _columns(run: Callable[[str], str], table: str) -> list[tuple[str, str]]:
     return found
 
 
-def _content_columns(columns: list[tuple[str, str]]) -> tuple[str, ...]:
+def _content_columns(
+    columns: list[tuple[str, str]], not_content: Collection[str] = (),
+) -> tuple[str, ...]:
     """Every text copy. ``body`` is first when the table has one."""
     names = [
         name for name, udt in columns
         if udt in _TEXT and name not in _NOT_COPY and not name.endswith("_ref")
+        and name not in not_content
     ]
     if "body" in names:
         names.remove("body")
@@ -58,11 +61,13 @@ def _content_columns(columns: list[tuple[str, str]]) -> tuple[str, ...]:
 
 def content_tables(
     run: Callable[[str], str], module: ModuleInfo, tables: Sequence[str] | None = None,
+    not_content: Mapping[str, Collection[str]] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
     """``(table, text columns)`` pairs. Empty when the module stores no copy.
 
     *tables* are the relations the migrations actually created. Without it,
-    the tables parsed from the migration text are used.
+    the tables parsed from the migration text are used. *not_content* names,
+    per table, the text columns the module declares are not content copies.
     """
     names = (
         [name for name in sorted(table_bodies(module_sql(module.path))) if name.isidentifier()]
@@ -70,8 +75,9 @@ def content_tables(
         else [name for name in tables if name.isidentifier()]
     )
     found: list[tuple[str, tuple[str, ...]]] = []
+    skipped = not_content or {}
     for name in names:
-        columns = _content_columns(_columns(run, name))
+        columns = _content_columns(_columns(run, name), skipped.get(name, ()))
         if columns:
             found.append((name, columns))
     return found
@@ -145,9 +151,10 @@ def prove_deletion(
     tenant: str,
     account: str,
     tables: Sequence[str] | None = None,
+    not_content: Mapping[str, Collection[str]] | None = None,
 ) -> list[str]:
     """English problems. Empty when every copy is cleared, scoped, and not restored."""
-    tables = content_tables(run, module, tables)
+    tables = content_tables(run, module, tables, not_content)
     if not tables:
         return []
     for table, columns in tables:

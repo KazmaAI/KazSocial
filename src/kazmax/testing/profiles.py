@@ -166,6 +166,7 @@ def examine_profile(
         if owner is not None and owner not in present:
             found.append(f"Option '{key}' needs module '{owner}'.")
     found.extend(_network_governor(named, on, settings))
+    found.extend(_network_action(named, on, registries))
     if not named and not on:
         found.append("A profile that turns nothing on is refused.")
     return found
@@ -232,6 +233,32 @@ def _setting_reason(registries: Registries, key: str, value: object) -> str:
     if kind == "token":
         return f"The setting '{key}' is not a token of its declared type."
     return f"The setting '{key}' does not match its declared type."
+
+
+def _is_action(registries: Registries, option_id: str) -> bool:
+    """Whether *option_id* is an action the runtime can dispatch."""
+    try:
+        registries.get(RegistryKind.ACTION_KINDS, option_id)
+        return True
+    except KeyError:
+        pass
+    try:
+        option = registries.get(RegistryKind.OPTIONS, option_id)
+    except KeyError:
+        return False
+    return bool(getattr(option.value, "action", ""))
+
+
+def _network_action(
+    module_ids: Sequence[str], option_ids: Sequence[str], registries: Registries,
+) -> list[str]:
+    named = any(
+        module_id.startswith("networks.") or module_id.endswith(".network")
+        for module_id in module_ids
+    ) or any(option_id.endswith(".network") for option_id in option_ids)
+    if not named or any(_is_action(registries, option_id) for option_id in option_ids):
+        return []
+    return ["A profile that turns a network on must enable an action."]
 
 
 def _network_governor(
