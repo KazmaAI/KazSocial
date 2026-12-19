@@ -544,7 +544,7 @@ class FlowService:
         else:
             decision = await self._governor.decide(
                 ctx, record.proposed(), record.semantics.use,
-                requires_approval=record.approval_required,
+                requires_approval=record.approval_required or waiting is not None,
                 approval_policy_id=record.approval_policy_id,
             )
         if (
@@ -596,7 +596,10 @@ class FlowService:
         else:
             permit = await self._governor.permit(ctx, decision.id)
         _require_bound_permit(permit, record)
-        answer_id, post_key, result, owned = await self._deliver(ctx, record, permit)
+        answer_id, post_key, result, owned, stored = await self._deliver(ctx, record, permit)
+        if stored:
+            # Another delivery claimed this slot and journal; its run is the record.
+            return FlowRunId(new_id()), result
         if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
             return FlowRunId(new_id()), result
         status = _settled_status(result)
@@ -1021,13 +1024,18 @@ class FlowService:
         closed = await self._final_gate(ctx, record)
         post_key = _delivery_key(interaction)
         if closed:
-            return new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed), False
+            return (
+                new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed),
+                False, False,
+            )
         try:
             adapter, method, role = self._prepare_dispatch(record)
         except (ConfigError, PolicyRefused, NotWired) as exc:
-            return new_id(), post_key, EffectResult(
-                Outcome.REFUSED, new_id(), detail=exc.safe_message,
-            ), False
+            return (
+                new_id(), post_key, EffectResult(
+                    Outcome.REFUSED, new_id(), detail=exc.safe_message,
+                ), False, False,
+            )
         now = datetime.now(timezone.utc)
         publication_id = new_id()
         answer_id = new_id()
@@ -1042,8 +1050,10 @@ class FlowService:
             draft_version=version.number,
         )
         owned = {"value": False}
+        reached = {"value": False}
 
         async def slot(session, effect_id):
+            reached["value"] = True
             won, existing = await flow_sql.claim_delivery(
                 session, ctx, answer_id, interaction.account_id, post_key, effect_id, intent,
             )
@@ -1098,7 +1108,9 @@ class FlowService:
         )
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
-        return answer_id, post_key, result, owned["value"]
+        return answer_id, post_key, result, owned["value"], (
+            reached["value"] and not owned["value"]
+        )
 
     async def _final_gate(self, ctx, record: SendRecord) -> str | None:
         """The last check before a network call. None means the send may proceed.

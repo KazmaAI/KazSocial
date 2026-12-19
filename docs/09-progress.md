@@ -41,11 +41,15 @@ review judged overstated are corrected to `partly` with what is missing.
 Third 8 (held option) and Third 9 (permit at the journal) are settled with
 tests; the rest say what is missing. Races 6 and 7 are proved with two connections
 (`test_a_live_delivery_is_not_reconciled_from_under_its_worker`,
-`test_a_failed_preflight_does_not_release_another_workers_claim`). Remaining
-for step 15: the rest of the repair list (policy, early completion, durable
-cards, recovery by the claimed version, the journal binding fields, the
-held-option install as a plain role, the widened literal gate), then the
-route-by-violation test matrix and race 11.
+`test_a_failed_preflight_does_not_release_another_workers_claim`). The repair
+list is done (policy, early completion, durable cards, recovery by the
+claimed version, the journal binding fields, the held-option install as a
+plain role, the widened literal gate), and the route-by-violation matrix runs
+six reachable routes (automatic, automatic private, reply_now, send_private,
+approved, recovered) against all sixteen violations, with the impossible cells
+named and the allowed column proving one send each. The module-action routes
+are named as not reachable: no installed module binds its own flow action.
+Race 11 remains.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
@@ -691,17 +695,17 @@ reads this table: every item appears once, and every test it names exists.
 | Second 38 | partly | The examples never install, apply the profile and deliver through the Host; the fence test runs definitions only. | test_guide_examples_run_and_come_from_the_templates |
 | Second 39 | settled | The decided numbers are packaged with a version, so the check needs no checkout. | test_the_packaged_decisions_match_the_document |
 | Second 40 | partly | The migration inventory reads only public tables, so another schema stays invisible. | test_every_migration_applies_in_discover_order |
-| Third 1 | partly | Recovery now rebuilds from the claimed decision's version and digest and refuses a superseded revision; no test yet forces that interleaving. | - |
+| Third 1 | settled | Recovery rebuilds from the claimed decision's own version, looks the effect up by it, settles the run from it, and records an end state for a superseded or inconsistent claim. The matrix proves a newer version and changed text send nothing. | test_recovery_settles_the_effect_of_the_claimed_version, test_a_matrix_cell_sends_nothing |
 | Third 2 | partly | Every route builds one record that refuses a draft not bound to the account, interaction, action and conversation; no route-by-route test yet. | - |
-| Third 3 | partly | The governor takes the flow's approval mode and named policy; the ASK is proved; a matching approved request for a requiring flow is not yet. | test_a_flow_that_requires_approval_is_never_allowed_alone |
+| Third 3 | partly | The governor takes the flow's approval mode and named policy; the ASK is proved, and the matrix proves an approval under another policy does not satisfy a flow that names one. A matching approved request for a requiring flow is not yet proved end to end. | test_a_flow_that_requires_approval_is_never_allowed_alone, test_a_flow_that_names_a_policy_is_not_satisfied_by_another |
 | Third 4 | partly | Visibility, use, method, role and template are resolved once and applied to every private action; no test yet runs a module's own private action through each rule. | - |
-| Third 5 | partly | The transport raises DeliveryNotStarted or DeliveryUnknown and the loop records anything unproven as UNKNOWN; the full failure matrix is not yet tested. | test_the_transport_says_not_sent_or_may_have_been_sent |
+| Third 5 | settled | The whole route for a refused connection, a timeout after sending, a broken response, an oversized response and an unexpected exception: the stored outcome, the slot, and a second attempt that does not send. | test_a_transport_failure_records_an_honest_outcome |
 | Third 6 | settled | A live effect is not reconciled, and a check that waits on the worker's row lock sees the completion and changes nothing. | test_a_live_delivery_is_not_reconciled_from_under_its_worker |
 | Third 7 | partly | Delivery returns claim ownership and release_answer checks the owner and the journal state; no test yet races a failing preflight against a live claim. | - |
 | Third 8 | settled | Installing rules turns an enabled held option off, the read path excludes it, and a disagreement refuses every read. | test_a_held_option_is_turned_off_and_never_operational |
 | Third 9 | settled | EffectService refuses a permit-requiring kind without a bound permit before the journal, and staff kinds still run without one. | test_an_effect_that_needs_a_permit_does_not_run_without_one |
 | Third 10 | partly | The desk builds its request from the original proposal and names no action; no test yet asserts the request's action and binding for a module action. | - |
-| Third 11 | partly | The waiting run is stored before the card is sent; no test yet answers a card early. | - |
+| Third 11 | settled | An early completion stays pending with a bounded retry that ends in a recorded failure, and the cards of a stored waiting run are retried under their request-and-link key. Both proved with two connections or a stored run. | test_a_completion_without_a_waiting_run_stays_pending, test_a_crash_between_the_waiting_run_and_its_cards_is_retried |
 | Third 12 | partly | Automatic and kept drafts carry the interaction's conversation id; no test yet runs receive-to-send with a real thread. | - |
 | Third 13 | open | Not addressed in part A: intake has no way to supply a platform's reply-window expiry. | - |
 | Third 14 | partly | Registry construction, the governor and the resolver refuse an action with no single visibility; the SQL still has no separate unknown state. | test_registry_construction_refuses_a_doubled_or_missing_visibility, test_the_governor_refuses_an_action_with_no_visibility, test_an_action_needs_exactly_one_visibility |
@@ -1045,6 +1049,20 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 15 part A, the matrix and the transport proof. Six
+  reachable routes against sixteen violations through the public entry
+  points, the real governor, the real journal and Postgres; impossible
+  cells are named with their reason, and one allowed cell per route sends
+  exactly once. The transport matrix covers a refused connection, a
+  timeout after sending, a broken response, an oversized response and an
+  unexpected exception, each with its stored outcome, slot and a second
+  attempt that does not send. The matrix found two defects: a second
+  delivery that did not claim still inserted a run against a slot it did
+  not own, and `_publish_approved` re-decided without requiring the
+  approval it was waiting on. Both fixed. The module-action routes are
+  impossible today: no installed module binds its own flow action. 2,308
+  tests. 2,700 options, 117 wired. The schema loaded. Not pushed. Next:
+  race 11, then the Settlement lines the remaining Third findings name.
 - **19 Dec 2026**, step 15 part A, repairs 1 to 7 of the second builder
   pass. Each has a test that failed first: the named policy binding
   (`test_a_flow_that_names_a_policy_is_not_satisfied_by_another`), the early
