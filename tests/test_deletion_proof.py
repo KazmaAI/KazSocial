@@ -15,7 +15,7 @@ from pathlib import Path
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.manifest import ModuleManifest
-from kazmax.testing.deletion import prove_deletion
+from kazmax.testing.deletion import content_tables, prove_deletion
 
 TENANT = "00000000-0000-7000-8000-0000000000c1"
 ACCOUNT = "00000000-0000-7000-8000-0000000000c4"
@@ -48,15 +48,17 @@ class _Db:
     """A stand-in for the proof's SQL. Hooks are the trigger under test."""
 
     def __init__(
-        self, columns: tuple[str, ...], *, clear: tuple[str, ...] = (),
+        self, columns: tuple[str, ...], *, clear: tuple[str, ...] | None = None,
         clear_on_insert: bool = True, clear_on_kind: bool = True,
         reject_probe_always: bool = False, reject_only_probe: bool = False,
         clear_person: bool = False, insert_while_tombstoned: str = "refuse",
         refuse_text_under_tombstone: bool = True,
+        enums: tuple[str, ...] = (), foreign_keys: tuple[str, ...] = (),
+        checks: tuple[str, ...] = (), reject: tuple[str, ...] = (),
     ) -> None:
         self.columns = ("id", "tenant_id", "account_id", "external_id", *columns)
         self.content = columns
-        self.clear = clear or columns
+        self.clear = columns if clear is None else clear
         self.clear_on_insert = clear_on_insert
         self.clear_on_kind = clear_on_kind
         self.reject_probe_always = reject_probe_always
@@ -64,6 +66,10 @@ class _Db:
         self.clear_person = clear_person
         self.insert_while_tombstoned = insert_while_tombstoned
         self.refuse_text_under_tombstone = refuse_text_under_tombstone
+        self.enums = enums
+        self.foreign_keys = foreign_keys
+        self.checks = checks
+        self.reject = reject
         self.rows = {
             ROW: {
                 "id": ROW, "tenant_id": TENANT, "account_id": ACCOUNT,
@@ -80,6 +86,14 @@ class _Db:
                 "external_id": "text", **{name: "text" for name in self.content},
             }
             return "\n".join(f"{name}|{kinds[name]}" for name in self.columns)
+        if "pg_attribute" in text and "pg_type" in text:
+            return "\n".join(
+                f"{name}|{'e' if name in self.enums else 'b'}" for name in self.columns
+            )
+        if "pg_get_constraintdef" in text:
+            return "\n".join(self.checks)
+        if "pg_constraint" in text and "contype = 'f'" in text:
+            return "\n".join(self.foreign_keys)
         if text.startswith("select id::text"):
             for row in self.rows.values():
                 if row["tenant_id"] == TENANT:
@@ -155,6 +169,9 @@ class _Db:
                 made[name] = expr.strip("'")
             else:
                 made[name] = source[expr]
+        for name, value in made.items():
+            if name in self.content and value in self.reject:
+                raise RuntimeError("check constraint rejects the value")
         active = [
             item for item in self.tombstones.values()
             if not item["lifted_at"] and item["external_id"] == made["external_id"]
@@ -178,6 +195,8 @@ class _Db:
             parsed.append((name.strip(), value.strip().strip("'")))
         if self.reject_probe_always and any(value == PROBE for _name, value in parsed):
             raise RuntimeError("check constraint rejects back")
+        if any(value in self.reject for name, value in parsed if name in self.content):
+            raise RuntimeError("check constraint rejects the value")
         external = row["external_id"]
         for name, value in parsed:
             if name == "external_id":
@@ -284,3 +303,52 @@ def test_repopulated_text_that_stays_is_reported(tmp_path: Path) -> None:
     db = _Db(("body",), refuse_text_under_tombstone=False, clear_on_kind=False)
     found = _prove(tmp_path, db, ("body",))
     assert any("kind-only deletion did not clear" in item for item in found), found
+
+
+_CLOSED = "CHECK ((state = ANY (ARRAY['alpha'::text, 'beta'::text])))"
+_PATTERN = "CHECK ((body ~ '^[a-z]+-[0-9]+$'::text))"
+
+
+def test_a_closed_list_column_is_not_a_content_copy(tmp_path: Path) -> None:
+    """The catalogue's CHECK of literals decides, and the tombstone need not clear it."""
+    db = _Db(("body", "state"), clear=("body",), checks=(_CLOSED,))
+    module = _module(tmp_path, ("body", "state"))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+    assert prove_deletion(db.run, module, TENANT, ACCOUNT) == []
+
+
+def test_an_enum_or_a_foreign_key_is_not_a_content_copy(tmp_path: Path) -> None:
+    db = _Db(
+        ("body", "state", "kind_id"), clear=("body",),
+        enums=("state",), foreign_keys=("kind_id",),
+    )
+    module = _module(tmp_path, ("body", "state", "kind_id"))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_a_declared_value_does_not_exempt_a_content_column(tmp_path: Path) -> None:
+    """ROWS supplies values only. A body it names is still proved and cleared."""
+    db = _Db(("body",), clear=())
+    module = _module(tmp_path, ("body",))
+    found = prove_deletion(
+        db.run, module, TENANT, ACCOUNT, rows={"sample_notes": {"body": "kept"}},
+    )
+    assert any("did not clear" in item for item in found), found
+
+
+def test_a_format_constrained_column_is_proved_with_its_declared_value(tmp_path: Path) -> None:
+    """The probe is the ROWS value, so a pattern that refuses 'back' accepts it."""
+    db = _Db(("body",), checks=(_PATTERN,), reject=("back",))
+    module = _module(tmp_path, ("body",))
+    assert prove_deletion(
+        db.run, module, TENANT, ACCOUNT, rows={"sample_notes": {"body": "alpha-1"}},
+    ) == []
+
+
+def test_a_format_constrained_column_that_is_not_cleared_is_refused(tmp_path: Path) -> None:
+    db = _Db(("body",), clear=(), checks=(_PATTERN,), reject=("back",))
+    module = _module(tmp_path, ("body",))
+    found = prove_deletion(
+        db.run, module, TENANT, ACCOUNT, rows={"sample_notes": {"body": "alpha-1"}},
+    )
+    assert any("did not clear" in item for item in found), found

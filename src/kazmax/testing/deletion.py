@@ -9,13 +9,17 @@ must be refused. A lift must not write it back. Tombstone ids are new on
 every run.
 
 A module that stores no text copy has nothing to prove. The proof does not
-require a column named ``body``.
+require a column named ``body``. It reads the database catalogue, and a text
+column is a copy unless the database itself limits it to a closed set: an
+enum type, a foreign key, or a CHECK of literals. A module's fixtures supply
+values; they never exempt a column.
 """
 
 from __future__ import annotations
 
+import re
 import uuid
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql, table_bodies
@@ -24,6 +28,9 @@ _TEXT = frozenset({"text", "varchar"})
 _NOT_COPY = frozenset({"external_id", "id"})
 _PROBE = "back"
 _CONTROL = "front"
+_LITERAL = r"'((?:[^']|'')*)'"
+_CAST = re.compile(r"::[A-Za-z_][A-Za-z0-9_ ]*(\[\])?")
+_WORD = re.compile(r"[A-Za-z_]\w*")
 
 
 def _columns(run: Callable[[str], str], table: str) -> list[tuple[str, str]]:
@@ -44,14 +51,98 @@ def _columns(run: Callable[[str], str], table: str) -> list[tuple[str, str]]:
     return found
 
 
+def _type_kinds(run: Callable[[str], str], table: str) -> dict[str, bool]:
+    """Column name -> whether its type is an enum, a closed list of labels."""
+    query = (
+        "select a.attname || '|' || t.typtype::text from pg_attribute a "
+        "join pg_class c on c.oid = a.attrelid "
+        "join pg_namespace n on n.oid = c.relnamespace "
+        "join pg_type t on t.oid = a.atttypid "
+        f"where n.nspname = 'public' and c.relname = '{table}' "
+        "and a.attnum > 0 and not a.attisdropped order by a.attnum;"
+    )
+    kinds: dict[str, bool] = {}
+    for line in run(query).splitlines():
+        line = line.strip()
+        if "|" in line:
+            name, kind = line.split("|", 1)
+            kinds[name] = kind == "e"
+    return kinds
+
+
+def _foreign_keys(run: Callable[[str], str], table: str) -> set[str]:
+    """The columns a single-column foreign key constrains."""
+    query = (
+        "select a.attname from pg_constraint c "
+        "join pg_class r on r.oid = c.conrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_attribute a on a.attrelid = r.oid and a.attnum = c.conkey[1] "
+        f"where n.nspname = 'public' and r.relname = '{table}' "
+        "and c.contype = 'f' and cardinality(c.conkey) = 1;"
+    )
+    return {line.strip() for line in run(query).splitlines() if line.strip()}
+
+
+def _checks(run: Callable[[str], str], table: str) -> list[str]:
+    """The table's CHECK definitions, as the catalogue gives them."""
+    query = (
+        "select pg_get_constraintdef(c.oid) from pg_constraint c "
+        "join pg_class r on r.oid = c.conrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        f"where n.nspname = 'public' and r.relname = '{table}' and c.contype = 'c';"
+    )
+    return [line.strip() for line in run(query).splitlines() if line.strip()]
+
+
+def _plain(definition: str) -> str:
+    """A check definition without casts or parentheses, for matching only."""
+    text = definition.strip()
+    if text.upper().startswith("CHECK"):
+        text = text[5:]
+    text = _CAST.sub("", text)
+    text = text.replace("(", " ").replace(")", " ")
+    return " ".join(text.split())
+
+
+def _closed_column(definition: str) -> str:
+    """The column a CHECK limits to a list of literals, or '' when unsure."""
+    text = _plain(definition)
+    match = re.fullmatch(
+        rf"(\w+)\s*=\s*ANY\s+ARRAY\s*\[(?:\s*{_LITERAL}\s*,?)+\]",
+        text, re.IGNORECASE,
+    )
+    if match:
+        return match.group(1)
+    match = re.fullmatch(rf"(\w+)\s*=\s*{_LITERAL}", text)
+    return match.group(1) if match else ""
+
+
+def _closed_columns(definitions: Sequence[str]) -> set[str]:
+    """Columns the catalogue shows are limited to a closed list."""
+    found: set[str] = set()
+    for definition in definitions:
+        name = _closed_column(definition)
+        if name:
+            found.add(name)
+    return found
+
+
 def _content_columns(
-    columns: list[tuple[str, str]], not_content: Collection[str] = (),
+    run: Callable[[str], str], table: str, columns: list[tuple[str, str]],
 ) -> tuple[str, ...]:
-    """Every text copy. ``body`` is first when the table has one."""
+    """Every text copy. ``body`` is first when the table has one.
+
+    A text column is not a copy only when the database itself limits it to a
+    closed set: an enum type, a foreign key, or a CHECK of literals. The
+    module's fixtures say nothing about it.
+    """
+    enums = _type_kinds(run, table)
+    keys = _foreign_keys(run, table)
+    closed = _closed_columns(_checks(run, table))
     names = [
         name for name, udt in columns
         if udt in _TEXT and name not in _NOT_COPY and not name.endswith("_ref")
-        and name not in not_content
+        and not enums.get(name) and name not in keys and name not in closed
     ]
     if "body" in names:
         names.remove("body")
@@ -59,15 +150,25 @@ def _content_columns(
     return tuple(names)
 
 
+def _form_columns(run: Callable[[str], str], table: str) -> set[str]:
+    """Text columns a CHECK constrains in form: a length, a pattern, another rule."""
+    names = {name for name, _udt in _columns(run, table)}
+    found: set[str] = set()
+    for definition in _checks(run, table):
+        if _closed_column(definition):
+            continue
+        found |= set(_WORD.findall(_plain(definition))) & names
+    return found
+
+
 def content_tables(
     run: Callable[[str], str], module: ModuleInfo, tables: Sequence[str] | None = None,
-    not_content: Mapping[str, Collection[str]] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
     """``(table, text columns)`` pairs. Empty when the module stores no copy.
 
     *tables* are the relations the migrations actually created. Without it,
-    the tables parsed from the migration text are used. *not_content* names,
-    per table, the text columns the module declares are not content copies.
+    the tables parsed from the migration text are used. A text column is a
+    copy unless the database limits it to a closed set.
     """
     names = (
         [name for name in sorted(table_bodies(module_sql(module.path))) if name.isidentifier()]
@@ -75,9 +176,8 @@ def content_tables(
         else [name for name in tables if name.isidentifier()]
     )
     found: list[tuple[str, tuple[str, ...]]] = []
-    skipped = not_content or {}
     for name in names:
-        columns = _content_columns(_columns(run, name), skipped.get(name, ()))
+        columns = _content_columns(run, name, _columns(run, name))
         if columns:
             found.append((name, columns))
     return found
@@ -151,21 +251,54 @@ def prove_deletion(
     tenant: str,
     account: str,
     tables: Sequence[str] | None = None,
-    not_content: Mapping[str, Collection[str]] | None = None,
+    rows: Mapping[str, Mapping[str, object]] | None = None,
 ) -> list[str]:
-    """English problems. Empty when every copy is cleared, scoped, and not restored."""
-    tables = content_tables(run, module, tables, not_content)
+    """English problems. Empty when every copy is cleared, scoped, and not restored.
+
+    *rows* are the values the module declares in ``fixtures.ROWS``. They supply
+    the probe word of a copy with a format constraint. They never exempt a column
+    from the proof.
+    """
+    values = rows or {}
+    tables = content_tables(run, module, tables)
     if not tables:
         return []
     for table, columns in tables:
-        item = _prove_table(run, module, table, columns, tenant, account)
+        item = _prove_table(run, module, table, columns, tenant, account, values)
         if item:
             return [item]
     return []
 
 
-def _kept(run: Callable[[str], str], table: str, columns: tuple[str, ...], row_id: str, value: str) -> bool:
-    return all(_read(run, table, column, row_id) == value for column in columns)
+def _words(
+    run: Callable[[str], str], table: str, columns: tuple[str, ...],
+    rows: Mapping[str, Mapping[str, object]],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The probe and control word for each copy.
+
+    A column with a format constraint takes the value the module declares, so a
+    length or a pattern does not refuse the probe word.
+    """
+    forms = _form_columns(run, table)
+    declared = rows.get(table, {})
+    probe: dict[str, str] = {}
+    control: dict[str, str] = {}
+    for column in columns:
+        value = declared.get(column)
+        if column in forms and isinstance(value, str) and value:
+            probe[column] = value
+            control[column] = value
+        else:
+            probe[column] = _PROBE
+            control[column] = "control"
+    return probe, control
+
+
+def _kept(
+    run: Callable[[str], str], table: str, columns: tuple[str, ...], row_id: str,
+    words: Mapping[str, str],
+) -> bool:
+    return all(_read(run, table, column, row_id) == words[column] for column in columns)
 
 
 def _prove_table(
@@ -175,6 +308,7 @@ def _prove_table(
     columns: tuple[str, ...],
     tenant: str,
     account: str,
+    rows: Mapping[str, Mapping[str, object]],
 ) -> str:
     names = {name for name, _udt in _columns(run, table)}
     target_id = _one_id(run, table, tenant)
@@ -183,12 +317,15 @@ def _prove_table(
     external = "obj-" + uuid.uuid4().hex
     control_external = "ctl-" + uuid.uuid4().hex
     control_id = str(uuid.uuid4())
-    probe = [f"{column} = {_sql(_PROBE)}" for column in columns]
+    probe, control = _words(run, table, columns, rows)
+    assignment = [f"{column} = {_sql(probe[column])}" for column in columns]
     if "external_id" in names:
-        probe.append(f"external_id = {_sql(external)}")
-    if not _assign(run, table, target_id, probe) or not _kept(run, table, columns, target_id, _PROBE):
+        assignment.append(f"external_id = {_sql(external)}")
+    if not _assign(run, table, target_id, assignment) or not _kept(
+        run, table, columns, target_id, probe
+    ):
         return f"{module.id}: the probe text could not be written before the deletion"
-    overrides = {"id": control_id, **{column: "control" for column in columns}}
+    overrides = {"id": control_id, **control}
     if "external_id" in names:
         overrides["external_id"] = control_external
     _clone(run, table, target_id, overrides)
@@ -198,23 +335,23 @@ def _prove_table(
     for column in columns:
         if _read(run, table, column, target_id) != "":
             return f"{module.id}: an inserted tombstone did not clear the copy in {column}"
-    if not _kept(run, table, columns, control_id, "control"):
+    if not _kept(run, table, columns, control_id, control):
         return f"{module.id}: a deletion cleared a row other than the deleted one"
     # A person tombstone names the same external id. It must not clear a
     # content row, and an insert while it is active must be refused or clear.
     _tombstone(run, str(uuid.uuid4()), tenant, account, control_external, subject="person")
-    if not _kept(run, table, columns, control_id, "control"):
+    if not _kept(run, table, columns, control_id, control):
         return f"{module.id}: a person deletion cleared a content row"
     for column in columns:
-        accepted = _assign(run, table, target_id, [f"{column} = {_sql(_PROBE)}"])
-        if _read(run, table, column, target_id) == _PROBE:
+        accepted = _assign(run, table, target_id, [f"{column} = {_sql(probe[column])}"])
+        if _read(run, table, column, target_id) == probe[column]:
             # Text landed on an active tombstone. A kind-only update must still
             # clear it. The old body returns early when the previous lift is null.
             run(
                 "update conv_network_deletions "
                 f"set kind = 'withheld' where id = {_sql(tombstone_id)};"
             )
-            if _read(run, table, column, target_id) == _PROBE:
+            if _read(run, table, column, target_id) == probe[column]:
                 return f"{module.id}: a kind-only deletion did not clear the copy in {column}"
             return f"{module.id}: an active tombstone accepted text in {column}"
         if not accepted and _assign(run, table, target_id, [f"{column} = {_sql(_CONTROL)}"]):
@@ -236,12 +373,14 @@ def _prove_table(
     for column in columns:
         if _read(run, table, column, target_id) not in ("",):
             return f"{module.id}: a lift wrote the copy back"
-    if not _kept(run, table, columns, control_id, "control"):
+    if not _kept(run, table, columns, control_id, control):
         return f"{module.id}: a deletion cleared a row other than the deleted one"
     # The tombstone keeps its external id. A kind change that drops the lift
     # must clear text written while it was lifted. An insert-only trigger does not.
-    restored = [f"{column} = {_sql(_PROBE)}" for column in columns]
-    if not _assign(run, table, target_id, restored) or not _kept(run, table, columns, target_id, _PROBE):
+    restored = [f"{column} = {_sql(probe[column])}" for column in columns]
+    if not _assign(run, table, target_id, restored) or not _kept(
+        run, table, columns, target_id, probe
+    ):
         return f"{module.id}: a kind-only deletion did not clear the copy"
     run(
         "update conv_network_deletions "
@@ -250,6 +389,6 @@ def _prove_table(
     for column in columns:
         if _read(run, table, column, target_id) != "":
             return f"{module.id}: a kind-only deletion did not clear the copy in {column}"
-    if not _kept(run, table, columns, control_id, "control"):
+    if not _kept(run, table, columns, control_id, control):
         return f"{module.id}: a deletion cleared a row other than the deleted one"
     return ""

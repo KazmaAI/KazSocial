@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from kazmax.kernel.loader import ModuleInfo
@@ -777,21 +777,65 @@ def _cell(name: str, nullable: str, default: str, udt: str, account: str = _ACCO
     return _SKIP
 
 
-def _module_fixtures(module: ModuleInfo) -> dict[str, dict[str, object]]:
+def _module_fixtures(
+    module: ModuleInfo, tables: Mapping[str, Collection[str]],
+) -> dict[str, dict[str, object]] | Explained:
     """The module's declared fixture values, from an optional ``fixtures.py``.
 
     ``ROWS`` maps a table to column values the check uses instead of its
-    synthetic ones. A text column named there is not a content copy: the
-    module says a tombstone does not clear it.
+    synthetic ones. It supplies values and nothing else: a text column named
+    there is still a content copy unless the database limits it to a closed set.
     """
     import importlib
 
+    name = f"{module.package}.fixtures"
     try:
-        source = importlib.import_module(f"{module.package}.fixtures")
-    except ImportError:
-        return {}
+        source = importlib.import_module(name)
+    except ImportError as exc:
+        if isinstance(exc, ModuleNotFoundError) and exc.name == name:
+            return {}
+        return _item(
+            f"{module.id}: fixtures.py could not be imported: {type(exc).__name__}: {exc}",
+            f"{module.id}: تعذّر استيراد fixtures.py: {type(exc).__name__}: {exc}",
+            "Fix the import error inside fixtures.py, or remove the file.",
+            "أصلح خطأ الاستيراد داخل fixtures.py، أو احذف الملف.",
+        )
     rows = getattr(source, "ROWS", {})
-    return rows if isinstance(rows, dict) else {}
+    if not isinstance(rows, dict):
+        return _item(
+            f"{module.id}: fixtures.ROWS is not a dict of dicts",
+            f"{module.id}: fixtures.ROWS ليس قاموسا من قواميس",
+            'Write ROWS = {"<table>": {"<column>": <value>}}.',
+            'اكتب ROWS = {"<table>": {"<column>": <value>}}.',
+        )
+    checked: dict[str, dict[str, object]] = {}
+    for table, values in rows.items():
+        if not isinstance(table, str) or table not in tables:
+            return _item(
+                f"{module.id}: fixtures.ROWS names the table {table!r}, "
+                "which this module did not create",
+                f"{module.id}: fixtures.ROWS يسمي الجدول {table!r}، ولم تنشئه هذه الوحدة",
+                "Name a table your own migrations create.",
+                "سمِّ جدولا تنشئه ترحيلاتك.",
+            )
+        if not isinstance(values, dict):
+            return _item(
+                f"{module.id}: fixtures.ROWS[{table!r}] is not a dict",
+                f"{module.id}: fixtures.ROWS[{table!r}] ليس قاموسا",
+                "Give each table a dict of column values.",
+                "اجعل لكل جدول قاموسا من قيم الأعمدة.",
+            )
+        for column in values:
+            if not isinstance(column, str) or column not in tables[table]:
+                return _item(
+                    f"{module.id}: fixtures.ROWS names the column {column!r}, "
+                    f"which {table} does not have",
+                    f"{module.id}: fixtures.ROWS يسمي العمود {column!r}، وليس في {table}",
+                    "Name a column of that table.",
+                    "سمِّ عمودا من ذلك الجدول.",
+                )
+        checked[table] = values
+    return checked
 
 
 def _insert_sql(
@@ -1042,9 +1086,7 @@ def _prove(
         try:
             problems = prove_deletion(
                 run, module, _TENANT, _account_for(module.id), tables=tuple(_actual(module)),
-                not_content={
-                    table: tuple(values) for table, values in (fixtures or {}).items()
-                },
+                rows=fixtures or {},
             )
         except RuntimeError as exc:
             return [_item(
@@ -1146,12 +1188,20 @@ def _database_body(
     _psql(_DATABASE, (
         f"do $$ begin if not exists (select 1 from pg_roles where rolname = '{_ROLE}') "
         f"then create role {_ROLE} nosuperuser nobypassrls; end if; end $$;\n"
-        f"grant usage on schema public to {_ROLE};"
+        f"grant usage on schema public to {_ROLE};\n"
+        f"grant select on all tables in schema public to {_ROLE};"
     ))
     _psql(_DATABASE, _fixture_sql(modules))
     fixtures: dict[str, dict[str, object]] = {}
     for module in modules:
-        fixtures.update(_module_fixtures(module))
+        tables = {
+            table: tuple(name for name, *_rest in _columns(table))
+            for table in _actual(module)
+        }
+        declared = _module_fixtures(module, tables)
+        if isinstance(declared, Explained):
+            return [declared]
+        fixtures.update(declared)
     for module in modules:
         account = _account_for(module.id) if _kind(module) == "network" else _ACCOUNT
         for table in _actual(module):

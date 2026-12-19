@@ -30,7 +30,7 @@ class SlackChannel(Adapter, ChannelPort):
         del ctx, connection, chat_id, message
         self._not_wired()
 
-    async def acknowledge(self, ctx, connection, callback_ref, text):
+    async def acknowledge(self, ctx, connection, callback_ref, text=None):
         del ctx, connection, callback_ref, text
         self._not_wired()
 

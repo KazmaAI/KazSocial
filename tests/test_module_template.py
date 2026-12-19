@@ -717,6 +717,80 @@ def test_a_constrained_schema_is_placeable_with_a_declared_fixture(tmp_path: Pat
     assert "No problems." in checked.stdout
 
 
+def test_a_pattern_constrained_content_column_is_proved_with_its_value(tmp_path: Path) -> None:
+    """ROWS supplies the probe word, but it never takes a column out of the proof.
+
+    A content column with a pattern constraint is proved with the declared
+    value. Clearing it passes; keeping it after the tombstone is refused.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "moss")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "    body text not null default ''," in text
+    sql_path.write_text(
+        text.replace(
+            "    body text not null default '',",
+            "    body text not null default '' check (body = '' or body ~ '^[a-z]+-[0-9]+$'),",
+            1,
+        ),
+        encoding="utf-8", newline="\n",
+    )
+    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+        'ROWS = {"moss_notes": {"body": "alpha-1"}}\n',
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode == 0, checked.stdout
+    assert "No problems." in checked.stdout
+    kept = sql_path.read_text(encoding="utf-8")
+    assert "set body = '', cleared_at = now()" in kept
+    assert "raise exception 'active tombstone refuses text';" in kept
+    sql_path.write_text(
+        kept.replace("set body = '', cleared_at = now()", "set cleared_at = now()", 1)
+        .replace("raise exception 'active tombstone refuses text';", "null;", 1),
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "did not clear the copy" in checked.stdout
+
+
+def test_rows_does_not_exempt_a_content_column_from_the_deletion_proof(tmp_path: Path) -> None:
+    """A module cannot take its body out of the proof by naming it in ROWS."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "moss")
+    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+        'ROWS = {"moss_notes": {"body": "kept"}}\n',
+        encoding="utf-8", newline="\n",
+    )
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "set body = '', cleared_at = now()" in text
+    assert "raise exception 'active tombstone refuses text';" in text
+    sql_path.write_text(
+        text.replace("set body = '', cleared_at = now()", "set cleared_at = now()", 1)
+        .replace("raise exception 'active tombstone refuses text';", "null;", 1),
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "did not clear the copy" in checked.stdout
+
+
+def test_a_malformed_fixture_is_refused_in_both_languages(tmp_path: Path) -> None:
+    dest = tmp_path / "network"
+    _copy(dest, "network", "moss")
+    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+        'ROWS = {"moss_notes": {"nope": "x"}}\n',
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "fixtures.ROWS names the column" in checked.stdout
+    assert "fixtures.ROWS يسمي العمود" in checked.stdout
+
+
 def test_a_write_policy_that_ignores_the_tenant_fails_the_check(tmp_path: Path) -> None:
     dest = tmp_path / "network"
     _copy(dest, "network", "hale")

@@ -598,10 +598,13 @@ false, a timestamp, `'{}'`, or the word `check`. A column with a real
 constraint (`state text not null check (state in ('open', 'closed'))`)
 refuses that word. Ship `fixtures.py` beside the package with
 `ROWS = {"<table>": {"<column>": <value>}}`; the check uses those values for
-the insert, the row-security probe and the deletion proof. Every text column
-it names is treated as not a content copy, so no tombstone is expected to
-clear it: name only columns that hold no personal content. A content copy
-that a tombstone must clear stays out of that map.
+the insert, the row-security probe and the deletion proof. ROWS supplies
+values only: it never exempts a text column from the deletion proof. The
+proof reads the database catalogue, and a text column is not a content copy
+only when the database itself limits it to a closed set: an enum type, a
+foreign key, or a CHECK of literals. A content column with a format
+constraint (a length or a pattern) is proved with the value ROWS gives.
+When in doubt, the column is a content copy, and a tombstone must clear it.
 
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is

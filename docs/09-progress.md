@@ -266,7 +266,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,163 pass, including the schema load when
+- **Tests:** 2,178 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -597,7 +597,7 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 17 | settled | The two documented copies get river. and riverch. and do not share a profile id. | test_the_two_starters_do_not_share_a_prefix |
 | Codex 18 | settled | A named check keeps every installed plugin for uuid comparison. | test_a_named_check_keeps_every_plugin_for_comparison |
 | Codex 19 | settled | Tombstone ids are new each run, so two networks do not collide. | test_each_template_installs_and_checks_clean |
-| Codex 20 | settled | A constrained required column and a non-content text column are placed and proved once the module declares fixtures.py; the check uses those values and treats their text columns as not content. | test_a_constrained_schema_is_placeable_with_a_declared_fixture |
+| Codex 20 | settled | A constrained required column is placed once the module declares fixtures.py. ROWS supplies values only: a text column is exempt from the deletion proof only when the catalogue shows an enum type, a foreign key or a CHECK of literals, and a copy with a format constraint is proved with the declared value. Malformed ROWS is refused. | test_a_constrained_schema_is_placeable_with_a_declared_fixture, test_rows_does_not_exempt_a_content_column_from_the_deletion_proof, test_a_pattern_constrained_content_column_is_proved_with_its_value |
 | Codex 21 | settled | A control row and its restoration are checked, a person tombstone clears no content row, and an insert under an active tombstone is refused or cleared. | test_a_person_tombstone_does_not_clear_a_content_row, test_an_insert_that_keeps_text_under_a_tombstone_is_reported |
 | Codex 22 | settled | The starter scopes the clear to content and locks the note write; the checker's post-deletion text probe reports a trigger that accepts it and a kind update that keeps it. | test_a_person_tombstone_leaves_the_post_note, test_repopulated_text_that_a_kind_update_clears_is_still_reported, test_repopulated_text_that_stays_is_reported |
 | Codex 23 | settled | Row security covers select, insert, update and delete on the real relations, and a refusal that is not row security is reported, not counted as isolation. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
@@ -969,6 +969,18 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, the deletion proof no longer trusts a module's word. A
+  module could list its `body` column in `fixtures.ROWS` and the proof
+  dropped it, so a deleted post was never shown cleared. `ROWS` now supplies
+  values only. A text column is a content copy unless the Postgres catalogue
+  shows an enum type, a single-column foreign key, or a CHECK of literals; a
+  copy with a format constraint is proved with the declared value instead of
+  the probe word. A malformed `ROWS` (not a dict of dicts, an unknown table
+  or column) fails with an English and Arabic message, and an `ImportError`
+  inside `fixtures.py` is a failure, not "no fixtures". The row-security
+  probe role reads the tables a trigger reads, and the slack example's
+  `acknowledge` takes the port's `text=None`. Both guides corrected.
+  2,178 tests. 2,700 options, 117 wired. The schema loaded. Not pushed.
 - **19 Dec 2026**, step 14, Group 3 of the partly findings, both guides
   together. Codex 10: the starter demo applies the Government profile with
   every argument, quoted in both guides. Codex 11: the starter profile names

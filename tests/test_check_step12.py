@@ -4,15 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import socket
+import uuid
 from abc import abstractmethod
+from pathlib import Path
 
 import pytest
 
 from kazmax.kernel.base import Adapter, Port
 from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.loader import ModuleInfo
+from kazmax.kernel.manifest import ModuleManifest
 from kazmax.kernel.options import Option, Status
 from kazmax.options.gates import stub_problems
-from kazmax.testing.check import ContainerExists, ensure_new_container, modules_under_check
+from kazmax.testing.check import (
+    ContainerExists, Explained, _module_fixtures, ensure_new_container, modules_under_check,
+)
 from kazmax.modules.security.adapters.isolate import OutsideSocket, guard
 from test_module_template import _copy, _load
 
@@ -248,4 +254,52 @@ def test_asyncio_loopback_still_connects(loop_type) -> None:
         _run(loop_type, attempt())
 
 
+_TABLES = {"sample_notes": ("id", "tenant_id", "body", "state")}
 
+
+def _fixture_module(tmp_path: Path, monkeypatch, source: str | None) -> ModuleInfo:
+    package = f"kx_rows_{uuid.uuid4().hex[:10]}"
+    folder = tmp_path / package
+    folder.mkdir()
+    (folder / "__init__.py").write_text("", encoding="utf-8")
+    if source is not None:
+        (folder / "fixtures.py").write_text(source, encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    manifest = ModuleManifest(
+        id="sample.network", version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=6, kernel="0.1.0",
+    )
+    return ModuleInfo(manifest, package, folder, builtin=False)
+
+
+def test_no_fixtures_file_supplies_no_values(tmp_path: Path, monkeypatch) -> None:
+    module = _fixture_module(tmp_path, monkeypatch, None)
+    assert _module_fixtures(module, _TABLES) == {}
+
+
+def test_a_declared_fixture_value_is_kept(tmp_path: Path, monkeypatch) -> None:
+    module = _fixture_module(
+        tmp_path, monkeypatch, 'ROWS = {"sample_notes": {"state": "alpha"}}\n')
+    assert _module_fixtures(module, _TABLES) == {"sample_notes": {"state": "alpha"}}
+
+
+@pytest.mark.parametrize("source", [
+    'ROWS = ["sample_notes"]\n',
+    'ROWS = {"sample_notes": ["body"]}\n',
+    'ROWS = {"other_notes": {"body": "x"}}\n',
+    'ROWS = {"sample_notes": {"nope": "x"}}\n',
+])
+def test_a_malformed_rows_is_refused(tmp_path: Path, monkeypatch, source: str) -> None:
+    module = _fixture_module(tmp_path, monkeypatch, source)
+    found = _module_fixtures(module, _TABLES)
+    assert isinstance(found, Explained)
+    assert found.en
+    assert found.ar
+
+
+def test_an_import_error_inside_fixtures_is_a_failure(tmp_path: Path, monkeypatch) -> None:
+    """A missing name in fixtures.py is not 'no fixtures'."""
+    module = _fixture_module(tmp_path, monkeypatch, "import kx_no_such_dependency\n")
+    found = _module_fixtures(module, _TABLES)
+    assert isinstance(found, Explained)
+    assert "kx_no_such_dependency" in found.en
