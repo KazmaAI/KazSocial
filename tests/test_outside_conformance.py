@@ -901,3 +901,34 @@ def test_a_method_that_raises_every_time_is_not_reported_as_accepting_a_bad_perm
     found = network_problems(module, installed)
     assert any("a wired method raised RuntimeError" in item for item in found), found
     assert not any("accepted a permit that does not cover the call" in item for item in found), found
+
+
+@pytest.mark.parametrize(("outcome", "value"), [("refused", "REFUSED"), ("unknown", "UNKNOWN")])
+def test_an_action_that_never_completes_is_refused(
+    tmp_path: Path, outcome: str, value: str,
+) -> None:
+    """A covering call that never returns DONE leaves the permit handling unproved.
+
+    The check reports it as an action that does not complete against its own
+    simulator, in English and Arabic. A stub that raises NotWired, or a method
+    already reported as broken, is not reported again.
+    """
+    from kazmax.testing.check import explain
+
+    package = f"kx_bind_never_{outcome}"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("fetch_new", "reply"))
+    _actions(tmp_path, package)
+    reply = (
+        "        from uuid import uuid4\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        f"        return EffectResult(Outcome.{value}, uuid4())\n"
+    )
+    _bodies(tmp_path, package, _PORT_FETCH, reply)
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("does not complete against its own simulator" in item for item in found), found
+    assert not any("accepted a permit" in item for item in found), found
+    item = explain(f"sample.network: reply does not complete against its own simulator ({outcome})")
+    assert item.ar != "لا يطابق هذا العقد. راجع السطر الإنجليزي."
+    assert item.do_ar

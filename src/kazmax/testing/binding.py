@@ -357,6 +357,12 @@ async def _drive(
                     out.append(f"{module.id}: {method} does not match role {role}")
             except Exception:
                 pass
+            if isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE:
+                out.append(
+                    f"{module.id}: {method} does not complete against its own simulator "
+                    f"({covered.outcome.value})"
+                )
+                continue
             if not (isinstance(covered, EffectResult) and covered.outcome is Outcome.DONE):
                 continue
             bad_permits = (
