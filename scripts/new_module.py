@@ -30,6 +30,8 @@ _PREFIX = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.")
 _TABLE_PREFIX = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*_")
 _ARABIC = re.compile("[ء-ي]")
 _SAMPLE_UUID = "00000000-0000-7000-8000-00000000f101"
+#: The developer's Arabic title, held aside while the sample names are replaced.
+_TITLE_SLOT = "\x00title\x00"
 _RESERVED = frozenset({
     "place", "desk", "network", "channel", "port", "adapter",
 })
@@ -99,10 +101,10 @@ def _rewrite(
     old_en = sample["en"]
     en = title if kind == "network" else f"{title} channel"
     old_ar = sample["ar"]
-    text = text.replace(f'B("{old_en}", "{old_ar}")', f'B("{en}", "{title_ar}")')
-    text = text.replace(f'"{old_en}", "{old_ar}"', f'"{en}", "{title_ar}"')
+    text = text.replace(f'B("{old_en}", "{old_ar}")', f'B("{en}", "{_TITLE_SLOT}")')
+    text = text.replace(f'"{old_en}", "{old_ar}"', f'"{en}", "{_TITLE_SLOT}"')
     text = text.replace(f'title_en = "{old_en}"', f'title_en = "{en}"')
-    text = text.replace(f'title_ar = "{old_ar}"', f'title_ar = "{title_ar}"')
+    text = text.replace(f'title_ar = "{old_ar}"', f'title_ar = "{_TITLE_SLOT}"')
     text = re.sub(
         rf"\b{sample['cls']}([A-Za-z0-9_]*)",
         lambda match: title + match.group(1),
@@ -118,7 +120,7 @@ def _rewrite(
         text,
     )
     text = text.replace(_SAMPLE_UUID, private_uuid)
-    return text
+    return text.replace(_TITLE_SLOT, title_ar)
 
 
 def _ignore(path: str, names: list[str]) -> set[str]:

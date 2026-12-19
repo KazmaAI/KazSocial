@@ -1192,8 +1192,10 @@ if __name__ == "guide_example":
     demo_simulator()
 ```
 
-The production link store is `ChannelLinkStore` in
-`kazmax.modules.channels.ports`. A code seen twice links nobody.
+The production link store is `PostgresChannelLinks` in the module
+`kazmax.modules.channels.adapters.store_postgres`; the port it implements is
+`ChannelLinkStore` in `kazmax.modules.channels.ports`. A code seen twice
+links nobody.
 
 One reading for a staff channel. Section 2's floors are for a network. A
 staff channel declares none. The rows `no floors` and `no network id` are

@@ -2320,6 +2320,13 @@ Still before wiring anything:
     dispatcher and the effect journal on Postgres, and refuses it on a
     private interaction.
 
+    The first review's finding 33 is settled for the Arabic title: the copy
+    command holds the developer's title aside while it replaces the sample
+    names, so `نهر PlacePlus` stays exactly as given.
+    `tests/test_module_template.py::test_an_accepted_arabic_title_is_not_rewritten`
+    fails without that. Finding 8's guide line now names the Postgres link
+    store, `PostgresChannelLinks`, and not the abstract port.
+
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
 options that change module (such as `behaviour.engagement.*`, which moves

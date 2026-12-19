@@ -1122,8 +1122,9 @@ if __name__ == "guide_example":
     demo_simulator()
 ```
 
-مخزن الربط في الإنتاج هو `ChannelLinkStore` في
-`kazmax.modules.channels.ports`. الرمز الذي يُرى مرتين لا يربط أحدا.
+مخزن الربط في الإنتاج هو `PostgresChannelLinks` في الوحدة
+`kazmax.modules.channels.adapters.store_postgres`؛ والمنفذ الذي ينفّذه هو
+`ChannelLinkStore` في `kazmax.modules.channels.ports`. الرمز الذي يُرى مرتين لا يربط أحدا.
 
 قراءة واحدة لقناة الموظفين. قواعد القسم 2 لشبكة. قناة الموظفين لا تعلن
 قواعد. صفا `no floors` و `no network id` للشبكة فقط. اطلب `storage` و

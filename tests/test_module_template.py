@@ -651,3 +651,24 @@ def test_a_table_the_check_did_not_see_fails_it(tmp_path: Path) -> None:
     checked = _checked(dest, "moss.network", "kazmax-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "moss_more" in checked.stdout
+
+
+def test_an_accepted_arabic_title_is_not_rewritten(tmp_path: Path) -> None:
+    """The copy replaces sample names in the code, not in the title the developer gave.
+
+    The review's failure: ``نهر PlacePlus`` became ``نهر RiverPlus``.
+    """
+    dest = tmp_path / "network"
+    python = sys.executable
+    script = str(_ROOT / "scripts" / "new_module.py")
+    title = "نهر PlacePlus"
+    copied = _run(
+        [python, script, "network", "river", "--title-ar", title, "--into", str(dest)],
+        _cp1252(dict(os.environ)),
+    )
+    assert copied.returncode == 0, copied.stderr
+    joined = "\n".join(
+        path.read_text(encoding="utf-8") for path in dest.rglob("*") if path.is_file()
+    )
+    assert title in joined
+    assert "RiverPlus" not in joined
