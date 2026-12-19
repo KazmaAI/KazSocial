@@ -857,9 +857,14 @@ class GovernorService(Protocol):
     """The governor, as other modules ask it. Implemented by ``kazmax.modules.governor.services.decide``."""
 
     async def decide(
-        self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None, *,
+        requires_approval: bool = False, approval_policy_id=None,
     ) -> Decision:
-        """May *proposed* happen now? Every step of CHECK_ORDER, in order; the decision is logged."""
+        """May *proposed* happen now? Every step of CHECK_ORDER, in order; the decision is logged.
+
+        A flow that requires approval, or names a policy, is never allowed
+        without a matching approved request.
+        """
         ...
 
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:

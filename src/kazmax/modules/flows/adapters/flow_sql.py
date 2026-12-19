@@ -195,27 +195,42 @@ async def finish_waiting(adapter, ctx, run_id, decision_id, status: FlowRunStatu
     await _db(adapter).transaction(ctx, work)
 
 
-async def release_answer(adapter, ctx, account_id, post_key: str) -> None:
+#: A journal row in one of these states no longer has a live send behind it.
+_SETTLED_EFFECT = frozenset({"refused", "failed", "reconciled_absent", "abandoned"})
+
+
+async def release_answer(adapter, ctx, account_id, post_key: str, effect_id=None) -> None:
     """Drop the slot when every run on it is refused or failed. The run stays.
 
-    A done, unknown, or still-waiting run keeps the slot. The link is cleared
-    before the delete, so the refused run is not removed with the slot.
+    A done, unknown, or still-waiting run keeps the slot. When *effect_id* is
+    given, this caller must own the slot and the journal row must be settled;
+    a running or unknown send keeps it. The link is cleared before the delete,
+    so the refused run is not removed with the slot.
     """
 
     async def work(session):
         row = await session.fetch_one(
-            "select id from flow_answers "
+            "select id, effect_id from flow_answers "
             "where tenant_id = %s and account_id = %s and post_key = %s for update",
             (ctx.tenant_id, account_id, post_key),
         )
         if row is None:
             return
-        held = await session.fetch_value(
+        held = row["effect_id"]
+        if effect_id is not None and str(held) != str(effect_id):
+            return
+        if held is not None:
+            status = await session.fetch_value(
+                "select status from effect_journal where id = %s", (held,),
+            )
+            if status is not None and str(status) not in _SETTLED_EFFECT:
+                return
+        run = await session.fetch_value(
             "select count(*) from flow_runs where answer_id = %s "
             "and status not in ('refused', 'failed')",
             (row["id"],),
         )
-        if int(held or 0) > 0:
+        if int(run or 0) > 0:
             return
         await session.execute(
             "update flow_runs set answer_id = null where answer_id = %s", (row["id"],),

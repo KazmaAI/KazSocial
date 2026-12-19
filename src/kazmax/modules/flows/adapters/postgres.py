@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping
 from datetime import datetime
+from uuid import UUID
 
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.context import Context
@@ -57,8 +58,11 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     ) -> None:
         await flow_sql.finish_waiting(self, ctx, run_id, decision_id, status)
 
-    async def release_answer(self, ctx: Context, account_id: ConnectedAccountId, post_key: str) -> None:
-        await flow_sql.release_answer(self, ctx, account_id, post_key)
+    async def release_answer(
+        self, ctx: Context, account_id: ConnectedAccountId, post_key: str,
+        effect_id: UUID | None = None,
+    ) -> None:
+        await flow_sql.release_answer(self, ctx, account_id, post_key, effect_id)
 
     async def forget_answer(self, ctx: Context, post_key: str) -> int:
         self._not_wired()

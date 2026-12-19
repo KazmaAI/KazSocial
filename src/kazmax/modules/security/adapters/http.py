@@ -12,7 +12,7 @@ from urllib.parse import urljoin, urlsplit
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.effects import request_exceeds_delivery
-from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
 from kazmax.modules.security.ports import (
     AddressVerdict,
     FetchedPage,
@@ -195,26 +195,29 @@ async def _exchange(request: OutboundRequest, address: str) -> OutboundResponse:
             ) as response:
                 declared = response.headers.get("content-length")
                 if declared and declared.isdigit() and int(declared) > request.max_bytes:
-                    raise ConfigError("The response is too large. الاستجابة أكبر من الحد.")
+                    raise DeliveryUnknown("The response is too large. الاستجابة أكبر من الحد.")
                 chunks: list[bytes] = []
                 size = 0
                 async for chunk in response.aiter_bytes():
                     size += len(chunk)
                     if size > request.max_bytes:
-                        raise ConfigError("The response is too large. الاستجابة أكبر من الحد.")
+                        raise DeliveryUnknown("The response is too large. الاستجابة أكبر من الحد.")
                     chunks.append(chunk)
                 headers = {key.lower(): value for key, value in response.headers.items()}
                 return OutboundResponse(
                     status=response.status_code, headers=headers, body=b"".join(chunks),
                     peer_ip=address, elapsed_ms=(time.perf_counter() - started) * 1000,
                 )
-    except ConfigError:
+    except (DeliveryUnknown, DeliveryNotStarted):
         raise
     except Exception as exc:
         _scrub(exc)
-        if "Timeout" in type(exc).__name__:
-            raise ConfigError("The request timed out. انتهت مهلة الطلب.") from None
-        raise ConfigError("The connection failed. فشل الاتصال.") from None
+        name = type(exc).__name__
+        if "ConnectError" in name or "ConnectTimeout" in name:
+            raise DeliveryNotStarted("The connection failed. فشل الاتصال.") from None
+        if "Timeout" in name:
+            raise DeliveryUnknown("The request timed out. انتهت مهلة الطلب.") from None
+        raise DeliveryUnknown("The connection failed. فشل الاتصال.") from None
 
 
 class PinnedHttpClient(Adapter, HttpClientPort):
@@ -250,39 +253,46 @@ class PinnedHttpClient(Adapter, HttpClientPort):
         return await _verdict(url, allow_private=allow_private, local_only=local_only)
 
     async def _send(self, request: OutboundRequest) -> OutboundResponse:
+        """The checked request. Only a failure proven before sending raises DeliveryNotStarted."""
         if request.client_certificate is not None:
-            raise ConfigError("A client certificate is not wired. شهادة العميل غير موصولة.")
+            raise DeliveryNotStarted("A client certificate is not wired. شهادة العميل غير موصولة.")
         if request.timeout_s <= 0:
-            raise ConfigError("A timeout is required. المهلة مطلوبة.")
+            raise DeliveryNotStarted("A timeout is required. المهلة مطلوبة.")
         if request_exceeds_delivery(request.timeout_s):
-            raise ConfigError(
+            raise DeliveryNotStarted(
                 "A request must end before a delivery is stale. "
                 "يجب أن ينتهي الطلب قبل أن يبلى التسليم."
             )
         if request.max_bytes <= 0:
-            raise ConfigError("The response limit is not set. حد الاستجابة غير محدد.")
+            raise DeliveryNotStarted("The response limit is not set. حد الاستجابة غير محدد.")
         current = request
         for hop in range(_HOPS + 1):
             parsed = urlsplit(current.url)
             if parsed.scheme == "http" and not current.allow_http:
-                raise ConfigError("Plain HTTP is refused. HTTP غير المشفّر مرفوض.")
+                raise DeliveryNotStarted("Plain HTTP is refused. HTTP غير المشفّر مرفوض.")
             verdict = await self.check_address(
                 current.url, allow_private=current.allow_private, local_only=current.local_only,
             )
             if not verdict.allowed:
-                raise ConfigError(f"The address was refused ({verdict.reason}). رُفض العنوان.")
+                if hop == 0:
+                    raise DeliveryNotStarted(
+                        f"The address was refused ({verdict.reason}). رُفض العنوان."
+                    )
+                raise DeliveryUnknown(
+                    f"The redirect address was refused ({verdict.reason}). رُفض عنوان التحويل."
+                )
             response = await _exchange(current, verdict.addresses[0])
             followed = current.follow_checked_redirects and response.status in _REDIRECTS
             location = response.headers.get("location", "")
             if not followed or not location or hop == _HOPS:
                 if followed and location and hop == _HOPS:
-                    raise ConfigError("Too many redirects. تحويلات كثيرة.")
+                    raise DeliveryUnknown("Too many redirects. تحويلات كثيرة.")
                 return response
             method, body = current.method, current.body
             if response.status in {301, 302, 303}:
                 method, body = "GET", None
             current = replace(current, method=method, url=urljoin(current.url, location), body=body)
-        raise ConfigError("Too many redirects. تحويلات كثيرة.")
+        raise DeliveryUnknown("Too many redirects. تحويلات كثيرة.")
 
 
 class EgressProxyHttpClient(Adapter, HttpClientPort):

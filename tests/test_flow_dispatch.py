@@ -75,8 +75,8 @@ class _Governor:
     def __init__(self) -> None:
         self.actions: list[str] = []
 
-    async def decide(self, ctx, proposed, use=None):
-        del ctx, use
+    async def decide(self, ctx, proposed, use=None, *, requires_approval=False, approval_policy_id=None):
+        del ctx, use, requires_approval, approval_policy_id
         self.actions.append(proposed.action)
         return type("Decision", (), {
             "outcome": GovernorOutcome.ALLOW, "id": uuid4(), "floor_ids": (),
@@ -139,11 +139,24 @@ def _service(flow: Flow, visibility: Visibility, registries=None):
     return service, governor, people
 
 
-def test_the_public_set_matches_the_conversation_registry() -> None:
-    from kazmax.modules.conversations.kinds import PUBLIC_ACTIONS
-    from kazmax.modules.flows.services.loop import _PUBLIC
+def test_the_conversation_registry_classifies_every_shared_action() -> None:
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazmax.modules.conversations.kinds import PRIVATE_ACTIONS, PUBLIC_ACTIONS
+    from kazmax.modules.conversations.ports import action_visibility
 
-    assert _PUBLIC == frozenset(item.id for item in PUBLIC_ACTIONS)
+    entries = tuple(
+        Registered(RegistryKind.PUBLIC_ACTIONS, item.id, "conversations", item)
+        for item in PUBLIC_ACTIONS
+    ) + tuple(
+        Registered(RegistryKind.PRIVATE_ACTIONS, item.id, "conversations", item)
+        for item in PRIVATE_ACTIONS
+    )
+    registries = Registries(entries)
+    for item in PUBLIC_ACTIONS:
+        assert action_visibility(registries, item.id) == "public"
+    for item in PRIVATE_ACTIONS:
+        assert action_visibility(registries, item.id) == "private"
+    assert action_visibility(registries, "undeclared.action") is None
 
 
 def test_a_scoped_draft_flow_does_not_publish_a_private_interaction() -> None:

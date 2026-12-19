@@ -54,7 +54,7 @@ from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
 from kazmax.modules.flows.ports import (
     AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus, FlowStatus,
 )
-from kazmax.modules.flows.services.loop import FlowService
+from kazmax.modules.flows.services.loop import FlowService, SendRecord
 from kazmax.modules.governor.ports import ApprovalPolicyId
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
@@ -403,10 +403,13 @@ async def _different_draft(ready: SimpleNamespace) -> None:
     assert sender.sent == [text_a]
 
 
-async def _draft(store, ctx, account_id, interaction_id, text: str, now: datetime) -> DraftId:
+async def _draft(
+    store, ctx, account_id, interaction_id, text: str, now: datetime,
+    action: str = "conversations.reply",
+) -> DraftId:
     draft_id = DraftId(new_id())
     await store.create_draft(ctx, Draft(
-        id=draft_id, account_id=account_id, action="conversations.reply",
+        id=draft_id, account_id=account_id, action=action,
         state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction_id,
     ), DraftVersion(
         id=new_id(), draft_id=draft_id, number=1, text=text, language="en", written_at=now,
@@ -1469,12 +1472,21 @@ async def _account_policy(ready: SimpleNamespace) -> None:
         trigger_id="flows.interaction", action_id="flows.answer",
         approval=FlowApproval.POLICY, approval_policy_id=named,
     )
+    record = SendRecord(
+        account=SimpleNamespace(network="x.network"),
+        interaction=SimpleNamespace(
+            id=InteractionId(new_id()), account_id=account_a, person_id=person_a,
+            external_id="post-policy-a", conversation_id=None,
+        ),
+        conversation=None, person=None,
+        draft=SimpleNamespace(id=DraftId(new_id()), action="conversations.reply"),
+        version=SimpleNamespace(number=1, text="Named policy must not apply."),
+        digest="digest", flow=flow, flow_action="flows.answer",
+        semantics=SimpleNamespace(private=False, use=None, action="conversations.reply"),
+        audience=person_a, approval_required=True, approval_policy_id=named,
+    )
     with pytest.raises(PolicyRefused):
-        await flows._wait(
-            ctx, SimpleNamespace(id=InteractionId(new_id())),
-            SimpleNamespace(id=DraftId(new_id())), SimpleNamespace(),
-            flow, "flows.answer", person_a, SimpleNamespace(),
-        )
+        await flows._wait(ctx, record, SimpleNamespace())
     assert desk.policy_id == named
 
 
@@ -1484,8 +1496,8 @@ class _PolicyDesk:
     def __init__(self) -> None:
         self.policy_id = None
 
-    async def open_card(self, ctx, interaction, draft, version, decision, policy_id=None):
-        del ctx, interaction, draft, version, decision
+    async def open_request(self, ctx, interaction, draft, version, proposed=None, policy_id=None):
+        del ctx, interaction, draft, version, proposed
         self.policy_id = policy_id
         raise PolicyRefused("stop after the policy is seen", policy_id="approval")
 
@@ -4477,7 +4489,9 @@ async def _recovery_sends_the_own_action(ready: SimpleNamespace) -> None:
         f"('{new_id()}', '{_RESUME_TENANT}', 'governor.public_approval', '\"required\"') "
         "on conflict (tenant_id, key) do update set value = excluded.value"
     )
-    draft_id = await _draft(store, ctx, account_id, interaction_id, "A like.", now)
+    draft_id = await _draft(
+        store, ctx, account_id, interaction_id, "A like.", now, action="placeext.like",
+    )
     request = await governor._open_request(ctx, ProposedAction(
         action="placeext.like", account_id=account_id, interaction_id=interaction_id,
         person_id=person_id, text="A like.",

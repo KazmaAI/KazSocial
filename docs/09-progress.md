@@ -15,6 +15,18 @@ Step 15 has started: the third outside review is recorded, unchanged, at
 `docs/reviews/2026-12-19-codex-third-review.md`. Its runtime findings are
 repaired by rebuilding the flows send path around one record and one executor,
 and its profiles finding 8 by reconciling held options when rules are installed.
+The one send path is in: `SendRecord`, `ActionSemantics`, one resolver
+(`_semantics`) and one executor (`_execute`). Every route (`run`,
+`reply_now`, `send_private`, `_publish_approved`, `_recover_approved`) only
+builds the record. The permit binding is checked in `_deliver` for every
+route, and recovery rebuilds from the claimed decision's version and digest.
+The governor now takes the flow's approval mode, the desk carries the
+original proposal, and the waiting run is stored before the card is sent.
+EffectService enforces `needs_permit`, the HTTP transport separates
+"not sent" (`DeliveryNotStarted`) from "may have been sent"
+(`DeliveryUnknown`), and a failed delivery no longer releases a claim it does
+not own. Remaining for step 15: the settlement table's Third lines, the
+route-by-violation test matrix, and the two-connection races.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.

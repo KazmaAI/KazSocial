@@ -92,8 +92,22 @@ class Host:
                 "This effect belongs to another network. هذا الإجراء يخص شبكة أخرى.",
                 policy_id="effects.reconcile",
             )
-        if stored.status not in ("pending", "running", "unknown"):
+        from kazmax.modules.effects.ports import EffectStatus
+        from kazmax.modules.effects.services.service import delivery_is_stale
+
+        if stored.status not in (
+            EffectStatus.PENDING, EffectStatus.RUNNING, EffectStatus.UNKNOWN,
+        ):
             return stored
+        if (
+            stored.status in (EffectStatus.PENDING, EffectStatus.RUNNING)
+            and not delivery_is_stale(stored)
+        ):
+            raise PolicyRefused(
+                "This effect is still running. Do not reconcile it yet. "
+                "هذا الإجراء ما زال يعمل. لا تصالحه بعد.",
+                policy_id="effects.reconcile",
+            )
         adapter = self._registry.network(str(account.network))
         result = await adapter.reconcile(ctx, account.id, stored.id)
         if getattr(result, "effect_id", None) != stored.id:
@@ -231,6 +245,8 @@ class Host:
     async def _hand(self, ctx, interaction_id) -> bool:
         """True when this pass handed the interaction to a flow."""
         item = await self._conversations.get_interaction(ctx, interaction_id)
+        if getattr(item, "deleted_on_network_at", None) is not None:
+            return False
         lookup = getattr(self._flows, "_runs_for_interaction", None)
         if lookup is not None and await lookup(ctx, interaction_id):
             return False

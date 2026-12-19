@@ -226,6 +226,28 @@ def action_option_problems(registries: object) -> list[str]:
     return out
 
 
+def action_visibility_problems(registries: Registries) -> list[str]:
+    """Every executable action has exactly one visibility classification.
+
+    An action in both lists has two answers. A flow action that is also an
+    action kind has none when it is in neither. The send path resolves this
+    once, and it refuses an action with no single answer.
+    """
+    public = {e.id for e in registries.entries if e.kind is RegistryKind.PUBLIC_ACTIONS}
+    private = {e.id for e in registries.entries if e.kind is RegistryKind.PRIVATE_ACTIONS}
+    actions = {e.id for e in registries.entries if e.kind is RegistryKind.ACTION_KINDS}
+    flow_actions = {e.id for e in registries.entries if e.kind is RegistryKind.FLOW_ACTIONS}
+    out = [
+        f"action {action} is declared public and private"
+        for action in sorted(public & private)
+    ]
+    out.extend(
+        f"flow action {action} has no visibility declaration"
+        for action in sorted((actions & flow_actions) - public - private)
+    )
+    return out
+
+
 def build_registries(modules: Sequence[ModuleInfo],
                      legacy_ids: Mapping[RegistryKind, frozenset[str]] | None = None) -> Registries:
     """Every declaration of *modules*; ``ConfigError`` when any of them has a problem."""
@@ -237,7 +259,13 @@ def build_registries(modules: Sequence[ModuleInfo],
         items, _ = declarations(module)
         entries.extend(Registered(kind, item.id, module.id, item)  # type: ignore[attr-defined]
                        for kind, item in items)
-    return Registries(tuple(entries))
+    built = Registries(tuple(entries))
+    visibility = action_visibility_problems(built)
+    if visibility:
+        raise ConfigError(
+            "The modules' declarations have problems: " + "; ".join(visibility)
+        )
+    return built
 
 
 def registries_at_start(

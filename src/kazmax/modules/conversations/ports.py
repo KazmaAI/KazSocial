@@ -515,6 +515,29 @@ def floor_verdict_problem(verdict: object) -> str | None:
     return None
 
 
+def action_visibility(registries: object, action: str) -> str | None:
+    """``"public"``, ``"private"``, or None when the action has no single answer.
+
+    An action declared in both lists, or in neither, has no classification.
+    The registry constructor refuses a double declaration, and the governor
+    and the send path refuse an unclassified action.
+    """
+    if registries is None or not action:
+        return None
+    declared: list[bool] = []
+    for kind in (RegistryKind.PUBLIC_ACTIONS, RegistryKind.PRIVATE_ACTIONS):
+        try:
+            registries.get(kind, action)  # type: ignore[attr-defined]
+        except (KeyError, AttributeError, TypeError):
+            declared.append(False)
+        else:
+            declared.append(True)
+    public, private = declared
+    if public == private:
+        return None
+    return "public" if public else "private"
+
+
 def network_floors(registries: object, network_id: str) -> frozenset[str] | None:
     """Floor ids the module that declares *network_id* registered. None when unreadable."""
     entries = getattr(registries, "entries", None)

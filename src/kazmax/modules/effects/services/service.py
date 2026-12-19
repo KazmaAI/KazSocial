@@ -21,6 +21,8 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.effects import IN_FLIGHT_S, EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused, not_wired
 from kazmax.kernel.ids import WorkspaceId, new_id
+from kazmax.kernel.permit import Permit
+from kazmax.modules.effects.permit import needs_permit
 from kazmax.modules.effects.ports import (
     IN_FLIGHT_EFFECT, STALE_EFFECT, EffectId, EffectIntent, EffectJournalPort, EffectRecord,
     EffectStatus, JournalClaim, Reconciliation, journal_reconciliation,
@@ -46,6 +48,29 @@ def _account_of(target: str):
         return UUID(target)
     except ValueError:
         return None
+
+
+def _bound_permit(ctx: Context, intent: EffectIntent, permit: Permit | None) -> bool:
+    """True when *permit* names this organisation and this exact intent."""
+    if permit is None:
+        return False
+    if str(permit.tenant_id) != str(ctx.tenant_id):
+        return False
+    if permit.action != intent.kind or permit.account != str(intent.target):
+        return False
+    if permit.content_digest and permit.content_digest != intent.request_digest:
+        return False
+    now = datetime.now(timezone.utc)
+    if not (permit.issued_at <= now < permit.expires_at):
+        return False
+    parts = intent.idempotency_key.split(":")
+    if len(parts) == 3:
+        _action, interaction_id, version = parts
+        if permit.interaction_id and permit.interaction_id != interaction_id:
+            return False
+        if version.isdigit() and permit.draft_version != int(version):
+            return False
+    return True
 
 
 def _result_of(record: EffectRecord) -> EffectResult:
@@ -111,12 +136,15 @@ class EffectService:
 
     async def perform(
         self, ctx: Context, intent: EffectIntent, action: Action, *, autonomous: bool,
-        slot=None,
+        slot=None, permit: Permit | None = None,
     ) -> EffectResult:
         """Check the stop switch, claim the journal, run *action*, record its outcome.
 
         Refused (``KillSwitchEngaged``) before anything is done when a switch is on for the
         workspace, the connected account, the kind of action, or autonomous actions.
+        A kind that needs a permit runs only with one bound to this intent: the same
+        organisation, action, account, draft version and content digest. This is
+        enforced here, whoever the caller is.
         Only the call that inserts the journal row runs *action*. A stored outcome is
         returned as it was recorded. A pending or running row this call did not insert
         is not run. An old one asks for reconciliation first.
@@ -131,6 +159,12 @@ class EffectService:
             raise KillSwitchEngaged("unknown") from exc
         if switch is not None:
             raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
+        if needs_permit(intent.kind) and not _bound_permit(ctx, intent, permit):
+            raise PolicyRefused(
+                "This action needs a permit for this exact request. "
+                "هذا الإجراء يحتاج تصريحا لهذا الطلب نفسه.",
+                policy_id="effects.permit",
+            )
         claim = await self._journal.begin(ctx, intent, slot)
         if not claim.claimed:
             return _unchosen(claim)
@@ -180,6 +214,15 @@ class EffectService:
             EffectStatus.PENDING, EffectStatus.RUNNING, EffectStatus.UNKNOWN,
         ):
             return stored
+        if (
+            stored.status in (EffectStatus.PENDING, EffectStatus.RUNNING)
+            and not delivery_is_stale(stored)
+        ):
+            raise PolicyRefused(
+                "This effect is still running. Do not reconcile it yet. "
+                "هذا الإجراء ما زال يعمل. لا تصالحه بعد.",
+                policy_id="effects.reconcile",
+            )
         return await self._journal.reconcile(
             ctx, effect_id, journal_reconciliation(result, checked_by=checked_by),
         )

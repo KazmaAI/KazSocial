@@ -185,28 +185,49 @@ class ApprovalDesk:
             return
         await self._resume(ctx)
 
-    async def open_card(
-        self, ctx: Context, interaction, draft, version, decision, policy_id=None,
-    ) -> None:
-        """One request, then one journaled card to each linked member.
+    async def open_request(
+        self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,
+    ):
+        """Open (or reuse) the request for this exact proposal. Returns its id.
 
-        The stop switch is asked before the request is opened and again before
-        each send. The journal key is the request and the link. An unknown
-        outcome is not sent again.
+        The stop switch is asked before the request is opened. The proposal is
+        the original one: action, account, subject, draft, version and digest.
+        Nothing here names an action of its own.
         """
-        del decision
         await self._require_open(ctx)
         if self._effects is None:
             raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
+        await self._require_clear(ctx, self._effects, interaction)
+        return await self._request_id(
+            ctx, interaction, draft, version, policy_id, proposed,
+        )
+
+    async def send_card(self, ctx: Context, interaction, request_id, draft, version) -> None:
+        """Send one journaled card per linked member. The stop switch is asked again."""
+        if self._effects is None:
+            raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
         effects = self._effects
-        await self._require_clear(ctx, effects, interaction)
-        request_id = await self._request_id(ctx, interaction, draft, version, policy_id)
         for link in await self._links(ctx):
             if not await self._may_review(ctx, link.member_id, request_id):
                 continue
+            await self._require_clear(ctx, effects, interaction)
             await self._deliver_card(
                 ctx, effects, interaction, request_id, link, draft, version,
             )
+
+    async def open_card(
+        self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,
+    ) -> None:
+        """One request, then one journaled card to each linked member.
+
+        The journal key is the request and the link. An unknown outcome is not
+        sent again. A caller that must store its waiting run first calls
+        :meth:`open_request` and :meth:`send_card` around it.
+        """
+        request_id = await self.open_request(
+            ctx, interaction, draft, version, proposed, policy_id,
+        )
+        await self.send_card(ctx, interaction, request_id, draft, version)
 
     async def mark_sent(self, ctx: Context, request_id) -> None:
         await self._executed(ctx, request_id)
@@ -278,18 +299,22 @@ class ApprovalDesk:
         if switch is not None:
             raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
 
-    async def _request_id(self, ctx, interaction, draft, version, policy_id=None):
+    async def _request_id(self, ctx, interaction, draft, version, policy_id=None, proposed=None):
         """The opener returns the open request for this draft version.
 
         ``policy_id`` is the flow's required policy. The opener refuses it when
-        that policy does not cover this account.
+        that policy does not cover this account. ``proposed`` is the original
+        proposal; when it is absent the stored draft supplies its own action.
         """
         if self._opener is None:
             raise ConfigError("The approval card has no request. بطاقة الاعتماد بلا طلب.")
-        return await self._opener(ctx, ProposedAction(
-            action="conversations.reply", account_id=interaction.account_id,
-            interaction_id=interaction.id, person_id=interaction.person_id, text=version.text,
-        ), draft.id, version.number, policy_id)
+        if proposed is None:
+            proposed = ProposedAction(
+                action=getattr(draft, "action", ""), account_id=interaction.account_id,
+                interaction_id=interaction.id, person_id=interaction.person_id,
+                text=version.text,
+            )
+        return await self._opener(ctx, proposed, draft.id, version.number, policy_id)
 
     async def _deliver_card(self, ctx, effects, interaction, request_id, link, draft, version):
         """Claim the request-and-link key, then send. A stored outcome is not sent."""

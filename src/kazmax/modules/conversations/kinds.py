@@ -43,6 +43,11 @@ PUBLIC_ACTIONS = (
     Declaration("conversations.follow", B("Follow or unfollow", "متابعة أو إلغاء المتابعة")),
 )
 
+#: Acts inside the organisation only, such as a private message.
+PRIVATE_ACTIONS = (
+    Declaration("conversations.send_private", B("Send a private message", "إرسال رسالة خاصة")),
+)
+
 
 def require_action(registries: object, action_id: str) -> None:
     """Refuse *action_id* unless ACTION_KINDS, in some installed module, registers it."""

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -16,16 +17,20 @@ from zoneinfo import ZoneInfo
 from kazmax.kernel.context import Context
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import ConfigError, NotWired, PolicyRefused, not_wired
+from kazmax.kernel.errors import (
+    ConfigError, DeliveryNotStarted, DeliveryUnknown, NotWired, PolicyRefused,
+    RefusedBeforeEffect, not_wired,
+)
 from kazmax.kernel.fence import FenceSource, FencedText
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
 from kazmax.modules.agent.ports import AgentRequest
 from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, ConversationStorePort, Draft, DraftBrief, DraftId,
-    DraftState, DraftVersion, InteractionId, MessageTemplateId, NetworkPersonId, OutgoingContent,
-    ProposedAction, Publication, PublicationState, ReplyWindow, ThreadStatus, Visibility,
+    ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort, Draft, DraftBrief,
+    DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
+    NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
+    PublicationState, ReplyWindow, ThreadStatus, Visibility, action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
 from kazmax.modules.effects.ports import (
@@ -35,15 +40,21 @@ from kazmax.modules.flows.adapters import flow_sql
 from kazmax.modules.flows.kinds import require_flow_action
 from kazmax.modules.flows.services.dispatch import perform_network
 from kazmax.modules.flows.ports import (
-    AskKind, Flow, FlowAnswer, FlowId, FlowRun, FlowRunId, FlowRunStatus, FlowStatus,
-    FlowStorePort, LimitScope,
+    AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus,
+    FlowStatus, FlowStorePort, LimitScope,
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
 from kazmax.modules.governor.ports import UseKind
 
+#: The one place the shared ids are written. A flow action maps to the network
+#: action it sends, and a stored draft that is not sent yet maps by visibility.
 _NETWORK_ACTION = {
     "flows.answer": "conversations.reply",
     "flows.send_private": "conversations.send_private",
+}
+_DRAFT_ACTION = {
+    Visibility.PUBLIC: "conversations.reply",
+    Visibility.PRIVATE: "conversations.send_private",
 }
 
 
@@ -75,18 +86,67 @@ def _network_action_for(registries: object, flow_action: str) -> str | None:
     return flow_action
 
 
-#: The same ids as ``conversations.kinds.PUBLIC_ACTIONS``. Flows may not import that module.
-_PUBLIC = frozenset({
-    "conversations.publish",
-    "conversations.reply",
-    "conversations.delete",
-    "conversations.react",
-    "conversations.repost",
-    "conversations.follow",
-})
-#: The shared private action. A private interaction may run it. Flows may not import
-#: conversations, so the shared ids are mirrored here beside the public ones.
-_PRIVATE = frozenset({"conversations.send_private"})
+@dataclass(frozen=True, slots=True)
+class ActionSemantics:
+    """What one network action does, resolved once from the registry.
+
+    Visibility has exactly one answer: an action declared neither public nor
+    private, or declared as both, is refused before a record is built. The use
+    kind, the port method, the role and the template handling follow from it.
+    No other code compares an action id with a literal.
+    """
+
+    action: str
+    private: bool
+    use: UseKind
+    method: str
+    role: str
+
+    @property
+    def visibility(self) -> Visibility:
+        return Visibility.PRIVATE if self.private else Visibility.PUBLIC
+
+
+@dataclass(frozen=True, slots=True)
+class SendRecord:
+    """Everything one send needs, built only from stored facts.
+
+    One record per send. Every route builds it and hands it to
+    :meth:`FlowService._execute`, which is the only place that asks the
+    governor, waits, takes the permit, claims, gates, dispatches, records and
+    releases.
+    """
+
+    account: ConnectedAccount
+    interaction: Interaction
+    conversation: Conversation | None
+    person: NetworkPerson | None
+    draft: Draft
+    version: DraftVersion
+    digest: str
+    flow: Flow | None
+    flow_action: str
+    semantics: ActionSemantics
+    audience: NetworkPersonId | None
+    approval_required: bool
+    approval_policy_id: UUID | None
+
+    @property
+    def network_action(self) -> str:
+        return self.semantics.action
+
+    def proposed(self) -> ProposedAction:
+        return ProposedAction(
+            action=self.network_action, account_id=self.interaction.account_id,
+            interaction_id=self.interaction.id, person_id=self.audience,
+            text=self.version.text, draft_id=self.draft.id,
+            draft_version=self.version.number,
+        )
+
+    def effect_key(self) -> str:
+        return f"{self.network_action}:{self.interaction.id}:{self.version.number}"
+
+
 #: A closed approval that must not send. The waiting run is refused.
 #: Superseded and escalated are not here: the run stays for a replacement.
 _CLOSED = frozenset({"rejected", "expired", "cancelled", "changes_requested"})
@@ -219,7 +279,14 @@ class FlowService:
                 "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
                 policy_id="flows.action",
             )
-        self._refuse_public(interaction, network_action)
+        if (
+            interaction.visibility is Visibility.PRIVATE
+            and not self._private_action(network_action)
+        ):
+            raise PolicyRefused(
+                "A private interaction is not published. التفاعل الخاص لا يُنشر.",
+                policy_id="flows.visibility",
+            )
         outside = FencedText(
             FenceSource.NETWORK_MENTION, interaction.text, origin=interaction.external_id,
             language=interaction.language,
@@ -232,6 +299,7 @@ class FlowService:
         draft = Draft(
             id=DraftId(new_id()), account_id=interaction.account_id, action=network_action,
             state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
+            conversation_id=getattr(interaction, "conversation_id", None),
         )
         version = DraftVersion(
             id=new_id(), draft_id=draft.id, number=1, text=output.text,
@@ -259,9 +327,10 @@ class FlowService:
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         matched = await self.match(ctx, interaction_id)
         flow = await self._store.get_flow(ctx, matched[0]) if matched else None
-        _run_id, result = await self._send(
-            ctx, interaction, draft, version, flow, "flows.answer", "conversations.reply",
+        record = await self._record(
+            ctx, interaction, draft, version, flow, draft.action, flow_action="flows.answer",
         )
+        _run_id, result = await self._execute(ctx, record)
         return result
 
     async def draft_from_brief(
@@ -328,84 +397,278 @@ class FlowService:
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         matched = await self.match(ctx, interaction.id)
         flow = await self._store.get_flow(ctx, matched[0]) if matched else None
-        _run_id, result = await self._send(
-            ctx, interaction, draft, version, flow, "flows.send_private",
-            "conversations.send_private", person_id=person_id, account_id=account_id,
+        record = await self._record(
+            ctx, interaction, draft, version, flow, draft.action,
+            flow_action="flows.send_private", person_id=person_id, account_id=account_id,
         )
+        _run_id, result = await self._execute(ctx, record)
         return result
+
+    def _private_action(self, network_action: str) -> bool:
+        """Whether the registry gives this action exactly one visibility, private.
+
+        No answer, or two answers, is a refusal. It never defaults to public or
+        private.
+        """
+        visibility = action_visibility(self._registries, network_action)
+        if visibility is None:
+            raise PolicyRefused(
+                "The action has no single visibility. الإجراء بلا ظهور واحد.",
+                policy_id="flows.visibility",
+            )
+        return visibility == "private"
+
+    async def _semantics(
+        self, network_id: str, network_action: str, interaction_kind: str,
+    ) -> ActionSemantics:
+        """Resolve what an action does, once, from the registry.
+
+        Visibility has exactly one answer. A use kind, the port method, the
+        role and the template handling follow from it. A caller cannot choose
+        a different visibility for the same action.
+        """
+        private = self._private_action(network_action)
+        use = (
+            UseKind.PRIVATE_MESSAGE if private
+            else UseKind.SUMMON if interaction_kind == "conversations.summon"
+            else UseKind.MENTION
+        )
+        method, role = self._binding(network_id, network_action)
+        return ActionSemantics(network_action, private, use, method, role)
+
+    async def _record(
+        self, ctx, interaction, draft, version, flow, network_action: str, *,
+        flow_action: str | None = None, person_id=None, account_id=None,
+        expected: tuple[int, str] | None = None,
+    ) -> SendRecord:
+        """Build the one record a send uses, from stored facts only.
+
+        It refuses a draft that does not belong to this account, interaction,
+        action and conversation, an interaction deleted on its network, and a
+        version that is not the claimed decision's own version and digest
+        (``expected``), or one superseded since.
+        """
+        if account_id is not None and account_id != interaction.account_id:
+            raise PolicyRefused(
+                "The private send does not match this account. الإرسال الخاص لا يطابق هذا الحساب.",
+                policy_id="flows.send_private",
+            )
+        if getattr(interaction, "deleted_on_network_at", None) is not None:
+            raise PolicyRefused(
+                "The interaction was deleted on its network. حُذف التفاعل على شبكته.",
+                policy_id="flows.deleted",
+            )
+        if not network_action:
+            raise PolicyRefused(
+                "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
+                policy_id="flows.action",
+            )
+        account = await self._conversations.get_account(ctx, interaction.account_id)
+        semantics = await self._semantics(
+            str(account.network), network_action, interaction.kind,
+        )
+        if (
+            getattr(draft, "account_id", None) != interaction.account_id
+            or getattr(draft, "in_reply_to", None) != interaction.id
+            or getattr(draft, "action", None) != network_action
+            or getattr(version, "draft_id", None) != draft.id
+        ):
+            raise PolicyRefused(
+                "The draft does not belong to this interaction. المسودة لا تخص هذا التفاعل.",
+                policy_id="flows.draft",
+            )
+        if (
+            getattr(draft, "conversation_id", None) != getattr(interaction, "conversation_id", None)
+            and (
+                getattr(draft, "conversation_id", None) is not None
+                or getattr(interaction, "conversation_id", None) is not None
+            )
+            and semantics.private
+        ):
+            raise PolicyRefused(
+                "The draft is for another conversation. المسودة لمحادثة أخرى.",
+                policy_id="flows.draft",
+            )
+        latest = (await self._conversations.versions(ctx, draft.id))[-1]
+        digest = content_digest(version.text)
+        if expected is not None:
+            number, wanted = expected
+            if (
+                version.number != number or digest != wanted
+                or latest.number != number or content_digest(latest.text) != wanted
+            ):
+                raise PolicyRefused(
+                    "The revision changed after approval. تغيّر النص بعد الاعتماد.",
+                    policy_id="approval.superseded",
+                )
+        conversation = None
+        if interaction.conversation_id is not None:
+            conversation = await self._conversations.get_conversation(
+                ctx, interaction.conversation_id,
+            )
+        person = None
+        if interaction.person_id is not None:
+            try:
+                person = await self._conversations.get_person(ctx, interaction.person_id)
+            except (ConfigError, NotWired):
+                person = None
+        approval_required = False
+        approval_policy = None
+        if flow is not None:
+            approval_policy = flow.approval_policy_id
+            approval_required = flow.approval is FlowApproval.POLICY or approval_policy is not None
+        return SendRecord(
+            account=account, interaction=interaction, conversation=conversation,
+            person=person, draft=draft, version=version, digest=digest, flow=flow,
+            flow_action=flow_action or network_action, semantics=semantics,
+            audience=person_id if person_id is not None else interaction.person_id,
+            approval_required=approval_required, approval_policy_id=approval_policy,
+        )
+
+    async def _execute(
+        self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
+    ) -> tuple[FlowRunId, EffectResult | None]:
+        """The only place a send is decided, permitted, claimed, dispatched and settled.
+
+        Every route hands its record here. It asks the governor, waits when the
+        answer is ASK, takes the permit, requires that permit to name this exact
+        record, claims the slot and the journal, runs the final gate,
+        dispatches, records the outcome and releases only what it claimed.
+        A recovery passes the decision it already claimed instead of asking again.
+        """
+        self._refuse_public(record)
+        if record.semantics.private:
+            self._refuse_private(await self._private_problem(ctx, record))
+        if claimed_decision is not None:
+            decision = claimed_decision
+        else:
+            decision = await self._governor.decide(
+                ctx, record.proposed(), record.semantics.use,
+                requires_approval=record.approval_required,
+                approval_policy_id=record.approval_policy_id,
+            )
+        if (
+            decision.action != record.network_action
+            or decision.account_id != record.interaction.account_id
+            or decision.draft_id != record.draft.id
+            or decision.draft_version != record.version.number
+            or decision.content_digest != record.digest
+        ):
+            raise PolicyRefused(
+                "The decision is not for this draft. القرار ليس لهذه المسودة.",
+                policy_id="governor.permit",
+            )
+        if decision.outcome is GovernorOutcome.ASK:
+            if waiting is not None:
+                raise PolicyRefused(
+                    "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
+                    policy_id="approval",
+                )
+            return await self._wait(ctx, record, decision)
+        if decision.outcome is not GovernorOutcome.ALLOW:
+            floor = decision.floor_ids[0] if decision.floor_ids else (
+                decision.step.value if decision.step else "governor.decide"
+            )
+            if waiting is not None:
+                raise PolicyRefused(
+                    "The governor refused this. رفض الضابط هذا.", policy_id=floor,
+                )
+            await self._store.start_run(ctx, FlowRun(
+                id=FlowRunId(new_id()), flow_id=None if record.flow is None else record.flow.id,
+                action_id=record.flow_action, status=FlowRunStatus.REFUSED,
+                ask_kind=AskKind.QUESTION, interaction_id=record.interaction.id,
+                account_id=record.interaction.account_id, person_id=record.audience,
+                draft_id=record.draft.id, decision_id=decision.id,
+            ))
+            await self._release_inbound(ctx, record.interaction.id)
+            raise PolicyRefused(
+                "The governor refused this. رفض الضابط هذا.", policy_id=floor,
+            )
+        if waiting is not None and decision.approval_request_id is None:
+            raise PolicyRefused(
+                "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
+                policy_id="approval",
+            )
+        if claimed_decision is not None:
+            permit = await self._governor._permit_for_claimed(
+                ctx, decision.id, record.effect_key(),
+            )
+        else:
+            permit = await self._governor.permit(ctx, decision.id)
+        _require_bound_permit(permit, record)
+        answer_id, post_key, result, owned = await self._deliver(ctx, record, permit)
+        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
+            return FlowRunId(new_id()), result
+        status = _settled_status(result)
+        if waiting is None:
+            run = FlowRun(
+                id=FlowRunId(new_id()), flow_id=None if record.flow is None else record.flow.id,
+                action_id=record.flow_action, status=status, ask_kind=AskKind.QUESTION,
+                interaction_id=record.interaction.id, account_id=record.interaction.account_id,
+                person_id=record.audience, draft_id=record.draft.id, decision_id=decision.id,
+            )
+            if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+                if owned:
+                    await self._store.release_answer(
+                        ctx, record.interaction.account_id, post_key, result.effect_id,
+                    )
+                await self._store.start_run(ctx, run)
+                await self._release_inbound(ctx, record.interaction.id)
+                return run.id, result
+            run = FlowRun(
+                id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
+                ask_kind=run.ask_kind, interaction_id=run.interaction_id,
+                account_id=run.account_id, person_id=run.person_id, draft_id=run.draft_id,
+                decision_id=run.decision_id, answer_id=answer_id,
+            )
+            await self._store.start_run(ctx, run)
+            if status is FlowRunStatus.DONE:
+                await self._release_inbound(ctx, record.interaction.id)
+            if (
+                status is FlowRunStatus.DONE
+                and decision.approval_request_id is not None
+                and self._approvals is not None
+            ):
+                await self._approvals.mark_sent(ctx, decision.approval_request_id)
+            return run.id, result
+        await self._store.finish_waiting(ctx, waiting.id, decision.id, status)
+        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+            await self._store.release_answer(
+                ctx, record.interaction.account_id, post_key,
+                result.effect_id if owned else None,
+            )
+        elif (
+            status is FlowRunStatus.DONE
+            and self._approvals is not None
+            and decision.approval_request_id is not None
+        ):
+            await self._approvals.mark_sent(ctx, decision.approval_request_id)
+        if status is not FlowRunStatus.UNKNOWN:
+            await self._release_inbound(ctx, record.interaction.id)
+        return waiting.id, result
 
     async def _send(
         self, ctx, interaction, draft, version, flow, flow_action: str, network_action: str,
         person_id=None, account_id=None,
     ):
-        """Ask the governor, then send through the effect journal. A refusal is recorded."""
-        self._refuse_public(interaction, network_action)
-        if network_action == "conversations.send_private":
-            self._refuse_private(await self._private_problem(
-                ctx, interaction.account_id if account_id is None else account_id,
-                interaction.person_id if person_id is None else person_id,
-                interaction, draft, version,
-            ))
-        use = UseKind.PRIVATE_MESSAGE if network_action == "conversations.send_private" else (
-            UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
-        )
-        audience = person_id or interaction.person_id
-        proposed = ProposedAction(
-            action=network_action, account_id=interaction.account_id, interaction_id=interaction.id,
-            person_id=audience, text=version.text, draft_id=draft.id, draft_version=version.number,
-        )
-        decision = await self._governor.decide(ctx, proposed, use)
-        if decision.outcome is GovernorOutcome.ASK:
-            return await self._wait(ctx, interaction, draft, version, flow, flow_action, audience, decision)
-        if decision.outcome is not GovernorOutcome.ALLOW:
-            await self._store.start_run(ctx, FlowRun(
-                id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id,
-                action_id=flow_action, status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
-                interaction_id=interaction.id, account_id=interaction.account_id,
-                person_id=audience, draft_id=draft.id, decision_id=decision.id,
-            ))
-            await self._release_inbound(ctx, interaction.id)
-            floor = decision.floor_ids[0] if decision.floor_ids else (
-                decision.step.value if decision.step else "governor.decide"
+        """Build the record and run the one send path. A dispatch gap is a refusal."""
+        network_action = _network_action_for(self._registries, flow_action) or network_action
+        try:
+            record = await self._record(
+                ctx, interaction, draft, version, flow, network_action,
+                flow_action=flow_action, person_id=person_id, account_id=account_id,
             )
-            raise PolicyRefused(
-                "The governor refused this. رفض الضابط هذا.", policy_id=floor,
+        except (ConfigError, NotWired) as exc:
+            return FlowRunId(new_id()), EffectResult(
+                Outcome.REFUSED, new_id(), detail=exc.safe_message,
             )
-        permit = await self._governor.permit(ctx, decision.id)
-        _require_bound_permit(permit, interaction, draft, version, network_action)
-        answer_id, post_key, result = await self._deliver(
-            ctx, interaction, draft, version, network_action, audience, permit,
-        )
-        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
-            return FlowRunId(new_id()), result
-        status = _settled_status(result)
-        run = FlowRun(
-            id=FlowRunId(new_id()), flow_id=None if flow is None else flow.id, action_id=flow_action,
-            status=status, ask_kind=AskKind.QUESTION, interaction_id=interaction.id,
-            account_id=interaction.account_id, person_id=audience, draft_id=draft.id,
-            decision_id=decision.id,
-        )
-        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
-            await self._store.release_answer(ctx, interaction.account_id, post_key)
-            await self._store.start_run(ctx, run)
-            await self._release_inbound(ctx, interaction.id)
-            return run.id, result
-        run = FlowRun(
-            id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
-            ask_kind=run.ask_kind, interaction_id=run.interaction_id, account_id=run.account_id,
-            person_id=run.person_id, draft_id=run.draft_id, decision_id=run.decision_id,
-            answer_id=answer_id,
-        )
-        await self._store.start_run(ctx, run)
-        if status is FlowRunStatus.DONE:
-            await self._release_inbound(ctx, interaction.id)
-        if (
-            status is FlowRunStatus.DONE
-            and decision.approval_request_id is not None
-            and self._approvals is not None
-        ):
-            await self._approvals.mark_sent(ctx, decision.approval_request_id)
-        return run.id, result
+        except PolicyRefused as exc:
+            if exc.policy_id != "runtime.dispatch":
+                raise
+            return FlowRunId(new_id()), EffectResult(
+                Outcome.REFUSED, new_id(), detail=exc.safe_message,
+            )
+        return await self._execute(ctx, record)
 
     async def _publish_approved(self, ctx: Context, interaction_id: InteractionId) -> EffectResult:
         """Send the reply that an approved request now permits. One send."""
@@ -427,44 +690,11 @@ class FlowService:
                 "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
                 policy_id="flows.action",
             )
-        audience = waiting.person_id or interaction.person_id
-        if network_action == "conversations.send_private":
-            self._refuse_private(await self._private_problem(
-                ctx, interaction.account_id, audience, interaction, draft, version,
-            ))
-        use = UseKind.PRIVATE_MESSAGE if network_action == "conversations.send_private" else (
-            UseKind.SUMMON if interaction.kind == "conversations.summon" else UseKind.MENTION
+        record = await self._record(
+            ctx, interaction, draft, version, None, network_action,
+            flow_action=str(waiting.action_id), person_id=waiting.person_id,
         )
-        proposed = ProposedAction(
-            action=network_action, account_id=interaction.account_id,
-            interaction_id=interaction.id, person_id=audience, text=version.text,
-            draft_id=draft.id, draft_version=version.number,
-        )
-        decision = await self._governor.decide(ctx, proposed, use)
-        if decision.outcome is not GovernorOutcome.ALLOW or decision.approval_request_id is None:
-            raise PolicyRefused(
-                "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
-                policy_id="approval",
-            )
-        permit = await self._governor.permit(ctx, decision.id)
-        _require_bound_permit(permit, interaction, draft, version, network_action)
-        _answer_id, post_key, result = await self._deliver(
-            ctx, interaction, draft, version, network_action, audience, permit,
-        )
-        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
-            return result
-        status = _settled_status(result)
-        await self._store.finish_waiting(ctx, waiting.id, decision.id, status)
-        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
-            await self._store.release_answer(ctx, interaction.account_id, post_key)
-        elif (
-            status is FlowRunStatus.DONE
-            and self._approvals is not None
-            and decision.approval_request_id is not None
-        ):
-            await self._approvals.mark_sent(ctx, decision.approval_request_id)
-        if status is not FlowRunStatus.UNKNOWN:
-            await self._release_inbound(ctx, interaction.id)
+        _run_id, result = await self._execute(ctx, record, waiting=waiting)
         return result
 
     async def _runs_for_interaction(self, ctx, interaction_id):
@@ -549,12 +779,15 @@ class FlowService:
         run = await self._waiting_run(ctx, interaction_id, payload)
         if run is None or run.draft_id is None:
             return True
-        version = (await self._conversations.versions(ctx, run.draft_id))[-1]
+        versions = await self._conversations.versions(ctx, run.draft_id)
+        latest = versions[-1]
+        if not versions:
+            return True
         network_action = _network_action_for(self._registries, str(run.action_id))
         if network_action is None:
             await self._refuse_waiting(ctx, interaction_id, payload)
             return True
-        key = f"{network_action}:{interaction_id}:{version.number}"
+        key = f"{network_action}:{interaction_id}:{latest.number}"
         effect = await self._effect_status(ctx, key)
         if effect is not None:
             return await self._settle_recorded(ctx, run, effect, request_id)
@@ -564,26 +797,35 @@ class FlowService:
         if decision_id is None or self._governor is None:
             return False
         try:
-            permit = await self._governor._permit_for_claimed(ctx, decision_id, key)
-        except PolicyRefused:
+            decision = await self._governor._decisions.get(ctx, decision_id)
+        except Exception:
             return False
+        if (
+            decision.draft_id != run.draft_id or decision.draft_version is None
+            or not decision.content_digest
+        ):
+            return True
+        version = next(
+            (item for item in versions if item.number == decision.draft_version), None,
+        )
+        if version is None or content_digest(version.text) != decision.content_digest:
+            return True
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         draft = await self._conversations.get_draft(ctx, run.draft_id)
-        audience = run.person_id or interaction.person_id
-        _answer_id, post_key, result = await self._deliver(
-            ctx, interaction, draft, version, network_action, audience, permit,
-        )
-        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
-            return False
-        status = _settled_status(result)
         try:
-            await self._store.finish_waiting(ctx, run.id, decision_id, status)
+            record = await self._record(
+                ctx, interaction, draft, version, None, network_action,
+                flow_action=str(run.action_id), person_id=run.person_id,
+                expected=(decision.draft_version, decision.content_digest),
+            )
+        except PolicyRefused:
+            return True
+        try:
+            await self._execute(ctx, record, waiting=run, claimed_decision=decision)
+        except PolicyRefused:
+            return True
         except ConfigError:
             return True
-        if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
-            await self._store.release_answer(ctx, interaction.account_id, post_key)
-        elif status is FlowRunStatus.DONE and self._approvals is not None:
-            await self._approvals.mark_sent(ctx, request_id)
         return True
 
     async def _refuse_waiting(self, ctx, interaction_id, payload) -> None:
@@ -679,89 +921,112 @@ class FlowService:
         found = await database.transaction(ctx, work)
         return None if found is None else str(found)
 
-    async def _wait(self, ctx, interaction, draft, version, flow, flow_action, audience, decision):
+    async def _wait(self, ctx, record: SendRecord, decision):
+        """Store the waiting run first, then open and send the card.
+
+        A card cannot be answered before its run exists. The request is opened
+        for the record's own proposal, so the desk never names an action.
+        """
         if self._approvals is None:
             raise PolicyRefused(
                 "A person must approve this first. يجب أن يعتمد شخص هذا أولا.", policy_id="approval",
             )
-        runs = await self._store.runs_for_interaction(ctx, interaction.id)
+        runs = await self._store.runs_for_interaction(ctx, record.interaction.id)
         if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
             raise PolicyRefused(
                 "This reply is already waiting. هذا الرد ينتظر بالفعل.", policy_id="approval",
             )
-        await self._approvals.open_card(
-            ctx, interaction, draft, version, decision,
-            policy_id=None if flow is None else flow.approval_policy_id,
+        request_id = await self._approvals.open_request(
+            ctx, record.interaction, record.draft, record.version, record.proposed(),
+            policy_id=record.approval_policy_id,
         )
         run_id = FlowRunId(new_id())
         answer = FlowAnswer(
-            id=new_id(), account_id=interaction.account_id,
-            post_key=hashlib.sha256(
-                f"{interaction.account_id}:{interaction.external_id}".encode(),
-            ).hexdigest(),
+            id=new_id(), account_id=record.interaction.account_id,
+            post_key=_delivery_key(record.interaction),
         )
         await self._store.start_reply(ctx, FlowRun(
-            id=run_id, flow_id=None if flow is None else flow.id, action_id=flow_action,
-            status=FlowRunStatus.WAITING_FOR_APPROVAL, ask_kind=AskKind.QUESTION,
-            interaction_id=interaction.id, account_id=interaction.account_id, person_id=audience,
-            draft_id=draft.id, decision_id=decision.id, answer_id=answer.id,
+            id=run_id, flow_id=None if record.flow is None else record.flow.id,
+            action_id=record.flow_action, status=FlowRunStatus.WAITING_FOR_APPROVAL,
+            ask_kind=AskKind.QUESTION, interaction_id=record.interaction.id,
+            account_id=record.interaction.account_id, person_id=record.audience,
+            draft_id=record.draft.id, decision_id=decision.id, answer_id=answer.id,
         ), answer)
-        await self._release_inbound(ctx, interaction.id)
+        await self._approvals.send_card(
+            ctx, record.interaction, request_id, record.draft, record.version,
+        )
+        await self._release_inbound(ctx, record.interaction.id)
         return run_id, None
 
-    async def _deliver(self, ctx, interaction, draft, version, network_action, audience, permit):
-        closed = await self._final_gate(
-            ctx, interaction, draft, version, network_action, audience,
-        )
+    async def _deliver(self, ctx, record: SendRecord, permit):
+        """Claim, gate, dispatch and record one send. Returns what this call owns.
+
+        ``owned`` is true only when this call claimed the answer slot and the
+        journal row. Only the owner releases the slot.
+        """
+        _require_bound_permit(permit, record)
+        interaction, draft, version = record.interaction, record.draft, record.version
+        closed = await self._final_gate(ctx, record)
         post_key = _delivery_key(interaction)
         if closed:
-            return new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed)
-        account = await self._conversations.get_account(ctx, interaction.account_id)
+            return new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed), False
         try:
-            adapter, method, role = self._prepare_dispatch(
-                account, network_action, interaction, audience,
-            )
+            adapter, method, role = self._prepare_dispatch(record)
         except (ConfigError, PolicyRefused, NotWired) as exc:
             return new_id(), post_key, EffectResult(
                 Outcome.REFUSED, new_id(), detail=exc.safe_message,
-            )
+            ), False
         now = datetime.now(timezone.utc)
         publication_id = new_id()
         answer_id = new_id()
         intent = EffectIntent(
-            kind=network_action, target=str(interaction.account_id),
-            idempotency_key=f"{network_action}:{interaction.id}:{version.number}",
-            request_digest=hashlib.sha256(version.text.encode()).hexdigest(),
+            kind=record.network_action, target=str(interaction.account_id),
+            idempotency_key=record.effect_key(),
+            request_digest=record.digest,
             summary="A reply through the effect journal.",
-            workspace_id=account.workspace_id,
+            workspace_id=record.account.workspace_id,
         )
+        owned = {"value": False}
 
         async def slot(session, effect_id):
-            return await flow_sql.claim_delivery(
+            won, existing = await flow_sql.claim_delivery(
                 session, ctx, answer_id, interaction.account_id, post_key, effect_id, intent,
             )
+            owned["value"] = bool(won)
+            return won, existing
 
-        async def act(record):
+        async def act(journal):
             content = OutgoingContent(
                 text=version.text, language=version.language,
-                template_id=None if network_action != "conversations.send_private" else _template_id(version),
-                extras={"effect_id": record.id},
+                template_id=_template_id(version) if record.semantics.private else None,
+                extras={"effect_id": journal.id},
             )
             await self._conversations.record_publication(ctx, Publication(
-                id=publication_id, account_id=interaction.account_id, action=network_action,
-                state=PublicationState.PENDING, created_at=now, draft_id=draft.id,
-                effect_id=record.id, permit_id=permit.id,
+                id=publication_id, account_id=interaction.account_id,
+                action=record.network_action, state=PublicationState.PENDING,
+                created_at=now, draft_id=draft.id, effect_id=journal.id,
+                permit_id=permit.id,
             ))
             try:
                 result = await perform_network(
-                    adapter, method, role, ctx, permit, interaction, audience, content,
-                    self._conversations,
+                    adapter, method, role, ctx, permit, interaction, record.audience,
+                    content, self._conversations,
                 )
-            except (ConfigError, PolicyRefused, NotWired) as exc:
+            except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
                 await self._conversations.set_publication_state(
                     ctx, publication_id, PublicationState.FAILED, None, exc.safe_message,
                 )
-                return EffectResult(Outcome.REFUSED, record.id, detail=exc.safe_message)
+                return EffectResult(Outcome.REFUSED, journal.id, detail=exc.safe_message)
+            except Exception as exc:
+                detail = (
+                    exc.safe_message if isinstance(
+                        exc, (DeliveryUnknown, ConfigError, PolicyRefused, NotWired),
+                    ) else "The outcome is unknown. النتيجة غير معروفة."
+                )
+                await self._conversations.set_publication_state(
+                    ctx, publication_id, PublicationState.OUTCOME_UNKNOWN, None, detail,
+                )
+                return EffectResult(Outcome.UNKNOWN, journal.id, detail=detail)
             if result.outcome is Outcome.DONE:
                 state = PublicationState.PUBLISHED
             elif result.outcome is Outcome.UNKNOWN:
@@ -773,12 +1038,14 @@ class FlowService:
             )
             return result
 
-        result = await self._effects.perform(ctx, intent, act, autonomous=True, slot=slot)
+        result = await self._effects.perform(
+            ctx, intent, act, autonomous=True, slot=slot, permit=permit,
+        )
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
-        return answer_id, post_key, result
+        return answer_id, post_key, result, owned["value"]
 
-    async def _final_gate(self, ctx, interaction, draft, version, network_action, audience) -> str | None:
+    async def _final_gate(self, ctx, record: SendRecord) -> str | None:
         """The last check before a network call. None means the send may proceed.
 
         Every path through ``_deliver`` uses this, including recovery after a
@@ -786,62 +1053,43 @@ class FlowService:
         network floors are read again. A floor grants only when it is a real
         ``FloorVerdict`` and ``allowed is True``.
         """
-        if not await self._outward_open(ctx, interaction, network_action):
+        if not await self._outward_open(ctx, record):
             return "The action is switched off. الإجراء متوقف."
-        if network_action == "conversations.send_private":
-            problem = await self._private_problem(
-                ctx, interaction.account_id,
-                audience or getattr(interaction, "person_id", None),
-                interaction, draft, version,
-            )
+        if record.semantics.private:
+            problem = await self._private_problem(ctx, record)
             if problem:
                 return _PRIVATE_REFUSAL.get(
                     problem, "The private send is not allowed. الإرسال الخاص غير مسموح.",
                 )
-        for person_id in _person_ids(audience, getattr(interaction, "person_id", None)):
+        for person_id in _person_ids(record.audience, record.interaction.person_id):
             if await self._person_closed(ctx, person_id):
                 return (
                     "This person opted out or is restricted. "
                     "هذا الشخص أوقف الرسائل أو مقيّد."
                 )
-        if await self._floors_closed(
-            ctx, interaction, draft, version, network_action, audience,
-        ):
+        if await self._floors_closed(ctx, record):
             return "A network floor refuses this. قاعدة الشبكة ترفض هذا."
         return None
 
-    async def _outward_open(self, ctx, interaction, network_action) -> bool:
+    async def _outward_open(self, ctx, record: SendRecord) -> bool:
         """The feature step again, immediately before the network call."""
         if self._governor is None:
             return False
-        proposed = ProposedAction(
-            action=network_action, account_id=interaction.account_id,
-            interaction_id=interaction.id, person_id=interaction.person_id,
-        )
         try:
-            decision = await self._governor.check_feature(ctx, proposed)
+            decision = await self._governor.check_feature(ctx, record.proposed())
         except Exception:
             return False
         return decision is None
 
-    async def _floors_closed(self, ctx, interaction, draft, version, network_action, audience) -> bool:
+    async def _floors_closed(self, ctx, record: SendRecord) -> bool:
         """True when the adapter's floors do not all grant this send."""
         try:
-            account = await self._conversations.get_account(ctx, interaction.account_id)
-            adapter = self._adapter_for(str(account.network))
+            adapter = self._adapter_for(str(record.account.network))
             check = getattr(adapter, "check", None)
             if check is None:
                 return True
-            proposed = ProposedAction(
-                action=network_action, account_id=interaction.account_id,
-                interaction_id=interaction.id,
-                person_id=audience or getattr(interaction, "person_id", None),
-                text="" if version is None else version.text,
-                draft_id=None if draft is None else draft.id,
-                draft_version=None if version is None else version.number,
-            )
-            verdicts = tuple(await check(ctx, proposed))
-            declared = network_floors(self._registries, str(account.network))
+            verdicts = tuple(await check(ctx, record.proposed()))
+            declared = network_floors(self._registries, str(record.account.network))
             if declared is None or floor_gap(declared, verdicts, self._registries) is not None:
                 return True
             for verdict in verdicts:
@@ -900,13 +1148,11 @@ class FlowService:
             account_id=interaction.account_id, language=interaction.language,
         ))
         now = datetime.now(timezone.utc)
-        action = (
-            "conversations.send_private" if interaction.visibility is Visibility.PRIVATE
-            else "conversations.reply"
-        )
+        action = _DRAFT_ACTION.get(interaction.visibility, "conversations.reply")
         draft = Draft(
             id=DraftId(new_id()), account_id=interaction.account_id, action=action,
             state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
+            conversation_id=getattr(interaction, "conversation_id", None),
         )
         version = DraftVersion(
             id=new_id(), draft_id=draft.id, number=1, text=output.text,
@@ -964,14 +1210,20 @@ class FlowService:
             for row in rows
         )
 
-    async def _private_problem(self, ctx, account_id, person_id, interaction, draft, version) -> str | None:
+    async def _private_problem(self, ctx, record: SendRecord) -> str | None:
         """Why this private send must not be permitted. None means it may be asked.
 
-        The draft, the interaction, the account, the person and the thread are
-        one send. The shared opt-out, reply window and approved template are
-        read before a permit. A conversation-role network with no stored thread
-        is a refusal, not an unknown network outcome.
+        Every private action, shared or a module's own, gets this: the draft,
+        the interaction, the account, the person and the thread are one send.
+        The opt-out, reply window and approved template are read before a
+        permit. A conversation-role network with no stored thread is a
+        refusal, not an unknown network outcome.
         """
+        account_id = record.interaction.account_id
+        person_id = record.audience
+        interaction = record.interaction
+        draft = record.draft
+        version = record.version
         if (
             account_id != interaction.account_id
             or getattr(draft, "account_id", None) != interaction.account_id
@@ -1010,8 +1262,8 @@ class FlowService:
             ):
                 return "flows.send_private"
         try:
-            account = await self._conversations.get_account(ctx, interaction.account_id)
-            _method, role = self._binding(str(account.network), "conversations.send_private")
+            account = record.account
+            _method, role = self._binding(str(account.network), record.network_action)
         except (ConfigError, NotWired, PolicyRefused):
             return "runtime.dispatch"
         if role == "conversation" and thread is None:
@@ -1074,41 +1326,16 @@ class FlowService:
             policy_id=problem,
         )
 
-    def _refuse_public(self, interaction, network_action: str) -> None:
-        if getattr(interaction, "visibility", None) is Visibility.PRIVATE and self._acts_publicly(
-            network_action
+    def _refuse_public(self, record: SendRecord) -> None:
+        """A private interaction never runs a public action. The record decides."""
+        if (
+            record.interaction.visibility is Visibility.PRIVATE
+            and not record.semantics.private
         ):
             raise PolicyRefused(
                 "A private interaction is not published. التفاعل الخاص لا يُنشر.",
                 policy_id="flows.visibility",
             )
-
-    def _acts_publicly(self, network_action: str) -> bool:
-        """Fail closed: an action acts in public unless it is positively private.
-
-        The shared actions are known here: the public ones and the private
-        send. A module's own action is private only when the module declares
-        it in PRIVATE_ACTIONS and not in PUBLIC_ACTIONS. Undeclared, doubly
-        declared, or unknown is public, so a private interaction cannot run it.
-        """
-        if network_action in _PUBLIC:
-            return True
-        if network_action in _PRIVATE:
-            return False
-        if network_action.startswith("conversations."):
-            return True
-        declared_public = self._declared(RegistryKind.PUBLIC_ACTIONS, network_action)
-        declared_private = self._declared(RegistryKind.PRIVATE_ACTIONS, network_action)
-        return not declared_private or declared_public
-
-    def _declared(self, kind: RegistryKind, entry_id: str) -> bool:
-        if self._registries is None:
-            return False
-        try:
-            self._registries.get(kind, entry_id)
-        except (KeyError, AttributeError, TypeError):
-            return False
-        return True
 
     async def _closed_person(self, ctx, interaction) -> str | None:
         """An opt-out or a restriction, read from the stored person. Intake does not write these."""
@@ -1137,15 +1364,15 @@ class FlowService:
             policy_id=policy_id,
         )
 
-    def _prepare_dispatch(self, account, network_action, interaction, audience):
+    def _prepare_dispatch(self, record: SendRecord):
         """The adapter, method and role. A gap here is a refusal before delivery.
 
         The journal and the publication are not opened until this succeeds.
         A missing adapter, a missing binding, a missing method or a missing
         argument is proven. It is not an unknown send.
         """
-        adapter = self._adapter_for(str(account.network))
-        method, role = self._binding(str(account.network), network_action)
+        adapter = self._adapter_for(str(record.account.network))
+        method, role = record.semantics.method, record.semantics.role
         if role not in {"in_reply_to", "person", "conversation", "new", "external"}:
             raise PolicyRefused(
                 "The action role is not one this runtime calls. دور الإجراء غير معروف.",
@@ -1156,12 +1383,12 @@ class FlowService:
                 "The adapter has no such method. المحول بلا هذه الدالة.",
                 policy_id="runtime.dispatch",
             )
-        if role == "conversation" and getattr(interaction, "conversation_id", None) is None:
+        if role == "conversation" and record.interaction.conversation_id is None:
             raise PolicyRefused(
                 "The private conversation has no id. المحادثة الخاصة بلا معرّف.",
                 policy_id="runtime.dispatch",
             )
-        if role == "person" and audience is None:
+        if role == "person" and record.audience is None:
             raise PolicyRefused(
                 "The private send has no person. الإرسال الخاص بلا شخص.",
                 policy_id="runtime.dispatch",
@@ -1252,15 +1479,15 @@ def _settled_status(result: EffectResult) -> FlowRunStatus:
     return FlowRunStatus.FAILED
 
 
-def _require_bound_permit(permit, interaction, draft, version, network_action: str) -> None:
+def _require_bound_permit(permit, record: SendRecord) -> None:
     """The permit must name this account, action, interaction, draft, version and text."""
     if (
-        permit.action != network_action
-        or permit.account != str(interaction.account_id)
-        or permit.interaction_id != str(interaction.id)
-        or permit.draft_id != str(draft.id)
-        or permit.draft_version != version.number
-        or permit.content_digest != content_digest(version.text)
+        permit.action != record.network_action
+        or permit.account != str(record.interaction.account_id)
+        or permit.interaction_id != str(record.interaction.id)
+        or permit.draft_id != str(record.draft.id)
+        or permit.draft_version != record.version.number
+        or permit.content_digest != record.digest
     ):
         raise PolicyRefused(
             "The permit is not for this draft. التصريح ليس لهذه المسودة.",

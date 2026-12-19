@@ -10,7 +10,7 @@ is ``EffectService.record_reconciliation``, which maps the network's
 
 from __future__ import annotations
 
-from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.errors import RefusedBeforeEffect
 
 
 async def perform_network(
@@ -19,9 +19,9 @@ async def perform_network(
     """Call the adapter method the network declared for this action."""
     fn = getattr(adapter, method, None)
     if fn is None:
-        raise PolicyRefused(
+        raise RefusedBeforeEffect(
             "The adapter has no such method. المحول بلا هذه الدالة.",
-            policy_id="runtime.dispatch",
+            reason="runtime.dispatch",
         )
     account_id = interaction.account_id
     if role == "in_reply_to":
@@ -36,23 +36,23 @@ async def perform_network(
         return await fn(ctx, permit, account_id, content)
     if role == "external":
         return await fn(ctx, permit, account_id, interaction.external_id)
-    raise PolicyRefused(
+    raise RefusedBeforeEffect(
         "The action role is not one this runtime calls. دور الإجراء غير معروف.",
-        policy_id="runtime.dispatch",
+        reason="runtime.dispatch",
     )
 
 
 async def _conversation_external(conversations, ctx, interaction) -> str:
     """The private thread's id. It is not the person's id."""
     if interaction.conversation_id is None:
-        raise PolicyRefused(
+        raise RefusedBeforeEffect(
             "The private conversation has no id. المحادثة الخاصة بلا معرّف.",
-            policy_id="runtime.dispatch",
+            reason="runtime.dispatch",
         )
     thread = await conversations.get_conversation(ctx, interaction.conversation_id)
     if not thread.external_id:
-        raise PolicyRefused(
+        raise RefusedBeforeEffect(
             "The private conversation has no id. المحادثة الخاصة بلا معرّف.",
-            policy_id="runtime.dispatch",
+            reason="runtime.dispatch",
         )
     return thread.external_id

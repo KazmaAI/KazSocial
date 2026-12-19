@@ -168,10 +168,16 @@ class FlowStorePort(Port):
         """Claim the slot and insert the reply run, in one transaction."""
 
     @abstractmethod
-    async def release_answer(self, ctx: Context, account_id: ConnectedAccountId, post_key: str) -> None:
+    async def release_answer(
+        self, ctx: Context, account_id: ConnectedAccountId, post_key: str,
+        effect_id: UUID | None = None,
+    ) -> None:
         """Drop the slot of a refused or failed reply. The run stays.
 
-        A done or unknown run keeps its slot. The database raises if one still holds it.
+        Only the delivery that owns the slot may release it. When *effect_id*
+        is given, the slot must name that journal row and the row must be
+        settled (refused, failed or absent). A done or unknown run keeps its
+        slot. The database raises if one still holds it.
         """
 
     @abstractmethod

@@ -31,6 +31,14 @@ MESSAGES: dict[str, B] = {
         "We could not confirm whether this went through. It will be checked, not repeated.",
         "تعذّر التأكد من تنفيذ هذا الإجراء، وسيُتحقَّق منه دون تكراره.",
     ),
+    "error.delivery_not_started": B(
+        "Nothing was sent. You can correct it and try again.",
+        "لم يُرسل شيء، ويمكنك تصحيحه والمحاولة مجددًا.",
+    ),
+    "error.delivery_unknown": B(
+        "The message was sent and its answer was not read. It will be checked, not repeated.",
+        "أُرسلت الرسالة ولم تُقرأ إجابتها، وسيُتحقَّق منها دون تكرارها.",
+    ),
     "error.not_permitted": B("You do not have permission to do this.", "ليست لديك صلاحية للقيام بهذا."),
     "error.policy_refused": B("Your organisation's policy does not allow this.", "سياسة جهتك لا تسمح بهذا."),
     "error.profile_refused": B(

@@ -153,14 +153,25 @@ class _Moderation:
 
 
 class _Reg:
-    def __init__(self, known=True):
+    """A registry double: one network, and the visibility of the shared actions."""
+
+    def __init__(self, known=True, public=("conversations.reply", "x.quote"), private=()):
         self.known = known
+        self.public = frozenset(public)
+        self.private = frozenset(private)
 
     def get(self, kind, entry_id):
-        del kind, entry_id
         if not self.known:
             raise KeyError(entry_id)
-        return SimpleNamespace(value=SimpleNamespace(title=SimpleNamespace(en="Sample", ar="عيّنة")))
+        if kind is RegistryKind.NETWORKS:
+            return SimpleNamespace(
+                value=SimpleNamespace(title=SimpleNamespace(en="Sample", ar="عيّنة")),
+            )
+        if kind is RegistryKind.PUBLIC_ACTIONS and entry_id in self.public:
+            return SimpleNamespace(id=entry_id, module="sample")
+        if kind is RegistryKind.PRIVATE_ACTIONS and entry_id in self.private:
+            return SimpleNamespace(id=entry_id, module="sample")
+        raise KeyError(entry_id)
 
 
 class _Db:

@@ -372,6 +372,19 @@ drafting and approval instead of a public reply.
 before every tool call, and a flow calls the agent. In one module, that
 would be a loop.
 
+**Every send is one record.** A route (an automatic reply, an automatic
+private reply, `reply_now`, `send_private`, a module's own action, an
+approved send, a recovered send) only builds a frozen `SendRecord` from
+stored facts: the account, the interaction, the conversation, the person,
+the draft, the exact version and content digest, the flow with its approval
+mode and policy, and the action's semantics. The semantics are resolved once
+from the registry: exactly one visibility (public or private), the use kind,
+the port method, the role and the template handling. One executor then asks
+the governor, waits for an approval, takes the permit, requires that permit
+to name that record, claims the answer slot and the journal, runs the final
+gate, dispatches, records the outcome and releases only what it claimed. A
+route cannot skip a check, because it does not assemble a send.
+
 ## Closed lists become registries
 
 Lists that a new module must be able to extend become registered ids: dotted,

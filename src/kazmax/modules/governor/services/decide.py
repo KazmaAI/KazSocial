@@ -23,8 +23,8 @@ from kazmax.kernel.permit import Permit
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.text import fold
 from kazmax.modules.conversations.ports import (
-    ConversationStorePort, NetworkPort, ProposedAction, content_digest, floor_gap,
-    floor_verdict_problem, network_floors,
+    ConversationStorePort, NetworkPort, ProposedAction, action_visibility, content_digest,
+    floor_gap, floor_verdict_problem, network_floors,
 )
 from kazmax.modules.governor.kinds import require_action
 from kazmax.modules.governor.ports import (
@@ -133,8 +133,16 @@ class Governor:
         #: The step 9 path injects one adapter. A registry asks the account's own network.
         self._adapters = adapters
 
-    async def decide(self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None) -> Decision:
-        """Every step of the check, in order; the decision is logged before it is returned."""
+    async def decide(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None, *,
+        requires_approval: bool = False, approval_policy_id=None,
+    ) -> Decision:
+        """Every step of the check, in order; the decision is logged before it is returned.
+
+        ``requires_approval`` is the flow's own approval mode and
+        ``approval_policy_id`` its named policy. The approval step can never
+        answer ALLOW for them without a matching approved request.
+        """
         if isinstance(proposed, ProposedAction):
             require_action(self._registries, proposed.action)
         found = await self.check_stop_all(ctx, proposed)
@@ -151,7 +159,10 @@ class Governor:
         if found is None:
             found = await self.check_moderation(ctx, proposed)
         if found is None:
-            found = await self.check_approval(ctx, proposed)
+            found = await self.check_approval(
+                ctx, proposed, requires_approval=requires_approval,
+                approval_policy_id=approval_policy_id,
+            )
         if found is None:
             found = self._decision(ctx, proposed, use, Outcome.ALLOW, None, None, ())
         await self._decisions.record(ctx, found)
@@ -535,8 +546,43 @@ class Governor:
             "Moderation could not classify the text.", "تعذّر على المراجعة تصنيف النص.",
         )
 
-    async def check_approval(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 8: a public action needs the profile's approval setting. The list is the registry's."""
+    async def check_approval(
+        self, ctx: Context, proposed: ProposedAction, *, requires_approval: bool = False,
+        approval_policy_id=None,
+    ) -> Decision | None:
+        """Step 8: approval, from the action's one visibility and the flow's own mode.
+
+        An action with no single visibility is refused. A flow that requires
+        approval, or names a policy, is never allowed without a matching
+        approved request, for a public and a private action alike.
+        """
+        visibility = action_visibility(self._registries, proposed.action)
+        if visibility is None:
+            return self._deny(
+                ctx, proposed, None, CheckStep.APPROVAL,
+                "The action's visibility is not declared.", "ظهور الإجراء غير معلن.",
+            )
+        if requires_approval or approval_policy_id is not None:
+            try:
+                request_id = await self._permitting_request(ctx, proposed)
+            except _NoDatabase:
+                return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
+            except Exception:
+                return self._deny(
+                    ctx, proposed, None, CheckStep.APPROVAL,
+                    "The approval could not be read.", "تعذّر قراءة الاعتماد.",
+                )
+            if request_id is not None:
+                return self._decision(
+                    ctx, proposed, None, Outcome.ALLOW, None, None, (),
+                    approval_request_id=request_id,
+                )
+            return self._decision(
+                ctx, proposed, None, Outcome.ASK, CheckStep.APPROVAL,
+                _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."), (),
+            )
+        if visibility == "private":
+            return None
         try:
             public = await self._flag(ctx, "select kazmax_action_is_public(%s)", (proposed.action,))
         except _NoDatabase:

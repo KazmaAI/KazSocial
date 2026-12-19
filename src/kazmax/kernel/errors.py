@@ -54,7 +54,7 @@ class UnknownOutcome(KazmaXError):
 
     code = "unknown_outcome"
 
-    def __init__(self, safe_message: str, *, effect_id: str) -> None:
+    def __init__(self, safe_message: str, *, effect_id: str = "") -> None:
         super().__init__(safe_message)
         self.effect_id = effect_id
 
@@ -112,3 +112,27 @@ class ConfigError(KazmaXError):
     """The configuration is missing or invalid."""
 
     code = "config_error"
+
+class DeliveryNotStarted(ConfigError):
+    """The request was not sent: the transport failed before any byte left.
+
+    Only this error, or :class:`RefusedBeforeEffect`, lets a send be recorded
+    as a refusal. A connection that was never opened is proven; anything else
+    is not.
+    """
+
+    code = "delivery_not_started"
+
+    def __init__(self, safe_message: str, *, reason: str = "") -> None:
+        super().__init__(safe_message)
+        self.reason = reason
+
+
+class DeliveryUnknown(ConfigError):
+    """The request was sent and its answer was not read: it may have happened.
+
+    A timeout, a dropped connection, an oversized or unreadable response. It
+    is never a refusal, and it keeps the answer slot until it is reconciled.
+    """
+
+    code = "delivery_unknown"

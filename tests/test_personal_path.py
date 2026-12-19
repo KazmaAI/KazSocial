@@ -362,7 +362,9 @@ async def _refuses(
         await switches.release(ctx, row["id"], "go")
 
     stranger = await _interaction(ready, ctx, account, "ivy", "conversations.mention", "ivy1", "not a dm")
-    draft_id = await _draft(ready, ctx, account.id, stranger, "hello")
+    draft_id = await _draft(
+        ready, ctx, account.id, stranger, "hello", action="conversations.send_private",
+    )
     person = await _value(
         ready, ctx, "select person_id::text from conv_interactions where external_id = 'ivy1'",
     )
@@ -376,7 +378,10 @@ async def _refuses(
     assert await messages_polled(messages, ctx, account_id) == 2
     for event in injected:
         item = await _interaction_id(ready, ctx, str(event.id))
-        draft_id = await _draft(ready, ctx, account.id, item, "another note")
+        draft_id = await _draft(
+            ready, ctx, account.id, item, "another note",
+            action="conversations.send_private",
+        )
         person = await _value(
             ready, ctx,
             "select person_id::text from conv_interactions where external_id = %s",
@@ -413,7 +418,16 @@ async def _refuses(
     async def boom(_record):
         raise AssertionError("an unknown outcome was retried")
 
-    result = await effects.perform(ctx, intent, boom, autonomous=True)
+    from kazmax.kernel.permit import Permit
+
+    issue_time = datetime.now(timezone.utc)
+    permit = Permit(
+        id=new_id(), tenant_id=ctx.tenant_id, action="conversations.reply",
+        network="x.network", account=str(account.id), decision_id=new_id(),
+        issued_at=issue_time, expires_at=issue_time + timedelta(seconds=20),
+        interaction_id=str(timed_id), draft_version=1, content_digest="again",
+    )
+    result = await effects.perform(ctx, intent, boom, autonomous=True, permit=permit)
     assert result.outcome is Outcome.UNKNOWN
     assert len(await api.sim_published(ctx, account_id)) == before + 1
 
@@ -542,11 +556,13 @@ async def _interaction_id(ready, ctx, external: str):
     return UUID(str(found))
 
 
-async def _draft(ready, ctx, account_id, interaction_id, text: str):
+async def _draft(
+    ready, ctx, account_id, interaction_id, text: str, action: str = "conversations.reply",
+):
     store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
     now = datetime.now(timezone.utc)
     draft = Draft(
-        id=DraftId(new_id()), account_id=account_id, action="conversations.reply",
+        id=DraftId(new_id()), account_id=account_id, action=action,
         state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction_id,
     )
     version = DraftVersion(
