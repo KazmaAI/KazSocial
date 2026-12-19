@@ -4577,3 +4577,58 @@ def test_the_desk_links_through_the_postgres_store() -> None:
     code = run(desk.issue_code(ctx, MemberId(new_id())))
     assert code
     assert any("insert into channel_links" in sql for sql in database.seen), database.seen
+
+
+def test_a_held_option_is_turned_off_and_never_operational(ready: SimpleNamespace) -> None:
+    """A held option is reconciled when rules are installed, excluded when read,
+    and a disagreement between the two refuses every read (and so a start).
+
+    The review's failure: an option enabled under one rule version keeps
+    answering after the next version holds it.
+    """
+    run(_held_option(ready))
+
+
+async def _held_option(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.registry import Declaration, Registered, Registries, RegistryKind
+    from kazmax.modules.profiles.services.profiles import install_rules
+
+    tenant, workspace = uuid4(), uuid4()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'held-{str(tenant)[:8]}', 'Held', 'موقوف', 'individual')"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'home', 'Home', 'البيت')"
+    )
+    held = "x.held.until_terms"
+    await ready.migrator.execute(
+        "insert into profile_options (id, tenant_id, option_id, enabled) values "
+        f"('{new_id()}', '{tenant}', '{held}', true)"
+    )
+    registries = Registries((
+        *ready.started.registries.entries,
+        Registered(RegistryKind.HELD, held, "networks.x",
+                   Declaration(held, Bilingual("Held", "موقوف"))),
+    ))
+    await ready.migrator.execute(install_rules(registries, ready.started.modules))
+    assert await ready.migrator.fetch_text(
+        "select enabled::text from profile_options "
+        f"where tenant_id = '{tenant}' and option_id = '{held}'"
+    ) == "false"
+    assert await ready.migrator.fetch_text(
+        f"select kazmax_option_enabled('{tenant}', '{held}')"
+    ) == "f"
+    await ready.migrator.execute(
+        "do $held$ begin "
+        "set local session_replication_role = replica; "
+        "update profile_options set enabled = true, off_cause = null "
+        f"where tenant_id = '{tenant}' and option_id = '{held}'; "
+        "end $held$;"
+    )
+    with pytest.raises(Exception, match="held option is enabled"):
+        await ready.migrator.fetch_text(
+            f"select kazmax_option_enabled('{tenant}', '{held}')"
+        )

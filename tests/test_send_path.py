@@ -178,3 +178,46 @@ async def _transport_outcomes() -> None:
         ))
     assert issubclass(DeliveryNotStarted, ConfigError)
     assert issubclass(DeliveryUnknown, ConfigError)
+
+
+def test_an_effect_that_needs_a_permit_does_not_run_without_one() -> None:
+    """The journal boundary refuses a network kind with no bound permit.
+
+    A caller that forgets the governor gets no journal row and no action.
+    """
+    asyncio.run(_no_permit())
+
+
+async def _no_permit() -> None:
+    from kazmax.kernel.errors import PolicyRefused
+    from kazmax.modules.effects.ports import EffectIntent
+    from kazmax.modules.effects.services.service import EffectService
+
+    class _Switches:
+        async def engaged_for(self, ctx, **kwargs):
+            del ctx, kwargs
+            return None
+
+    class _Journal:
+        def __init__(self) -> None:
+            self.begun = 0
+
+        async def begin(self, ctx, intent, slot=None):
+            del ctx, intent, slot
+            self.begun += 1
+            raise AssertionError("the journal was claimed without a permit")
+
+    journal = _Journal()
+    service = EffectService(journal, _Switches(), None)  # type: ignore[arg-type]
+    ran = []
+
+    async def act(record):
+        ran.append(record)
+
+    intent = EffectIntent(
+        kind="conversations.reply", target="00000000-0000-7000-8000-000000000001",
+        idempotency_key="conversations.reply:post:1", request_digest="digest",
+    )
+    with pytest.raises(PolicyRefused):
+        await service.perform(None, intent, act, autonomous=True)  # type: ignore[arg-type]
+    assert journal.begun == 0 and ran == []

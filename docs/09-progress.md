@@ -25,8 +25,12 @@ original proposal, and the waiting run is stored before the card is sent.
 EffectService enforces `needs_permit`, the HTTP transport separates
 "not sent" (`DeliveryNotStarted`) from "may have been sent"
 (`DeliveryUnknown`), and a failed delivery no longer releases a claim it does
-not own. Remaining for step 15: the settlement table's Third lines, the
-route-by-violation test matrix, and the two-connection races.
+not own. The Settlement table now has one line per third-review finding
+("Third 1" to "Third 40"), an `open` state, and the earlier lines the third
+review judged overstated are corrected to `partly` with what is missing.
+Third 8 (held option) and Third 9 (permit at the journal) are settled with
+tests; the rest say what is missing. Remaining for step 15: the
+route-by-violation test matrix and the two-connection races.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
@@ -586,6 +590,7 @@ and Mastodon builders. The state is one of:
 - **settled**: a named test fails without the fix and covers the whole
   finding.
 - **partly**: some of it is proved; the line says what is missing.
+- **open**: nothing is proved yet; the line says what is missing.
 - **debt**: accepted and recorded, with the reason.
 - **platform-side**: only the platform or its admins can answer it.
 
@@ -594,18 +599,18 @@ reads this table: every item appears once, and every test it names exists.
 
 | Item | State | What the test proves, or what is missing | Test |
 |---|---|---|---|
-| Codex 1 | settled | An installed outside adapter (the Bluesky and Slack entry points) runs end to end through the real runtime: a receive, a governor decision, a send, and a done journal row. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
+| Codex 1 | partly | Start builds a registry with a database dependency, not the Host and the working services; the proof composes them by hand. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 2 | settled | The gate requires a real NetworkFloor for every declared floor, and check returns one FloorVerdict per floor. | test_floors_returns_network_floors_not_verdicts, test_floors_check_and_capabilities_answer |
-| Codex 3 | settled | A module's own action kind dispatches through the flow service, the governor and the dispatcher. | test_an_outside_modules_own_action_runs_through_the_flow |
-| Codex 4 | settled | The governor compares verdict ids with the registry, and tests pin floor_gap's missing, unknown and duplicate answers and the checker's zero-floor refusal. | test_floor_gap_names_a_missing_unknown_or_duplicate_verdict, test_a_network_with_no_floors_is_refused |
+| Codex 3 | partly | The starter declares no flow action and no shared reply binding; the guide omits the requirements to make the path reachable. | test_an_outside_modules_own_action_runs_through_the_flow |
+| Codex 4 | partly | The governor accepts extra floor verdicts from non-network modules, and the checker rejects an empty declaration that the governor accepts. | test_floor_gap_names_a_missing_unknown_or_duplicate_verdict, test_a_network_with_no_floors_is_refused |
 | Codex 5 | settled | Both starters raise before any HTTP, and the starter test requires an empty request history. | test_publish_refuses_a_permit_that_does_not_cover_the_call |
-| Codex 6 | settled | The starter constructs no permit, and the check calls each action with a permit that does not cover it and refuses acceptance. | test_only_the_governor_makes_permits, test_an_action_that_accepts_a_non_covering_permit_fails_the_check |
+| Codex 6 | partly | The starter check uses Permit.allows, and the binding check skips invalid-permit cases when the covered call does not complete. | test_only_the_governor_makes_permits, test_an_action_that_accepts_a_non_covering_permit_fails_the_check |
 | Codex 7 | settled | Every declared floor denies a well-formed proposal. | test_floors_check_and_capabilities_answer |
 | Codex 8 | settled | The desk's default link store is PostgresChannelLinks, and the SQL it writes lands in channel_links. | test_the_desk_links_through_the_postgres_store |
 | Codex 9 | settled | A channel package declares its capabilities in its own kinds.py, the desk reads them for the connection's adapter, and the central map is only the built-in fallback. | test_a_channel_declares_its_own_capabilities |
 | Codex 10 | settled | The starter demo applies the Government profile with load_registered, apply_profile, the organisation id, the writer and supplied; both guides quote it and the fence test runs it. | test_guide_examples_run_and_come_from_the_templates |
-| Codex 11 | settled | The starter profile names flows, agent, channels and models and turns a local model on, so the reply path runs on a fresh organisation. | test_the_starter_profile_can_run_the_path_alone |
-| Codex 12 | settled | Tenant routing is wired and composed: a webhook key resolves to its organisation before a Context exists, and both guides document it. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
+| Codex 11 | partly | The third review judged it not settled: the default reply path still cannot dispatch; the starter binds only place.reply, which is not a flow action. | test_the_starter_profile_can_run_the_path_alone |
+| Codex 12 | partly | Routing is in, but the vault and the connection store keep production operations unwired, and the proof supplies its own. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 13 | settled | Neither starter runs a demo at import. | test_each_template_installs_and_checks_clean |
 | Codex 14 | settled | The gate rejects NotWired from a pure method. | test_a_pure_method_answers_and_a_send_before_not_wired_is_caught |
 | Codex 15 | settled | The guide documents Status.WIRED, and a wired method that raises NotWired is refused. | test_a_wired_method_that_raises_not_wired_is_refused |
@@ -613,28 +618,28 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 17 | settled | The two documented copies get river. and riverch. and do not share a profile id. | test_the_two_starters_do_not_share_a_prefix |
 | Codex 18 | settled | A named check keeps every installed plugin for uuid comparison. | test_a_named_check_keeps_every_plugin_for_comparison |
 | Codex 19 | settled | Tombstone ids are new each run, so two networks do not collide. | test_each_template_installs_and_checks_clean |
-| Codex 20 | settled | A constrained required column is placed once the module declares fixtures.py. ROWS supplies values only: a text column is exempt from the deletion proof only when the catalogue shows an enum type, a foreign key or a CHECK of literals, and a copy with a format constraint is proved with the declared value. Malformed ROWS is refused. | test_a_constrained_schema_is_placeable_with_a_declared_fixture, test_rows_does_not_exempt_a_content_column_from_the_deletion_proof, test_a_pattern_constrained_content_column_is_proved_with_its_value |
-| Codex 21 | settled | A control row and its restoration are checked, a person tombstone clears no content row, and an insert under an active tombstone is refused or cleared. | test_a_person_tombstone_does_not_clear_a_content_row, test_an_insert_that_keeps_text_under_a_tombstone_is_reported |
+| Codex 20 | partly | The deletion proof still assumes identifiers and clones columns; a module keeping no content copy is still required to have a handler. | test_a_constrained_schema_is_placeable_with_a_declared_fixture, test_rows_does_not_exempt_a_content_column_from_the_deletion_proof, test_a_pattern_constrained_content_column_is_proved_with_its_value |
+| Codex 21 | partly | The proof accepts arbitrary insert errors and changes kind and lifted_at together, so kind-only handling is not established. | test_a_person_tombstone_does_not_clear_a_content_row, test_an_insert_that_keeps_text_under_a_tombstone_is_reported |
 | Codex 22 | settled | The starter scopes the clear to content and locks the note write; the checker's post-deletion text probe reports a trigger that accepts it and a kind update that keeps it. | test_a_person_tombstone_leaves_the_post_note, test_repopulated_text_that_a_kind_update_clears_is_still_reported, test_repopulated_text_that_stays_is_reported |
-| Codex 23 | settled | Row security covers select, insert, update and delete on the real relations, and a refusal that is not row security is reported, not counted as isolation. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
-| Codex 24 | debt | The socket guard, the isolate patches and the SDK and permit gates run on the module. Journal use cannot be exercised at the adapter boundary: the journal belongs to the runtime, and test_step11_proof proves its row end to end. | test_an_outside_import_and_a_made_permit_fail_the_check |
+| Codex 23 | partly | The update probe assigns tenant_id to itself and never moves a visible row; the insert probe accepts any 42501. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
+| Codex 24 | partly | Process-wide isolation, journal use, consent and secret handling are not established at the adapter boundary; the debt remains. | test_an_outside_import_and_a_made_permit_fail_the_check |
 | Codex 25 | settled | The container name is unique to the run and only that run's container is removed. | test_an_existing_container_name_is_not_removed |
-| Codex 26 | settled | Both guides walk from fetch_new or the webhook to the stored thread, the pending work row, the cursor and the flow run; the runtime steps are proved in test_runtime_repair. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
-| Codex 27 | settled | Both guides list every check before a private send: module, option, account and connection; account and author; draft and thread; opt-out and restriction; window and template; floors. The runtime checks are proved by the Second 14 tests. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
-| Codex 28 | settled | reconcile may stay unknown, and the journal's conversion is documented and tested. | test_reconciliation_maps_done_refused_and_unknown |
+| Codex 26 | partly | The guide omits the actual composition, says matching flows run while the loop takes the first, and gives an incompatible account id. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
+| Codex 27 | partly | Automatic drafting lost the conversation id, and module private actions avoided several checks. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
+| Codex 28 | partly | Both guides omit the journal's Reconciliation contract. | test_reconciliation_maps_done_refused_and_unknown |
 | Codex 29 | settled | capabilities advertises only what is declared and bound; private messages and deletion are false until their action ids exist. The guide maps shared and platform action ids. | test_an_advertised_capability_has_a_declared_action |
 | Codex 30 | settled | An adapter that implements both ports is checked as a channel, and a channel declares no network id, kind or floor. | test_a_channel_that_also_implements_network_port_is_refused |
-| Codex 31 | debt | Layer, kernel, fingerprint, anchor, async, intake and the port's parameter defaults are checked, and a record naming a table no module creates is reported. A dataclass in ports.py with no table annotation stays silent: it cannot be told from a value object without a marker, and a marker would rewrite dozens of frozen contracts. | test_a_required_argument_where_the_port_has_a_default_is_refused |
-| Codex 32 | settled | Both the built-in validator and the check refuse a network profile that enables no action, for the same English reason; one action clears it. An addition restores what a removal turned off, so it is not held to that rule. | test_a_network_profile_that_enables_no_action_is_refused |
+| Codex 31 | partly | A network at layer 7 passed the check; parameter kinds, changed defaults and missing record annotations stay incompletely checked. | test_a_required_argument_where_the_port_has_a_default_is_refused |
+| Codex 32 | partly | A clean result came with the network option absent and with an action the adapter cannot dispatch; platform-term provenance is unproved. | test_a_network_profile_that_enables_no_action_is_refused |
 | Codex 33 | settled | Broken names, prefixes and quoted titles are refused; the developer's Arabic title is no longer rewritten. | test_an_accepted_arabic_title_is_not_rewritten |
 | Codex 34 | settled | acknowledge takes an optional text, and the simulator issues and spends fresh codes. | test_a_literal_staff_code_is_refused |
-| Codex 35 | settled | The wheel is installed in a clean uv environment from the KazmaX wheel, with no source checkout, and the check runs clean; the guide gives one root for every command and the channel commands. | test_a_published_wheel_installs_from_a_local_path |
+| Codex 35 | partly | The guide's commands reuse the environment and omit the build prerequisites its --no-build-isolation invocation needs. | test_a_published_wheel_installs_from_a_local_path |
 | Codex 36 | settled | Held ids, the outside package, consent, the header and the tombstone columns each have one reading, and the guides do not prescribe what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
-| Codex 37 | settled | The five discrepancies are corrected and the fences match; each problem of a broken module has its own Arabic statement and remedy. An unexpected exception still uses the fallback. | test_every_problem_of_a_broken_module_has_its_own_arabic |
-| Second 1 | settled | A flow evaluates every condition and dispatches its own action; a private interaction is not published, and a module's own action runs there only when declared private. | test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply, test_a_modules_own_action_runs_private_only_when_it_says_so |
-| Second 2 | settled | An approval binds the account, action, interaction, draft, version and digest, and is claimed before the send. | test_an_approval_of_one_draft_does_not_send_another |
-| Second 3 | settled | One delivery claims the answer slot and the journal before the send; a stale row is reconciled. | test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
-| Second 4 | settled | Intake, the desk, the feature step and the send recheck the module, option, account and connection. | test_a_removed_network_does_not_take_in_or_draft, test_a_disconnected_account_is_not_polled, test_a_disabled_connection_does_not_issue_or_verify, test_a_reply_option_that_is_off_does_not_send |
+| Codex 37 | partly | The check still misclassifies or falls back for ordinary problems; a missing profile reproduced the Arabic fallback. | test_every_problem_of_a_broken_module_has_its_own_arabic |
+| Second 1 | partly | The claim that every condition is evaluated is false: a nonempty subject is always rejected and a circuit is matched by existence only. | test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply, test_a_modules_own_action_runs_private_only_when_it_says_so |
+| Second 2 | partly | Recovery now rebuilds from the claimed decision, but no test yet forces a version 1 permit against version 2 text. | test_an_approval_of_one_draft_does_not_send_another |
+| Second 3 | partly | Release is now conditional on ownership and journal state, but no race test yet pits a failed preflight against a live claim. | test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
+| Second 4 | partly | A removal during an awaited fetch, webhook or card operation can still leave work proceeding against the old state. | test_a_removed_network_does_not_take_in_or_draft, test_a_disconnected_account_is_not_polled, test_a_disabled_connection_does_not_issue_or_verify, test_a_reply_option_that_is_off_does_not_send |
 | Second 5 | settled | Only a real FloorVerdict with allowed is True grants. | test_the_string_false_does_not_grant, test_only_a_real_true_verdict_grants |
 | Second 6 | settled | Intake observes a person and never writes tags, a restriction, a group or an opt-out. | test_intake_keeps_an_opt_out_and_does_not_process_it |
 | Second 7 | settled | A card is journaled under one request-and-link key, the stop switch is first, and an unknown card is not resent. | test_an_approval_card_is_not_sent_twice_and_a_stop_sends_none, test_two_open_requests_for_one_draft_create_one |
@@ -642,35 +647,75 @@ reads this table: every item appears once, and every test it names exists.
 | Second 9 | settled | An approval policy is resolved for the account and workspace, and another account's policy is not a candidate. | test_an_account_policy_is_not_applied_to_another_account |
 | Second 10 | settled | The desk sends a draft only to a member who may decide it. | test_the_desk_does_not_disclose_a_draft_to_unrelated_staff |
 | Second 11 | settled | A press decides only the card on the link that issued it, and the channel does not change. | test_a_press_on_another_link_does_not_decide_the_card |
-| Second 12 | settled | A refused or unknown send is not a completed run, and the approval is marked sent only when done. | test_a_refused_or_unknown_approval_is_not_recorded_as_done |
-| Second 13 | settled | A completion event resumes the waiting run once, and rejection, expiry and cancellation do not send. | test_an_approval_resumes_the_waiting_flow, test_two_approval_resumes_send_once |
-| Second 14 | settled | A private send is bound to the interaction's account, person and thread, and the shared window rules run before the permit. | test_a_private_send_addresses_only_the_author, test_intake_keeps_one_thread_per_account_and_the_send_uses_it, test_a_closed_reply_window_needs_this_accounts_approved_template |
-| Second 15 | settled | Work is stored with the interaction and cursor, and a failure releases one row without losing the batch. | test_a_committed_cursor_cannot_skip_unfinished_work, test_two_workers_claim_each_unfinished_interaction_once |
-| Second 16 | settled | Private text is cleared on expiry, on release and by the job, and the organisation's cap is read. | test_a_read_clears_private_text_after_its_expiry, test_the_cleanup_job_clears_only_expired_text_without_consent, test_immediate_removal_stores_the_interaction_and_not_the_text, test_the_expiry_is_the_organisations_cap, test_handling_and_refusal_release_private_text, test_two_reads_of_one_expired_row_clear_it_once |
-| Second 17 | settled | A reconciliation uses the stored account and network, refuses another effect, and skips a finished one. | test_another_account_cannot_reconcile_this_effect, test_another_network_or_effect_is_not_recorded, test_a_completed_effect_is_not_reconciled_again, test_two_reconciliations_leave_one_consistent_record |
-| Second 18 | settled | A missing binding is a refusal before a journal row or publication exists. | test_a_missing_binding_is_a_refusal_not_an_unknown_effect |
+| Second 12 | partly | The governor sets executed_at while claiming, before sending, and the cited test observes a callback rather than the persisted state. | test_a_refused_or_unknown_approval_is_not_recorded_as_done |
+| Second 13 | partly | The waiting run is now stored before the card, but no test yet answers a card early or races two workers on it. | test_an_approval_resumes_the_waiting_flow, test_two_approval_resumes_send_once |
+| Second 14 | partly | Automatic drafts now carry the thread and every private action shares the rules, but no test yet covers a module's own private action against each rule. | test_a_private_send_addresses_only_the_author, test_intake_keeps_one_thread_per_account_and_the_send_uses_it, test_a_closed_reply_window_needs_this_accounts_approved_template |
+| Second 15 | partly | Retry still depends on later intake, and claim and completion carry no worker ownership token. | test_a_committed_cursor_cannot_skip_unfinished_work, test_two_workers_claim_each_unfinished_interaction_once |
+| Second 16 | partly | No runtime schedules the cleanup job; the cited tests call it directly. | test_a_read_clears_private_text_after_its_expiry, test_the_cleanup_job_clears_only_expired_text_without_consent, test_immediate_removal_stores_the_interaction_and_not_the_text, test_the_expiry_is_the_organisations_cap, test_handling_and_refusal_release_private_text, test_two_reads_of_one_expired_row_clear_it_once |
+| Second 17 | partly | The journal now refuses a live reconciliation, but the Host still does not establish the effect's network ownership by kind. | test_another_account_cannot_reconcile_this_effect, test_another_network_or_effect_is_not_recorded, test_a_completed_effect_is_not_reconciled_again, test_two_reconciliations_leave_one_consistent_record |
+| Second 18 | partly | The check establishes no method callability or wired status; post-dispatch failures are now recorded UNKNOWN. | test_a_missing_binding_is_a_refusal_not_an_unknown_effect |
 | Second 19 | settled | add_module accepts only a profile the module ships and resolves the same inheritance chain. | test_another_modules_profile_cannot_skip_required_inputs |
-| Second 20 | settled | The database verifies the requested module, options, dependencies and inputs against its catalogue. | test_sql_does_not_trust_the_caller_module_lists |
+| Second 20 | partly | SQL accepts additional installed modules in the caller's list without resolving their own inputs. | test_sql_does_not_trust_the_caller_module_lists |
 | Second 21 | settled | A deliberate off records its origin and clears the restoration mark. | test_an_explicit_off_during_removal_is_not_restored |
-| Second 22 | settled | A repeated restore keeps the organisation's off options off and returns the database state. | test_a_repeated_restore_keeps_the_organisation_off_and_reports_it |
-| Second 23 | settled | Profile apply, add and remove take one tenant lock, so two operations cannot leave a requirement off. | test_concurrent_add_and_remove_cannot_leave_a_requirement_off |
+| Second 22 | partly | The first restore result and the repeated one disagree while the option stays enabled. | test_a_repeated_restore_keeps_the_organisation_off_and_reports_it |
+| Second 23 | partly | A deliberate enable can still skip its dependency check under the tenant lock. | test_concurrent_add_and_remove_cannot_leave_a_requirement_off |
 | Second 24 | settled | An upgrade from a 0007 removal leaves the options off as unresolved and names them. | test_an_upgrade_from_0007_removal_surfaces_unresolved_options |
-| Second 25 | settled | The check builds the runtime registry and refuses an unreachable adapter, a bad role, a duplicate, a missing method and a wrong signature. | test_every_network_module_matches_the_contract |
-| Second 26 | settled | A wired method that raises is refused, and a verifier is exercised with bad signatures. | test_a_wired_method_that_raises_not_wired_is_refused, test_a_verifier_that_accepts_any_body_is_refused |
-| Second 27 | settled | The deletion proof uses one account per network and every text copy, and a constraint that refuses only the probe word is told apart from the tombstone. | test_a_constraint_that_rejects_only_the_probe_is_not_protection |
+| Second 25 | partly | A network with zero bindings and one with incompatible same-arity roles both passed. | test_every_network_module_matches_the_contract |
+| Second 26 | partly | The runtime exercise suppresses failures; a wired card sender returning None and an always-false verifier passed. | test_a_wired_method_that_raises_not_wired_is_refused, test_a_verifier_that_accepts_any_body_is_refused |
+| Second 27 | partly | The proof exempts columns by naming and foreign keys, omits some content representations, and accepts arbitrary insert failures. | test_a_constraint_that_rejects_only_the_probe_is_not_protection |
 | Second 28 | settled | The note trigger clears only a content tombstone, and the note write and tombstone take one lock. | test_a_person_tombstone_leaves_the_post_note, test_a_content_note_and_a_tombstone_cannot_both_commit_text |
 | Second 29 | settled | A profile off is stored when the module is added. | test_a_profile_off_is_stored_when_the_module_is_added |
 | Second 30 | settled | A token outside its choices and a non-numeric integer are refused in SQL. | test_a_token_choice_and_an_unbounded_integer_are_checked_in_sql |
 | Second 31 | settled | Stored governor settings are consulted only for a network addition. | test_adding_a_module_that_is_not_a_network_ignores_stored_governor_settings |
-| Second 32 | settled | An inconsistent intake batch is refused before any write. | test_an_inconsistent_batch_is_refused_before_any_write |
+| Second 32 | partly | The Host writes a valid first item before it refuses a wrong-account second item. | test_an_inconsistent_batch_is_refused_before_any_write |
 | Second 33 | settled | Handle history comes from the stored person row, and a tombstoned person records nothing. | test_a_deleted_person_does_not_regain_handle_history |
 | Second 34 | settled | The desk reads its own connection's links, counts only linking requests in a window, and clears it on a verified link. | test_a_reviewer_beyond_the_first_page_still_gets_a_card, test_ordinary_text_does_not_use_up_linking_attempts, test_an_attempt_window_resets_and_a_verified_link_clears_it |
 | Second 35 | settled | The card is localised and a text decision passes the same check as a button. | test_a_card_is_localised_and_falls_back_to_text_decisions, test_a_text_decision_decides_like_a_button_press |
-| Second 36 | settled | Both guides give the pure-method matrix and none prescribes what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
+| Second 36 | partly | The staff section still instructs a verifier to raise NotWired after required headers are present. | test_the_guides_do_not_instruct_what_the_check_refuses |
 | Second 37 | settled | The documented pair runs together, the intake matrix is stated, and the fallback no longer stands for a problem the check can name. | test_every_problem_of_a_broken_module_has_its_own_arabic |
-| Second 38 | settled | Both guides walk from the starter to a working path, and the fences run. | test_guide_examples_run_and_come_from_the_templates |
+| Second 38 | partly | The examples never install, apply the profile and deliver through the Host; the fence test runs definitions only. | test_guide_examples_run_and_come_from_the_templates |
 | Second 39 | settled | The decided numbers are packaged with a version, so the check needs no checkout. | test_the_packaged_decisions_match_the_document |
-| Second 40 | settled | The check reads the schema catalogue around each migration and refuses an unaccounted relation. | test_every_migration_applies_in_discover_order |
+| Second 40 | partly | The migration inventory reads only public tables, so another schema stays invisible. | test_every_migration_applies_in_discover_order |
+| Third 1 | partly | Recovery now rebuilds from the claimed decision's version and digest and refuses a superseded revision; no test yet forces that interleaving. | - |
+| Third 2 | partly | Every route builds one record that refuses a draft not bound to the account, interaction, action and conversation; no route-by-route test yet. | - |
+| Third 3 | partly | The governor takes the flow's approval mode and named policy; the ASK is proved; a matching approved request for a requiring flow is not yet. | test_a_flow_that_requires_approval_is_never_allowed_alone |
+| Third 4 | partly | Visibility, use, method, role and template are resolved once and applied to every private action; no test yet runs a module's own private action through each rule. | - |
+| Third 5 | partly | The transport raises DeliveryNotStarted or DeliveryUnknown and the loop records anything unproven as UNKNOWN; the full failure matrix is not yet tested. | test_the_transport_says_not_sent_or_may_have_been_sent |
+| Third 6 | partly | Reconciliation of a pending or running effect needs an expired lease in SQL and both services; no test yet overlaps it with completion. | - |
+| Third 7 | partly | Delivery returns claim ownership and release_answer checks the owner and the journal state; no test yet races a failing preflight against a live claim. | - |
+| Third 8 | settled | Installing rules turns an enabled held option off, the read path excludes it, and a disagreement refuses every read. | test_a_held_option_is_turned_off_and_never_operational |
+| Third 9 | settled | EffectService refuses a permit-requiring kind without a bound permit before the journal, and staff kinds still run without one. | test_an_effect_that_needs_a_permit_does_not_run_without_one |
+| Third 10 | partly | The desk builds its request from the original proposal and names no action; no test yet asserts the request's action and binding for a module action. | - |
+| Third 11 | partly | The waiting run is stored before the card is sent; no test yet answers a card early. | - |
+| Third 12 | partly | Automatic and kept drafts carry the interaction's conversation id; no test yet runs receive-to-send with a real thread. | - |
+| Third 13 | open | Not addressed in part A: intake has no way to supply a platform's reply-window expiry. | - |
+| Third 14 | partly | Registry construction, the governor and the resolver refuse an action with no single visibility; the SQL still has no separate unknown state. | test_registry_construction_refuses_a_doubled_or_missing_visibility, test_the_governor_refuses_an_action_with_no_visibility, test_an_action_needs_exactly_one_visibility |
+| Third 15 | open | Not addressed in part A: the desk's connection is still mutable. | - |
+| Third 16 | partly | The record refuses an interaction deleted on its network, and intake skips one; no test yet deletes between intake and send. | - |
+| Third 17 | open | Not addressed in part A: a removed module can still finish an awaited intake. | - |
+| Third 18 | open | Not addressed in part A: a webhook resumes waiting work before verification. | - |
+| Third 19 | open | Not addressed in part A: card reconciliation can still go through a social adapter. | - |
+| Third 20 | open | Not addressed: SQL can enable an extra module without its inputs. | - |
+| Third 21 | open | Not addressed: a deliberate enable can skip a dependency check. | - |
+| Third 22 | open | Not addressed: a plugin can claim another module's action. | - |
+| Third 23 | open | Not addressed: an advertised action can lack a binding or have a wrong one. | - |
+| Third 24 | open | Not addressed: a wired method can fail every real invocation. | - |
+| Third 25 | open | Not addressed: a verifier that rejects every valid webhook passes. | - |
+| Third 26 | open | Not addressed: the deletion proof can mistake an unrelated error for protection. | - |
+| Third 27 | open | Not addressed: the row-security proof misses tenant reassignment. | - |
+| Third 28 | open | Not addressed: the starter cannot exercise either documented reply route. | - |
+| Third 29 | open | Not addressed: the worked example uses the internal account UUID. | - |
+| Third 30 | open | Not addressed: neither guide gives a deployable runtime composition. | - |
+| Third 31 | open | Not addressed: the staff-channel instructions contradict the pure-method contract. | - |
+| Third 32 | open | Not addressed: /link redeems the whole command text. | - |
+| Third 33 | open | Not addressed: a subject-scoped flow never matches. | - |
+| Third 34 | open | Not addressed: failed webhook work can stay pending. | - |
+| Third 35 | open | Not addressed: mixed intake batches leave partial writes. | - |
+| Third 36 | open | Not addressed: add_module reports a computed proposal. | - |
+| Third 37 | open | Not addressed: profile success does not establish operability. | - |
+| Third 38 | open | Not addressed: tables outside public are invisible to the inventory. | - |
+| Third 39 | open | Not addressed: the checker and start enforce different conditions. | - |
+| Third 40 | open | Not addressed: ordinary diagnostics lack accurate Arabic remedies. | - |
 | Bluesky 1 | partly | The guide answers it; no test proves the answer. | - |
 | Bluesky 2 | partly | The guide answers it; no test proves the answer. | - |
 | Bluesky 3 | partly | The guide answers it; no test proves the answer. | - |
@@ -985,6 +1030,19 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 15 part A, the settlement table. One line per finding
+  of the third review ("Third 1" to "Third 40"); the table gains an `open`
+  state. The lines the third review judged overstated are corrected: 16 of
+  the first review and 21 of the second go to `partly`, and First 11 says it
+  was judged not settled. A held option is reconciled when rules are
+  installed, excluded on read, and a disagreement refuses every read
+  (`test_a_held_option_is_turned_off_and_never_operational`). An effect that
+  needs a permit cannot reach the journal without one
+  (`test_an_effect_that_needs_a_permit_does_not_run_without_one`).
+  `tests/test_settlement_table.py` knows the Third family and the `open`
+  state. 10 tests added in `tests/test_send_path.py` in this step. The
+  catalogue is unchanged (2,700 options). Next: the route-by-violation matrix
+  and the two-connection races 6, 7 and 11.
 - **19 Dec 2026**, the deletion proof no longer trusts a module's word. A
   module could list its `body` column in `fixtures.ROWS` and the proof
   dropped it, so a deleted post was never shown cleared. `ROWS` now supplies

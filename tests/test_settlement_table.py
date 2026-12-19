@@ -1,6 +1,6 @@
 """The settlement table in docs/09 is honest and its test names exist.
 
-One line per item for the two outside reviews and the three STUCK records.
+One line per item for the three outside reviews and the three STUCK records.
 A dash means no test proves that line yet. A line marked settled must name
 a test.
 """
@@ -12,13 +12,14 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STATES = {"settled", "partly", "debt", "platform-side"}
+STATES = {"settled", "partly", "open", "debt", "platform-side"}
 EXPECTED = (
     {f"Codex {n}" for n in range(1, 38)}
     | {f"Second {n}" for n in range(1, 41)}
     | {f"Bluesky {n}" for n in range(1, 19)}
     | {f"Slack {n}" for n in range(1, 41)}
     | {f"Mastodon {n}" for n in range(1, 24)}
+    | {f"Third {n}" for n in range(1, 41)}
 )
 
 
@@ -79,6 +80,6 @@ def test_every_named_test_exists_and_a_settled_item_names_one() -> None:
 
 def test_the_table_names_the_two_reviews_and_the_three_stuck_records() -> None:
     items = {row[0] for row in _rows()}
-    for family in ("Codex", "Second", "Bluesky", "Slack", "Mastodon"):
+    for family in ("Codex", "Second", "Third", "Bluesky", "Slack", "Mastodon"):
         assert any(item.startswith(family + " ") for item in items), family
     assert re.search(r"\| Second 40 \|", _section())
