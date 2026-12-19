@@ -141,17 +141,20 @@ OPTIONS: tuple[Option, ...] = (
         "storage.tenant_routes.postgres", _M,
         B("Tenant routes in Postgres", "توجيه المفاتيح الخارجية إلى الجهات في بوستغريس"),
         "py:kazmax.modules.storage.adapters.tenant_routes:PostgresTenantRoutes",
+        status=Status.WIRED,
         requires=("storage.postgres",),
     ),
     Option(
         "storage.tenant_routes.register", _M,
         B("Route a key to an organisation", "توجيه مفتاح إلى جهة"),
         "py:kazmax.modules.storage.ports:TenantRoutesPort.add",
+        status=Status.WIRED,
     ),
     Option(
         "storage.tenant_routes.resolve", _M,
         B("Find the organisation of an outside key", "تحديد الجهة من مفتاح خارجي"),
         "py:kazmax.modules.storage.ports:TenantRoutesPort.resolve",
+        status=Status.WIRED,
         requires=("storage.tenant_routes.postgres",),
     ),
     Option(

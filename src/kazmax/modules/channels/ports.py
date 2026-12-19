@@ -115,6 +115,20 @@ class Capability(StrEnum):
     END_TO_END = "end_to_end"
 
 
+@dataclass(frozen=True, slots=True)
+class ChannelCapability:
+    """One capability a chat app supports, declared by its channel module.
+
+    ``id`` and ``title`` are the registry fields. ``capability`` is what the
+    app can do. A module declares what it supports in its own ``kinds.py``,
+    so the central mapping is only the built-in fallback.
+    """
+
+    id: str
+    title: Bilingual
+    capability: Capability
+
+
 class TextFormat(StrEnum):
     PLAIN = "plain"
     MARKDOWN = "markdown"

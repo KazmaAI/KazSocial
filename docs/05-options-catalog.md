@@ -35,7 +35,7 @@ calling it raises `NotWired`.
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 85 | 0 | 85 |
-| storage | 59 | 7 | 52 |
+| storage | 59 | 10 | 49 |
 | observability | 19 | 1 | 18 |
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 16 | 6 | 10 |
-| **all** | **2700** | **114** | **2586** |
+| **all** | **2700** | **117** | **2583** |
 
 ## core
 
@@ -1816,9 +1816,9 @@ calling it raises `NotWired`.
 | `storage.table_register` | Register of every table | سجل بجميع الجداول | wired | `py:kazmax.db.registry:TABLES` |
 | `storage.tenant_routes` | Routes to organisations for work that arrives first | توجيه العمل الوارد قبل معرفة الجهة | stub | `table:tenant_routes` |
 | `storage.tenant_routes.kinds` | Kinds of routed keys | أنواع المفاتيح الموجَّهة | stub | `py:kazmax.modules.storage.ports:RouteKind` |
-| `storage.tenant_routes.postgres` | Tenant routes in Postgres | توجيه المفاتيح الخارجية إلى الجهات في بوستغريس | stub | `py:kazmax.modules.storage.adapters.tenant_routes:PostgresTenantRoutes` |
-| `storage.tenant_routes.register` | Route a key to an organisation | توجيه مفتاح إلى جهة | stub | `py:kazmax.modules.storage.ports:TenantRoutesPort.add` |
-| `storage.tenant_routes.resolve` | Find the organisation of an outside key | تحديد الجهة من مفتاح خارجي | stub | `py:kazmax.modules.storage.ports:TenantRoutesPort.resolve` |
+| `storage.tenant_routes.postgres` | Tenant routes in Postgres | توجيه المفاتيح الخارجية إلى الجهات في بوستغريس | wired | `py:kazmax.modules.storage.adapters.tenant_routes:PostgresTenantRoutes` |
+| `storage.tenant_routes.register` | Route a key to an organisation | توجيه مفتاح إلى جهة | wired | `py:kazmax.modules.storage.ports:TenantRoutesPort.add` |
+| `storage.tenant_routes.resolve` | Find the organisation of an outside key | تحديد الجهة من مفتاح خارجي | wired | `py:kazmax.modules.storage.ports:TenantRoutesPort.resolve` |
 | `storage.tenant_transactions` | Tenant-bound transactions | معاملات مقيّدة بالجهة | stub | `py:kazmax.modules.storage.services.repository:Repository.transaction` |
 | `vector.azure_ai_search` | Azure AI Search | خدمة البحث بالذكاء الاصطناعي من Azure | stub | `py:kazmax.modules.storage.adapters.vectors.azure_ai_search:AzureAiSearchStore` |
 | `vector.chroma` | Chroma | قاعدة المتجهات Chroma | stub | `py:kazmax.modules.storage.adapters.vectors.chroma:ChromaStore` |

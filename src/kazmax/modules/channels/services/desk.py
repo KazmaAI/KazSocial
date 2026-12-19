@@ -84,10 +84,29 @@ def decision_command(text: str) -> tuple[str, str] | None:
         return None
 
 
-def channel_capabilities(kind: str) -> frozenset:
-    """What the chat app of *kind* supports. An unknown app supports nothing."""
-    from kazmax.modules.channels.ports import CAPABILITIES, ChannelKind
+def channel_capabilities(kind: str, registries=None, option_id: str = "") -> frozenset:
+    """What the chat app supports: its module's declaration first, then the built-in map.
 
+    A channel package declares its capabilities in its own ``kinds.py``
+    (``CHANNEL_CAPABILITIES``). The central mapping answers only for a kind
+    that declares none, so a new app never edits a central file.
+    """
+    from kazmax.kernel.registry import Registries, RegistryKind
+    from kazmax.modules.channels.ports import CAPABILITIES, ChannelKind
+    from kazmax.modules.profiles.ports import module_of
+
+    if isinstance(registries, Registries) and option_id:
+        owner = module_of(registries, option_id)
+        if owner is not None:
+            declared = frozenset(
+                entry.value.capability
+                for entry in registries.entries
+                if entry.kind is RegistryKind.CHANNEL_CAPABILITIES
+                and entry.module == owner
+                and getattr(entry.value, "capability", None) is not None
+            )
+            if declared:
+                return declared
     name = str(kind).rsplit(".", 1)[-1]
     try:
         return CAPABILITIES.get(ChannelKind(name), frozenset())
@@ -291,7 +310,9 @@ class ApprovalDesk:
             connection = self._connection()
             card = approval_card(
                 text, card_id, _locale(connection.default_locale),
-                buttons=Capability.BUTTONS in channel_capabilities(connection.kind),
+                buttons=Capability.BUTTONS in channel_capabilities(
+                    connection.kind, self._registries, str(connection.adapter),
+                ),
             )
             sent = await self._adapter(connection).send_card(
                 ctx, connection, str(link.direct_chat_id), card,

@@ -52,6 +52,7 @@ class _Db:
         clear_on_insert: bool = True, clear_on_kind: bool = True,
         reject_probe_always: bool = False, reject_only_probe: bool = False,
         clear_person: bool = False, insert_while_tombstoned: str = "refuse",
+        refuse_text_under_tombstone: bool = True,
     ) -> None:
         self.columns = ("id", "tenant_id", "account_id", "external_id", *columns)
         self.content = columns
@@ -62,6 +63,7 @@ class _Db:
         self.reject_only_probe = reject_only_probe
         self.clear_person = clear_person
         self.insert_while_tombstoned = insert_while_tombstoned
+        self.refuse_text_under_tombstone = refuse_text_under_tombstone
         self.rows = {
             ROW: {
                 "id": ROW, "tenant_id": TENANT, "account_id": ACCOUNT,
@@ -191,7 +193,7 @@ class _Db:
                     name in self.content and value == PROBE for name, value in parsed
                 ):
                     raise RuntimeError("check constraint rejects back")
-            else:
+            elif self.refuse_text_under_tombstone:
                 raise RuntimeError("active tombstone refuses text")
         for name, value in parsed:
             row[name] = value
@@ -264,3 +266,21 @@ def test_an_insert_that_is_refused_or_clears_under_a_tombstone_passes(tmp_path: 
     for mode in ("refuse", "clear"):
         db = _Db(("body",), insert_while_tombstoned=mode)
         assert _prove(tmp_path / mode, db, ("body",)) == [], mode
+
+
+def test_repopulated_text_that_a_kind_update_clears_is_still_reported(tmp_path: Path) -> None:
+    """The checker writes text back after the deletion. A module that takes it fails.
+
+    A later kind update that clears the text does not save it: the active
+    tombstone accepted the text first.
+    """
+    db = _Db(("body",), refuse_text_under_tombstone=False)
+    found = _prove(tmp_path, db, ("body",))
+    assert any("accepted text" in item for item in found), found
+
+
+def test_repopulated_text_that_stays_is_reported(tmp_path: Path) -> None:
+    """A kind update that does not clear the text the checker wrote fails too."""
+    db = _Db(("body",), refuse_text_under_tombstone=False, clear_on_kind=False)
+    found = _prove(tmp_path, db, ("body",))
+    assert any("kind-only deletion did not clear" in item for item in found), found

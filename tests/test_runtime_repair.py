@@ -4514,3 +4514,52 @@ async def _recovery_sends_the_own_action(ready: SimpleNamespace) -> None:
     assert liker.replied == []
     assert await flows._resume_completed(ctx) == 0
     assert liker.liked == ["A like."]
+
+
+def test_the_desk_links_through_the_postgres_store() -> None:
+    """The desk's default link store is the production Postgres one.
+
+    The review's gap: the guide named ``PostgresChannelLinks`` but nothing
+    proved the desk used it. The session records the SQL the desk causes, so
+    the insert into ``channel_links`` must come from that store.
+    """
+    from kazmax.kernel.ids import MemberId
+    from kazmax.kernel.registry import Registered, Registries
+    from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    class _Session:
+        def __init__(self, seen: list[str]) -> None:
+            self.seen = seen
+
+        async def fetch_value(self, sql: str, args: object) -> object:
+            del args
+            self.seen.append(sql)
+            if "channel_connections" in sql and "status" in sql:
+                return "active"
+            return True
+
+        async def execute(self, sql: str, args: object) -> None:
+            del args
+            self.seen.append(sql)
+
+    class _Database:
+        def __init__(self) -> None:
+            self.seen: list[str] = []
+
+        async def transaction(self, ctx: object, work) -> object:
+            del ctx
+            return await work(_Session(self.seen))
+
+    database = _Database()
+    registries = Registries((Registered(RegistryKind.OPTIONS, "desk.channel", "desk", object()),))
+    desk = ApprovalDesk(database, None, None, None, registries=registries)
+    desk.connection = ChannelConnection(
+        id=ChannelConnectionId(new_id()), kind="desk.channel", name="desk",
+        adapter="desk.channel",
+    )
+    ctx = Context(tenant_id=TenantId(new_id()), actor=Actor(ActorKind.SYSTEM, new_id()),
+                  trace_id="links")
+    code = run(desk.issue_code(ctx, MemberId(new_id())))
+    assert code
+    assert any("insert into channel_links" in sql for sql in database.seen), database.seen

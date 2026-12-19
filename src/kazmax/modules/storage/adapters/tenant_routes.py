@@ -3,31 +3,98 @@
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.ids import TenantId
+from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.ids import TenantId, new_id
 from kazmax.kernel.base import Adapter
 from kazmax.modules.storage.ports import RouteKind, TenantRoute, TenantRoutesPort
 
 
 class PostgresTenantRoutes(Adapter, TenantRoutesPort):
-    """Tenant routes in Postgres. Stub: every method raises NotWired.
+    """Tenant routes in Postgres, in the global tenant_routes table.
 
-    tenant_routes rows (kind, key, tenant_id), unique on (kind, key); resolve is one indexed read with no
-    row security, and add refuses a key that already routes to another tenant.
+    Rows are (kind, key, tenant_id), unique on (kind, key). The table carries
+    no row security: it is read to find the organisation, before one is bound.
+
+    ``resolve`` runs before any organisation is known, so it uses the port's
+    tenantless transaction (``dispatcher_transaction``). That is the same
+    unbound access the dispatcher uses for install-wide work; the table is
+    global, so the read sees exactly its own rows. Every other method runs in
+    the caller's tenant-bound transaction. ``add`` refuses a key that already
+    routes to another organisation.
     """
 
     option_id = "storage.tenant_routes.postgres"
 
+    def _db(self):
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError("The tenant routes have no database. توجيه الجهات بلا قاعدة.")
+        return database
+
     async def resolve(self, kind: RouteKind, key: str) -> TenantId | None:
-        self._not_wired()
+        async def work(session):
+            found = await session.fetch_value(
+                "select tenant_id from tenant_routes where kind = %s and key = %s",
+                (str(kind), key),
+            )
+            return None if found is None else TenantId(found)
+
+        return await self._db().dispatcher_transaction(work)
 
     async def add(self, ctx: Context, kind: RouteKind, key: str) -> TenantRoute:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "insert into tenant_routes (id, kind, key, tenant_id) "
+                "values (%s, %s, %s, %s) on conflict (kind, key) do nothing",
+                (new_id(), str(kind), key, ctx.tenant_id),
+            )
+            row = await session.fetch_one(
+                "select tenant_id from tenant_routes where kind = %s and key = %s",
+                (str(kind), key),
+            )
+            if row is None or str(row["tenant_id"]) != str(ctx.tenant_id):
+                raise PolicyRefused(
+                    "That key already routes to another organisation. "
+                    "هذا المفتاح موجّه إلى جهة أخرى.",
+                    policy_id="storage.tenant_routes",
+                )
+            return TenantRoute(kind=kind, key=key, tenant_id=ctx.tenant_id)
+
+        return await self._db().transaction(ctx, work)
 
     async def remove(self, ctx: Context, kind: RouteKind, key: str) -> bool:
-        self._not_wired()
+        async def work(session):
+            removed = await session.execute(
+                "delete from tenant_routes where kind = %s and key = %s and tenant_id = %s",
+                (str(kind), key, ctx.tenant_id),
+            )
+            return bool(removed)
+
+        return await self._db().transaction(ctx, work)
 
     async def list_routes(self, ctx: Context, *, kind: RouteKind | None = None) -> list[TenantRoute]:
-        self._not_wired()
+        wanted = None if kind is None else str(kind)
+
+        async def work(session):
+            rows = await session.fetch_all(
+                "select kind, key, tenant_id from tenant_routes where tenant_id = %s "
+                "and (cast(%s as text) is null or kind = cast(%s as text)) order by kind, key",
+                (ctx.tenant_id, wanted, wanted),
+            )
+            return [
+                TenantRoute(
+                    kind=RouteKind(row["kind"]), key=str(row["key"]),
+                    tenant_id=TenantId(row["tenant_id"]),
+                )
+                for row in rows
+            ]
+
+        return await self._db().transaction(ctx, work)
 
     async def remove_all(self, ctx: Context) -> int:
-        self._not_wired()
+        async def work(session):
+            return await session.execute(
+                "delete from tenant_routes where tenant_id = %s", (ctx.tenant_id,),
+            )
+
+        return await self._db().transaction(ctx, work)

@@ -273,7 +273,12 @@ class PostgresDatabase(Adapter, DatabasePort):
         self._not_wired()
 
     async def dispatcher_transaction(self, work: Callable[[Session], Awaitable[T]]) -> T:
-        self._not_wired()
+        conn = await _open(self.config)
+        try:
+            async with conn.transaction():
+                return await work(_PgSession(conn))
+        finally:
+            await conn.close()
 
     async def ping(self) -> float:
         conn = await _open(self.config)

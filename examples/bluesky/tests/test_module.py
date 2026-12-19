@@ -53,11 +53,12 @@ def test_a_missing_feature_answers_closed() -> None:
 
 
 def test_floors_check_and_capabilities_answer() -> None:
-    from kazmax.modules.conversations.ports import FloorVerdict, NetworkCapabilities
+    from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkFloor
 
     adapter = BlueskyNetwork()
     floors = asyncio.run(adapter.floors(None))
-    assert floors and all(isinstance(item, FloorVerdict) for item in floors)
+    assert floors and all(isinstance(item, NetworkFloor) for item in floors)
+    assert {item.id for item in floors} == {item.id for item in FLOORS}
     checked = asyncio.run(adapter.check(None, None))
     assert {item.floor_id for item in checked} == {item.id for item in FLOORS}
     assert all(item.allowed is False for item in checked)

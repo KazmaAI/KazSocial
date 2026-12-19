@@ -932,3 +932,35 @@ def test_an_action_that_never_completes_is_refused(
     item = explain(f"sample.network: reply does not complete against its own simulator ({outcome})")
     assert item.ar != "لا يطابق هذا العقد. راجع السطر الإنجليزي."
     assert item.do_ar
+
+
+def test_a_channel_declares_its_own_capabilities(tmp_path: Path) -> None:
+    """A channel package fills its capabilities; the central map is only a fallback."""
+    from kazmax.kernel.registry import build_registries
+    from kazmax.modules.channels.ports import Capability
+    from kazmax.modules.channels.services.desk import channel_capabilities
+
+    _channel(tmp_path, "kx_conf_caps_channel")
+    (tmp_path / "kx_conf_caps_channel" / "kinds.py").write_text(textwrap.dedent("""\
+        from kazmax.kernel.i18n import Bilingual as B
+        from kazmax.modules.channels.ports import Capability, ChannelCapability
+
+        CHANNEL_CAPABILITIES = (
+            ChannelCapability(
+                "sample.capability.buttons", B("Buttons", "أزرار"), Capability.BUTTONS,
+            ),
+        )
+    """), encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_caps_channel", "sample.channel")
+    registries = build_registries(installed)
+    assert registry_entry(registries, "sample.capability.buttons") == "sample.channel"
+    assert Capability.BUTTONS in channel_capabilities(
+        "sample.channel", registries, "sample.channel",
+    )
+    assert Capability.BUTTONS in channel_capabilities("channel.telegram")
+
+
+def registry_entry(registries, entry_id: str) -> str:
+    from kazmax.kernel.registry import RegistryKind
+
+    return registries.get(RegistryKind.CHANNEL_CAPABILITIES, entry_id).module

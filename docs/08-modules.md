@@ -102,7 +102,8 @@ modules/memory/
 Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 `EVENTS`, `PERMISSIONS`, `SETTINGS`, `ROUTES`, `PAGES`, `PROFILES`, and in
 `kinds.py` `TOOLS`, `FLOW_TRIGGERS`, `FLOW_ACTIONS`, `ACTION_KINDS`,
-`INTERACTION_KINDS`, `NETWORKS`, `FLOORS`, `HELD`, `PUBLIC_ACTIONS`, `METRICS`). Each entry has a text `id` and a
+`INTERACTION_KINDS`, `NETWORKS`, `FLOORS`, `HELD`, `PUBLIC_ACTIONS`, `METRICS`,
+`CHANNEL_CAPABILITIES`). Each entry has a text `id` and a
 `Bilingual` `title`; `kazmax.kernel.registry.Declaration` is the plain form.
 
 `module.toml`:

@@ -109,6 +109,7 @@ def test_wired_options_are_few_and_real() -> None:
         "security.http.pinned",
         "storage.migrations.postgres",
         "storage.postgres",
+        "storage.tenant_routes.postgres",
         "x.network",
         "x.sim.fake_x",
     ]

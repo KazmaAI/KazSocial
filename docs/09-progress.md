@@ -276,7 +276,7 @@ security probe and the deletion proof on the actual relations.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,700 options in the
-  catalogue (114 wired). `profiles.load`, `profiles.validate`,
+  catalogue (117 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
@@ -580,18 +580,18 @@ reads this table: every item appears once, and every test it names exists.
 
 | Item | State | What the test proves, or what is missing | Test |
 |---|---|---|---|
-| Codex 1 | partly | The guide documents the registry, the binding and the config; no test composes an installed outside adapter end to end. | test_binding_uses_an_outside_modules_own_package |
+| Codex 1 | settled | An installed outside adapter (the Bluesky and Slack entry points) runs end to end through the real runtime: a receive, a governor decision, a send, and a done journal row. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 2 | settled | The gate requires a real NetworkFloor for every declared floor, and check returns one FloorVerdict per floor. | test_floors_returns_network_floors_not_verdicts, test_floors_check_and_capabilities_answer |
 | Codex 3 | settled | A module's own action kind dispatches through the flow service, the governor and the dispatcher. | test_an_outside_modules_own_action_runs_through_the_flow |
 | Codex 4 | settled | The governor compares verdict ids with the registry, and tests pin floor_gap's missing, unknown and duplicate answers and the checker's zero-floor refusal. | test_floor_gap_names_a_missing_unknown_or_duplicate_verdict, test_a_network_with_no_floors_is_refused |
 | Codex 5 | settled | Both starters raise before any HTTP, and the starter test requires an empty request history. | test_publish_refuses_a_permit_that_does_not_cover_the_call |
 | Codex 6 | settled | The starter constructs no permit, and the check calls each action with a permit that does not cover it and refuses acceptance. | test_only_the_governor_makes_permits, test_an_action_that_accepts_a_non_covering_permit_fails_the_check |
 | Codex 7 | settled | Every declared floor denies a well-formed proposal. | test_floors_check_and_capabilities_answer |
-| Codex 8 | partly | The guide now names PostgresChannelLinks, not the port; nothing proves the desk uses that store. | test_one_code_is_redeemed_once |
-| Codex 9 | partly | The desk uses the connection's adapter; channel capabilities are still one central mapping a package cannot extend. | - |
+| Codex 8 | settled | The desk's default link store is PostgresChannelLinks, and the SQL it writes lands in channel_links. | test_the_desk_links_through_the_postgres_store |
+| Codex 9 | settled | A channel package declares its capabilities in its own kinds.py, the desk reads them for the connection's adapter, and the central map is only the built-in fallback. | test_a_channel_declares_its_own_capabilities |
 | Codex 10 | partly | The apply_profile and add_module calls are documented; the documented calls have no test of their own. | test_applying_a_profile_records_its_set_and_a_missing_module_writes_nothing |
 | Codex 11 | partly | The starter profile sets the governor but names no flow, agent, channel or model, so it cannot run the path alone. | test_each_template_installs_and_checks_clean |
-| Codex 12 | partly | The resolve path is documented and tested; tenant routing is still missing from the guide and the composition. | test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store |
+| Codex 12 | settled | Tenant routing is wired and composed: a webhook key resolves to its organisation before a Context exists, and both guides document it. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 13 | settled | Neither starter runs a demo at import. | test_each_template_installs_and_checks_clean |
 | Codex 14 | settled | The gate rejects NotWired from a pure method. | test_a_pure_method_answers_and_a_send_before_not_wired_is_caught |
 | Codex 15 | settled | The guide documents Status.WIRED, and a wired method that raises NotWired is refused. | test_a_wired_method_that_raises_not_wired_is_refused |
@@ -601,7 +601,7 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 19 | settled | Tombstone ids are new each run, so two networks do not collide. | test_each_template_installs_and_checks_clean |
 | Codex 20 | partly | body is no longer required, but the check still fabricates uuids, zeroes and text, so a constrained schema can fail. | - |
 | Codex 21 | settled | A control row and its restoration are checked, a person tombstone clears no content row, and an insert under an active tombstone is refused or cleared. | test_a_person_tombstone_does_not_clear_a_content_row, test_an_insert_that_keeps_text_under_a_tombstone_is_reported |
-| Codex 22 | partly | The starter scopes the clear to content and locks the note write; the checker repopulating text after deletion is not proved. | test_a_person_tombstone_leaves_the_post_note |
+| Codex 22 | settled | The starter scopes the clear to content and locks the note write; the checker's post-deletion text probe reports a trigger that accepts it and a kind update that keeps it. | test_a_person_tombstone_leaves_the_post_note, test_repopulated_text_that_a_kind_update_clears_is_still_reported, test_repopulated_text_that_stays_is_reported |
 | Codex 23 | settled | Row security covers select, insert, update and delete on the real relations, and a refusal that is not row security is reported, not counted as isolation. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
 | Codex 24 | partly | The socket guard and the isolate patches are in, and the SDK and permit gates now run on the module; a journal requirement is still untested. | test_an_outside_import_and_a_made_permit_fail_the_check |
 | Codex 25 | settled | The container name is unique to the run and only that run's container is removed. | test_an_existing_container_name_is_not_removed |
@@ -971,6 +971,20 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 14, Group 1 of the partly findings. Codex 1: the
+  entry-point proof asserts a done journal row for the Bluesky reply and the
+  Slack card. Codex 8: a test proves the desk's default link store writes
+  `channel_links`. Codex 9: `CHANNEL_CAPABILITIES` is a registry kind, the
+  channel starter declares its own, and the desk reads the connection
+  adapter's module before the central map. Codex 12: `PostgresTenantRoutes`
+  is wired (`dispatcher_transaction` for the tenantless lookup), the proof
+  resolves a webhook key to its organisation before the Context, and both
+  guides document tenant routing. Codex 22: two tests prove the checker's
+  post-deletion text probe reports a trigger that accepts the text and a
+  kind update that keeps it. Also repaired the Bluesky example's `floors`,
+  which returned verdicts after the `NetworkFloor` gate, and its test now
+  asserts `NetworkFloor`. 2,156 tests. 2,700 options, 117 wired. The schema
+  loaded. Next: Group 2 of the partly findings (Codex 20, 24, 31, 32).
 - **19 Dec 2026**, binding repair after `2744d12`: a covering call that never
   returns `Outcome.DONE` is reported, in English and Arabic, as an action that
   does not complete against its own simulator. A stub that raises `NotWired`,

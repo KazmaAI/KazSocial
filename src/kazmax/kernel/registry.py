@@ -48,6 +48,7 @@ class RegistryKind(StrEnum):
     METRICS = "metrics"
     PROFILES = "profiles"
     FLAGS = "flags"
+    CHANNEL_CAPABILITIES = "channel_capabilities"
 
 
 #: Where a module declares each kind: (file in the module, without ``.py``; tuple in that file).
@@ -71,6 +72,7 @@ SOURCES: Final[dict[RegistryKind, tuple[str, str]]] = {
     RegistryKind.PUBLIC_ACTIONS: ("kinds", "PUBLIC_ACTIONS"),
     RegistryKind.PRIVATE_ACTIONS: ("kinds", "PRIVATE_ACTIONS"),
     RegistryKind.METRICS: ("kinds", "METRICS"),
+    RegistryKind.CHANNEL_CAPABILITIES: ("kinds", "CHANNEL_CAPABILITIES"),
 }
 
 REGISTERED_ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")

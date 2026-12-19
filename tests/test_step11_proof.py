@@ -227,6 +227,18 @@ async def _paths(
     registry.channel("channel.telegram").config["base_url"] = f"http://127.0.0.1:{telegram_port}"
     personal = _ctx(_PERSONAL, _HOME, "personal")
     company = _ctx(_COMPANY, _OFFICE, "company")
+    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+    from kazmax.modules.storage.ports import RouteKind
+
+    routes = PostgresTenantRoutes({"database": ready.app})
+    hook_key = "hook-" + personal.tenant_id.hex
+    await routes.add(personal, RouteKind.CHANNEL_WEBHOOK, hook_key)
+    resolved = await routes.resolve(RouteKind.CHANNEL_WEBHOOK, hook_key)
+    assert resolved == personal.tenant_id
+    assert await routes.resolve(RouteKind.CHANNEL_WEBHOOK, "no-such-key") is None
+    with pytest.raises(PolicyRefused):
+        await routes.add(company, RouteKind.CHANNEL_WEBHOOK, hook_key)
+    personal = _ctx(str(resolved), _HOME, "personal")
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
         rules, None, store, network, rules, ready.started.registries, ready.app, registry,
@@ -278,6 +290,13 @@ async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_
     assert await _count(ready, ctx, "conv_publications") == 1
     assert any("A fixed local answer." in post for post in bluesky.posts)
     assert b"<<<OUTSIDE" in model_seen[0]
+    status = await _value(
+        ready, ctx,
+        "select status from effect_journal where tenant_id = %s and kind = 'conversations.reply' "
+        "order by created_at desc limit 1",
+        (ctx.tenant_id,),
+    )
+    assert status == "done"
     note = await _value(ready, ctx, "select body from bluesky_notes")
     assert note == "A fixed local answer."
     external = await _value(ready, ctx, "select external_id from bluesky_notes")
@@ -345,6 +364,12 @@ async def _company(ready, ctx, api, network, flow, desk, store, slack, telegram_
     await flow.run(ctx, found)
     assert await _count(ready, ctx, "conv_publications") == 0
     assert any("A fixed local answer." in card["text"] for card in slack.cards)
+    card_status = await _value(
+        ready, ctx,
+        "select status from effect_journal where tenant_id = %s and kind = 'channel.card' limit 1",
+        (ctx.tenant_id,),
+    )
+    assert card_status == "done"
     card = await _value(
         ready, ctx,
         "select id::text from channel_approval_cards where member_id = %s and status = 'pending'",

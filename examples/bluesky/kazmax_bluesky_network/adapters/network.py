@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.ports import (
-    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort, ProposedAction,
+    FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort, ProposedAction,
 )
 from kazmax_bluesky_network.kinds import FLOORS, INTAKE
 from kazmax_bluesky_network.ports import BlueskyPort
@@ -125,9 +125,9 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
     async def floors(self, ctx):
-        """One FloorVerdict per declared floor. No outside call."""
+        """One NetworkFloor per declared floor. No outside call."""
         del ctx
-        return tuple(FloorVerdict(item.id, True) for item in FLOORS)
+        return tuple(NetworkFloor(item.id, item.title, ()) for item in FLOORS)
 
     async def lookup_person(self, ctx, account_id, external_user_id):
         del ctx, account_id, external_user_id
