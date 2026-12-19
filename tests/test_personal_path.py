@@ -412,7 +412,8 @@ async def _refuses(
     intent = EffectIntent(
         kind="conversations.reply", target=str(account.id),
         idempotency_key=f"conversations.reply:{timed_id}:1",
-        request_digest="again", summary="retry",
+        request_digest="again", summary="retry", network="x.network",
+        interaction_id=timed_id, draft_version=1,
     )
 
     async def boom(_record):

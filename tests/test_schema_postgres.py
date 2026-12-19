@@ -5984,3 +5984,96 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
     """)
     assert result == "ok"
 
+
+
+def test_the_held_option_install_read_and_start_as_an_ordinary_role(
+    loaded_schema: None,
+) -> None:
+    """Repair 6: forced row security leaves an ordinary installer one organisation.
+
+    Two organisations hold the option. Installed by a role that is neither
+    superuser nor bypassrls, both rows must be reconciled, the read must exclude
+    a held id whatever is stored, and a start must report only its own
+    organisation's disagreement.
+    """
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import install_rules
+
+    installed = find_modules()
+    install_sql = install_rules(registries_at_start(installed), installed)
+    tenant_a = "00000000-0000-7000-8000-0000000009a1"
+    tenant_b = "00000000-0000-7000-8000-0000000009a2"
+    held = "x.workflow.lists.members"
+    result = _script(f"""
+        drop role if exists kazmax_plain_owner;
+        create role kazmax_plain_owner nologin nosuperuser nobypassrls;
+        grant usage on schema public to kazmax_plain_owner;
+        grant select, insert, update, delete on all tables in schema public to kazmax_plain_owner;
+        grant execute on all functions in schema public to kazmax_plain_owner;
+        insert into tenants (id, slug, name_en, name_ar) values
+            ('{tenant_a}', 'held-a', 'Held A', 'أ'),
+            ('{tenant_b}', 'held-b', 'Held B', 'ب');
+        set local session_replication_role = replica;
+        insert into profile_options (id, tenant_id, option_id, enabled, off_cause) values
+            (gen_random_uuid(), '{tenant_a}', '{held}', true, null),
+            (gen_random_uuid(), '{tenant_b}', '{held}', true, null);
+        set local session_replication_role = origin;
+        create temp table held_result (name text, value text);
+        grant all on held_result to kazmax_plain_owner;
+        select set_config('kazmax.tenant_id', '{tenant_a}', true);
+        set local role kazmax_plain_owner;
+        {install_sql}
+        reset role;
+        insert into held_result
+            select 'install-a', enabled::text from profile_options
+            where tenant_id = '{tenant_a}' and option_id = '{held}';
+        insert into held_result
+            select 'install-b', enabled::text from profile_options
+            where tenant_id = '{tenant_b}' and option_id = '{held}';
+        set local session_replication_role = replica;
+        update profile_options set enabled = true, off_cause = null
+            where tenant_id = '{tenant_a}' and option_id = '{held}';
+        set local session_replication_role = origin;
+        set local role kazmax_plain_owner;
+        do $$
+        declare
+            got text;
+        begin
+            perform set_config('kazmax.tenant_id', '{tenant_a}', true);
+            begin
+                got := kazmax_option_enabled('{tenant_a}', '{held}')::text;
+            exception when others then
+                got := 'refused';
+            end;
+            insert into held_result values ('read-a', got);
+            begin
+                perform kazmax_require_rules();
+                got := 'allowed';
+            exception when others then
+                got := 'refused';
+            end;
+            insert into held_result values ('start-a', got);
+            perform set_config('kazmax.tenant_id', '{tenant_b}', true);
+            begin
+                got := kazmax_option_enabled('{tenant_b}', '{held}')::text;
+            exception when others then
+                got := 'refused';
+            end;
+            insert into held_result values ('read-b', got);
+            begin
+                perform kazmax_require_rules();
+                got := 'allowed';
+            exception when others then
+                got := 'refused';
+            end;
+            insert into held_result values ('start-b', got);
+        end $$;
+        reset role;
+        select string_agg(name || '=' || value, ';' order by name) from held_result;
+    """)
+    assert result == (
+        "install-a=false;install-b=false;read-a=refused;read-b=false;"
+        "start-a=refused;start-b=allowed"
+    )

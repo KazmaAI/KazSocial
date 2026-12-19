@@ -418,27 +418,27 @@ async def _draft(
     return draft_id
 
 
-async def _reviewer(ready) -> UUID:
+async def _reviewer(ready, tenant: str = _TENANT, label: str = "bind") -> UUID:
     user, member, role, perm, grant = new_id(), new_id(), new_id(), new_id(), new_id()
     await ready.migrator.execute(
         "insert into users (id, email, email_folded, display_name) values "
-        f"('{user}', 'reviewer-bind@repair.test', 'reviewer-bind@repair.test', 'Reviewer')"
+        f"('{user}', 'reviewer-{label}@repair.test', 'reviewer-{label}@repair.test', 'Reviewer')"
     )
     await ready.migrator.execute(
         "insert into members (id, tenant_id, user_id, status, display_name) values "
-        f"('{member}', '{_TENANT}', '{user}', 'active', 'Reviewer')"
+        f"('{member}', '{tenant}', '{user}', 'active', 'Reviewer')"
     )
     await ready.migrator.execute(
         "insert into roles (id, tenant_id, key, name_en, name_ar) values "
-        f"('{role}', '{_TENANT}', 'reviewer-bind', 'Reviewer', 'مراجع')"
+        f"('{role}', '{tenant}', 'reviewer-{label}', 'Reviewer', 'مراجع')"
     )
     await ready.migrator.execute(
         "insert into role_permissions (id, tenant_id, role_id, permission) values "
-        f"('{perm}', '{_TENANT}', '{role}', 'approval.decide')"
+        f"('{perm}', '{tenant}', '{role}', 'approval.decide')"
     )
     await ready.migrator.execute(
         "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
-        f"('{grant}', '{_TENANT}', '{member}', '{role}', 'tenant')"
+        f"('{grant}', '{tenant}', '{member}', '{role}', 'tenant')"
     )
     return member
 
@@ -4771,3 +4771,220 @@ async def _no_cross_release(ready: SimpleNamespace) -> None:
     sender.release.set()
     await first
     assert sender.sent == [world.version.text]
+
+
+def test_a_flow_that_names_a_policy_is_not_satisfied_by_another(
+    ready: SimpleNamespace,
+) -> None:
+    """Repair 1: the policy id is part of the approval binding.
+
+    An approved request under another policy, or under none, is not this
+    flow's approval, and the opener does not hand it back either.
+    """
+    run(_policy_binding(ready))
+
+
+async def _policy_binding(ready: SimpleNamespace) -> None:
+    from kazmax.modules.conversations.ports import ProposedAction
+    from kazmax.modules.governor.ports import Outcome
+
+    async def propose(label: str):
+        world = await _delivery_world(ready, label)
+        return world, ProposedAction(
+            action="conversations.reply", account_id=world.account_id,
+            interaction_id=world.interaction.id, person_id=world.interaction.person_id,
+            text=world.version.text, draft_id=world.draft.id,
+            draft_version=world.version.number,
+        )
+
+    async def policy(account_id, priority: int):
+        found = new_id()
+        await ready.migrator.execute(
+            "insert into approval_policies "
+            "(id, tenant_id, action, required_approvals, priority, second_approver, account_id) "
+            f"values ('{found}', '{_RACE_TENANT}', 'conversations.reply', 1, {priority}, "
+            f"false, '{account_id}')"
+        )
+        return found
+
+    world, proposed = await propose("policy-one")
+    other = await policy(world.account_id, 0)
+    named = await policy(world.account_id, 1)
+    governor = world.flows._governor
+    request = await governor._open_request(
+        world.ctx, proposed, world.draft.id, world.version.number, named_policy=other,
+    )
+    member = await _reviewer(ready, _RACE_TENANT, "policy-one")
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RACE_TENANT}', '{request}', '{member}', 'approve', 'desk')"
+    )
+    assert await ready.migrator.fetch_text(
+        f"select status from approval_requests where id = '{request}'"
+    ) == "approved"
+    asked = await governor.check_approval(
+        world.ctx, proposed, requires_approval=True, approval_policy_id=named,
+    )
+    assert asked.outcome is Outcome.ASK
+
+    world, proposed = await propose("policy-two")
+    other = await policy(world.account_id, 0)
+    named = await policy(world.account_id, 1)
+    governor = world.flows._governor
+    request = await governor._open_request(
+        world.ctx, proposed, world.draft.id, world.version.number, named_policy=other,
+    )
+    opened = await governor._open_request(
+        world.ctx, proposed, world.draft.id, world.version.number, named_policy=named,
+    )
+    assert opened != request
+    assert await ready.migrator.fetch_text(
+        f"select policy_id::text from approval_requests where id = '{opened}'"
+    ) == str(named)
+    assert await ready.migrator.fetch_text(
+        f"select status from approval_requests where id = '{request}'"
+    ) == "superseded"
+
+
+def test_recovery_settles_the_effect_of_the_claimed_version(
+    ready: SimpleNamespace,
+) -> None:
+    """Repair 4: a version written after the send must not hide its effect.
+
+    The effect key used to be built from the latest version. Version 1 was
+    sent, version 2 was written, and the run waited for ever.
+    """
+    run(_recovery_after_newer_version(ready))
+
+
+async def _recovery_after_newer_version(ready: SimpleNamespace) -> None:
+    from kazmax.modules.conversations.ports import ProposedAction
+    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+    from kazmax.modules.governor.ports import UseKind
+
+    world = await _delivery_world(ready, "recover", hold=False)
+    ctx = world.ctx
+    governor = world.flows._governor
+    store = world.flows._conversations
+    proposed = ProposedAction(
+        action="conversations.reply", account_id=world.account_id,
+        interaction_id=world.interaction.id, person_id=world.interaction.person_id,
+        text=world.version.text, draft_id=world.draft.id,
+        draft_version=world.version.number,
+    )
+    asked = await governor.decide(ctx, proposed, UseKind.MENTION, requires_approval=True)
+    assert asked.outcome is GovernorOutcome.ASK
+    request = await governor._open_request(
+        ctx, proposed, world.draft.id, world.version.number,
+    )
+    post_key = hashlib.sha256(
+        f"{world.account_id}:{world.interaction.external_id}".encode(),
+    ).hexdigest()
+    answer = FlowAnswer(id=new_id(), account_id=world.account_id, post_key=post_key)
+    waiting = FlowRun(
+        id=FlowRunId(new_id()), flow_id=None, action_id="flows.answer",
+        status=FlowRunStatus.WAITING_FOR_APPROVAL, ask_kind=AskKind.QUESTION,
+        interaction_id=world.interaction.id, account_id=world.account_id,
+        person_id=world.interaction.person_id, draft_id=world.draft.id,
+        decision_id=asked.id, answer_id=answer.id,
+    )
+    await world.flows._store.start_reply(ctx, waiting, answer)
+    member = await _reviewer(ready, _RACE_TENANT, "recover")
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RACE_TENANT}', '{request}', '{member}', 'approve', 'desk')"
+    )
+    allowed = await governor.decide(ctx, proposed, UseKind.MENTION, requires_approval=True)
+    assert allowed.outcome is GovernorOutcome.ALLOW
+    assert allowed.approval_request_id == request
+    assert await governor._claim_approval(ctx, allowed)
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+        "request_digest, status, summary) values "
+        f"('{new_id()}', '{_RACE_TENANT}', 'conversations.reply', '{world.account_id}', "
+        f"'conversations.reply:{world.interaction.id}:1', 'digest', 'done', 'sent')"
+    )
+    await store.add_version(ctx, DraftVersion(
+        id=new_id(), draft_id=world.draft.id, number=2, text="Second wording.",
+        language="en", written_at=datetime.now(timezone.utc), by_agent=True,
+    ))
+    handled = await world.flows._recover_approved(
+        ctx, world.interaction.id, {"draft_id": str(world.draft.id)}, request,
+    )
+    assert handled is True
+    assert await ready.migrator.fetch_text(
+        f"select status from flow_runs where id = '{waiting.id}'"
+    ) == "done"
+    assert world.sender.sent == []
+
+
+def test_a_completion_without_a_waiting_run_stays_pending(
+    ready: SimpleNamespace,
+) -> None:
+    """Repair 2: an early approval is retried, not silently consumed.
+
+    Two connections: one holds the lease, the other skips it. After the lease
+    is released the event is tried again, stays pending while no run exists,
+    and is recorded as failed after the last bounded attempt.
+    """
+    run(_completion_kept(ready))
+
+
+async def _completion_kept(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    tenant = new_id()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{tenant}', 'early-{str(tenant)[:8]}', 'Early', 'مبكر')"
+    )
+    ctx = Context(
+        tenant_id=TenantId(UUID(str(tenant))), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="early",
+    )
+    flows = FlowService(PostgresFlowStore({"database": ready.app}))
+    event, request = new_id(), new_id()
+    payload = (
+        '{"status": "approved", "subject_id": "%s", "draft_id": "%s", "draft_version": 1}'
+        % (new_id(), new_id())
+    )
+    await ready.migrator.execute(
+        "insert into domain_events (id, tenant_id, event_type, "
+        "aggregate_type, aggregate_id, actor_kind, payload) values "
+        f"('{event}', '{tenant}', 'approvals.decided', "
+        f"'approval_request', '{request}', 'system', '{payload}')"
+    )
+
+    def state() -> str:
+        return (
+            f"select status || ':' || attempts from domain_events where id = '{event}'"
+        )
+
+    holder = await psycopg.AsyncConnection.connect(
+        ready.vault._values[_APP_REF], autocommit=False,
+    )
+    try:
+        await holder.execute("select set_config('kazmax.tenant_id', %s, true)", (str(tenant),))
+        found = (await (await holder.execute(
+            "select id from kazmax_lease_approval_completion(%s)", (tenant,),
+        )).fetchone())[0]
+        assert str(found) == str(event)
+        await flows._resume_completed(ctx)
+        assert await ready.migrator.fetch_text(state()) == "pending:0"
+    finally:
+        await holder.rollback()
+        await holder.close()
+
+    await flows._resume_completed(ctx)
+    assert await ready.migrator.fetch_text(state()) == "pending:1"
+    assert await ready.migrator.fetch_text(
+        f"select dispatched_at is null from domain_events where id = '{event}'"
+    ) == "t"
+
+    await ready.migrator.execute(
+        f"update domain_events set attempts = 9, next_attempt_at = null where id = '{event}'"
+    )
+    await flows._resume_completed(ctx)
+    assert await ready.migrator.fetch_text(
+        f"select status || ':' || last_error_code from domain_events where id = '{event}'"
+    ) == "failed:no waiting run for the approval"

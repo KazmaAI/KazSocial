@@ -73,6 +73,11 @@ class EffectIntent:
     workspace_id: WorkspaceId | None = None
     #: Record now, run after commit (the effect outbox).
     deferred: bool = False
+    #: The binding a permit must name. A kind that carries a draft sets all of them.
+    network: str = ""
+    interaction_id: UUID | None = None
+    draft_id: UUID | None = None
+    draft_version: int = 0
 
 
 @dataclass(frozen=True, slots=True)

@@ -564,7 +564,9 @@ class Governor:
             )
         if requires_approval or approval_policy_id is not None:
             try:
-                request_id = await self._permitting_request(ctx, proposed)
+                request_id = await self._permitting_request(
+                    ctx, proposed, approval_policy_id,
+                )
             except _NoDatabase:
                 return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
             except Exception:
@@ -614,7 +616,9 @@ class Governor:
             return None
         if setting == "required":
             try:
-                request_id = await self._permitting_request(ctx, proposed)
+                request_id = await self._permitting_request(
+                    ctx, proposed, approval_policy_id,
+                )
             except _NoDatabase:
                 return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
             except Exception:
@@ -692,7 +696,8 @@ class Governor:
             if inserted is not None:
                 return inserted["id"]
             existing = await session.fetch_one(
-                "select id from approval_requests where draft_id = %s and draft_version = %s "
+                "select id, policy_id from approval_requests "
+                "where draft_id = %s and draft_version = %s "
                 "and subject_id = %s and account_id = %s and action = %s "
                 "and status = 'pending' and executed_at is null "
                 "order by created_at, id limit 1",
@@ -702,6 +707,34 @@ class Governor:
                 raise ConfigError(
                     "The approval request was not stored. لم يُحفظ طلب الاعتماد.",
                 )
+            if policy_id is not None and str(existing["policy_id"]) != str(policy_id):
+                # A request under another policy (or none) is not this flow's.
+                # Close it and open the one the flow named.
+                await session.execute(
+                    "update approval_requests set status = 'superseded' "
+                    "where id = %s and status = 'pending' and executed_at is null",
+                    (existing["id"],),
+                )
+                inserted = await session.fetch_one(
+                    "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
+                    "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
+                    "required_approvals, expires_at, summary, action, subject_digest, account_id) "
+                    "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
+                    "on conflict (tenant_id, draft_id, draft_version, subject_id, account_id, action) "
+                    "where status = 'pending' and executed_at is null "
+                    "do nothing returning id",
+                    (
+                        request_id, ctx.tenant_id, policy_id, account.workspace_id,
+                        proposed.interaction_id, draft_id, version, required,
+                        now + timedelta(seconds=seconds), "A public reply is waiting.",
+                        proposed.action, content_digest(proposed.text), proposed.account_id,
+                    ),
+                )
+                if inserted is None:
+                    raise ConfigError(
+                        "The approval request was not stored. لم يُحفظ طلب الاعتماد.",
+                    )
+                return inserted["id"]
             return existing["id"]
 
         return await self._database.transaction(ctx, work)
@@ -867,20 +900,32 @@ class Governor:
             content_digest=content_digest(proposed.text) if proposed.draft_id is not None else "",
         )
 
-    async def _permitting_request(self, ctx: Context, proposed: ProposedAction):
-        """The approved request for this account, action, interaction, draft, version and text."""
+    async def _permitting_request(
+        self, ctx: Context, proposed: ProposedAction, policy_id=None,
+    ):
+        """The approved request for this binding, under *policy_id* when one is named.
+
+        A flow that names a policy is satisfied only by a request opened under
+        that same policy. A request under another policy, or under none, is
+        not a match.
+        """
         if (
             proposed.interaction_id is None or proposed.draft_id is None
             or proposed.draft_version is None or not proposed.action
         ):
             return None
         digest = content_digest(proposed.text)
+        match = _APPROVAL_MATCH
+        args = list(_approval_args(proposed, digest))
+        if policy_id is not None:
+            match += " and r.policy_id = %s"
+            args.append(policy_id)
 
         async def work(session):
             rows = await session.fetch_all(
                 "select r.id from approval_requests r "
-                "where " + _APPROVAL_MATCH + " order by r.created_at",
-                _approval_args(proposed, digest),
+                "where " + match + " order by r.created_at",
+                tuple(args),
             )
             return [row["id"] for row in rows]
 

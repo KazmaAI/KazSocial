@@ -26,9 +26,16 @@ EffectService enforces `needs_permit`, the HTTP transport separates
 "not sent" (`DeliveryNotStarted`) from "may have been sent"
 (`DeliveryUnknown`), and a failed delivery no longer releases a claim it does
 not own. The second builder pass repairs what the review of those commits
-found: the module import and SQL-ownership gates are green again, the final
-gate re-reads the interaction, and a release names the effect or waiting run
-it owns. The Settlement table now has one line per third-review finding
+found: the module import and SQL-ownership gates are green again; the final
+gate re-reads the interaction; a release names the effect or waiting run it
+owns; a flow that names a policy is satisfied only by a request under that
+policy; an early completion is retried and then recorded as failed; the
+cards of a stored waiting run are retried under the request-and-link key;
+recovery settles the effect of the claimed decision's own version; the
+journal permit check compares EffectIntent fields (network, interaction,
+draft, version, digest); the held-option install reconciles every
+organisation as an ordinary role; and the literal gate covers all of
+src/kazmax. The Settlement table now has one line per third-review finding
 ("Third 1" to "Third 40"), an `open` state, and the earlier lines the third
 review judged overstated are corrected to `partly` with what is missing.
 Third 8 (held option) and Third 9 (permit at the journal) are settled with
@@ -1038,6 +1045,21 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 15 part A, repairs 1 to 7 of the second builder
+  pass. Each has a test that failed first: the named policy binding
+  (`test_a_flow_that_names_a_policy_is_not_satisfied_by_another`), the early
+  completion (`test_a_completion_without_a_waiting_run_stays_pending`, two
+  connections), the durable cards
+  (`test_a_crash_between_the_waiting_run_and_its_cards_is_retried`), recovery
+  (`test_recovery_settles_the_effect_of_the_claimed_version`), the journal
+  binding (`test_a_permit_binds_every_field_the_intent_carries`), the held
+  option as a plain role
+  (`test_the_held_option_install_read_and_start_as_an_ordinary_role`), and
+  the widened literal gate. The runtime now declares `effects`, and
+  `kazmax_effect_settled` and `kazmax_tenant_ids` are effects' and
+  storage's own functions. 2,200 tests. 2,700 options, 117 wired. The
+  schema loaded. Not pushed. Next: the route-by-violation matrix, the
+  transport failure matrix and race 11.
 - **19 Dec 2026**, step 15 part A, the module gates and release ownership. The
   reviewed commits left three failures: runtime imported `effects`' ports and
   services without declaring the dependency, and flows read `effect_journal`

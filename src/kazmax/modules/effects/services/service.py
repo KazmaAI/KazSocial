@@ -42,25 +42,40 @@ def _account_of(target: str):
 
 
 def _bound_permit(ctx: Context, intent: EffectIntent, permit: Permit | None) -> bool:
-    """True when *permit* names this organisation and this exact intent."""
+    """True when *permit* names this organisation and this exact intent.
+
+    The binding is compared field by field, never parsed out of the
+    idempotency key. A kind that carries a draft needs the permit to name the
+    same interaction, draft, version and content digest, and the network must
+    match too. An empty digest on either side is not a match.
+    """
     if permit is None:
         return False
     if str(permit.tenant_id) != str(ctx.tenant_id):
         return False
     if permit.action != intent.kind or permit.account != str(intent.target):
         return False
-    if permit.content_digest and permit.content_digest != intent.request_digest:
+    if permit.network != intent.network:
+        return False
+    if not intent.request_digest or permit.content_digest != intent.request_digest:
         return False
     now = datetime.now(timezone.utc)
     if not (permit.issued_at <= now < permit.expires_at):
         return False
-    parts = intent.idempotency_key.split(":")
-    if len(parts) == 3:
-        _action, interaction_id, version = parts
-        if permit.interaction_id and permit.interaction_id != interaction_id:
+    if intent.interaction_id is not None:
+        if permit.interaction_id != str(intent.interaction_id):
             return False
-        if version.isdigit() and permit.draft_version != int(version):
+    elif permit.interaction_id:
+        return False
+    if intent.draft_id is not None:
+        if permit.draft_id != str(intent.draft_id):
             return False
+        if permit.draft_version != intent.draft_version:
+            return False
+    elif permit.draft_id:
+        return False
+    if intent.draft_version and permit.draft_version != intent.draft_version:
+        return False
     return True
 
 

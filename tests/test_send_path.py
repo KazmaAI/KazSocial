@@ -22,19 +22,57 @@ from kazmax.modules.security.adapters.http import PinnedHttpClient
 from kazmax.modules.security.ports import OutboundRequest
 
 _ROOT = Path(__file__).resolve().parents[1] / "src" / "kazmax"
-_FLOWS = _ROOT / "modules" / "flows"
 _SHARED_ACTIONS = ("conversations.reply", "conversations.send_private")
+#: The only files that may write a shared action id, and why.
+_LITERAL_ALLOWED = {
+    "modules/conversations/kinds.py": "the shared actions are declared",
+    "modules/conversations/options.py": "their options name them",
+    "modules/networks/instagram/kinds.py": "the network binds them",
+    "modules/networks/messenger/kinds.py": "the network binds them",
+    "modules/networks/whatsapp/kinds.py": "the network binds them",
+    "modules/networks/x/kinds.py": "the network binds them",
+    "modules/networks/x/adapters/network.py": "the adapter checks permits and floors per action",
+    "options/gates.py": "the permit gate builds a sample proposal",
+    "testing/binding.py": "the binding check dispatches a module action",
+}
+#: The dispatcher's own callers: the send path, and the check that drives it.
+_DISPATCH_ALLOWED = {
+    "modules/flows/services/loop.py": 1,
+    "testing/binding.py": 2,
+}
+_SEND_METHODS = ("publish", "reply", "send_private", "delete")
 
 
-def _literal_files(root: Path) -> list[str]:
-    """Files under *root* that write a shared action id, outside loop.py's resolver."""
+def _mapping_lines(text: str) -> set[int]:
+    """The lines of the one action mapping in loop.py."""
+    lines: set[int] = set()
+    for name in ("_NETWORK_ACTION = {", "_DRAFT_ACTION = {"):
+        if name not in text:
+            continue
+        start = text.index(name)
+        end = text.index("}", start)
+        newline = chr(10)
+        lines.update(range(text[:start].count(newline) + 1, text[:end].count(newline) + 2))
+    return lines
+
+
+def _literal_offenders(root: Path) -> list[str]:
+    """Files that write a shared action id outside the allow-list.
+
+    Inside loop.py only the mapping may write one.
+    """
     found = []
     for path in sorted(root.rglob("*.py")):
-        if path.name == "loop.py" and path.parent.name == "services":
+        relative = path.relative_to(root).as_posix()
+        if relative in _LITERAL_ALLOWED:
             continue
         text = path.read_text(encoding="utf-8")
-        if any(f'"{action}"' in text or f"'{action}'" in text for action in _SHARED_ACTIONS):
-            found.append(path.relative_to(root).as_posix())
+        mapping = _mapping_lines(text) if relative.endswith("flows/services/loop.py") else set()
+        for number, line in enumerate(text.splitlines(), 1):
+            if number in mapping:
+                continue
+            if any(f'"{action}"' in line or f"'{action}'" in line for action in _SHARED_ACTIONS):
+                found.append(f"{relative}:{number}")
     return found
 
 
@@ -52,33 +90,79 @@ def _dispatch_callers(root: Path) -> list[str]:
     return found
 
 
-def test_only_the_resolver_writes_a_shared_action_id() -> None:
-    """No file in flows outside loop.py compares or builds a shared action literal."""
-    assert _literal_files(_FLOWS) == []
+def _direct_send_calls(root: Path) -> list[str]:
+    """Lines that call a network send method directly, outside the one dispatcher."""
+    import re
+
+    pattern = re.compile(r"\.(?:" + "|".join(_SEND_METHODS) + r")\(")
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith(("async def ", "def ")):
+                continue
+            if pattern.search(line):
+                found.append(f"{path.relative_to(root).as_posix()}:{number}")
+    return found
+
+
+def test_only_the_named_declarations_write_a_shared_action_id() -> None:
+    """Every file in src/kazmax is covered, with a short named allow-list."""
+    assert _literal_offenders(_ROOT) == []
 
 
 def test_the_literal_gate_has_a_negative_control(tmp_path: Path) -> None:
     sample = tmp_path / "module" / "services"
     sample.mkdir(parents=True)
     (sample / "other.py").write_text(
-        'if action == "conversations.send_private":\n    pass\n', encoding="utf-8",
+        'if action == "conversations.send_private":' + chr(10) + '    pass' + chr(10),
+        encoding="utf-8",
     )
-    assert _literal_files(tmp_path) == ["module/services/other.py"]
+    assert _literal_offenders(tmp_path) == ["module/services/other.py:1"]
+    loop = tmp_path / "loop" / "flows" / "services"
+    loop.mkdir(parents=True)
+    (loop / "loop.py").write_text(
+        '_NETWORK_ACTION = {' + chr(10)
+        + '    "a": "conversations.reply",' + chr(10)
+        + '}' + chr(10)
+        + 'if action == "conversations.reply":' + chr(10)
+        + '    pass' + chr(10),
+        encoding="utf-8",
+    )
+    assert _literal_offenders(tmp_path) == [
+        "loop/flows/services/loop.py:4", "module/services/other.py:1",
+    ]
 
 
-def test_perform_network_is_called_from_one_place() -> None:
-    """Every network call goes through the one dispatcher, called once."""
-    callers = _dispatch_callers(_FLOWS)
-    assert len(callers) == 1
-    assert callers[0].startswith("services/loop.py:")
+def test_perform_network_is_called_from_the_send_path_and_the_check() -> None:
+    """No other module can reach the network around the one dispatcher."""
+    callers = _dispatch_callers(_ROOT)
+    counted = {caller.split(":", 1)[0]: 0 for caller in callers}
+    for caller in callers:
+        counted[caller.split(":", 1)[0]] += 1
+    assert counted == _DISPATCH_ALLOWED
 
 
 def test_the_dispatch_gate_has_a_negative_control(tmp_path: Path) -> None:
     (tmp_path / "services").mkdir()
     (tmp_path / "services" / "loop.py").write_text(
-        "await perform_network(a, b, c)\nawait perform_network(a, b, c)\n", encoding="utf-8",
+        ("await perform_network(a, b, c)" + chr(10)) * 2, encoding="utf-8",
     )
     assert len(_dispatch_callers(tmp_path)) == 2
+
+
+def test_no_module_calls_a_send_method_directly() -> None:
+    """A send goes through perform_network, never around it."""
+    assert _direct_send_calls(_ROOT) == []
+
+
+def test_the_send_method_gate_has_a_negative_control(tmp_path: Path) -> None:
+    (tmp_path / "module").mkdir()
+    (tmp_path / "module" / "service.py").write_text(
+        "await adapter.reply(ctx, permit, account, post, content)" + chr(10)
+        + "async def reply(self):" + chr(10) + "    pass" + chr(10),
+        encoding="utf-8",
+    )
+    assert _direct_send_calls(tmp_path) == ["module/service.py:1"]
 
 
 def _registries(public=(), private=()) -> Registries:

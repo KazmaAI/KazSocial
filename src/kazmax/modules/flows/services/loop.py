@@ -748,11 +748,18 @@ class FlowService:
         await database.transaction(ctx, work)
 
     async def _apply_completion(self, ctx, event) -> bool:
+        """Handle one leased completion. False keeps it pending for a bounded retry.
+
+        An approved completion with no waiting run is not consumed: the run may
+        be stored a moment later. The lease counts attempts and records a
+        failure after the last one, so nothing is dropped silently. A closed
+        request is consumed even when there is no run: nothing will send.
+        """
         payload = _event_payload(event["payload"])
         status = str(payload.get("status") or "")
         subject = payload.get("subject_id")
         if subject is None:
-            return True
+            return False
         interaction_id = InteractionId(UUID(str(subject)))
         if status == "approved":
             return await self._resume_approved(ctx, interaction_id, payload, event["aggregate_id"])
@@ -772,29 +779,24 @@ class FlowService:
     async def _recover_approved(self, ctx, interaction_id, payload, request_id) -> bool:
         """The approval was claimed, or it no longer permits a send.
 
-        A missing journal row after the claim is sent once, through the
-        governor. A journal row settles the run and does not send again.
-        A request that no longer permits leaves the run for a replacement.
+        A journal row settles the run and does not send again. It is looked up
+        by the claimed decision's own draft version, never the latest one: a
+        version written after the send must not hide it. A missing journal row
+        after the claim is sent once, through the governor. A superseded or
+        inconsistent claim gets a recorded end state instead of waiting for
+        ever.
         """
         run = await self._waiting_run(ctx, interaction_id, payload)
         if run is None or run.draft_id is None:
-            return True
-        versions = await self._conversations.versions(ctx, run.draft_id)
-        latest = versions[-1]
-        if not versions:
-            return True
+            return False
         network_action = _network_action_for(self._registries, str(run.action_id))
         if network_action is None:
             await self._refuse_waiting(ctx, interaction_id, payload)
             return True
-        key = f"{network_action}:{interaction_id}:{latest.number}"
-        effect = await self._effect_status(ctx, key)
-        if effect is not None:
-            return await self._settle_recorded(ctx, run, effect, request_id)
-        if not await self._request_executed(ctx, request_id):
-            return True
+        if self._governor is None:
+            return False
         decision_id = await self._latest_allow(ctx, request_id)
-        if decision_id is None or self._governor is None:
+        if decision_id is None:
             return False
         try:
             decision = await self._governor._decisions.get(ctx, decision_id)
@@ -804,11 +806,20 @@ class FlowService:
             decision.draft_id != run.draft_id or decision.draft_version is None
             or not decision.content_digest
         ):
+            await self._end_waiting(ctx, run, FlowRunStatus.FAILED)
             return True
+        key = f"{network_action}:{interaction_id}:{decision.draft_version}"
+        effect = await self._effect_status(ctx, key)
+        if effect is not None:
+            return await self._settle_recorded(ctx, run, effect, request_id)
+        versions = await self._conversations.versions(ctx, run.draft_id)
         version = next(
             (item for item in versions if item.number == decision.draft_version), None,
         )
         if version is None or content_digest(version.text) != decision.content_digest:
+            await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
+            return True
+        if not await self._request_executed(ctx, request_id):
             return True
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         draft = await self._conversations.get_draft(ctx, run.draft_id)
@@ -819,6 +830,7 @@ class FlowService:
                 expected=(decision.draft_version, decision.content_digest),
             )
         except PolicyRefused:
+            await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
             return True
         try:
             await self._execute(ctx, record, waiting=run, claimed_decision=decision)
@@ -828,14 +840,10 @@ class FlowService:
             return True
         return True
 
-    async def _refuse_waiting(self, ctx, interaction_id, payload) -> None:
-        run = await self._waiting_run(ctx, interaction_id, payload)
-        if run is None:
-            return
+    async def _end_waiting(self, ctx, run, status: FlowRunStatus) -> None:
+        """Record the end of a waiting run that will not send, and release its slot."""
         try:
-            await self._store.finish_waiting(
-                ctx, run.id, run.decision_id, FlowRunStatus.REFUSED,
-            )
+            await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
         except ConfigError:
             return
         if run.answer_id is None or run.account_id is None:
@@ -845,6 +853,12 @@ class FlowService:
             await self._store.release_answer(
                 ctx, run.account_id, post_key, waiting_run_id=run.id,
             )
+
+    async def _refuse_waiting(self, ctx, interaction_id, payload) -> None:
+        run = await self._waiting_run(ctx, interaction_id, payload)
+        if run is None:
+            return
+        await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
 
     async def _waiting_run(self, ctx, interaction_id, payload):
         runs = await self._store.runs_for_interaction(ctx, interaction_id)
@@ -930,16 +944,21 @@ class FlowService:
 
         A card cannot be answered before its run exists. The request is opened
         for the record's own proposal, so the desk never names an action.
+        A retry after a crash between the steps finds the run and repeats only
+        the durable work: the request under its binding key and the cards under
+        the request-and-link key. The desk's journal skips a card already sent.
         """
         if self._approvals is None:
             raise PolicyRefused(
                 "A person must approve this first. يجب أن يعتمد شخص هذا أولا.", policy_id="approval",
             )
         runs = await self._store.runs_for_interaction(ctx, record.interaction.id)
-        if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
-            raise PolicyRefused(
-                "This reply is already waiting. هذا الرد ينتظر بالفعل.", policy_id="approval",
-            )
+        waiting = next(
+            (run for run in runs if run.status is FlowRunStatus.WAITING_FOR_APPROVAL), None,
+        )
+        if waiting is not None:
+            await self._resend_cards(ctx, record, waiting)
+            return waiting.id, None
         request_id = await self._approvals.open_request(
             ctx, record.interaction, record.draft, record.version, record.proposed(),
             policy_id=record.approval_policy_id,
@@ -961,6 +980,35 @@ class FlowService:
         )
         await self._release_inbound(ctx, record.interaction.id)
         return run_id, None
+
+    async def _resend_cards(self, ctx, record: SendRecord, waiting) -> None:
+        """The run exists; finish the request and the cards it did not send yet."""
+        if waiting.draft_id is None:
+            raise PolicyRefused(
+                "This waiting run names no draft. تشغيل الانتظار بلا مسودة.",
+                policy_id="approval",
+            )
+        draft = await self._conversations.get_draft(ctx, waiting.draft_id)
+        versions = await self._conversations.versions(ctx, waiting.draft_id)
+        if not versions:
+            raise PolicyRefused(
+                "This waiting run has no live version. تشغيل الانتظار بلا نسخة حية.",
+                policy_id="approval",
+            )
+        version = versions[-1]
+        proposed = ProposedAction(
+            action=draft.action, account_id=record.interaction.account_id,
+            interaction_id=record.interaction.id, person_id=record.interaction.person_id,
+            text=version.text, draft_id=draft.id, draft_version=version.number,
+        )
+        request_id = await self._approvals.open_request(
+            ctx, record.interaction, draft, version, proposed,
+            policy_id=record.approval_policy_id,
+        )
+        await self._approvals.send_card(
+            ctx, record.interaction, request_id, draft, version,
+        )
+        await self._release_inbound(ctx, record.interaction.id)
 
     async def _deliver(self, ctx, record: SendRecord, permit):
         """Claim, gate, dispatch and record one send. Returns what this call owns.
@@ -989,6 +1037,9 @@ class FlowService:
             request_digest=record.digest,
             summary="A reply through the effect journal.",
             workspace_id=record.account.workspace_id,
+            network=str(record.account.network),
+            interaction_id=interaction.id, draft_id=draft.id,
+            draft_version=version.number,
         )
         owned = {"value": False}
 
@@ -1159,7 +1210,12 @@ class FlowService:
             account_id=interaction.account_id, language=interaction.language,
         ))
         now = datetime.now(timezone.utc)
-        action = _DRAFT_ACTION.get(interaction.visibility, "conversations.reply")
+        action = _DRAFT_ACTION.get(interaction.visibility)
+        if action is None:
+            raise PolicyRefused(
+                "The interaction's visibility is not known. ظهور التفاعل غير معروف.",
+                policy_id="flows.visibility",
+            )
         draft = Draft(
             id=DraftId(new_id()), account_id=interaction.account_id, action=action,
             state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
