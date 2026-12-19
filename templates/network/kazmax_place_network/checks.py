@@ -179,3 +179,56 @@ def demo_capabilities() -> None:
 
 if __name__ == "guide_example":
     demo_capabilities()
+
+
+def demo_results() -> None:
+    """fetch_new returns FetchResult. An action returns EffectResult."""
+    from uuid import uuid4
+
+    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazmax.modules.conversations.ports import FetchResult
+
+    page = FetchResult(interactions=())
+    assert page.cursor is None
+    refused = EffectResult(outcome=Outcome.REFUSED, effect_id=uuid4())
+    assert refused.external_id is None
+    unknown = EffectResult(outcome=Outcome.UNKNOWN, effect_id=uuid4(), detail="timed out")
+    assert unknown.outcome is Outcome.UNKNOWN
+
+
+if __name__ == "guide_example":
+    demo_results()
+
+
+def demo_response() -> None:
+    """HttpClientPort.request returns OutboundResponse."""
+    from kazmax.modules.security.ports import OutboundResponse
+
+    response = OutboundResponse(
+        status=200, headers={"x-ratelimit-remaining": "9"}, body=b"{}",
+    )
+    assert response.status == 200
+    assert response.headers["x-ratelimit-remaining"] == "9"
+    assert response.body == b"{}"
+
+
+if __name__ == "guide_example":
+    demo_response()
+
+
+def demo_reason() -> None:
+    """FloorVerdict.reason is a Bilingual or None."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.modules.conversations.ports import FloorVerdict
+
+    silent = FloorVerdict("place.floor.one_rule", True)
+    assert silent.reason is None
+    refused = FloorVerdict(
+        "place.floor.one_rule", False, Bilingual("Not allowed.", "غير مسموح."),
+    )
+    assert refused.reason is not None
+    assert refused.reason.ar == "غير مسموح."
+
+
+if __name__ == "guide_example":
+    demo_reason()

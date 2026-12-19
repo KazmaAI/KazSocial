@@ -74,6 +74,45 @@ def test_the_simulator_keeps_text_inside_the_process() -> None:
     assert sim.publish("a reply") == "made-up-1"
 
 
+def demo_add_module() -> None:
+    """Add one module to an organisation that already has a profile."""
+    import json
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    written: list[str] = []
+
+    def query(sql: str) -> str:
+        """The organisation's settings and choices, as the database returns them."""
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return json.dumps([
+            {"key": key, "value": value}
+            for key, value in profiles["profiles.company"].settings
+        ])
+
+    resolved = add_module(
+        "i18n", profiles, modules, registries,
+        "00000000-0000-7000-8000-000000000010", written.append, query=query,
+    )
+    assert resolved.id
+    assert "kazmax_add_module" in written[0]
+    assert "governor.public_approval" not in written[0]
+
+
+if __name__ == "guide_example":
+    demo_add_module()
+
+
+def test_the_add_module_example_runs() -> None:
+    demo_add_module()
+
+
 def demo_walkthrough() -> None:
     """Wire one capability, build the registry, and fetch through it."""
     import asyncio

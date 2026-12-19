@@ -2289,6 +2289,27 @@ Still before wiring anything:
     and so is one created outside the modules. The row insert, the row
     security probe and the deletion proof run on the actual relations.
 
+    The Mastodon builder's guide gaps (`examples/mastodon/STUCK.md`, items
+    1 to 14 and 23) are answered in both guides, under "The answers a
+    builder needs" / «أجوبة يحتاجها الباني». Adding a module shows
+    `add_module`'s import path, every argument name and type, the `query`
+    contract and a runnable call against an organisation that already has the
+    Company profile, with four runnable fences from the network starter
+    (`demo_add_module` in its tests, and `demo_results`, `demo_response`,
+    `demo_reason` in its `checks.py`). The other answers: the check's empty and realistic
+    arguments; `NotWired` carries the adapter class's `option_id`; pure
+    `accept_challenge` and `receive` return `None` and `()`; the starter's
+    webhook header refuses everything until it proves a signature; the port's
+    own result types; a floor reads a setting from the adapter config, not
+    from `Context`; the token reference lives in the module's table and the
+    store arrives under `secrets`; `OutboundResponse` fields; `reason` is a
+    `Bilingual` or `None`; `options_on` leaves out private and non-actions;
+    "until" gates `start_connect` and `finish_connect`; `send_private`'s
+    conversation id is the stored thread, not a status id; "on 127.0.0.1" is a
+    request target or the check's database, not a listener; and a hyphenated
+    sample token is not renamed by the copy command. `examples/mastodon`
+    stays unchanged and still fails the check, as the record.
+
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
 options that change module (such as `behaviour.engagement.*`, which moves

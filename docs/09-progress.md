@@ -19,7 +19,13 @@ Step 13 is complete, including the return repair.
 Step 14 is open. The second outside review is recorded, unchanged, at
 `docs/reviews/2026-12-18-codex-second-review.md`. Every finding in it is
 settled, the eight critical ones, the twenty high ones and the twelve
-significant ones. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
+significant ones. Three parts of step 14 remain after that repair: the
+Mastodon builder's guide gaps, the first review's 37 findings that the
+second review judged partly or not settled, and an honest settlement table.
+The first part is done: both guides answer items 1 to 14 and 23 of
+`examples/mastodon/STUCK.md` under "The answers a builder needs" /
+«أجوبة يحتاجها الباني», with four runnable fences from the network starter.
+The other two parts start at "Where to pick up". Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
 for the account, the workspace and the flow's named policy. Another
 account's policy is not a candidate. A named policy that does not cover
 this account is refused, and two policies of equal specificity and
@@ -334,6 +340,18 @@ The agent's closed `RunTrigger` list is gone. A run stores a registered
 trigger id. The agent does not import flows.
 
 ## Where to pick up
+
+Step 14 has three remaining parts. Part 1, the Mastodon builder's guide
+gaps, is done (see "Where we are"). Part 2 is the first review's 37
+findings: for each one the second review judged "partly" or "not settled"
+(its section 1: 11 settled, 25 partly, 1 not settled), read the evidence,
+check the current code, and finish what is missing: a test that reproduces
+the remaining gap and fails first, then the fix. Where a later commit
+already closed it, name the test that proves it. Finding 3 (no working
+entry point for a newly declared action) deserves particular care. Part 3
+replaces the "Settlement" table below with an honest one, one line per
+item with a test name, plus a test that reads the table and fails when a
+named test does not exist.
 
 Step 13 commit 1 is done. The return repair follows it. `add_module` (`kazmax_add_module`) adds one
 installed module, the options its profile or the caller names, and the

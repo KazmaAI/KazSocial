@@ -676,6 +676,202 @@ if __name__ == "guide_example":
 معرّفا موقوفا، أو يطفئ قاعدة، أو يسمي معرّفا غير معروف، أو يضبط رقما فوق
 الحد في `settings.py`، يُرفض كما يُرفض ملف مدمج.
 
+### أجوبة يحتاجها الباني
+
+كل جواب هو القراءة الواحدة التي يقبلها الفحص.
+
+**إضافة وحدة إلى جهة لها ملف تعريف.** ناد
+`add_module` في `kazmax.modules.profiles.services.profiles`:
+`add_module(module_id, profiles, modules, registries, tenant_id, write, *,
+query, profile_id=None, options_on=None, settings=None, supplied=None,
+existing_modules=None, existing_options=None)`. `profiles` هو
+`load_registered(modules)`، و `registries` هو
+`registries_at_start(modules)`. `query(sql)` يشغّل عبارة واحدة ويرجع نصها:
+الخدمة تطلب
+`kazmax_tenant_settings_json(<معرّف الجهة>)::text` و
+`kazmax_tenant_option_choices_json(<معرّف الجهة>)::text`. `write(sql)`
+يستلم العبارة؛ تشغيلها خطوتك. مفتاح ضبطته الجهة مسبقا لا يُكتب مرة أخرى،
+بما في ذلك `governor.circuit.default` و `governor.public_approval`.
+المثال يضيف وحدة إلى جهة طبّقت `profiles.company`:
+
+```python runnable
+def demo_add_module() -> None:
+    """Add one module to an organisation that already has a profile."""
+    import json
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    written: list[str] = []
+
+    def query(sql: str) -> str:
+        """The organisation's settings and choices, as the database returns them."""
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return json.dumps([
+            {"key": key, "value": value}
+            for key, value in profiles["profiles.company"].settings
+        ])
+
+    resolved = add_module(
+        "i18n", profiles, modules, registries,
+        "00000000-0000-7000-8000-000000000010", written.append, query=query,
+    )
+    assert resolved.id
+    assert "kazmax_add_module" in written[0]
+    assert "governor.public_approval" not in written[0]
+
+
+if __name__ == "guide_example":
+    demo_add_module()
+```
+
+`apply_profile` بالشكل نفسه:
+`apply_profile(profile, profiles, modules, registries, tenant_id, write,
+reset=False, supplied=None)`. `reset` يبدل كل خيار وحدة وكل خيار.
+`supplied` يملأ المدخلات التي يعلنها الملف. بعد الإضافة، الإذن والدفتر هما
+مثال `outward_action` أعلاه، والإشارة المختلقة التي يجلبها المحاكي هي
+المثال العملي في القسم 4.
+
+**الوسائط الفارغة.** الفحص ينادي كل طريقة نقية بقيم فارغة:
+`body` هي `b""`، و `headers` و `query` هما `{}`، و `secret` هو `""`، وكل
+وسيطة أخرى `None`. وينادي كل طريقة منفذ أخرى بقيم واقعية، من أنواع المنفذ
+نفسها حيث يوجد نوع، وبعميل HTTP يسجّل تحت مفتاح الإعداد `http`. الوهمي
+يرفع `NotWired` في الحالتين، قبل أن يستخدم العميل. الطريقة الموصولة تجيب؛
+لا ترفع `NotWired` أبدا، والطريقة النقية لا ترفعه إطلاقا.
+
+**معرّف الخيار في `NotWired`.** هو `option_id` لصنف المحوّل، لا معرّف خيار
+الطريقة نفسها. `self._not_wired()` يفعل ذلك. خيار الطريقة قد يبقى موجودا،
+من أجل حالته.
+
+**`accept_challenge` و `receive`.** كلتاهما نقية. بلا مصافحة،
+`accept_challenge` يرجع `None`. وعندما لا يوجد ما يُقرأ، `receive` يرجع
+`()`. لا ترفعان `NotWired`، ولا تدّعيان أن ويب هوك تُحقّق.
+
+**رأس الويب هوك.** قالب الشبكة يقرأ `x-place-secret`، اسم العينة؛ أمر النسخ
+يترك الكلمة الموصولة كما هي (أدناه)، فغيّرها إلى رأس المنصة. يرجع false
+عندما يغيب الرأس، أو يكون فارغا، أو فراغا، أو موجودا بلا إثبات: الوهمي بلا
+فحص توقيع، فلا يقبل شيئا. عندما لا يكون للمنصة ويب هوك وارد، أبق ذلك
+الرفض ولا تخترع رأسا. قالب القناة يستلم السر المحلول كوسيطة `secret` ولا
+يقرأ رأسا.
+
+**أنواع النتيجة.** `fetch_new` يرجع
+`FetchResult(interactions, cursor=None)`. و `publish` و `reply` و
+`send_private` و `delete` و `reconcile` ترجع
+`EffectResult(outcome, effect_id, external_id=None, detail="")`. `outcome`
+هو `Outcome.DONE` أو `Outcome.REFUSED` أو `Outcome.UNKNOWN`: رفض القاعدة هو
+`REFUSED`، ومهلة بعد خروج الطلب هي `UNKNOWN`، لا طلب ثان. وهي في
+`kazmax.modules.conversations.ports` و `kazmax.kernel.effects`. لا تعرّف نوع
+نتيجتك الخاص؛ الفحص يرفضه.
+
+```python runnable
+def demo_results() -> None:
+    """fetch_new returns FetchResult. An action returns EffectResult."""
+    from uuid import uuid4
+
+    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazmax.modules.conversations.ports import FetchResult
+
+    page = FetchResult(interactions=())
+    assert page.cursor is None
+    refused = EffectResult(outcome=Outcome.REFUSED, effect_id=uuid4())
+    assert refused.external_id is None
+    unknown = EffectResult(outcome=Outcome.UNKNOWN, effect_id=uuid4(), detail="timed out")
+    assert unknown.outcome is Outcome.UNKNOWN
+
+
+if __name__ == "guide_example":
+    demo_results()
+```
+
+**من أين تقرأ القاعدة إعدادا مخزّنا.** لا تقرأه من `Context`: السياق يحمل
+الجهة والمساحة والفاعل واللغة والأثر والأذونات، ولا إعدادات. `check` نقية
+ولا تقرأ قاعدة بيانات. نص الجهة يصل إلى المحوّل عبر خريطة إعداده، الخريطة
+نفسها التي تحمل `http`، ويملأها منادي `build_registry`. المفتاح الناقص رفض،
+مثل القيمة الفارغة.
+
+**مرجع رمز الوصول.** الحساب المتصل لا يحمل رمزا؛ الشبكة تحفظ الرموز في
+الخزنة. جدول وحدتك الخاص، بمفتاح الحساب، يحمل مرجع `secret://<uuid>`.
+المحوّل يُبنى بخريطة الإعداد: `SecretStorePort` تحت المفتاح الذي يستخدمه
+التركيب (`secrets` في إثبات وقت التشغيل) و `HttpClientPort` تحت `http`.
+حلّل المرجع، ثم `await store.resolve(ctx, ref)`، ثم ناد `reveal` على القيمة.
+أرسل النص في الرأس فقط.
+
+**ماذا ترجع `HttpClientPort.request`.** `OutboundResponse`: `status` (عدد
+صحيح)، و `headers`، و `body` (بايتات)، و `peer_ip`، و `elapsed_ms`. اقرأ
+رؤوس `x-ratelimit-*` منها. المهلة ترفع `ConfigError`؛ أمسكها وأرجع
+`Outcome.UNKNOWN`، لا إعادة.
+
+```python runnable
+def demo_response() -> None:
+    """HttpClientPort.request returns OutboundResponse."""
+    from kazmax.modules.security.ports import OutboundResponse
+
+    response = OutboundResponse(
+        status=200, headers={"x-ratelimit-remaining": "9"}, body=b"{}",
+    )
+    assert response.status == 200
+    assert response.headers["x-ratelimit-remaining"] == "9"
+    assert response.body == b"{}"
+
+
+if __name__ == "guide_example":
+    demo_response()
+```
+
+**`FloorVerdict.reason`.** هو `Bilingual` أو `None`. الرفض يجوز أن يسمي
+قاعدته باللغتين. والسماح يجوز أن يتركه `None`.
+
+```python runnable
+def demo_reason() -> None:
+    """FloorVerdict.reason is a Bilingual or None."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.modules.conversations.ports import FloorVerdict
+
+    silent = FloorVerdict("place.floor.one_rule", True)
+    assert silent.reason is None
+    refused = FloorVerdict(
+        "place.floor.one_rule", False, Bilingual("Not allowed.", "غير مسموح."),
+    )
+    assert refused.reason is not None
+    assert refused.reason.ar == "غير مسموح."
+
+
+if __name__ == "guide_example":
+    demo_reason()
+```
+
+**`options_on` لخيار موصول ليس إجراء علنيا.** اذكر معرّف الوحدة وكل إجراء
+علني غير موقوف. `send_private` إجراء خاص، لا علني، و `fetch_new` ليس
+إجراء. اتركهما خارجا. وخيار الجدول والمساعد الخالص يبقيان خارجا أيضا.
+
+**`start_connect` و `finish_connect`.** «حتى» بوابة، لا منع. أبق كليهما
+`NotWired` قبل قراءة صفحة المنصة؛ وعندما تذكر المعاملات، وصّلهما بها. كلمة
+المرور ليست إعدادا أبدا.
+
+**`send_private` وإشارة مباشرة.** `conversation_external_id` هو المعرّف
+الخارجي للمحادثة المخزّنة (الخيط): `ReceivedInteraction.conversation_external_id`
+الذي أبلغت به عند الإدخال. ليس معرّف الحالة الأصل، وليس `in_reply_to_id`.
+أبلغ معرّف خيط المنصة (محادثة، دردشة) في ذلك الحقل. بدور الربط
+`conversation` يمرر وقت التشغيل ذلك المعرّف المخزّن؛ وبدور `person` يمرر
+المعرّف الخارجي للشخص بدلا منه. اربط الدور الذي يخاطبه محوّلك.
+
+**المحاكي و 127.0.0.1.** المحاكي يبقى في العملية ولا يفتح مقبسا. «على
+127.0.0.1» يعني `OutboundRequest` يسمي عنوانه ذلك المضيف (مع
+`allow_private=True`، كما تفعل العينة)، أو Postgres الذي يبدأه الفحص هناك.
+لا يعني أن محوّلك يستمع. الاختبار يجوز أن يشغّل مستمعا على 127.0.0.1؛
+المحوّل والمحاكي لا يربطان.
+
+**رأس العينة وأمر النسخ.** أمر النسخ يستبدل الرموز الكاملة للعينة:
+`PlacePort`، وكل صنف `Place` آخر، و `place_`، و `place.`، والكلمة `place`
+وحدها في مضيف أو مسار. الرمز الموصول بشرطة مثل `x-place-secret` ليس اسم
+عينة ويبقى. غيّر ذلك الرأس إلى رأس المنصة، أو احذفه عندما لا يكون للمنصة
+رأس. لا تبق اسما للعينة لا تستخدمه المنصة.
+
 ## 4. الاختبار
 
 من البيئة التي ثُبّتت فيها حزمتك:

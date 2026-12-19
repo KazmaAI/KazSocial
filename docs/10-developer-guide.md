@@ -728,6 +728,213 @@ profile that turns a held id on, turns a floor off, names an unknown id,
 or sets a number past the maximum in `settings.py` is refused the same
 way as a built-in profile.
 
+### The answers a builder needs
+
+Each answer is the one reading the check accepts.
+
+**Adding a module to an organisation that has a profile.** Call
+`add_module` in `kazmax.modules.profiles.services.profiles`:
+`add_module(module_id, profiles, modules, registries, tenant_id, write, *,
+query, profile_id=None, options_on=None, settings=None, supplied=None,
+existing_modules=None, existing_options=None)`. `profiles` is
+`load_registered(modules)`, and `registries` is
+`registries_at_start(modules)`. `query(sql)` runs one statement and
+returns its text: the service asks for
+`kazmax_tenant_settings_json(<tenant id>)::text` and
+`kazmax_tenant_option_choices_json(<tenant id>)::text`. `write(sql)`
+receives the statement; running it is your step. A key the organisation
+already set is not written again, including `governor.circuit.default` and
+`governor.public_approval`. The example adds a module to an organisation
+that already applied the Company profile:
+
+```python runnable
+def demo_add_module() -> None:
+    """Add one module to an organisation that already has a profile."""
+    import json
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    written: list[str] = []
+
+    def query(sql: str) -> str:
+        """The organisation's settings and choices, as the database returns them."""
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return json.dumps([
+            {"key": key, "value": value}
+            for key, value in profiles["profiles.company"].settings
+        ])
+
+    resolved = add_module(
+        "i18n", profiles, modules, registries,
+        "00000000-0000-7000-8000-000000000010", written.append, query=query,
+    )
+    assert resolved.id
+    assert "kazmax_add_module" in written[0]
+    assert "governor.public_approval" not in written[0]
+
+
+if __name__ == "guide_example":
+    demo_add_module()
+```
+
+`apply_profile` has the same shape:
+`apply_profile(profile, profiles, modules, registries, tenant_id, write,
+reset=False, supplied=None)`. `reset` replaces every module and option
+choice. `supplied` fills the inputs the profile declares. After the addition,
+the permit and the journal are the `outward_action` example above, and the
+made-up mention fetched through a simulator is the walkthrough in section 4.
+
+**Empty arguments.** The check calls each pure method with empty values:
+`body` is `b""`, `headers` and `query` are `{}`, `secret` is `""`, and every
+other argument is `None`. It calls every other port method with realistic
+values, of the port's own types where the port has one, and a recording HTTP
+client under the config key `http`. A stub raises `NotWired` in both cases,
+before it uses the client. A wired method answers; it never raises
+`NotWired`, and a pure method never raises it at all.
+
+**The option id on `NotWired`.** It is the adapter class's `option_id`, not
+the id of the method's own option. `self._not_wired()` does this. The
+method's option may still exist, for its status.
+
+**`accept_challenge` and `receive`.** Both are pure. With no handshake,
+`accept_challenge` returns `None`. When there is nothing to read, `receive`
+returns `()`. They do not raise `NotWired`, and they do not claim a webhook
+was verified.
+
+**The webhook header.** The network starter reads `x-place-secret`, the
+sample name; the copy leaves a hyphenated token alone (below), so rename it
+to the platform's header. It returns false when the header is absent, empty,
+blank, or present but unproved: a stub has no signature check, so it accepts
+nothing. When the platform has no inbound webhook, keep that refusal and do
+not invent a header. The channel starter receives the resolved secret as its
+`secret` argument and reads no header.
+
+**The result types.** `fetch_new` returns
+`FetchResult(interactions, cursor=None)`. `publish`, `reply`, `send_private`,
+`delete` and `reconcile` return
+`EffectResult(outcome, effect_id, external_id=None, detail="")`. `outcome` is
+`Outcome.DONE`, `Outcome.REFUSED` or `Outcome.UNKNOWN`: a floor refusal is
+`REFUSED`, and a timeout after the request left is `UNKNOWN`, never a second
+request. They are in `kazmax.modules.conversations.ports` and
+`kazmax.kernel.effects`. Do not define your own result type; the check
+refuses it.
+
+```python runnable
+def demo_results() -> None:
+    """fetch_new returns FetchResult. An action returns EffectResult."""
+    from uuid import uuid4
+
+    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazmax.modules.conversations.ports import FetchResult
+
+    page = FetchResult(interactions=())
+    assert page.cursor is None
+    refused = EffectResult(outcome=Outcome.REFUSED, effect_id=uuid4())
+    assert refused.external_id is None
+    unknown = EffectResult(outcome=Outcome.UNKNOWN, effect_id=uuid4(), detail="timed out")
+    assert unknown.outcome is Outcome.UNKNOWN
+
+
+if __name__ == "guide_example":
+    demo_results()
+```
+
+**Where a floor reads a stored setting.** It does not read one from
+`Context`: a context carries the tenant, the workspace, the actor, the
+locale, the trace and the permissions, and no settings. `check` is pure and
+reads no database. The organisation's text reaches the adapter through its
+config mapping, the same mapping that holds `http`, which the caller of
+`build_registry` fills. A missing key is a refusal, the same as an empty
+value.
+
+**The access token's reference.** A connected account holds no token; the
+network keeps tokens in the vault. Your module's own table, keyed by the
+account, holds the `secret://<uuid>` reference. The adapter is built with the
+config mapping: the `SecretStorePort` under the key the composition uses
+(`secrets` in the runtime proof) and the `HttpClientPort` under `http`. Parse
+the reference, `await store.resolve(ctx, ref)`, then call `reveal` on the
+value. Send the string only in the header.
+
+**What `HttpClientPort.request` returns.** `OutboundResponse`: `status` (an
+int), `headers`, `body` (bytes), `peer_ip` and `elapsed_ms`. Read the
+`x-ratelimit-*` headers from it. A timeout raises `ConfigError`; catch it and
+return `Outcome.UNKNOWN`, never a retry.
+
+```python runnable
+def demo_response() -> None:
+    """HttpClientPort.request returns OutboundResponse."""
+    from kazmax.modules.security.ports import OutboundResponse
+
+    response = OutboundResponse(
+        status=200, headers={"x-ratelimit-remaining": "9"}, body=b"{}",
+    )
+    assert response.status == 200
+    assert response.headers["x-ratelimit-remaining"] == "9"
+    assert response.body == b"{}"
+
+
+if __name__ == "guide_example":
+    demo_response()
+```
+
+**`FloorVerdict.reason`.** It is a `Bilingual` or `None`. A refusal may name
+its floor in both languages. An allowance may leave it `None`.
+
+```python runnable
+def demo_reason() -> None:
+    """FloorVerdict.reason is a Bilingual or None."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.modules.conversations.ports import FloorVerdict
+
+    silent = FloorVerdict("place.floor.one_rule", True)
+    assert silent.reason is None
+    refused = FloorVerdict(
+        "place.floor.one_rule", False, Bilingual("Not allowed.", "غير مسموح."),
+    )
+    assert refused.reason is not None
+    assert refused.reason.ar == "غير مسموح."
+
+
+if __name__ == "guide_example":
+    demo_reason()
+```
+
+**`options_on` for a wired option that is not a public action.** List the
+module id and each public action that is not held. `send_private` is a
+private action, not a public one, and `fetch_new` is not an action: leave
+both out. A table option and a pure helper stay out too.
+
+**`start_connect` and `finish_connect`.** "Until" is a gate, not a ban. Keep
+both `NotWired` before the platform's page is read; once it states the
+parameters, wire them with those parameters. A password is never a setting.
+
+**`send_private` and a direct mention.** `conversation_external_id` is the
+external id of the stored conversation (thread): the
+`ReceivedInteraction.conversation_external_id` you reported at intake. It is
+not the parent status id and not `in_reply_to_id`. Report the platform's
+thread id (a conversation, a chat) in that field. With the binding role
+`conversation` the runtime passes that stored id; with `person` it passes the
+person's external user id instead. Bind the role your adapter addresses.
+
+**The simulator and 127.0.0.1.** The simulator stays in the process and opens
+no socket. "On 127.0.0.1" means an `OutboundRequest` whose URL names that
+host (with `allow_private=True`, as the sample does), or the Postgres the
+check starts there. It does not mean your adapter listens. A test may run a
+listener on 127.0.0.1; the adapter and the simulator do not bind.
+
+**The sample header and the copy command.** The copy replaces whole sample
+tokens: `PlacePort`, every other `Place` class, `place_`, `place.`, and the
+bare word `place` in a host or a path. A hyphenated token such as
+`x-place-secret` is not a sample name and stays. Rename that header to the
+platform's own header, or remove it when the platform has none. Do not keep
+a sample name the platform does not use.
+
 ## 4. Testing
 
 From the environment where your package is installed:
