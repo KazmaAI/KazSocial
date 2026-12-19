@@ -1,0 +1,304 @@
+"""The module's own checks. No socket is opened."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from kazmax.kernel.errors import NotWired
+from kazmax_discord_channel.adapters.channel import DiscordChannel
+from kazmax_discord_channel.checks import empty_secret_refused, parse_custom_id
+from kazmax_discord_channel.ed25519 import sign, verify
+from kazmax_discord_channel.links import LinkCodes, hash_code
+from kazmax_discord_channel.simulator import DiscordChannelSimulator
+
+_SEED = bytes(range(32))
+_TIMESTAMP = "1700000000"
+_PUBLIC_KEY, _ = sign(_SEED, b"")
+_PUBLIC_HEX = _PUBLIC_KEY.hex()
+
+
+def _signed(body: bytes, timestamp: str = _TIMESTAMP) -> tuple[dict[str, str], bytes, str]:
+    _, signature = sign(_SEED, timestamp.encode("utf-8") + body)
+    headers = {
+        "X-Signature-Ed25519": signature.hex(),
+        "X-Signature-Timestamp": timestamp,
+    }
+    return headers, body, _PUBLIC_HEX
+
+
+class SimulatorHttp:
+    """An HttpClientPort whose other end is the in-process simulator."""
+
+    def __init__(self, simulator: DiscordChannelSimulator) -> None:
+        self.simulator = simulator
+        self.calls: list[object] = []
+
+    async def request(self, ctx: object, request: object) -> object:
+        del ctx
+        self.calls.append(request)
+        return self.simulator.receive(request)
+
+
+def _card(version: str = "1", draft: str = "draft-1") -> object:
+    from kazmax.modules.channels.ports import Button, OutgoingCard
+
+    return OutgoingCard(
+        title="Approve a draft",
+        body="made-up draft text",
+        buttons=(
+            Button("Approve", f"kazmax:{draft}:{version}:approve"),
+            Button("Reject", f"kazmax:{draft}:{version}:reject"),
+        ),
+    )
+
+
+def test_an_empty_secret_is_refused() -> None:
+    assert empty_secret_refused("") is True
+    adapter = DiscordChannel()
+    assert asyncio.run(adapter.verify_webhook({}, b"", "  ")) is False
+    assert asyncio.run(adapter.verify_webhook({}, b"", "secret://not-resolved")) is False
+
+
+def test_a_missing_header_is_refused() -> None:
+    adapter = DiscordChannel()
+    assert asyncio.run(adapter.verify_webhook({}, b"{}", _PUBLIC_HEX)) is False
+    assert asyncio.run(
+        adapter.verify_webhook({"X-Signature-Ed25519": "00"}, b"{}", _PUBLIC_HEX)
+    ) is False
+
+
+def test_bad_hex_and_wrong_lengths_are_refused() -> None:
+    adapter = DiscordChannel()
+    headers, body, _ = _signed(b"{}")
+    assert asyncio.run(adapter.verify_webhook(headers, body, "zz")) is False
+    assert asyncio.run(adapter.verify_webhook(headers, body, "00")) is False
+    assert asyncio.run(adapter.verify_webhook(headers, body, "")) is False
+
+
+def test_a_real_signature_is_accepted_and_a_tampered_body_is_not() -> None:
+    adapter = DiscordChannel()
+    headers, body, key = _signed(b'{"type": 1}')
+    assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
+    assert asyncio.run(adapter.verify_webhook(headers, body + b" ", key)) is False
+    changed = dict(headers)
+    changed["X-Signature-Timestamp"] = "1700000001"
+    assert asyncio.run(adapter.verify_webhook(changed, body, key)) is False
+
+
+def test_a_body_that_is_not_text_is_refused() -> None:
+    adapter = DiscordChannel()
+    headers, _, key = _signed(b"{}")
+    assert asyncio.run(adapter.verify_webhook(headers, "\xff".encode("latin-1"), key)) is False
+    assert asyncio.run(adapter.verify_webhook(headers, None, key)) is False
+
+
+def test_openssl_agrees_with_the_signature_check(tmp_path: object) -> None:
+    if shutil.which("openssl") is None:
+        pytest.skip("openssl is not installed")
+    from pathlib import Path
+
+    folder = Path(str(tmp_path))
+    key = folder / "key.pem"
+    public = folder / "public.pem"
+    message = folder / "message.bin"
+    signature = folder / "signature.bin"
+    message.write_bytes(b"made-up interaction body")
+    subprocess.run(
+        ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(key)],
+        check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER", "-out", str(public)],
+        check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["openssl", "pkeyutl", "-sign", "-inkey", str(key), "-rawin",
+         "-in", str(message), "-out", str(signature)],
+        check=True, capture_output=True,
+    )
+    raw = message.read_bytes()
+    der = public.read_bytes()
+    assert verify(der[-32:], raw, signature.read_bytes()) is True
+    assert verify(der[-32:], raw + b"x", signature.read_bytes()) is False
+
+
+def test_a_stub_method_raises_not_wired() -> None:
+    adapter = DiscordChannel()
+    with pytest.raises(NotWired) as caught:
+        asyncio.run(adapter.health(None, None))
+    assert caught.value.option_id == "discord.channel"
+
+
+def test_send_card_posts_once_and_records_the_bound_card() -> None:
+    sim = DiscordChannelSimulator()
+    http = SimulatorHttp(sim)
+    adapter = DiscordChannel({"http": http, "simulator": sim})
+    sent = asyncio.run(adapter.send_card(None, object(), "chat-1", _card()))
+    assert sent.chat_id == "made-up-chat"
+    assert sent.external_id
+    assert len(http.calls) == 1
+    request = http.calls[0]
+    assert request.url.startswith("https://127.0.0.1/")
+    assert request.allow_private is True
+    assert sim.cards[0]["draft_id"] == "draft-1"
+    assert sim.cards[0]["version"] == "1"
+
+
+def test_a_token_is_resolved_from_the_vault_and_only_used_in_the_header() -> None:
+    from kazmax.modules.security.ports import SecretValue
+
+    class FakeStore:
+        def __init__(self) -> None:
+            self.refs: list[object] = []
+
+        async def resolve(self, ctx: object, ref: object) -> object:
+            del ctx
+            self.refs.append(ref)
+            return SecretValue("made-up-token")
+
+    sim = DiscordChannelSimulator()
+    http = SimulatorHttp(sim)
+    store = FakeStore()
+    adapter = DiscordChannel({
+        "http": http,
+        "simulator": sim,
+        "secrets": store,
+        "token_ref": "secret://00000000-0000-7000-8000-0000000000aa",
+    })
+    asyncio.run(adapter.send_card(None, object(), "chat-1", _card()))
+    request = http.calls[0]
+    assert request.headers["Authorization"] == "Bot made-up-token"
+    assert "made-up-token" not in request.url
+    assert store.refs[0].uri() == "secret://00000000-0000-7000-8000-0000000000aa"
+
+
+def test_a_card_that_is_not_bound_is_refused() -> None:
+    from kazmax.modules.channels.ports import Button, OutgoingCard
+
+    sim = DiscordChannelSimulator()
+    adapter = DiscordChannel({"http": SimulatorHttp(sim), "simulator": sim})
+    unbound = OutgoingCard(title="Approve", body="text", buttons=(Button("Approve", "approve"),))
+    with pytest.raises(NotWired):
+        asyncio.run(adapter.send_card(None, object(), "chat-1", unbound))
+    disagreeing = OutgoingCard(
+        title="Approve",
+        body="text",
+        buttons=(
+            Button("Approve", "kazmax:draft-1:1:approve"),
+            Button("Reject", "kazmax:draft-1:2:reject"),
+        ),
+    )
+    with pytest.raises(NotWired):
+        asyncio.run(adapter.send_card(None, object(), "chat-1", disagreeing))
+    assert sim.cards == []
+
+
+def test_the_decision_names_the_version_the_card_showed() -> None:
+    sim = DiscordChannelSimulator()
+    sim.send_card(
+        "approve", "draft-1", "1", ("Approve", "Reject"),
+        ("kazmax:draft-1:1:approve", "kazmax:draft-1:1:reject"),
+    )
+    decision = sim.click(0, "Approve", "made-up-user-1")
+    assert decision == {
+        "draft_id": "draft-1", "version": "1",
+        "decision": "approve", "user_id": "made-up-user-1",
+    }
+    with pytest.raises(ValueError, match="unknown button"):
+        sim.click(0, "Maybe", "made-up-user-1")
+
+
+def test_a_link_code_works_once() -> None:
+    sim = DiscordChannelSimulator()
+    first = sim.issue_code("member-1")
+    second = sim.issue_code("member-2")
+    assert first != second
+    assert sim.redeem(first) == "member-1"
+    assert sim.redeem(second) == "member-2"
+    with pytest.raises(ValueError, match="unknown code"):
+        sim.redeem(first)
+    with pytest.raises(ValueError, match="code already outstanding"):
+        codes = LinkCodes()
+        codes.issue("member-1")
+        codes.issue("member-1")
+    assert hash_code("abc") == hash_code("abc") != "abc"
+
+
+def test_parse_webhook_reads_a_component_decision() -> None:
+    adapter = DiscordChannel()
+    assert asyncio.run(adapter.parse_webhook({}, b"")) == ()
+    assert asyncio.run(adapter.parse_webhook({}, b'{"type": 1}')) == ()
+    assert asyncio.run(adapter.parse_webhook({}, b"not json")) == ()
+    body = json.dumps({
+        "id": "made-up-interaction-1",
+        "type": 3,
+        "channel_id": "made-up-chat",
+        "member": {"user": {"id": "made-up-user-1"}},
+        "data": {"component_type": 2, "custom_id": "kazmax:draft-1:1:approve"},
+    }).encode("utf-8")
+    found = asyncio.run(adapter.parse_webhook({}, body))
+    assert len(found) == 1
+    assert found[0].draft_id == "draft-1"
+    assert found[0].draft_version == "1"
+    assert found[0].decision == "approve"
+    assert found[0].discord_user_id == "made-up-user-1"
+
+
+def test_the_registry_walkthrough_sends_a_card() -> None:
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+
+    sim = DiscordChannelSimulator()
+    adapter = DiscordChannel({"http": SimulatorHttp(sim), "simulator": sim})
+    registry = AdapterRegistry({}, {"discord.channel": adapter}, {}, {})
+    sent = asyncio.run(
+        registry.channel("discord.channel").send_card(None, object(), "chat-1", _card())
+    )
+    assert sent.chat_id == "made-up-chat"
+    assert sim.cards[0]["version"] == "1"
+
+
+def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    written: list[str] = []
+
+    def query(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return json.dumps([
+            {"key": key, "value": value}
+            for key, value in profiles["profiles.company"].settings
+        ])
+
+    resolved = add_module(
+        "discord.channel", profiles, modules, registries,
+        "00000000-0000-7000-8000-000000000010", written.append, query=query,
+        profile_id="discord.profile",
+    )
+    assert resolved.id
+    assert "kazmax_add_module" in written[0]
+    assert "governor.public_approval" not in written[0]
+    assert "governor.circuit.default" not in written[0]
+
+    sim = DiscordChannelSimulator()
+    adapter = DiscordChannel({"http": SimulatorHttp(sim), "simulator": sim})
+    registry = AdapterRegistry({}, {"discord.channel": adapter}, {}, {})
+    card = _card()
+    sent = asyncio.run(
+        registry.channel("discord.channel").send_card(None, object(), "chat-1", card)
+    )
+    assert sent.external_id
+    decision = sim.click(0, "Reject", "made-up-user-2")
+    assert decision["decision"] == "reject"
+    assert decision["version"] == "1"

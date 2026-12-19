@@ -1,0 +1,13 @@
+id = "discord.profile"
+version = "1"
+title_en = "Discord channel"
+title_ar = "قناة ديسكورد"
+
+modules = ["discord.channel"]
+
+options_on = ["discord.channel"]
+
+[[notices]]
+en = "A staff channel has no public interactions. Link a member with a one-time code; an approval card is bound to the draft version it shows."
+ar = "قناة الموظفين بلا تفاعلات علنية. اربط العضو برمز يستخدم مرة واحدة، وبطاقة الموافقة مرتبطة بنسخة المسودة التي تعرضها."
+source = "https://discord.com/developers/docs/interactions/overview"

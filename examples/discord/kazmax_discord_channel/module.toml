@@ -1,0 +1,9 @@
+id = "discord.channel"
+version = "0.1.0"
+title_en = "Discord channel"
+title_ar = "قناة ديسكورد"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "channels", "security"]
+prefixes = ["discord."]
+table_prefixes = ["discord_"]

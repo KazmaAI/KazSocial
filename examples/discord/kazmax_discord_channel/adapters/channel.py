@@ -1,0 +1,293 @@
+"""The Discord staff-channel adapter. Stub methods raise NotWired."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+
+from kazmax.kernel.base import Adapter
+from kazmax.modules.channels.ports import ChannelPort, SentMessage
+from kazmax_discord_channel.checks import (
+    MESSAGE_TEXT_MAX,
+    SIGNATURE_HEADER,
+    TIMESTAMP_HEADER,
+    card_binding,
+    empty_secret_refused,
+    header,
+    parse_custom_id,
+)
+from kazmax_discord_channel.ed25519 import verify as verify_ed25519
+from kazmax_discord_channel.http_call import post_json
+from kazmax_discord_channel.ports import DiscordDecision
+
+#: The loopback endpoint the simulator answers. A real deployment supplies
+#: Discord's webhook URL and a vault-backed token in the same config key.
+DEFAULT_ENDPOINT = "https://127.0.0.1/discord/webhooks/made-up/made-up"
+
+_BUTTON_STYLES = {"approve": 3, "reject": 4}
+
+
+class DiscordChannel(Adapter, ChannelPort):
+    """The Discord staff channel.
+
+    Config keys: ``http`` (an HttpClientPort), ``simulator`` (the in-process
+    Discord simulator), ``endpoint`` (the URL the adapter posts to) and
+    ``secrets`` (a SecretStorePort, for a token kept in the vault).
+    """
+
+    option_id = "discord.channel"
+
+    async def verify_webhook(self, headers, body, secret):
+        """Discord's Ed25519 signature over the timestamp and the body.
+
+        ``secret`` is the resolved application public key as hex. An empty or
+        blank secret is refused, and so is a ``secret://`` reference: it is not
+        the secret. A missing header is not an empty secret.
+        """
+        if not isinstance(secret, str) or secret.startswith("secret://"):
+            return False
+        if empty_secret_refused(secret):
+            return False
+        if not isinstance(headers, Mapping):
+            return False
+        signature = header(headers, SIGNATURE_HEADER)
+        timestamp = header(headers, TIMESTAMP_HEADER)
+        if not signature or not timestamp:
+            return False
+        if isinstance(body, bytes):
+            try:
+                text = body.decode("utf-8")
+            except UnicodeDecodeError:
+                return False
+        elif isinstance(body, str):
+            text = body
+        else:
+            return False
+        try:
+            key = bytes.fromhex(secret.strip())
+            signature_bytes = bytes.fromhex(signature)
+        except ValueError:
+            return False
+        if len(key) != 32 or len(signature_bytes) != 64:
+            return False
+        message = timestamp.encode("utf-8") + text.encode("utf-8")
+        return verify_ed25519(key, message, signature_bytes)
+
+    async def send_card(self, ctx, connection, chat_id, card):
+        """Send one approval card, bound to the draft version it shows."""
+        del connection
+        client = self.config.get("http")
+        if client is None:
+            self._not_wired()
+        buttons = tuple(getattr(card, "buttons", ()) or ())
+        binding = card_binding(buttons)
+        if binding is None:
+            self._not_wired()
+        draft_id, version = binding
+        title = str(getattr(card, "title", "") or "")
+        body = str(getattr(card, "body", "") or "")
+        text = f"{title}\n{body}" if title else body
+        footer = f"\ndraft {draft_id} · version {version}"
+        if len(text) + len(footer) > MESSAGE_TEXT_MAX:
+            raise ValueError("the card is longer than Discord allows")
+        components = [{
+            "type": 1,
+            "components": [
+                {
+                    "type": 2,
+                    "style": _BUTTON_STYLES.get(
+                        (parse_custom_id(getattr(button, "payload", "")) or ("", "", ""))[2],
+                        2,
+                    ),
+                    "label": getattr(button, "label", ""),
+                    "custom_id": getattr(button, "payload", ""),
+                }
+                for button in buttons
+            ],
+        }]
+        payload = {
+            "content": text + footer,
+            "components": components,
+            "allowed_mentions": {"parse": []},
+        }
+        simulator = self.config.get("simulator")
+        if simulator is not None:
+            simulator.send_card(
+                text,
+                draft_id,
+                version,
+                tuple(getattr(button, "label", "") for button in buttons),
+                tuple(getattr(button, "payload", "") for button in buttons),
+            )
+        headers = {"Content-Type": "application/json"}
+        token_ref = str(self.config.get("token_ref", ""))
+        if token_ref:
+            headers["Authorization"] = f"Bot {await self._resolve(ctx, token_ref)}"
+        url = str(self.config.get("endpoint", DEFAULT_ENDPOINT))
+        response = await post_json(
+            ctx,
+            client,
+            url,
+            json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+        )
+        status = getattr(response, "status", None)
+        if status == 429:
+            retry_after = header(getattr(response, "headers", {}) or {}, "retry-after")
+            raise RuntimeError(f"Discord rate-limited the card; Retry-After={retry_after}")
+        if not isinstance(status, int) or not 200 <= status < 300:
+            raise RuntimeError(f"Discord refused the card: {status}")
+        try:
+            answer = json.loads(getattr(response, "body", b"") or b"{}")
+        except (TypeError, ValueError):
+            answer = {}
+        if not isinstance(answer, dict):
+            answer = {}
+        return SentMessage(
+            external_id=str(answer.get("id", "")),
+            chat_id=str(answer.get("channel_id") or chat_id),
+        )
+
+    async def parse_webhook(self, headers, body):
+        """Read a component decision from a body the runtime already verified.
+
+        It reads nothing from an empty body and claims no verification.
+        """
+        del headers
+        if isinstance(body, bytes):
+            try:
+                text = body.decode("utf-8")
+            except UnicodeDecodeError:
+                return ()
+        elif isinstance(body, str):
+            text = body
+        else:
+            return ()
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return ()
+        if not isinstance(data, dict) or data.get("type") != 3:
+            return ()
+        payload = data.get("data")
+        if not isinstance(payload, dict):
+            return ()
+        custom_id = payload.get("custom_id")
+        parsed = parse_custom_id(custom_id)
+        if parsed is None:
+            return ()
+        user = data.get("user")
+        member = data.get("member")
+        if isinstance(member, dict) and isinstance(member.get("user"), dict):
+            user = member["user"]
+        return (DiscordDecision(
+            interaction_id=str(data.get("id", "")),
+            discord_user_id=str(user.get("id", "")) if isinstance(user, dict) else "",
+            channel_id=str(data.get("channel_id", "")),
+            custom_id=custom_id,
+            draft_id=parsed[0],
+            draft_version=parsed[1],
+            decision=parsed[2] or "unknown",
+        ),)
+
+    async def handshake(self, headers, query, body):
+        """Discord's PING is a POST interaction, not a handshake. Nothing to echo."""
+        del headers, query, body
+        return None
+
+    async def _resolve(self, ctx, reference: str) -> str:
+        """The value of a vault reference. The value is used, never stored."""
+        from kazmax.modules.security.ports import parse_secret_uri
+
+        store = self.config.get("secrets")
+        if store is None:
+            raise RuntimeError("no secret store configured")
+        ref = parse_secret_uri(reference)
+        if ref is None:
+            raise ValueError("not a vault reference")
+        value = await store.resolve(ctx, ref)
+        return value.reveal()
+
+    async def send_message(self, ctx, connection, chat_id, message):
+        del ctx, connection, chat_id, message
+        self._not_wired()
+
+    async def acknowledge(self, ctx, connection, callback_ref, text=None):
+        del ctx, connection, callback_ref, text
+        self._not_wired()
+
+    async def chat_info(self, ctx, connection, chat_id):
+        del ctx, connection, chat_id
+        self._not_wired()
+
+    async def connect(self, ctx, connection, webhook_url):
+        del ctx, connection, webhook_url
+        self._not_wired()
+
+    async def delete_message(self, ctx, connection, chat_id, external_id):
+        del ctx, connection, chat_id, external_id
+        self._not_wired()
+
+    async def delivery_status(self, ctx, connection, chat_id, external_id):
+        del ctx, connection, chat_id, external_id
+        self._not_wired()
+
+    async def disconnect(self, ctx, connection):
+        del ctx, connection
+        self._not_wired()
+
+    async def download_file(self, ctx, connection, file, max_bytes):
+        del ctx, connection, file, max_bytes
+        self._not_wired()
+
+    async def edit_message(self, ctx, connection, chat_id, external_id, message):
+        del ctx, connection, chat_id, external_id, message
+        self._not_wired()
+
+    async def health(self, ctx, connection):
+        del ctx, connection
+        self._not_wired()
+
+    async def leave_chat(self, ctx, connection, chat_id):
+        del ctx, connection, chat_id
+        self._not_wired()
+
+    async def open_direct_chat(self, ctx, connection, chat_user_id):
+        del ctx, connection, chat_user_id
+        self._not_wired()
+
+    async def react(self, ctx, connection, chat_id, external_id, emoji):
+        del ctx, connection, chat_id, external_id, emoji
+        self._not_wired()
+
+    async def register_commands(self, ctx, connection, commands):
+        del ctx, connection, commands
+        self._not_wired()
+
+    async def send_file(self, ctx, connection, chat_id, file):
+        del ctx, connection, chat_id, file
+        self._not_wired()
+
+    async def send_typing(self, ctx, connection, chat_id):
+        del ctx, connection, chat_id
+        self._not_wired()
+
+    async def start_receiving(self, ctx, connection):
+        del ctx, connection
+        self._not_wired()
+
+    async def start_thread(self, ctx, connection, chat_id, external_id, title):
+        del ctx, connection, chat_id, external_id, title
+        self._not_wired()
+
+    async def stop_receiving(self, ctx, connection):
+        del ctx, connection
+        self._not_wired()
+
+    async def update_card(self, ctx, connection, chat_id, external_id, card):
+        del ctx, connection, chat_id, external_id, card
+        self._not_wired()
+
+    async def user_info(self, ctx, connection, chat_user_id):
+        del ctx, connection, chat_user_id
+        self._not_wired()
