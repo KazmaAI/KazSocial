@@ -4632,3 +4632,127 @@ async def _held_option(ready: SimpleNamespace) -> None:
         await ready.migrator.fetch_text(
             f"select kazmax_option_enabled('{tenant}', '{held}')"
         )
+
+
+def test_a_live_delivery_is_not_reconciled_from_under_its_worker(
+    ready: SimpleNamespace,
+) -> None:
+    """A running effect is reconciled only after its lease, and never past a completion.
+
+    The review's failure: any pending or running effect could be reconciled at
+    once, so a slow send was recorded absent and its answer slot released while
+    it was still in progress. A check that waits on the worker's row lock sees
+    the completion and changes nothing.
+    """
+    run(_live_reconcile(ready))
+
+
+async def _live_reconcile(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    world = await _reconcile_org(ready, "live")
+    planted = await _plant_effect(
+        ready, world, status="running", external=None,
+        publication="pending", run="running",
+    )
+    early = _HeldReconcile(ready.vault._values[_APP_REF], external="too-early")
+    with pytest.raises(PolicyRefused):
+        await _host(world, early).settle(
+            world.ctx, "x.network", world.account_a, UUID(planted.effect),
+        )
+    assert early.calls == []
+    assert (await _effect_view(ready, world, planted))[0] == "running"
+
+    await ready.migrator.execute(
+        "update effect_journal set created_at = now() - interval '2 minutes' "
+        f"where id = '{planted.effect}'"
+    )
+    holder = await psycopg.AsyncConnection.connect(ready.vault._values[_APP_REF])
+    try:
+        await holder.execute(
+            "select set_config('kazmax.tenant_id', %s, false)", (world.tenant,),
+        )
+        await holder.execute(
+            "select id from effect_journal where id = %s for update", (planted.effect,),
+        )
+        late = _HeldReconcile(
+            ready.vault._values[_APP_REF], outcome=Outcome.REFUSED, external="absent-late",
+        )
+        task = asyncio.create_task(_host(world, late).settle(
+            world.ctx, "x.network", world.account_a, UUID(planted.effect),
+        ))
+        for _ in range(200):
+            if not task.done() and late.calls:
+                break
+            await asyncio.sleep(0.02)
+        assert late.calls and not task.done(), "the check did not wait on the worker's row"
+        await holder.execute(
+            "update effect_journal set status = 'done', external_id = 'landed' where id = %s",
+            (planted.effect,),
+        )
+        await holder.commit()
+        await task
+    finally:
+        await holder.close()
+    status, external, publication, published_as, run = await _effect_view(ready, world, planted)
+    assert (status, external, publication, published_as, run) == (
+        "done", "landed", "pending", "", "running",
+    )
+
+
+def test_a_failed_preflight_does_not_release_another_workers_claim(
+    ready: SimpleNamespace,
+) -> None:
+    """Worker A holds the claim; worker B refuses at its final gate and releases nothing.
+
+    The review's failure: ``_deliver`` returned a refusal without claiming an
+    answer, and its caller released the answer by account and post key. A had
+    not stored its run yet, so B deleted A's slot and another delivery key
+    could send.
+    """
+    run(_no_cross_release(ready))
+
+
+class _RefuseWhileSending(_RacingSender):
+    """Allows the first delivery's floors. Once it is in the network, refuses."""
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(
+            FloorVerdict(floor, not self.in_send.is_set() or index > 0)
+            for index, floor in enumerate(self._floors)
+        )
+
+
+async def _no_cross_release(ready: SimpleNamespace) -> None:
+    world = await _delivery_world(ready, "owner")
+    sender = _RefuseWhileSending(
+        tuple(
+            entry.id for entry in ready.started.registries.entries
+            if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+        ),
+        ready.vault._values[_APP_REF],
+    )
+    world.flows._network = sender
+    first = asyncio.create_task(world.flows._send(
+        world.ctx, world.interaction, world.draft, world.version, None,
+        "flows.answer", "conversations.reply",
+    ))
+    for _ in range(500):
+        if sender.in_send.is_set():
+            break
+        await asyncio.sleep(0.02)
+    assert sender.in_send.is_set()
+    _run_id, result = await world.flows._send(
+        world.ctx, world.interaction, world.draft, world.version, None,
+        "flows.answer", "conversations.reply",
+    )
+    assert result.outcome is Outcome.REFUSED
+    held = await ready.migrator.fetch_text(
+        "select count(*) from flow_answers "
+        f"where account_id = '{world.account_id}'"
+    )
+    assert held == "1", "the refused preflight released the live claim"
+    sender.release.set()
+    await first
+    assert sender.sent == [world.version.text]

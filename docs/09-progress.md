@@ -29,8 +29,10 @@ not own. The Settlement table now has one line per third-review finding
 ("Third 1" to "Third 40"), an `open` state, and the earlier lines the third
 review judged overstated are corrected to `partly` with what is missing.
 Third 8 (held option) and Third 9 (permit at the journal) are settled with
-tests; the rest say what is missing. Remaining for step 15: the
-route-by-violation test matrix and the two-connection races.
+tests; the rest say what is missing. Races 6 and 7 are proved with two connections
+(`test_a_live_delivery_is_not_reconciled_from_under_its_worker`,
+`test_a_failed_preflight_does_not_release_another_workers_claim`). Remaining
+for step 15: the route-by-violation test matrix and race 11.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
@@ -681,7 +683,7 @@ reads this table: every item appears once, and every test it names exists.
 | Third 3 | partly | The governor takes the flow's approval mode and named policy; the ASK is proved; a matching approved request for a requiring flow is not yet. | test_a_flow_that_requires_approval_is_never_allowed_alone |
 | Third 4 | partly | Visibility, use, method, role and template are resolved once and applied to every private action; no test yet runs a module's own private action through each rule. | - |
 | Third 5 | partly | The transport raises DeliveryNotStarted or DeliveryUnknown and the loop records anything unproven as UNKNOWN; the full failure matrix is not yet tested. | test_the_transport_says_not_sent_or_may_have_been_sent |
-| Third 6 | partly | Reconciliation of a pending or running effect needs an expired lease in SQL and both services; no test yet overlaps it with completion. | - |
+| Third 6 | settled | A live effect is not reconciled, and a check that waits on the worker's row lock sees the completion and changes nothing. | test_a_live_delivery_is_not_reconciled_from_under_its_worker |
 | Third 7 | partly | Delivery returns claim ownership and release_answer checks the owner and the journal state; no test yet races a failing preflight against a live claim. | - |
 | Third 8 | settled | Installing rules turns an enabled held option off, the read path excludes it, and a disagreement refuses every read. | test_a_held_option_is_turned_off_and_never_operational |
 | Third 9 | settled | EffectService refuses a permit-requiring kind without a bound permit before the journal, and staff kinds still run without one. | test_an_effect_that_needs_a_permit_does_not_run_without_one |
@@ -1030,6 +1032,13 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 15 part A, the races for findings 6 and 7, two
+  connections each. A running effect is reconciled only after its lease, and
+  a check waiting on the worker's row lock sees the completion and changes
+  nothing (Third 6, settled). A refused preflight does not release another
+  worker's live answer slot (Third 7, partly: the journal-state condition is
+  not separately tested). The schema loaded. Next: the route-by-violation
+  matrix and race 11.
 - **19 Dec 2026**, step 15 part A, the settlement table. One line per finding
   of the third review ("Third 1" to "Third 40"); the table gains an `open`
   state. The lines the third review judged overstated are corrected: 16 of
@@ -1041,8 +1050,8 @@ Two things to know about the tools:
   (`test_an_effect_that_needs_a_permit_does_not_run_without_one`).
   `tests/test_settlement_table.py` knows the Third family and the `open`
   state. 10 tests added in `tests/test_send_path.py` in this step. The
-  catalogue is unchanged (2,700 options). Next: the route-by-violation matrix
-  and the two-connection races 6, 7 and 11.
+  catalogue is unchanged (2,700 options). Races 6 and 7 pass with two connections. Next:
+  the route-by-violation matrix and race 11.
 - **19 Dec 2026**, the deletion proof no longer trusts a module's word. A
   module could list its `body` column in `fixtures.ROWS` and the proof
   dropped it, so a deleted post was never shown cleared. `ROWS` now supplies
