@@ -25,10 +25,8 @@ second review judged partly or not settled, and an honest settlement table.
 The first part is done: both guides answer items 1 to 14 and 23 of
 `examples/mastodon/STUCK.md` under "The answers a builder needs" /
 «أجوبة يحتاجها الباني», with four runnable fences from the network starter.
-Part 2 has begun: the first review's finding 3 is settled
-(`test_an_outside_modules_own_action_runs_through_the_flow`), and finding
-33 for the Arabic title
-(`test_an_accepted_arabic_title_is_not_rewritten`). Part 3 is done: the
+Part 2 is done: every one of the first review's 37 findings is settled
+or recorded as debt, and so is every one of the second review's 40. Part 3 is done: the
 Settlement table below is one line per item, with a state and the test that
 proves it, and `tests/test_settlement_table.py` fails when a named test does
 not exist. A later review of that work found two defects, now settled in one
@@ -268,7 +266,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,153 pass, including the schema load when
+- **Tests:** 2,163 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -589,8 +587,8 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 7 | settled | Every declared floor denies a well-formed proposal. | test_floors_check_and_capabilities_answer |
 | Codex 8 | settled | The desk's default link store is PostgresChannelLinks, and the SQL it writes lands in channel_links. | test_the_desk_links_through_the_postgres_store |
 | Codex 9 | settled | A channel package declares its capabilities in its own kinds.py, the desk reads them for the connection's adapter, and the central map is only the built-in fallback. | test_a_channel_declares_its_own_capabilities |
-| Codex 10 | partly | The apply_profile and add_module calls are documented; the documented calls have no test of their own. | test_applying_a_profile_records_its_set_and_a_missing_module_writes_nothing |
-| Codex 11 | partly | The starter profile sets the governor but names no flow, agent, channel or model, so it cannot run the path alone. | test_each_template_installs_and_checks_clean |
+| Codex 10 | settled | The starter demo applies the Government profile with load_registered, apply_profile, the organisation id, the writer and supplied; both guides quote it and the fence test runs it. | test_guide_examples_run_and_come_from_the_templates |
+| Codex 11 | settled | The starter profile names flows, agent, channels and models and turns a local model on, so the reply path runs on a fresh organisation. | test_the_starter_profile_can_run_the_path_alone |
 | Codex 12 | settled | Tenant routing is wired and composed: a webhook key resolves to its organisation before a Context exists, and both guides document it. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 13 | settled | Neither starter runs a demo at import. | test_each_template_installs_and_checks_clean |
 | Codex 14 | settled | The gate rejects NotWired from a pure method. | test_a_pure_method_answers_and_a_send_before_not_wired_is_caught |
@@ -605,18 +603,18 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 23 | settled | Row security covers select, insert, update and delete on the real relations, and a refusal that is not row security is reported, not counted as isolation. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
 | Codex 24 | debt | The socket guard, the isolate patches and the SDK and permit gates run on the module. Journal use cannot be exercised at the adapter boundary: the journal belongs to the runtime, and test_step11_proof proves its row end to end. | test_an_outside_import_and_a_made_permit_fail_the_check |
 | Codex 25 | settled | The container name is unique to the run and only that run's container is removed. | test_an_existing_container_name_is_not_removed |
-| Codex 26 | partly | Intake is implemented and the guide states polling, webhook and stream; the full intake walkthrough is still missing. | - |
-| Codex 27 | partly | The private send checks account, person, draft, thread, opt-out, window and template; the guide does not name every check. | - |
+| Codex 26 | settled | Both guides walk from fetch_new or the webhook to the stored thread, the pending work row, the cursor and the flow run; the runtime steps are proved in test_runtime_repair. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
+| Codex 27 | settled | Both guides list every check before a private send: module, option, account and connection; account and author; draft and thread; opt-out and restriction; window and template; floors. The runtime checks are proved by the Second 14 tests. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
 | Codex 28 | settled | reconcile may stay unknown, and the journal's conversion is documented and tested. | test_reconciliation_maps_done_refused_and_unknown |
-| Codex 29 | partly | Reply is public in the starter; it still advertises private messages and deletion without matching action ids. | - |
+| Codex 29 | settled | capabilities advertises only what is declared and bound; private messages and deletion are false until their action ids exist. The guide maps shared and platform action ids. | test_an_advertised_capability_has_a_declared_action |
 | Codex 30 | settled | An adapter that implements both ports is checked as a channel, and a channel declares no network id, kind or floor. | test_a_channel_that_also_implements_network_port_is_refused |
 | Codex 31 | debt | Layer, kernel, fingerprint, anchor, async, intake and the port's parameter defaults are checked, and a record naming a table no module creates is reported. A dataclass in ports.py with no table annotation stays silent: it cannot be told from a value object without a marker, and a marker would rewrite dozens of frozen contracts. | test_a_required_argument_where_the_port_has_a_default_is_refused |
 | Codex 32 | settled | Both the built-in validator and the check refuse a network profile that enables no action, for the same English reason; one action clears it. An addition restores what a removal turned off, so it is not held to that rule. | test_a_network_profile_that_enables_no_action_is_refused |
 | Codex 33 | settled | Broken names, prefixes and quoted titles are refused; the developer's Arabic title is no longer rewritten. | test_an_accepted_arabic_title_is_not_rewritten |
 | Codex 34 | settled | acknowledge takes an optional text, and the simulator issues and spends fresh codes. | test_a_literal_staff_code_is_refused |
-| Codex 35 | partly | The guide has prerequisites, migration names, the wheel and a clean install; some commands mix roots and the channel path is thin. | test_a_published_wheel_installs_from_a_local_path |
+| Codex 35 | settled | The wheel is installed in a clean uv environment from the KazmaX wheel, with no source checkout, and the check runs clean; the guide gives one root for every command and the channel commands. | test_a_published_wheel_installs_from_a_local_path |
 | Codex 36 | settled | Held ids, the outside package, consent, the header and the tombstone columns each have one reading, and the guides do not prescribe what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
-| Codex 37 | partly | The five discrepancies are corrected and the fences match; the Arabic diagnostic fallback still says to read the English line. | - |
+| Codex 37 | settled | The five discrepancies are corrected and the fences match; each problem of a broken module has its own Arabic statement and remedy. An unexpected exception still uses the fallback. | test_every_problem_of_a_broken_module_has_its_own_arabic |
 | Second 1 | settled | A flow evaluates every condition and dispatches its own action; a private interaction is not published, and a module's own action runs there only when declared private. | test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply, test_a_modules_own_action_runs_private_only_when_it_says_so |
 | Second 2 | settled | An approval binds the account, action, interaction, draft, version and digest, and is claimed before the send. | test_an_approval_of_one_draft_does_not_send_another |
 | Second 3 | settled | One delivery claims the answer slot and the journal before the send; a stale row is reconciled. | test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
@@ -653,7 +651,7 @@ reads this table: every item appears once, and every test it names exists.
 | Second 34 | settled | The desk reads its own connection's links, counts only linking requests in a window, and clears it on a verified link. | test_a_reviewer_beyond_the_first_page_still_gets_a_card, test_ordinary_text_does_not_use_up_linking_attempts, test_an_attempt_window_resets_and_a_verified_link_clears_it |
 | Second 35 | settled | The card is localised and a text decision passes the same check as a button. | test_a_card_is_localised_and_falls_back_to_text_decisions, test_a_text_decision_decides_like_a_button_press |
 | Second 36 | settled | Both guides give the pure-method matrix and none prescribes what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
-| Second 37 | partly | The documented pair runs together and the intake matrix is stated; the Arabic diagnostic fallback remains. | - |
+| Second 37 | settled | The documented pair runs together, the intake matrix is stated, and the fallback no longer stands for a problem the check can name. | test_every_problem_of_a_broken_module_has_its_own_arabic |
 | Second 38 | settled | Both guides walk from the starter to a working path, and the fences run. | test_guide_examples_run_and_come_from_the_templates |
 | Second 39 | settled | The decided numbers are packaged with a version, so the check needs no checkout. | test_the_packaged_decisions_match_the_document |
 | Second 40 | settled | The check reads the schema catalogue around each migration and refuses an unaccounted relation. | test_every_migration_applies_in_discover_order |
@@ -971,6 +969,18 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 14, Group 3 of the partly findings, both guides
+  together. Codex 10: the starter demo applies the Government profile with
+  every argument, quoted in both guides. Codex 11: the starter profile names
+  flows, agent, channels and models and turns a local model on. Codex 26 and
+  27: both guides walk through intake and list every private-send check.
+  Codex 29: capabilities advertises only declared, bound actions. Codex 35:
+  the wheel test installs in a clean uv environment with no source checkout,
+  and the guide gives one root and the channel commands. Codex 37 and
+  Second 37: a broken module's problems each get their own Arabic statement
+  and remedy. 2,163 tests. 2,700 options, 117 wired. The schema loaded.
+  Next: nothing in the 17; the STUCK items marked partly wait for the next
+  outside builder.
 - **19 Dec 2026**, step 14, Group 2 of the partly findings. Codex 20: a
   module's optional `fixtures.py` supplies values for constrained columns,
   and a text column it names is not treated as a content copy; a starter

@@ -6,13 +6,16 @@ title_ar = "مكان"
 # Naming the module turns on the modules it requires.
 # A network profile sets the governor circuit and the public approval.
 # The starter uses the closed circuit and required approval.
-modules = ["place.network", "governor"]
+# The path needs the flow engine, the agent that drafts, a staff channel and a
+# model. A local model is on; an outside one is not.
+modules = ["place.network", "governor", "flows", "agent", "channels", "models"]
 
 # Floors are not listed. Held ids are not listed. Both stay as declared.
 options_on = [
     "place.network",
     "place.publish",
     "place.reply",
+    "model.provider.ollama",
 ]
 
 # The organisation supplies the address. The profile does not invent one.

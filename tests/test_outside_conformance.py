@@ -984,3 +984,40 @@ def test_a_required_argument_where_the_port_has_a_default_is_refused(tmp_path: P
     module, installed = _load(tmp_path, "kx_conf_default", "sample.channel")
     found = channel_problems(module, installed)
     assert any("wrong port signature" in item for item in found), found
+
+
+def test_every_problem_of_a_broken_module_has_its_own_arabic(tmp_path: Path) -> None:
+    """The Arabic diagnostic is a statement and a remedy, never the English line.
+
+    The fallback «راجع السطر الإنجليزي» is not an answer. A problem the check
+    can name has its own Arabic sentence and what to do.
+    """
+    from kazmax.testing.check import explain
+
+    _network(tmp_path, "kx_conf_arabic")
+    kinds = tmp_path / "kx_conf_arabic" / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + "\nimport httpx\n"
+        "from kazmax.kernel.permit import Permit\n"
+        "\n"
+        "def _made():\n"
+        "    return Permit()\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / "kx_conf_arabic" / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    old = "return tuple(NetworkFloor(item.id, item.title, ('sample.publish',)) for item in FLOORS)"
+    assert old in text
+    adapter.write_text(
+        text.replace(old, "return tuple(FloorVerdict(item.id, False) for item in FLOORS)", 1),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_conf_arabic", "sample.network")
+    found = network_problems(module, installed)
+    assert any("outside packages only in adapters" in item for item in found), found
+    assert any("did not return NetworkFloor" in item for item in found), found
+    for problem in found:
+        item = explain(problem)
+        assert item.ar != "لا يطابق هذا العقد. راجع السطر الإنجليزي.", problem
+        assert item.do_ar, problem

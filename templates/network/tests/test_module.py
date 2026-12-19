@@ -113,6 +113,32 @@ def test_the_add_module_example_runs() -> None:
     demo_add_module()
 
 
+def demo_apply_profile() -> None:
+    """Apply one profile to an organisation. The input it declares is supplied."""
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    written: list[str] = []
+    apply_profile(
+        profiles["profiles.government"], profiles, modules, registries,
+        "00000000-0000-7000-8000-000000000010", written.append,
+        supplied={"privacy.residency.region": "sa"},
+    )
+    assert "kazmax_apply_profile" in written[0]
+
+
+if __name__ == "guide_example":
+    demo_apply_profile()
+
+
+def test_the_apply_profile_example_runs() -> None:
+    demo_apply_profile()
+
+
 def demo_walkthrough() -> None:
     """Wire one capability, build the registry, and fetch through it."""
     import asyncio

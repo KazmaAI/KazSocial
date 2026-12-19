@@ -142,3 +142,20 @@ def test_the_guides_do_not_instruct_what_the_check_refuses() -> None:
     for language, rows in matrix.items():
         for row in rows:
             assert row in guides[language], (language, row)
+
+
+def test_the_guides_walk_through_intake_and_name_each_private_send_check() -> None:
+    """Both guides have the steps, in their own language.
+
+    The runtime proves each step; this reads the two guides so neither falls
+    behind the other, or behind the code.
+    """
+    en = (ROOT / "docs" / "10-developer-guide.md").read_text(encoding="utf-8")
+    ar = (ROOT / "docs" / "10-developer-guide.ar.md").read_text(encoding="utf-8")
+    for word in ("fetch_new", "observe_person", "advance_intake", "Host.poll"):
+        assert word in en, word
+        assert word in ar, word
+    for word in ("opted out", "reply window", "template"):
+        assert word in en, word
+    for word in ("لم ينسحب", "نافذة الرد", "قالب"):
+        assert word in ar, word

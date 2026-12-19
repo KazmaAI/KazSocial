@@ -180,21 +180,26 @@ def test_a_published_wheel_installs_from_a_local_path(tmp_path: Path) -> None:
     assert any(name.endswith("module.toml") for name in names)
     assert any(name.endswith(".sql") for name in names)
     assert any(name.startswith("kazmax_river_network/profiles/") and name.endswith(".toml") for name in names)
+    clean = tmp_path / "clean"
+    made = _run(["uv", "venv", str(clean)])
+    assert made.returncode == 0, (made.stdout + made.stderr)[-2000:]
+    clean_python = clean / ("Scripts" if os.name == "nt" else "bin") / (
+        "python.exe" if os.name == "nt" else "python"
+    )
+    core = tmp_path / "core"
+    core.mkdir()
+    built_core = _run(["uv", "build", "--wheel", "--out-dir", str(core), str(_ROOT)])
+    assert built_core.returncode == 0, (built_core.stdout + built_core.stderr)[-2000:]
+    core_wheel = next(core.glob("*.whl"))
+    for wheel in (core_wheel, found[0]):
+        installed = _run(["uv", "pip", "install", "--python", str(clean_python), str(wheel)])
+        assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    if probe.returncode == 0:
-        install = [python, "-m", "pip", "install", "--no-deps", str(found[0])]
-    else:
-        install = ["uv", "pip", "install", "--python", python, "--no-deps", str(found[0])]
-    installed = _run(install)
-    assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
-    try:
-        checked = _run([python, "-m", "kazmax.testing", "river.network"], _cp1252(env))
-        assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
-        assert "No problems." in checked.stdout
-        assert "Migrations applied on kazmax-module-check-" in checked.stdout
-    finally:
-        _run(_uninstall_command(python, "kazmax-river-network"))
+    env.pop("PYTHONPATH", None)
+    checked = _run([str(clean_python), "-m", "kazmax.testing", "river.network"], _cp1252(env))
+    assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
+    assert "No problems." in checked.stdout
+    assert "Migrations applied on kazmax-module-check-" in checked.stdout
 
 
 def _copy(dest: Path, kind: str, name: str) -> None:
@@ -389,6 +394,61 @@ def test_a_profile_needs_a_version_and_a_module_needs_a_profile(tmp_path: Path) 
     module, installed = _load(dest, "elm.network", "kazmax_elm_network")
     found = profile_problems(module, installed)
     assert any("no profile" in item for item in found), found
+
+
+def test_an_advertised_capability_has_a_declared_action(tmp_path: Path) -> None:
+    """A capability said true is backed by an action kind and a runtime binding.
+
+    Otherwise the network advertises a private send or a delete it cannot do.
+    """
+    import asyncio
+    import importlib
+
+    from kazmax.kernel.registry import RegistryKind, declarations
+    from kazmax.modules.conversations.ports import NetworkPort
+    from kazmax.testing.support import adapter_subclasses
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "reed")
+    module, _installed = _load(dest, "reed.network", "kazmax_reed_network")
+    adapter_cls = adapter_subclasses(module, NetworkPort)[0]
+    caps = asyncio.run(adapter_cls().capabilities(None, None))
+    kinds = importlib.import_module("kazmax_reed_network.kinds")
+    bindings = tuple(getattr(kinds, "ACTION_METHODS", ()))
+    found, _problems = declarations(module)
+    private = {
+        item.id for kind, item in found if kind is RegistryKind.PRIVATE_ACTIONS
+    }
+    if caps.private_messages:
+        assert any(
+            action in private and role in {"person", "conversation"}
+            for action, _method, role in bindings
+        ), bindings
+    if caps.deletes:
+        assert any(method == "delete" for _action, method, _role in bindings), bindings
+    if caps.public_replies or caps.public_posts:
+        assert bindings, "a public capability needs a binding"
+
+
+def test_the_starter_profile_can_run_the_path_alone(tmp_path: Path) -> None:
+    """The starter profile names the flow engine, the agent, a channel and a model.
+
+    Without them the advertised reply path cannot run on a fresh organisation.
+    """
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import examine, load_registered
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "pine")
+    _module, installed = _load(dest, "pine.network", "kazmax_pine_network")
+    registries = registries_at_start(installed)
+    profiles = load_registered(installed)
+    found, resolved = examine(profiles["pine.profile"], profiles, installed, registries)
+    assert found == ()
+    assert resolved is not None
+    for needed in ("flows", "agent", "channels", "models"):
+        assert needed in resolved.modules, needed
+    assert "model.provider.ollama" in resolved.options_on
 
 
 def test_a_network_with_no_floors_is_refused(tmp_path: Path) -> None:

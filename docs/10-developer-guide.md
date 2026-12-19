@@ -119,6 +119,8 @@ check:
 ```text
 .venv\Scripts\python.exe -m pip install --no-deps river
 .venv\Scripts\python.exe -m kazmax.testing river.network
+.venv\Scripts\python.exe -m pip install --no-deps river-channel
+.venv\Scripts\python.exe -m kazmax.testing riverch.channel
 ```
 
 A channel copy uses its own prefix. For the sample command that writes
@@ -180,12 +182,14 @@ it off until reset. A module the organisation turned off
 (`kept_floors` false) does not come back until reset. A module that another
 enabled module requires stays on.
 
-Run the package's own tests with the environment's pytest, from the
-package directory. The repository's pytest discovery reads `tests` at
-the KazmaX root, so pass the package path:
+Run the package's own tests with the environment's pytest. The
+repository's pytest discovery reads `tests` at the KazmaX root, so run
+from the root and pass the package path (from inside the package, pass
+`.` instead):
 
 ```text
 .venv\Scripts\python.exe -m pytest river
+.venv\Scripts\python.exe -m pytest river-channel
 ```
 
 Publish a wheel from that directory and install the wheel, not the
@@ -449,6 +453,29 @@ What the runtime does with each intake:
 
 A stream-only network passes the declaration check and receives nothing
 from the runtime. Use polling or a webhook for a path that runs.
+
+**Intake, step by step.** `Host.poll` (or `Host.webhook`) is the one path
+from a platform event to a flow run:
+
+1. `fetch_new(ctx, account_id, cursor)` (polling), or `verify_webhook` then
+   `receive(headers, body)` (webhook), returns `ReceivedInteraction` items.
+2. Each item is checked: its network is the account's, its kind is an
+   installed interaction kind, and its visibility is the port's own type. A
+   batch that names another account or another network is refused, not half
+   stored.
+3. The person is observed with `observe_person`. Intake never writes tags, a
+   restriction, a group or an opt-out.
+4. The interaction and its thread are stored: one thread per account and
+   external id.
+5. `advance_intake` stores the interactions, a pending work row for each, and
+   the new cursor in one transaction. A committed cursor never skips
+   unfinished work: a model failure releases that row and the rest of the
+   batch still runs.
+6. Each pending row runs the matching flows, which draft, ask the governor,
+   and dispatch the action through the effect journal.
+
+The runtime builds the Host; your module does not. The adapter the runtime
+uses is the one the registry returns for the account's network.
 
 A stub does not pretend to be wired:
 
@@ -808,6 +835,29 @@ choice. `supplied` fills the inputs the profile declares. After the addition,
 the permit and the journal are the `outward_action` example above, and the
 made-up mention fetched through a simulator is the walkthrough in section 4.
 
+```python runnable
+def demo_apply_profile() -> None:
+    """Apply one profile to an organisation. The input it declares is supplied."""
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    written: list[str] = []
+    apply_profile(
+        profiles["profiles.government"], profiles, modules, registries,
+        "00000000-0000-7000-8000-000000000010", written.append,
+        supplied={"privacy.residency.region": "sa"},
+    )
+    assert "kazmax_apply_profile" in written[0]
+
+
+if __name__ == "guide_example":
+    demo_apply_profile()
+```
+
 **Empty arguments.** The check calls each pure method with empty values:
 `body` is `b""`, `headers` and `query` are `{}`, `secret` is `""`, and every
 other argument is `None`. It calls every other port method with realistic
@@ -939,6 +989,21 @@ not the parent status id and not `in_reply_to_id`. Report the platform's
 thread id (a conversation, a chat) in that field. With the binding role
 `conversation` the runtime passes that stored id; with `person` it passes the
 person's external user id instead. Bind the role your adapter addresses.
+
+Before a private send, the runtime checks, and refuses on the first failure:
+
+- the module, the action's option, the account and the connection are on;
+- the interaction's account is the one the permit names, and the person is
+  the interaction's author;
+- the draft answers that interaction, and its conversation is the
+  interaction's thread;
+- the thread belongs to this account and external id;
+- the person has not opted out and is not restricted;
+- the reply window: a closed or unknown window refuses a free-form send, and
+  only a template approved for this account passes a closed one;
+- the network adapter's `check` still grants.
+
+A missing thread is refused before a permit, and writes no journal row.
 
 **The simulator and 127.0.0.1.** The simulator stays in the process and opens
 no socket. "On 127.0.0.1" means an `OutboundRequest` whose URL names that

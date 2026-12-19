@@ -49,8 +49,10 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
             network=NetworkId("place.network"),
             public_posts=True,
             public_replies=True,
-            private_messages=True,
-            deletes=True,
+            # Advertise a capability only once its action id is declared and
+            # bound. The guide says how to add a private send or a delete.
+            private_messages=False,
+            deletes=False,
             reply_window=False,
             extras={"intake": INTAKE},
         )

@@ -110,6 +110,8 @@ python -m venv .venv
 ```text
 .venv\Scripts\python.exe -m pip install --no-deps river
 .venv\Scripts\python.exe -m kazmax.testing river.network
+.venv\Scripts\python.exe -m pip install --no-deps river-channel
+.venv\Scripts\python.exe -m kazmax.testing riverch.channel
 ```
 
 نسخة القناة تستخدم بادئتها. لأمر العينة الذي يكتب `river-channel`،
@@ -158,12 +160,15 @@ python -m venv .venv
 نفسها يبقيها متوقفة حتى reset. وحدة أوقفتها الجهة (`kept_floors` بقيمة false) لا تعود إلا
 مع reset. وحدة تحتاج إليها وحدة مضاءة أخرى تبقى مضاءة.
 
-شغّل اختبارات الحزمة نفسها بـ pytest الخاص بالبيئة، من مجلد الحزمة.
+شغّل اختبارات الحزمة نفسها بـ pytest الخاص بالبيئة. اكتشاف pytest في
+المستودع يقرأ `tests` في جذر KazmaX، فشغّلها من الجذر ومرّر مسار الحزمة
+(ومن داخل الحزمة مرّر `.`):
 اكتشاف pytest في المستودع يقرأ `tests` في جذر KazmaX، لذلك مرّر مسار
 الحزمة:
 
 ```text
 .venv\Scripts\python.exe -m pytest river
+.venv\Scripts\python.exe -m pytest river-channel
 ```
 
 انشر عجلة من ذلك المجلد وثبّت العجلة، لا نسخة العمل، في بيئة نظيفة:
@@ -412,6 +417,25 @@ if __name__ == "guide_example":
 
 شبكة تيار فقط تعبر فحص الإعلان ولا تستلم شيئا من وقت التشغيل. استخدم
 الاستطلاع أو ويب هوك لطريق يعمل.
+
+**الإدخال خطوة بخطوة.** `Host.poll` (أو `Host.webhook`) هو الطريق الواحد
+من حدث المنصة إلى تشغيل تدفق:
+
+1. `fetch_new(ctx, account_id, cursor)` (الاستطلاع)، أو `verify_webhook` ثم
+   `receive(headers, body)` (ويب هوك)، يرجع عناصر `ReceivedInteraction`.
+2. كل عنصر يُفحص: شبكته شبكة الحساب، ونوعه نوع تفاعل مثبّت، ورؤيته من نوع
+   المنفذ نفسه. دفعة تسمي حسابا آخر أو شبكة أخرى تُرفض، ولا تُخزَّن نصفها.
+3. يُلاحَظ الشخص بـ `observe_person`. الإدخال لا يكتب وسوما ولا تقييدا ولا
+   مجموعة ولا انسحابا.
+4. يُخزَّن التفاعل ومحادثته: محادثة واحدة لكل حساب ومعرّف خارجي.
+5. `advance_intake` يخزّن التفاعلات وصف عمل معلّقا لكل منها والمؤشر الجديد
+   في معاملة واحدة. المؤشر المثبّت لا يتخطى عملا غير منته: فشل نموذج يحرر
+   ذلك الصف ويستمر بقية الدفعة.
+6. كل صف معلّق يشغّل التدفقات المطابقة، وهي تصوغ وتسأل الحاكم وترسل الإجراء
+   عبر دفتر الآثار.
+
+وقت التشغيل هو الذي يبني Host؛ وحدتك لا تبنيه. المحوّل الذي يستخدمه وقت
+التشغيل هو ما يرجه السجل لشبكة الحساب.
 
 الوهمي لا يدّعي أنه موصول:
 
@@ -754,6 +778,29 @@ reset=False, supplied=None)`. `reset` يبدل كل خيار وحدة وكل خ�
 مثال `outward_action` أعلاه، والإشارة المختلقة التي يجلبها المحاكي هي
 المثال العملي في القسم 4.
 
+```python runnable
+def demo_apply_profile() -> None:
+    """Apply one profile to an organisation. The input it declares is supplied."""
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    written: list[str] = []
+    apply_profile(
+        profiles["profiles.government"], profiles, modules, registries,
+        "00000000-0000-7000-8000-000000000010", written.append,
+        supplied={"privacy.residency.region": "sa"},
+    )
+    assert "kazmax_apply_profile" in written[0]
+
+
+if __name__ == "guide_example":
+    demo_apply_profile()
+```
+
 **الوسائط الفارغة.** الفحص ينادي كل طريقة نقية بقيم فارغة:
 `body` هي `b""`، و `headers` و `query` هما `{}`، و `secret` هو `""`، وكل
 وسيطة أخرى `None`. وينادي كل طريقة منفذ أخرى بقيم واقعية، من أنواع المنفذ
@@ -876,6 +923,19 @@ if __name__ == "guide_example":
 أبلغ معرّف خيط المنصة (محادثة، دردشة) في ذلك الحقل. بدور الربط
 `conversation` يمرر وقت التشغيل ذلك المعرّف المخزّن؛ وبدور `person` يمرر
 المعرّف الخارجي للشخص بدلا منه. اربط الدور الذي يخاطبه محوّلك.
+
+قبل الإرسال الخاص، يفحص وقت التشغيل ويرفض عند أول فشل:
+
+- الوحدة وخيار الإجراء والحساب والاتصال مفعّلة؛
+- حساب التفاعل هو ما يسميه الإذن، والشخص هو كاتب التفاعل؛
+- المسودة تجيب ذلك التفاعل، ومحادثتها محادثة التفاعل؛
+- المحادثة تنتمي إلى هذا الحساب وهذا المعرّف الخارجي؛
+- الشخص لم ينسحب وليس مقيّدا؛
+- نافذة الرد: نافذة مغلقة أو غير معروفة ترفض إرسالا حرا، وقالب معتمد لهذا
+  الحساب وحده يعبر المغلقة؛
+- محوّل الشبكة `check` ما زال يسمح.
+
+المحادثة الناقصة تُرفض قبل الإذن، ولا تكتب صفا في الدفتر.
 
 **المحاكي و 127.0.0.1.** المحاكي يبقى في العملية ولا يفتح مقبسا. «على
 127.0.0.1» يعني `OutboundRequest` يسمي عنوانه ذلك المضيف (مع
