@@ -6,6 +6,8 @@ the governor treated it as permission. The same shape check is the gate's.
 
 from __future__ import annotations
 
+from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.registry import Declaration
 from kazmax.modules.conversations.ports import FloorVerdict
 from kazmax.modules.governor.ports import Outcome
 from kazmax.options.gates import _decision_problems
@@ -75,3 +77,26 @@ def test_floors_returns_network_floors_not_verdicts() -> None:
     Wrong.__module__ = "kazmax.modules.networks.x.adapters.network"
     problems = _pure_result_problems(Wrong, "floors", Wrong().floors())
     assert problems, "a FloorVerdict tuple from floors was accepted"
+
+
+def test_floor_gap_names_a_missing_unknown_or_duplicate_verdict() -> None:
+    """The verdicts must be exactly the declared floors, once each, all registered."""
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazmax.modules.conversations.ports import floor_gap
+
+    one = FloorVerdict("sample.floor.one", True)
+    two = FloorVerdict("sample.floor.two", True)
+    declared = frozenset({"sample.floor.one", "sample.floor.two"})
+    empty = Registries()
+    assert floor_gap(declared, (one, two), empty) is None
+    assert floor_gap(declared, (one,), empty) == "missing"
+    assert floor_gap(declared, (one, one), empty) == "duplicate"
+    assert floor_gap(declared, (one, two, FloorVerdict("other.floor", True)), empty) == "unknown"
+    assert floor_gap(declared, (one, "two"), empty) == "unknown"  # type: ignore[arg-type]
+    shared = Declaration("shared.floor.extra", Bilingual("Extra", "إضافي"))
+    registries = Registries((
+        Registered(RegistryKind.FLOORS, shared.id, "memory", shared),
+    ))
+    assert floor_gap(
+        declared, (one, two, FloorVerdict(shared.id, True)), registries,
+    ) is None

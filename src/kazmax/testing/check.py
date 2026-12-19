@@ -842,47 +842,72 @@ def _security(tables: Sequence[str]) -> list[Explained]:
     for table in tables:
         if not table.isidentifier():
             continue
-        script = (
-            f"grant select, insert, update, delete on table {table} to {_ROLE};\n"
-            "do $$\n"
-            "declare leaked int;\n"
-            "declare seen int;\n"
-            "declare n int;\n"
-            "begin\n"
-            f"  set local role {_ROLE};\n"
-            f"  perform set_config('kazmax.tenant_id', '{_OTHER}', true);\n"
-            f"  select count(*) into leaked from {table};\n"
-            f"  perform set_config('kazmax.tenant_id', '{_TENANT}', true);\n"
-            f"  select count(*) into seen from {table};\n"
-            "  if leaked <> 0 then\n"
-            "    raise exception 'leaked';\n"
-            "  end if;\n"
-            "  if seen <> 1 then\n"
-            "    raise exception 'hidden';\n"
-            "  end if;\n"
-            f"  perform set_config('kazmax.tenant_id', '{_OTHER}', true);\n"
-            f"  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';\n"
-            "  get diagnostics n = row_count;\n"
-            "  if n <> 0 then\n"
-            "    raise exception 'leaked-write';\n"
-            "  end if;\n"
-            "  begin\n"
-            f"    {_leak_insert(table)};\n"
-            "    raise exception 'wrote';\n"
-            "  exception\n"
-            "    when others then\n"
-            "      if SQLERRM = 'wrote' then\n"
-            "        raise exception 'leaked-write';\n"
-            "      end if;\n"
-            "  end;\n"
-            f"  perform set_config('kazmax.tenant_id', '{_TENANT}', true);\n"
-            f"  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';\n"
-            "  get diagnostics n = row_count;\n"
-            "  if n < 1 then\n"
-            "    raise exception 'hidden-write';\n"
-            "  end if;\n"
-            "end $$;\n"
-        )
+        script = f"""grant select, insert, update, delete on table {table} to {_ROLE};
+do $$
+declare leaked int;
+declare seen int;
+declare n int;
+declare state text;
+begin
+  set local role {_ROLE};
+  perform set_config('kazmax.tenant_id', '{_OTHER}', true);
+  select count(*) into leaked from {table};
+  perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+  select count(*) into seen from {table};
+  if leaked <> 0 then
+    raise exception 'leaked';
+  end if;
+  if seen <> 1 then
+    raise exception 'hidden';
+  end if;
+  perform set_config('kazmax.tenant_id', '{_OTHER}', true);
+  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'leaked-write';
+  end if;
+  begin
+    {_leak_insert(table)};
+    raise exception 'wrote';
+  exception
+    when others then
+      get stacked diagnostics state = returned_sqlstate;
+      if SQLERRM = 'wrote' then
+        raise exception 'leaked-write';
+      end if;
+      if state <> '42501' then
+        raise exception 'insert-error: %', SQLERRM;
+      end if;
+  end;
+  perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';
+  get diagnostics n = row_count;
+  if n < 1 then
+    raise exception 'hidden-write';
+  end if;
+  perform set_config('kazmax.tenant_id', '{_OTHER}', true);
+  delete from {table} where tenant_id = '{_TENANT}';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'leaked-delete';
+  end if;
+  begin
+    perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+    delete from {table} where tenant_id = '{_TENANT}';
+    get diagnostics n = row_count;
+    raise exception 'rollback';
+  exception
+    when others then
+      if SQLERRM = 'rollback' then
+        if n < 1 then
+          raise exception 'hidden-delete';
+        end if;
+      else
+        raise exception 'delete-error: %', SQLERRM;
+      end if;
+  end;
+end $$;
+"""
         try:
             _psql(_DATABASE, script)
         except RuntimeError as exc:
@@ -900,6 +925,34 @@ def _security(tables: Sequence[str]) -> list[Explained]:
                     f"{table}: المنظمة المالكة لم تستطع كتابة صفها",
                     "The same policy must allow a write when kazmax.tenant_id matches.",
                     "السياسة نفسها يجب أن تسمح بالكتابة عندما يطابق kazmax.tenant_id.",
+                ))
+            elif "leaked-delete" in text:
+                out.append(_item(
+                    f"{table}: a row was deleted for another organisation",
+                    f"{table}: حُذف صف لمنظمة أخرى",
+                    "The delete policy must refuse a row whose tenant_id is not kazmax.tenant_id.",
+                    "سياسة الحذف يجب أن ترفض صفا لا يطابق tenant_id فيه kazmax.tenant_id.",
+                ))
+            elif "hidden-delete" in text:
+                out.append(_item(
+                    f"{table}: the owning organisation could not delete its row",
+                    f"{table}: المنظمة المالكة لم تستطع حذف صفها",
+                    "The same policy must allow the delete when kazmax.tenant_id matches.",
+                    "السياسة نفسها يجب أن تسمح بالحذف عندما يطابق kazmax.tenant_id.",
+                ))
+            elif "insert-error" in text:
+                out.append(_item(
+                    f"{table}: the insert was refused by something other than row security: {exc}",
+                    f"{table}: رُفض الإدراج لسبب غير أمن الصفوف: {exc}",
+                    "The probe values were inserted as the owner. Only the policy may refuse them.",
+                    "قيم الفحص أُدرجت كالمالك. السياسة وحدها ترفضها لمنظمة أخرى.",
+                ))
+            elif "delete-error" in text:
+                out.append(_item(
+                    f"{table}: the delete could not be checked: {exc}",
+                    f"{table}: تعذّر فحص الحذف: {exc}",
+                    "The owner's row must be deletable, or the proof cannot tell it from a leak.",
+                    "صف المالك يجب أن يكون قابلا للحذف، وإلا لم يميّز الإثبات بينه وبين التسريب.",
                 ))
             elif "leaked" in text:
                 out.append(_item(

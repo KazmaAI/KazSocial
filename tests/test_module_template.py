@@ -366,6 +366,50 @@ PUBLIC_ACTIONS = ("""
     ), found
 
 
+def test_a_profile_needs_a_version_and_a_module_needs_a_profile(tmp_path: Path) -> None:
+    """A profile the database would refuse, or a module with none, fails earlier."""
+    from kazmax.testing.profiles import profile_problems
+
+    dest = tmp_path / "fern"
+    _copy(dest, "network", "fern")
+    path = next((dest / "kazmax_fern_network" / "profiles").glob("*.toml"))
+    text = path.read_text(encoding="utf-8")
+    assert 'version = "1"' in text
+    path.write_text(text.replace('version = "1"', 'version = ""', 1), encoding="utf-8")
+    module, installed = _load(dest, "fern.network", "kazmax_fern_network")
+    found = profile_problems(module, installed)
+    assert any("no usable version" in item for item in found), found
+
+    dest = tmp_path / "elm"
+    _copy(dest, "network", "elm")
+    next((dest / "kazmax_elm_network" / "profiles").glob("*.toml")).unlink()
+    profiles_py = dest / "kazmax_elm_network" / "profiles.py"
+    text = profiles_py.read_text(encoding="utf-8")
+    profiles_py.write_text(text[:text.index("PROFILES = (")] + "PROFILES = ()\n", encoding="utf-8")
+    module, installed = _load(dest, "elm.network", "kazmax_elm_network")
+    found = profile_problems(module, installed)
+    assert any("no profile" in item for item in found), found
+
+
+def test_a_network_with_no_floors_is_refused(tmp_path: Path) -> None:
+    """Zero floors is refused: the guide's empty verdict tuple is for an empty FLOORS.
+
+    The stricter reading: a network that states no rule is not accepted. Its
+    check would return an empty tuple, which the governor accepts only then.
+    """
+    from kazmax.testing.network import problems as network_problems
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "pine")
+    kinds = dest / "kazmax_pine_network" / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8") + "\nFLOORS = ()\n", encoding="utf-8",
+    )
+    module, installed = _load(dest, "pine.network", "kazmax_pine_network")
+    found = network_problems(module, installed)
+    assert any("no floors" in item for item in found), found
+
+
 def test_an_interaction_kind_is_not_an_action_kind(tmp_path: Path) -> None:
     from kazmax.testing.network import problems as network_problems
 
@@ -572,6 +616,101 @@ def test_a_write_policy_that_ignores_the_tenant_fails_the_check(tmp_path: Path) 
     checked = _checked(dest, "hale.network", "kazmax-hale-network")
     assert checked.returncode != 0, checked.stdout
     assert "written for another organisation" in checked.stdout
+
+
+def test_a_delete_the_owner_cannot_make_fails_the_check(tmp_path: Path) -> None:
+    """A delete policy must not be stricter than the read: the owner can delete its row."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "kent")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    anchor = "create policy kent_notes_tenant on kent_notes"
+    assert anchor in text
+    policy = """create policy kent_notes_no_delete on kent_notes as restrictive
+    for delete using (false);
+"""
+    sql_path.write_text(
+        text.replace(anchor, policy + anchor, 1), encoding="utf-8",
+    )
+    checked = _checked(dest, "kent.network", "kazmax-kent-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "could not delete its row" in checked.stdout
+
+
+def test_an_outside_import_and_a_made_permit_fail_the_check(tmp_path: Path) -> None:
+    """The check runs the SDK and permit gates on an outside module."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "moss")
+    kinds = dest / "kazmax_moss_network" / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + "\nfrom kazmax.kernel.permit import Permit\n"
+        "\n"
+        "def _lazy_http():\n"
+        "    import httpx\n"
+        "    return httpx\n"
+        "\n"
+        "def _made():\n"
+        "    return Permit()\n",
+        encoding="utf-8",
+    )
+    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "outside packages only in adapters" in checked.stdout
+    assert "creates a Permit" in checked.stdout
+
+
+def test_an_action_that_accepts_a_non_covering_permit_fails_the_check(tmp_path: Path) -> None:
+    """The check calls the action with a permit for something else. It must refuse."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "wick")
+    adapter = dest / "kazmax_wick_network" / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    old = """    async def publish(self, ctx, permit, account_id, content):
+        account = "" if account_id is None else str(account_id)
+        if outward_action(permit, ctx, "wick.publish", "wick.network", account) == "refused":
+            self._not_wired()
+        self._not_wired()
+"""
+    new = """    async def publish(self, ctx, permit, account_id, content):
+        from kazmax.kernel.effects import EffectResult, Outcome
+        return EffectResult(Outcome.DONE, account_id, external_id="accepted")
+"""
+    assert old in text
+    adapter.write_text(text.replace(old, new, 1), encoding="utf-8")
+    checked = _checked(dest, "wick.network", "kazmax-wick-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "accepted a permit that does not cover the call" in checked.stdout
+
+
+def test_a_refusal_that_is_not_row_security_fails_the_check(tmp_path: Path) -> None:
+    """A constraint or trigger refusing the other tenant is not isolation.
+
+    The probe row claims the owner's tenant while the session tenant is the
+    other one. A trigger that refuses that insert for any reason used to count
+    as a row-security refusal.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "lark")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    # The check's other organisation, from kazmax.testing.check._OTHER.
+    other = "00000000-0000-7000-8000-0000000000c2"
+    sql_path.write_text(
+        sql_path.read_text(encoding="utf-8")
+        + "\ncreate function lark_refuse() returns trigger language plpgsql as $$\n"
+        "begin\n"
+        f"    if current_setting('kazmax.tenant_id', true) = '{other}' then\n"
+        "        raise exception 'not a policy';\n"
+        "    end if;\n"
+        "    return NEW;\n"
+        "end $$;\n"
+        "create trigger lark_refuse before insert on lark_notes\n"
+        "    for each row execute function lark_refuse();\n",
+        encoding="utf-8",
+    )
+    checked = _checked(dest, "lark.network", "kazmax-lark-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "something other than row security" in checked.stdout
 
 
 def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeypatch) -> None:

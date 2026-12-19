@@ -55,3 +55,10 @@ HELD = (
         ),
     ),
 )
+
+#: The runtime binding: the action id, the port method, and the role it plays.
+#: The role says which arguments the dispatcher passes.
+ACTION_METHODS = (
+    ("place.publish", "publish", "new"),
+    ("place.reply", "reply", "in_reply_to"),
+)

@@ -717,12 +717,18 @@ def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                    if isinstance(cls, type) and dataclasses.is_dataclass(cls)
                    and cls.__module__ == ports.__name__]
         for cls in records:
+            fields = {field.name for field in dataclasses.fields(cls)}
             for table in _record_tables(cls):
+                if table in fields:
+                    continue
                 if table in bodies:
                     out.extend(_record_field_problems(module, cls, table, bodies[table]))
                 elif table in owners:
                     out.append(f"{module.id}: {cls.__name__} names {table}, "
                                f"which {module.id} does not create")
+                else:
+                    out.append(f"{module.id}: {cls.__name__} names {table}, "
+                               f"which no module creates")
     return sorted(out)
 
 

@@ -268,7 +268,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,130 pass, including the schema load when
+- **Tests:** 2,144 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -583,9 +583,9 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 1 | partly | The guide documents the registry, the binding and the config; no test composes an installed outside adapter end to end. | test_binding_uses_an_outside_modules_own_package |
 | Codex 2 | settled | The gate requires a real NetworkFloor for every declared floor, and check returns one FloorVerdict per floor. | test_floors_returns_network_floors_not_verdicts, test_floors_check_and_capabilities_answer |
 | Codex 3 | settled | A module's own action kind dispatches through the flow service, the governor and the dispatcher. | test_an_outside_modules_own_action_runs_through_the_flow |
-| Codex 4 | partly | The governor compares verdict ids with the registry; the checker's zero-floor refusal and a floor_gap test are missing. | - |
+| Codex 4 | settled | The governor compares verdict ids with the registry, and tests pin floor_gap's missing, unknown and duplicate answers and the checker's zero-floor refusal. | test_floor_gap_names_a_missing_unknown_or_duplicate_verdict, test_a_network_with_no_floors_is_refused |
 | Codex 5 | settled | Both starters raise before any HTTP, and the starter test requires an empty request history. | test_publish_refuses_a_permit_that_does_not_cover_the_call |
-| Codex 6 | partly | The starter's outward_action checks the passed permit, but demo_journal still constructs one; the check does not prove permit enforcement. | test_only_the_governor_makes_permits |
+| Codex 6 | settled | The starter constructs no permit, and the check calls each action with a permit that does not cover it and refuses acceptance. | test_only_the_governor_makes_permits, test_an_action_that_accepts_a_non_covering_permit_fails_the_check |
 | Codex 7 | settled | Every declared floor denies a well-formed proposal. | test_floors_check_and_capabilities_answer |
 | Codex 8 | partly | The guide now names PostgresChannelLinks, not the port; nothing proves the desk uses that store. | test_one_code_is_redeemed_once |
 | Codex 9 | partly | The desk uses the connection's adapter; channel capabilities are still one central mapping a package cannot extend. | - |
@@ -600,18 +600,18 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 18 | settled | A named check keeps every installed plugin for uuid comparison. | test_a_named_check_keeps_every_plugin_for_comparison |
 | Codex 19 | settled | Tombstone ids are new each run, so two networks do not collide. | test_each_template_installs_and_checks_clean |
 | Codex 20 | partly | body is no longer required, but the check still fabricates uuids, zeroes and text, so a constrained schema can fail. | - |
-| Codex 21 | partly | A control row and its restoration are checked; there is no person-deletion proof and no active-tombstone insert proof. | - |
+| Codex 21 | settled | A control row and its restoration are checked, a person tombstone clears no content row, and an insert under an active tombstone is refused or cleared. | test_a_person_tombstone_does_not_clear_a_content_row, test_an_insert_that_keeps_text_under_a_tombstone_is_reported |
 | Codex 22 | partly | The starter scopes the clear to content and locks the note write; the checker repopulating text after deletion is not proved. | test_a_person_tombstone_leaves_the_post_note |
-| Codex 23 | partly | Row security covers insert and update on the real relations; deletion and an unrelated insert error are still missing. | - |
-| Codex 24 | partly | The socket guard and the isolate patches are in; SDK, permit and journal requirements remain largely untested. | test_a_socket_to_another_address_is_refused |
+| Codex 23 | settled | Row security covers select, insert, update and delete on the real relations, and a refusal that is not row security is reported, not counted as isolation. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
+| Codex 24 | partly | The socket guard and the isolate patches are in, and the SDK and permit gates now run on the module; a journal requirement is still untested. | test_an_outside_import_and_a_made_permit_fail_the_check |
 | Codex 25 | settled | The container name is unique to the run and only that run's container is removed. | test_an_existing_container_name_is_not_removed |
 | Codex 26 | partly | Intake is implemented and the guide states polling, webhook and stream; the full intake walkthrough is still missing. | - |
 | Codex 27 | partly | The private send checks account, person, draft, thread, opt-out, window and template; the guide does not name every check. | - |
 | Codex 28 | settled | reconcile may stay unknown, and the journal's conversion is documented and tested. | test_reconciliation_maps_done_refused_and_unknown |
 | Codex 29 | partly | Reply is public in the starter; it still advertises private messages and deletion without matching action ids. | - |
 | Codex 30 | settled | An adapter that implements both ports is checked as a channel, and a channel declares no network id, kind or floor. | test_a_channel_that_also_implements_network_port_is_refused |
-| Codex 31 | partly | Layer, kernel, fingerprint, anchor, async and intake are checked; record annotations and nonexistent tables are still silent. | - |
-| Codex 32 | partly | The service refuses an empty profile; the testing gate still accepts no profile, a missing version and a profile that enables no action. | - |
+| Codex 31 | partly | Layer, kernel, fingerprint, anchor, async and intake are checked, and a record naming a table no module creates is reported; a record with no table annotation is still silent. | - |
+| Codex 32 | partly | The testing gate now refuses a module with no profile and a profile with no usable version; a network profile that enables no action is still accepted, because the built-in validator accepts it and the two must give the same reason. | - |
 | Codex 33 | settled | Broken names, prefixes and quoted titles are refused; the developer's Arabic title is no longer rewritten. | test_an_accepted_arabic_title_is_not_rewritten |
 | Codex 34 | settled | acknowledge takes an optional text, and the simulator issues and spends fresh codes. | test_a_literal_staff_code_is_refused |
 | Codex 35 | partly | The guide has prerequisites, migration names, the wheel and a clean install; some commands mix roots and the channel path is thin. | test_a_published_wheel_installs_from_a_local_path |
@@ -643,7 +643,7 @@ reads this table: every item appears once, and every test it names exists.
 | Second 24 | settled | An upgrade from a 0007 removal leaves the options off as unresolved and names them. | test_an_upgrade_from_0007_removal_surfaces_unresolved_options |
 | Second 25 | settled | The check builds the runtime registry and refuses an unreachable adapter, a bad role, a duplicate, a missing method and a wrong signature. | test_every_network_module_matches_the_contract |
 | Second 26 | settled | A wired method that raises is refused, and a verifier is exercised with bad signatures. | test_a_wired_method_that_raises_not_wired_is_refused, test_a_verifier_that_accepts_any_body_is_refused |
-| Second 27 | partly | The deletion proof uses one account per network and every text copy; a constraint that rejects the probe is still not told apart from protection. | - |
+| Second 27 | settled | The deletion proof uses one account per network and every text copy, and a constraint that refuses only the probe word is told apart from the tombstone. | test_a_constraint_that_rejects_only_the_probe_is_not_protection |
 | Second 28 | settled | The note trigger clears only a content tombstone, and the note write and tombstone take one lock. | test_a_person_tombstone_leaves_the_post_note, test_a_content_note_and_a_tombstone_cannot_both_commit_text |
 | Second 29 | settled | A profile off is stored when the module is added. | test_a_profile_off_is_stored_when_the_module_is_added |
 | Second 30 | settled | A token outside its choices and a non-numeric integer are refused in SQL. | test_a_token_choice_and_an_unbounded_integer_are_checked_in_sql |
@@ -971,7 +971,20 @@ Two things to know about the tools:
 
 ## Log
 
-- **19 Dec 2026**, step 14, two defects in the outside-action dispatch.
+- **19 Dec 2026**, step 14, the check group. The deletion proof tells a
+  constraint that refuses only the probe word apart from the tombstone, and
+  proves a person tombstone clears no content row and that an insert under an
+  active tombstone is refused or cleared. Row security covers delete, and a
+  refusal that is not row security is reported. The check runs the SDK and
+  permit gates on the module, drives each action with a non-covering permit,
+  and reports a record naming a table no module creates. The starter declares
+  ACTION_METHODS, constructs no permit, and both guides quote the change.
+  A profile now needs a version and a module needs a profile. 2,144 tests.
+  2,700 options, 114 wired. The schema loaded. Next: Codex 20 (a constrained
+  schema still cannot be populated), the journal requirement of Codex 24, a
+  record with no table annotation (Codex 31), a network profile enabling no
+  action (Codex 32, must agree with the built-in validator), then Group 2.
+- - **19 Dec 2026**, step 14, two defects in the outside-action dispatch.
   Recovery after a claimed approval sends the run's own registered action,
   never a defaulted public reply, and refuses a run whose action is not a
   flow action. A module's own action runs on a private interaction only when

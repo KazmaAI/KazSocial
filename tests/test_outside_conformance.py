@@ -621,8 +621,14 @@ _PORT_FETCH = """        from kazmax.modules.conversations.ports import FetchRes
         return FetchResult(())
 """
 
-_PORT_REPLY = """        from uuid import uuid4
+_PORT_REPLY = """        from datetime import datetime, timezone
+        from uuid import uuid4
         from kazmax.kernel.effects import EffectResult, Outcome
+        if not permit.allows(
+            ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),
+            datetime.now(timezone.utc),
+        ):
+            raise RuntimeError("the permit does not cover this call")
         return EffectResult(Outcome.DONE, uuid4())
 """
 

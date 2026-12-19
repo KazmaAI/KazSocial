@@ -73,6 +73,8 @@ class _Guard:
         self._module_id = module_id
         self._sink = sink
         self._actions = actions
+        #: Set while a call with a permit that does not cover it is expected to refuse.
+        self.refusing = False
 
     def __getattr__(self, name: str) -> object:
         value = getattr(self._inner, name)
@@ -81,6 +83,8 @@ class _Guard:
 
         async def call(*args: object, **kwargs: object) -> object:
             result = await value(*args, **kwargs)
+            if self.refusing:
+                self._note(f"{name} accepted a permit that does not cover the call")
             self._check(name, result)
             return result
 
@@ -346,6 +350,23 @@ async def _drive(
                     out.append(f"{module.id}: {method} does not match role {role}")
             except Exception:
                 pass
+            guard.refusing = True
+            try:
+                await perform_network(
+                    guard, method, role, ctx,
+                    _permit_for_check(
+                        tenant,
+                        "conversations.publish" if action != "conversations.publish"
+                        else "conversations.reply",
+                        network_id, str(account.id), str(interaction.id),
+                        content_digest(content.text),
+                    ),
+                    interaction, interaction.person_id, content, conversations,
+                )
+            except Exception:
+                pass
+            finally:
+                guard.refusing = False
 
 
 class _Conversations:

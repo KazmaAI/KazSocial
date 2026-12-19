@@ -23,6 +23,7 @@ from kazmax.kernel.sql import module_sql, table_bodies
 _TEXT = frozenset({"text", "varchar"})
 _NOT_COPY = frozenset({"external_id", "id"})
 _PROBE = "back"
+_CONTROL = "front"
 
 
 def _columns(run: Callable[[str], str], table: str) -> list[tuple[str, str]]:
@@ -115,11 +116,12 @@ def _clone(
 
 def _tombstone(
     run: Callable[[str], str], row_id: str, tenant: str, account: str, external: str,
+    subject: str = "content",
 ) -> None:
     run(
         "insert into conv_network_deletions "
         "(id, tenant_id, account_id, external_id, subject, kind, network_at) values "
-        f"({_sql(row_id)}, {_sql(tenant)}, {_sql(account)}, {_sql(external)}, 'content', "
+        f"({_sql(row_id)}, {_sql(tenant)}, {_sql(account)}, {_sql(external)}, {_sql(subject)}, "
         "'suspended', now() - interval '1 minute');"
     )
 
@@ -191,19 +193,38 @@ def _prove_table(
             return f"{module.id}: an inserted tombstone did not clear the copy in {column}"
     if not _kept(run, table, columns, control_id, "control"):
         return f"{module.id}: a deletion cleared a row other than the deleted one"
+    # A person tombstone names the same external id. It must not clear a
+    # content row, and an insert while it is active must be refused or clear.
+    _tombstone(run, str(uuid.uuid4()), tenant, account, control_external, subject="person")
+    if not _kept(run, table, columns, control_id, "control"):
+        return f"{module.id}: a person deletion cleared a content row"
     for column in columns:
-        _assign(run, table, target_id, [f"{column} = {_sql(_PROBE)}"])
-        if _read(run, table, column, target_id) != _PROBE:
-            continue
-        # Text landed on an active tombstone. A kind-only update must still
-        # clear it. The old body returns early when the previous lift is null.
-        run(
-            "update conv_network_deletions "
-            f"set kind = 'withheld' where id = {_sql(tombstone_id)};"
-        )
+        accepted = _assign(run, table, target_id, [f"{column} = {_sql(_PROBE)}"])
         if _read(run, table, column, target_id) == _PROBE:
-            return f"{module.id}: a kind-only deletion did not clear the copy in {column}"
-        return f"{module.id}: an active tombstone accepted text in {column}"
+            # Text landed on an active tombstone. A kind-only update must still
+            # clear it. The old body returns early when the previous lift is null.
+            run(
+                "update conv_network_deletions "
+                f"set kind = 'withheld' where id = {_sql(tombstone_id)};"
+            )
+            if _read(run, table, column, target_id) == _PROBE:
+                return f"{module.id}: a kind-only deletion did not clear the copy in {column}"
+            return f"{module.id}: an active tombstone accepted text in {column}"
+        if not accepted and _assign(run, table, target_id, [f"{column} = {_sql(_CONTROL)}"]):
+            # The write was refused. A constraint that refuses the probe word
+            # is not the tombstone: another word would land.
+            _assign(run, table, target_id, [f"{column} = ''"])
+            return f"{module.id}: a constraint, not the deletion, refused text in {column}"
+    if "external_id" in names:
+        inserted = str(uuid.uuid4())
+        try:
+            _clone(run, table, control_id, {"id": inserted, "external_id": external})
+        except RuntimeError:
+            pass
+        else:
+            for column in columns:
+                if _read(run, table, column, inserted) not in ("",):
+                    return f"{module.id}: a tombstone accepted an insert with text in {column}"
     run(f"update conv_network_deletions set lifted_at = now() where id = {_sql(tombstone_id)};")
     for column in columns:
         if _read(run, table, column, target_id) not in ("",):

@@ -50,7 +50,8 @@ class _Db:
     def __init__(
         self, columns: tuple[str, ...], *, clear: tuple[str, ...] = (),
         clear_on_insert: bool = True, clear_on_kind: bool = True,
-        reject_probe_always: bool = False,
+        reject_probe_always: bool = False, reject_only_probe: bool = False,
+        clear_person: bool = False, insert_while_tombstoned: str = "refuse",
     ) -> None:
         self.columns = ("id", "tenant_id", "account_id", "external_id", *columns)
         self.content = columns
@@ -58,6 +59,9 @@ class _Db:
         self.clear_on_insert = clear_on_insert
         self.clear_on_kind = clear_on_kind
         self.reject_probe_always = reject_probe_always
+        self.reject_only_probe = reject_only_probe
+        self.clear_person = clear_person
+        self.insert_while_tombstoned = insert_while_tombstoned
         self.rows = {
             ROW: {
                 "id": ROW, "tenant_id": TENANT, "account_id": ACCOUNT,
@@ -114,7 +118,7 @@ class _Db:
         row = dict(zip(fields, values, strict=True))
         row["lifted_at"] = ""
         self.tombstones[row["id"]] = row
-        if self.clear_on_insert:
+        if self.clear_on_insert and (row["subject"] == "content" or self.clear_person):
             self._clear(row["external_id"])
 
     def _update_tombstone(self, text: str) -> None:
@@ -149,6 +153,17 @@ class _Db:
                 made[name] = expr.strip("'")
             else:
                 made[name] = source[expr]
+        active = [
+            item for item in self.tombstones.values()
+            if not item["lifted_at"] and item["external_id"] == made["external_id"]
+            and item["account_id"] == made["account_id"] and item["subject"] == "content"
+        ]
+        if active:
+            if self.insert_while_tombstoned == "refuse":
+                raise RuntimeError("active tombstone refuses insert")
+            if self.insert_while_tombstoned == "clear":
+                for name in self.content:
+                    made[name] = ""
         self.rows[made["id"]] = made
 
     def _update_row(self, text: str) -> None:
@@ -171,7 +186,13 @@ class _Db:
             and item["account_id"] == row["account_id"]
         ]
         if active and any(name in self.content and value not in ("",) for name, value in parsed):
-            raise RuntimeError("active tombstone refuses text")
+            if self.reject_only_probe:
+                if any(
+                    name in self.content and value == PROBE for name, value in parsed
+                ):
+                    raise RuntimeError("check constraint rejects back")
+            else:
+                raise RuntimeError("active tombstone refuses text")
         for name, value in parsed:
             row[name] = value
 
@@ -219,3 +240,27 @@ def test_each_network_is_proved_against_its_own_account() -> None:
     for item in chosen:
         assert _account_for(item.id) in sql
     assert sql.index(_account_for("bluesky.network")) != sql.index(_account_for("mastodon.network"))
+
+
+def test_a_constraint_that_rejects_only_the_probe_is_not_protection(tmp_path: Path) -> None:
+    db = _Db(("body",), reject_only_probe=True)
+    found = _prove(tmp_path, db, ("body",))
+    assert any("constraint" in item for item in found), found
+
+
+def test_a_person_tombstone_does_not_clear_a_content_row(tmp_path: Path) -> None:
+    db = _Db(("body",), clear_person=True)
+    found = _prove(tmp_path, db, ("body",))
+    assert any("person deletion" in item for item in found), found
+
+
+def test_an_insert_that_keeps_text_under_a_tombstone_is_reported(tmp_path: Path) -> None:
+    db = _Db(("body",), insert_while_tombstoned="keep")
+    found = _prove(tmp_path, db, ("body",))
+    assert any("insert" in item for item in found), found
+
+
+def test_an_insert_that_is_refused_or_clears_under_a_tombstone_passes(tmp_path: Path) -> None:
+    for mode in ("refuse", "clear"):
+        db = _Db(("body",), insert_while_tombstoned=mode)
+        assert _prove(tmp_path / mode, db, ("body",)) == [], mode

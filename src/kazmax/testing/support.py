@@ -7,8 +7,9 @@ import inspect
 import re
 from collections.abc import Sequence
 
-from kazmax.kernel.gates import import_problems, record_problems, table_problems
-from kazmax.kernel.gates import module_files
+from kazmax.kernel.gates import (
+    import_problems, module_files, permit_problems, record_problems, sdk_problems, table_problems,
+)
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.registry import (
@@ -84,6 +85,11 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
         )
     out.extend(kind_overlap_problems(module))
     out.extend(item for item in import_problems(installed) if item.startswith(module.package))
+    out.extend(item for item in sdk_problems(installed) if item.startswith(module.package))
+    out.extend(permit_problems({
+        modname: (path.read_text(encoding="utf-8"), is_package)
+        for modname, path, is_package in module_files(module, installed)
+    }))
     out.extend(item for item in record_problems(installed) if item.startswith(f"{module.id}:"))
     out.extend(item for item in table_problems(installed, legacy_tables()) if item.startswith(f"{module.id}:")
                or item.startswith(tuple(f"{name}:" for name in _tables(module))))

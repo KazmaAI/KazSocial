@@ -412,6 +412,13 @@ class Foreign:
 
 
 @dataclass(frozen=True, slots=True)
+class Lost:
+    """``memory_lost``: no migration creates it."""
+
+    id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class NotARecord:
     """A value type.
 
@@ -444,6 +451,7 @@ def test_record_checker_catches_fields_and_enums_that_differ(sample_tree: Sample
         "memory: Fact.said_at has no column in memory_facts",
         "memory: Fact.status and memory_facts.status differ: only in Python ['forgotten'], only in SQL []",
         "memory: Foreign names agent_runs, which memory does not create",
+        "memory: Lost names memory_lost, which no module creates",
     ]
 
 

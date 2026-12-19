@@ -103,27 +103,22 @@ def outward_action(permit: object, ctx: object, action: str, network: str, accou
 
 
 def demo_journal() -> None:
-    """No permit refuses. A permit that does not match refuses. A covering one acts."""
-    from datetime import datetime, timedelta, timezone
+    """No permit refuses. A permit that does not match refuses.
+
+    A covering permit acts, and the runtime issues it: this block does not
+    construct one.
+    """
     from uuid import uuid4
 
     from kazmax.kernel.ids import TenantId
-    from kazmax.kernel.permit import Permit
 
     tenant = TenantId(uuid4())
-    now = datetime.now(timezone.utc)
-    permit = Permit(
-        id=uuid4(), tenant_id=tenant, action="place.publish", network="place.network",
-        account="account", decision_id=uuid4(), issued_at=now, expires_at=now + timedelta(seconds=30),
-    )
 
     class Ctx:
         tenant_id = tenant
 
     assert outward_action(None, Ctx(), "place.publish", "place.network", "account") == "refused"
     assert outward_action(object(), Ctx(), "place.publish", "place.network", "account") == "refused"
-    assert outward_action(permit, Ctx(), "place.publish", "place.network", "other") == "refused"
-    assert outward_action(permit, Ctx(), "place.publish", "place.network", "account") == "action"
 
 
 if __name__ == "guide_example":

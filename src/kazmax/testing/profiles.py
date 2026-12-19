@@ -109,6 +109,9 @@ def examine_profile(
     chain, broken = _chain(profile, profiles)
     if broken:
         return [broken]
+    for item in chain:
+        if not _SAFE.fullmatch(item.version or ""):
+            return [f"Profile '{item.id}' has no usable version."]
     named, options, settings, inputs = _merged(chain)
     by_id = {module.id: module for module in modules}
     enabled, missing = _closure(named, by_id)
@@ -371,7 +374,7 @@ def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> lis
     if problems:
         return problems
     if not declared and not files:
-        return []
+        return [f"{module.id}: no profile"]
     try:
         registries = build_registries(tuple(installed))
     except ConfigError as exc:
