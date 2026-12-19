@@ -341,11 +341,13 @@ def _pure_result_problems(cls: type, name: str, value: object) -> list[str]:
 
     where = f"{cls.__module__}:{cls.__qualname__}.{name}"
     if name in _DECISIONS:
-        if name == "floors" and isinstance(value, tuple) and (
-            not value or isinstance(value[0], NetworkFloor)
-        ):
+        if name == "floors":
+            if not isinstance(value, tuple) or any(
+                not isinstance(item, NetworkFloor) for item in value
+            ):
+                return [f"{where}: did not return NetworkFloor per floor"]
             declared = _floor_ids(cls)
-            got = [getattr(item, "id", None) for item in value]
+            got = [item.id for item in value]
             if set(got) != declared or len(got) != len(set(got)):
                 return [f"{where}: floors do not match the declared ids"]
             return []

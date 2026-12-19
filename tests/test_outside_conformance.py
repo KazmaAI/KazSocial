@@ -34,7 +34,11 @@ _PURE_BODY = {
         "extras={'intake': 'polling'})"
     ),
     "check": "return (FloorVerdict('sample.floor.rule', False),)",
-    "floors": "return (FloorVerdict('sample.floor.rule', False),)",
+    "floors": (
+        "from ..kinds import FLOORS\n"
+        "        return tuple(NetworkFloor(item.id, item.title, ('sample.publish',)) "
+        "for item in FLOORS)"
+    ),
     "handshake": "return None",
     "parse_webhook": "return ()",
     "receive": "return ()",
@@ -120,7 +124,7 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         "from kazmax.kernel.base import Adapter\n"
         "from kazmax.kernel.errors import not_wired\n"
         "from kazmax.modules.conversations.ports import (\n"
-        "    FloorVerdict, NetworkCapabilities, NetworkId, NetworkPort,\n"
+        "    FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,\n"
         ")\n"
         + forbidden
         + "class SampleNetwork(Adapter, NetworkPort):\n"

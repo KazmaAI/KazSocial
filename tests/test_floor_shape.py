@@ -53,3 +53,25 @@ def test_the_gate_rejects_a_non_boolean_verdict() -> None:
     )
     assert problems
     assert "FloorVerdict" in problems[0]
+
+
+
+def test_floors_returns_network_floors_not_verdicts() -> None:
+    """A floor declaration is not a verdict about one proposal.
+
+    The review's failure: the option gate validated a verdict tuple from
+    ``floors`` as if it were the right answer.
+    """
+    from kazmax.modules.conversations.ports import FloorVerdict
+    from kazmax.modules.networks.x.kinds import FLOORS
+    from kazmax.options.gates import _pure_result_problems
+
+    class Wrong:
+        option_id = "x.network"
+
+        def floors(self):
+            return tuple(FloorVerdict(item.id, True) for item in FLOORS)
+
+    Wrong.__module__ = "kazmax.modules.networks.x.adapters.network"
+    problems = _pure_result_problems(Wrong, "floors", Wrong().floors())
+    assert problems, "a FloorVerdict tuple from floors was accepted"

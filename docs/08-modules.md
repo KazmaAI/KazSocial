@@ -2327,6 +2327,10 @@ Still before wiring anything:
     fails without that. Finding 8's guide line now names the Postgres link
     store, `PostgresChannelLinks`, and not the abstract port.
 
+    The first review's finding 2 is settled: the option gate requires a real
+    `NetworkFloor` for every declared floor, so `floors` returning verdicts
+    fails (`tests/test_floor_shape.py::test_floors_returns_network_floors_not_verdicts`).
+
     The settlement record is now one table line per item of the two reviews
     and the three STUCK records, with a state (`settled`, `partly`, `debt` or
     `platform-side`) and the test that proves it. A settled line must name a

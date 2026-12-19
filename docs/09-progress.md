@@ -262,7 +262,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,129 pass, including the schema load when
+- **Tests:** 2,130 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -575,7 +575,7 @@ reads this table: every item appears once, and every test it names exists.
 | Item | State | What the test proves, or what is missing | Test |
 |---|---|---|---|
 | Codex 1 | partly | The guide documents the registry, the binding and the config; no test composes an installed outside adapter end to end. | test_binding_uses_an_outside_modules_own_package |
-| Codex 2 | partly | The starter returns NetworkFloor and check returns FloorVerdict; the gate still validates verdicts when floors returns them. | test_floors_check_and_capabilities_answer |
+| Codex 2 | settled | The gate requires a real NetworkFloor for every declared floor, and check returns one FloorVerdict per floor. | test_floors_returns_network_floors_not_verdicts, test_floors_check_and_capabilities_answer |
 | Codex 3 | settled | A module's own action kind dispatches through the flow service, the governor and the dispatcher. | test_an_outside_modules_own_action_runs_through_the_flow |
 | Codex 4 | partly | The governor compares verdict ids with the registry; the checker's zero-floor refusal and a floor_gap test are missing. | - |
 | Codex 5 | settled | Both starters raise before any HTTP, and the starter test requires an empty request history. | test_publish_refuses_a_permit_that_does_not_cover_the_call |
