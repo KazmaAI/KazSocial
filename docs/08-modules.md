@@ -2327,6 +2327,12 @@ Still before wiring anything:
     fails without that. Finding 8's guide line now names the Postgres link
     store, `PostgresChannelLinks`, and not the abstract port.
 
+    The settlement record is now one table line per item of the two reviews
+    and the three STUCK records, with a state (`settled`, `partly`, `debt` or
+    `platform-side`) and the test that proves it. A settled line must name a
+    test. `tests/test_settlement_table.py` reads the table and fails when an
+    item is missing or a named test does not exist.
+
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
 options that change module (such as `behaviour.engagement.*`, which moves

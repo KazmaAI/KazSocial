@@ -28,8 +28,11 @@ The first part is done: both guides answer items 1 to 14 and 23 of
 Part 2 has begun: the first review's finding 3 is settled
 (`test_an_outside_modules_own_action_runs_through_the_flow`), and finding
 33 for the Arabic title
-(`test_an_accepted_arabic_title_is_not_rewritten`). The rest of part 2 and
-part 3 start at "Where to pick up". Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
+(`test_an_accepted_arabic_title_is_not_rewritten`). Part 3 is done: the
+Settlement table below is one line per item, with a state and the test that
+proves it, and `tests/test_settlement_table.py` fails when a named test does
+not exist. The rest of part 2 continues from the table: each line marked
+partly says what is still missing. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
 for the account, the workspace and the flow's named policy. Another
 account's policy is not a candidate. A named policy that does not cover
 this account is refused, and two policies of equal specificity and
@@ -259,7 +262,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,126 pass, including the schema load when
+- **Tests:** 2,129 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -556,107 +559,179 @@ platform-side questions.
 
 ## Settlement
 
-Each line is settled in a file, or it is a platform-side question. The
-English and Arabic guides are one pair. A section name is the heading in
-both `docs/10-developer-guide.md` and `docs/10-developer-guide.ar.md`.
+One line per item: the 37 findings of the first outside review (`Codex`),
+the 40 of the second (`Second`), and the STUCK items of the Bluesky, Slack
+and Mastodon builders. The state is one of:
 
-| Item | Where |
-|---|---|
-| Codex 1 | §6 Publishing, and `src/kazmax/modules/runtime` |
-| Codex 2 | §3 The effect journal. `floors` returns `NetworkFloor`. `check` returns `FloorVerdict`. |
-| Codex 3 | §3 Options, settings, and ports. Declaring an id does not add a method. |
-| Codex 4 | `src/kazmax/modules/governor/services/decide.py`. docs/09, Step 11 safety. |
-| Codex 5 | `templates/network` and `templates/channel`. Step 11, pure methods. |
-| Codex 6 | `templates/network/kazmax_place_network/checks.py` `outward_action` |
-| Codex 7 | `templates/network` `check`. A missing rule denies. |
-| Codex 8 | §5 A staff channel. `ChannelLinkStore` is the production store. |
-| Codex 9 | `src/kazmax/modules/channels/services/desk.py`. The card stores the connection's adapter. |
-| Codex 10 | §3 Start from the template. A second profile is refused. |
-| Codex 11 | §3 Turning the module on. The circuit and the approval are set. |
-| Codex 12 | §3 The adapter. `SecretStorePort.resolve`. `tests/test_secret_resolve.py` |
-| Codex 13 | Starters do not run a demo at import. Step 11, pure methods. |
-| Codex 14 | `src/kazmax/testing`. `floors` and `check` must return. |
-| Codex 15 | §6 Publishing. `contract` stays `draft` until a working path. |
-| Codex 16 | §3 Turning the module on. `tenancy.contact.email`. `tests/test_profiles.py` |
-| Codex 17 | `scripts/new_module.py`. Channel prefix `desk.`. Copy prefix `<name>ch.` |
-| Codex 18 | `src/kazmax/testing/check.py`. A named check keeps every plugin. |
-| Codex 19 | `src/kazmax/testing/deletion.py`. Tombstone ids are new each run. |
-| Codex 20 | `src/kazmax/testing/deletion.py`. No text column means nothing to prove. |
-| Codex 21 | `src/kazmax/testing/deletion.py`. A second row must survive. |
-| Codex 22 | `templates/network` migration. Text on an active tombstone is refused. |
-| Codex 23 | `src/kazmax/testing/check.py`. Row security covers insert and update. |
-| Codex 24 | `src/kazmax/modules/security/adapters/isolate.py` |
-| Codex 25 | `src/kazmax/testing/check.py`. The container name is unique to the run. |
-| Codex 26 | §3 The adapter. `INTAKE` and `fetch_new`. The store methods are unwired until a path uses them. |
-| Codex 27 | §3 Options. A private send is its own action. The window is the platform's. |
-| Codex 28 | §3 The effect journal. `unknown` is allowed. It is not a retry. |
-| Codex 29 | `templates/network` `place.reply` is a public action. |
-| Codex 30 | `src/kazmax/testing/channel.py`. A staff channel declares no network id, interaction kind, or floor. |
-| Codex 31 | `src/kazmax/testing`. Layers, kernel range, fingerprint, anchors, async, intake. |
-| Codex 32 | `src/kazmax/modules/profiles/services/profiles.py` `empty_profile_problem` |
-| Codex 33 | `scripts/new_module.py`. A broken name, prefix, or title is refused. |
-| Codex 34 | `templates/channel`. `acknowledge` text is optional. No literal `one-time`. |
-| Codex 35 | §3 Start from the template. `tests/test_module_template.py` |
-| Codex 36 | §2 held id, §6 outside package, §3 Migrations consent, §3 The adapter header. One reading each. |
-| Codex 37 | Both guides, compared across the whole file on 18 Dec 2026. |
-| Bluesky 1 | §3 The effect journal. `floors` and `check` return. They do not raise `NotWired`. |
-| Bluesky 2 | §3 Options. `FloorVerdict` fields and `ProposedAction` fields. |
-| Bluesky 3 | §3 The adapter. `INTAKE` in `kinds.py`. |
-| Bluesky 4 | §3 The effect journal. A stub `reconcile` raises `NotWired`. |
-| Bluesky 5 | §3 Options. `NetworkCapabilities` fields. |
-| Bluesky 6 | §3 The effect journal. Equal to the maximum is allowed. Two numbers: use the smaller. |
-| Bluesky 7 | §3 Migrations. The copy command issues a new private-kind uuid. |
-| Bluesky 8 | platform-side question. The opened chat pages state no window and no opt-in. |
-| Bluesky 9 | platform-side question. The OAuth page points at a specification this pass could not open. |
-| Bluesky 10 | §3 The effect journal. A recommendation is a floor only when the notes say so. |
-| Bluesky 11 | §3 Turning the module on. `value_type` `email` and top-level `inputs`. |
-| Bluesky 12 | platform-side question. The opened pages do not state a mute's write-point cost. |
-| Bluesky 13 | platform-side question. The opened pages do not name the poll call. |
-| Bluesky 14 | §3 The effect journal. Recommendations stay out of `FLOORS` unless the notes say so. |
-| Bluesky 15 | §3 The effect journal. The check proves the SQL. The Python method raises `NotWired`. |
-| Bluesky 16 | §3 Options. `OutboundRequest` fields, including defaults. |
-| Bluesky 17 | §3 Turning the module on. `options_on` is public actions that are not held. |
-| Bluesky 18 | §3 Start from the template. uv when the environment has no `pip` module. |
-| Slack 1 | §5 A staff channel. A channel declares no floors. |
-| Slack 2 | §2 Before you write code. The note is the page and the date on the declaration. |
-| Slack 3 | §5. Section 2's floors are for a network. |
-| Slack 4 | §5. Keep `storage`, `channels`, and `security`. |
-| Slack 5 | §4 Testing. `no floors` and `no network id` are network-only. |
-| Slack 6 | §5. `send_card` may call HTTP and then raise `NotWired`. The card has buttons. |
-| Slack 7 | §5 and `templates/channel`. The parameter list is the starter, which the guide quotes. |
-| Slack 8 | §3 The adapter. Empty secret is false. A platform call raises `NotWired`. |
-| Slack 9 | §3 The adapter. The network starter reads a header. The channel starter does not. |
-| Slack 10 | §5. Use the platform's header names. |
-| Slack 11 | §3 The adapter. An empty webhook does not return true. `tests` in the examples. |
-| Slack 12 | §5. A pure helper may answer a stale timestamp. The port method raises. |
-| Slack 13 | §5. A best practice is not a floor unless the notes say so. |
-| Slack 14 | §5. `handshake` echoes the platform's challenge. An empty request returns `None`. |
-| Slack 15 | §5. A staff channel does not set `INTAKE`. |
-| Slack 16 | §5. Keep the loopback URL. Do not address the platform host from a stub. |
-| Slack 17 | §5. Keep the sample timeout when the platform states none. |
-| Slack 18 | §5 and §7 item 6. A recommendation is a maximum only when the notes say so. |
-| Slack 19 | §5. Do not declare a number the platform did not state. |
-| Slack 20 | §3 Options. The profile value cannot exceed the declared maximum. |
-| Slack 21 | platform-side question. The page says characters and does not name the unit. |
-| Slack 22 | §5. `verify_webhook` receives the resolved secret. |
-| Slack 23 | §5. A staff channel has no email input unless the platform requires one. |
-| Slack 24 | §5. `ChannelLinkStore` is the production store. The simulator is not that store. |
-| Slack 25 | §5. The card records `draft_id`, `version`, and `buttons`. |
-| Slack 26 | §3 The adapter. Pure methods return. A platform call raises `NotWired`. |
-| Slack 27 | §5. A channel send does not take a `Permit`. |
-| Slack 28 | §5. Do not store inbound text as something a member said. |
-| Slack 29 | §7 item 6. A maximum only when the platform states the number. |
-| Slack 30 | §3 The effect journal. A value equal to the maximum is allowed. |
-| Slack 31 | §3 Turning the module on. A pure helper and a table option stay out of `options_on`. |
-| Slack 32 | §3 Turning the module on. A notice needs English, Arabic, and a source. A second notice is allowed. |
-| Slack 33 | §5. Notes may be English. Titles and notices are both languages. |
-| Slack 34 | §3 Start from the template. Package `0.0.0` is not kernel `0.1.0`. |
-| Slack 35 | `src/kazmax/testing/channel.py`. The check exercises the simulator. |
-| Slack 36 | §6 Publishing. The linked files are the contract keys and the port paths. |
-| Slack 37 | §5. The channel starter is the channel sample. The network sample is not copied onto it. |
-| Slack 38 | platform-side question. The page does not say a staff app must use mutual TLS. |
-| Slack 39 | §5. Marketplace rules apply to a listed app. This package is one organisation's staff channel. |
-| Slack 40 | platform-side question. Those pages were not opened. Do not invent what they might say. |
+- **settled**: a named test fails without the fix and covers the whole
+  finding.
+- **partly**: some of it is proved; the line says what is missing.
+- **debt**: accepted and recorded, with the reason.
+- **platform-side**: only the platform or its admins can answer it.
+
+A dash means no test proves that line yet. `tests/test_settlement_table.py`
+reads this table: every item appears once, and every test it names exists.
+
+| Item | State | What the test proves, or what is missing | Test |
+|---|---|---|---|
+| Codex 1 | partly | The guide documents the registry, the binding and the config; no test composes an installed outside adapter end to end. | test_binding_uses_an_outside_modules_own_package |
+| Codex 2 | partly | The starter returns NetworkFloor and check returns FloorVerdict; the gate still validates verdicts when floors returns them. | test_floors_check_and_capabilities_answer |
+| Codex 3 | settled | A module's own action kind dispatches through the flow service, the governor and the dispatcher. | test_an_outside_modules_own_action_runs_through_the_flow |
+| Codex 4 | partly | The governor compares verdict ids with the registry; the checker's zero-floor refusal and a floor_gap test are missing. | - |
+| Codex 5 | settled | Both starters raise before any HTTP, and the starter test requires an empty request history. | test_publish_refuses_a_permit_that_does_not_cover_the_call |
+| Codex 6 | partly | The starter's outward_action checks the passed permit, but demo_journal still constructs one; the check does not prove permit enforcement. | test_only_the_governor_makes_permits |
+| Codex 7 | settled | Every declared floor denies a well-formed proposal. | test_floors_check_and_capabilities_answer |
+| Codex 8 | partly | The guide now names PostgresChannelLinks, not the port; nothing proves the desk uses that store. | test_one_code_is_redeemed_once |
+| Codex 9 | partly | The desk uses the connection's adapter; channel capabilities are still one central mapping a package cannot extend. | - |
+| Codex 10 | partly | The apply_profile and add_module calls are documented; the documented calls have no test of their own. | test_applying_a_profile_records_its_set_and_a_missing_module_writes_nothing |
+| Codex 11 | partly | The starter profile sets the governor but names no flow, agent, channel or model, so it cannot run the path alone. | test_each_template_installs_and_checks_clean |
+| Codex 12 | partly | The resolve path is documented and tested; tenant routing is still missing from the guide and the composition. | test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store |
+| Codex 13 | settled | Neither starter runs a demo at import. | test_each_template_installs_and_checks_clean |
+| Codex 14 | settled | The gate rejects NotWired from a pure method. | test_a_pure_method_answers_and_a_send_before_not_wired_is_caught |
+| Codex 15 | settled | The guide documents Status.WIRED, and a wired method that raises NotWired is refused. | test_a_wired_method_that_raises_not_wired_is_refused |
+| Codex 16 | settled | An email setting is a declared type, checked in Python and SQL, and the token pattern is unchanged. | test_an_email_is_a_declared_type_and_the_token_pattern_stays |
+| Codex 17 | settled | The two documented copies get river. and riverch. and do not share a profile id. | test_the_two_starters_do_not_share_a_prefix |
+| Codex 18 | settled | A named check keeps every installed plugin for uuid comparison. | test_a_named_check_keeps_every_plugin_for_comparison |
+| Codex 19 | settled | Tombstone ids are new each run, so two networks do not collide. | test_each_template_installs_and_checks_clean |
+| Codex 20 | partly | body is no longer required, but the check still fabricates uuids, zeroes and text, so a constrained schema can fail. | - |
+| Codex 21 | partly | A control row and its restoration are checked; there is no person-deletion proof and no active-tombstone insert proof. | - |
+| Codex 22 | partly | The starter scopes the clear to content and locks the note write; the checker repopulating text after deletion is not proved. | test_a_person_tombstone_leaves_the_post_note |
+| Codex 23 | partly | Row security covers insert and update on the real relations; deletion and an unrelated insert error are still missing. | - |
+| Codex 24 | partly | The socket guard and the isolate patches are in; SDK, permit and journal requirements remain largely untested. | test_a_socket_to_another_address_is_refused |
+| Codex 25 | settled | The container name is unique to the run and only that run's container is removed. | test_an_existing_container_name_is_not_removed |
+| Codex 26 | partly | Intake is implemented and the guide states polling, webhook and stream; the full intake walkthrough is still missing. | - |
+| Codex 27 | partly | The private send checks account, person, draft, thread, opt-out, window and template; the guide does not name every check. | - |
+| Codex 28 | settled | reconcile may stay unknown, and the journal's conversion is documented and tested. | test_reconciliation_maps_done_refused_and_unknown |
+| Codex 29 | partly | Reply is public in the starter; it still advertises private messages and deletion without matching action ids. | - |
+| Codex 30 | settled | An adapter that implements both ports is checked as a channel, and a channel declares no network id, kind or floor. | test_a_channel_that_also_implements_network_port_is_refused |
+| Codex 31 | partly | Layer, kernel, fingerprint, anchor, async and intake are checked; record annotations and nonexistent tables are still silent. | - |
+| Codex 32 | partly | The service refuses an empty profile; the testing gate still accepts no profile, a missing version and a profile that enables no action. | - |
+| Codex 33 | settled | Broken names, prefixes and quoted titles are refused; the developer's Arabic title is no longer rewritten. | test_an_accepted_arabic_title_is_not_rewritten |
+| Codex 34 | settled | acknowledge takes an optional text, and the simulator issues and spends fresh codes. | test_a_literal_staff_code_is_refused |
+| Codex 35 | partly | The guide has prerequisites, migration names, the wheel and a clean install; some commands mix roots and the channel path is thin. | test_a_published_wheel_installs_from_a_local_path |
+| Codex 36 | settled | Held ids, the outside package, consent, the header and the tombstone columns each have one reading, and the guides do not prescribe what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
+| Codex 37 | partly | The five discrepancies are corrected and the fences match; the Arabic diagnostic fallback still says to read the English line. | - |
+| Second 1 | settled | A flow evaluates every condition and dispatches its own action; a private interaction is not published. | test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply |
+| Second 2 | settled | An approval binds the account, action, interaction, draft, version and digest, and is claimed before the send. | test_an_approval_of_one_draft_does_not_send_another |
+| Second 3 | settled | One delivery claims the answer slot and the journal before the send; a stale row is reconciled. | test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
+| Second 4 | settled | Intake, the desk, the feature step and the send recheck the module, option, account and connection. | test_a_removed_network_does_not_take_in_or_draft, test_a_disconnected_account_is_not_polled, test_a_disabled_connection_does_not_issue_or_verify, test_a_reply_option_that_is_off_does_not_send |
+| Second 5 | settled | Only a real FloorVerdict with allowed is True grants. | test_the_string_false_does_not_grant, test_only_a_real_true_verdict_grants |
+| Second 6 | settled | Intake observes a person and never writes tags, a restriction, a group or an opt-out. | test_intake_keeps_an_opt_out_and_does_not_process_it |
+| Second 7 | settled | A card is journaled under one request-and-link key, the stop switch is first, and an unknown card is not resent. | test_an_approval_card_is_not_sent_twice_and_a_stop_sends_none, test_two_open_requests_for_one_draft_create_one |
+| Second 8 | settled | One conditional update consumes an unspent, unrevoked, unexpired code and stores the sender and chat. | test_one_code_is_redeemed_once |
+| Second 9 | settled | An approval policy is resolved for the account and workspace, and another account's policy is not a candidate. | test_an_account_policy_is_not_applied_to_another_account |
+| Second 10 | settled | The desk sends a draft only to a member who may decide it. | test_the_desk_does_not_disclose_a_draft_to_unrelated_staff |
+| Second 11 | settled | A press decides only the card on the link that issued it, and the channel does not change. | test_a_press_on_another_link_does_not_decide_the_card |
+| Second 12 | settled | A refused or unknown send is not a completed run, and the approval is marked sent only when done. | test_a_refused_or_unknown_approval_is_not_recorded_as_done |
+| Second 13 | settled | A completion event resumes the waiting run once, and rejection, expiry and cancellation do not send. | test_an_approval_resumes_the_waiting_flow, test_two_approval_resumes_send_once |
+| Second 14 | settled | A private send is bound to the interaction's account, person and thread, and the shared window rules run before the permit. | test_a_private_send_addresses_only_the_author, test_intake_keeps_one_thread_per_account_and_the_send_uses_it, test_a_closed_reply_window_needs_this_accounts_approved_template |
+| Second 15 | settled | Work is stored with the interaction and cursor, and a failure releases one row without losing the batch. | test_a_committed_cursor_cannot_skip_unfinished_work, test_two_workers_claim_each_unfinished_interaction_once |
+| Second 16 | settled | Private text is cleared on expiry, on release and by the job, and the organisation's cap is read. | test_a_read_clears_private_text_after_its_expiry, test_the_cleanup_job_clears_only_expired_text_without_consent, test_immediate_removal_stores_the_interaction_and_not_the_text, test_the_expiry_is_the_organisations_cap, test_handling_and_refusal_release_private_text, test_two_reads_of_one_expired_row_clear_it_once |
+| Second 17 | settled | A reconciliation uses the stored account and network, refuses another effect, and skips a finished one. | test_another_account_cannot_reconcile_this_effect, test_another_network_or_effect_is_not_recorded, test_a_completed_effect_is_not_reconciled_again, test_two_reconciliations_leave_one_consistent_record |
+| Second 18 | settled | A missing binding is a refusal before a journal row or publication exists. | test_a_missing_binding_is_a_refusal_not_an_unknown_effect |
+| Second 19 | settled | add_module accepts only a profile the module ships and resolves the same inheritance chain. | test_another_modules_profile_cannot_skip_required_inputs |
+| Second 20 | settled | The database verifies the requested module, options, dependencies and inputs against its catalogue. | test_sql_does_not_trust_the_caller_module_lists |
+| Second 21 | settled | A deliberate off records its origin and clears the restoration mark. | test_an_explicit_off_during_removal_is_not_restored |
+| Second 22 | settled | A repeated restore keeps the organisation's off options off and returns the database state. | test_a_repeated_restore_keeps_the_organisation_off_and_reports_it |
+| Second 23 | settled | Profile apply, add and remove take one tenant lock, so two operations cannot leave a requirement off. | test_concurrent_add_and_remove_cannot_leave_a_requirement_off |
+| Second 24 | settled | An upgrade from a 0007 removal leaves the options off as unresolved and names them. | test_an_upgrade_from_0007_removal_surfaces_unresolved_options |
+| Second 25 | settled | The check builds the runtime registry and refuses an unreachable adapter, a bad role, a duplicate, a missing method and a wrong signature. | test_every_network_module_matches_the_contract |
+| Second 26 | settled | A wired method that raises is refused, and a verifier is exercised with bad signatures. | test_a_wired_method_that_raises_not_wired_is_refused, test_a_verifier_that_accepts_any_body_is_refused |
+| Second 27 | partly | The deletion proof uses one account per network and every text copy; a constraint that rejects the probe is still not told apart from protection. | - |
+| Second 28 | settled | The note trigger clears only a content tombstone, and the note write and tombstone take one lock. | test_a_person_tombstone_leaves_the_post_note, test_a_content_note_and_a_tombstone_cannot_both_commit_text |
+| Second 29 | settled | A profile off is stored when the module is added. | test_a_profile_off_is_stored_when_the_module_is_added |
+| Second 30 | settled | A token outside its choices and a non-numeric integer are refused in SQL. | test_a_token_choice_and_an_unbounded_integer_are_checked_in_sql |
+| Second 31 | settled | Stored governor settings are consulted only for a network addition. | test_adding_a_module_that_is_not_a_network_ignores_stored_governor_settings |
+| Second 32 | settled | An inconsistent intake batch is refused before any write. | test_an_inconsistent_batch_is_refused_before_any_write |
+| Second 33 | settled | Handle history comes from the stored person row, and a tombstoned person records nothing. | test_a_deleted_person_does_not_regain_handle_history |
+| Second 34 | settled | The desk reads its own connection's links, counts only linking requests in a window, and clears it on a verified link. | test_a_reviewer_beyond_the_first_page_still_gets_a_card, test_ordinary_text_does_not_use_up_linking_attempts, test_an_attempt_window_resets_and_a_verified_link_clears_it |
+| Second 35 | settled | The card is localised and a text decision passes the same check as a button. | test_a_card_is_localised_and_falls_back_to_text_decisions, test_a_text_decision_decides_like_a_button_press |
+| Second 36 | settled | Both guides give the pure-method matrix and none prescribes what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
+| Second 37 | partly | The documented pair runs together and the intake matrix is stated; the Arabic diagnostic fallback remains. | - |
+| Second 38 | settled | Both guides walk from the starter to a working path, and the fences run. | test_guide_examples_run_and_come_from_the_templates |
+| Second 39 | settled | The decided numbers are packaged with a version, so the check needs no checkout. | test_the_packaged_decisions_match_the_document |
+| Second 40 | settled | The check reads the schema catalogue around each migration and refuses an unaccounted relation. | test_every_migration_applies_in_discover_order |
+| Bluesky 1 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 2 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 3 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 4 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 5 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 6 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 7 | settled | The guide's answer is the starter text, and the test runs it. | test_each_copy_gets_its_own_private_kind_uuid |
+| Bluesky 8 | platform-side | Only the platform's pages or admins can answer it. | - |
+| Bluesky 9 | platform-side | Only the platform's pages or admins can answer it. | - |
+| Bluesky 10 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 11 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 12 | platform-side | Only the platform's pages or admins can answer it. | - |
+| Bluesky 13 | platform-side | Only the platform's pages or admins can answer it. | - |
+| Bluesky 14 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 15 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 16 | settled | The guide's answer is the starter text, and the test runs it. | test_the_guide_names_every_networkport_parameter_and_outbound_field |
+| Bluesky 17 | partly | The guide answers it; no test proves the answer. | - |
+| Bluesky 18 | settled | The guide's answer is the starter text, and the test runs it. | test_an_arabic_title_is_required |
+| Slack 1 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 2 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 3 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 4 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 5 | settled | The guide's answer is the starter text, and the test runs it. | test_each_template_installs_and_checks_clean |
+| Slack 6 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 7 | settled | The guide's answer is the starter text, and the test runs it. | test_the_guide_names_every_networkport_parameter_and_outbound_field |
+| Slack 8 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 9 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 10 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 11 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 12 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 13 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 14 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 15 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 16 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 17 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 18 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 19 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 20 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 21 | platform-side | Only the platform's pages or admins can answer it. | - |
+| Slack 22 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 23 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 24 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 25 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 26 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 27 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 28 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 29 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 30 | settled | The guide's answer is the starter text, and the test runs it. | test_each_template_installs_and_checks_clean |
+| Slack 31 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 32 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 33 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 34 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 35 | settled | The guide's answer is the starter text, and the test runs it. | test_each_template_installs_and_checks_clean |
+| Slack 36 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 37 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 38 | platform-side | Only the platform's pages or admins can answer it. | - |
+| Slack 39 | partly | The guide answers it; no test proves the answer. | - |
+| Slack 40 | platform-side | Only the platform's pages or admins can answer it. | - |
+| Mastodon 1 | settled | Both guides quote the starter fence, and the test runs it. | test_guide_examples_run_and_come_from_the_templates |
+| Mastodon 2 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 3 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 4 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 5 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 6 | settled | Both guides quote the starter fence, and the test runs it. | test_guide_examples_run_and_come_from_the_templates |
+| Mastodon 7 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 8 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 9 | settled | Both guides quote the starter fence, and the test runs it. | test_guide_examples_run_and_come_from_the_templates |
+| Mastodon 10 | settled | Both guides quote the starter fence, and the test runs it. | test_guide_examples_run_and_come_from_the_templates |
+| Mastodon 11 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 12 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 13 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 14 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Mastodon 15 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 16 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 17 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 18 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 19 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 20 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 21 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 22 | platform-side | Only Mastodon or a server's admins can answer it. | - |
+| Mastodon 23 | partly | Both guides answer it; no test proves the prose answer. | - |
 
 ## Step 11 safety
 
