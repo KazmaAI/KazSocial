@@ -18,26 +18,17 @@ from typing import Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import Context
-from kazmax.kernel.effects import IN_FLIGHT_S, EffectResult, Outcome
+from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused, not_wired
 from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.kernel.permit import Permit
 from kazmax.modules.effects.permit import needs_permit
 from kazmax.modules.effects.ports import (
     IN_FLIGHT_EFFECT, STALE_EFFECT, EffectId, EffectIntent, EffectJournalPort, EffectRecord,
-    EffectStatus, JournalClaim, Reconciliation, journal_reconciliation,
+    EffectStatus, JournalClaim, Reconciliation, delivery_is_stale, journal_reconciliation,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def delivery_is_stale(record: EffectRecord, *, now: datetime | None = None) -> bool:
-    """True when an in-flight row is old enough that its worker is gone."""
-    started = record.created_at
-    if started.tzinfo is None:
-        started = started.replace(tzinfo=timezone.utc)
-    clock = now or datetime.now(timezone.utc)
-    return (clock - started).total_seconds() >= IN_FLIGHT_S
 
 
 def _account_of(target: str):

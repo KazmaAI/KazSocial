@@ -843,6 +843,10 @@ async def _disabled_connection(ready: SimpleNamespace) -> None:
 
 async def _reply_off(ready: SimpleNamespace) -> None:
     world = await _delivery_world(ready, "replyoff", hold=False)
+    previous = await ready.migrator.fetch_text(
+        "select case when enabled then 'on' else 'off' end from profile_options "
+        f"where tenant_id = '{_RACE_TENANT}' and option_id = 'conversations.approval.reply'"
+    )
     await ready.migrator.execute(
         "insert into profile_options (id, tenant_id, option_id, enabled) values "
         f"('{new_id()}', '{_RACE_TENANT}', 'conversations.approval.reply', false) "
@@ -856,6 +860,17 @@ async def _reply_off(ready: SimpleNamespace) -> None:
     except Exception:
         pass
     assert world.sender.sent == []
+    if previous in ("on", "off"):
+        await ready.migrator.execute(
+            "update profile_options set enabled = "
+            f"{'true' if previous == 'on' else 'false'} "
+            f"where tenant_id = '{_RACE_TENANT}' and option_id = 'conversations.approval.reply'"
+        )
+    else:
+        await ready.migrator.execute(
+            "delete from profile_options "
+            f"where tenant_id = '{_RACE_TENANT}' and option_id = 'conversations.approval.reply'"
+        )
 
 
 async def _wait_for_overlap(sender, first, second) -> None:

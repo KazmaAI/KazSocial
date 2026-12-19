@@ -195,18 +195,23 @@ async def finish_waiting(adapter, ctx, run_id, decision_id, status: FlowRunStatu
     await _db(adapter).transaction(ctx, work)
 
 
-#: A journal row in one of these states no longer has a live send behind it.
-_SETTLED_EFFECT = frozenset({"refused", "failed", "reconciled_absent", "abandoned"})
-
-
-async def release_answer(adapter, ctx, account_id, post_key: str, effect_id=None) -> None:
+async def release_answer(
+    adapter, ctx, account_id, post_key: str, effect_id=None, waiting_run_id=None,
+) -> None:
     """Drop the slot when every run on it is refused or failed. The run stays.
 
-    A done, unknown, or still-waiting run keeps the slot. When *effect_id* is
-    given, this caller must own the slot and the journal row must be settled;
-    a running or unknown send keeps it. The link is cleared before the delete,
-    so the refused run is not removed with the slot.
+    A done, unknown, or still-waiting run keeps the slot. The caller must
+    prove it owns the slot: the journal row it claimed (*effect_id*) or the
+    waiting run that claimed it (*waiting_run_id*). No owner releases nothing.
+    The named journal row must be settled; a running, done or unknown send
+    keeps the slot. The link is cleared before the delete, so the refused run
+    is not removed with the slot.
     """
+    if effect_id is None and waiting_run_id is None:
+        raise ConfigError(
+            "A release names the effect or the waiting run it owns. "
+            "التحرير يسمي الإجراء أو التشغيل المنتظر الذي يملكه.",
+        )
 
     async def work(session):
         row = await session.fetch_one(
@@ -219,12 +224,17 @@ async def release_answer(adapter, ctx, account_id, post_key: str, effect_id=None
         held = row["effect_id"]
         if effect_id is not None and str(held) != str(effect_id):
             return
-        if held is not None:
-            status = await session.fetch_value(
-                "select status from effect_journal where id = %s", (held,),
+        if waiting_run_id is not None:
+            mine = await session.fetch_value(
+                "select count(*) from flow_runs where id = %s and answer_id = %s",
+                (waiting_run_id, row["id"]),
             )
-            if status is not None and str(status) not in _SETTLED_EFFECT:
+            if int(mine or 0) == 0:
                 return
+        if held is not None and not await session.fetch_value(
+            "select kazmax_effect_settled(%s)", (held,),
+        ):
+            return
         run = await session.fetch_value(
             "select count(*) from flow_runs where answer_id = %s "
             "and status not in ('refused', 'failed')",

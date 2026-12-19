@@ -170,14 +170,16 @@ class FlowStorePort(Port):
     @abstractmethod
     async def release_answer(
         self, ctx: Context, account_id: ConnectedAccountId, post_key: str,
-        effect_id: UUID | None = None,
+        effect_id: UUID | None = None, waiting_run_id: UUID | None = None,
     ) -> None:
         """Drop the slot of a refused or failed reply. The run stays.
 
-        Only the delivery that owns the slot may release it. When *effect_id*
-        is given, the slot must name that journal row and the row must be
-        settled (refused, failed or absent). A done or unknown run keeps its
-        slot. The database raises if one still holds it.
+        Only the delivery that owns the slot may release it, and it names that
+        ownership: the journal row it claimed (*effect_id*) or the waiting run
+        that claimed the slot (*waiting_run_id*). No owner releases nothing.
+        The named journal row must be settled (refused, failed or absent). A
+        done, unknown or still-running send keeps its slot. The database
+        raises if one still holds it.
         """
 
     @abstractmethod

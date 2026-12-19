@@ -221,3 +221,104 @@ async def _no_permit() -> None:
     with pytest.raises(PolicyRefused):
         await service.perform(None, intent, act, autonomous=True)  # type: ignore[arg-type]
     assert journal.begun == 0 and ran == []
+
+
+def test_a_release_without_an_owner_keeps_the_slot() -> None:
+    """Repair 9: release_answer with no effect id used to skip the ownership check."""
+    asyncio.run(_release_without_owner())
+
+
+async def _release_without_owner() -> None:
+    from types import SimpleNamespace
+
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.modules.flows.adapters import flow_sql
+
+    class Slot:
+        deleted = False
+
+        async def fetch_one(self, sql, args):
+            del sql, args
+            return {"id": "slot", "effect_id": None}
+
+        async def fetch_value(self, sql, args):
+            del args
+            if "kazmax_effect_settled" in sql:
+                return True
+            if "flow_runs" in sql:
+                return 0
+            return None
+
+        async def execute(self, sql, args=()):
+            del args
+            if sql.startswith("delete from flow_answers"):
+                Slot.deleted = True
+
+    class Db:
+        async def transaction(self, ctx, work):
+            del ctx
+            return await work(Slot())
+
+    adapter = SimpleNamespace(config={"database": Db()})
+    with pytest.raises(ConfigError):
+        await flow_sql.release_answer(adapter, None, "account", "key")
+    assert Slot.deleted is False
+
+
+def test_the_final_gate_refuses_an_interaction_deleted_since_the_record() -> None:
+    """Repair 8: the gate re-reads the interaction instead of trusting the record."""
+    asyncio.run(_final_gate_deleted())
+
+
+async def _final_gate_deleted() -> None:
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from kazmax.modules.conversations.ports import Visibility
+    from kazmax.modules.flows.services.loop import ActionSemantics, FlowService, SendRecord
+    from kazmax.modules.governor.ports import UseKind
+
+    deleted = SimpleNamespace(
+        id=uuid4(), account_id=uuid4(), person_id=None, conversation_id=None,
+        visibility=Visibility.PUBLIC, deleted_on_network_at=datetime.now(timezone.utc),
+    )
+
+    class Conversations:
+        async def get_interaction(self, ctx, interaction_id):
+            del ctx, interaction_id
+            return deleted
+
+    class Governor:
+        async def check_feature(self, ctx, proposed):
+            del ctx, proposed
+            return None
+
+    class Adapter:
+        async def check(self, ctx, proposed):
+            del ctx, proposed
+            return ()
+
+    class Registries:
+        entries = ()
+
+        def get(self, kind, entry_id):
+            if kind is RegistryKind.NETWORKS:
+                return type("Entry", (), {"module": "sample"})()
+            raise KeyError(entry_id)
+
+    service = FlowService(
+        None, conversations=Conversations(), registries=Registries(),
+        governor=Governor(), network=Adapter(),
+    )
+    record = SendRecord(
+        account=SimpleNamespace(network="sample.network"), interaction=deleted,
+        conversation=None, person=None, draft=SimpleNamespace(id=uuid4()),
+        version=SimpleNamespace(number=1, text="hello"), digest="digest", flow=None,
+        flow_action="sample.one",
+        semantics=ActionSemantics("sample.one", False, UseKind.MENTION, "reply", "in_reply_to"),
+        audience=None, approval_required=False, approval_policy_id=None,
+    )
+    assert await service._final_gate(None, record) == (
+        "The interaction was deleted on its network. حُذف التفاعل على شبكته."
+    )

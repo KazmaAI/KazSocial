@@ -92,8 +92,7 @@ class Host:
                 "This effect belongs to another network. هذا الإجراء يخص شبكة أخرى.",
                 policy_id="effects.reconcile",
             )
-        from kazmax.modules.effects.ports import EffectStatus
-        from kazmax.modules.effects.services.service import delivery_is_stale
+        from kazmax.modules.effects.ports import EffectStatus, delivery_is_stale
 
         if stored.status not in (
             EffectStatus.PENDING, EffectStatus.RUNNING, EffectStatus.UNKNOWN,

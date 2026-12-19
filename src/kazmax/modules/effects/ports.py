@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import StrEnum
 from typing import NewType
 from uuid import UUID
@@ -89,6 +89,21 @@ class EffectRecord:
     finished_at: datetime | None = None
     external_id: str | None = None
     detail: str = ""
+
+
+def delivery_is_stale(record: EffectRecord, *, now: datetime | None = None) -> bool:
+    """True when an in-flight row is old enough that its worker is gone.
+
+    It lives here, beside the record it reads, so every module that holds an
+    effect can ask without importing another module's services.
+    """
+    from kazmax.kernel.effects import IN_FLIGHT_S
+
+    started = record.created_at
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    clock = now or datetime.now(timezone.utc)
+    return (clock - started).total_seconds() >= IN_FLIGHT_S
 
 
 @dataclass(frozen=True, slots=True)

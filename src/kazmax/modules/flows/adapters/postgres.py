@@ -60,9 +60,11 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
 
     async def release_answer(
         self, ctx: Context, account_id: ConnectedAccountId, post_key: str,
-        effect_id: UUID | None = None,
+        effect_id: UUID | None = None, waiting_run_id: UUID | None = None,
     ) -> None:
-        await flow_sql.release_answer(self, ctx, account_id, post_key, effect_id)
+        await flow_sql.release_answer(
+            self, ctx, account_id, post_key, effect_id, waiting_run_id,
+        )
 
     async def forget_answer(self, ctx: Context, post_key: str) -> int:
         self._not_wired()

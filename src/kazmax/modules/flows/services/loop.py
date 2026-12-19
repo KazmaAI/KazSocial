@@ -635,7 +635,7 @@ class FlowService:
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
             await self._store.release_answer(
                 ctx, record.interaction.account_id, post_key,
-                result.effect_id if owned else None,
+                result.effect_id if owned else None, waiting_run_id=waiting.id,
             )
         elif (
             status is FlowRunStatus.DONE
@@ -842,7 +842,9 @@ class FlowService:
             return
         post_key = await self._answer_key(ctx, run.answer_id)
         if post_key:
-            await self._store.release_answer(ctx, run.account_id, post_key)
+            await self._store.release_answer(
+                ctx, run.account_id, post_key, waiting_run_id=run.id,
+            )
 
     async def _waiting_run(self, ctx, interaction_id, payload):
         runs = await self._store.runs_for_interaction(ctx, interaction_id)
@@ -874,7 +876,9 @@ class FlowService:
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED) and run.answer_id is not None:
             post_key = await self._answer_key(ctx, run.answer_id)
             if post_key and run.account_id is not None:
-                await self._store.release_answer(ctx, run.account_id, post_key)
+                await self._store.release_answer(
+                    ctx, run.account_id, post_key, waiting_run_id=run.id,
+                )
         elif status is FlowRunStatus.DONE and self._approvals is not None:
             await self._approvals.mark_sent(ctx, request_id)
         return True
@@ -1049,10 +1053,17 @@ class FlowService:
         """The last check before a network call. None means the send may proceed.
 
         Every path through ``_deliver`` uses this, including recovery after a
-        claim. The feature, the person's opt-out and restriction, and the
-        network floors are read again. A floor grants only when it is a real
-        ``FloorVerdict`` and ``allowed is True``.
+        claim. The interaction is read again first: it may have been deleted on
+        its network since the record was built. The feature, the person's
+        opt-out and restriction, and the network floors are read again. A floor
+        grants only when it is a real ``FloorVerdict`` and ``allowed is True``.
         """
+        try:
+            fresh = await self._conversations.get_interaction(ctx, record.interaction.id)
+        except Exception:
+            return "The interaction could not be read. تعذّر قراءة التفاعل."
+        if getattr(fresh, "deleted_on_network_at", None) is not None:
+            return "The interaction was deleted on its network. حُذف التفاعل على شبكته."
         if not await self._outward_open(ctx, record):
             return "The action is switched off. الإجراء متوقف."
         if record.semantics.private:

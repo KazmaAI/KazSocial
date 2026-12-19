@@ -25,14 +25,20 @@ original proposal, and the waiting run is stored before the card is sent.
 EffectService enforces `needs_permit`, the HTTP transport separates
 "not sent" (`DeliveryNotStarted`) from "may have been sent"
 (`DeliveryUnknown`), and a failed delivery no longer releases a claim it does
-not own. The Settlement table now has one line per third-review finding
+not own. The second builder pass repairs what the review of those commits
+found: the module import and SQL-ownership gates are green again, the final
+gate re-reads the interaction, and a release names the effect or waiting run
+it owns. The Settlement table now has one line per third-review finding
 ("Third 1" to "Third 40"), an `open` state, and the earlier lines the third
 review judged overstated are corrected to `partly` with what is missing.
 Third 8 (held option) and Third 9 (permit at the journal) are settled with
 tests; the rest say what is missing. Races 6 and 7 are proved with two connections
 (`test_a_live_delivery_is_not_reconciled_from_under_its_worker`,
 `test_a_failed_preflight_does_not_release_another_workers_claim`). Remaining
-for step 15: the route-by-violation test matrix and race 11.
+for step 15: the rest of the repair list (policy, early completion, durable
+cards, recovery by the claimed version, the journal binding fields, the
+held-option install as a plain role, the widened literal gate), then the
+route-by-violation test matrix and race 11.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
@@ -1032,6 +1038,16 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 15 part A, the module gates and release ownership. The
+  reviewed commits left three failures: runtime imported `effects`' ports and
+  services without declaring the dependency, and flows read `effect_journal`
+  directly. `delivery_is_stale` now lives in `effects.ports`, runtime declares
+  `effects`, and the journal check is the effects-owned function
+  `kazmax_effect_settled`. `release_answer` requires an owner (the claimed
+  effect or the waiting run) and the final gate re-reads the interaction.
+  `tests/test_runtime_repair.py` restores the reply option it turns off, so the
+  later race test no longer inherits it. 2,193 tests. 2,700 options, 117 wired.
+  The schema loaded. Not pushed. Next: the approval policy repair.
 - **19 Dec 2026**, step 15 part A, the races for findings 6 and 7, two
   connections each. A running effect is reconciled only after its lease, and
   a check waiting on the worker's row lock sees the completion and changes

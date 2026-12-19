@@ -287,8 +287,10 @@ def test_a_slow_send_cannot_still_be_in_flight_when_it_is_stale() -> None:
     from datetime import datetime, timedelta, timezone
     from uuid import uuid4
 
-    from kazmax.modules.effects.ports import EffectId, EffectRecord, EffectStatus
-    from kazmax.modules.effects.services.service import IN_FLIGHT_S, delivery_is_stale
+    from kazmax.kernel.effects import IN_FLIGHT_S
+    from kazmax.modules.effects.ports import (
+        EffectId, EffectRecord, EffectStatus, delivery_is_stale,
+    )
 
     now = datetime.now(timezone.utc)
     aged = EffectRecord(
