@@ -74,7 +74,7 @@ class _Guard:
         self._sink = sink
         self._actions = actions
         #: Set while a call with a permit that does not cover it is expected to refuse.
-        self.refusing = False
+        self.refusing = ""
 
     def __getattr__(self, name: str) -> object:
         value = getattr(self._inner, name)
@@ -84,7 +84,12 @@ class _Guard:
         async def call(*args: object, **kwargs: object) -> object:
             result = await value(*args, **kwargs)
             if self.refusing:
-                self._note(f"{name} accepted a permit that does not cover the call")
+                from kazmax.kernel.effects import EffectResult, Outcome
+
+                if not (isinstance(result, EffectResult) and result.outcome is Outcome.REFUSED):
+                    self._note(
+                        f"{name} accepted a permit that does not cover the call ({self.refusing})"
+                    )
             self._check(name, result)
             return result
 
@@ -270,6 +275,7 @@ async def _drive(
     network_id: str, actions: list[tuple[str, str, str]], out: list[str],
 ) -> None:
     from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.effects import EffectResult, Outcome
     from kazmax.kernel.errors import NotWired, PolicyRefused
     from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
     from kazmax.modules.conversations.ports import (
@@ -335,8 +341,9 @@ async def _drive(
                 tenant, action, network_id, str(account.id), str(interaction.id),
                 content_digest(content.text),
             )
+            covered = None
             try:
-                await perform_network(
+                covered = await perform_network(
                     guard, method, role, ctx, permit, interaction, interaction.person_id,
                     content, conversations,
                 )
@@ -350,10 +357,11 @@ async def _drive(
                     out.append(f"{module.id}: {method} does not match role {role}")
             except Exception:
                 pass
-            guard.refusing = True
-            try:
-                await perform_network(
-                    guard, method, role, ctx,
+            if not (isinstance(covered, EffectResult) and covered.outcome is Outcome.DONE):
+                continue
+            bad_permits = (
+                (
+                    "wrong action",
                     _permit_for_check(
                         tenant,
                         "conversations.publish" if action != "conversations.publish"
@@ -361,12 +369,47 @@ async def _drive(
                         network_id, str(account.id), str(interaction.id),
                         content_digest(content.text),
                     ),
-                    interaction, interaction.person_id, content, conversations,
-                )
-            except Exception:
-                pass
-            finally:
-                guard.refusing = False
+                ),
+                (
+                    "wrong network",
+                    _permit_for_check(
+                        tenant, action, network_id + ".other", str(account.id),
+                        str(interaction.id), content_digest(content.text),
+                    ),
+                ),
+                (
+                    "wrong account",
+                    _permit_for_check(
+                        tenant, action, network_id, str(new_id()),
+                        str(interaction.id), content_digest(content.text),
+                    ),
+                ),
+                (
+                    "wrong tenant",
+                    _permit_for_check(
+                        TenantId(new_id()), action, network_id, str(account.id),
+                        str(interaction.id), content_digest(content.text),
+                    ),
+                ),
+                (
+                    "expired",
+                    _permit_for_check(
+                        tenant, action, network_id, str(account.id),
+                        str(interaction.id), content_digest(content.text), expired=True,
+                    ),
+                ),
+            )
+            for reason, bad_permit in bad_permits:
+                guard.refusing = reason
+                try:
+                    await perform_network(
+                        guard, method, role, ctx, bad_permit,
+                        interaction, interaction.person_id, content, conversations,
+                    )
+                except Exception:
+                    pass
+                finally:
+                    guard.refusing = ""
 
 
 class _Conversations:

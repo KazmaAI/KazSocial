@@ -268,7 +268,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,144 pass, including the schema load when
+- **Tests:** 2,151 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -971,6 +971,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, permit refusal check in `kazmax.testing.binding`: count only
+  `EffectResult(Outcome.REFUSED, ...)` as a refusal, drive all five bad permits
+  (wrong action, wrong network, wrong account, wrong tenant, expired) via
+  `_permit_for_check(..., expired=True)`, name the bad permit in the problem
+  text, and skip refusals unless the covering call returned `Outcome.DONE`.
+  2,151 tests. The schema loaded. Next: continue step 14 from the previous log entry.
 - **19 Dec 2026**, step 14, the check group. The deletion proof tells a
   constraint that refuses only the probe word apart from the tombstone, and
   proves a person tombstone clears no content row and that an insert under an

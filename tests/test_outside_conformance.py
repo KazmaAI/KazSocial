@@ -824,3 +824,80 @@ def test_a_real_port_result_passes_the_binding(tmp_path: Path) -> None:
     module, installed = _load(tmp_path, "kx_bind_real", "sample.network")
     found = network_problems(module, installed)
     assert found == [], found
+
+
+def test_a_module_returning_refused_for_a_bad_permit_passes(tmp_path: Path) -> None:
+    """Returning EffectResult(Outcome.REFUSED, ...) is a valid refusal."""
+    _network(tmp_path, "kx_bind_refused")
+    _wire_methods(tmp_path, "kx_bind_refused", ("fetch_new", "reply"))
+    _actions(tmp_path, "kx_bind_refused")
+    reply = """        from datetime import datetime, timezone
+        from uuid import uuid4
+        from kazmax.kernel.effects import EffectResult, Outcome
+        if not permit.allows(
+            ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),
+            datetime.now(timezone.utc),
+        ):
+            return EffectResult(Outcome.REFUSED, uuid4(), detail="permit refused")
+        return EffectResult(Outcome.DONE, uuid4())
+"""
+    _bodies(tmp_path, "kx_bind_refused", _PORT_FETCH, reply)
+    module, installed = _load(tmp_path, "kx_bind_refused", "sample.network")
+    found = network_problems(module, installed)
+    assert found == [], found
+
+
+@pytest.mark.parametrize(
+    ("ignored", "label"),
+    [
+        ("action", "wrong action"),
+        ("network", "wrong network"),
+        ("account", "wrong account"),
+        ("tenant", "wrong tenant"),
+        ("expiry", "expired"),
+    ],
+)
+def test_a_module_ignoring_one_permit_check_is_refused(
+    tmp_path: Path, ignored: str, label: str,
+) -> None:
+    """Each of action, network, account, tenant and expiry must be checked."""
+    package = f"kx_bind_ign_{ignored}"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("fetch_new", "reply"))
+    _actions(tmp_path, package)
+    checks = {
+        "action": 'permit.action == "conversations.reply"',
+        "network": 'permit.network == "sample.network"',
+        "account": "permit.account == str(account_id)",
+        "tenant": "permit.tenant_id == ctx.tenant_id",
+        "expiry": "permit.issued_at <= now < permit.expires_at",
+    }
+    cond = " and ".join(expr for key, expr in checks.items() if key != ignored)
+    reply = (
+        "        from datetime import datetime, timezone\n"
+        "        from uuid import uuid4\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        now = datetime.now(timezone.utc)\n"
+        f"        if not ({cond}):\n"
+        '            return EffectResult(Outcome.REFUSED, uuid4(), detail="permit refused")\n'
+        "        return EffectResult(Outcome.DONE, uuid4())\n"
+    )
+    _bodies(tmp_path, package, _PORT_FETCH, reply)
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    expected = f"reply accepted a permit that does not cover the call ({label})"
+    assert any(expected in item for item in found), found
+
+
+def test_a_method_that_raises_every_time_is_not_reported_as_accepting_a_bad_permit(
+    tmp_path: Path,
+) -> None:
+    """A broken method fails as a raising wired method, not as a permit refusal issue."""
+    _network(tmp_path, "kx_bind_always_err")
+    _wire_methods(tmp_path, "kx_bind_always_err", ("fetch_new", "reply"))
+    _actions(tmp_path, "kx_bind_always_err")
+    _bodies(tmp_path, "kx_bind_always_err", _PORT_FETCH, '        raise RuntimeError("broke")\n')
+    module, installed = _load(tmp_path, "kx_bind_always_err", "sample.network")
+    found = network_problems(module, installed)
+    assert any("a wired method raised RuntimeError" in item for item in found), found
+    assert not any("accepted a permit that does not cover the call" in item for item in found), found
