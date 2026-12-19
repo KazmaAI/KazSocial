@@ -45,6 +45,26 @@ _NETWORK_ACTION = {
     "flows.answer": "conversations.reply",
     "flows.send_private": "conversations.send_private",
 }
+
+
+def _network_action_for(registries: object, flow_action: str) -> str | None:
+    """The network action a flow action sends. None when it sends nothing.
+
+    The two shared flow actions map to the shared network actions. A module's
+    own flow action is its own network action, registered as both.
+    """
+    shared = _NETWORK_ACTION.get(flow_action)
+    if shared is not None:
+        return shared
+    if registries is None or not flow_action:
+        return None
+    try:
+        registries.get(RegistryKind.ACTION_KINDS, flow_action)  # type: ignore[attr-defined]
+    except (KeyError, AttributeError, TypeError):
+        return None
+    return flow_action
+
+
 #: The same ids as ``conversations.kinds.PUBLIC_ACTIONS``. Flows may not import that module.
 _PUBLIC = frozenset({
     "conversations.publish",
@@ -180,7 +200,7 @@ class FlowService:
         action = flow.action_id
         if action == "flows.draft":
             return await self._keep_draft(ctx, interaction, flow)
-        network_action = _NETWORK_ACTION.get(action)
+        network_action = _network_action_for(self._registries, action)
         if network_action is None:
             raise PolicyRefused(
                 "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
@@ -388,7 +408,12 @@ class FlowService:
         self._refuse_closed(await self._closed_person(ctx, interaction))
         draft = await self._conversations.get_draft(ctx, waiting.draft_id)
         version = (await self._conversations.versions(ctx, waiting.draft_id))[-1]
-        network_action = _NETWORK_ACTION.get(str(waiting.action_id), "conversations.reply")
+        network_action = _network_action_for(self._registries, str(waiting.action_id))
+        if network_action is None:
+            raise PolicyRefused(
+                "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
+                policy_id="flows.action",
+            )
         audience = waiting.person_id or interaction.person_id
         if network_action == "conversations.send_private":
             self._refuse_private(await self._private_problem(
@@ -1033,13 +1058,26 @@ class FlowService:
             policy_id=problem,
         )
 
-    @staticmethod
-    def _refuse_public(interaction, network_action: str) -> None:
-        if getattr(interaction, "visibility", None) is Visibility.PRIVATE and network_action in _PUBLIC:
+    def _refuse_public(self, interaction, network_action: str) -> None:
+        if getattr(interaction, "visibility", None) is Visibility.PRIVATE and self._is_public(
+            network_action
+        ):
             raise PolicyRefused(
                 "A private interaction is not published. التفاعل الخاص لا يُنشر.",
                 policy_id="flows.visibility",
             )
+
+    def _is_public(self, network_action: str) -> bool:
+        """A shared public action, or one a module declared in PUBLIC_ACTIONS."""
+        if network_action in _PUBLIC:
+            return True
+        if self._registries is None:
+            return False
+        try:
+            self._registries.get(RegistryKind.PUBLIC_ACTIONS, network_action)
+        except (KeyError, AttributeError, TypeError):
+            return False
+        return True
 
     async def _closed_person(self, ctx, interaction) -> str | None:
         """An opt-out or a restriction, read from the stored person. Intake does not write these."""

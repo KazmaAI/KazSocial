@@ -4227,3 +4227,148 @@ async def _text_decision(ready: SimpleNamespace) -> None:
             f"select status from channel_approval_cards where id = '{card}'"
         )
         assert stored == expected
+
+
+_ACTION_TENANT = "00000000-0000-7000-8000-0000000002a1"
+_ACTION_WORKSPACE = "00000000-0000-7000-8000-0000000002a2"
+
+
+class _Liker:
+    """An outside module's adapter: it answers the floors and records each like."""
+
+    def __init__(self, floors: tuple[str, ...]) -> None:
+        self._floors = floors
+        self.liked: list[tuple[str, str]] = []
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def like(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, account_id
+        assert permit is not None
+        self.liked.append((in_reply_to, content.text))
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="liked-1")
+
+
+class _Drafting:
+    async def draft_reply(self, ctx, request):
+        del ctx, request
+        return SimpleNamespace(text="A liked reply.", language="en")
+
+
+def _outside_action(base):
+    """The built-in registries plus one outside module's action declarations."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.options import Option
+    from kazmax.kernel.registry import Declaration, Registered, Registries
+
+    kind = Declaration("placeext.like", Bilingual("Like a post", "إعجاب بمنشور"))
+    option = Option(
+        "placeext.like.option", "placeext", Bilingual("Like a post", "إعجاب بمنشور"),
+        "py:test_runtime_repair:_Liker", action="placeext.like",
+    )
+    return Registries((
+        *base.entries,
+        Registered(RegistryKind.ACTION_KINDS, kind.id, "placeext", kind),
+        Registered(RegistryKind.PUBLIC_ACTIONS, kind.id, "placeext", kind),
+        Registered(RegistryKind.FLOW_ACTIONS, kind.id, "placeext", kind),
+        Registered(RegistryKind.OPTIONS, option.id, "placeext", option),
+    ))
+
+
+def test_an_outside_modules_own_action_runs_through_the_flow(ready: SimpleNamespace) -> None:
+    """A module outside the repository declares an action kind, and it dispatches.
+
+    The review's failure: the flow service maps only the two shared flow
+    actions, so a module's own action has no working entry point.
+    """
+    run(_outside_action_send(ready))
+
+
+async def _outside_action_send(ready: SimpleNamespace) -> None:
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_ACTION_TENANT}', 'outside-action', 'Outside action', 'إجراء خارجي', "
+        "'individual') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{_ACTION_WORKSPACE}', '{_ACTION_TENANT}', 'home', 'Home', 'البيت') "
+        "on conflict (id) do nothing"
+    )
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.company"], profiles, ready.started.modules, ready.started.registries,
+        _ACTION_TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    await ready.migrator.execute(
+        "insert into profile_modules (id, tenant_id, module_id, enabled) values "
+        f"('{new_id()}', '{_ACTION_TENANT}', 'placeext', true)"
+    )
+    await ready.migrator.execute(
+        "insert into profile_options (id, tenant_id, option_id, enabled) values "
+        f"('{new_id()}', '{_ACTION_TENANT}', 'placeext.like.option', true)"
+    )
+    ctx = Context(
+        tenant_id=TenantId(UUID(_ACTION_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="outside-action", workspace_id=WorkspaceId(UUID(_ACTION_WORKSPACE)),
+    )
+    registries = _outside_action(ready.started.registries)
+    store = PostgresConversationStore({"database": ready.app}, registries=registries)
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_ACTION_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-outside", handle="outside",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_id = await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id="person-outside", handle="sam", first_seen=now, last_seen=now,
+    ))
+    interaction_id = InteractionId(new_id())
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="mentions", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (Interaction(
+        id=interaction_id, account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id="post-outside", visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
+    ),))
+    floors = tuple(
+        entry.id for entry in registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+    )
+    liker = _Liker(floors)
+    adapters = AdapterRegistry(
+        {"x.network": liker}, {},
+        {"x.network": (("placeext.like", "like", "in_reply_to"),)},
+        {"x.network": "polling"},
+    )
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, liker, _Rules(), registries, ready.app, adapters,
+    )
+    flows = FlowService(
+        PostgresFlowStore(config), store, registries, governor,
+        EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+        liker, _Drafting(), adapters=adapters,
+    )
+    await flows._store.create_flow(ctx, Flow(
+        id=FlowId(new_id()), name="Like", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="placeext.like",
+        approval=FlowApproval.AUTOMATIC, network_id="x.network",
+    ))
+    await flows.run(ctx, interaction_id)
+    assert liker.liked == [("post-outside", "A liked reply.")]
+    await ready.migrator.execute(
+        f"update conv_interactions set visibility = 'private' where id = '{interaction_id}'"
+    )
+    with pytest.raises(PolicyRefused):
+        await flows.run(ctx, interaction_id)
+    assert len(liker.liked) == 1

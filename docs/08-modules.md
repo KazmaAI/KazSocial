@@ -2310,6 +2310,16 @@ Still before wiring anything:
     sample token is not renamed by the copy command. `examples/mastodon`
     stays unchanged and still fails the check, as the record.
 
+    The first review's finding 3 is settled. `_network_action_for` in the
+    flow service maps the two shared flow actions and otherwise accepts an
+    action the module registered as its own action kind, so a module outside
+    the repository has a working entry point. `_refuse_public` reads
+    `PUBLIC_ACTIONS` for that action, not only the shared list.
+    `tests/test_runtime_repair.py::test_an_outside_modules_own_action_runs_through_the_flow`
+    runs `placeext.like` through the real governor, the flow service, the
+    dispatcher and the effect journal on Postgres, and refuses it on a
+    private interaction.
+
 Option ids are not published yet, so this is the last time renaming them is
 free. A module declares the prefixes it owns, so most ids stay as they are;
 options that change module (such as `behaviour.engagement.*`, which moves

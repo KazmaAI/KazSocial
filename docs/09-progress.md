@@ -25,7 +25,9 @@ second review judged partly or not settled, and an honest settlement table.
 The first part is done: both guides answer items 1 to 14 and 23 of
 `examples/mastodon/STUCK.md` under "The answers a builder needs" /
 «أجوبة يحتاجها الباني», with four runnable fences from the network starter.
-The other two parts start at "Where to pick up". Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
+Part 2 has begun: the first review's finding 3 is settled
+(`test_an_outside_modules_own_action_runs_through_the_flow`). The rest of
+part 2 and part 3 start at "Where to pick up". Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
 for the account, the workspace and the flow's named policy. Another
 account's policy is not a candidate. A named policy that does not cover
 this account is refused, and two policies of equal specificity and
@@ -255,7 +257,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,124 pass, including the schema load when
+- **Tests:** 2,125 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
