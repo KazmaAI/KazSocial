@@ -11,6 +11,10 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 19 Dec 2026, on branch `modules-step-5`.
+Step 15 has started: the third outside review is recorded, unchanged, at
+`docs/reviews/2026-12-19-codex-third-review.md`. Its runtime findings are
+repaired by rebuilding the flows send path around one record and one executor,
+and its profiles finding 8 by reconciling held options when rules are installed.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
