@@ -51,12 +51,22 @@ def _network_action_for(registries: object, flow_action: str) -> str | None:
     """The network action a flow action sends. None when it sends nothing.
 
     The two shared flow actions map to the shared network actions. A module's
-    own flow action is its own network action, registered as both.
+    own flow action is its own network action, registered as both. A stored
+    row that names an action which is not a registered flow action sends
+    nothing, so an approval, a deletion or another non-flow action is refused
+    at run time, not only when it is created.
     """
+    if not flow_action:
+        return None
+    if registries is not None:
+        try:
+            registries.get(RegistryKind.FLOW_ACTIONS, flow_action)  # type: ignore[attr-defined]
+        except (KeyError, AttributeError, TypeError):
+            return None
     shared = _NETWORK_ACTION.get(flow_action)
     if shared is not None:
         return shared
-    if registries is None or not flow_action:
+    if registries is None:
         return None
     try:
         registries.get(RegistryKind.ACTION_KINDS, flow_action)  # type: ignore[attr-defined]
@@ -74,6 +84,9 @@ _PUBLIC = frozenset({
     "conversations.repost",
     "conversations.follow",
 })
+#: The shared private action. A private interaction may run it. Flows may not import
+#: conversations, so the shared ids are mirrored here beside the public ones.
+_PRIVATE = frozenset({"conversations.send_private"})
 #: A closed approval that must not send. The waiting run is refused.
 #: Superseded and escalated are not here: the run stays for a replacement.
 _CLOSED = frozenset({"rejected", "expired", "cancelled", "changes_requested"})
@@ -537,7 +550,10 @@ class FlowService:
         if run is None or run.draft_id is None:
             return True
         version = (await self._conversations.versions(ctx, run.draft_id))[-1]
-        network_action = _NETWORK_ACTION.get(str(run.action_id), "conversations.reply")
+        network_action = _network_action_for(self._registries, str(run.action_id))
+        if network_action is None:
+            await self._refuse_waiting(ctx, interaction_id, payload)
+            return True
         key = f"{network_action}:{interaction_id}:{version.number}"
         effect = await self._effect_status(ctx, key)
         if effect is not None:
@@ -1059,7 +1075,7 @@ class FlowService:
         )
 
     def _refuse_public(self, interaction, network_action: str) -> None:
-        if getattr(interaction, "visibility", None) is Visibility.PRIVATE and self._is_public(
+        if getattr(interaction, "visibility", None) is Visibility.PRIVATE and self._acts_publicly(
             network_action
         ):
             raise PolicyRefused(
@@ -1067,14 +1083,29 @@ class FlowService:
                 policy_id="flows.visibility",
             )
 
-    def _is_public(self, network_action: str) -> bool:
-        """A shared public action, or one a module declared in PUBLIC_ACTIONS."""
+    def _acts_publicly(self, network_action: str) -> bool:
+        """Fail closed: an action acts in public unless it is positively private.
+
+        The shared actions are known here: the public ones and the private
+        send. A module's own action is private only when the module declares
+        it in PRIVATE_ACTIONS and not in PUBLIC_ACTIONS. Undeclared, doubly
+        declared, or unknown is public, so a private interaction cannot run it.
+        """
         if network_action in _PUBLIC:
             return True
+        if network_action in _PRIVATE:
+            return False
+        if network_action.startswith("conversations."):
+            return True
+        declared_public = self._declared(RegistryKind.PUBLIC_ACTIONS, network_action)
+        declared_private = self._declared(RegistryKind.PRIVATE_ACTIONS, network_action)
+        return not declared_private or declared_public
+
+    def _declared(self, kind: RegistryKind, entry_id: str) -> bool:
         if self._registries is None:
             return False
         try:
-            self._registries.get(RegistryKind.PUBLIC_ACTIONS, network_action)
+            self._registries.get(kind, entry_id)
         except (KeyError, AttributeError, TypeError):
             return False
         return True

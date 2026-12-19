@@ -28,11 +28,15 @@ _QUOTED = re.compile(r"'([^']+)'")
 
 
 def kind_overlap_problems(module: ModuleInfo) -> list[str]:
-    """One id may sit in several registries. These two overlaps are refused.
+    """One id may sit in several registries. These overlaps are refused.
 
     A public action id is also an action kind. An interaction kind is not an
     action kind. The same id in two different registries is otherwise allowed,
     including a held id that is also an option or an action kind.
+
+    A flow action a module declares must be declared public or private, once:
+    the runtime lets a private interaction run a module's own action only when
+    the module positively declares it private.
     """
     found, problems = declarations(module)
     if problems:
@@ -43,11 +47,19 @@ def kind_overlap_problems(module: ModuleInfo) -> list[str]:
         if isinstance(item_id, str):
             ids.setdefault(kind, set()).add(item_id)
     public = ids.get(RegistryKind.PUBLIC_ACTIONS, set())
+    private = ids.get(RegistryKind.PRIVATE_ACTIONS, set())
     actions = ids.get(RegistryKind.ACTION_KINDS, set())
     interactions = ids.get(RegistryKind.INTERACTION_KINDS, set())
+    flow_actions = ids.get(RegistryKind.FLOW_ACTIONS, set())
     out: list[str] = []
     for item_id in sorted(public - actions):
         out.append(f"{module.id}: public action {item_id} is not an action kind")
+    for item_id in sorted(private - actions):
+        out.append(f"{module.id}: private action {item_id} is not an action kind")
+    for item_id in sorted(public & private):
+        out.append(f"{module.id}: action {item_id} is declared public and private")
+    for item_id in sorted((flow_actions & actions) - public - private):
+        out.append(f"{module.id}: flow action {item_id} is not declared public or private")
     for item_id in sorted(interactions & actions):
         out.append(f"{module.id}: interaction kind {item_id} is also an action kind")
     return out

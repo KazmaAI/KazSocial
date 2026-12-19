@@ -31,7 +31,13 @@ Part 2 has begun: the first review's finding 3 is settled
 (`test_an_accepted_arabic_title_is_not_rewritten`). Part 3 is done: the
 Settlement table below is one line per item, with a state and the test that
 proves it, and `tests/test_settlement_table.py` fails when a named test does
-not exist. The rest of part 2 continues from the table: each line marked
+not exist. A later review of that work found two defects, now settled in one
+commit: recovery after a claimed approval sent a module's own action as a
+public reply (it now uses the run's registered action and refuses when there
+is none), and a module's own action counted as private when it was undeclared
+(it now runs on a private interaction only when declared private, and the
+check reports an undeclared or doubly declared flow action). The rest of
+part 2 continues from the table: each line marked
 partly says what is still missing. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
 for the account, the workspace and the flow's named policy. Another
 account's policy is not a candidate. A named policy that does not cover
@@ -611,7 +617,7 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 35 | partly | The guide has prerequisites, migration names, the wheel and a clean install; some commands mix roots and the channel path is thin. | test_a_published_wheel_installs_from_a_local_path |
 | Codex 36 | settled | Held ids, the outside package, consent, the header and the tombstone columns each have one reading, and the guides do not prescribe what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
 | Codex 37 | partly | The five discrepancies are corrected and the fences match; the Arabic diagnostic fallback still says to read the English line. | - |
-| Second 1 | settled | A flow evaluates every condition and dispatches its own action; a private interaction is not published. | test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply |
+| Second 1 | settled | A flow evaluates every condition and dispatches its own action; a private interaction is not published, and a module's own action runs there only when declared private. | test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply, test_a_modules_own_action_runs_private_only_when_it_says_so |
 | Second 2 | settled | An approval binds the account, action, interaction, draft, version and digest, and is claimed before the send. | test_an_approval_of_one_draft_does_not_send_another |
 | Second 3 | settled | One delivery claims the answer slot and the journal before the send; a stale row is reconciled. | test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
 | Second 4 | settled | Intake, the desk, the feature step and the send recheck the module, option, account and connection. | test_a_removed_network_does_not_take_in_or_draft, test_a_disconnected_account_is_not_polled, test_a_disabled_connection_does_not_issue_or_verify, test_a_reply_option_that_is_off_does_not_send |
@@ -965,6 +971,16 @@ Two things to know about the tools:
 
 ## Log
 
+- **19 Dec 2026**, step 14, two defects in the outside-action dispatch.
+  Recovery after a claimed approval sends the run's own registered action,
+  never a defaulted public reply, and refuses a run whose action is not a
+  flow action. A module's own action runs on a private interaction only when
+  the module declares it private: `PRIVATE_ACTIONS` is a registry kind read
+  from the module's `kinds.py`, the check reports an undeclared or doubly
+  declared flow action in both languages, and `_network_action_for` requires
+  FLOW_ACTIONS as well as ACTION_KINDS. 2,133 tests. 2,700 options, 114
+  wired. The schema loaded. Next: the check group, Second 27 and Codex 4, 6,
+  20, 21, 23, 24, 31, 32.
 - **18 Dec 2026**, step 14 finding 31. `add_module` consults the
   organisation's stored governor settings only when the addition names a
   network. Adding `i18n` where the circuit and the approval are already

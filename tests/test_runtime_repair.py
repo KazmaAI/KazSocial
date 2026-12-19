@@ -4372,3 +4372,145 @@ async def _outside_action_send(ready: SimpleNamespace) -> None:
     with pytest.raises(PolicyRefused):
         await flows.run(ctx, interaction_id)
     assert len(liker.liked) == 1
+
+
+class _LikeSender:
+    """An outside module's adapter. It records the action it is asked to send."""
+
+    def __init__(self, floors: tuple[str, ...]) -> None:
+        self._floors = floors
+        self.liked: list[str] = []
+        self.replied: list[str] = []
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def like(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to
+        self.liked.append(content.text)
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="liked")
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to
+        self.replied.append(content.text)
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="replied")
+
+
+def test_recovery_sends_the_modules_own_action_and_never_a_reply(
+    ready: SimpleNamespace,
+) -> None:
+    """A claimed approval with no journal row recovers the run's own action.
+
+    The review's failure shape: recovery defaulted an unknown action id to
+    ``conversations.reply``, so a module's like would be sent as a public reply.
+    """
+    run(_recovery_sends_the_own_action(ready))
+
+
+async def _recovery_sends_the_own_action(ready: SimpleNamespace) -> None:
+    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+    from kazmax.modules.governor.ports import UseKind
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+
+    world = await _resume_org(ready, hold=False)
+    registries = _outside_action(ready.started.registries)
+    store = PostgresConversationStore({"database": ready.app}, registries=registries)
+    await ready.migrator.execute(
+        "insert into profile_modules (id, tenant_id, module_id, enabled) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', 'placeext', true)"
+    )
+    await ready.migrator.execute(
+        "insert into profile_options (id, tenant_id, option_id, enabled) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', 'placeext.like.option', true)"
+    )
+    from kazmax.modules.profiles.services.profiles import install_rules
+
+    await ready.migrator.execute(install_rules(registries, ready.started.modules))
+    floors = tuple(
+        entry.id for entry in registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+    )
+    liker = _LikeSender(floors)
+    adapters = AdapterRegistry(
+        {"x.network": liker}, {},
+        {"x.network": (
+            ("placeext.like", "like", "in_reply_to"),
+            ("conversations.reply", "reply", "in_reply_to"),
+        )},
+        {"x.network": "polling"},
+    )
+    config = {"database": ready.app}
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
+        _Rules(), None, store, liker, _Rules(), registries, ready.app, adapters,
+    )
+    flows = FlowService(
+        PostgresFlowStore(config), store, registries, governor,
+        EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
+        liker, _Drafting(), approvals=world.desk, adapters=adapters,
+        modules=ready.started.modules,
+    )
+    ctx = world.ctx
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-like", handle="like",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_id = await store.upsert_person(ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id="person-like", handle="like", first_seen=now, last_seen=now,
+    ))
+    interaction_id = InteractionId(new_id())
+    external = "post-like"
+    await store.advance_intake(ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="mentions",
+        receive_via=IntakeReceive.POLLING, cursor="1", last_polled_at=now,
+    ), (Interaction(
+        id=interaction_id, account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id=external, visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
+    ),))
+    await ready.migrator.execute(
+        "insert into tenant_settings (id, tenant_id, key, value) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', 'governor.public_approval', '\"required\"') "
+        "on conflict (tenant_id, key) do update set value = excluded.value"
+    )
+    draft_id = await _draft(store, ctx, account_id, interaction_id, "A like.", now)
+    request = await governor._open_request(ctx, ProposedAction(
+        action="placeext.like", account_id=account_id, interaction_id=interaction_id,
+        person_id=person_id, text="A like.",
+    ), draft_id, 1)
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RESUME_TENANT}', '{request}', '{world.member}', "
+        "'approve', 'desk')"
+    )
+    decision = await governor.decide(ctx, ProposedAction(
+        action="placeext.like", account_id=account_id, interaction_id=interaction_id,
+        person_id=person_id, text="A like.", draft_id=draft_id, draft_version=1,
+    ), UseKind.MENTION)
+    assert decision.outcome is GovernorOutcome.ALLOW
+    assert decision.approval_request_id == request
+    await governor.permit(ctx, decision.id)
+    answer_id = new_id()
+    run_id = FlowRunId(new_id())
+    await PostgresFlowStore(config).start_reply(ctx, FlowRun(
+        id=run_id, flow_id=None, action_id="placeext.like",
+        status=FlowRunStatus.WAITING_FOR_APPROVAL, ask_kind=AskKind.QUESTION,
+        interaction_id=interaction_id, account_id=account_id, person_id=person_id,
+        draft_id=draft_id, answer_id=answer_id,
+    ), FlowAnswer(
+        id=answer_id, account_id=account_id,
+        post_key=hashlib.sha256(f"{account_id}:{external}".encode()).hexdigest(),
+    ))
+    assert liker.liked == [] and liker.replied == []
+    assert await flows._resume_completed(ctx) == 1
+    assert await ready.migrator.fetch_text(
+        f"select status from flow_runs where id = '{run_id}'"
+    ) == "done"
+    assert liker.liked == ["A like."]
+    assert liker.replied == []
+    assert await flows._resume_completed(ctx) == 0
+    assert liker.liked == ["A like."]

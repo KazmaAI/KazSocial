@@ -317,6 +317,55 @@ def _load(dest: Path, module_id: str, package: str):
     return found[0], tuple(find_builtin()) + found
 
 
+def test_a_flow_action_must_declare_its_privacy(tmp_path: Path) -> None:
+    """A module's own flow action is declared public or private, once.
+
+    The negative control: the runtime lets a private interaction run a
+    module's own action only when the module declares it private, so the check
+    must refuse an undeclared action and a doubly declared one.
+    """
+    from kazmax.testing.check import explain
+    from kazmax.testing.network import problems as network_problems
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "brook")
+    kinds = dest / "kazmax_brook_network" / "kinds.py"
+    text = kinds.read_text(encoding="utf-8")
+    added = """ACTION_KINDS = ACTION_KINDS + (
+    Declaration("brook.like", B("Like", "إعجاب")),
+)
+
+FLOW_ACTIONS = (
+    Declaration("brook.like", B("Like", "إعجاب")),
+)
+
+PUBLIC_ACTIONS = ("""
+    kinds.write_text(text.replace("PUBLIC_ACTIONS = (", added, 1), encoding="utf-8")
+    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    found = network_problems(module, installed)
+    assert any(
+        "brook.like" in item and "is not declared public or private" in item for item in found
+    ), found
+    item = explain("brook.network: flow action brook.like is not declared public or private")
+    assert "علني" in item.ar and "خاص" in item.ar
+    assert item.do_ar
+
+    private = """PRIVATE_ACTIONS = (
+    Declaration("brook.publish", B("Publish", "نشر")),
+)
+
+PUBLIC_ACTIONS = ("""
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8").replace("PUBLIC_ACTIONS = (", private, 1),
+        encoding="utf-8",
+    )
+    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    found = network_problems(module, installed)
+    assert any(
+        "brook.publish" in item and "is declared public and private" in item for item in found
+    ), found
+
+
 def test_an_interaction_kind_is_not_an_action_kind(tmp_path: Path) -> None:
     from kazmax.testing.network import problems as network_problems
 

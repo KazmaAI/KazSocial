@@ -102,7 +102,25 @@ def _flow(**changed) -> Flow:
     return Flow(**values)
 
 
-def _service(flow: Flow, visibility: Visibility):
+def _registry(public=(), private=()):
+    """The built-in kinds a flow needs, plus one outside module's action."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.registry import Declaration, Registered, Registries, RegistryKind
+
+    like = Declaration("placeext.like", Bilingual("Like", "إعجاب"))
+    entries = [
+        Registered(RegistryKind.ACTION_KINDS, like.id, "placeext", like),
+        Registered(RegistryKind.FLOW_ACTIONS, like.id, "placeext", like),
+    ]
+    for kind, ids in (
+        (RegistryKind.PUBLIC_ACTIONS, public), (RegistryKind.PRIVATE_ACTIONS, private),
+    ):
+        for item_id in ids:
+            entries.append(Registered(kind, item_id, "placeext", like))
+    return Registries(tuple(entries))
+
+
+def _service(flow: Flow, visibility: Visibility, registries=None):
     people = _People()
     home = WorkspaceId(uuid4())
     people.account = type("Account", (), {
@@ -116,7 +134,7 @@ def _service(flow: Flow, visibility: Visibility):
     people.drafts = []
     governor = _Governor()
     service = FlowService(
-        _FlowStore(flow), people, None, governor, None, None, _Drafts(),
+        _FlowStore(flow), people, registries, governor, None, None, _Drafts(),
     )
     return service, governor, people
 
@@ -178,3 +196,35 @@ def test_a_private_interaction_cannot_become_a_public_reply() -> None:
 
     _run(go())
     assert "conversations.reply" not in governor.actions
+
+
+def test_a_modules_own_action_runs_private_only_when_it_says_so() -> None:
+    """Fail closed: undeclared or contradictory is refused on a private interaction.
+
+    The review's failure: an action the module did not declare in
+    PUBLIC_ACTIONS was treated as private, so a forgotten declaration let a
+    private interaction publish.
+    """
+    open_flow = _flow(
+        action_id="placeext.like", language="", workspace_scope=LimitScope.ANY,
+        workspace_id=None, active_from=None, active_until=None, group_ref="",
+        subject="", person_scope=LimitScope.ANY, person_id=None,
+        circuit_scope=LimitScope.ANY, circuit_id=None,
+    )
+    cases = [
+        (_registry(private=("placeext.like",)), True),
+        (_registry(public=("placeext.like",)), False),
+        (_registry(), False),
+        (_registry(public=("placeext.like",), private=("placeext.like",)), False),
+    ]
+    for registries, drafted in cases:
+        service, _governor, people = _service(open_flow, Visibility.PRIVATE, registries)
+
+        async def go():
+            try:
+                await service.run(_ctx(), people.interaction.id)
+            except Exception:
+                return
+
+        _run(go())
+        assert bool(people.drafts) is drafted, registries
