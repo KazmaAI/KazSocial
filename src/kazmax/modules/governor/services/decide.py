@@ -311,6 +311,13 @@ class Governor:
             )
         return None
 
+    async def effective_circuit(
+        self, ctx: Context, account_id, use: UseKind,
+    ) -> Circuit | None:
+        """The circuit that governs this use on this account, or None for the default."""
+        rows = await self._circuits.circuits(ctx, account_id)
+        return next((row for row in rows if row.use is use and not row.archived), None)
+
     async def check_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None
     ) -> Decision | None:
@@ -321,13 +328,12 @@ class Governor:
                 "The circuit use is not known.", "نوع الاستخدام في الدائرة غير معروف.",
             )
         try:
-            rows = await self._circuits.circuits(ctx, proposed.account_id)
+            match = await self.effective_circuit(ctx, proposed.account_id, use)
         except Exception:
             return self._deny(
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The circuit could not be read.", "تعذّر قراءة الدائرة.",
             )
-        match = next((row for row in rows if row.use is use and not row.archived), None)
         if match is None:
             try:
                 setting = await self._setting(ctx, "governor.circuit.default")

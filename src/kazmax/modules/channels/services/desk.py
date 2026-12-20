@@ -167,13 +167,29 @@ class ApprovalDesk:
         self._channel = channel
         self._opener = opener
         self._executed = executed
-        self.connection: ChannelConnection | None = None
+        self._bound: ChannelConnection | None = None
         self._adapters = adapters
         self._registries = registries
         self._effects = effects
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
         self._resume = None
         self._cards_changed = None
+
+    @property
+    def connection(self) -> ChannelConnection | None:
+        return self._bound
+
+    @connection.setter
+    def connection(self, value: ChannelConnection | None) -> None:
+        """One desk serves one connection. A different one is refused, never swapped."""
+        if (
+            self._bound is not None and value is not None
+            and str(value.id) != str(self._bound.id)
+        ):
+            raise ConfigError(
+                "The desk is bound to another connection. المكتب مرتبط بقناة أخرى.",
+            )
+        self._bound = value
 
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
@@ -195,13 +211,13 @@ class ApprovalDesk:
             return
         for message in await channel.parse_webhook(headers, body):
             if message.kind is MessageKind.BUTTON_PRESS:
-                await self._press(ctx, message)
+                await self._press(ctx, connection, message)
             elif message.text:
                 decision = decision_command(message.text)
                 if decision is not None:
-                    await self._decide(ctx, message.sender_id, *decision)
+                    await self._decide(ctx, connection, message.sender_id, *decision)
                 else:
-                    await self._link(ctx, message)
+                    await self._link(ctx, connection, message)
         await self._resume_waiting(ctx)
 
     async def _resume_waiting(self, ctx: Context) -> None:
@@ -243,6 +259,7 @@ class ApprovalDesk:
         for link in await self._links(ctx):
             if not await self._may_review(ctx, link.member_id, request_id):
                 continue
+            await self._require_open(ctx)
             await self._require_clear(ctx, effects, interaction)
             result = await self._deliver_card(
                 ctx, effects, interaction, request_id, link, draft, version,
@@ -392,11 +409,10 @@ class ApprovalDesk:
             raise ConfigError("No channel adapter is configured. لا محول قناة.")
         return self._channel
 
-    async def _link(self, ctx: Context, message) -> None:
+    async def _link(self, ctx: Context, connection: ChannelConnection, message) -> None:
         code = link_code(message)
         if code is None:
             return
-        connection = self._connection()
         if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
             return
         link = await self._store.redeem_code(
@@ -407,19 +423,21 @@ class ApprovalDesk:
             # A new reviewer may decide the requests already waiting: ask again.
             await self._cards_changed(ctx)
 
-    async def _press(self, ctx: Context, message) -> None:
+    async def _press(self, ctx: Context, connection: ChannelConnection, message) -> None:
         payload = message.button_payload or ""
         if ":" not in payload:
             return
         action, card_id = payload.split(":", 1)
-        await self._decide(ctx, message.sender_id, action, card_id)
+        await self._decide(ctx, connection, message.sender_id, action, card_id)
 
-    async def _decide(self, ctx: Context, sender_id: str, action: str, card_id: str) -> None:
+    async def _decide(
+        self, ctx: Context, connection: ChannelConnection, sender_id: str, action: str,
+        card_id: str,
+    ) -> None:
         """One decision, from a button press or a text command, for a linked member."""
         if action not in {"approve", "reject"}:
             return
         status = "accepted" if action == "approve" else "rejected"
-        connection = self._connection()
 
         async def work(session):
             link = await session.fetch_one(

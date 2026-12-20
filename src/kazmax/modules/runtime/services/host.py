@@ -45,13 +45,17 @@ class Host:
         previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
         cursor = None if previous is None else previous.cursor
         fetched = await adapter.fetch_new(ctx, account.id, cursor)
+        if not await self._operational(
+            ctx, await self._conversations.get_account(ctx, account.id),
+        ):
+            # Removed or disabled while the fetch was awaited: store nothing.
+            return 0
         return await self._keep(
             ctx, account, fetched.interactions, fetched.cursor, IntakeReceive.POLLING, previous,
         )
 
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
         """Verify a webhook, parse it, and store it. A bad signature stores nothing."""
-        await self._resume_waiting(ctx)
         account = await self._conversations.get_account(ctx, account_id)
         mode = self._guard(str(account.network))
         if mode != "webhook":
@@ -65,9 +69,19 @@ class Host:
         if not await adapter.verify_webhook(headers, body):
             return 0
         received = await adapter.receive(headers, body)
+        if not await self._operational(
+            ctx, await self._conversations.get_account(ctx, account.id),
+        ):
+            # Removed or disabled while the webhook was awaited: store nothing.
+            return 0
         previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
         last = received[-1].external_id if received else (None if previous is None else previous.cursor)
-        return await self._keep(ctx, account, received, last, IntakeReceive.WEBHOOK, previous)
+        kept = await self._keep(
+            ctx, account, received, last, IntakeReceive.WEBHOOK, previous,
+        )
+        # Only a verified webhook may resume approved work.
+        await self._resume_waiting(ctx)
+        return kept
 
     async def settle(self, ctx, network_id: str, account_id, effect_id):
         """Ask the network that owns this effect, then record that answer. Not a retry.
@@ -92,6 +106,14 @@ class Host:
                 "This effect belongs to another network. هذا الإجراء يخص شبكة أخرى.",
                 policy_id="effects.reconcile",
             )
+        try:
+            self._registry.binding(str(account.network), str(stored.kind))
+        except (AttributeError, KeyError, ConfigError, NotWired, PolicyRefused):
+            # A card effect is a channel's, though it carries the account id.
+            raise PolicyRefused(
+                "This effect belongs to another adapter. هذا الإجراء يخص محولا آخر.",
+                policy_id="effects.reconcile",
+            ) from None
         from kazmax.modules.effects.ports import EffectStatus, delivery_is_stale
 
         if stored.status not in (
@@ -179,12 +201,28 @@ class Host:
             message="That interaction kind is not registered. نوع التفاعل غير مسجل.",
             reason="unregistered_interaction",
         )
+        registries = getattr(self._conversations, "registries", None)
+        owner = next(
+            (entry.module for entry in getattr(registries, "entries", ())
+             if entry.kind is RegistryKind.INTERACTION_KINDS and entry.id == item.kind),
+            None,
+        )
+        from kazmax.modules.profiles.ports import module_of
+
+        network_module = module_of(registries, str(account.network))
+        if owner is not None and owner not in ("conversations", network_module):
+            raise PolicyRefused(
+                "This interaction kind belongs to another network. "
+                "نوع التفاعل يخص شبكة أخرى.",
+                policy_id="runtime.intake",
+            )
 
     async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
         now = self._clock()
-        stored = []
         for item in received:
             self._check_received(account, item)
+        stored = []
+        for item in received:
             person_id = await self._conversations.observe_person(ctx, NetworkPerson(
                 id=NetworkPersonId(new_id()), account_id=account.id,
                 network=NetworkId(str(account.network)), external_user_id=item.external_user_id,
@@ -198,6 +236,7 @@ class Host:
                     network=NetworkId(str(account.network)),
                     external_id=str(item.conversation_external_id), visibility=item.visibility,
                     started_at=item.occurred_at, last_activity_at=item.occurred_at,
+                    reply_window_ends_at=item.reply_window_ends_at,
                 ))
             stored.append(Interaction(
                 id=InteractionId(new_id()), account_id=ConnectedAccountId(account.id),

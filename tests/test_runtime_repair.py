@@ -173,6 +173,14 @@ class _Registry:
         del network_id
         return self._adapter
 
+    def binding(self, network_id: str, action: str) -> tuple[str, str]:
+        del network_id
+        if action == "conversations.reply":
+            return "reply", "in_reply_to"
+        raise PolicyRefused(
+            "This network does not declare that action.", policy_id="runtime.dispatch",
+        )
+
 
 class _Poll:
     def __init__(self, items) -> None:
@@ -1740,7 +1748,7 @@ async def _other_link(ready: SimpleNamespace) -> None:
     desk.connection = ChannelConnection(
         id=second, kind="channel.beta", name="beta", adapter="channel.beta",
     )
-    await desk._press(ctx, SimpleNamespace(button_payload=f"approve:{card}", sender_id="user-b"))
+    await desk._press(ctx, desk.connection, SimpleNamespace(button_payload=f"approve:{card}", sender_id="user-b"))
     stored = await ready.migrator.fetch_text(
         "select status || ':' || channel from channel_approval_cards "
         f"where id = '{card}'"
@@ -2755,6 +2763,210 @@ async def _private_thread(ready: SimpleNamespace) -> None:
     assert result.outcome is Outcome.DONE
     assert world.net.sent == [(str(account_id), "thread-a", "hello thread", None)]
     await _one_thread_row(ready, world, account_id, now)
+
+
+class _DisconnectingPoll:
+    """A fetch that disconnects the account before it returns its batch."""
+
+    def __init__(self, item, database, account_id) -> None:
+        self.item = item
+        self._database = database
+        self._account = account_id
+
+    def intake(self, network_id: str) -> str:
+        del network_id
+        return "polling"
+
+    def network(self, network_id: str):
+        del network_id
+        return self
+
+    async def fetch_new(self, ctx, account_id, cursor):
+        del account_id, cursor
+
+        async def work(session):
+            await session.execute(
+                "update conv_accounts set status = 'disconnected' where id = %s",
+                (self._account,),
+            )
+
+        await self._database.transaction(ctx, work)
+        return FetchResult(interactions=(self.item,), cursor="gone")
+
+
+def test_a_removal_during_the_fetch_stores_nothing(ready: SimpleNamespace) -> None:
+    """The account is read again after the awaited fetch, before anything is stored."""
+    run(_removed_during_fetch(ready))
+
+
+async def _removed_during_fetch(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "removed-fetch")
+    account = await world.store.get_account(world.ctx, account_id)
+    item = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.mention", external_id=f"gone-{uuid4().hex[:8]}",
+        external_user_id="gone-person", occurred_at=now, visibility=Visibility.PUBLIC,
+        text="hello", handle="gone",
+    )
+    host = Host(_DisconnectingPoll(item, ready.app, account_id), world.store, _NoFlow())
+    assert await host.poll(world.ctx, account_id) == 0
+    assert await ready.migrator.fetch_text(
+        "select count(*)::text from conv_interactions "
+        f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+    ) == "0"
+
+
+class _BadWebhook:
+    def __init__(self) -> None:
+        self.received = 0
+
+    def intake(self, network_id: str) -> str:
+        del network_id
+        return "webhook"
+
+    def network(self, network_id: str):
+        del network_id
+        return self
+
+    async def verify_webhook(self, headers, body) -> bool:
+        del headers, body
+        return False
+
+    async def receive(self, headers, body):
+        self.received += 1
+        return ()
+
+
+class _ResumeCounter:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def _resume_completed(self, ctx) -> None:
+        del ctx
+        self.calls += 1
+
+
+def test_a_bad_webhook_does_not_resume_waiting_work(ready: SimpleNamespace) -> None:
+    """Completion processing comes after the signature and operational checks."""
+    run(_bad_webhook_no_resume(ready))
+
+
+async def _bad_webhook_no_resume(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, _now = await _dm_account(world.store, world.ctx, "hook")
+    flows, adapter = _ResumeCounter(), _BadWebhook()
+    host = Host(adapter, world.store, flows)
+    assert await host.webhook(world.ctx, account_id, {}, b"{}") == 0
+    assert adapter.received == 0
+    assert flows.calls == 0
+
+
+def test_a_mixed_intake_batch_writes_nothing(ready: SimpleNamespace) -> None:
+    """The whole batch is checked before any person or thread is stored.
+
+    The review's failure: a valid first item wrote its person and thread before
+    a wrong-account second item was refused. A kind of another network is
+    refused too, not stored on this account.
+    """
+    run(_mixed_intake_batch(ready))
+
+
+async def _mixed_intake_batch(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "mixed")
+    account = await world.store.get_account(world.ctx, account_id)
+
+    def item(kind: str, label: str, external_account: str | None = None) -> ReceivedInteraction:
+        return ReceivedInteraction(
+            network=NetworkId("x.network"),
+            external_account_id=external_account or account.external_id,
+            kind=kind, external_id=f"mixed-{label}-{uuid4().hex[:8]}",
+            external_user_id=f"mixed-person-{label}", occurred_at=now,
+            visibility=Visibility.PUBLIC, text="hello", handle=label,
+            conversation_external_id=f"mixed-thread-{label}",
+        )
+
+    async def counts() -> tuple[str, str, str]:
+        return (
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_people "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_threads "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_interactions "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+        )
+
+    before = await counts()
+    for batch in (
+        (item("conversations.mention", "ok"), item("conversations.mention", "wrong", "other")),
+        (item("conversations.mention", "ok2"), item("instagram.comment", "foreign")),
+    ):
+        with pytest.raises(PolicyRefused):
+            await Host(_Intake(batch), world.store, _NoFlow()).poll(world.ctx, account_id)
+        assert await counts() == before
+
+
+def test_the_host_stores_the_platforms_reply_window(ready: SimpleNamespace) -> None:
+    """An inbound message's reply-window expiry reaches the thread and the send check.
+
+    The intake contract could not carry it, so the private eligibility decision
+    never saw the platform's actual window. An open window sends; an expired one
+    is refused before a permit.
+    """
+    run(_reply_window_from_intake(ready))
+
+
+async def _reply_window_from_intake(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    world.net.reply_window = True
+    account_id, now = await _dm_account(
+        world.store, world.ctx, "window-intake", ReplyWindow.TIMED,
+    )
+    account = await world.store.get_account(world.ctx, account_id)
+    for label, ends in (
+        ("open", now + timedelta(hours=1)),
+        ("expired", now - timedelta(hours=1)),
+    ):
+        received = ReceivedInteraction(
+            network=NetworkId("x.network"), external_account_id=account.external_id,
+            kind="conversations.private_message", external_id=f"window-{label}-{uuid4().hex[:8]}",
+            external_user_id=f"user-window-{label}", occurred_at=now,
+            visibility=Visibility.PRIVATE, text="hi", handle="ann",
+            conversation_external_id=f"thread-{label}", reply_window_ends_at=ends,
+        )
+        await Host(_Intake((received,)), world.store, _NoFlow()).poll(world.ctx, account_id)
+        interaction = await ready.app.transaction(
+            world.ctx, lambda session, external=received.external_id: session.fetch_one(
+                "select id, person_id, conversation_id from conv_interactions "
+                "where external_id = %s",
+                (external,),
+            ),
+        )
+        thread = await world.store.get_conversation(world.ctx, interaction["conversation_id"])
+        assert thread.reply_window_ends_at is not None
+        assert (thread.reply_window_ends_at > now) is (label == "open")
+        draft = await _dm_draft(
+            world.store, world.ctx, account_id, interaction["id"], f"note {label}", now,
+            conversation_id=interaction["conversation_id"],
+        )
+        if label == "open":
+            result = await world.flows.send_private(
+                world.ctx, account_id, interaction["person_id"], draft,
+            )
+            assert result.outcome is Outcome.DONE
+        else:
+            with pytest.raises(PolicyRefused) as closed:
+                await world.flows.send_private(
+                    world.ctx, account_id, interaction["person_id"], draft,
+                )
+            assert closed.value.policy_id == "conversations.floor.reply_window"
 
 
 async def _one_thread_row(ready, world, account_id, now) -> None:
@@ -4027,7 +4239,7 @@ async def _ordinary_text_keeps_attempts(ready: SimpleNamespace) -> None:
         text="hello, how are you?",
     )
     for _ in range(5):
-        await world.desk._link(world.ctx, message)
+        await world.desk._link(world.ctx, world.desk.connection, message)
     assert await world.store.take_attempt(world.ctx, "channel.telegram", "sender-text") is True
 
 
@@ -5572,7 +5784,7 @@ async def _link_later(ready: SimpleNamespace, world, name: str) -> None:
         f"('{new_id()}', '{_RESUME_TENANT}', '{member}', '{role}', 'tenant')"
     )
     code = await world.desk.issue_code(world.ctx, member)
-    await world.desk._link(world.ctx, IncomingMessage(
+    await world.desk._link(world.ctx, world.desk.connection, IncomingMessage(
         kind=MessageKind.TEXT, chat_id=f"chat-late-{name}", chat_type=ChatType.DIRECT,
         sender_id=f"late-{name}", external_id=f"late-{name}",
         received_at=datetime.now(timezone.utc), text=f"/link {code}",
@@ -5684,6 +5896,116 @@ async def _subject_flow(ready: SimpleNamespace, caplog) -> None:
     assert any(str(flow.id) in record.getMessage() for record in caplog.records), (
         [record.getMessage() for record in caplog.records]
     )
+
+
+def test_a_channel_card_is_not_reconciled_through_a_network(
+    ready: SimpleNamespace,
+) -> None:
+    """The effect's owner decides the adapter; a card is never asked of a network."""
+    run(_card_reconcile_owner(ready))
+
+
+async def _card_reconcile_owner(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _card_facts(ready, world, "card-owner", "Owner wording.")
+    effect = new_id()
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+        "request_digest, status, summary) values "
+        f"('{effect}', '{_RESUME_TENANT}', 'channel.card', '{case.account}', "
+        f"'channel.card:{new_id()}:{new_id()}', 'digest', 'unknown', 'a card')"
+    )
+    asked = []
+
+    async def reconcile(*args, **kwargs):
+        asked.append(args)
+
+    world.sender.reconcile = reconcile
+    host = Host(_Registry(world.sender), world.store, world.flows, world.flows._effects)
+    with pytest.raises(PolicyRefused) as refused:
+        await host.settle(world.ctx, "x.network", case.account, effect)
+    assert refused.value.policy_id == "effects.reconcile"
+    assert asked == []
+
+
+def test_a_desk_is_bound_to_one_connection(ready: SimpleNamespace) -> None:
+    """A desk never swaps its connection under a request it is handling."""
+    run(_desk_bound_once(ready))
+
+
+async def _desk_bound_once(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.modules.channels.ports import ChannelConnection
+
+    world = await _card_world(ready)
+    first = world.desk.connection
+    with pytest.raises(ConfigError):
+        world.desk.connection = ChannelConnection(
+            id=new_id(), kind=first.kind, name="other", adapter=first.adapter,
+        )
+    assert world.desk.connection.id == first.id
+
+
+def test_a_card_is_not_sent_after_the_connection_is_disabled(
+    ready: SimpleNamespace,
+) -> None:
+    """The connection and its option are read again before each card send."""
+    run(_card_after_disable(ready))
+
+
+async def _card_after_disable(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "disabled-card", "Disabled wording.", cards_sent=False,
+    )
+    await ready.migrator.execute(
+        "update channel_connections set status = 'disabled' "
+        f"where id = '{world.connection}'"
+    )
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    assert world.channel.sent == []
+
+
+def test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use(
+    ready: SimpleNamespace,
+) -> None:
+    """Circuit scope is the circuit that governs the use, not any row with that id.
+
+    A flow scoped to the private-message circuit must not match a public mention,
+    even though that circuit exists and is not archived.
+    """
+    run(_circuit_scope_by_use(ready))
+
+
+async def _circuit_scope_by_use(ready: SimpleNamespace) -> None:
+    from kazmax.modules.flows.ports import LimitScope
+    from kazmax.modules.governor.ports import Circuit, CircuitId, CircuitMode, UseKind
+
+    world = await _card_world(ready)
+    case = await _card_facts(ready, world, "circuit-use", "Circuit wording.")
+    mention = Circuit(
+        id=CircuitId(new_id()), account_id=case.account, use=UseKind.MENTION,
+        mode=CircuitMode.OPEN,
+    )
+    private = Circuit(
+        id=CircuitId(new_id()), account_id=case.account, use=UseKind.PRIVATE_MESSAGE,
+        mode=CircuitMode.OPEN,
+    )
+    await world.governor.save_circuit(world.ctx, mention)
+    await world.governor.save_circuit(world.ctx, private)
+    flows = {}
+    for name, circuit in (("mention", mention), ("private", private)):
+        flow = Flow(
+            id=FlowId(new_id()), name=f"circuit-{name}", status=FlowStatus.ACTIVE,
+            trigger_id="flows.interaction", action_id="flows.answer",
+            approval=FlowApproval.AUTOMATIC, circuit_scope=LimitScope.ONE,
+            circuit_id=circuit.id,
+        )
+        await world.flows._store.create_flow(world.ctx, flow)
+        flows[name] = flow
+    matched = {str(item) for item in await world.flows.match(world.ctx, case.interaction)}
+    assert str(flows["mention"].id) in matched
+    assert str(flows["private"].id) not in matched
 
 
 def test_a_waiting_run_is_settled_from_the_stored_outcome(ready: SimpleNamespace) -> None:

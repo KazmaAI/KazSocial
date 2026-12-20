@@ -1625,7 +1625,9 @@ class FlowService:
             flow.person_id is None or interaction.person_id != flow.person_id
         ):
             return False
-        if flow.circuit_scope is LimitScope.ONE and not await self._circuit(ctx, flow, account):
+        if flow.circuit_scope is LimitScope.ONE and not await self._circuit(
+            ctx, flow, account, interaction,
+        ):
             return False
         if flow.group_ref:
             try:
@@ -1644,20 +1646,32 @@ class FlowService:
             return False
         return _in_hours(flow, datetime.now(timezone.utc))
 
-    async def _circuit(self, ctx, flow, account) -> bool:
+    async def _circuit(self, ctx, flow, account, interaction) -> bool:
+        """Whether the flow's circuit is the one that governs this use on this account.
+
+        The circuit is resolved by the governor's own answer, not by the
+        existence of an unarchived row with that id: a flow scoped to another
+        use's circuit must not match.
+        """
         if flow.circuit_id is None:
             return False
-        circuits = getattr(self._governor, "_circuits", None)
-        if circuits is None:
+        network_action = _network_action_for(self._registries, flow.action_id)
+        if network_action is None:
+            return False
+        private = self._private_action(network_action)
+        use = (
+            UseKind.PRIVATE_MESSAGE if private
+            else UseKind.SUMMON if interaction.kind == "conversations.summon"
+            else UseKind.MENTION
+        )
+        resolve = getattr(self._governor, "effective_circuit", None)
+        if resolve is None:
             return False
         try:
-            rows = await circuits.circuits(ctx, account.id)
+            governing = await resolve(ctx, account.id, use)
         except Exception:
             return False
-        return any(
-            getattr(row, "id", None) == flow.circuit_id and not getattr(row, "archived", False)
-            for row in rows
-        )
+        return governing is not None and governing.id == flow.circuit_id
 
     async def _private_problem(self, ctx, record: SendRecord) -> str | None:
         """Why this private send must not be permitted. None means it may be asked.

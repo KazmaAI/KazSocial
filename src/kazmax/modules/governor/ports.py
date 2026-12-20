@@ -871,6 +871,12 @@ class GovernorService(Protocol):
         """Leave for one allowed action, for seconds; refused for any decision that did not allow it."""
         ...
 
+    async def effective_circuit(
+        self, ctx: Context, account_id: ConnectedAccountId, use: UseKind,
+    ) -> Circuit | None:
+        """The circuit that governs this use on this account, or None for the default."""
+        ...
+
 
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
     UseKind: {

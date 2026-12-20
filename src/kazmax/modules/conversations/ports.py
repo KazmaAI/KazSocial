@@ -619,6 +619,9 @@ class ReceivedInteraction:
     language: str | None = None
     conversation_external_id: str | None = None
     in_reply_to_external_id: str | None = None
+    #: When the platform's reply window for this conversation ends. None means
+    #: it reported none; the account's ``reply_window`` still applies.
+    reply_window_ends_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -720,13 +720,13 @@ reads this table: every item appears once, and every test it names exists.
 | Third 10 | settled | Every request a send opens names the action being sent, never a hardcoded public reply: the matrix asserts it for every cell that opens one, including a module's own action. | test_a_matrix_cell_sends_nothing |
 | Third 11 | settled | An early completion stays pending with a bounded retry that ends in a recorded failure, and the worker drains the cards a crash left unsent at each step under their request-and-link key. | test_a_completion_without_a_waiting_run_stays_pending, test_the_worker_finishes_cards_a_crash_left_unsent |
 | Third 12 | settled | Automatic and kept drafts carry the interaction's conversation id, and the automatic private route runs receive-to-send in the matrix with a stored thread different from the author's id. | test_a_matrix_cell_sends_nothing, test_an_allowed_route_sends_once |
-| Third 13 | open | Not addressed in part A: intake has no way to supply a platform's reply-window expiry. | - |
+| Third 13 | settled | Intake carries the platform's reply-window expiry from the received interaction to the stored thread; the same stored window allows an open send and refuses an expired one. | test_the_host_stores_the_platforms_reply_window |
 | Third 14 | partly | Registry construction, the governor and the resolver refuse an action with no single visibility; the SQL still has no separate unknown state. | test_registry_construction_refuses_a_doubled_or_missing_visibility, test_the_governor_refuses_an_action_with_no_visibility, test_an_action_needs_exactly_one_visibility |
-| Third 15 | open | Not addressed in part A: the desk's connection is still mutable. | - |
+| Third 15 | settled | A desk refuses a different connection instead of swapping it, and a verified webhook's messages are handled on the connection captured at verification. | test_a_desk_is_bound_to_one_connection |
 | Third 16 | partly | The record refuses an interaction deleted on its network, the final gate re-reads it, intake skips one, and the matrix's deleted cell sends nothing on every route. Missing: cancelling pending work when a deletion arrives. | test_a_matrix_cell_sends_nothing |
-| Third 17 | open | Not addressed in part A: a removed module can still finish an awaited intake. | - |
-| Third 18 | open | Not addressed in part A: a webhook resumes waiting work before verification. | - |
-| Third 19 | open | Not addressed in part A: card reconciliation can still go through a social adapter. | - |
+| Third 17 | partly | The account is read again after an awaited fetch or webhook before anything is stored, and the connection and option are checked before each card send. Missing: the recheck is not in the same transaction as the write, and the pending-work drain has no generation. | test_a_removal_during_the_fetch_stores_nothing, test_a_card_is_not_sent_after_the_connection_is_disabled |
+| Third 18 | partly | A webhook that fails its signature check does not resume approved work. Missing: completion processing is still called from a poll, not from its own worker. | test_a_bad_webhook_does_not_resume_waiting_work |
+| Third 19 | settled | Reconciliation refuses an effect whose kind the account's network does not declare, before any adapter is asked. | test_a_channel_card_is_not_reconciled_through_a_network |
 | Third 20 | open | Not addressed: SQL can enable an extra module without its inputs. | - |
 | Third 21 | open | Not addressed: a deliberate enable can skip a dependency check. | - |
 | Third 22 | open | Not addressed: a plugin can claim another module's action. | - |
@@ -740,9 +740,9 @@ reads this table: every item appears once, and every test it names exists.
 | Third 30 | open | Not addressed: neither guide gives a deployable runtime composition. | - |
 | Third 31 | open | Not addressed: the staff-channel instructions contradict the pure-method contract. | - |
 | Third 32 | settled | The desk parses one linking code from the text or the command and redeems that, never the whole message. | test_a_link_command_redeems_its_code_not_the_command |
-| Third 33 | partly | Creating a subject-scoped flow is now refused instead of silently never matching. Missing: circuit scope still matches by existence, not by whether that circuit governs the use. | test_a_subject_scoped_flow_is_refused_when_it_is_created |
+| Third 33 | settled | A subject-scoped flow is refused at creation and update, a stored one is reported when it is skipped, and circuit scope matches the circuit that governs the interaction's use. | test_a_subject_scoped_flow_is_refused_when_it_is_created, test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use |
 | Third 34 | open | Not addressed: failed webhook work can stay pending. | - |
-| Third 35 | open | Not addressed: mixed intake batches leave partial writes. | - |
+| Third 35 | partly | The whole batch is checked before any write, including that an interaction kind belongs to the account's network or is shared. Missing: people, threads, interactions, work and the cursor are not written in one transaction. | test_a_mixed_intake_batch_writes_nothing |
 | Third 36 | open | Not addressed: add_module reports a computed proposal. | - |
 | Third 37 | open | Not addressed: profile success does not establish operability. | - |
 | Third 38 | open | Not addressed: tables outside public are invisible to the inventory. | - |
@@ -1062,6 +1062,7 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part B, group 1, the part that is done. Third 33 (circuit): a flow's circuit scope matches only the circuit the governor says governs that use. Third 13: the intake record carries the platform's reply-window expiry, the Host stores it on the thread, and an open window sends while an expired one is refused. Third 15: a desk refuses a different connection and handles a verified webhook's messages on the connection it verified. Third 19: reconciliation refuses a card effect through a network adapter before the adapter is asked. Third 35: the whole intake batch is checked first, and a kind of another network is refused. Third 17: the account is read again after an awaited fetch or webhook, and the connection and option are checked before each card send. Third 18: a bad webhook no longer resumes approved work. Each has a test that failed first. Still open in group 1: Third 34 (no independent retry loop for pending webhook work, no claim token), the worker split (completion processing is still called from a poll), and the one-transaction intake.
 - **20 Dec 2026**, step 15 part B, the seven repairs before group 1, each with
   a test that failed first. A: the two debug prints are gone, and a gate
   refuses `print`/`breakpoint` outside the one named entry point
