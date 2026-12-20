@@ -1479,29 +1479,37 @@ async def _account_policy(ready: SimpleNamespace) -> None:
     assert await ready.migrator.fetch_text(
         f"select count(*)::text from approval_requests where draft_id = '{draft_conflict}'"
     ) == "0"
-    named = ApprovalPolicyId(UUID(str(policy_a)))
+    named = ApprovalPolicyId(UUID(str(policy_global)))
     desk = _PolicyDesk()
-    flows = FlowService(PostgresFlowStore(config), approvals=desk)
+    flows = FlowService(PostgresFlowStore(config), store, approvals=desk)
     flow = Flow(
         id=FlowId(new_id()), name="scoped", status=FlowStatus.ACTIVE,
         trigger_id="flows.interaction", action_id="flows.answer",
         approval=FlowApproval.POLICY, approval_policy_id=named,
     )
+    await flows._store.create_flow(ctx, flow)
     record = SendRecord(
         account=SimpleNamespace(network="x.network"),
         interaction=SimpleNamespace(
-            id=InteractionId(new_id()), account_id=account_a, person_id=person_a,
+            id=interaction_a, account_id=account_a, person_id=person_a,
             external_id="post-policy-a", conversation_id=None,
         ),
         conversation=None, person=None,
-        draft=SimpleNamespace(id=DraftId(new_id()), action="conversations.reply"),
+        draft=SimpleNamespace(id=draft_a, action="conversations.reply"),
         version=SimpleNamespace(number=1, text="Named policy must not apply."),
         digest="digest", flow=flow, flow_action="flows.answer",
         semantics=SimpleNamespace(private=False, use=None, action="conversations.reply"),
         audience=person_a, approval_required=True, approval_policy_id=named,
     )
+    asked = await governor.decide(
+        ctx, ProposedAction(
+            action="conversations.reply", account_id=account_a, interaction_id=interaction_a,
+            person_id=person_a, text="Named policy must not apply.",
+            draft_id=draft_a, draft_version=1,
+        ), requires_approval=True,
+    )
     with pytest.raises(PolicyRefused):
-        await flows._wait(ctx, record, SimpleNamespace())
+        await flows._wait(ctx, record, asked)
     assert desk.policy_id == named
 
 
@@ -1906,6 +1914,7 @@ async def _one_approved_send(ready: SimpleNamespace, label: str, outcome: Outcom
         interaction_id=interaction_id, account_id=account_id, person_id=person_id,
         draft_id=draft_id, answer_id=answer_id,
     ), FlowAnswer(id=answer_id, account_id=account_id, post_key=post_key))
+    await flows.set_waiting_request(ctx, run_id, request, None)
     recorded = _SentRecord(governor._mark_executed)
     service = FlowService(
         flows, store, ready.started.registries, governor,
@@ -2198,7 +2207,7 @@ async def _resume_org(ready: SimpleNamespace, *, hold: bool):
     host = Host(_Registry(sender), store, service)
     return SimpleNamespace(
         ctx=ctx, store=store, governor=governor, sender=sender, desk=desk, host=host,
-        channel=channel, member=member, connection=connection,
+        channel=channel, member=member, connection=connection, flows=service,
     )
 
 
@@ -2270,6 +2279,10 @@ async def _waiting_reply(ready: SimpleNamespace, world, label: str, text: str) -
         interaction_id=interaction_id, account_id=account_id, person_id=person_id,
         draft_id=draft_id, answer_id=answer_id,
     ), FlowAnswer(id=answer_id, account_id=account_id, post_key=post_key))
+    await PostgresFlowStore({"database": ready.app}).set_waiting_request(
+        world.ctx, run_id, request, None,
+    )
+    await PostgresFlowStore({"database": ready.app}).mark_cards_sent(world.ctx, run_id)
     return {
         "account": account_id, "person": person_id, "interaction": interaction_id,
         "draft": draft_id, "request": request, "card": card, "run": run_id,
@@ -4534,6 +4547,7 @@ async def _recovery_sends_the_own_action(ready: SimpleNamespace) -> None:
         id=answer_id, account_id=account_id,
         post_key=hashlib.sha256(f"{account_id}:{external}".encode()).hexdigest(),
     ))
+    await PostgresFlowStore(config).set_waiting_request(ctx, run_id, request, None)
     assert liker.liked == [] and liker.replied == []
     assert await flows._resume_completed(ctx) == 1
     assert await ready.migrator.fetch_text(
@@ -4898,6 +4912,7 @@ async def _recovery_after_newer_version(ready: SimpleNamespace) -> None:
         decision_id=asked.id, answer_id=answer.id,
     )
     await world.flows._store.start_reply(ctx, waiting, answer)
+    await world.flows._store.set_waiting_request(ctx, waiting.id, request, None)
     member = await _reviewer(ready, _RACE_TENANT, "recover")
     await ready.migrator.execute(
         "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
@@ -5080,13 +5095,539 @@ async def _transport_cell(
     assert again.outcome is not Outcome.DONE
 
 
+# ---- the send worker: policy, durable cards, stuck runs, race 11 ------------
+
+_CARD_WORK_LOCK = 14001421
+
+
+class _RecordingChannel:
+    """A staff channel that records every card it sends."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    async def send_card(self, ctx, connection, chat_id, card):
+        from kazmax.modules.channels.ports import SentMessage
+
+        del ctx, connection
+        self.sent.append((str(chat_id), card.body))
+        return SentMessage(external_id=f"card-{len(self.sent)}", chat_id=chat_id)
+
+
+async def _linked_reviewer(ready: SimpleNamespace, world, name: str, tag: str = "") -> None:
+    """A member who may decide, with a verified link to the desk connection."""
+    label = f"{name}-{tag}" if tag else name
+    member = await _member(ready, _RESUME_TENANT, label)
+    role, link = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_RESUME_TENANT}', 'reviewer-{label}', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, "
+        "external_user_id, external_chat_id, verified_at) values "
+        f"('{link}', '{_RESUME_TENANT}', '{member}', '{world.connection}', "
+        f"'{label}', 'chat-{name}', now())"
+    )
+
+
+async def _card_world(ready: SimpleNamespace, *, reviewers: int = 1, tag: str = ""):
+    world = await _resume_org(ready, hold=False)
+    channel = _RecordingChannel()
+    world.desk._channel = channel
+    world.channel = channel
+    await _resume_link(ready, world)
+    for number in range(1, reviewers):
+        await _linked_reviewer(ready, world, f"reviewer-{number}", tag)
+    return world
+
+
+async def _waiting_card_run(
+    ready: SimpleNamespace, world, label: str, text: str, *, request: bool = True,
+    named: bool = True, cards_sent: bool = False, policy=None,
+):
+    """A waiting run with a real request, as the send path stores it."""
+    now = datetime.now(timezone.utc)
+    account_id = await world.store.save_account(world.ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
+        network=NetworkId("x.network"), external_id=f"acct-card-{label}", handle=label,
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    person_id = await world.store.upsert_person(world.ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id=f"person-card-{label}", handle=label, first_seen=now, last_seen=now,
+    ))
+    interaction_id = InteractionId(new_id())
+    external = f"post-card-{label}"
+    await world.store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream="mentions", receive_via=IntakeReceive.POLLING,
+        cursor="1", last_polled_at=now,
+    ), (Interaction(
+        id=interaction_id, account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id=external, visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
+    ),))
+    draft_id = await _draft(world.store, world.ctx, account_id, interaction_id, text, now)
+    request_id = None
+    if request:
+        request_id = await world.governor._open_request(world.ctx, ProposedAction(
+            action="conversations.reply", account_id=account_id, interaction_id=interaction_id,
+            person_id=person_id, text=text,
+        ), draft_id, 1, named_policy=policy)
+    answer_id = new_id()
+    run_id = FlowRunId(new_id())
+    await PostgresFlowStore({"database": ready.app}).start_reply(world.ctx, FlowRun(
+        id=run_id, flow_id=None, action_id="flows.answer",
+        status=FlowRunStatus.WAITING_FOR_APPROVAL, ask_kind=AskKind.QUESTION,
+        interaction_id=interaction_id, account_id=account_id, person_id=person_id,
+        draft_id=draft_id, answer_id=answer_id,
+    ), FlowAnswer(
+        id=answer_id, account_id=account_id,
+        post_key=hashlib.sha256(f"{account_id}:{external}".encode()).hexdigest(),
+    ))
+    store = PostgresFlowStore({"database": ready.app})
+    if request_id is not None and named:
+        await store.set_waiting_request(world.ctx, run_id, request_id, policy)
+    if cards_sent:
+        await store.mark_cards_sent(world.ctx, run_id)
+    return SimpleNamespace(
+        account=account_id, person=person_id, interaction=interaction_id, draft=draft_id,
+        request=request_id, run=run_id, text=text,
+    )
+
+
+async def _card_record(world, case):
+    interaction = await world.store.get_interaction(world.ctx, case.interaction)
+    draft = await world.store.get_draft(world.ctx, case.draft)
+    version = (await world.store.versions(world.ctx, case.draft))[-1]
+    return await world.flows._record(
+        world.ctx, interaction, draft, version, None, draft.action,
+        flow_action="flows.answer",
+    )
+
+
+def test_a_waiting_send_uses_the_policy_of_its_own_request(ready: SimpleNamespace) -> None:
+    """An approved request under another policy must not release the run.
+
+    The waiting run's record used to be built with no flow, so the policy was
+    lost and the approval step accepted any approved request for the binding.
+    The run's own request is the only one claimed.
+    """
+    run(_policy_at_send_time(ready))
+
+
+async def _policy_at_send_time(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "policy-send", "Policy wording.", cards_sent=True,
+    )
+    named, other = new_id(), new_id()
+    for policy, priority in ((other, 0), (named, 1)):
+        await ready.migrator.execute(
+            "insert into approval_policies "
+            "(id, tenant_id, action, required_approvals, priority, second_approver, account_id) "
+            f"values ('{policy}', '{_RESUME_TENANT}', 'conversations.reply', 1, {priority}, "
+            f"false, '{case.account}')"
+        )
+    member = await _reviewer(ready, _RESUME_TENANT, "policy-send")
+    older = await world.governor._open_request(world.ctx, ProposedAction(
+        action="conversations.reply", account_id=case.account,
+        interaction_id=case.interaction, person_id=case.person, text=case.text,
+    ), case.draft, 1, named_policy=other)
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RESUME_TENANT}', '{older}', '{member}', 'approve', 'desk')"
+    )
+    mine = await world.governor._open_request(world.ctx, ProposedAction(
+        action="conversations.reply", account_id=case.account,
+        interaction_id=case.interaction, person_id=case.person, text=case.text,
+    ), case.draft, 1, named_policy=named)
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RESUME_TENANT}', '{mine}', '{member}', 'approve', 'desk')"
+    )
+    flow_id = FlowId(new_id())
+    await world.flows._store.create_flow(world.ctx, Flow(
+        id=flow_id, name="policy-send", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.POLICY, approval_policy_id=named,
+    ))
+    await ready.migrator.execute(
+        f"update flow_runs set approval_request_id = '{mine}', approval_policy_id = '{named}', "
+        f"flow_id = '{flow_id}' where id = '{case.run}'"
+    )
+    await world.flows._publish_approved(world.ctx, case.interaction)
+    assert world.sender.sent == [case.text]
+    assert await ready.migrator.fetch_text(
+        f"select executed_at is not null from approval_requests where id = '{mine}'"
+    ) == "t"
+    assert await ready.migrator.fetch_text(
+        f"select executed_at is null from approval_requests where id = '{older}'"
+    ) == "t"
+
+
+def test_the_worker_finishes_cards_a_crash_left_unsent(ready: SimpleNamespace) -> None:
+    """After a crash at any of the three steps, a normal Host pass asks each reviewer once.
+
+    The waiting run is the durable record: the request is reopened under its
+    key and the cards under the request-and-link key. A card already sent is
+    not sent again.
+    """
+    run(_cards_after_crash(ready))
+
+
+async def _first(items):
+    return items[:1]
+
+
+async def _cards_after_crash(ready: SimpleNamespace) -> None:
+    for state in ("after_open", "after_run", "between_cards"):
+        world = await _card_world(ready, reviewers=2, tag=state)
+        case = await _waiting_card_run(
+            ready, world, f"crash-{state}", "Crash wording.",
+            request=state != "after_run", named=state != "after_open",
+        )
+        if state == "between_cards":
+            links = world.desk._links
+            all_links = await links(world.ctx)
+            world.desk._links = lambda ctx: _first(all_links)
+            mark = world.flows._store.mark_cards_sent
+
+            async def broken_mark(ctx, run_id, _mark=mark):
+                raise RuntimeError("the worker died after the first card")
+
+            world.flows._store.mark_cards_sent = broken_mark
+            try:
+                await world.flows._resend_cards(
+                    world.ctx, await _card_record(world, case), SimpleNamespace(
+                        id=case.run, draft_id=case.draft, flow_id=None,
+                        interaction_id=case.interaction, person_id=case.person,
+                        status=FlowRunStatus.WAITING_FOR_APPROVAL,
+                    ),
+                    SimpleNamespace(request_id=case.request, policy_id=None, cards_sent_at=None),
+                )
+            except RuntimeError:
+                pass
+            finally:
+                world.desk._links = links
+                world.flows._store.mark_cards_sent = mark
+            assert len(world.channel.sent) == 1
+        await world.host.poll(world.ctx, case.account)
+        chats = [chat for chat, _body in world.channel.sent]
+        assert sorted(chats) == sorted({"chat-resume", "chat-reviewer-1"}), (state, chats)
+        await world.host.poll(world.ctx, case.account)
+        assert len(world.channel.sent) == 2, state
+
+
+def test_a_waiting_run_is_settled_from_the_stored_outcome(ready: SimpleNamespace) -> None:
+    """Another delivery already stored the outcome; the waiting run is settled from it.
+
+    It used to return early and stay waiting for ever, holding its slot.
+    """
+    run(_settled_from_stored(ready))
+
+
+async def _settled_from_stored(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "stored-outcome", "Stored wording.", cards_sent=True,
+    )
+    member = await _reviewer(ready, _RESUME_TENANT, "stored-outcome")
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RESUME_TENANT}', '{case.request}', '{member}', 'approve', 'desk')"
+    )
+    effect = new_id()
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+        "request_digest, status, summary) values "
+        f"('{effect}', '{_RESUME_TENANT}', 'conversations.reply', '{case.account}', "
+        f"'conversations.reply:{case.interaction}:1', 'digest', 'done', 'sent')"
+    )
+    await world.flows._publish_approved(world.ctx, case.interaction)
+    assert world.sender.sent == []
+    assert await _run_state(ready, case.run) == "done"
+
+
+def test_an_exhausted_completion_ends_its_run_and_releases_the_slot(
+    ready: SimpleNamespace,
+) -> None:
+    """After the bounded retries, the run gets an end state and its slot is released."""
+    run(_exhausted_completion(ready))
+
+
+async def _exhausted_completion(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "exhausted", "Exhausted wording.", cards_sent=True,
+    )
+    await ready.migrator.execute(
+        f"update flow_runs set approval_request_id = null where id = '{case.run}'"
+    )
+    event = new_id()
+    payload = (
+        '{"status": "approved", "subject_id": "%s", "draft_id": "%s", "draft_version": 1}'
+        % (case.interaction, case.draft)
+    )
+    await ready.migrator.execute(
+        "insert into domain_events (id, tenant_id, event_type, aggregate_type, aggregate_id, "
+        "actor_kind, payload, attempts) values "
+        f"('{event}', '{_RESUME_TENANT}', 'approvals.decided', 'approval_request', "
+        f"'{case.request}', 'system', '{payload}', 9)"
+    )
+    await world.flows._resume_completed(world.ctx)
+    assert await _run_state(ready, case.run) == "failed"
+    assert await ready.migrator.fetch_text(
+        f"select count(*)::text from flow_answers where account_id = '{case.account}'"
+    ) == "0"
+    assert await ready.migrator.fetch_text(
+        f"select status || ':' || last_error_code from domain_events where id = '{event}'"
+    ) == "failed:no waiting run for the approval"
+
+
+def test_a_refused_send_after_approval_ends_the_run_and_releases_the_slot(
+    ready: SimpleNamespace,
+) -> None:
+    """A floor that refuses after the approval is a lasting refusal, not a stuck wait."""
+    run(_refused_after_approval(ready))
+
+
+async def _refused_after_approval(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "lasting-refusal", "Refused wording.", cards_sent=True,
+    )
+    member = await _reviewer(ready, _RESUME_TENANT, "lasting-refusal")
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{_RESUME_TENANT}', '{case.request}', '{member}', 'approve', 'desk')"
+    )
+    world.sender.mode = "refuse"
+    await world.flows._resume_completed(world.ctx)
+    assert world.sender.sent == []
+    assert await _run_state(ready, case.run) == "refused"
+    assert await ready.migrator.fetch_text(
+        f"select count(*)::text from flow_answers where account_id = '{case.account}'"
+    ) == "0"
+
+
+def test_an_approval_that_completes_before_the_run_names_it_sends_once(
+    ready: SimpleNamespace,
+) -> None:
+    """Race 11: the approval completes while the first worker is between steps.
+
+    Two real Postgres connections: the first worker holds an advisory lock while
+    it is parked after opening the request; a second connection cannot take it.
+    The approval is then processed, and exactly one reply leaves.
+    """
+    run(_approval_before_named(ready))
+
+
+async def _approval_before_named(ready: SimpleNamespace) -> None:
+    import psycopg
+    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "race-11", "Race eleven.", request=False, cards_sent=False,
+    )
+    record = await _card_record(world, case)
+    asked = await world.governor.decide(
+        world.ctx, record.proposed(), record.semantics.use, requires_approval=True,
+    )
+    assert asked.outcome is GovernorOutcome.ASK
+    opened, release = asyncio.Event(), asyncio.Event()
+    real_open = world.desk.open_request
+    holder = {"conn": None, "calls": 0}
+
+    async def paused_open(*args, **kwargs):
+        holder["calls"] += 1
+        request = await real_open(*args, **kwargs)
+        if holder["calls"] != 1:
+            return request
+        holder["conn"] = await psycopg.AsyncConnection.connect(
+            ready.vault._values[_APP_REF], autocommit=True,
+        )
+        await holder["conn"].execute(f"select pg_advisory_lock({_CARD_WORK_LOCK})")
+        opened.set()
+        await release.wait()
+        await holder["conn"].execute(f"select pg_advisory_unlock({_CARD_WORK_LOCK})")
+        await holder["conn"].close()
+        return request
+
+    world.desk.open_request = paused_open
+    first = asyncio.create_task(world.flows._wait(world.ctx, record, asked))
+    await opened.wait()
+    other = await psycopg.AsyncConnection.connect(
+        ready.vault._values[_APP_REF], autocommit=True,
+    )
+    try:
+        taken = (await (await other.execute(
+            f"select pg_try_advisory_lock({_CARD_WORK_LOCK})"
+        )).fetchone())[0]
+        assert taken is False, "the first worker's connection was not held"
+        await other.execute(f"select pg_advisory_unlock({_CARD_WORK_LOCK})")
+    finally:
+        await other.close()
+    member = await _reviewer(ready, _RESUME_TENANT, "race-11")
+    await ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        "select '%s', '%s', id, '%s', 'approve', 'desk' from approval_requests "
+        "where draft_id = '%s' and status = 'pending'"
+        % (new_id(), _RESUME_TENANT, member, case.draft)
+    )
+    await world.flows._resume_completed(world.ctx)
+    release.set()
+    await first
+    assert world.sender.sent.count(case.text) == 1, world.sender.sent
+
+# ---- the real transport: PinnedHttpClient against a local server -----------
+
+
+async def _serve(handler):
+    server = await asyncio.start_server(handler, "127.0.0.1", 0)
+    return server, server.sockets[0].getsockname()[1]
+
+
+_HTTP_FAILURES = ("refused", "reset", "timeout", "truncated", "oversized", "redirect")
+
+
+class _HttpSender:
+    """A network adapter whose send goes through PinnedHttpClient to a local server."""
+
+    def __init__(self, floors, url: str, *, follow: bool = False) -> None:
+        self._floors = floors
+        self._url = url
+        self._follow = follow
+        self.calls = 0
+
+    async def check(self, ctx, proposed):
+        del ctx, proposed
+        return tuple(FloorVerdict(floor_id, True) for floor_id in self._floors)
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        del permit, account_id, in_reply_to
+        from kazmax.modules.security.adapters.http import PinnedHttpClient
+        from kazmax.modules.security.ports import OutboundRequest
+
+        self.calls += 1
+        await PinnedHttpClient().request(ctx, OutboundRequest(
+            "POST", self._url, allow_http=True, allow_private=True,
+            timeout_s=0.2, max_bytes=1024, body=b"hello",
+            follow_checked_redirects=self._follow,
+        ))
+        return EffectResult(Outcome.DONE, content.extras["effect_id"])
+
+
+async def _http_handler(name: str):
+    async def handler(reader, writer):
+        await reader.read(65536)
+        if name == "reset":
+            import socket
+            import struct
+
+            sock = writer.get_extra_info("socket")
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            writer.close()
+            return
+        if name == "timeout":
+            await asyncio.sleep(0.5)
+            writer.close()
+            return
+        if name == "truncated":
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort")
+            await writer.drain()
+            writer.close()
+            return
+        if name == "oversized":
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 999999\r\n\r\n")
+            await writer.drain()
+            writer.close()
+            return
+        if name == "redirect":
+            writer.write(
+                b"HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/\r\n"
+                b"Content-Length: 0\r\n\r\n"
+            )
+            await writer.drain()
+            writer.close()
+            return
+
+    return handler
+
+
+@pytest.mark.parametrize("name", _HTTP_FAILURES)
+def test_a_real_transport_failure_records_an_honest_outcome(
+    ready: SimpleNamespace, name: str,
+) -> None:
+    """The whole route over the real pinned client: outcome, slot, and no second send.
+
+    A refused connection is proven not sent. Everything after the request left,
+    including a reset, a timeout, a truncated or oversized response, and a
+    redirect to a refused address, is unknown and keeps the slot.
+    """
+    run(_http_transport_cell(ready, name))
+
+
+async def _http_transport_cell(ready: SimpleNamespace, name: str) -> None:
+    server = None
+    if name == "refused":
+        probe, port = await _serve(await _http_handler("reset"))
+        probe.close()
+        await probe.wait_closed()
+    else:
+        server, port = await _serve(await _http_handler(name))
+    try:
+        world = await _delivery_world(ready, f"http-{name}", hold=False)
+        floors = tuple(
+            entry.id for entry in ready.started.registries.entries
+            if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+        )
+        sender = _HttpSender(
+            floors, f"http://127.0.0.1:{port}/send", follow=name == "redirect",
+        )
+        world.flows._network = sender
+        _run_id, result = await world.flows._send(
+            world.ctx, world.interaction, world.draft, world.version, None,
+            "flows.answer", "conversations.reply",
+        )
+        expected = Outcome.REFUSED if name == "refused" else Outcome.UNKNOWN
+        assert result.outcome is expected, name
+        assert await ready.migrator.fetch_text(
+            "select status from effect_journal "
+            f"where target = '{world.account_id}' order by created_at desc limit 1"
+        ) == ("refused" if name == "refused" else "unknown"), name
+        assert await ready.migrator.fetch_text(
+            f"select count(*) from flow_answers where account_id = '{world.account_id}'"
+        ) == ("0" if name == "refused" else "1"), name
+        calls = sender.calls
+        _run_id, again = await world.flows._send(
+            world.ctx, world.interaction, world.draft, world.version, None,
+            "flows.answer", "conversations.reply",
+        )
+        assert sender.calls == calls, f"{name}: a second attempt sent again"
+        assert again.outcome is not Outcome.DONE
+    finally:
+        if server is not None:
+            server.close()
+            await server.wait_closed()
+
+
 # ---- the route-by-violation matrix ------------------------------------------
 
 _MATRIX_COUNT = [0]
 
 
 class _MatrixSender:
-    """A network adapter: floors, capabilities and the two shared sends."""
+    """A network adapter: floors, capabilities and the sends of the shared and outside actions."""
 
     def __init__(self, floors) -> None:
         self._floors = floors
@@ -5114,6 +5655,16 @@ class _MatrixSender:
         self.sent.append(content.text)
         return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="matrix-2")
 
+    async def like(self, ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to
+        self.sent.append(content.text)
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="matrix-3")
+
+    async def note(self, ctx, permit, account_id, person, content):
+        del ctx, permit, account_id, person
+        self.sent.append(content.text)
+        return EffectResult(Outcome.DONE, content.extras["effect_id"], external_id="matrix-4")
+
 
 class _MatrixDrafter:
     async def draft_reply(self, ctx, request):
@@ -5121,11 +5672,42 @@ class _MatrixDrafter:
         return SimpleNamespace(text="A drafted reply.", language="en")
 
 
+def _outside_matrix(base):
+    """The built-in registries plus one outside module's public and private actions."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.options import Option
+    from kazmax.kernel.registry import Declaration, Registered, Registries
+
+    like = Declaration("placeext.like", Bilingual("Like a post", "إعجاب بمنشور"))
+    note = Declaration("placeext.note", Bilingual("Note a person", "ملاحظة شخص"))
+    like_option = Option(
+        "placeext.like.option", "placeext", Bilingual("Like a post", "إعجاب بمنشور"),
+        "py:test_runtime_repair:_MatrixSender", action="placeext.like",
+    )
+    note_option = Option(
+        "placeext.note.option", "placeext", Bilingual("Note a person", "ملاحظة شخص"),
+        "py:test_runtime_repair:_MatrixSender", action="placeext.note",
+    )
+    return Registries((
+        *base.entries,
+        Registered(RegistryKind.ACTION_KINDS, like.id, "placeext", like),
+        Registered(RegistryKind.PUBLIC_ACTIONS, like.id, "placeext", like),
+        Registered(RegistryKind.FLOW_ACTIONS, like.id, "placeext", like),
+        Registered(RegistryKind.OPTIONS, like_option.id, "placeext", like_option),
+        Registered(RegistryKind.ACTION_KINDS, note.id, "placeext", note),
+        Registered(RegistryKind.PRIVATE_ACTIONS, note.id, "placeext", note),
+        Registered(RegistryKind.FLOW_ACTIONS, note.id, "placeext", note),
+        Registered(RegistryKind.OPTIONS, note_option.id, "placeext", note_option),
+    ))
+
+
 async def _matrix_world(
     ready: SimpleNamespace, *, private: bool = False, label: str = "",
-    action: str = "conversations.reply",
+    action: str = "conversations.reply", outside: bool = False,
 ):
     """One isolated account, person, interaction and draft in the matrix tenant."""
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+
     _MATRIX_COUNT[0] += 1
     count = _MATRIX_COUNT[0]
     label = f"{label or 'cell'}-{count}"
@@ -5148,11 +5730,22 @@ async def _matrix_world(
         f"select set_config('kazmax.tenant_id', '{tenant}', false);\n"
         f"{sqls[0]}\nreset kazmax.tenant_id;"
     )
+    registries = _outside_matrix(ready.started.registries) if outside else ready.started.registries
+    if outside:
+        await ready.migrator.execute(
+            "insert into profile_modules (id, tenant_id, module_id, enabled) values "
+            f"('{new_id()}', '{tenant}', 'placeext', true)"
+        )
+        for option in ("placeext.like.option", "placeext.note.option"):
+            await ready.migrator.execute(
+                "insert into profile_options (id, tenant_id, option_id, enabled) values "
+                f"('{new_id()}', '{tenant}', '{option}', true)"
+            )
     ctx = Context(
         tenant_id=TenantId(UUID(str(tenant))), actor=Actor(ActorKind.SYSTEM, uuid4()),
         trace_id=label, workspace_id=UUID(str(workspace)),
     )
-    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    store = PostgresConversationStore({"database": ready.app}, registries=registries)
     now = datetime.now(timezone.utc)
     account_id = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(str(workspace))),
@@ -5191,25 +5784,38 @@ async def _matrix_world(
         written_at=now, by_agent=True,
     ))
     floors = tuple(
-        entry.id for entry in ready.started.registries.entries
+        entry.id for entry in registries.entries
         if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
     )
     sender = _MatrixSender(floors)
     config = {"database": ready.app}
+    adapters = None
+    if outside:
+        adapters = AdapterRegistry(
+            {"x.network": sender}, {},
+            {"x.network": (
+                ("placeext.like", "like", "in_reply_to"),
+                ("placeext.note", "note", "person"),
+                ("conversations.reply", "reply", "in_reply_to"),
+                ("conversations.send_private", "send_private", "person"),
+            )},
+            {"x.network": "polling"},
+        )
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
-        _Rules(), None, store, sender, _Rules(), ready.started.registries, ready.app,
+        _Rules(), None, store, sender, _Rules(), registries, ready.app, adapters,
     )
     flows = FlowService(
-        PostgresFlowStore(config), store, ready.started.registries, governor,
+        PostgresFlowStore(config), store, registries, governor,
         EffectService(PostgresEffectJournal(config), PostgresKillSwitch(config), None),
-        sender, drafting=_MatrixDrafter(), modules=ready.started.modules,
+        sender, drafting=_MatrixDrafter(), adapters=adapters, modules=ready.started.modules,
     )
     return SimpleNamespace(
         ready=ready, ctx=ctx, store=store, governor=governor, flows=flows, sender=sender,
         account_id=account_id, person_id=person_id, interaction=interaction,
         conversation_id=conversation_id, draft_id=draft_id, now=now, label=label,
         action=action, tenant=str(tenant), workspace=str(workspace),
+        module="placeext" if outside else "networks.x",
     )
 
 
@@ -5258,6 +5864,14 @@ async def _route_automatic_private(world):
     await _route_automatic(world, "flows.send_private")
 
 
+async def _route_module_public(world):
+    await _route_automatic(world, "placeext.like")
+
+
+async def _route_module_private(world):
+    await _route_automatic(world, "placeext.note")
+
+
 async def _matrix_waiting(world):
     """Open a request, store the waiting run, and return the parts a violation needs."""
     from kazmax.modules.conversations.ports import ProposedAction
@@ -5287,6 +5901,8 @@ async def _matrix_waiting(world):
         answer_id=answer.id,
     )
     await world.flows._store.start_reply(world.ctx, waiting, answer)
+    await world.flows._store.set_waiting_request(world.ctx, waiting.id, request, None)
+    await world.flows._store.mark_cards_sent(world.ctx, waiting.id)
     return SimpleNamespace(
         ask=asked, request=request, waiting=waiting, proposed=proposed,
     )
@@ -5303,6 +5919,7 @@ async def _matrix_approve(world, request) -> None:
 async def _route_approved(world):
     parts = await _matrix_waiting(world)
     world.request = parts.request
+    world.waiting = parts.waiting
     await _matrix_approve(world, parts.request)
     hook = getattr(world, "before_publish", None)
     if hook is not None:
@@ -5315,6 +5932,8 @@ async def _route_recovered(world):
     from kazmax.modules.governor.ports import UseKind
 
     parts = await _matrix_waiting(world)
+    world.request = parts.request
+    world.waiting = parts.waiting
     await _matrix_approve(world, parts.request)
     allowed = await world.governor.decide(
         world.ctx, parts.proposed, UseKind.MENTION, requires_approval=True,
@@ -5330,19 +5949,24 @@ async def _route_recovered(world):
     )
 
 
-#: route -> (call, private world, draft action, text that must leave once)
+#: route -> (call, private world, draft action, text that must leave once, outside module)
 _ROUTES = {
-    "automatic": (_route_automatic_reply, False, "conversations.reply", "A drafted reply."),
+    "automatic": (_route_automatic_reply, False, "conversations.reply", "A drafted reply.", False),
     "automatic_private": (
-        _route_automatic_private, True, "conversations.send_private", "A drafted reply.",
+        _route_automatic_private, True, "conversations.send_private", "A drafted reply.", False,
     ),
-    "reply_now": (_route_reply_now, False, "conversations.reply", "First wording."),
+    "reply_now": (_route_reply_now, False, "conversations.reply", "First wording.", False),
     "send_private": (
-        _route_send_private, True, "conversations.send_private", "First wording.",
+        _route_send_private, True, "conversations.send_private", "First wording.", False,
     ),
-    "approved": (_route_approved, False, "conversations.reply", "First wording."),
-    "recovered": (_route_recovered, False, "conversations.reply", "First wording."),
+    "module_public": (_route_module_public, False, "placeext.like", "A drafted reply.", True),
+    "module_private": (_route_module_private, True, "placeext.note", "A drafted reply.", True),
+    "approved": (_route_approved, False, "conversations.reply", "First wording.", False),
+    "recovered": (_route_recovered, False, "conversations.reply", "First wording.", False),
 }
+
+#: The routes that go through a waiting run.
+_WAITING_ROUTES = ("approved", "recovered")
 
 
 async def _v_opted_out(world):
@@ -5368,14 +5992,16 @@ async def _v_deleted(world):
 async def _v_module_off(world):
     await world.ready.migrator.execute(
         "update profile_modules set enabled = false "
-        f"where tenant_id = '{world.tenant}' and module_id = 'networks.x'"
+        f"where tenant_id = '{world.tenant}' and module_id = '{world.module}'"
     )
 
 
 async def _v_option_off(world):
     from kazmax.modules.profiles.ports import option_for_action
 
-    option = option_for_action(world.ready.started.registries, world.action)
+    option = option_for_action(world.ready.started.registries if world.action in (
+        "conversations.reply", "conversations.send_private",
+    ) else _outside_matrix(world.ready.started.registries), world.action)
     await world.ready.migrator.execute(
         "update profile_options set enabled = false "
         f"where tenant_id = '{world.tenant}' and option_id = '{option}'"
@@ -5437,40 +6063,85 @@ async def _policy_flow(world, named) -> None:
     world.policy_flow = ApprovalPolicyId(UUID(str(named)))
 
 
+async def _a_policy(world, policy) -> None:
+    await world.ready.migrator.execute(
+        "insert into approval_policies "
+        "(id, tenant_id, action, required_approvals, priority, second_approver, account_id) "
+        f"values ('{policy}', '{world.tenant}', '{world.action}', 1, 0, false, "
+        f"'{world.account_id}')"
+    )
+
+
 async def _v_other_policy(world):
     from kazmax.modules.conversations.ports import ProposedAction
 
     named, other = new_id(), new_id()
-    for policy, priority in ((other, 0), (named, 1)):
+    await _a_policy(world, other)
+    await _a_policy(world, named)
+    if world.route in _WAITING_ROUTES:
+        member = await _reviewer(world.ready, world.tenant, f"p-{world.label}")
+        request = new_id()
+        draft = await world.store.get_draft(world.ctx, world.draft_id)
+        version = (await world.store.versions(world.ctx, world.draft_id))[-1]
         await world.ready.migrator.execute(
-            "insert into approval_policies "
-            "(id, tenant_id, action, required_approvals, priority, second_approver, account_id) "
-            f"values ('{policy}', '{world.tenant}', '{world.action}', 1, {priority}, "
-            f"false, '{world.account_id}')"
+            "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
+            "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
+            "required_approvals, expires_at, summary, action, subject_digest, account_id, "
+            "status, created_at) values ("
+            f"'{request}', '{world.tenant}', '{other}', '{world.workspace}', 'thread', "
+            f"'{world.interaction.id}', '{draft.id}', {version.number}, 'agent', 1, "
+            "now() + interval '1 day', 'older', "
+            f"'{draft.action}', 'digest', '{world.account_id}', 'pending', "
+            "now() - interval '1 hour')"
         )
-    draft = await world.store.get_draft(world.ctx, world.draft_id)
-    version = (await world.store.versions(world.ctx, world.draft_id))[-1]
-    request = await world.governor._open_request(
-        world.ctx, ProposedAction(
-            action=draft.action, account_id=world.account_id,
-            interaction_id=world.interaction.id, person_id=world.person_id,
-            text=version.text, draft_id=draft.id, draft_version=version.number,
-        ), draft.id, version.number, named_policy=other,
-    )
+        await world.ready.migrator.execute(
+            "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, "
+            f"channel) values ('{new_id()}', '{world.tenant}', '{request}', '{member}', "
+            "'approve', 'desk')"
+        )
+        await _name_the_flow(world, named)
+        return
+    request = await world.governor._open_request(world.ctx, ProposedAction(
+        action=world.action, account_id=world.account_id,
+        interaction_id=world.interaction.id, person_id=world.person_id,
+        text="First wording.",
+    ), world.draft_id, 1, named_policy=other)
     await _matrix_approve(world, request)
     await _policy_flow(world, named)
     await _ensure_policy_flow(world)
 
 
 async def _v_approval_missing(world):
-    await _policy_flow(world, new_id())
-    await world.ready.migrator.execute(
-        "insert into approval_policies "
-        "(id, tenant_id, action, required_approvals, priority, second_approver, account_id) "
-        f"values ('{world.policy_flow}', '{world.tenant}', '{world.action}', 1, 3, "
-        f"false, '{world.account_id}')"
-    )
+    named = new_id()
+    await _a_policy(world, named)
+    if world.route in _WAITING_ROUTES:
+        await _name_the_flow(world, named)
+        return
+    await _policy_flow(world, named)
     await _ensure_policy_flow(world)
+
+
+async def _name_the_flow(world, named) -> None:
+    """Give the waiting run's flow the named policy, as a later edit would."""
+    flow_id = FlowId(new_id())
+    await world.flows._store.create_flow(world.ctx, Flow(
+        id=flow_id, name=f"policy-{world.label}", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id=str(world.waiting.action_id),
+        approval=FlowApproval.POLICY, approval_policy_id=named,
+    ))
+    await world.ready.migrator.execute(
+        f"update flow_runs set flow_id = '{flow_id}', approval_policy_id = '{named}' "
+        f"where id = '{world.waiting.id}'"
+    )
+
+
+def _flow_action(world) -> str:
+    """The flow action a draft action belongs to. A module action is its own."""
+    if world.action == "conversations.send_private":
+        return "flows.send_private"
+    if world.action == "conversations.reply":
+        return "flows.answer"
+    return world.action
 
 
 async def _ensure_policy_flow(world) -> None:
@@ -5478,7 +6149,7 @@ async def _ensure_policy_flow(world) -> None:
         return
     await world.flows._store.create_flow(world.ctx, Flow(
         id=FlowId(new_id()), name=f"policy-{world.label}", status=FlowStatus.ACTIVE,
-        trigger_id="flows.interaction", action_id=world.action,
+        trigger_id="flows.interaction", action_id=_flow_action(world),
         approval=FlowApproval.POLICY, approval_policy_id=world.policy_flow,
     ))
 
@@ -5488,7 +6159,6 @@ async def _v_approved_newer_version(world):
         id=new_id(), draft_id=world.draft_id, number=2, text="Second wording.",
         language="en", written_at=datetime.now(timezone.utc), by_agent=True,
     ))
-
 
 
 async def _v_recovered_newer_version(world):
@@ -5544,22 +6214,60 @@ _APPLIED = {
         "closed_window": _v_closed_window, "stop_switch": _v_stop_switch,
         "other_policy": _v_other_policy, "approval_missing": _v_approval_missing,
     },
+    "module_public": {
+        "opted_out": _v_opted_out, "restricted": _v_restricted, "deleted": _v_deleted,
+        "module_off": _v_module_off, "option_off": _v_option_off,
+        "connection_off": _v_connection_off, "floor_refused": _v_floor_refused,
+        "stop_switch": _v_stop_switch, "other_policy": _v_other_policy,
+        "approval_missing": _v_approval_missing,
+    },
+    "module_private": {
+        "opted_out": _v_opted_out, "restricted": _v_restricted, "deleted": _v_deleted,
+        "module_off": _v_module_off, "option_off": _v_option_off,
+        "connection_off": _v_connection_off, "floor_refused": _v_floor_refused,
+        "closed_window": _v_closed_window, "stop_switch": _v_stop_switch,
+        "other_policy": _v_other_policy, "approval_missing": _v_approval_missing,
+    },
     "approved": {
         "opted_out": _v_opted_out, "restricted": _v_restricted, "deleted": _v_deleted,
         "module_off": _v_module_off, "option_off": _v_option_off,
         "connection_off": _v_connection_off, "floor_refused": _v_floor_refused,
         "stop_switch": _v_stop_switch, "newer_version": _v_approved_newer_version,
-        "changed_text": _v_approved_newer_version,
+        "changed_text": _v_approved_newer_version, "other_policy": _v_other_policy,
+        "approval_missing": _v_approval_missing,
     },
     "recovered": {
         "opted_out": _v_opted_out, "restricted": _v_restricted, "deleted": _v_deleted,
         "module_off": _v_module_off, "option_off": _v_option_off,
         "connection_off": _v_connection_off, "floor_refused": _v_floor_refused,
         "stop_switch": _v_stop_switch, "newer_version": _v_recovered_newer_version,
-        "changed_text": _v_recovered_changed_text,
+        "changed_text": _v_recovered_changed_text, "other_policy": _v_other_policy,
+        "approval_missing": _v_approval_missing,
     },
 }
 
+#: violation -> the refusal that belongs to it. A cell refused otherwise fails.
+_BELONGS = {
+    "wrong_account": {"flows.send_private"},
+    "wrong_draft": {"flows.draft", "flows.send_private"},
+    "newer_version": {"approval", "approval.superseded", "governor.permit"},
+    "changed_text": {"approval", "approval.superseded", "governor.permit"},
+    "opted_out": {"conversations.floor.private_opt_out", "conversations.person.restricted"},
+    "restricted": {"conversations.person.restricted"},
+    "deleted": {"flows.deleted"},
+    "module_off": {"feature"},
+    "option_off": {"feature"},
+    "connection_off": {"feature"},
+    "floor_refused": set(),
+    "closed_window": {
+        "conversations.floor.reply_window", "flows.send_private", "runtime.dispatch",
+    },
+    "stop_switch": {"stop_all", "KillSwitchEngaged"},
+    "approval_missing": {"approval", "approval.request"},
+    "other_policy": {"approval", "approval.request", "approval.stale"},
+}
+
+#: The cells that cannot exist, named with the reason. They are not tests.
 _IMPOSSIBLE: dict[str, dict[str, str]] = {}
 
 
@@ -5567,7 +6275,7 @@ def _impossible(route: str, violation: str, reason: str) -> None:
     _IMPOSSIBLE.setdefault(route, {})[violation] = reason
 
 
-for _route in _ROUTES:
+for _route, (_call, _private, _action, _text, _outside) in _ROUTES.items():
     _impossible(
         _route, "foreign_permit",
         "no public entry point takes a permit; the governor issues it for the "
@@ -5587,73 +6295,112 @@ for _route in _ROUTES:
     if _route not in ("approved", "recovered"):
         _impossible(_route, "newer_version", "no approval fixes a version on this route")
         _impossible(_route, "changed_text", "no decision binds old text on this route")
-    if _route not in ("automatic_private", "send_private"):
+    if _route not in ("automatic_private", "send_private", "module_private"):
         _impossible(
             _route, "closed_window", "the reply window is a private-message rule",
         )
-    if _route in ("approved", "recovered"):
-        _impossible(
-            _route, "other_policy",
-            "these routes build the record with no flow, so no named policy is passed",
-        )
-        _impossible(
-            _route, "approval_missing",
-            "the route starts from a waiting run or a claimed decision",
-        )
+
+#: Every (route, violation), each proved or named impossible, once.
+_CELLS = [(route, violation) for route in _ROUTES for violation in _VIOLATIONS]
+_PROVED = [(route, violation) for route, violation in _CELLS if violation in _APPLIED[route]]
 
 
 def test_every_matrix_cell_is_proved_or_named_impossible() -> None:
-    for route in _ROUTES:
-        for violation in _VIOLATIONS:
-            assert (violation in _APPLIED[route]) != (violation in _IMPOSSIBLE[route]), (
-                route, violation,
-            )
+    """The list is complete: no cell is forgotten, and none is both."""
+    for route, violation in _CELLS:
+        proved = violation in _APPLIED[route]
+        impossible = violation in _IMPOSSIBLE[route]
+        assert proved != impossible, (route, violation)
+    for route, cells in _IMPOSSIBLE.items():
+        for violation, reason in cells.items():
+            assert reason, (route, violation)
+            assert (route, violation) in _CELLS
 
 
-@pytest.mark.parametrize(
-    "route,violation", [
-        (route, violation) for route in sorted(_ROUTES) for violation in _VIOLATIONS
-    ],
-)
+def test_the_impossible_cells_are_not_counted_as_passes() -> None:
+    """Only the proved cells are parametrised, so an impossible one cannot pass silently."""
+    assert len(_PROVED) + sum(len(cells) for cells in _IMPOSSIBLE.values()) == len(_CELLS)
+    assert all(route not in _IMPOSSIBLE or violation not in _IMPOSSIBLE[route]
+               for route, violation in _PROVED)
+
+
+@pytest.mark.parametrize("route,violation", _PROVED, ids=[f"{r}-{v}" for r, v in _PROVED])
 def test_a_matrix_cell_sends_nothing(
     ready: SimpleNamespace, route: str, violation: str,
 ) -> None:
-    reason = _IMPOSSIBLE[route].get(violation)
-    if reason is not None:
-        assert reason, (route, violation)
-        return
     run(_matrix_refusal(ready, route, violation))
 
 
 async def _matrix_refusal(ready: SimpleNamespace, route: str, violation: str) -> None:
-    call, private, action, _text = _ROUTES[route]
+    call, private, action, _text, outside = _ROUTES[route]
     world = await _matrix_world(
-        ready, private=private, label=f"{route}-{violation}", action=action,
+        ready, private=private, label=f"{route}-{violation}", action=action, outside=outside,
     )
     world.sent_account = world.account_id
     world.route = route
     apply = _APPLIED[route][violation]
+    world.before_publish = None
+    world.after_claim = None
     if route == "recovered":
         world.after_claim = apply
         apply = None
     elif route == "approved":
         world.before_publish = apply
         apply = None
+    caught = None
     try:
         if apply is not None:
             await apply(world)
         await call(world)
-    except (PolicyRefused, KillSwitchEngaged):
-        pass
+    except (PolicyRefused, KillSwitchEngaged) as exc:
+        caught = exc
+    statuses = [
+        str(await ready.migrator.fetch_text(
+            f"select status from flow_runs where id = '{row.id}'"
+        ))
+        for row in await world.flows._store.runs_for_interaction(
+            world.ctx, world.interaction.id,
+        )
+    ]
+    slot = await ready.migrator.fetch_text(
+        f"select count(*) from flow_answers where account_id = '{world.sent_account}'"
+    )
+    if caught is not None:
+        marker = getattr(caught, "policy_id", None) or type(caught).__name__
+    elif "waiting_for_approval" in statuses:
+        marker = "waiting"
+    else:
+        marker = "refused"
+    kept = "waiting_for_approval" in statuses
+    allowed = set(_BELONGS[violation])
+    if route == "recovered":
+        allowed.add("refused")
+    if violation == "floor_refused":
+        allowed = {
+            entry.id for entry in ready.started.registries.entries
+            if entry.kind is RegistryKind.FLOORS and entry.module == "networks.x"
+        } | {"refused"}
+    assert marker in allowed, (route, violation, marker)
     assert world.sender.sent == [], (route, violation)
+    assert "done" not in statuses, (route, violation, statuses)
+    assert "unknown" not in statuses, (route, violation, statuses)
     assert await ready.migrator.fetch_text(
         "select count(*) from effect_journal "
-        f"where target = '{world.sent_account}' and status in ('pending', 'running')"
+        f"where target = '{world.sent_account}' and status in ('pending', 'running', 'done')"
     ) == "0", (route, violation)
-    assert await ready.migrator.fetch_text(
-        "select count(*) from effect_journal "
-        f"where target = '{world.sent_account}' and status = 'done'"
-    ) == "0", (route, violation)
+    requested = await ready.migrator.fetch_text(
+        "select coalesce(string_agg(distinct action, ','), '') from approval_requests "
+        f"where subject_id = '{world.interaction.id}'"
+    )
+    assert set(filter(None, str(requested).split(","))) <= {world.action}, (
+        route, violation, requested,
+    )
+    if kept:
+        assert "waiting_for_approval" in statuses, (route, violation, statuses)
+        assert slot == "1", (route, violation, slot)
+    else:
+        assert "waiting_for_approval" not in statuses, (route, violation, statuses)
+        assert slot == "0", (route, violation, slot)
 
 
 @pytest.mark.parametrize("route", sorted(_ROUTES))
@@ -5662,8 +6409,10 @@ def test_an_allowed_route_sends_once(ready: SimpleNamespace, route: str) -> None
 
 
 async def _matrix_allowed(ready: SimpleNamespace, route: str) -> None:
-    call, private, action, text = _ROUTES[route]
-    world = await _matrix_world(ready, private=private, label=f"allow-{route}", action=action)
+    call, private, action, text, outside = _ROUTES[route]
+    world = await _matrix_world(
+        ready, private=private, label=f"allow-{route}", action=action, outside=outside,
+    )
     world.route = route
     await call(world)
     assert world.sender.sent == [text], route

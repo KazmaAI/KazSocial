@@ -39,17 +39,30 @@ src/kazmax. The Settlement table now has one line per third-review finding
 ("Third 1" to "Third 40"), an `open` state, and the earlier lines the third
 review judged overstated are corrected to `partly` with what is missing.
 Third 8 (held option) and Third 9 (permit at the journal) are settled with
-tests; the rest say what is missing. Races 6 and 7 are proved with two connections
+tests; the rest say what is missing. Races 6, 7 and 11 are proved with two connections
 (`test_a_live_delivery_is_not_reconciled_from_under_its_worker`,
-`test_a_failed_preflight_does_not_release_another_workers_claim`). The repair
-list is done (policy, early completion, durable cards, recovery by the
+`test_a_failed_preflight_does_not_release_another_workers_claim`,
+`test_an_approval_that_completes_before_the_run_names_it_sends_once`).
+The repair list is done (policy, early completion, durable cards, recovery by the
 claimed version, the journal binding fields, the held-option install as a
-plain role, the widened literal gate), and the route-by-violation matrix runs
-six reachable routes (automatic, automatic private, reply_now, send_private,
-approved, recovered) against all sixteen violations, with the impossible cells
-named and the allowed column proving one send each. The module-action routes
-are named as not reachable: no installed module binds its own flow action.
-Race 11 remains.
+plain role, the widened literal gate). A third builder pass closed what the
+review of those commits found: the waiting send loads its own flow's approval
+mode and policy, names the exact request it waits for, and only that request
+releases it; a crash at any of the three card steps is drained by the same
+worker that drains completions, with the waiting run as the durable record;
+a run whose outcome another delivery stored is settled from it; an exhausted
+completion or a lasting refusal after approval ends the run and releases its
+slot by its owner. The route-by-violation matrix now runs eight routes
+(automatic, automatic private, reply_now, send_private, a module's own public
+action, a module's own private action, approved, recovered) against all
+sixteen violations. Every cell asserts its own refusal (policy id, governor
+step or recorded status), the slot, the run status and the journal, every
+request it opens names the action being sent, and the impossible cells are
+one named list with reasons, checked for completeness and not parametrised.
+The real transport matrix runs six cases through `PinnedHttpClient` to a
+local server: refused connection, reset, timeout after the request, truncated
+response, oversized response and a redirect to a refused address.
+2,317 tests.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
@@ -305,7 +318,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,178 pass, including the schema load when
+- **Tests:** 2,317 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -695,22 +708,22 @@ reads this table: every item appears once, and every test it names exists.
 | Second 38 | partly | The examples never install, apply the profile and deliver through the Host; the fence test runs definitions only. | test_guide_examples_run_and_come_from_the_templates |
 | Second 39 | settled | The decided numbers are packaged with a version, so the check needs no checkout. | test_the_packaged_decisions_match_the_document |
 | Second 40 | partly | The migration inventory reads only public tables, so another schema stays invisible. | test_every_migration_applies_in_discover_order |
-| Third 1 | settled | Recovery rebuilds from the claimed decision's own version, looks the effect up by it, settles the run from it, and records an end state for a superseded or inconsistent claim. The matrix proves a newer version and changed text send nothing. | test_recovery_settles_the_effect_of_the_claimed_version, test_a_matrix_cell_sends_nothing |
-| Third 2 | partly | Every route builds one record that refuses a draft not bound to the account, interaction, action and conversation; no route-by-route test yet. | - |
-| Third 3 | partly | The governor takes the flow's approval mode and named policy; the ASK is proved, and the matrix proves an approval under another policy does not satisfy a flow that names one. A matching approved request for a requiring flow is not yet proved end to end. | test_a_flow_that_requires_approval_is_never_allowed_alone, test_a_flow_that_names_a_policy_is_not_satisfied_by_another |
-| Third 4 | partly | Visibility, use, method, role and template are resolved once and applied to every private action; no test yet runs a module's own private action through each rule. | - |
-| Third 5 | settled | The whole route for a refused connection, a timeout after sending, a broken response, an oversized response and an unexpected exception: the stored outcome, the slot, and a second attempt that does not send. | test_a_transport_failure_records_an_honest_outcome |
+| Third 1 | settled | Recovery rebuilds from the claimed decision's own version, looks the effect up by it, settles the run from it, and records an end state for a superseded or inconsistent claim. The permit is bound to that exact record, and the matrix proves a newer version and changed text send nothing. | test_recovery_settles_the_effect_of_the_claimed_version, test_a_matrix_cell_sends_nothing |
+| Third 2 | partly | Every route builds one record that refuses a draft not bound to the account, interaction, action and conversation, and the matrix's wrong-draft and wrong-account cells send nothing. Missing: one test that pairs a private draft of one account with a public interaction of another. | test_a_matrix_cell_sends_nothing |
+| Third 3 | settled | The governor takes the flow's approval mode and named policy. The waiting send loads its own flow's policy, and only the exact request it names may release it. The matrix proves approved and recovered under another policy, or with no matching approval, send nothing and claim nothing. | test_a_flow_that_requires_approval_is_never_allowed_alone, test_a_flow_that_names_a_policy_is_not_satisfied_by_another, test_a_waiting_send_uses_the_policy_of_its_own_request, test_a_matrix_cell_sends_nothing |
+| Third 4 | settled | Visibility, use, method, role and template are resolved once. A module's own private action runs the same route, and the matrix proves every violation sends nothing for it. | test_an_outside_modules_own_action_runs_through_the_flow, test_a_matrix_cell_sends_nothing |
+| Third 5 | settled | The whole route for a refused connection, a timeout after sending, a broken response, an oversized response and an unexpected exception: the stored outcome, the slot, and a second attempt that does not send. The same five, plus a reset and a redirect to a refused address, go through the real pinned client to a local server. | test_a_transport_failure_records_an_honest_outcome, test_a_real_transport_failure_records_an_honest_outcome |
 | Third 6 | settled | A live effect is not reconciled, and a check that waits on the worker's row lock sees the completion and changes nothing. | test_a_live_delivery_is_not_reconciled_from_under_its_worker |
-| Third 7 | partly | Delivery returns claim ownership and release_answer checks the owner and the journal state; no test yet races a failing preflight against a live claim. | - |
+| Third 7 | settled | Delivery returns claim ownership, release_answer checks the owner and the journal state, and a refused preflight does not release another worker's live answer slot. | test_a_failed_preflight_does_not_release_another_workers_claim |
 | Third 8 | settled | Installing rules turns an enabled held option off, the read path excludes it, and a disagreement refuses every read. | test_a_held_option_is_turned_off_and_never_operational |
 | Third 9 | settled | EffectService refuses a permit-requiring kind without a bound permit before the journal, and staff kinds still run without one. | test_an_effect_that_needs_a_permit_does_not_run_without_one |
-| Third 10 | partly | The desk builds its request from the original proposal and names no action; no test yet asserts the request's action and binding for a module action. | - |
-| Third 11 | settled | An early completion stays pending with a bounded retry that ends in a recorded failure, and the cards of a stored waiting run are retried under their request-and-link key. Both proved with two connections or a stored run. | test_a_completion_without_a_waiting_run_stays_pending, test_a_crash_between_the_waiting_run_and_its_cards_is_retried |
-| Third 12 | partly | Automatic and kept drafts carry the interaction's conversation id; no test yet runs receive-to-send with a real thread. | - |
+| Third 10 | settled | Every request a send opens names the action being sent, never a hardcoded public reply: the matrix asserts it for every cell that opens one, including a module's own action. | test_a_matrix_cell_sends_nothing |
+| Third 11 | settled | An early completion stays pending with a bounded retry that ends in a recorded failure, and the worker drains the cards a crash left unsent at each step under their request-and-link key. | test_a_completion_without_a_waiting_run_stays_pending, test_the_worker_finishes_cards_a_crash_left_unsent |
+| Third 12 | settled | Automatic and kept drafts carry the interaction's conversation id, and the automatic private route runs receive-to-send in the matrix with a stored thread different from the author's id. | test_a_matrix_cell_sends_nothing, test_an_allowed_route_sends_once |
 | Third 13 | open | Not addressed in part A: intake has no way to supply a platform's reply-window expiry. | - |
 | Third 14 | partly | Registry construction, the governor and the resolver refuse an action with no single visibility; the SQL still has no separate unknown state. | test_registry_construction_refuses_a_doubled_or_missing_visibility, test_the_governor_refuses_an_action_with_no_visibility, test_an_action_needs_exactly_one_visibility |
 | Third 15 | open | Not addressed in part A: the desk's connection is still mutable. | - |
-| Third 16 | partly | The record refuses an interaction deleted on its network, and intake skips one; no test yet deletes between intake and send. | - |
+| Third 16 | partly | The record refuses an interaction deleted on its network, the final gate re-reads it, intake skips one, and the matrix's deleted cell sends nothing on every route. Missing: cancelling pending work when a deletion arrives. | test_a_matrix_cell_sends_nothing |
 | Third 17 | open | Not addressed in part A: a removed module can still finish an awaited intake. | - |
 | Third 18 | open | Not addressed in part A: a webhook resumes waiting work before verification. | - |
 | Third 19 | open | Not addressed in part A: card reconciliation can still go through a social adapter. | - |
@@ -1049,6 +1062,16 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part A, the third builder pass on the reviewed send
+  path. The waiting send names its request and uses its own flow's policy;
+  only that request releases it, in recovery too. The worker drains unsent
+  cards from the waiting run, settles a run from a stored outcome, and ends
+  an exhausted completion or a lasting refusal after approval, releasing the
+  slot by its owner. Race 11 is proved with two connections. The matrix runs
+  eight routes against sixteen violations, asserts each cell's own refusal
+  and the slot, run and journal, and keeps the impossible cells in one named
+  list. The real transport matrix adds six cases through the pinned client.
+  2,317 tests. 2,700 options, 117 wired. The schema loaded. Not pushed.
 - **19 Dec 2026**, step 15 part A, the matrix and the transport proof. Six
   reachable routes against sixteen violations through the public entry
   points, the real governor, the real journal and Postgres; impossible

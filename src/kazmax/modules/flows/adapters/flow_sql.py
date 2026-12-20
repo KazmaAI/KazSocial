@@ -172,6 +172,59 @@ async def _insert_run(session, ctx, run: FlowRun) -> None:
     )
 
 
+async def waiting_state(adapter, ctx, run_id):
+    """The request a waiting run names, its policy, and whether its cards were sent."""
+
+    async def work(session):
+        return await session.fetch_one(
+            "select approval_request_id, approval_policy_id, cards_sent_at "
+            "from flow_runs where id = %s",
+            (run_id,),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def set_waiting_request(adapter, ctx, run_id, request_id, policy_id) -> None:
+    """Store the exact request a waiting run waits for, and the policy it is under."""
+
+    async def work(session):
+        await session.execute(
+            "update flow_runs set approval_request_id = %s, approval_policy_id = %s "
+            "where id = %s and status = 'waiting_for_approval'",
+            (request_id, policy_id, run_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def mark_cards_sent(adapter, ctx, run_id) -> None:
+    """The cards are all sent. A later retry does not send one again."""
+
+    async def work(session):
+        await session.execute(
+            "update flow_runs set cards_sent_at = now() "
+            "where id = %s and status = 'waiting_for_approval'",
+            (run_id,),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def waiting_runs_without_cards(adapter, ctx, *, limit: int = 50) -> list[FlowRun]:
+    """Waiting runs whose cards were not all sent, oldest first."""
+
+    async def work(session):
+        rows = await session.fetch_all(
+            "select * from flow_runs where status = 'waiting_for_approval' "
+            "and cards_sent_at is null order by created_at limit %s",
+            (limit,),
+        )
+        return [_run(row) for row in rows]
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 _SETTLED = frozenset({"done", "refused", "failed", "unknown"})
 
 

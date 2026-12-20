@@ -440,7 +440,8 @@ class ApprovalDesk:
             await session.execute(
                 "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
                 "member_id, draft_id, draft_version, channel, expires_at) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, now() + interval '1 day')",
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, now() + interval '1 day') "
+                "on conflict (tenant_id, approval_request_id, link_id) do nothing",
                 (
                     card_id, ctx.tenant_id, request_id, link.id, link.member_id,
                     draft_id, number, channel_id,

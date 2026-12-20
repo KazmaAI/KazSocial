@@ -187,6 +187,21 @@ class FlowStorePort(Port):
         """Remove the slot and its reply run. Either may be deleted first."""
 
     @abstractmethod
+    async def set_waiting_request(
+        self, ctx: Context, run_id: FlowRunId, request_id: UUID | None,
+        policy_id: ApprovalPolicyId | None,
+    ) -> None:
+        """Name the exact approval request a waiting run waits for, and its policy."""
+
+    @abstractmethod
+    async def mark_cards_sent(self, ctx: Context, run_id: FlowRunId) -> None:
+        """Record that every card of this waiting run was sent. A retry sends none again."""
+
+    @abstractmethod
+    async def waiting_runs_without_cards(self, ctx: Context, *, limit: int = 50) -> list[FlowRun]:
+        """Waiting runs whose cards are not all sent yet, oldest first."""
+
+    @abstractmethod
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:
         """One run."""
 

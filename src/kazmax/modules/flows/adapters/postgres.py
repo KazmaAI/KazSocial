@@ -69,6 +69,17 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     async def forget_answer(self, ctx: Context, post_key: str) -> int:
         self._not_wired()
 
+    async def set_waiting_request(
+        self, ctx: Context, run_id: FlowRunId, request_id, policy_id,
+    ) -> None:
+        await flow_sql.set_waiting_request(self, ctx, run_id, request_id, policy_id)
+
+    async def mark_cards_sent(self, ctx: Context, run_id: FlowRunId) -> None:
+        await flow_sql.mark_cards_sent(self, ctx, run_id)
+
+    async def waiting_runs_without_cards(self, ctx: Context, *, limit: int = 50) -> list[FlowRun]:
+        return await flow_sql.waiting_runs_without_cards(self, ctx, limit=limit)
+
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:
         return await flow_sql.get_run(self, ctx, run_id)
 
