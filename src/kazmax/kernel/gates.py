@@ -652,6 +652,31 @@ def sql_dependency_problems(modules: Sequence[ModuleInfo]) -> list[str]:
 
 # -- rule 6: every record matches its table ---------------------------------------
 
+_ALTERED_TABLE = re.compile(r"alter\s+table\s+([^;]+);", re.IGNORECASE | re.DOTALL)
+_ADDED_COLUMN = re.compile(
+    r"add\s+(?:column\s+)?(?!constraint\b|primary\b|foreign\b|unique\b|check\b|exclude\b)"
+    r"(\w+\s+[^;,]+)",
+    re.IGNORECASE,
+)
+_ADDED_CHECK = re.compile(r"add\s+constraint\s+\w+\s+(check\s*\([^;]+\))", re.IGNORECASE)
+
+
+def effective_table_bodies(sql: str) -> dict[str, str]:
+    """The create-table bodies plus what later ``alter table`` statements add.
+
+    A column added by a migration is part of the table, and a check constraint
+    added after the create replaces the inline one it was written for.
+    """
+    bodies = table_bodies(sql)
+    for statement in _ALTERED_TABLE.findall(sql):
+        table = statement.split()[0].lower()
+        for column in _ADDED_COLUMN.findall(statement):
+            bodies[table] = bodies.get(table, "") + f", {column}"
+        for check in _ADDED_CHECK.findall(statement):
+            bodies[table] = bodies.get(table, "") + f" {check}"
+    return bodies
+
+
 def _split_columns(body: str) -> dict[str, str]:
     """Column name -> its definition, from a table's text."""
     parts, depth, current = [], 0, []
@@ -716,13 +741,15 @@ def _record_field_problems(module: ModuleInfo, cls: type, table: str, body: str)
         kind = _enum_of(hints.get(field.name))
         if kind is None:
             continue
-        check = re.search(rf"check\s*\(\s*{column}\s+in\s*\(([^)]*)\)\s*\)", body, re.IGNORECASE)
-        if check is None:
+        checks = re.findall(
+            rf"check\s*\(\s*{column}\s+in\s*\(([^)]*)\)\s*\)", body, re.IGNORECASE
+        )
+        if not checks:
             out.append(f"{module.id}: {cls.__name__}.{field.name} is an enum, "
                        f"but {table}.{column} has no check of its values")
             continue
         python = {str(e.value) for e in kind}
-        sql = set(re.findall(r"'([^']*)'", check.group(1)))
+        sql = set(re.findall(r"'([^']*)'", checks[-1]))
         if python != sql:
             out.append(f"{module.id}: {cls.__name__}.{field.name} and {table}.{column} differ: "
                        f"only in Python {sorted(python - sql)}, only in SQL {sorted(sql - python)}")
@@ -743,7 +770,7 @@ def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
         if not (module.path / "ports.py").is_file():
             continue
         ports = importlib.import_module(f"{module.package}.ports")
-        bodies = table_bodies(module_sql(module.path))
+        bodies = effective_table_bodies(module_sql(module.path))
         records = [cls for cls in vars(ports).values()
                    if isinstance(cls, type) and dataclasses.is_dataclass(cls)
                    and cls.__module__ == ports.__name__]

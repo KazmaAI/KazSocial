@@ -26,11 +26,13 @@ app itself refused is settled, and its run is marked with the reason instead
 of being drained for ever. A role grant or delegation that confers
 `approval.decide` has the desk's `reviewers_changed` event (the same path as a
 new link); its role and delegation stores are still stubs, so nothing raises it
-in production yet. 2,361 tests. The
-catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1 done: Third 33 (circuit), 13,
-15, 19, 35 (validation half), 17 (rechecks), 18 (the webhook order). Group 1
-remaining: Third 34, the worker split, and the one-transaction intake. Then
-groups 2 to 6 of t15b.md.
+in production yet. 2,376 tests. The
+catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1
+is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
+path runs completion work), 34 (claim token, lease, bounded retries), the
+worker split (`RuntimeWorker`: start, stop, one pass, what is due next,
+fair across organisations), and the one-transaction intake. Then groups 2
+to 6 of t15b.md.
 
 The record of the pass before it:
 
@@ -748,7 +750,7 @@ reads this table: every item appears once, and every test it names exists.
 | Third 15 | settled | A desk refuses a different connection instead of swapping it, and a verified webhook's messages are handled on the connection captured at verification. | test_a_desk_is_bound_to_one_connection |
 | Third 16 | partly | The record refuses an interaction deleted on its network, the final gate re-reads it, intake skips one, and the matrix's deleted cell sends nothing on every route. Missing: cancelling pending work when a deletion arrives. | test_a_matrix_cell_sends_nothing |
 | Third 17 | partly | The account is read again after an awaited fetch or webhook before anything is stored, and the connection and option are checked before each card send. Missing: the recheck is not in the same transaction as the write, and the pending-work drain has no generation. | test_a_removal_during_the_fetch_stores_nothing, test_a_card_is_not_sent_after_the_connection_is_disabled |
-| Third 18 | partly | A webhook that fails its signature check does not resume approved work. Missing: completion processing is still called from a poll, not from its own worker. | test_a_bad_webhook_does_not_resume_waiting_work |
+| Third 18 | settled | A webhook that fails its signature check does not resume approved work, and no request path runs completion work at all: poll, webhook and the desk's receive only store and wake, and the worker runs completions, cards and pending intake. | test_a_bad_webhook_does_not_resume_waiting_work, test_a_request_path_only_stores_and_wakes, test_a_pass_serves_every_organisation_once |
 | Third 19 | settled | Reconciliation refuses an effect whose kind the account's network does not declare, before any adapter is asked. | test_a_channel_card_is_not_reconciled_through_a_network |
 | Third 20 | open | Not addressed: SQL can enable an extra module without its inputs. | - |
 | Third 21 | open | Not addressed: a deliberate enable can skip a dependency check. | - |
@@ -764,8 +766,8 @@ reads this table: every item appears once, and every test it names exists.
 | Third 31 | open | Not addressed: the staff-channel instructions contradict the pure-method contract. | - |
 | Third 32 | settled | The desk parses one linking code from the text or the command and redeems that, never the whole message. | test_a_link_command_redeems_its_code_not_the_command |
 | Third 33 | settled | A subject-scoped flow is refused at creation and update, a stored one is reported when it is skipped, and circuit scope matches the circuit that governs the interaction's use. | test_a_subject_scoped_flow_is_refused_when_it_is_created, test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use |
-| Third 34 | open | Not addressed: failed webhook work can stay pending. | - |
-| Third 35 | partly | The whole batch is checked before any write, including that an interaction kind belongs to the account's network or is shared. Missing: people, threads, interactions, work and the cursor are not written in one transaction. | test_a_mixed_intake_batch_writes_nothing |
+| Third 34 | settled | A claim carries a token and a lease; only the holder renews, completes or gives it back, and an expired holder cannot finish over the new one. A failure retries after 1, 2, 4, ... seconds, then stays failed with its last error. The worker retries an idle account from the stored due time, with no new message. | test_an_expired_claim_cannot_finish_over_the_new_holder, test_failed_intake_work_retries_with_increasing_delays_then_stays_failed, test_an_idle_account_retries_without_a_new_message |
+| Third 35 | settled | The whole batch is checked before any write, including that an interaction kind belongs to the account's network or is shared, and people, threads, interactions, work and the cursor are written in one transaction; a failure at the last step leaves none of them. | test_a_mixed_intake_batch_writes_nothing, test_a_failed_intake_write_leaves_no_person_or_thread |
 | Third 36 | open | Not addressed: add_module reports a computed proposal. | - |
 | Third 37 | open | Not addressed: profile success does not establish operability. | - |
 | Third 38 | open | Not addressed: tables outside public are invisible to the inventory. | - |
@@ -1084,6 +1086,31 @@ Two things to know about the tools:
   temporary folder is locked.
 
 ## Log
+
+- **20 Dec 2026**, step 15 part B, group 1 finished: the worker split and
+  Third 34. `RuntimeWorker` (`runtime/services/worker.py`) is one worker for
+  completion work, card work and pending intake: request paths only store and
+  wake (`Host.poll` and `Host.webhook` no longer resume; `ApprovalDesk.receive`
+  wakes instead of resuming), a pass runs one unit per organisation in
+  rotation so a busy or failing organisation does not starve the rest, `stop`
+  finishes the current unit, and `next_due` names the earliest stored retry.
+  A closed account's work stays stored and is not claimed again for a minute.
+  Third 34: `conv_intake_work` gained a claim token, a lease, attempts, a next
+  attempt and the last error; only the token holder renews, finishes or
+  releases, and an expired holder loses. A failure retries after 1, 2, 4, ...
+  seconds and ends `failed` after the eighth, readable by an administrator.
+  Tests: `test_a_pass_serves_every_organisation_once`,
+  `test_a_failing_organisation_is_set_aside_and_the_rest_run`,
+  `test_a_closed_account_keeps_its_work`, `test_the_stop_switch_keeps_the_unit`,
+  `test_next_due_is_the_earliest_stored_retry`,
+  `test_stop_finishes_the_unit_and_runs_no_new_one`,
+  `test_a_request_path_only_stores_and_wakes`,
+  `test_an_expired_claim_cannot_finish_over_the_new_holder` (two connections),
+  `test_failed_intake_work_retries_with_increasing_delays_then_stays_failed`,
+  `test_an_idle_account_retries_without_a_new_message`. The record gate now
+  reads columns and check constraints that a later migration adds
+  (`effective_table_bodies`), with `test_a_record_sees_a_column_and_a_check_added_later`.
+  2,376 tests. Not pushed.
 
 - **20 Dec 2026**, step 15 part B, two repairs. Pool: `_LoopPool.release`
   wakes its waiters before it expires the connection, and a close that fails

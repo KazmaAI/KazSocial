@@ -31,7 +31,9 @@ from kazmax.modules.conversations.ports import (
     InboxItemId,
     InboxStatus,
     IntakeBatch,
+    IntakeClaim,
     IntakeCursor,
+    IntakeWorkStatus,
     Interaction,
     InteractionId,
     NetworkId,
@@ -200,11 +202,29 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def claim_intake_work(
         self, ctx: Context, account_id: ConnectedAccountId, skip: tuple[InteractionId, ...],
-    ) -> InteractionId | None:
-        return await store_sql.claim_intake_work(self, ctx, account_id, skip)
+        *, lease_s: float = 60.0,
+    ) -> IntakeClaim | None:
+        return await store_sql.claim_intake_work(
+            self, ctx, account_id, skip, lease_s=lease_s,
+        )
 
-    async def finish_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
-        await store_sql.finish_intake_work(self, ctx, interaction_id)
+    async def renew_intake_work(
+        self, ctx: Context, claim: IntakeClaim, *, lease_s: float = 60.0,
+    ) -> bool:
+        return await store_sql.renew_intake_work(self, ctx, claim, lease_s=lease_s)
 
-    async def release_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
-        await store_sql.release_intake_work(self, ctx, interaction_id)
+    async def finish_intake_work(self, ctx: Context, claim: IntakeClaim) -> bool:
+        return await store_sql.finish_intake_work(self, ctx, claim)
+
+    async def release_intake_work(
+        self, ctx: Context, claim: IntakeClaim, *, retry: bool = True, error: str = "",
+    ) -> IntakeWorkStatus | None:
+        return await store_sql.release_intake_work(
+            self, ctx, claim, retry=retry, error=error,
+        )
+
+    async def due_intake_accounts(self, ctx: Context) -> tuple[ConnectedAccountId, ...]:
+        return await store_sql.due_intake_accounts(self, ctx)
+
+    async def next_intake_work_at(self, ctx: Context) -> datetime | None:
+        return await store_sql.next_intake_work_at(self, ctx)

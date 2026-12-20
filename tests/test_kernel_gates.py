@@ -621,3 +621,17 @@ def test_no_public_function_outside_the_governor_returns_a_permit() -> None:
         "kazmax.testing.permits.public:2 a public function returns a new Permit; only governor may",
         "kazmax.testing.permits.public:3 creates a Permit; only governor may",
     ]
+
+
+def test_a_record_sees_a_column_and_a_check_added_later() -> None:
+    """A migration's alter table is part of the table the record is checked against."""
+    bodies = gates.effective_table_bodies(
+        "create table sample (id uuid primary key, status text not null "
+        "check (status in ('a')));\n"
+        "alter table sample add column note text, add attempts integer not null default 0;\n"
+        "alter table sample drop constraint sample_status_check;\n"
+        "alter table sample add constraint sample_status_check check (status in ('a', 'b'));\n"
+    )
+    assert "note text" in bodies["sample"]
+    assert "attempts integer not null default 0" in bodies["sample"]
+    assert "('a', 'b')" in bodies["sample"]

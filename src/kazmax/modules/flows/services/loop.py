@@ -232,8 +232,6 @@ class FlowService:
         self._approvals = approvals
         self._adapters = adapters
         self._modules = modules
-        if approvals is not None and hasattr(approvals, "_resume"):
-            approvals._resume = self._resume_completed
         if approvals is not None and hasattr(approvals, "_cards_changed"):
             approvals._cards_changed = self._cards_changed
 

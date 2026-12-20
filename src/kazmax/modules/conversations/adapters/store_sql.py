@@ -25,8 +25,10 @@ from kazmax.modules.conversations.ports import (
     DraftState,
     DraftVersion,
     IntakeBatch,
+    IntakeClaim,
     IntakeCursor,
     IntakeReceive,
+    IntakeWorkStatus,
     Interaction,
     InteractionId,
     NetworkId,
@@ -50,6 +52,16 @@ def _db(adapter: object):
 
 def _missing(what: str) -> ConfigError:
     return ConfigError(f"The {what} is not stored. غير مخزن: {what}.")
+
+
+#: The most attempts one intake work row gets before it stays failed.
+_INTAKE_MAX_ATTEMPTS = 8
+_INTAKE_RETRY_MAX_S = 3600.0
+
+
+def _intake_retry_delay(attempts: int) -> float:
+    """1, 2, 4, ... seconds for the first, second, third failed attempt, up to an hour."""
+    return min(2.0 ** max(attempts - 1, 0), _INTAKE_RETRY_MAX_S)
 
 
 def _account(row: dict) -> ConnectedAccount:
@@ -660,39 +672,144 @@ async def advance_intake(
     return await _db(adapter).transaction(ctx, work)
 
 
-async def claim_intake_work(adapter, ctx, account_id, skip: tuple[InteractionId, ...]):
-    """One pending row, or a claim older than 60 seconds. None when nothing is left."""
+async def claim_intake_work(
+    adapter, ctx, account_id, skip: tuple[InteractionId, ...], *, lease_s: float = 60.0,
+):
+    """One due row, held under a new token until the lease ends. None when nothing is due."""
 
     async def work(session):
+        token = new_id()
         sql = (
             "update conv_intake_work as work set status = 'claimed', "
-            "claimed_at = clock_timestamp() where work.id = ("
+            "claimed_at = clock_timestamp(), claim_token = %s, "
+            "claim_expires_at = clock_timestamp() + make_interval(secs => %s), "
+            "next_attempt_at = null where work.id = ("
             "select id from conv_intake_work where tenant_id = %s and account_id = %s "
-            "and (status = 'pending' or (status = 'claimed' and claimed_at < "
-            "clock_timestamp() - interval '60 seconds')) "
+            "and ((status = 'pending' and (next_attempt_at is null "
+            "or next_attempt_at <= clock_timestamp())) "
+            "or (status = 'claimed' and claim_expires_at <= clock_timestamp())) "
         )
-        params: list[object] = [ctx.tenant_id, account_id]
+        params: list[object] = [token, lease_s, ctx.tenant_id, account_id]
         if skip:
             sql += "and not (interaction_id = any(%s)) "
             params.append([item for item in skip])
-        sql += "order by queued_at, id for update skip locked limit 1) returning interaction_id"
+        sql += (
+            "order by coalesce(next_attempt_at, queued_at), id "
+            "for update skip locked limit 1) "
+            "returning interaction_id, claim_token, claim_expires_at, attempts"
+        )
         row = await session.fetch_one(sql, tuple(params))
         if row is None:
             return None
-        return InteractionId(row["interaction_id"])
+        return IntakeClaim(
+            interaction_id=InteractionId(row["interaction_id"]),
+            token=row["claim_token"], expires_at=row["claim_expires_at"],
+            attempts=int(row["attempts"]),
+        )
 
     return await _db(adapter).transaction(ctx, work)
 
 
-async def finish_intake_work(adapter, ctx, interaction_id: InteractionId) -> None:
+async def renew_intake_work(adapter, ctx, claim: IntakeClaim, *, lease_s: float = 60.0) -> bool:
+    """Extend the lease of a claim this token still holds and that has not expired."""
+
     async def work(session):
+        row = await session.fetch_one(
+            "update conv_intake_work set claim_expires_at = "
+            "clock_timestamp() + make_interval(secs => %s) "
+            "where tenant_id = %s and interaction_id = %s and claim_token = %s "
+            "and status = 'claimed' and claim_expires_at > clock_timestamp() returning id",
+            (lease_s, ctx.tenant_id, claim.interaction_id, claim.token),
+        )
+        return row is not None
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def finish_intake_work(adapter, ctx, claim: IntakeClaim) -> bool:
+    """Mark the claimed row done, only while this token holds it."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "update conv_intake_work set status = 'done', claimed_at = null, "
+            "claim_token = null, claim_expires_at = null, next_attempt_at = null "
+            "where tenant_id = %s and interaction_id = %s and claim_token = %s "
+            "and status = 'claimed' returning id",
+            (ctx.tenant_id, claim.interaction_id, claim.token),
+        )
+        return row is not None
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def release_intake_work(
+    adapter, ctx, claim: IntakeClaim, *, retry: bool = True, error: str = "",
+) -> IntakeWorkStatus | None:
+    """Give the claimed row back, only while this token holds it.
+
+    A retry waits 1, 2, 4, ... seconds and ends failed after the last attempt.
+    Without a retry the row is pending at once and the attempt is not counted.
+    """
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select attempts from conv_intake_work where tenant_id = %s "
+            "and interaction_id = %s and claim_token = %s and status = 'claimed' for update",
+            (ctx.tenant_id, claim.interaction_id, claim.token),
+        )
+        if row is None:
+            return None
+        if retry:
+            attempts = int(row["attempts"]) + 1
+            if attempts >= _INTAKE_MAX_ATTEMPTS:
+                status, delay = IntakeWorkStatus.FAILED, None
+            else:
+                status, delay = IntakeWorkStatus.PENDING, _intake_retry_delay(attempts)
+        else:
+            attempts, status, delay = int(row["attempts"]), IntakeWorkStatus.PENDING, 0.0
         await session.execute(
-            "update conv_intake_work set status = 'done', claimed_at = null "
-            "where tenant_id = %s and interaction_id = %s and status = 'claimed'",
-            (ctx.tenant_id, interaction_id),
+            "update conv_intake_work set status = %s, attempts = %s, claimed_at = null, "
+            "claim_token = null, claim_expires_at = null, "
+            "next_attempt_at = case when %s::float8 is null then null "
+            "else clock_timestamp() + make_interval(secs => %s::float8) end, "
+            "last_error = %s where tenant_id = %s and interaction_id = %s "
+            "and claim_token = %s and status = 'claimed'",
+            (status.value, attempts, delay, delay, error, ctx.tenant_id,
+             claim.interaction_id, claim.token),
+        )
+        return status
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def due_intake_accounts(adapter, ctx) -> tuple[ConnectedAccountId, ...]:
+    """Accounts with pending work that is due now, or a claim whose lease ended."""
+
+    async def work(session):
+        rows = await session.fetch_all(
+            "select distinct account_id from conv_intake_work where tenant_id = %s "
+            "and ((status = 'pending' "
+            "and coalesce(next_attempt_at, queued_at) <= clock_timestamp()) "
+            "or (status = 'claimed' and claim_expires_at <= clock_timestamp()))",
+            (ctx.tenant_id,),
+        )
+        return tuple(ConnectedAccountId(row["account_id"]) for row in rows)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def next_intake_work_at(adapter, ctx) -> datetime | None:
+    """When the earliest stored retry or claim lease is due, or None."""
+
+    async def work(session):
+        return await session.fetch_value(
+            "select min(case when status = 'pending' "
+            "then coalesce(next_attempt_at, queued_at) else claim_expires_at end) "
+            "from conv_intake_work where tenant_id = %s and status in ('pending', 'claimed')",
+            (ctx.tenant_id,),
         )
 
-    await _db(adapter).transaction(ctx, work)
+    return await _db(adapter).transaction(ctx, work)
 
 
 async def clear_expired_private_text(adapter, ctx) -> int:
@@ -709,17 +826,6 @@ async def release_interaction_text(adapter, ctx, interaction_id: InteractionId) 
     async def work(session):
         await session.execute(
             "select kazmax_release_interaction_text(%s, %s)",
-            (ctx.tenant_id, interaction_id),
-        )
-
-    await _db(adapter).transaction(ctx, work)
-
-
-async def release_intake_work(adapter, ctx, interaction_id: InteractionId) -> None:
-    async def work(session):
-        await session.execute(
-            "update conv_intake_work set status = 'pending', claimed_at = null "
-            "where tenant_id = %s and interaction_id = %s and status = 'claimed'",
             (ctx.tenant_id, interaction_id),
         )
 

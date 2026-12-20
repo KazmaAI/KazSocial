@@ -174,7 +174,7 @@ class ApprovalDesk:
         self._registries = registries
         self._effects = effects
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
-        self._resume = None
+        self._wake = None
         self._cards_changed = None
 
     @property
@@ -220,12 +220,8 @@ class ApprovalDesk:
                     await self._decide(ctx, connection, message.sender_id, *decision)
                 else:
                     await self._link(ctx, connection, message)
-        await self._resume_waiting(ctx)
-
-    async def _resume_waiting(self, ctx: Context) -> None:
-        if self._resume is None:
-            return
-        await self._resume(ctx)
+        if self._wake is not None:
+            self._wake(ctx)
 
     async def open_request(
         self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,

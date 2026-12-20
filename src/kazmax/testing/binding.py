@@ -455,8 +455,10 @@ class _Conversations:
         del ctx, cursor
         return tuple(item.id for item in interactions)  # type: ignore[attr-defined]
 
-    async def claim_intake_work(self, ctx: object, account_id: object, skip: object) -> None:
-        del ctx, account_id, skip
+    async def claim_intake_work(
+        self, ctx: object, account_id: object, skip: object, *, lease_s: object = 60.0,
+    ) -> None:
+        del ctx, account_id, skip, lease_s
         return None
 
     async def get_person(self, ctx: object, person_id: object) -> object:

@@ -161,6 +161,13 @@ def _ctx() -> Context:
     )
 
 
+async def _work(ctx, host, flows) -> int:
+    """One real worker pass for this organisation, as the runtime runs it."""
+    from kazmax.modules.runtime.services.worker import RuntimeWorker
+
+    return await RuntimeWorker(host, flows, organisations=(ctx,)).pass_once()
+
+
 class _Registry:
     def __init__(self, adapter) -> None:
         self._adapter = adapter
@@ -749,6 +756,7 @@ async def _removed_network(ready: SimpleNamespace) -> None:
             occurred_at=now, visibility=Visibility.PUBLIC, text="hello", handle="ada",
         ),)
         await host.poll(ctx, account)
+        await _work(ctx, host, flows)
 
     await once("post-open")
     assert flows.ran
@@ -2018,16 +2026,19 @@ async def _approval_resumes(ready: SimpleNamespace) -> None:
     approved = await _waiting_reply(ready, world, "approved", "Approved wording.")
     world.channel.press(f"approve:{approved['card']}")
     await world.desk.receive(world.ctx, {}, b"{}")
+    await _work(world.ctx, world.host, world.flows)
     assert await _card_state(ready, approved["card"]) == "accepted"
     assert world.sender.sent == ["Approved wording."]
     assert await _run_state(ready, approved["run"]) == "done"
     assert await _completion(ready, approved["request"], "approved") == "dispatched"
     await world.desk.receive(world.ctx, {}, b"{}")
+    await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == ["Approved wording."]
 
     rejected = await _waiting_reply(ready, world, "rejected", "Rejected wording.")
     world.channel.press(f"reject:{rejected['card']}")
     await world.desk.receive(world.ctx, {}, b"{}")
+    await _work(world.ctx, world.host, world.flows)
     assert await _card_state(ready, rejected["card"]) == "rejected"
     assert "Rejected wording." not in world.sender.sent
     assert await _run_state(ready, rejected["run"]) == "refused"
@@ -2040,6 +2051,7 @@ async def _approval_resumes(ready: SimpleNamespace) -> None:
         f"where id = '{expired['request']}'"
     )
     assert await world.host.poll(world.ctx, expired["account"]) == 0
+    await _work(world.ctx, world.host, world.flows)
     assert "Expired wording." not in world.sender.sent
     assert await _run_state(ready, expired["run"]) == "refused"
     assert await _request_state(ready, expired["request"]) == "expired"
@@ -2052,6 +2064,7 @@ async def _approval_resumes(ready: SimpleNamespace) -> None:
     )
     world.channel.press(f"approve:{stale_card['card']}")
     await world.desk.receive(world.ctx, {}, b"{}")
+    await _work(world.ctx, world.host, world.flows)
     assert await _card_state(ready, stale_card["card"]) == "expired"
     assert "Card expired wording." not in world.sender.sent
     assert await _run_state(ready, stale_card["run"]) == "refused"
@@ -2063,6 +2076,7 @@ async def _approval_resumes(ready: SimpleNamespace) -> None:
         language="en", written_at=datetime.now(timezone.utc), by_agent=True,
     ))
     assert await world.host.poll(world.ctx, replaced["account"]) == 0
+    await _work(world.ctx, world.host, world.flows)
     assert "Old wording." not in world.sender.sent
     assert "New wording." not in world.sender.sent
     assert await _run_state(ready, replaced["run"]) == "waiting_for_approval"
@@ -2075,6 +2089,7 @@ async def _approval_resumes(ready: SimpleNamespace) -> None:
     card = await _card_for(ready, world, fresh, replaced["draft"], 2)
     world.channel.press(f"approve:{card}")
     await world.desk.receive(world.ctx, {}, b"{}")
+    await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == ["Approved wording.", "New wording."]
     assert await _run_state(ready, replaced["run"]) == "done"
 
@@ -2092,7 +2107,8 @@ async def _approval_resume_race(ready: SimpleNamespace) -> None:
 
     async def poll():
         await barrier.wait()
-        return await world.host.poll(world.ctx, case["account"])
+        await world.host.poll(world.ctx, case["account"])
+        return await _work(world.ctx, world.host, world.flows)
 
     first = asyncio.create_task(poll())
     second = asyncio.create_task(poll())
@@ -2405,6 +2421,7 @@ async def _opt_out_after_claim(ready: SimpleNamespace) -> None:
         f"where id = '{opted['person']}'"
     )
     assert await world.host.poll(world.ctx, opted["account"]) == 0
+    await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == []
     assert await _effect_count(ready, opted["interaction"]) == "0"
     assert await _run_state(ready, opted["run"]) == "refused"
@@ -2414,6 +2431,7 @@ async def _opt_out_after_claim(ready: SimpleNamespace) -> None:
         f"update conv_people set restricted = true where id = '{restricted['person']}'"
     )
     assert await world.host.poll(world.ctx, restricted["account"]) == 0
+    await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == []
     assert await _effect_count(ready, restricted["interaction"]) == "0"
     assert await _run_state(ready, restricted["run"]) == "refused"
@@ -2424,6 +2442,7 @@ async def _floor_after_claim(ready: SimpleNamespace) -> None:
     denied = await _claim_without_send(ready, world, "floor-no", "A floor now refuses.")
     world.sender.mode = "refuse"
     assert await world.host.poll(world.ctx, denied["account"]) == 0
+    await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == []
     assert await _effect_count(ready, denied["interaction"]) == "0"
     assert await _run_state(ready, denied["run"]) == "refused"
@@ -2432,6 +2451,7 @@ async def _floor_after_claim(ready: SimpleNamespace) -> None:
     bad = await _claim_without_send(ready, shaped, "floor-bad", "A false string is not permission.")
     shaped.sender.mode = "bad"
     assert await shaped.host.poll(shaped.ctx, bad["account"]) == 0
+    await _work(shaped.ctx, shaped.host, shaped.flows)
     assert shaped.sender.sent == []
     assert await _effect_count(ready, bad["interaction"]) == "0"
     assert await _run_state(ready, bad["run"]) == "refused"
@@ -2441,10 +2461,12 @@ async def _claimed_sends_once(ready: SimpleNamespace) -> None:
     world = await _resume_org(ready, hold=False)
     case = await _claim_without_send(ready, world, "claimed-once", "Send this once.")
     assert await world.host.poll(world.ctx, case["account"]) == 0
+    await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == ["Send this once."]
     assert await _effect_count(ready, case["interaction"]) == "1"
     assert await _run_state(ready, case["run"]) == "done"
     assert await world.host.poll(world.ctx, case["account"]) == 0
+    await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == ["Send this once."]
     assert await _effect_count(ready, case["interaction"]) == "1"
 
@@ -3323,7 +3345,8 @@ async def _cursor_does_not_skip(ready: SimpleNamespace) -> None:
     batch = _ten("acct-skip", now)
     flows = _FailOnce()
     host = Host(_Registry(_RepeatBatch(batch, "past-10")), store, flows)
-    handed = await host.poll(ctx, account)
+    await host.poll(ctx, account)
+    handed = await _work(ctx, host, flows)
     stored = await _stored_ids(ready, ctx, account)
     assert handed == 9
     assert len(stored) == 10
@@ -3337,7 +3360,13 @@ async def _cursor_does_not_skip(ready: SimpleNamespace) -> None:
         f"where tenant_id = '{_SKIP_TENANT}' and account_id = '{account}'"
     )
     assert cursor == "past-10"
-    replayed = await host.poll(ctx, account)
+    await host.poll(ctx, account)
+    assert await _work(ctx, host, flows) == 0, "a failed row waits for its retry delay"
+    await ready.migrator.execute(
+        "update conv_intake_work set next_attempt_at = now() - interval '1 second' "
+        "where status = 'pending'"
+    )
+    replayed = await _work(ctx, host, flows)
     assert replayed == 1
     assert flows.calls[-1] == stored["m-00"]
     assert len(await _stored_ids(ready, ctx, account)) == 10
@@ -3345,6 +3374,7 @@ async def _cursor_does_not_skip(ready: SimpleNamespace) -> None:
     quiet = _Flows()
     empty = Host(_Registry(_RepeatBatch((), "past-10")), store, quiet)
     assert await empty.poll(ctx, account) == 0
+    await _work(ctx, empty, quiet)
     assert quiet.ran == []
 
 
@@ -3363,7 +3393,8 @@ async def _cursor_claim_race(ready: SimpleNamespace) -> None:
 
     async def poll():
         await barrier.wait()
-        return await host.poll(ctx, account)
+        await host.poll(ctx, account)
+        return await _work(ctx, host, flows)
 
     first = asyncio.create_task(poll())
     second = asyncio.create_task(poll())
@@ -3387,6 +3418,11 @@ async def _cursor_claim_race(ready: SimpleNamespace) -> None:
     assert len(stored) == 10
     assert set(flows.calls) <= set(stored.values())
     await host.poll(ctx, account)
+    await ready.migrator.execute(
+        "update conv_intake_work set next_attempt_at = now() - interval '1 second' "
+        "where status = 'pending'"
+    )
+    await _work(ctx, host, flows)
     counts: dict[object, int] = {}
     for item_id in flows.calls:
         counts[item_id] = counts.get(item_id, 0) + 1
@@ -3609,6 +3645,7 @@ async def _poll_private(ready, ctx, store, account, text: str, flows):
     )
     host = Host(_Registry(_RepeatBatch((item,), f"cur-{external}")), store, flows)
     await host.poll(ctx, account)
+    await _work(ctx, host, flows)
     return await _stored_row(ready, ctx, external)
 
 
@@ -3666,8 +3703,10 @@ async def _release_after_handling(ready: SimpleNamespace) -> None:
         external_user_id="user-rel-pub", occurred_at=moment, visibility=Visibility.PUBLIC,
         text="visible", handle="bob",
     )
-    host = Host(_Registry(_RepeatBatch((private, public), "rel-1")), store, _Flows())
-    assert await host.poll(ctx, account) == 2
+    flows = _Flows()
+    host = Host(_Registry(_RepeatBatch((private, public), "rel-1")), store, flows)
+    await host.poll(ctx, account)
+    assert await _work(ctx, host, flows) == 2
     assert (await _stored_row(ready, ctx, private_id))["text"] == ""
     assert (await _stored_row(ready, ctx, public_id))["text"] == "visible"
     refused = await _poll_private(ready, ctx, store, account, "refused words", _RefuseFlow())
@@ -5635,9 +5674,11 @@ async def _cards_after_crash(ready: SimpleNamespace) -> None:
                 world.flows._store.mark_cards_sent = mark
             assert len(world.channel.sent) == 1
         await world.host.poll(world.ctx, case.account)
+        await _work(world.ctx, world.host, world.flows)
         chats = [chat for chat, _body in world.channel.sent]
         assert sorted(chats) == sorted({"chat-resume", "chat-reviewer-1"}), (state, chats)
         await world.host.poll(world.ctx, case.account)
+        await _work(world.ctx, world.host, world.flows)
         assert len(world.channel.sent) == 2, state
 
 
@@ -7501,3 +7542,209 @@ async def _intake_order(ready: SimpleNamespace, table: str, column: str, label: 
         await ready.migrator.execute("drop sequence if exists kazmax_test_intake_arrivals")
     failures = [result for result in results if isinstance(result, BaseException)]
     assert not failures, failures
+
+
+_CLAIM_TENANT = "00000000-0000-7000-8000-0000000003a1"
+_CLAIM_WORKSPACE = "00000000-0000-7000-8000-0000000003a2"
+
+
+def test_an_expired_claim_cannot_finish_over_the_new_holder(ready: SimpleNamespace) -> None:
+    """Third 34: a token and a lease. The old holder cannot complete or renew.
+
+    Two connections race the old holder's finish against a new claim. Never
+    both: either the finish wins and the row is done, or the claim wins and
+    the old token matches nothing.
+    """
+    run(_expired_claim(ready))
+
+
+async def _claim_world(ready: SimpleNamespace, label: str):
+    ctx, store = await _skip_org(
+        ready, _CLAIM_TENANT, _CLAIM_WORKSPACE, f"claim-{label}"
+    )
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-claim-{label}", handle="claim",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    external = f"claim-{label}-{uuid4().hex[:6]}"
+    await _private_intake(store, ctx, account, external, "claim words", now)
+    return ctx, store, account, external
+
+
+async def _expired_claim(ready: SimpleNamespace) -> None:
+    ctx, store, account, external = await _claim_world(ready, "token")
+    first = await store.claim_intake_work(ctx, account, ())
+    assert first is not None
+    await ready.migrator.execute(
+        "update conv_intake_work set claim_expires_at = now() - interval '1 second' "
+        f"where tenant_id = '{_CLAIM_TENANT}' and interaction_id = '{first.interaction_id}'"
+    )
+    assert await store.renew_intake_work(ctx, first) is False
+    barrier = asyncio.Barrier(2)
+
+    async def old_finish():
+        await barrier.wait()
+        return await store.finish_intake_work(ctx, first)
+
+    async def new_claim():
+        await barrier.wait()
+        return await store.claim_intake_work(ctx, account, ())
+
+    finished, claimed = await asyncio.gather(old_finish(), new_claim())
+    assert not (finished and claimed is not None)
+    if claimed is not None:
+        assert claimed.token != first.token
+        assert await store.finish_intake_work(ctx, first) is False
+        assert await store.finish_intake_work(ctx, claimed) is True
+    assert await ready.migrator.fetch_text(
+        "select status from conv_intake_work "
+        f"where tenant_id = '{_CLAIM_TENANT}' and interaction_id = '{first.interaction_id}'"
+    ) == "done"
+
+
+def test_failed_intake_work_retries_with_increasing_delays_then_stays_failed(
+    ready: SimpleNamespace,
+) -> None:
+    """Third 34: bounded retries with growing waits, then a state an administrator reads."""
+    run(_bounded_retries(ready))
+
+
+async def _bounded_retries(ready: SimpleNamespace) -> None:
+    ctx, store, account, external = await _claim_world(ready, "retry")
+    delays: list[float] = []
+    for attempt in range(1, 9):
+        await ready.migrator.execute(
+            "update conv_intake_work set next_attempt_at = now() - interval '1 second' "
+            "where status = 'pending'"
+        )
+        claim = await store.claim_intake_work(ctx, account, ())
+        assert claim is not None, attempt
+        before = datetime.now(timezone.utc)
+        status = await store.release_intake_work(ctx, claim, error=f"boom-{attempt}")
+        row = await ready.app.transaction(ctx, lambda session: session.fetch_one(
+            "select status, attempts, next_attempt_at, last_error from conv_intake_work "
+            "where interaction_id = %s", (claim.interaction_id,),
+        ))
+        assert int(row["attempts"]) == attempt
+        assert row["last_error"] == f"boom-{attempt}"
+        if attempt < 8:
+            assert status.value == "pending"
+            delay = (row["next_attempt_at"] - before).total_seconds()
+            delays.append(delay)
+            assert 0.5 <= delay <= 2 ** (attempt - 1) + 5, (attempt, delay)
+        else:
+            assert status.value == "failed"
+            assert row["next_attempt_at"] is None
+    assert delays == sorted(delays) and len(set(delays)) == len(delays)
+    assert await store.claim_intake_work(ctx, account, ()) is None
+
+
+def test_an_idle_account_retries_without_a_new_message(ready: SimpleNamespace) -> None:
+    """Third 34: the worker retries stored pending work after its delay.
+
+    The account receives no new message and is not polled again.
+    """
+    run(_idle_retry(ready))
+
+
+async def _idle_retry(ready: SimpleNamespace) -> None:
+    ctx, store, account, external = await _claim_world(ready, "idle")
+    flows = _FailOnce()
+    host = Host(_Registry(_Poll(())), store, flows)
+    assert await _work(ctx, host, flows) == 0
+    assert (await _work_status(ready, ctx, account))[external] == "pending"
+    await ready.migrator.execute(
+        "update conv_intake_work set next_attempt_at = now() - interval '1 second' "
+        "where status = 'pending'"
+    )
+    assert await _work(ctx, host, flows) == 1
+    assert (await _work_status(ready, ctx, account))[external] == "done"
+
+
+_WAKE_TENANT = "00000000-0000-7000-8000-0000000003b1"
+_WAKE_WORKSPACE = "00000000-0000-7000-8000-0000000003b2"
+
+
+class _Hook:
+    """A webhook-only adapter that accepts and returns one interaction."""
+
+    def __init__(self, item) -> None:
+        self.item = item
+        self.received = 0
+
+    def intake(self, network_id: str) -> str:
+        del network_id
+        return "webhook"
+
+    def network(self, network_id: str):
+        del network_id
+        return self
+
+    async def verify_webhook(self, headers, body) -> bool:
+        del headers, body
+        return True
+
+    async def receive(self, headers, body):
+        del headers, body
+        self.received += 1
+        return (self.item,)
+
+
+def test_a_request_path_only_stores_and_wakes(ready: SimpleNamespace) -> None:
+    """Poll, webhook and the desk's receive never run completion work.
+
+    Each stores what it read and calls the wake; the worker's pass is what
+    resumes, sends and hands on. The desk test proves it for a decision.
+    """
+    run(_request_path_wakes(ready))
+
+
+async def _request_path_wakes(ready: SimpleNamespace) -> None:
+    ctx, store = await _skip_org(ready, _WAKE_TENANT, _WAKE_WORKSPACE, "wake-only")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id="acct-wake", handle="wake",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    account_row = await store.get_account(ctx, account)
+    item = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account_row.external_id,
+        kind="conversations.mention", external_id=f"wake-{uuid4().hex[:8]}",
+        external_user_id="wake-person", occurred_at=now, visibility=Visibility.PUBLIC,
+        text="hello", handle="wake",
+    )
+    flows = _ResumeCounter()
+    woke: list = []
+
+    def wake(c, a) -> None:
+        woke.append((str(c.tenant_id), str(a)))
+
+    polling = Host(_Registry(_RepeatBatch((item,), "wake-poll")), store, flows, wake=wake)
+    await polling.poll(ctx, account)
+    assert flows.calls == 0
+    assert woke[-1] == (str(ctx.tenant_id), str(account))
+    await _work(ctx, polling, flows)
+    assert flows.calls == 1
+
+    hook = _Hook(item)
+    webhooking = Host(hook, store, flows, wake=wake)
+    before = len(woke)
+    assert await webhooking.webhook(ctx, account, {}, b"{}") == 0
+    assert hook.received == 1
+    assert flows.calls == 1
+    assert len(woke) == before + 1
+    await _work(ctx, webhooking, flows)
+    assert flows.calls == 2
+
+    world = await _resume_org(ready, hold=False)
+    world.desk._wake = lambda c: woke.append(("desk", str(c.tenant_id)))
+    case = await _waiting_reply(ready, world, "wake-desk", "Wake wording.")
+    world.channel.press(f"approve:{case['card']}")
+    await world.desk.receive(world.ctx, {}, b"{}")
+    assert world.sender.sent == []
+    assert ("desk", str(world.ctx.tenant_id)) in woke
+    await _work(world.ctx, world.host, world.flows)
+    assert world.sender.sent == ["Wake wording."]

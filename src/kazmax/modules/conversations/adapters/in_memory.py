@@ -31,7 +31,9 @@ from kazmax.modules.conversations.ports import (
     InboxItemId,
     InboxStatus,
     IntakeBatch,
+    IntakeClaim,
     IntakeCursor,
+    IntakeWorkStatus,
     Interaction,
     InteractionId,
     NetworkId,
@@ -197,11 +199,25 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def claim_intake_work(
         self, ctx: Context, account_id: ConnectedAccountId, skip: tuple[InteractionId, ...],
-    ) -> InteractionId | None:
+        *, lease_s: float = 60.0,
+    ) -> IntakeClaim | None:
         self._not_wired()
 
-    async def finish_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
+    async def renew_intake_work(
+        self, ctx: Context, claim: IntakeClaim, *, lease_s: float = 60.0,
+    ) -> bool:
         self._not_wired()
 
-    async def release_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
+    async def finish_intake_work(self, ctx: Context, claim: IntakeClaim) -> bool:
+        self._not_wired()
+
+    async def release_intake_work(
+        self, ctx: Context, claim: IntakeClaim, *, retry: bool = True, error: str = "",
+    ) -> IntakeWorkStatus | None:
+        self._not_wired()
+
+    async def due_intake_accounts(self, ctx: Context) -> tuple[ConnectedAccountId, ...]:
+        self._not_wired()
+
+    async def next_intake_work_at(self, ctx: Context) -> datetime | None:
         self._not_wired()

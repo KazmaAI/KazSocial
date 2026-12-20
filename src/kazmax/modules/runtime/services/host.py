@@ -3,8 +3,8 @@
 Polling calls ``fetch_new`` with the stored cursor. A webhook calls
 ``verify_webhook`` and then ``receive``. The tenant is the one on ``ctx``,
 already routed from the account. Stream is declared and stays unwired: it
-raises NotWired and opens nothing. Matching interactions are handed to the
-flow service that was injected.
+raises NotWired and opens nothing. A request path only stores and wakes: the
+worker hands the stored work to the flows (``runtime.services.worker``).
 """
 
 from __future__ import annotations
@@ -25,16 +25,20 @@ _STREAM = "intake"
 class Host:
     """Routes an account to its network adapter and stores what that adapter reports."""
 
-    def __init__(self, registry, conversations, flows, effects=None, clock=None) -> None:
+    def __init__(self, registry, conversations, flows, effects=None, clock=None, wake=None) -> None:
         self._registry = registry
         self._conversations = conversations
         self._flows = flows
         self._effects = effects
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._wake = wake
 
     async def poll(self, ctx, account_id) -> int:
-        """Read new interactions for one account. How many were handed to flows."""
-        await self._resume_waiting(ctx)
+        """Read new interactions for one account. How many were handed to flows.
+
+        Nothing is handed here: the batch is stored, the worker is woken, and
+        this returns 0.
+        """
         account = await self._conversations.get_account(ctx, account_id)
         mode = self._guard(str(account.network))
         if not await self._operational(ctx, account):
@@ -79,8 +83,6 @@ class Host:
         kept = await self._keep(
             ctx, account, received, last, IntakeReceive.WEBHOOK, previous,
         )
-        # Only a verified webhook may resume approved work.
-        await self._resume_waiting(ctx)
         return kept
 
     async def settle(self, ctx, network_id: str, account_id, effect_id):
@@ -140,13 +142,6 @@ class Host:
             ctx, stored.id, account.id, str(account.network), result,
             checked_by=str(account.network),
         )
-
-    async def _resume_waiting(self, ctx) -> None:
-        """An approval that left pending resumes here, including one whose time passed."""
-        resume = getattr(self._flows, "_resume_completed", None)
-        if resume is None:
-            return
-        await resume(ctx)
 
     async def _operational(self, ctx, account) -> bool:
         """The account is connected and its network module and option are on.
@@ -254,33 +249,62 @@ class Host:
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
         ), tuple(stored), people=tuple(people), conversations=tuple(conversations))
-        return await self._drain(ctx, account.id)
+        if self._wake is not None:
+            self._wake(ctx, account.id)
+        return 0
 
-    async def _drain(self, ctx, account_id) -> int:
-        """Hand pending work one claim at a time. A failure does not skip the rest."""
+    async def account_open(self, ctx, account_id) -> bool:
+        """The account is connected and its module and option are on, read again now."""
+        account = await self._conversations.get_account(ctx, account_id)
+        return await self._operational(ctx, account)
+
+    async def due_accounts(self, ctx) -> tuple:
+        """Accounts with stored work that is due now, or a claim whose lease ended."""
+        due = getattr(self._conversations, "due_intake_accounts", None)
+        if due is None:
+            return ()
+        return await due(ctx)
+
+    async def next_work_at(self, ctx):
+        """When the earliest stored retry or claim lease is due, or None."""
+        upcoming = getattr(self._conversations, "next_intake_work_at", None)
+        if upcoming is None:
+            return None
+        return await upcoming(ctx)
+
+    async def drain(self, ctx, account_id) -> int:
+        """Hand pending work one claim at a time. A failure does not skip the rest.
+
+        Each claim carries a token and a lease. Only its holder finishes or
+        gives it back; a failure gives it back for a later, increasing retry,
+        and the stop switch keeps it without counting an attempt.
+        """
         handed = 0
         skipped: set = set()
         while True:
-            interaction_id = await self._conversations.claim_intake_work(
+            claim = await self._conversations.claim_intake_work(
                 ctx, account_id, tuple(skipped),
             )
-            if interaction_id is None:
+            if claim is None:
                 return handed
+            interaction_id = claim.interaction_id
             try:
                 ran = await self._hand(ctx, interaction_id)
             except PolicyRefused:
                 await self._conversations.release_interaction_text(ctx, interaction_id)
-                await self._conversations.finish_intake_work(ctx, interaction_id)
+                await self._conversations.finish_intake_work(ctx, claim)
                 continue
             except KillSwitchEngaged:
-                await self._conversations.release_intake_work(ctx, interaction_id)
+                await self._conversations.release_intake_work(ctx, claim, retry=False)
                 raise
-            except Exception:
-                await self._conversations.release_intake_work(ctx, interaction_id)
+            except Exception as exc:
+                await self._conversations.release_intake_work(
+                    ctx, claim, error=type(exc).__name__,
+                )
                 skipped.add(interaction_id)
                 continue
             await self._conversations.release_interaction_text(ctx, interaction_id)
-            await self._conversations.finish_intake_work(ctx, interaction_id)
+            await self._conversations.finish_intake_work(ctx, claim)
             if ran:
                 handed += 1
 

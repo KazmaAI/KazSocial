@@ -264,9 +264,16 @@ async def _paths(
     host = Host(registry, store, flow)
     await _personal(ready, personal, api, network, flow, host, store, bluesky, model_seen)
     await _company(
-        ready, company, api, network, flow, desk, telegram_desk, store, slack,
+        ready, company, api, network, flow, host, desk, telegram_desk, store, slack,
         telegram_urls,
     )
+
+
+async def _worker_pass(ctx, host, flows) -> int:
+    """The real worker pass: poll only stores, the worker hands the work on."""
+    from kazmax.modules.runtime.services.worker import RuntimeWorker
+
+    return await RuntimeWorker(host, flows, organisations=(ctx,)).pass_once()
 
 
 async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_seen) -> None:
@@ -290,10 +297,12 @@ async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_
         network_id="bluesky.network",
     ))
     bluesky.inject_mention("m1", "did:madeup", "alice", "alice", "REFUSE this")
-    assert await host.poll(ctx, saved) == 0
+    await host.poll(ctx, saved)
+    assert await _worker_pass(ctx, host, flow) == 0
     assert await _count(ready, ctx, "conv_publications") == 0
     bluesky.inject_mention("m2", "did:madeup", "beth", "beth", "please answer")
-    assert await host.poll(ctx, saved) == 1
+    await host.poll(ctx, saved)
+    assert await _worker_pass(ctx, host, flow) == 1
     assert await _count(ready, ctx, "conv_publications") == 1
     assert any("A fixed local answer." in post for post in bluesky.posts)
     assert b"<<<OUTSIDE" in model_seen[0]
@@ -329,7 +338,7 @@ async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_
 
 
 async def _company(
-    ready, ctx, api, network, flow, desk, telegram_desk, store, slack, telegram_urls,
+    ready, ctx, api, network, flow, host, desk, telegram_desk, store, slack, telegram_urls,
 ) -> None:
     member = await _approver(ready, _COMPANY)
     slack_id, hook_ref = await _slack_connection(ready, _COMPANY)
@@ -387,10 +396,12 @@ async def _company(
     press = _slack_body("button", "U1", "D1", f"approve:{card}", "s3")
     signed = _signed(_SLACK_SECRET, press, str(int(time.time())))
     await desk.receive(ctx, signed, press)
+    await _worker_pass(ctx, host, flow)
     assert await _count(ready, ctx, "conv_publications") == 1
     decisions = await _count(ready, ctx, "approval_decisions")
     governor = await _count(ready, ctx, "governor_decisions")
     await desk.receive(ctx, signed, press)
+    await _worker_pass(ctx, host, flow)
     assert await _count(ready, ctx, "approval_decisions") == decisions
     assert await _count(ready, ctx, "governor_decisions") == governor
     assert await _count(ready, ctx, "conv_publications") == 1
@@ -402,6 +413,7 @@ async def _company(
     effects = await _count(ready, ctx, "effect_journal")
     cards = len(slack.cards)
     await desk.receive(ctx, signed, press)
+    await _worker_pass(ctx, host, flow)
     assert await _count(ready, ctx, "approval_decisions") == decisions
     assert await _count(ready, ctx, "governor_decisions") == governor
     assert await _count(ready, ctx, "conv_publications") == 1

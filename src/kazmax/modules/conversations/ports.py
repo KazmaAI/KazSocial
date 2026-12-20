@@ -170,6 +170,7 @@ class IntakeWorkStatus(StrEnum):
     PENDING = "pending"
     CLAIMED = "claimed"
     DONE = "done"
+    FAILED = "failed"
 
 
 class DeletionKind(StrEnum):
@@ -410,6 +411,21 @@ class IntakeWork:
     interaction_id: InteractionId
     status: IntakeWorkStatus
     claimed_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IntakeClaim:
+    """One claimed unit of intake work, held by one worker until its lease ends.
+
+    Only the holder of *token* renews, completes or gives the work back. When
+    the lease ends another worker may claim the row, and this token then
+    matches nothing.
+    """
+
+    interaction_id: InteractionId
+    token: UUID
+    expires_at: datetime
+    attempts: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -938,20 +954,53 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def claim_intake_work(
         self, ctx: Context, account_id: ConnectedAccountId, skip: tuple[InteractionId, ...],
-    ) -> InteractionId | None:
-        """Claim one pending interaction for this account, or none.
+        *, lease_s: float = 60.0,
+    ) -> IntakeClaim | None:
+        """Claim one pending or expired interaction for this account, or none.
 
-        A second caller does not receive the same row. A claim older than
-        60 seconds is pending again. *skip* stays pending for this pass.
+        A second caller does not receive the same row. A claim older than its
+        lease is claimable again, and then only the new holder's token
+        matches. A pending row waits for its ``next_attempt_at``. *skip*
+        stays pending for this pass.
         """
 
     @abstractmethod
-    async def finish_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """Mark claimed work done. A row that is not claimed stays as it is."""
+    async def renew_intake_work(
+        self, ctx: Context, claim: IntakeClaim, *, lease_s: float = 60.0,
+    ) -> bool:
+        """Extend a claim the caller still holds and that has not expired.
+
+        False when the token no longer matches or the lease already ended.
+        """
 
     @abstractmethod
-    async def release_intake_work(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """Put claimed work back to pending. A row that is not claimed stays as it is."""
+    async def finish_intake_work(self, ctx: Context, claim: IntakeClaim) -> bool:
+        """Mark claimed work done. Only the holder of the token can.
+
+        False when the token no longer matches: a slow worker cannot complete
+        over the worker that claimed the row after its lease ended.
+        """
+
+    @abstractmethod
+    async def release_intake_work(
+        self, ctx: Context, claim: IntakeClaim, *, retry: bool = True, error: str = "",
+    ) -> IntakeWorkStatus | None:
+        """Give claimed work back. Only the holder of the token can.
+
+        With *retry* the row is pending again after an increasing delay
+        (1, 2, 4, ... seconds); after the bounded number of attempts it is
+        ``failed``, with *error* kept for an administrator. Without *retry*
+        (the stop switch, a disabled module) it is pending at once and the
+        attempt is not counted. None when the token no longer matches.
+        """
+
+    @abstractmethod
+    async def due_intake_accounts(self, ctx: Context) -> tuple[ConnectedAccountId, ...]:
+        """Accounts with pending work that is due now, or a claim whose lease ended."""
+
+    @abstractmethod
+    async def next_intake_work_at(self, ctx: Context) -> datetime | None:
+        """When the earliest stored retry or claim lease is due, or None."""
 
 
 class NetworkPort(Port):
