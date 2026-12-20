@@ -224,12 +224,12 @@ async def _paths(
     personal = _ctx(str(resolved), _HOME, "personal")
     member = await _approver(ready, _COMPANY)
     slack_id, hook_ref = await _slack_connection(ready, _COMPANY)
-    telegram_id = await _telegram_connection(ready, _COMPANY, hook_ref)
     bot = new_id()
     await ready.migrator.execute(
         "insert into secret_refs (id, tenant_id, name, purpose) values "
         f"('{bot}', '{_COMPANY}', 'telegram-bot', 'channel')"
     )
+    telegram_id = await _telegram_connection(ready, _COMPANY, hook_ref, bot)
     from kazmax.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
@@ -531,11 +531,13 @@ async def _slack_connection(ready, tenant: str):
     return connection, hook
 
 
-async def _telegram_connection(ready, tenant: str, hook: str):
+async def _telegram_connection(ready, tenant: str, hook: str, bot: str):
     connection = new_id()
     await ready.migrator.execute(
-        "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, status) "
-        f"values ('{connection}', '{tenant}', 'channel.telegram', 'telegram', '{hook}', 'active')"
+        "insert into channel_connections (id, tenant_id, kind, name, signing_secret_ref_id, "
+        "bot_token_ref_id, status) "
+        f"values ('{connection}', '{tenant}', 'channel.telegram', 'telegram', '{hook}', "
+        f"'{bot}', 'active')"
     )
     return connection
 
@@ -602,3 +604,105 @@ async def _value(ready, ctx, sql, params=()):
 
 async def _sql(ready, ctx, sql, params) -> None:
     await ready.app.transaction(ctx, lambda session: session.execute(sql, params))
+
+
+def test_each_organisation_and_connection_gets_its_own_desk(ready) -> None:
+    """K1: the desk is found by the organisation of ctx and by the connection named."""
+    run(_desk_routing(ready))
+
+
+async def _desk_routing(ready) -> None:
+    from kazmax.composition import RuntimeNeeds, build_runtime
+
+    one, two, three, four = new_id(), new_id(), new_id(), new_id()
+    w1, w2, w3a, w3b, w3c, w4 = (new_id() for _ in range(6))
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values " + ", ".join(
+            f"('{tenant}', 'desk-{str(tenant)[-12:]}', 'Desk', 'مكتب', 'company')"
+            for tenant in (one, two, three, four)
+        )
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values " + ", ".join(
+            f"('{workspace}', '{tenant}', 'w-{str(workspace)[-12:]}', 'Desk', 'مكتب')"
+            for workspace, tenant in (
+                (w1, one), (w2, two), (w3a, three), (w3b, three), (w3c, three), (w4, four),
+            )
+        )
+    )
+    a, b, c, d = new_id(), new_id(), new_id(), new_id()
+    rows = (
+        (a, one, w1, "desk-a"), (b, two, w2, "desk-b"),
+        (c, three, w3a, "desk-c"), (d, three, w3b, "desk-d"),
+    )
+
+    async def connect(item, tenant, workspace, name, status="active"):
+        ref = new_id()
+        await ready.migrator.execute(
+            "insert into secret_refs (id, tenant_id, name, purpose) values "
+            f"('{ref}', '{tenant}', 'secret-{str(item)[-8:]}', 'channel')"
+        )
+        await ready.migrator.execute(
+            "insert into channel_connections (id, tenant_id, workspace_id, kind, name, "
+            "signing_secret_ref_id, status) values "
+            f"('{item}', '{tenant}', '{workspace}', 'channel.telegram', '{name}', '{ref}', "
+            f"'{status}')"
+        )
+
+    for item, tenant, workspace, name in rows:
+        await connect(item, tenant, workspace, name)
+    accounts = {}
+    for name, (tenant, workspace) in {
+        "a": (one, w1), "b": (two, w2), "c": (three, w3a),
+        "d": (three, w3b), "e": (three, w3c),
+    }.items():
+        accounts[name] = new_id()
+        await ready.migrator.execute(
+            "insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, "
+            "handle, status, connected_at) values "
+            f"('{accounts[name]}', '{tenant}', '{workspace}', 'x.network', "
+            f"'ext-{name}-{str(accounts[name])[:8]}', 'handle-{name}', 'connected', now())"
+        )
+
+    registry = build_registry(ready.started.modules, ready.started.registries, {
+        "database": ready.app, "http": PinnedHttpClient(), "secrets": ready.vault,
+        "allow_private": True,
+    })
+    runtime = build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries,
+        modules=ready.started.modules, secrets=ready.vault, models=object(),
+        policies=object(), moderation=object(), registry=registry,
+    ))
+    directory = runtime.flow._approvals
+    one_ctx, two_ctx, three_ctx = (
+        _ctx(str(one), str(w1), "one"), _ctx(str(two), str(w2), "two"),
+        _ctx(str(three), str(w3a), "three"),
+    )
+
+    async def chosen(ctx, account):
+        return (await directory.desk_for(ctx, account_id=account)).connection.id
+
+    assert await chosen(one_ctx, accounts["a"]) == a
+    assert await chosen(two_ctx, accounts["b"]) == b
+    assert await chosen(three_ctx, accounts["c"]) == c
+    assert await chosen(three_ctx, accounts["d"]) == d
+    assert all(
+        desk._cards_changed == runtime.flow._cards_changed
+        for desk in runtime.desks.values()
+    ), "a desk does not report a reviewer change to the flow loop"
+
+    added = new_id()
+    await connect(added, three, w3c, "desk-e")
+    assert await chosen(three_ctx, accounts["e"]) == added, "a new connection needed a restart"
+
+    await ready.migrator.execute(
+        f"update channel_connections set status = 'disabled' where id = '{a}'"
+    )
+    with pytest.raises(PolicyRefused) as refused:
+        await chosen(one_ctx, accounts["a"])
+    assert "No approval desk" in str(refused.value)
+    assert "مكتب اعتماد" in str(refused.value), "the refusal is not readable in Arabic"
+
+    four_ctx = _ctx(str(four), str(w4), "four")
+    with pytest.raises(PolicyRefused):
+        await directory.desk_for(four_ctx)

@@ -232,8 +232,13 @@ class FlowService:
         self._approvals = approvals
         self._adapters = adapters
         self._modules = modules
-        if approvals is not None and hasattr(approvals, "_cards_changed"):
-            approvals._cards_changed = self._cards_changed
+        if approvals is not None:
+            subscribe = getattr(approvals, "set_cards_changed", None)
+            if subscribe is not None:
+                # Every desk of a directory, now and later, reports a change.
+                subscribe(self._cards_changed)
+            elif hasattr(approvals, "_cards_changed"):
+                approvals._cards_changed = self._cards_changed
 
     async def _apply_reconciliation(
         self, ctx, effect_id, account_id, network_id, result, *,
@@ -1411,7 +1416,12 @@ class FlowService:
             draft_id=record.draft.id, decision_id=decision.id, answer_id=answer.id,
         ), answer, policy_id=record.approval_policy_id)
         stored = await self._store.get_run(ctx, run_id)
-        await self._resend_cards(ctx, record, stored, Waiting())
+        try:
+            await self._resend_cards(ctx, record, stored, Waiting())
+        except PolicyRefused:
+            # No desk, no draft or no policy: the run is refused, not left silent.
+            await self._end_waiting(ctx, stored, FlowRunStatus.REFUSED)
+            raise
         return run_id, None
 
     async def _resend_cards(

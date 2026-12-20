@@ -23,8 +23,10 @@ What the caller supplies:
 * ``http``: the HTTP client. The pinned client is built when it is omitted.
 * ``registry``: an adapter registry already built and configured. One is
   built from the modules when it is omitted.
-* ``connections``: the chat connections, one desk each. The first desk opens
-  approval requests for the flow loop.
+* ``connections``: chat connections to seed before storage is read. The desks
+  are found per request by the organisation and the connection it names, and
+  storage is read each time, so a connection added or disabled while running
+  needs no restart.
 * ``clock``, ``allow_private``, ``lease_s``: the worker's clock, the local
   addresses flag for the adapters, and the claim lease in seconds.
 
@@ -39,11 +41,12 @@ task, and ``stop`` ends it. A start that fails leaves nothing running.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 
+from kazmax.kernel.errors import PolicyRefused
 from kazmax.modules.agent.services.drafting import DraftingService
-from kazmax.modules.channels.ports import ChannelConnection
+from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazmax.modules.channels.services.desk import ApprovalDesk
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
@@ -83,6 +86,169 @@ class RuntimeNeeds:
     max_units: int | None = None
 
 
+class DeskDirectory:
+    """The runtime's desks, one per stored chat connection, found by organisation.
+
+    A request is served by the desk of its own organisation, narrowed to the
+    connection that the account's workspace (or the request's card) names.
+    The connections are read from storage on every call, so one added or
+    disabled while running takes effect without a restart. No suitable desk
+    is a readable refusal, never silence.
+    """
+
+    def __init__(
+        self, database, conversations, adapters, opener, executed, *,
+        registries=None, effects=None, wake=None,
+    ) -> None:
+        self._database = database
+        self._conversations = conversations
+        self._adapters = adapters
+        self._opener = opener
+        self._executed = executed
+        self._registries = registries
+        self._effects = effects
+        self._wake = wake
+        self._cards_changed = None
+        self._desks: dict[str, ApprovalDesk] = {}
+        self._owners: dict[str, str] = {}
+
+    @property
+    def desks(self) -> dict[str, ApprovalDesk]:
+        """The desks built so far, by connection id."""
+        return self._desks
+
+    def seed(self, connection: ChannelConnection) -> ApprovalDesk:
+        """A connection the caller supplied, before storage has it."""
+        return self._bind(connection, owner=None)
+
+    def set_cards_changed(self, callback) -> None:
+        """Every desk, now and later, tells the flow loop that reviewers changed."""
+        self._cards_changed = callback
+        for desk in self._desks.values():
+            desk._cards_changed = callback
+
+    def _bind(self, connection: ChannelConnection, owner: str | None) -> ApprovalDesk:
+        key = str(connection.id)
+        desk = self._desks.get(key)
+        if desk is None:
+            desk = ApprovalDesk(
+                self._database, self._adapters.channel(str(connection.adapter)),
+                self._opener, self._executed,
+                adapters=self._adapters, registries=self._registries,
+                effects=self._effects, wake=self._wake,
+            )
+            desk._cards_changed = self._cards_changed
+            self._desks[key] = desk
+        desk.connection = connection
+        if owner is not None:
+            self._owners[key] = owner
+        return desk
+
+    async def _stored(self, ctx) -> tuple[ApprovalDesk, ...]:
+        """This organisation's active connections, read now."""
+        transaction = getattr(self._database, "transaction", None)
+        if transaction is None:
+            return tuple(self._desks.values())
+
+        async def work(session):
+            return await session.fetch_all(
+                "select id, kind, name, workspace_id, status, bot_token_ref_id, "
+                "signing_secret_ref_id from channel_connections "
+                "where tenant_id = %s and status = 'active' order by created_at, id",
+                (ctx.tenant_id,),
+            )
+
+        rows = await transaction(ctx, work)
+        owner = str(ctx.tenant_id)
+        found = []
+        seen = set()
+        for row in rows:
+            refs = {}
+            if row["bot_token_ref_id"]:
+                refs["bot_token"] = f"secret://{row['bot_token_ref_id']}"
+            if row["signing_secret_ref_id"]:
+                refs["webhook_secret"] = f"secret://{row['signing_secret_ref_id']}"
+            connection = ChannelConnection(
+                id=ChannelConnectionId(row["id"]), kind=str(row["kind"]),
+                name=str(row["name"]), adapter=str(row["kind"]),
+                workspace_id=row["workspace_id"], secret_refs=refs, enabled=True,
+            )
+            found.append(self._bind(connection, owner))
+            seen.add(str(row["id"]))
+        for key, held in list(self._owners.items()):
+            if held == owner and key not in seen:
+                self._owners.pop(key)
+                self._desks.pop(key, None)
+        return tuple(found)
+
+    async def desk_for(self, ctx, *, account_id=None, request_id=None) -> ApprovalDesk:
+        """The one desk that serves this organisation and connection, or a refusal."""
+        desks = {str(desk.connection.id): desk for desk in await self._stored(ctx)}
+        if request_id is not None:
+            connection = await self._card_connection(ctx, request_id)
+            if connection is not None:
+                desks = {key: desk for key, desk in desks.items() if key == str(connection)}
+        workspace = None
+        if account_id is not None and self._conversations is not None:
+            account = await self._conversations.get_account(ctx, account_id)
+            workspace = account.workspace_id
+        exact = {
+            key: desk for key, desk in desks.items()
+            if workspace is not None and desk.connection.workspace_id == workspace
+        }
+        if exact:
+            # The connection whose workspace is the request's own.
+            return next(iter(exact.values()))
+        general = {
+            key: desk for key, desk in desks.items() if desk.connection.workspace_id is None
+        }
+        matching = general if general or workspace is not None else desks
+        if matching:
+            # A connection that names no workspace serves every one of its
+            # organisation; the first stored is the same answer every time.
+            return next(iter(matching.values()))
+        raise PolicyRefused(
+            "No approval desk serves this request. لا مكتب اعتماد يخدم هذا الطلب.",
+            policy_id="approval.desk",
+        )
+
+    async def _card_connection(self, ctx, request_id):
+        """The connection that sent this request's card, if one did."""
+        transaction = getattr(self._database, "transaction", None)
+        if transaction is None:
+            return None
+
+        async def work(session):
+            return await session.fetch_value(
+                "select l.connection_id from channel_approval_cards c "
+                "join channel_links l on l.tenant_id = c.tenant_id and l.id = c.link_id "
+                "where c.tenant_id = %s and c.approval_request_id = %s limit 1",
+                (ctx.tenant_id, request_id),
+            )
+
+        return await transaction(ctx, work)
+
+    async def open_request(
+        self, ctx, interaction, draft, version, proposed=None, policy_id=None,
+    ):
+        """The request of this proposal, opened by the desk that belongs to it."""
+        desk = await self.desk_for(ctx, account_id=interaction.account_id)
+        return await desk.open_request(
+            ctx, interaction, draft, version, proposed, policy_id,
+        )
+
+    async def send_card(self, ctx, interaction, request_id, draft, version):
+        """The card of this request, sent by the desk that belongs to it."""
+        desk = await self.desk_for(
+            ctx, account_id=interaction.account_id, request_id=request_id,
+        )
+        return await desk.send_card(ctx, interaction, request_id, draft, version)
+
+    async def mark_sent(self, ctx, request_id) -> None:
+        """The decision is executed; no chat connection is needed for it."""
+        await self._executed(ctx, request_id)
+
+
 @dataclass
 class Runtime:
     """The built runtime. ``start`` runs stored work; ``stop`` leaves nothing open."""
@@ -98,12 +264,17 @@ class Runtime:
     flow: object
     host: object
     worker: RuntimeWorker
-    desks: dict[str, ApprovalDesk] = field(default_factory=dict)
+    directory: DeskDirectory
     started: bool = False
 
     @property
+    def desks(self) -> dict[str, ApprovalDesk]:
+        """The desks built so far, by connection id."""
+        return self.directory.desks
+
+    @property
     def desk(self) -> ApprovalDesk | None:
-        """The first connection's desk, which opens the flow loop's requests."""
+        """The only desk built so far, or None."""
         return next(iter(self.desks.values()), None)
 
     def desk_for(self, connection_id) -> ApprovalDesk | None:
@@ -166,19 +337,15 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         if holder:
             holder[0].wake(ctx, account_id)
 
-    desks: dict[str, ApprovalDesk] = {}
+    directory = DeskDirectory(
+        needs.database, store, registry, governor._open_request, governor._mark_executed,
+        registries=needs.registries, effects=effects, wake=wake,
+    )
     for connection in needs.connections:
-        desk = ApprovalDesk(
-            needs.database, registry.channel(connection.adapter),  # type: ignore[attr-defined]
-            governor._open_request, governor._mark_executed,
-            adapters=registry, registries=needs.registries, effects=effects, wake=wake,
-        )
-        desk.connection = connection
-        desks[str(connection.id)] = desk
-    first = next(iter(desks.values()), None)
+        directory.seed(connection)
     flow = FlowService(
-        flow_store, store, needs.registries, governor, effects, None, drafting, first,
-        registry, modules=needs.modules,
+        flow_store, store, needs.registries, governor, effects, None, drafting,
+        directory, registry, modules=needs.modules,
     )
     host = Host(
         registry, store, flow, clock=needs.clock, wake=wake,
@@ -192,7 +359,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     return Runtime(
         database=needs.database, registry=registry, store=store, journal=journal,
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
-        flow=flow, host=host, worker=worker, desks=desks,
+        flow=flow, host=host, worker=worker, directory=directory,
     )
 
 

@@ -105,6 +105,9 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
         assert list(runtime.desks) == [str(connection.id)]
         assert runtime.desk is runtime.desks[str(connection.id)]
         assert runtime.desk.connection == connection
-        assert runtime.flow._approvals is runtime.desk
+        # K1: the flow loop gets the directory, not one desk, and every desk
+        # reports a reviewer change back to it.
+        assert runtime.flow._approvals is runtime.directory
+        assert runtime.desk._cards_changed == runtime.flow._cards_changed
 
     run(scenario())
