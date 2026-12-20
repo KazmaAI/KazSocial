@@ -45,7 +45,10 @@ before giving its claim back (stop during a slow draft or send runs nothing
 afterwards; a stopped send is reconciled, never repeated), blocks only a
 closed account instead of its whole organisation, and bounds its idle wait
 by the declared `runtime.worker.idle_s`, so work stored by another process
-is served within it. 2,396 tests. The
+is served within it. Units of different organisations now run together up to
+the declared `runtime.worker.units`, lowered to the database pool's limit;
+one organisation still runs one unit at a time, and stop cancels and waits
+for every unit. 2,400 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the

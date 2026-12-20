@@ -622,6 +622,11 @@ class PostgresDatabase(Adapter, DatabasePort):
             self._pools = pools
         return pools
 
+    @property
+    def pool_limit(self) -> int:
+        """The most connections this adapter's pool opens; a worker's unit bound."""
+        return self._settings().max_size
+
     def _pool(self) -> _LoopPool:
         loop = asyncio.get_running_loop()
         with self._pools_lock:

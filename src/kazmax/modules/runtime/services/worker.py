@@ -68,6 +68,8 @@ class _Organisation:
     units: deque = field(default_factory=deque)
     retry_at: datetime | None = None
     failures: int = 0
+    #: One unit of this organisation at a time.
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 class RuntimeWorker:
@@ -76,8 +78,9 @@ class RuntimeWorker:
     def __init__(
         self, host, flows, *, organisations=(), clock=None, lease_s: float = 60.0,
         tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S, idle_s: float | None = None,
+        max_units: int | None = None,
     ) -> None:
-        from kazmax.modules.runtime.settings import idle_seconds
+        from kazmax.modules.runtime.settings import idle_seconds, units_at_once
 
         self._host = host
         self._flows = flows
@@ -86,6 +89,7 @@ class RuntimeWorker:
         self._tenants = tenants
         self._stop_timeout_s = stop_timeout_s
         self._idle_s = idle_seconds(idle_s)
+        self._max_units = int(units_at_once(max_units))
         self._organisations: dict[str, _Organisation] = {}
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
@@ -133,13 +137,16 @@ class RuntimeWorker:
     async def pass_once(self) -> int:
         """One fair pass: at most one bounded unit per organisation, in rotation.
 
-        A unit runs completion processing (which drains cards too) and then the
-        pending intake work of its account. An organisation that is stopped or
-        fails is set aside until its retry; the pass goes on with the rest.
+        Units of different organisations run together, up to the bound
+        (``runtime.worker.units``, never more than the database pool can
+        serve). One organisation runs one unit at a time. A unit runs
+        completion processing (which drains cards too) and then the pending
+        intake work of its account. An organisation that is stopped or fails
+        is set aside until its retry; the pass goes on with the rest.
         """
         await self._discover()
-        done = 0
         now = self._clock()
+        ready: list[tuple[str, _Organisation]] = []
         for key in list(self._order):
             organisation = self._organisations.get(key)
             if organisation is None:
@@ -148,18 +155,45 @@ class RuntimeWorker:
                 continue
             self._order.remove(key)
             self._order.append(key)
+            ready.append((key, organisation))
+        if ready:
+            bound = asyncio.Semaphore(self._max_units)
+            tasks = [
+                asyncio.create_task(self._guarded(key, organisation, now, bound))
+                for key, organisation in ready
+            ]
             try:
-                done += await self._serve(key, organisation, now)
+                done = sum(await asyncio.gather(*tasks))
+            except asyncio.CancelledError:
+                # Stop covers every unit: cancel them all and wait until each
+                # has given its claim back.
+                for task in tasks:
+                    task.cancel()
+                while not all(task.done() for task in tasks):
+                    await asyncio.gather(
+                        *(task for task in tasks if not task.done()), return_exceptions=True,
+                    )
+                raise
+        else:
+            done = 0
+        self._next_due = await self._earliest_due()
+        return done
+
+    async def _guarded(self, key: str, organisation: _Organisation, now: datetime,
+                       bound: asyncio.Semaphore) -> int:
+        """One organisation's unit, under the pass bound and its own lock."""
+        async with bound, organisation.lock:
+            try:
+                return await self._serve(key, organisation, now)
             except Exception as exc:  # one organisation never ends the pass
                 organisation.failures += 1
-                organisation.retry_at = now + timedelta(
+                organisation.retry_at = self._clock() + timedelta(
                     seconds=self._failure_delay(organisation.failures),
                 )
                 logger.warning(
                     "The worker's organisation failed: %s", type(exc).__name__,
                 )
-        self._next_due = await self._earliest_due()
-        return done
+                return 0
 
     async def _serve(self, key: str, organisation: _Organisation, now: datetime) -> int:
         """One organisation's unit. Every call to it is inside this method's guard."""

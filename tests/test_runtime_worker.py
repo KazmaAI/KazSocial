@@ -78,6 +78,8 @@ class _Host:
         self.cancelled: list[tuple[str, str]] = []
         self.leases: list[float] = []
         self.served = asyncio.Event()
+        self.running = 0
+        self.most = 0
 
     async def due_accounts(self, ctx):
         tenant = str(ctx.tenant_id)
@@ -100,20 +102,25 @@ class _Host:
         tenant = str(ctx.tenant_id)
         self.passes += 1
         self.leases.append(lease_s)
-        if tenant in self.stop_switch:
-            raise KillSwitchEngaged("tenant")
-        if tenant in self.fail:
-            raise RuntimeError("drafting failed")
-        if tenant in self.hold:
-            self.started.setdefault(tenant, asyncio.Event()).set()
-            try:
-                await self.hold[tenant].wait()
-            except asyncio.CancelledError:
-                self.cancelled.append((tenant, str(account)))
-                raise
-        self.drained.append((tenant, str(account)))
-        self.served.set()
-        return 1
+        self.running += 1
+        self.most = max(self.most, self.running)
+        try:
+            if tenant in self.stop_switch:
+                raise KillSwitchEngaged("tenant")
+            if tenant in self.fail:
+                raise RuntimeError("drafting failed")
+            if tenant in self.hold:
+                self.started.setdefault(tenant, asyncio.Event()).set()
+                try:
+                    await self.hold[tenant].wait()
+                except asyncio.CancelledError:
+                    self.cancelled.append((tenant, str(account)))
+                    raise
+            self.drained.append((tenant, str(account)))
+            self.served.set()
+            return 1
+        finally:
+            self.running -= 1
 
 
 def test_a_pass_serves_every_organisation_once() -> None:
@@ -303,7 +310,8 @@ def test_a_due_card_wakes_the_worker_after_a_quiet_period() -> None:
         host.upcoming = {str(ctx.tenant_id): due}
         worker = RuntimeWorker(host, flows, clock=clock, organisations=(ctx,))
         worker.start()
-        await _until(lambda: flows.resumed)
+        # The unit runs in its own task now, so wait until the pass has settled.
+        await _until(lambda: flows.resumed and worker.next_due() == due)
         assert worker.next_due() == due
         await _turns()
         assert len(flows.resumed) == 1, "the worker passed while nothing was due"
@@ -769,6 +777,101 @@ def test_the_worker_idle_check_is_a_declared_bounded_setting() -> None:
     assert idle_seconds(0) == setting.minimum
     assert idle_seconds(10_000) == setting.maximum
     assert setting.minimum <= idle_seconds(30) <= setting.maximum
+
+
+def test_units_of_different_organisations_run_together() -> None:
+    """W11: a slow unit of one organisation does not hold another's."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        first, second = _ctx(), _ctx()
+        host.hold = {
+            str(first.tenant_id): asyncio.Event(), str(second.tenant_id): asyncio.Event(),
+        }
+        worker = RuntimeWorker(host, flows, organisations=(first, second))
+        worker.wake(first, "first-1")
+        worker.wake(second, "second-1")
+        task = asyncio.create_task(worker.pass_once())
+        await asyncio.wait_for(
+            asyncio.gather(
+                host.started.setdefault(str(first.tenant_id), asyncio.Event()).wait(),
+                host.started.setdefault(str(second.tenant_id), asyncio.Event()).wait(),
+            ),
+            10,
+        )
+        assert host.most == 2
+        for event in host.hold.values():
+            event.set()
+        await asyncio.wait_for(task, 10)
+
+    run(scenario())
+
+
+def test_the_bound_limits_how_many_units_run_at_once() -> None:
+    """W11: three ready organisations, a bound of two, never three at once."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        contexts = [_ctx() for _ in range(3)]
+        holds = {str(ctx.tenant_id): asyncio.Event() for ctx in contexts}
+        host.hold = holds
+        worker = RuntimeWorker(host, flows, organisations=tuple(contexts), max_units=2)
+        for number, ctx in enumerate(contexts):
+            worker.wake(ctx, f"unit-{number}")
+        task = asyncio.create_task(worker.pass_once())
+        await _until(lambda: host.running == 2)
+        await _turns()
+        assert host.most == 2, "more units ran than the bound allows"
+        for event in holds.values():
+            event.set()
+        await asyncio.wait_for(task, 10)
+
+    run(scenario())
+
+
+def test_one_organisation_runs_one_unit_at_a_time() -> None:
+    """W11: two passes never run two units of one organisation together."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        ctx = _ctx()
+        hold = asyncio.Event()
+        host.hold = {str(ctx.tenant_id): hold}
+        worker = RuntimeWorker(host, flows, organisations=(ctx,))
+        worker.wake(ctx, "one")
+        worker.wake(ctx, "two")
+        first = asyncio.create_task(worker.pass_once())
+        await asyncio.wait_for(host.started.setdefault(str(ctx.tenant_id), asyncio.Event()).wait(), 10)
+        second = asyncio.create_task(worker.pass_once())
+        await _turns()
+        assert host.most == 1, "two units of one organisation ran together"
+        hold.set()
+        await asyncio.wait_for(asyncio.gather(first, second), 10)
+
+    run(scenario())
+
+
+def test_stop_covers_every_unit() -> None:
+    """W11: stop cancels every running unit and waits for each to give back."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        contexts = [_ctx() for _ in range(3)]
+        host.hold = {str(ctx.tenant_id): asyncio.Event() for ctx in contexts}
+        worker = RuntimeWorker(
+            host, flows, organisations=tuple(contexts), max_units=3, stop_timeout_s=0.1,
+        )
+        for number, ctx in enumerate(contexts):
+            worker.wake(ctx, f"unit-{number}")
+        worker.start()
+        await _until(lambda: host.running == 3)
+        await worker.stop()
+        assert sorted(tenant for tenant, _ in host.cancelled) == sorted(
+            str(ctx.tenant_id) for ctx in contexts
+        )
+        assert host.running == 0
+
+    run(scenario())
 
 
 def test_resume_time_is_the_earliest_of_every_store() -> None:

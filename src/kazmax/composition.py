@@ -74,6 +74,9 @@ class RuntimeNeeds:
     lease_s: float = 60.0
     #: The worker's bounded idle check (``runtime.worker.idle_s``).
     idle_s: float | None = None
+    #: How many organisations' units run together (``runtime.worker.units``),
+    #: lowered to the database pool's limit.
+    max_units: int | None = None
 
 
 @dataclass
@@ -171,6 +174,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,
         tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
+        max_units=_unit_bound(needs),
     )
     holder.append(worker)
     return Runtime(
@@ -178,3 +182,14 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
         flow=flow, host=host, worker=worker, desks=desks,
     )
+
+
+def _unit_bound(needs: RuntimeNeeds) -> int:
+    """The worker's unit bound: the declared setting, never past the pool."""
+    from kazmax.modules.runtime.settings import units_at_once
+
+    bound = units_at_once(needs.max_units)
+    limit = getattr(needs.database, "pool_limit", None)
+    if isinstance(limit, int) and limit > 0:
+        bound = min(bound, limit)
+    return bound
