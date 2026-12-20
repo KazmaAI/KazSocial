@@ -437,7 +437,7 @@ def test_a_link_command_redeems_its_code_not_the_command() -> None:
         received_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
         text="/link abcd1234",
     )
-    asyncio.run(desk._link(None, message))  # type: ignore[arg-type]
+    asyncio.run(desk._link(None, desk.connection, message))  # type: ignore[arg-type]
     assert links.codes == ["abcd1234"]
 
 

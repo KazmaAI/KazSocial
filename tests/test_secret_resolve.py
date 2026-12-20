@@ -95,11 +95,12 @@ def test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store() -> N
     _run(desk.receive(ctx, {}, b"{}"))
     assert vault.resolved == [_REF]
     assert channel.seen == ["hook-secret"]
-    desk.connection = ChannelConnection(
+    other = ApprovalDesk(_Open(), channel, None, None, registries=_Regs())
+    other.connection = ChannelConnection(
         id=UUID("00000000-0000-7000-8000-0000000000bc"),
         kind="channel.telegram", name="desk", adapter="channel.telegram",
         secret_refs={"webhook_secret": "not-a-reference"},
     )
-    _run(desk.receive(ctx, {}, b"{}"))
+    _run(other.receive(ctx, {}, b"{}"))
     assert vault.resolved == [_REF]
     assert channel.seen == ["hook-secret"]

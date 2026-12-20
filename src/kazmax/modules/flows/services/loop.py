@@ -1664,7 +1664,7 @@ class FlowService:
             else UseKind.SUMMON if interaction.kind == "conversations.summon"
             else UseKind.MENTION
         )
-        resolve = getattr(self._governor, "effective_circuit", None)
+        resolve = getattr(self._governor, "_effective_circuit", None)
         if resolve is None:
             return False
         try:

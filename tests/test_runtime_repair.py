@@ -1748,7 +1748,10 @@ async def _other_link(ready: SimpleNamespace) -> None:
     desk.connection = ChannelConnection(
         id=second, kind="channel.beta", name="beta", adapter="channel.beta",
     )
-    await desk._press(ctx, desk.connection, SimpleNamespace(button_payload=f"approve:{card}", sender_id="user-b"))
+    await desk._press(
+        ctx, desk.connection,
+        SimpleNamespace(button_payload=f"approve:{card}", sender_id="user-b"),
+    )
     stored = await ready.migrator.fetch_text(
         "select status || ':' || channel from channel_approval_cards "
         f"where id = '{card}'"

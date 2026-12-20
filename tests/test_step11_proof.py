@@ -252,6 +252,10 @@ async def _paths(
         ready.app, None, governor._open_request, governor._mark_executed, links, registry,
         registries=ready.started.registries, effects=effects,
     )
+    telegram_desk = ApprovalDesk(
+        ready.app, None, governor._open_request, governor._mark_executed, links, registry,
+        registries=ready.started.registries, effects=effects,
+    )
     flow = FlowService(
         flows, store, ready.started.registries, governor,
         effects, network, drafting, desk,
@@ -259,7 +263,10 @@ async def _paths(
     )
     host = Host(registry, store, flow)
     await _personal(ready, personal, api, network, flow, host, store, bluesky, model_seen)
-    await _company(ready, company, api, network, flow, desk, store, slack, telegram_urls)
+    await _company(
+        ready, company, api, network, flow, desk, telegram_desk, store, slack,
+        telegram_urls,
+    )
 
 
 async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_seen) -> None:
@@ -321,7 +328,9 @@ async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_
     assert await _count(ready, ctx, "conv_publications") == 2
 
 
-async def _company(ready, ctx, api, network, flow, desk, store, slack, telegram_urls) -> None:
+async def _company(
+    ready, ctx, api, network, flow, desk, telegram_desk, store, slack, telegram_urls,
+) -> None:
     member = await _approver(ready, _COMPANY)
     slack_id, hook_ref = await _slack_connection(ready, _COMPANY)
     telegram_id = await _telegram_connection(ready, _COMPANY, hook_ref)
@@ -407,17 +416,18 @@ async def _company(ready, ctx, api, network, flow, desk, store, slack, telegram_
         "insert into secret_refs (id, tenant_id, name, purpose) values "
         f"('{bot}', '{_COMPANY}', 'telegram-bot', 'channel')"
     )
-    desk.connection = ChannelConnection(
+    telegram_desk.connection = ChannelConnection(
         id=telegram_id, kind="channel.telegram", name="telegram", adapter="channel.telegram",
         secret_refs={
             "webhook_secret": f"secret://{hook_ref}",
             "bot_token": f"secret://{bot}",
         },
     )
+    flow._approvals = telegram_desk
     ready.vault._values[f"secret://{hook_ref}"] = _HOOK
     ready.vault._values[f"secret://{bot}"] = "made-up-token"
-    telegram_code = await desk.issue_code(ctx, member)
-    await desk.receive(
+    telegram_code = await telegram_desk.issue_code(ctx, member)
+    await telegram_desk.receive(
         ctx, {"X-Telegram-Bot-Api-Secret-Token": _HOOK}, _telegram_message("201", telegram_code),
     )
     second = await api.sim_inject_mention(

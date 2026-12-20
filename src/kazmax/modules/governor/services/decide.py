@@ -311,10 +311,12 @@ class Governor:
             )
         return None
 
-    async def effective_circuit(
+    async def _effective_circuit(
         self, ctx: Context, account_id, use: UseKind,
     ) -> Circuit | None:
         """The circuit that governs this use on this account, or None for the default."""
+        if use is None:
+            return None
         rows = await self._circuits.circuits(ctx, account_id)
         return next((row for row in rows if row.use is use and not row.archived), None)
 
@@ -328,7 +330,7 @@ class Governor:
                 "The circuit use is not known.", "نوع الاستخدام في الدائرة غير معروف.",
             )
         try:
-            match = await self.effective_circuit(ctx, proposed.account_id, use)
+            match = await self._effective_circuit(ctx, proposed.account_id, use)
         except Exception:
             return self._deny(
                 ctx, proposed, use, CheckStep.CIRCUIT,

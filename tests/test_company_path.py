@@ -125,10 +125,10 @@ def test_a_link_code_burns_on_reuse_expiry_and_the_attempt_limit(ready: SimpleNa
 
 
 def test_two_connections_keep_their_own_adapter_and_their_own_code(ready: SimpleNamespace) -> None:
-    """One desk, two chat apps. A code from one cannot be redeemed on the other.
+    """Two desks, one per chat app. A code from one cannot be redeemed on the other.
 
     Stale connection state in the store config is ignored. Each card leaves
-    through the adapter the connection names.
+    through the adapter the connection names, and a desk serves one connection.
     """
     run(_two_channels(ready))
 
@@ -676,30 +676,35 @@ async def _two_channels(ready: SimpleNamespace) -> None:
             return self._apps[channel_id]
 
     alpha, beta = _App("alpha"), _App("beta")
-    desk = ApprovalDesk(
-        _QuietDb(), None, _request, _done, links=store,
-        adapters=_Reg({"channel.alpha": alpha, "channel.beta": beta}),
-        registries=_ChannelRegs(),
-        effects=EffectService(
-            PostgresEffectJournal({"database": ready.app}),
-            PostgresKillSwitch({"database": ready.app}),
-            None,  # type: ignore[arg-type]
-        ),
-    )
-    desk.connection = ChannelConnection(
+
+    def make_desk(connection) -> ApprovalDesk:
+        desk = ApprovalDesk(
+            _QuietDb(), None, _request, _done, links=store,
+            adapters=_Reg({"channel.alpha": alpha, "channel.beta": beta}),
+            registries=_ChannelRegs(),
+            effects=EffectService(
+                PostgresEffectJournal({"database": ready.app}),
+                PostgresKillSwitch({"database": ready.app}),
+                None,  # type: ignore[arg-type]
+            ),
+        )
+        desk.connection = connection
+        return desk
+
+    alpha_desk = make_desk(ChannelConnection(
         id=alpha_id, kind="channel.alpha", name="alpha", adapter="channel.alpha",
-    )
-    code = await desk.issue_code(ctx, member)
+    ))
+    beta_desk = make_desk(ChannelConnection(
+        id=beta_id, kind="channel.beta", name="beta", adapter="channel.beta",
+    ))
+    code = await alpha_desk.issue_code(ctx, member)
     assert await store.redeem_code(ctx, beta_id, code, "beta-user", ChatType.DIRECT, "chat-beta") is None
     assert await store.redeem_code(ctx, alpha_id, code, "alpha-user", ChatType.DIRECT, "chat-alpha") is None
-    fresh = await desk.issue_code(ctx, member)
+    fresh = await alpha_desk.issue_code(ctx, member)
     linked = await store.redeem_code(ctx, alpha_id, fresh, "alpha-user", ChatType.DIRECT, "chat-alpha")
     assert linked is not None and str(linked.connection_id) == str(alpha_id)
     await store.set_direct_chat(ctx, linked.id, "chat-alpha")
-    desk.connection = ChannelConnection(
-        id=beta_id, kind="channel.beta", name="beta", adapter="channel.beta",
-    )
-    other = await desk.issue_code(ctx, member)
+    other = await beta_desk.issue_code(ctx, member)
     other_link = await store.redeem_code(ctx, beta_id, other, "beta-user", ChatType.DIRECT, "chat-beta")
     assert other_link is not None and str(other_link.connection_id) == str(beta_id)
     await store.set_direct_chat(ctx, other_link.id, "chat-beta")
@@ -707,15 +712,9 @@ async def _two_channels(ready: SimpleNamespace) -> None:
     draft = SimpleNamespace(id=DraftId(new_id()))
     version = SimpleNamespace(number=1, text="approve this")
     interaction = SimpleNamespace(account_id=new_id(), id=InteractionId(new_id()), person_id=None)
-    desk.connection = ChannelConnection(
-        id=alpha_id, kind="channel.alpha", name="alpha", adapter="channel.alpha",
-    )
-    await desk.open_card(ctx, interaction, draft, version, None)
-    desk.connection = ChannelConnection(
-        id=beta_id, kind="channel.beta", name="beta", adapter="channel.beta",
-    )
+    await alpha_desk.open_card(ctx, interaction, draft, version, None)
     version = SimpleNamespace(number=1, text="the other card")
-    await desk.open_card(ctx, interaction, draft, version, None)
+    await beta_desk.open_card(ctx, interaction, draft, version, None)
     assert alpha.sent == ["channel.alpha:chat-alpha:approve this"]
     assert beta.sent == ["channel.beta:chat-beta:the other card"]
 
