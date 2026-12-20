@@ -62,7 +62,7 @@ one named list with reasons, checked for completeness and not parametrised.
 The real transport matrix runs six cases through `PinnedHttpClient` to a
 local server: refused connection, reset, timeout after the request, truncated
 response, oversized response and a redirect to a refused address.
-2,317 tests.
+2,319 tests.
 Step 5 is complete. Step 6a is complete. Step 6b is complete.
 Step 7 is complete. Step 8 is complete. Step 9 is complete on the
 simulator. Step 10 is complete. Step 11 is complete on the simulator.
@@ -318,7 +318,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,317 pass, including the schema load when
+- **Tests:** 2,319 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -739,8 +739,8 @@ reads this table: every item appears once, and every test it names exists.
 | Third 29 | open | Not addressed: the worked example uses the internal account UUID. | - |
 | Third 30 | open | Not addressed: neither guide gives a deployable runtime composition. | - |
 | Third 31 | open | Not addressed: the staff-channel instructions contradict the pure-method contract. | - |
-| Third 32 | open | Not addressed: /link redeems the whole command text. | - |
-| Third 33 | open | Not addressed: a subject-scoped flow never matches. | - |
+| Third 32 | settled | The desk parses one linking code from the text or the command and redeems that, never the whole message. | test_a_link_command_redeems_its_code_not_the_command |
+| Third 33 | partly | Creating a subject-scoped flow is now refused instead of silently never matching. Missing: circuit scope still matches by existence, not by whether that circuit governs the use. | test_a_subject_scoped_flow_is_refused_when_it_is_created |
 | Third 34 | open | Not addressed: failed webhook work can stay pending. | - |
 | Third 35 | open | Not addressed: mixed intake batches leave partial writes. | - |
 | Third 36 | open | Not addressed: add_module reports a computed proposal. | - |
@@ -1062,6 +1062,12 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part B, group 1 started. Third 32: `/link abcd1234`
+  redeems `abcd1234`, from the text or the command, never the whole message.
+  Third 33, the subject half: creating a subject-scoped flow is refused until
+  an evaluator exists. 2,319 tests. 2,700 options, 117 wired. The schema
+  loaded. Next in group 1: Third 13, 15, 17, 18, 19, 34, 35 and the circuit
+  half of 33.
 - **20 Dec 2026**, step 15 part A, the third builder pass on the reviewed send
   path. The waiting send names its request and uses its own flow's policy;
   only that request releases it, in recovery too. The worker drains unsent

@@ -121,16 +121,23 @@ def _locale(value) -> Locale:
         return Locale.EN
 
 
-def is_link_request(message) -> bool:
-    """Whether a message asks to link: a code, or a link command with a code."""
+def link_code(message) -> str | None:
+    """The one linking code a message carries, from its text or its command."""
     words = (message.text or "").strip().split()
     if getattr(message, "command", None):
         words = [str(message.command), *(str(arg) for arg in message.args)]
     if not words:
-        return False
+        return None
     if words[0].lower().lstrip("/") == "link":
         words = words[1:]
-    return len(words) == 1 and _LINK_CODE.fullmatch(words[0].strip().lower()) is not None
+    if len(words) != 1 or _LINK_CODE.fullmatch(words[0].strip().lower()) is None:
+        return None
+    return words[0].strip().lower()
+
+
+def is_link_request(message) -> bool:
+    """Whether a message asks to link: a code, or a link command with a code."""
+    return link_code(message) is not None
 
 
 class ApprovalDesk:
@@ -356,13 +363,14 @@ class ApprovalDesk:
         return self._channel
 
     async def _link(self, ctx: Context, message) -> None:
-        if not is_link_request(message):
+        code = link_code(message)
+        if code is None:
             return
         connection = self._connection()
         if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
             return
         await self._store.redeem_code(
-            ctx, connection.id, message.text, message.sender_id, message.chat_type,
+            ctx, connection.id, code, message.sender_id, message.chat_type,
             message.chat_id or "",
         )
 

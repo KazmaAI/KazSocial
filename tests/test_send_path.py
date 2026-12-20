@@ -406,3 +406,60 @@ async def _final_gate_deleted() -> None:
     assert await service._final_gate(None, record) == (
         "The interaction was deleted on its network. حُذف التفاعل على شبكته."
     )
+
+
+def test_a_link_command_redeems_its_code_not_the_command() -> None:
+    """Third 32: `/link abcd1234` redeems abcd1234, not the whole message."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    class Links:
+        def __init__(self) -> None:
+            self.codes: list[str] = []
+
+        async def take_attempt(self, ctx, kind, sender):
+            del ctx, kind, sender
+            return True
+
+        async def redeem_code(self, ctx, connection_id, code, sender, chat_type, chat_id):
+            del ctx, connection_id, sender, chat_type, chat_id
+            self.codes.append(code)
+
+    links = Links()
+    desk = ApprovalDesk(None, None, None, None, links=links)  # type: ignore[arg-type]
+    desk.connection = SimpleNamespace(id=uuid4(), kind="channel.telegram")
+    message = IncomingMessage(
+        kind=MessageKind.TEXT, chat_id="chat", chat_type=ChatType.DIRECT,
+        sender_id="sender", external_id="one",
+        received_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+        text="/link abcd1234",
+    )
+    asyncio.run(desk._link(None, message))  # type: ignore[arg-type]
+    assert links.codes == ["abcd1234"]
+
+
+def test_a_subject_scoped_flow_is_refused_when_it_is_created() -> None:
+    """Third 33: a scope that cannot be evaluated refuses instead of never matching."""
+    from uuid import uuid4
+
+    from kazmax.kernel.errors import PolicyRefused
+    from kazmax.kernel.registry import Registered, Registries
+    from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+    from kazmax.modules.flows.services.loop import FlowService
+
+    class Store:
+        async def create_flow(self, ctx, flow):
+            raise AssertionError("the subject flow was stored")
+
+    entries = (Registered(RegistryKind.FLOW_ACTIONS, "flows.answer", "flows", object()),)
+    service = FlowService(Store(), registries=Registries(entries))  # type: ignore[arg-type]
+    flow = Flow(
+        id=FlowId(uuid4()), name="subject", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.AUTOMATIC, subject="billing",
+    )
+    with pytest.raises(PolicyRefused):
+        asyncio.run(service.create(None, flow))  # type: ignore[arg-type]

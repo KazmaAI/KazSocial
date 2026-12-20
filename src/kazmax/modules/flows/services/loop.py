@@ -221,9 +221,19 @@ class FlowService:
         )
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
-        """Store a flow."""
+        """Store a flow.
+
+        A subject-scoped flow is refused: no evaluator exists yet, and a flow
+        that silently never matches is worse than a refusal.
+        """
         if isinstance(flow, Flow):
             require_flow_action(self._registries, flow.action_id)
+            if flow.subject:
+                raise PolicyRefused(
+                    "A subject-scoped flow cannot be evaluated yet. "
+                    "لا يمكن تقييم تدفق مقيّد بموضوع بعد.",
+                    policy_id="flows.subject",
+                )
         return await self._store.create_flow(ctx, flow)
 
     async def update(self, ctx: Context, flow: Flow) -> None:
