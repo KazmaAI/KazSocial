@@ -20,31 +20,23 @@ import pytest
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.agent.services.drafting import DraftingService
 from kazmax.modules.channels.ports import ChannelConnection
 from kazmax.modules.channels.services.desk import ApprovalDesk
 from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
-from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.ports import DraftVersion
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
 from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
 from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.flows.services.loop import FlowService
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+from kazmax.modules.governor.adapters.postgres import PostgresDecisionLog
 from kazmax.modules.governor.ports import Decision, DecisionId, Outcome as DecisionOutcome
-from kazmax.modules.governor.services.decide import Governor
 from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.security.adapters.http import PinnedHttpClient
-from kazmax.modules.security.ports import redact_secrets
-from kazmax.modules.networks.x.adapters.network import XNetwork
 from kazmax.modules.networks.x.adapters.simulator import FakeX
 from kazmax.modules.networks.x.ports import XAccountId
 from kazmax.modules.networks.x.services.mentions import XMentionService
 from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.runtime.services.worker import RuntimeWorker
+from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazmax.modules.security.ports import redact_secrets
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
@@ -184,51 +176,39 @@ async def _path(ready: SimpleNamespace) -> None:
 
 async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connection_id, members, urls):
     config = {"database": ready.app}
-    store = PostgresConversationStore(config, registries=ready.started.registries)
-    journal = PostgresEffectJournal(config)
-    flows = PostgresFlowStore(config)
-    decisions = PostgresDecisionLog(config)
-    circuits = PostgresCircuitStore(config)
-    switches = PostgresKillSwitch(config)
     api = FakeX()
-    network = XNetwork({
-        "database": ready.app, "store": store, "api": api, "journal": journal, "flows": flows,
-    })
     rules = _Rules()
-    governor = Governor(
-        circuits, decisions, switches, rules, None, store, network, rules,
-        ready.started.registries, ready.app,
-    )
+    http = PinnedHttpClient()
     secrets = MemoryVault({
         f"secret://{bot_ref}": _TOKEN,
         f"secret://{hook_ref}": _HOOK,
     })
-    telegram = TelegramChannel({
+    from kazmax.composition import RuntimeNeeds, build_runtime
+
+    runtime = build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
+        secrets=secrets, models=OllamaProvider({
+            "base_url": f"http://127.0.0.1:{model_port}", "model": "local", "http": http,
+        }), policies=rules, moderation=rules, http=http, allow_private=True,
+        connections=(ChannelConnection(
+            id=connection_id, kind="channel.telegram", name="desk", adapter="channel.telegram",
+            secret_refs={
+                "bot_token": f"secret://{bot_ref}", "webhook_secret": f"secret://{hook_ref}",
+            },
+        ),),
+    ))
+    store, flow, worker, governor = runtime.store, runtime.flow, runtime.worker, runtime.governor
+    desk = runtime.desk
+    telegram = runtime.registry.channel("channel.telegram")
+    telegram.config.update({
         "base_url": f"http://127.0.0.1:{channel_port}", "secrets": secrets,
-        "http": PinnedHttpClient(), "allow_private": True,
+        "http": http, "allow_private": True,
     })
-    effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
-    desk = ApprovalDesk(
-        ready.app, telegram, governor._open_request, governor._mark_executed,
-        registries=ready.started.registries, effects=effects,
-    )
-    desk.connection = ChannelConnection(
-        id=connection_id, kind="channel.telegram", name="desk", adapter="channel.telegram",
-        secret_refs={"bot_token": f"secret://{bot_ref}", "webhook_secret": f"secret://{hook_ref}"},
-    )
-    drafting = DraftingService(
-        None, OllamaProvider({
-            "base_url": f"http://127.0.0.1:{model_port}", "model": "local",
-            "http": PinnedHttpClient(),
-        }),
-    )
-    flow = FlowService(
-        flows, store, ready.started.registries, governor, effects, network, drafting, desk,
-        modules=ready.started.modules,
-    )
-    worker = RuntimeWorker(
-        Host(ready.started.adapters, store, flow), flow, organisations=(ctx,),
-    )
+    network = runtime.registry.network("x.network")
+    network.config.update({
+        "store": store, "api": api, "journal": runtime.journal, "flows": runtime.flows,
+    })
+    decisions = PostgresDecisionLog(config)
     mentions = XMentionService(api, None, None, None, None, None, None, store)  # type: ignore[arg-type]
     await api.sim_seed_account(ctx, "madeup")
     started = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
