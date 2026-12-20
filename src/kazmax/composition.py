@@ -348,7 +348,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         directory, registry, modules=needs.modules,
     )
     host = Host(
-        registry, store, flow, clock=needs.clock, wake=wake,
+        registry, store, flow, effects, clock=needs.clock, wake=wake,
     )
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,

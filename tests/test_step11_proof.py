@@ -706,3 +706,52 @@ async def _desk_routing(ready) -> None:
     four_ctx = _ctx(str(four), str(w4), "four")
     with pytest.raises(PolicyRefused):
         await directory.desk_for(four_ctx)
+
+
+def test_one_settle_runs_through_the_composition(ready) -> None:
+    """K2: the Host gets the effect service, so one settle works through it."""
+    run(_one_settle(ready))
+
+
+async def _one_settle(ready) -> None:
+    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazmax.modules.networks.x.adapters.simulator import FakeX
+
+    tenant, workspace = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'settle-{str(tenant)[-12:]}', 'Settle', 'تسوية', 'company')"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'w-{str(workspace)[-12:]}', 'W', 'و')"
+    )
+    registry = build_registry(ready.started.modules, ready.started.registries, {
+        "database": ready.app, "http": PinnedHttpClient(), "secrets": ready.vault,
+        "allow_private": True,
+    })
+    runtime = build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries,
+        modules=ready.started.modules, secrets=ready.vault, models=object(),
+        policies=object(), moderation=object(), registry=registry,
+    ))
+    ctx = _ctx(str(tenant), str(workspace), "settle")
+    api = FakeX()
+    network = registry.network("x.network")
+    network.config.update({
+        "store": runtime.store, "api": api, "journal": runtime.journal,
+        "flows": runtime.flows,
+    })
+    await api.sim_seed_account(ctx, "madeup")
+    started = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
+    account = await network.finish_connect(ctx, started.state, "sim")
+    post = await api.sim_inject_post(ctx, "sam", "a post to settle")
+    effect = new_id()
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+        "request_digest, status, external_id) values "
+        f"('{effect}', '{tenant}', 'conversations.reply', '{account.id}', "
+        f"'settle-{effect}', 'digest', 'unknown', '{post.id}')"
+    )
+    settled = await runtime.host.settle(ctx, "x.network", account.id, effect)
+    assert str(settled.status) == "reconciled_done", settled.status
