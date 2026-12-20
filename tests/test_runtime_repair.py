@@ -63,7 +63,84 @@ from kazmax.modules.profiles.services.profiles import apply_profile, load_regist
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 from test_personal_path import _Rules
-from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
+from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create
+from test_start import run as _run
+
+
+class _Admin:
+    """The migrator's execute and fetch_text over one connection per event loop.
+
+    ``PostgresMigrator`` opens a connection for every call, and this file makes
+    thousands of calls, which exhausts the machine's ports. One connection per
+    running loop is kept and closed when that loop's run ends. Everything else
+    (apply, verify, pending) still goes to the real migrator.
+    """
+
+    def __init__(self) -> None:
+        self.migrator = None
+        self._loop = None
+        self._conn = None
+        self._lock = None
+
+    def __getattr__(self, name):
+        return getattr(self.migrator, name)
+
+    async def _connection(self):
+        from kazmax.modules.storage.adapters.postgres import _open
+
+        loop = asyncio.get_running_loop()
+        if loop is not self._loop:
+            # A new loop: the old loop's connection cannot be used here.
+            self._loop, self._conn, self._lock = loop, None, asyncio.Lock()
+        if self._conn is None or self._conn.closed:
+            self._conn = await _open(self.migrator.config)
+            await self._conn.set_autocommit(True)
+        return self._conn
+
+    async def execute(self, sql: str) -> None:
+        from kazmax.modules.storage.adapters.postgres import sql_statements
+
+        conn = await self._connection()
+        async with self._lock:
+            for statement in sql_statements(sql):
+                await conn.execute(statement)
+
+    async def fetch_text(self, sql: str) -> str:
+        conn = await self._connection()
+        async with self._lock:
+            cur = await conn.execute(sql)
+            row = await cur.fetchone()
+        if not row:
+            return ""
+        value = next(iter(row.values()))
+        if value is True:
+            return "t"
+        if value is False:
+            return "f"
+        if value is None:
+            return ""
+        return str(value)
+
+    async def close(self) -> None:
+        conn, self._conn = self._conn, None
+        self._loop = None
+        if conn is not None and not conn.closed:
+            await conn.close()
+
+
+_ADMIN = _Admin()
+
+
+def run(coro):
+    """Run *coro* on a usable loop, and close the administrator connection after it."""
+
+    async def closing():
+        try:
+            return await coro
+        finally:
+            await _ADMIN.close()
+
+    return _run(closing())
 
 _CONTAINER = f"kazmax-pg18-repair-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000f1"
@@ -148,7 +225,8 @@ def ready():
         run(migrator.execute("grant execute on all functions in schema public to kazmax_app"))
         vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
-        yield SimpleNamespace(migrator=migrator, started=started, app=app, vault=vault)
+        _ADMIN.migrator = migrator
+        yield SimpleNamespace(migrator=_ADMIN, started=started, app=app, vault=vault)
     finally:
         if target.owned:
             subprocess.run(["docker", "stop", target.container], capture_output=True, check=False)
