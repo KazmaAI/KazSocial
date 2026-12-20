@@ -10,11 +10,17 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import KillSwitchEngaged
 from kazmax.kernel.ids import TenantId
+from kazmax.modules.conversations.ports import (
+    IntakeClaim, IntakeWorkStatus, InteractionId,
+)
+from kazmax.modules.flows.services.loop import FlowService
+from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.worker import RuntimeWorker
 from test_start import run
 
@@ -53,29 +59,50 @@ class _Host:
         self.upcoming: dict[str, datetime | None] = {}
         self.open = True
         self.drained: list[tuple[str, str]] = []
+        self.passes = 0
+        self.queries = 0
+        self.queries_seen: list[str] = []
         self.fail: set[str] = set()
+        self.fail_due: set[str] = set()
+        self.fail_next: set[str] = set()
         self.stop_switch: set[str] = set()
         self.hold: dict[str, asyncio.Event] = {}
         self.started: dict[str, asyncio.Event] = {}
+        self.cancelled: list[tuple[str, str]] = []
+        self.leases: list[float] = []
 
     async def due_accounts(self, ctx):
-        return self.due.get(str(ctx.tenant_id), ())
+        tenant = str(ctx.tenant_id)
+        self.queries += 1
+        self.queries_seen.append(tenant)
+        if tenant in self.fail_due:
+            raise RuntimeError("the intake store failed")
+        return self.due.get(tenant, ())
 
     async def next_work_at(self, ctx):
-        return self.upcoming.get(str(ctx.tenant_id))
+        tenant = str(ctx.tenant_id)
+        if tenant in self.fail_next:
+            raise RuntimeError("the due time failed")
+        return self.upcoming.get(tenant)
 
     async def account_open(self, ctx, account) -> bool:
         return self.open
 
-    async def drain(self, ctx, account) -> int:
+    async def drain(self, ctx, account, *, lease_s: float = 60.0) -> int:
         tenant = str(ctx.tenant_id)
+        self.passes += 1
+        self.leases.append(lease_s)
         if tenant in self.stop_switch:
             raise KillSwitchEngaged("tenant")
         if tenant in self.fail:
             raise RuntimeError("drafting failed")
         if tenant in self.hold:
             self.started.setdefault(tenant, asyncio.Event()).set()
-            await self.hold[tenant].wait()
+            try:
+                await self.hold[tenant].wait()
+            except asyncio.CancelledError:
+                self.cancelled.append((tenant, str(account)))
+                raise
         self.drained.append((tenant, str(account)))
         return 1
 
@@ -137,14 +164,16 @@ def test_a_closed_account_keeps_its_work() -> None:
 
 def test_the_stop_switch_keeps_the_unit() -> None:
     async def scenario() -> None:
+        clock = _Clock()
         host, flows = _Host(), _Flows()
-        worker = RuntimeWorker(host, flows, clock=_Clock())
+        worker = RuntimeWorker(host, flows, clock=clock)
         ctx = _ctx()
         host.stop_switch = {str(ctx.tenant_id)}
         worker.wake(ctx, "kept-1")
         await worker.pass_once()
         assert host.drained == []
         host.stop_switch = set()
+        clock.advance(5)
         await worker.pass_once()
         assert host.drained == [(str(ctx.tenant_id), "kept-1")]
 
@@ -187,5 +216,443 @@ def test_stop_finishes_the_unit_and_runs_no_new_one() -> None:
         worker.wake(ctx, "never-1")
         await asyncio.sleep(0.05)
         assert host.drained == [(str(ctx.tenant_id), "held-1")]
+
+    run(scenario())
+
+
+async def _turns(count: int = 50) -> None:
+    for _ in range(count):
+        await asyncio.sleep(0)
+
+
+async def _until(condition, limit: int = 1000) -> None:
+    for _ in range(limit):
+        if condition():
+            return
+        await asyncio.sleep(0)
+    raise AssertionError("the condition never happened")
+
+
+def test_start_walks_every_organisation_from_storage() -> None:
+    """W2: a restart serves stored work at once, and a new organisation needs no restart."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        first, second, third = _ctx(), _ctx(), _ctx()
+        known = [first.tenant_id, second.tenant_id]
+
+        async def tenants():
+            return tuple(known)
+
+        worker = RuntimeWorker(host, flows, tenants=tenants)
+        worker.start()
+        await _until(lambda: {str(first.tenant_id), str(second.tenant_id)} <= set(host.queries_seen))
+        known.append(third.tenant_id)
+        worker.wake(first, None)
+        await _until(lambda: str(third.tenant_id) in host.queries_seen)
+        await worker.stop()
+
+    run(scenario())
+
+
+def test_a_due_card_wakes_the_worker_after_a_quiet_period() -> None:
+    """W1: next_due includes stored completions and cards, so the loop wakes for them."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        worker = RuntimeWorker(host, flows, clock=clock)
+        ctx = _ctx()
+        due = clock.now + timedelta(seconds=45)
+        host.upcoming = {str(ctx.tenant_id): due}
+        worker = RuntimeWorker(host, flows, clock=clock, organisations=(ctx,))
+        worker.start()
+        await _until(lambda: flows.resumed)
+        assert worker.next_due() == due
+        await _turns()
+        assert len(flows.resumed) == 1, "the worker passed while nothing was due"
+        clock.advance(45)
+        worker.wake(ctx)
+        await _until(lambda: len(flows.resumed) == 2)
+        await worker.stop()
+
+    run(scenario())
+
+
+def test_blocked_and_stopped_work_does_not_spin_for_an_hour() -> None:
+    """W3: closed and stopped work waits its own retry instead of passing in a tight loop."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        host.open = False
+        worker = RuntimeWorker(host, flows, clock=clock)
+        closed, stopped = _ctx(), _ctx()
+        host.stop_switch = {str(stopped.tenant_id)}
+        past = clock.now - timedelta(seconds=60)
+        host.upcoming = {str(closed.tenant_id): past, str(stopped.tenant_id): past}
+        worker.wake(closed, "closed-1")
+        worker.wake(stopped, "stopped-1")
+        worker.start()
+        await _until(lambda: len(flows.resumed) >= 2)
+        await _turns(100)
+        assert host.passes <= 2, host.passes
+        clock.advance(3600)
+        worker.wake(closed)
+        worker.wake(stopped)
+        await _until(lambda: len(flows.resumed) >= 4)
+        await _turns(100)
+        assert host.passes <= 4, host.passes
+        assert host.queries <= 12, host.queries
+        await worker.stop()
+
+    run(scenario())
+
+
+def test_one_failing_organisation_does_not_stop_the_others() -> None:
+    """W5: a failure outside a claim is isolated, and repeats wait longer."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        bad, good = _ctx(), _ctx()
+        host.fail_due = {str(bad.tenant_id)}
+        host.due = {str(bad.tenant_id): ("bad-1",), str(good.tenant_id): ("good-1",)}
+        worker = RuntimeWorker(host, flows, clock=clock, organisations=(bad, good))
+        await worker.pass_once()
+        assert [tenant for tenant, _ in host.drained] == [str(good.tenant_id)]
+        organisation = worker._organisations[str(bad.tenant_id)]
+        assert organisation.retry_at == clock.now + timedelta(seconds=5)
+        first = organisation.retry_at
+        await worker.pass_once()
+        assert organisation.retry_at == first, "the retry ran before its time"
+        clock.advance(5)
+        await worker.pass_once()
+        assert organisation.retry_at == clock.now + timedelta(seconds=10)
+        host.fail_due = set()
+        clock.advance(10)
+        await worker.pass_once()
+        assert str(bad.tenant_id) in [tenant for tenant, _ in host.drained]
+
+    run(scenario())
+
+
+def test_a_due_time_that_fails_is_isolated_and_retried() -> None:
+    """W5: next_work_at of one organisation failing does not hide another's due time."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        bad, good = _ctx(), _ctx()
+        host.fail_next = {str(bad.tenant_id)}
+        due = clock.now + timedelta(seconds=30)
+        host.upcoming = {str(good.tenant_id): due}
+        worker = RuntimeWorker(host, flows, clock=clock)
+        worker.wake(bad, "bad-1")
+        worker.wake(good, "good-1")
+        await worker.pass_once()
+        assert worker.next_due() == clock.now + timedelta(seconds=5)
+        assert worker._organisations[str(bad.tenant_id)].retry_at is not None
+        host.fail_next = set()
+        clock.advance(5)
+        await worker.pass_once()
+        assert worker.next_due() == due, "the good organisation's due time was lost"
+
+    run(scenario())
+
+
+def test_a_pass_serves_a_second_organisation_before_a_busy_one_drains() -> None:
+    """W4: A has 500 waiting and B has 1; one rotation serves B."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        busy, quiet = _ctx(), _ctx()
+        worker = RuntimeWorker(host, flows, clock=_Clock())
+        worker.wake(busy, "busy-1")
+        worker.wake(quiet, "quiet-1")
+        await worker.pass_once()
+        assert (str(quiet.tenant_id), "quiet-1") in host.drained
+        assert sum(1 for tenant, _ in host.drained if tenant == str(busy.tenant_id)) == 1
+        assert host.leases and host.leases[0] == 60.0
+
+    run(scenario())
+
+
+def test_stop_cancels_and_gives_back_a_unit_that_does_not_finish() -> None:
+    """W7: stop waits a bounded time, cancels, and a second start works."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        worker = RuntimeWorker(host, flows, clock=_Clock(), stop_timeout_s=0.2)
+        ctx = _ctx()
+        hold = asyncio.Event()
+        host.hold = {str(ctx.tenant_id): hold}
+        worker.wake(ctx, "held-1")
+        worker.start()
+        await asyncio.wait_for(host.started.setdefault(str(ctx.tenant_id), asyncio.Event()).wait(), 10)
+        await worker.stop()
+        assert host.cancelled == [(str(ctx.tenant_id), "held-1")]
+        assert host.drained == []
+        host.hold = {}
+        worker.wake(ctx, "again-1")
+        worker.start()
+        await _until(lambda: host.drained == [(str(ctx.tenant_id), "again-1")])
+        await worker.stop()
+
+    run(scenario())
+
+
+class _Leased:
+    """One claimed intake row. The test moves the lease clock by hand."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.token = None
+        self.status = "pending"
+        self.expires = 0.0
+        self.revoked = False
+        self.finished: list = []
+        self.released: list = []
+
+    async def claim_intake_work(self, ctx, account_id, skip, *, lease_s=60.0):
+        if self.status == "done":
+            return None
+        if self.status == "claimed" and self.expires > self.now:
+            return None
+        self.token = uuid4()
+        self.status, self.expires = "claimed", self.now + lease_s
+        return IntakeClaim(
+            interaction_id=InteractionId(uuid4()), token=self.token,
+            expires_at=datetime.now(timezone.utc), attempts=0,
+        )
+
+    async def renew_intake_work(self, ctx, claim, *, lease_s=60.0):
+        if self.revoked:
+            self.expires = self.now
+            return False
+        if self.status != "claimed" or self.token != claim.token or self.expires <= self.now:
+            return False
+        self.expires = self.now + lease_s
+        return True
+
+    async def finish_intake_work(self, ctx, claim):
+        if self.status != "claimed" or self.token != claim.token:
+            return False
+        self.finished.append(claim.token)
+        self.status = "done"
+        return True
+
+    async def release_intake_work(self, ctx, claim, *, retry=True, error=""):
+        self.released.append(claim.token)
+        if self.status != "claimed" or self.token != claim.token:
+            return None
+        self.status = "pending"
+        return IntakeWorkStatus.PENDING
+
+    async def release_interaction_text(self, ctx, interaction_id):
+        pass
+
+    async def get_interaction(self, ctx, interaction_id):
+        return SimpleNamespace(id=interaction_id, deleted_on_network_at=None, person_id=None)
+
+
+class _SlowDraft:
+    """The first run waits; the second returns. A cancelled first run is recorded."""
+
+    def __init__(self) -> None:
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+        self.runs = 0
+        self.cancelled = 0
+
+    async def run(self, ctx, interaction_id):
+        self.runs += 1
+        if self.runs == 1:
+            self.entered.set()
+            try:
+                await self.release.wait()
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
+
+
+def test_a_lost_claim_stops_the_slow_draft() -> None:
+    """W6: a claim is renewed while its item runs; a lost renewal stops it, and only the holder finishes."""
+
+    async def scenario() -> None:
+        store, flows = _Leased(), _SlowDraft()
+        host = Host(SimpleNamespace(), store, flows)
+        first = asyncio.create_task(host.drain(_ctx(), "acct", lease_s=0.3))
+        await asyncio.wait_for(flows.entered.wait(), 10)
+        store.revoked = True
+        store.now = 10.0
+        second = asyncio.create_task(host.drain(_ctx(), "acct", lease_s=0.3))
+        await asyncio.wait_for(second, 10)
+        await asyncio.wait_for(first, 10)
+        assert flows.cancelled == 1, "the slow draft was not stopped"
+        assert flows.runs == 2
+        assert store.status == "done"
+        assert len(store.finished) == 1, store.finished
+
+    run(scenario())
+
+
+def test_a_cancelled_unit_gives_its_claim_back() -> None:
+    """W7: a cancelled drain releases the claim, so nothing stays claimed."""
+
+    async def scenario() -> None:
+        store, flows = _Leased(), _SlowDraft()
+        host = Host(SimpleNamespace(), store, flows)
+        task = asyncio.create_task(host.drain(_ctx(), "acct"))
+        await asyncio.wait_for(flows.entered.wait(), 10)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert store.status == "pending"
+        assert len(store.released) == 1
+
+    run(scenario())
+
+
+class _DueSession:
+    def __init__(self, completion, expiry) -> None:
+        self.completion = completion
+        self.expiry = expiry
+
+    async def fetch_value(self, sql, params):
+        return self.completion if "completion" in sql else self.expiry
+
+
+class _DueDatabase:
+    def __init__(self, completion, expiry) -> None:
+        self.completion = completion
+        self.expiry = expiry
+
+    async def transaction(self, ctx, work):
+        return await work(_DueSession(self.completion, self.expiry))
+
+
+class _DueStore:
+    def __init__(self, card, completion, expiry) -> None:
+        self.card = card
+        self.config = {"database": _DueDatabase(completion, expiry)}
+
+    async def next_card_attempt_at(self, ctx):
+        return self.card
+
+
+def test_resume_time_is_the_earliest_of_every_store() -> None:
+    """W1: cards, completions and approval expiry are all asked, through their owners."""
+
+    async def scenario() -> None:
+        now = datetime.now(timezone.utc)
+        service = FlowService(_DueStore(
+            now + timedelta(seconds=30), now + timedelta(seconds=10), now + timedelta(seconds=20),
+        ))
+        assert await service._next_resume_at(_ctx()) == now + timedelta(seconds=10)
+        empty = FlowService(_DueStore(None, None, None))
+        assert await empty._next_resume_at(_ctx()) is None
+
+    run(scenario())
+
+
+class _Conversations:
+    def __init__(self, moment) -> None:
+        self.moment = moment
+
+    async def next_intake_work_at(self, ctx):
+        return self.moment
+
+
+class _ResumeFlows:
+    def __init__(self, moment) -> None:
+        self.moment = moment
+
+    async def _next_resume_at(self, ctx):
+        return self.moment
+
+
+def test_next_work_is_the_earliest_of_every_store() -> None:
+    """W1: the host asks intake and the flow's stored work, and takes the earliest."""
+
+    async def scenario() -> None:
+        now = datetime.now(timezone.utc)
+        later = now + timedelta(seconds=60)
+        sooner = now + timedelta(seconds=5)
+        host = Host(SimpleNamespace(), _Conversations(later), _ResumeFlows(sooner))
+        assert await host.next_work_at(_ctx()) == sooner
+        host = Host(SimpleNamespace(), _Conversations(later), _ResumeFlows(None))
+        assert await host.next_work_at(_ctx()) == later
+        host = Host(SimpleNamespace(), _Conversations(None), _ResumeFlows(None))
+        assert await host.next_work_at(_ctx()) is None
+
+    run(scenario())
+
+
+class _Backlog:
+    """Many claimable items, then none. Each claim can cost the test clock."""
+
+    def __init__(self, count: int) -> None:
+        self.left = count
+        self.step = lambda: None
+
+    async def claim_intake_work(self, ctx, account_id, skip, *, lease_s=60.0):
+        if self.left == 0:
+            return None
+        self.left -= 1
+        self.step()
+        return IntakeClaim(
+            interaction_id=InteractionId(uuid4()), token=uuid4(),
+            expires_at=datetime.now(timezone.utc), attempts=0,
+        )
+
+    async def renew_intake_work(self, ctx, claim, *, lease_s=60.0):
+        return True
+
+    async def finish_intake_work(self, ctx, claim):
+        return True
+
+    async def release_intake_work(self, ctx, claim, *, retry=True, error=""):
+        return IntakeWorkStatus.PENDING
+
+    async def release_interaction_text(self, ctx, interaction_id):
+        pass
+
+    async def get_interaction(self, ctx, interaction_id):
+        return SimpleNamespace(id=interaction_id, deleted_on_network_at=None, person_id=None)
+
+
+class _CountingFlows:
+    def __init__(self) -> None:
+        self.ran = 0
+
+    async def run(self, ctx, interaction_id):
+        self.ran += 1
+
+
+def test_one_unit_hands_on_a_bounded_number_then_yields() -> None:
+    """W4: a thousand waiting items do not hold the pass; one unit is a small fixed number."""
+
+    async def scenario() -> None:
+        store, flows = _Backlog(500), _CountingFlows()
+        host = Host(SimpleNamespace(), store, flows)
+        handed = await host.drain(_ctx(), "acct", budget_s=None)
+        assert handed == 10
+        assert flows.ran == 10
+        assert store.left == 490, "the unit did not stop at its bound"
+        assert await host.drain(_ctx(), "acct", budget_s=None) == 10
+
+    run(scenario())
+
+
+def test_a_unit_stops_at_its_time_budget() -> None:
+    """W4: a slow item ends the unit at the budget, not at the backlog's end."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        store, flows = _Backlog(500), _CountingFlows()
+        store.step = lambda: clock.advance(3)
+        host = Host(SimpleNamespace(), store, flows, clock=clock)
+        handed = await host.drain(_ctx(), "acct", budget_s=5.0)
+        assert handed == 2
 
     run(scenario())

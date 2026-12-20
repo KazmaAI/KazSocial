@@ -9,13 +9,19 @@ others.
 Contract:
 
 * ``wake(ctx, account_id=None)`` records a unit (an organisation, and the
-  account whose work it is) and returns. It is synchronous.
-* ``pass_once()`` runs one fair pass and returns how many units ran.
-* ``next_due()`` is the time of the earliest stored retry or claim lease, or
+  account whose work it is) and returns. It is synchronous. It also clears
+  that organisation's backoff: a wake means something changed.
+* ``pass_once()`` runs one fair pass and returns how many units ran. A unit is
+  bounded: the Host hands on a fixed number of items, then yields.
+* ``next_due()`` is the earliest stored retry, claim lease or blocked time, or
   None when the worker waits for a wake.
-* ``start()`` runs passes in a background task of this loop.
-* ``stop()`` runs no new unit; the current unit finishes or gives back what
-  it holds.
+* ``start()`` runs passes in a background task of this loop. The first pass
+  runs at once, so stored work after a restart does not wait for a wake.
+* ``stop()`` runs no new unit. It waits a bounded time for the current unit,
+  then cancels it and gives its claim back.
+
+Every organisation is served on its own: a failure in one sets it aside with
+an increasing delay and the pass goes on with the rest.
 """
 
 from __future__ import annotations
@@ -25,26 +31,41 @@ import logging
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 from kazmax.kernel.base import tenantless
+from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import KillSwitchEngaged
+from kazmax.kernel.ids import TenantId
 
 logger = logging.getLogger(__name__)
 
 #: A unit whose account is closed (module off, disconnected) is not claimed again
 #: for this long; its work stays stored.
 _CLOSED_RETRY_S = 60.0
-#: An organisation that failed outside a claim waits this long before a new pass.
+#: An organisation that failed outside a claim waits this long before a new pass,
+#: doubling up to the cap while it keeps failing.
 _FAILED_RETRY_S = 5.0
+_FAILED_RETRY_MAX_S = 300.0
+#: The stop switch gave a unit back: look again soon. A release also wakes the worker.
+_STOPPED_RETRY_S = 5.0
+#: A due time already in the past is retried after this, never in a tight loop.
+_MIN_RETRY_S = 1.0
+#: stop() waits this long for the running unit, then cancels it and gives it back.
+_STOP_TIMEOUT_S = 30.0
+
+#: The actor of the worker's own organisation walk. It is system work under a tenant.
+_SYSTEM_ACTOR = UUID("00000000-0000-0000-0000-0000000000ff")
 
 
 @dataclass
 class _Organisation:
-    """One organisation's queued units, and when it may run again."""
+    """One organisation's queued units, when it may run again, and its failures."""
 
     ctx: object
     units: deque = field(default_factory=deque)
     retry_at: datetime | None = None
+    failures: int = 0
 
 
 class RuntimeWorker:
@@ -52,11 +73,14 @@ class RuntimeWorker:
 
     def __init__(
         self, host, flows, *, organisations=(), clock=None, lease_s: float = 60.0,
+        tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S,
     ) -> None:
         self._host = host
         self._flows = flows
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lease_s = lease_s
+        self._tenants = tenants
+        self._stop_timeout_s = stop_timeout_s
         self._organisations: dict[str, _Organisation] = {}
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
@@ -64,12 +88,14 @@ class RuntimeWorker:
         self._task: asyncio.Task | None = None
         self._stopping = False
         self._next_due: datetime | None = None
+        self._first_pass = True
         for ctx in organisations:
             self._organisation(ctx)
 
     def wake(self, ctx, account_id=None) -> None:
-        """A request stored something. Record the unit and return."""
+        """A request stored something, or a switch was released. Record it and return."""
         organisation = self._organisation(ctx)
+        organisation.retry_at = None
         if account_id not in organisation.units:
             organisation.units.append(account_id)
         self._wakeup.set()
@@ -85,14 +111,28 @@ class RuntimeWorker:
             organisation.ctx = ctx
         return organisation
 
+    def _system_context(self, tenant_id) -> Context:
+        return Context(
+            tenant_id=TenantId(tenant_id), actor=Actor(ActorKind.SYSTEM, _SYSTEM_ACTOR),
+            trace_id="worker",
+        )
+
+    async def _discover(self) -> None:
+        """Add every organisation storage names, so a restart or a new one needs no wake."""
+        if self._tenants is None:
+            return
+        for tenant_id in await self._tenants():
+            self._organisation(self._system_context(tenant_id))
+
     @tenantless
     async def pass_once(self) -> int:
-        """One fair pass: at most one unit per organisation, in rotation.
+        """One fair pass: at most one bounded unit per organisation, in rotation.
 
         A unit runs completion processing (which drains cards too) and then the
         pending intake work of its account. An organisation that is stopped or
         fails is set aside until its retry; the pass goes on with the rest.
         """
+        await self._discover()
         done = 0
         now = self._clock()
         for key in list(self._order):
@@ -103,54 +143,95 @@ class RuntimeWorker:
                 continue
             self._order.remove(key)
             self._order.append(key)
-            if not organisation.units:
-                for account in await self._host.due_accounts(organisation.ctx):
-                    blocked_until = self._blocked.get((key, str(account)))
-                    if blocked_until is None or blocked_until <= now:
-                        organisation.units.append(account)
-            if not organisation.units:
-                organisation.units.append(None)
-            unit = organisation.units.popleft()
             try:
-                done += await self._run_unit(organisation.ctx, unit)
-                organisation.retry_at = None
-            except KillSwitchEngaged as exc:
-                organisation.units.appendleft(unit)
-                organisation.retry_at = None
-                logger.warning(
-                    "The worker keeps its work while the switch is engaged: %s", exc.scope,
+                done += await self._serve(key, organisation, now)
+            except Exception as exc:  # one organisation never ends the pass
+                organisation.failures += 1
+                organisation.retry_at = now + timedelta(
+                    seconds=self._failure_delay(organisation.failures),
                 )
-            except Exception as exc:
-                organisation.units.appendleft(unit)
-                organisation.retry_at = now + timedelta(seconds=_FAILED_RETRY_S)
                 logger.warning(
                     "The worker's organisation failed: %s", type(exc).__name__,
                 )
         self._next_due = await self._earliest_due()
         return done
 
-    async def _run_unit(self, ctx, account_id) -> int:
+    async def _serve(self, key: str, organisation: _Organisation, now: datetime) -> int:
+        """One organisation's unit. Every call to it is inside this method's guard."""
+        if not organisation.units:
+            for account in await self._host.due_accounts(organisation.ctx):
+                blocked_until = self._blocked.get((key, str(account)))
+                if blocked_until is None or blocked_until <= now:
+                    organisation.units.append(account)
+        unit = organisation.units.popleft() if organisation.units else None
+        try:
+            done, retry_at = await self._run_unit(organisation.ctx, unit)
+        except KillSwitchEngaged as exc:
+            organisation.units.appendleft(unit)
+            organisation.retry_at = now + timedelta(seconds=_STOPPED_RETRY_S)
+            logger.warning(
+                "The worker keeps its work while the switch is engaged: %s", exc.scope,
+            )
+            return 0
+        except Exception as exc:
+            organisation.units.appendleft(unit)
+            organisation.failures += 1
+            organisation.retry_at = now + timedelta(
+                seconds=self._failure_delay(organisation.failures),
+            )
+            logger.warning(
+                "The worker's organisation failed: %s", type(exc).__name__,
+            )
+            return 0
+        organisation.retry_at = retry_at
+        if retry_at is None:
+            organisation.failures = 0
+        return done
+
+    def _failure_delay(self, failures: int) -> float:
+        """An increasing wait for repeated failures: 5, 10, 20, ... up to five minutes."""
+        return min(_FAILED_RETRY_S * 2.0 ** max(failures - 1, 0), _FAILED_RETRY_MAX_S)
+
+    async def _run_unit(self, ctx, account_id) -> tuple[int, datetime | None]:
+        """One bounded unit. Returns what it ran and when it may run again."""
         done = 0
         resume = getattr(self._flows, "_resume_completed", None)
         if resume is not None:
             done += int(await resume(ctx) or 0)
         if account_id is None:
-            return done
+            return done, None
         if not await self._host.account_open(ctx, account_id):
-            self._blocked[(str(ctx.tenant_id), str(account_id))] = (
-                self._clock() + timedelta(seconds=_CLOSED_RETRY_S)
-            )
-            return done
+            until = self._clock() + timedelta(seconds=_CLOSED_RETRY_S)
+            self._blocked[(str(ctx.tenant_id), str(account_id))] = until
+            return done, until
         self._blocked.pop((str(ctx.tenant_id), str(account_id)), None)
-        done += int(await self._host.drain(ctx, account_id) or 0)
-        return done
+        done += int(await self._host.drain(ctx, account_id, lease_s=self._lease_s) or 0)
+        return done, None
 
     async def _earliest_due(self) -> datetime | None:
         earliest = None
+        now = self._clock()
         for organisation in self._organisations.values():
-            candidates = [organisation.retry_at, await self._host.next_work_at(organisation.ctx)]
+            candidates = [organisation.retry_at]
+            if organisation.retry_at is None or organisation.retry_at <= now:
+                try:
+                    candidates.append(await self._host.next_work_at(organisation.ctx))
+                except Exception as exc:  # one organisation's store never hides the rest
+                    organisation.failures += 1
+                    floor = now + timedelta(seconds=self._failure_delay(organisation.failures))
+                    organisation.retry_at = floor
+                    candidates.append(floor)
+                    logger.warning(
+                        "The worker could not read an organisation's due work: %s",
+                        type(exc).__name__,
+                    )
             for moment in candidates:
-                if moment is not None and (earliest is None or moment < earliest):
+                if moment is None:
+                    continue
+                # Due work that made no progress is retried shortly, not in a tight loop.
+                if moment <= now:
+                    moment = now + timedelta(seconds=_MIN_RETRY_S)
+                if earliest is None or moment < earliest:
                     earliest = moment
         return earliest
 
@@ -165,26 +246,34 @@ class RuntimeWorker:
         if self._task is not None:
             return
         self._stopping = False
+        self._first_pass = True
         self._task = asyncio.get_running_loop().create_task(self._run())
 
     @tenantless
     async def stop(self) -> None:
-        """Run no new unit. The current one finishes or gives back what it holds."""
+        """Run no new unit. Wait a bounded time, then cancel and give back what holds."""
         self._stopping = True
         self._wakeup.set()
         task, self._task = self._task, None
-        if task is not None:
+        if task is None or task.done():
+            return
+        try:
+            await asyncio.wait_for(asyncio.shield(task), self._stop_timeout_s)
+        except TimeoutError:
+            task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
     async def _run(self) -> None:
         while not self._stopping:
-            try:
-                await asyncio.wait_for(self._wakeup.wait(), self._wait_seconds())
-            except TimeoutError:
-                pass
-            self._wakeup.clear()
-            if self._stopping:
-                return
+            if not self._first_pass:
+                try:
+                    await asyncio.wait_for(self._wakeup.wait(), self._wait_seconds())
+                except TimeoutError:
+                    pass
+                self._wakeup.clear()
+                if self._stopping:
+                    return
+            self._first_pass = False
             try:
                 await self.pass_once()
             except Exception as exc:  # a pass never ends the loop

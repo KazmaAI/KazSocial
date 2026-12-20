@@ -211,6 +211,10 @@ class FlowStorePort(Port):
         """Waiting runs whose cards are not all sent and whose next attempt is due."""
 
     @abstractmethod
+    async def next_card_attempt_at(self, ctx: Context) -> datetime | None:
+        """When the earliest unsent card is due, or None. A run with no stored time is due now."""
+
+    @abstractmethod
     async def record_card_fault(
         self, ctx: Context, run_id: FlowRunId, *, attempts: int,
         next_attempt_at: datetime, error: str,

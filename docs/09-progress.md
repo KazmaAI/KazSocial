@@ -11,8 +11,16 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 20 Dec 2026, on branch `modules-step-5`.
-Step 15 part B is under way. The first repair commit is in, and two more
-repairs followed it: a pool release wakes its waiter before it expires the
+Step 15 part B is under way. The worker was repaired after the review of
+473b5a8 and 548fb05: it wakes for every store that keeps due work (cards,
+approval completions and approval expiries, each through its owner's
+function), walks every organisation from storage at start so a restart needs
+no wake, gives blocked and stopped work its own retry instead of spinning,
+bounds each unit by a fixed item count and a time budget, isolates one
+failing organisation, renews a claim while its item runs (and stops the item
+when the renewal fails), and stops with a bounded wait that cancels and gives
+the claim back. Two more repairs came before it: a pool release wakes its
+waiter before it expires the
 connection, so a slow, failed or cancelled close is not the caller's error;
 and intake writes people and threads in one fixed order (external id), so two
 workers with the same batch in another order cannot deadlock. The Postgres pool
@@ -26,13 +34,18 @@ app itself refused is settled, and its run is marked with the reason instead
 of being drained for ever. A role grant or delegation that confers
 `approval.decide` has the desk's `reviewers_changed` event (the same path as a
 new link); its role and delegation stores are still stubs, so nothing raises it
-in production yet. 2,376 tests. The
+in production yet. 2,389 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
 worker split (`RuntimeWorker`: start, stop, one pass, what is due next,
 fair across organisations), and the one-transaction intake. Then groups 2
-to 6 of t15b.md.
+to 6 of t15b.md. The worker's worst case between a due time and its work is
+one pass plus one rotation: after a pass every organisation's next time is
+the minimum of its retry, its blocked time, its claim lease and its stores'
+next due times, and the pass waits exactly that long (never less than one
+second when a due time is already past). A wake runs a pass at once, so the
+release of a switch or a reopened account is served without waiting.
 
 The record of the pass before it:
 
@@ -750,7 +763,7 @@ reads this table: every item appears once, and every test it names exists.
 | Third 15 | settled | A desk refuses a different connection instead of swapping it, and a verified webhook's messages are handled on the connection captured at verification. | test_a_desk_is_bound_to_one_connection |
 | Third 16 | partly | The record refuses an interaction deleted on its network, the final gate re-reads it, intake skips one, and the matrix's deleted cell sends nothing on every route. Missing: cancelling pending work when a deletion arrives. | test_a_matrix_cell_sends_nothing |
 | Third 17 | partly | The account is read again after an awaited fetch or webhook before anything is stored, and the connection and option are checked before each card send. Missing: the recheck is not in the same transaction as the write, and the pending-work drain has no generation. | test_a_removal_during_the_fetch_stores_nothing, test_a_card_is_not_sent_after_the_connection_is_disabled |
-| Third 18 | settled | A webhook that fails its signature check does not resume approved work, and no request path runs completion work at all: poll, webhook and the desk's receive only store and wake, and the worker runs completions, cards and pending intake. | test_a_bad_webhook_does_not_resume_waiting_work, test_a_request_path_only_stores_and_wakes, test_a_pass_serves_every_organisation_once |
+| Third 18 | settled | A webhook that fails its signature check does not resume approved work, and no request path runs completion work at all: poll, webhook and the desk's receive only store and wake, and the worker runs completions, cards and pending intake. The worker wakes for each of those stores and walks every organisation from storage at start. | test_a_bad_webhook_does_not_resume_waiting_work, test_a_request_path_only_stores_and_wakes, test_a_pass_serves_every_organisation_once, test_a_due_card_wakes_the_worker_after_a_quiet_period, test_start_walks_every_organisation_from_storage |
 | Third 19 | settled | Reconciliation refuses an effect whose kind the account's network does not declare, before any adapter is asked. | test_a_channel_card_is_not_reconciled_through_a_network |
 | Third 20 | open | Not addressed: SQL can enable an extra module without its inputs. | - |
 | Third 21 | open | Not addressed: a deliberate enable can skip a dependency check. | - |
@@ -766,7 +779,7 @@ reads this table: every item appears once, and every test it names exists.
 | Third 31 | open | Not addressed: the staff-channel instructions contradict the pure-method contract. | - |
 | Third 32 | settled | The desk parses one linking code from the text or the command and redeems that, never the whole message. | test_a_link_command_redeems_its_code_not_the_command |
 | Third 33 | settled | A subject-scoped flow is refused at creation and update, a stored one is reported when it is skipped, and circuit scope matches the circuit that governs the interaction's use. | test_a_subject_scoped_flow_is_refused_when_it_is_created, test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use |
-| Third 34 | settled | A claim carries a token and a lease; only the holder renews, completes or gives it back, and an expired holder cannot finish over the new one. A failure retries after 1, 2, 4, ... seconds, then stays failed with its last error. The worker retries an idle account from the stored due time, with no new message. | test_an_expired_claim_cannot_finish_over_the_new_holder, test_failed_intake_work_retries_with_increasing_delays_then_stays_failed, test_an_idle_account_retries_without_a_new_message |
+| Third 34 | settled | A claim carries a token and a lease; only the holder renews, completes or gives it back, and an expired holder cannot finish over the new one. The runtime renews the lease while the item runs, stops the item when the renewal fails, and a cancelled unit gives its claim back. A failure retries after 1, 2, 4, ... seconds, then stays failed with its last error. The worker retries an idle account from the stored due time, with no new message. | test_an_expired_claim_cannot_finish_over_the_new_holder, test_failed_intake_work_retries_with_increasing_delays_then_stays_failed, test_an_idle_account_retries_without_a_new_message, test_a_lost_claim_stops_the_slow_draft, test_a_cancelled_unit_gives_its_claim_back |
 | Third 35 | settled | The whole batch is checked before any write, including that an interaction kind belongs to the account's network or is shared, and people, threads, interactions, work and the cursor are written in one transaction; a failure at the last step leaves none of them. | test_a_mixed_intake_batch_writes_nothing, test_a_failed_intake_write_leaves_no_person_or_thread |
 | Third 36 | open | Not addressed: add_module reports a computed proposal. | - |
 | Third 37 | open | Not addressed: profile success does not establish operability. | - |
@@ -1087,6 +1100,34 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part B, the worker repair after the review of
+  473b5a8 and 548fb05 (W1 to W7). `Host.next_work_at` now asks every store
+  that keeps due work through its owner: the intake work through
+  conversations, and the card retry, the approval completion and the pending
+  approval's expiry through the flow loop (`FlowService._next_resume_at`) (new
+  `kazmax_next_approval_completion_at` and `kazmax_next_approval_expiry`
+  functions, and `FlowStorePort.next_card_attempt_at`). `RuntimeWorker`
+  walks every organisation from `DatabasePort.tenant_ids` (`kazmax_tenant_ids`)
+  at start and on each pass, so a restart needs no wake and a new organisation
+  is picked up without one; gives blocked and stopped work its own retry
+  instead of spinning; bounds a unit (`Host.drain` hands on 10 items or 5
+  seconds, then yields); isolates one failing organisation with an increasing
+  delay; renews a claim while its item runs and cancels the item when the
+  renewal fails; and stops with a bounded wait that cancels the unit and gives
+  its claim back. Tests: `test_a_due_card_wakes_the_worker_after_a_quiet_period`,
+  `test_start_walks_every_organisation_from_storage`,
+  `test_blocked_and_stopped_work_does_not_spin_for_an_hour`,
+  `test_one_failing_organisation_does_not_stop_the_others`,
+  `test_a_due_time_that_fails_is_isolated_and_retried`,
+  `test_a_pass_serves_a_second_organisation_before_a_busy_one_drains`,
+  `test_one_unit_hands_on_a_bounded_number_then_yields`,
+  `test_a_unit_stops_at_its_time_budget`, `test_a_lost_claim_stops_the_slow_draft`,
+  `test_a_cancelled_unit_gives_its_claim_back`,
+  `test_resume_time_is_the_earliest_of_every_store`,
+  `test_next_work_is_the_earliest_of_every_store`,
+  `test_stop_cancels_and_gives_back_a_unit_that_does_not_finish`. The stop
+  switch test now advances its clock by the stopped retry. 2,389 tests. Not
+  pushed.
 - **20 Dec 2026**, step 15 part B, group 1 finished: the worker split and
   Third 34. `RuntimeWorker` (`runtime/services/worker.py`) is one worker for
   completion work, card work and pending intake: request paths only store and

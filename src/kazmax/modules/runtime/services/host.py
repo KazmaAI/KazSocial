@@ -9,6 +9,7 @@ worker hands the stored work to the flows (``runtime.services.worker``).
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
@@ -20,6 +21,10 @@ from kazmax.modules.conversations.ports import (
 )
 
 _STREAM = "intake"
+
+#: One unit hands on at most this many items, or works at most this long, then yields.
+UNIT_MAX_ITEMS = 10
+UNIT_BUDGET_S = 5.0
 
 
 class Host:
@@ -266,47 +271,110 @@ class Host:
         return await due(ctx)
 
     async def next_work_at(self, ctx):
-        """When the earliest stored retry or claim lease is due, or None."""
+        """When the earliest stored work of any store is due, or None.
+
+        Each store is asked through its owner: the intake work through
+        conversations, and the completions, cards and approval expiries
+        through flows.
+        """
+        moments = []
         upcoming = getattr(self._conversations, "next_intake_work_at", None)
-        if upcoming is None:
-            return None
-        return await upcoming(ctx)
+        if upcoming is not None:
+            moments.append(await upcoming(ctx))
+        resume = getattr(self._flows, "_next_resume_at", None)
+        if resume is not None:
+            moments.append(await resume(ctx))
+        return min((moment for moment in moments if moment is not None), default=None)
 
-    async def drain(self, ctx, account_id) -> int:
-        """Hand pending work one claim at a time. A failure does not skip the rest.
+    async def drain(
+        self, ctx, account_id, *, lease_s: float = 60.0,
+        max_items: int = UNIT_MAX_ITEMS, budget_s: float | None = UNIT_BUDGET_S,
+    ) -> int:
+        """Hand pending work on, one bounded unit at a time. A failure does not skip the rest.
 
-        Each claim carries a token and a lease. Only its holder finishes or
-        gives it back; a failure gives it back for a later, increasing retry,
-        and the stop switch keeps it without counting an attempt.
+        Each claim carries a token and a lease. The lease is renewed while the
+        item runs; when the renewal fails the item is cancelled before it can
+        take another step, and this drain touches the row no more. Only its
+        holder finishes or gives it back; a failure gives it back for a later,
+        increasing retry, and the stop switch keeps it without counting an
+        attempt. At most *max_items* items are handled, or *budget_s* of work,
+        then the unit yields so one organisation cannot hold the pass.
         """
         handed = 0
+        handled = 0
         skipped: set = set()
-        while True:
+        started = self._clock()
+        while handled < max_items:
+            if budget_s is not None and (self._clock() - started).total_seconds() >= budget_s:
+                break
             claim = await self._conversations.claim_intake_work(
-                ctx, account_id, tuple(skipped),
+                ctx, account_id, tuple(skipped), lease_s=lease_s,
             )
             if claim is None:
                 return handed
+            handled += 1
             interaction_id = claim.interaction_id
+            lost = asyncio.Event()
+            hand = asyncio.create_task(self._hand(ctx, interaction_id))
+            renewal = asyncio.create_task(self._renew(ctx, claim, lease_s, lost))
             try:
-                ran = await self._hand(ctx, interaction_id)
+                await asyncio.wait({hand, renewal}, return_when=asyncio.FIRST_COMPLETED)
+                if not hand.done():
+                    # The lease is another worker's now: stop before another step.
+                    hand.cancel()
+                    await asyncio.gather(hand, return_exceptions=True)
+                    skipped.add(interaction_id)
+                    continue
+                ran = hand.result()
             except PolicyRefused:
                 await self._conversations.release_interaction_text(ctx, interaction_id)
                 await self._conversations.finish_intake_work(ctx, claim)
                 continue
             except KillSwitchEngaged:
-                await self._conversations.release_intake_work(ctx, claim, retry=False)
+                await self._give_back(ctx, claim, retry=False)
+                raise
+            except asyncio.CancelledError:
+                await self._give_back(ctx, claim)
                 raise
             except Exception as exc:
-                await self._conversations.release_intake_work(
-                    ctx, claim, error=type(exc).__name__,
-                )
+                await self._give_back(ctx, claim, error=type(exc).__name__)
+                skipped.add(interaction_id)
+                continue
+            finally:
+                renewal.cancel()
+                await asyncio.gather(renewal, return_exceptions=True)
+            if lost.is_set():
                 skipped.add(interaction_id)
                 continue
             await self._conversations.release_interaction_text(ctx, interaction_id)
-            await self._conversations.finish_intake_work(ctx, claim)
+            if not await self._conversations.finish_intake_work(ctx, claim):
+                # The token no longer held: the other worker owns the outcome.
+                skipped.add(interaction_id)
+                continue
             if ran:
                 handed += 1
+        return handed
+
+    async def _renew(self, ctx, claim, lease_s: float, lost: asyncio.Event) -> None:
+        """Keep the claim's lease alive while its item runs. Sets *lost* when it cannot."""
+        interval = max(lease_s / 3.0, 0.05)
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                held = await self._conversations.renew_intake_work(
+                    ctx, claim, lease_s=lease_s,
+                )
+            except Exception:
+                held = False
+            if not held:
+                lost.set()
+                return
+
+    async def _give_back(self, ctx, claim, *, retry: bool = True, error: str = "") -> None:
+        """Release a claim this drain still owns. A token that no longer holds is no error."""
+        await self._conversations.release_intake_work(
+            ctx, claim, retry=retry, error=error,
+        )
 
     async def _hand(self, ctx, interaction_id) -> bool:
         """True when this pass handed the interaction to a flow."""

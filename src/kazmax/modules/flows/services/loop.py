@@ -867,6 +867,30 @@ class FlowService:
         """Runs already stored for this interaction. Intake does not start another."""
         return await self._store.runs_for_interaction(ctx, interaction_id)
 
+    async def _next_resume_at(self, ctx: Context) -> datetime | None:
+        """When the earliest stored completion, card retry or approval expiry is due.
+
+        Each store is asked through its owner: the card retry through this
+        module's store, the approval completion through the events function,
+        and the pending approval's expiry through the governor's function.
+        None when nothing stored is waiting.
+        """
+        moments = [await self._store.next_card_attempt_at(ctx)]
+        database = flow_sql._db(self._store)
+
+        async def read(session):
+            return (
+                await session.fetch_value(
+                    "select kazmax_next_approval_completion_at(%s)", (ctx.tenant_id,),
+                ),
+                await session.fetch_value(
+                    "select kazmax_next_approval_expiry(%s)", (ctx.tenant_id,),
+                ),
+            )
+
+        moments.extend(await database.transaction(ctx, read))
+        return min((moment for moment in moments if moment is not None), default=None)
+
     async def _resume_completed(self, ctx: Context) -> int:
         """Resume each approval that left pending. One event is one outcome.
 

@@ -218,6 +218,16 @@ class DatabasePort(Port):
 
     @tenantless
     @abstractmethod
+    async def tenant_ids(self) -> list[TenantId]:
+        """Every organisation's id, through ``kazmax_tenant_ids()``.
+
+        Another module that must walk every organisation (installing global
+        rules, reconciling stored choices, serving stored work) calls this
+        instead of reading the tenants table.
+        """
+
+    @tenantless
+    @abstractmethod
     async def ping(self) -> float:
         """Round-trip time to the primary, in milliseconds."""
 

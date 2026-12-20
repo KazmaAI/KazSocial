@@ -84,6 +84,9 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     ) -> list[FlowRun]:
         return await flow_sql.waiting_runs_without_cards(self, ctx, now=now, limit=limit)
 
+    async def next_card_attempt_at(self, ctx: Context) -> datetime | None:
+        return await flow_sql.next_card_attempt_at(self, ctx)
+
     async def record_card_fault(
         self, ctx: Context, run_id: FlowRunId, *, attempts: int,
         next_attempt_at, error: str,

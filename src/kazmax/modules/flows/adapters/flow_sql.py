@@ -258,6 +258,20 @@ async def waiting_runs_without_cards(
     return await _db(adapter).transaction(ctx, work)
 
 
+async def next_card_attempt_at(adapter, ctx) -> datetime | None:
+    """When the earliest unsent card is due, or None. A run with no stored time is due now."""
+
+    async def work(session):
+        return await session.fetch_value(
+            "select min(coalesce(card_next_attempt_at, clock_timestamp())) "
+            "from flow_runs where tenant_id = %s and status = 'waiting_for_approval' "
+            "and cards_sent_at is null",
+            (ctx.tenant_id,),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def record_card_fault(
     adapter, ctx, run_id, *, attempts: int, next_attempt_at, error: str,
 ) -> None:

@@ -21,6 +21,7 @@ from typing import Protocol
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.ids import TenantId
 from kazmax.modules.storage.ports import (
     T,
     TENANT_BIND_SQL,
@@ -760,6 +761,13 @@ class PostgresDatabase(Adapter, DatabasePort):
         finally:
             await pool.release(pooled, broken=broken)
 
+    async def tenant_ids(self) -> list[TenantId]:
+        async def work(session):
+            rows = await session.fetch_all("select kazmax_tenant_ids() as id")
+            return [TenantId(row["id"]) for row in rows]
+
+        return await self.dispatcher_transaction(work)
+
     async def ping(self) -> float:
         pool = self._pool()
         pooled = await pool.acquire()
@@ -847,6 +855,9 @@ class PostgresReadReplicas(Adapter, DatabasePort):
         self._not_wired()
 
     async def dispatcher_transaction(self, work: Callable[[Session], Awaitable[T]]) -> T:
+        self._not_wired()
+
+    async def tenant_ids(self) -> list[TenantId]:
         self._not_wired()
 
     async def ping(self) -> float:

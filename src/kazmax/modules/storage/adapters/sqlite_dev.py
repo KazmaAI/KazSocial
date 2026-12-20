@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
+from kazmax.kernel.ids import TenantId
 from kazmax.modules.storage.ports import (
     T,
     DatabasePort,
@@ -61,6 +62,9 @@ class SqliteDevDatabase(Adapter, DatabasePort, MigrationPort):
         self._not_wired()
 
     async def dispatcher_transaction(self, work: Callable[[Session], Awaitable[T]]) -> T:
+        self._not_wired()
+
+    async def tenant_ids(self) -> list[TenantId]:
         self._not_wired()
 
     async def ping(self) -> float:
