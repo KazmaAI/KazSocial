@@ -1072,6 +1072,21 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, the order-dependent tests of `tests/test_runtime_repair.py`.
+  Two shared states made a cell pass alone and fail in a mixed run: the
+  module-scoped database served one tenant (`_RESUME_TENANT`) for every card,
+  policy and approval test, and a test that installed an outside module's rules
+  left them installed for later tests. `_resume_org` now makes a fresh
+  organisation and workspace on every call (the module-level pair the SQL
+  helpers read is replaced, and the tenant's slug and the reviewer emails are
+  unique per tenant), so one test's waiting runs, request and settings never
+  reach the next. A `base_rules` fixture reinstalls the base rules after a
+  test that installed an outside module's (`test_recovery_sends_the_modules_own_action_and_never_a_reply`,
+  `test_a_held_option_is_turned_off_and_never_operational`). The proof: the file
+  runs green forward, green in reverse order, and green in one fixed shuffled
+  order (seed 20261220). No test was loosened; helpers and fixtures changed as
+  named. 2,348 tests. Not pushed.
+
 - **20 Dec 2026**, the Postgres connection pool, the first commit of this pass.
   `PostgresDatabase` keeps one bounded pool per running event loop instead of
   opening a new TCP connection for every `transaction`, `dispatcher_transaction`

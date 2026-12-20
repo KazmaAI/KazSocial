@@ -430,7 +430,8 @@ async def _reviewer(ready, tenant: str = _TENANT, label: str = "bind") -> UUID:
     user, member, role, perm, grant = new_id(), new_id(), new_id(), new_id(), new_id()
     await ready.migrator.execute(
         "insert into users (id, email, email_folded, display_name) values "
-        f"('{user}', 'reviewer-{label}@repair.test', 'reviewer-{label}@repair.test', 'Reviewer')"
+        f"('{user}', 'reviewer-{label}-{tenant}@repair.test', "
+        f"'reviewer-{label}-{tenant}@repair.test', 'Reviewer')"
     )
     await ready.migrator.execute(
         "insert into members (id, tenant_id, user_id, status, display_name) values "
@@ -1767,7 +1768,8 @@ async def _member(ready, tenant: str, name: str):
     user, member = new_id(), new_id()
     await ready.migrator.execute(
         "insert into users (id, email, email_folded, display_name) values "
-        f"('{user}', '{name}@madeup.test', '{name}@madeup.test', '{name}')"
+        f"('{user}', '{name}-{tenant}@madeup.test', "
+        f"'{name}-{tenant}@madeup.test', '{name}')"
     )
     await ready.migrator.execute(
         "insert into members (id, tenant_id, user_id, status, display_name) values "
@@ -2115,14 +2117,24 @@ async def _approval_resume_race(ready: SimpleNamespace) -> None:
 
 
 async def _resume_org(ready: SimpleNamespace, *, hold: bool):
+    """A fresh organisation, so one test's waiting runs never reach the next.
+
+    The tenant and workspace ids are module-level because the helpers below name
+    them in SQL. Each call replaces them, and every helper that runs after it
+    reads the current pair.
+    """
     from kazmax.modules.channels.ports import (
         ChannelConnection, ChatType, IncomingMessage, MessageKind,
     )
     from kazmax.modules.channels.services.desk import ApprovalDesk
 
+    global _RESUME_TENANT, _RESUME_WORKSPACE
+    _RESUME_TENANT = str(new_id())
+    _RESUME_WORKSPACE = str(new_id())
+    slug = "resume-" + _RESUME_TENANT.replace("-", "")[:12]
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
-        f"('{_RESUME_TENANT}', 'resume-flow', 'Resume', 'استئناف', 'company') "
+        f"('{_RESUME_TENANT}', '{slug}', 'Resume', 'استئناف', 'company') "
         "on conflict (id) do nothing"
     )
     await ready.migrator.execute(
@@ -2232,7 +2244,8 @@ async def _resume_member(ready: SimpleNamespace):
     user, member, role = new_id(), new_id(), new_id()
     await ready.migrator.execute(
         "insert into users (id, email, email_folded, display_name) values "
-        f"('{user}', 'resume-reviewer@madeup.test', 'resume-reviewer@madeup.test', 'Resume')"
+        f"('{user}', 'resume-{_RESUME_TENANT}@madeup.test', "
+        f"'resume-{_RESUME_TENANT}@madeup.test', 'Resume')"
     )
     await ready.migrator.execute(
         "insert into members (id, tenant_id, user_id, status, display_name) values "
@@ -4653,7 +4666,7 @@ class _LikeSender:
 
 
 def test_recovery_sends_the_modules_own_action_and_never_a_reply(
-    ready: SimpleNamespace,
+    ready: SimpleNamespace, base_rules: None,
 ) -> None:
     """A claimed approval with no journal row recovers the run's own action.
 
@@ -4823,7 +4836,24 @@ def test_the_desk_links_through_the_postgres_store() -> None:
     assert any("insert into channel_links" in sql for sql in database.seen), database.seen
 
 
-def test_a_held_option_is_turned_off_and_never_operational(ready: SimpleNamespace) -> None:
+@pytest.fixture
+def base_rules(ready: SimpleNamespace):
+    """Put the base rules back after a test installed an outside module's."""
+    yield
+
+    async def restore() -> None:
+        from kazmax.modules.profiles.services.profiles import install_rules
+
+        await ready.migrator.execute(
+            install_rules(ready.started.registries, ready.started.modules)
+        )
+
+    run(restore())
+
+
+def test_a_held_option_is_turned_off_and_never_operational(
+    ready: SimpleNamespace, base_rules: None,
+) -> None:
     """A held option is reconciled when rules are installed, excluded when read,
     and a disagreement between the two refuses every read (and so a start).
 
