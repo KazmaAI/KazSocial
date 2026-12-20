@@ -72,6 +72,8 @@ class RuntimeNeeds:
     clock: Callable[[], datetime] | None = None
     allow_private: bool = False
     lease_s: float = 60.0
+    #: The worker's bounded idle check (``runtime.worker.idle_s``).
+    idle_s: float | None = None
 
 
 @dataclass
@@ -168,7 +170,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     )
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,
-        tenants=getattr(needs.database, "tenant_ids", None),
+        tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
     )
     holder.append(worker)
     return Runtime(

@@ -9,16 +9,22 @@ keeps what the store holds.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import KillSwitchEngaged
 from kazmax.kernel.ids import TenantId
 from kazmax.modules.conversations.ports import (
     IntakeClaim, IntakeWorkStatus, InteractionId,
 )
+from kazmax.modules.effects.ports import (
+    EffectId, EffectIntent, EffectRecord, EffectStatus, JournalClaim,
+)
+from kazmax.modules.effects.services.service import EffectService
 from kazmax.modules.flows.services.loop import FlowService
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.worker import RuntimeWorker
@@ -58,6 +64,7 @@ class _Host:
         self.due: dict[str, tuple] = {}
         self.upcoming: dict[str, datetime | None] = {}
         self.open = True
+        self.closed: set[str] = set()
         self.drained: list[tuple[str, str]] = []
         self.passes = 0
         self.queries = 0
@@ -70,6 +77,7 @@ class _Host:
         self.started: dict[str, asyncio.Event] = {}
         self.cancelled: list[tuple[str, str]] = []
         self.leases: list[float] = []
+        self.served = asyncio.Event()
 
     async def due_accounts(self, ctx):
         tenant = str(ctx.tenant_id)
@@ -86,7 +94,7 @@ class _Host:
         return self.upcoming.get(tenant)
 
     async def account_open(self, ctx, account) -> bool:
-        return self.open
+        return self.open and str(account) not in self.closed
 
     async def drain(self, ctx, account, *, lease_s: float = 60.0) -> int:
         tenant = str(ctx.tenant_id)
@@ -104,6 +112,7 @@ class _Host:
                 self.cancelled.append((tenant, str(account)))
                 raise
         self.drained.append((tenant, str(account)))
+        self.served.set()
         return 1
 
 
@@ -158,6 +167,33 @@ def test_a_closed_account_keeps_its_work() -> None:
         worker.wake(ctx, "closed-1")
         await worker.pass_once()
         assert host.drained == []
+
+    run(scenario())
+
+
+def test_a_closed_account_does_not_hold_its_organisations_other_accounts() -> None:
+    """W9: a closed account's retry is the account's, not the whole organisation's."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        ctx = _ctx()
+        host.closed = {"closed-1"}
+        host.due = {str(ctx.tenant_id): ("closed-1",)}
+        worker = RuntimeWorker(host, flows, clock=clock)
+        worker.wake(ctx, "closed-1")
+        worker.wake(ctx, "open-1")
+        await worker.pass_once()
+        organisation = worker._organisations[str(ctx.tenant_id)]
+        assert organisation.retry_at is None, "the closed account held the whole organisation"
+        assert host.drained == []
+        assert worker.next_due() == clock.now + timedelta(seconds=1)
+        await worker.pass_once()
+        assert host.drained == [(str(ctx.tenant_id), "open-1")]
+        host.closed = set()
+        clock.advance(60)
+        await worker.pass_once()
+        assert (str(ctx.tenant_id), "closed-1") in host.drained
 
     run(scenario())
 
@@ -405,7 +441,7 @@ def test_stop_cancels_and_gives_back_a_unit_that_does_not_finish() -> None:
 class _Leased:
     """One claimed intake row. The test moves the lease clock by hand."""
 
-    def __init__(self) -> None:
+    def __init__(self, order: list[str] | None = None) -> None:
         self.now = 0.0
         self.token = None
         self.status = "pending"
@@ -413,6 +449,8 @@ class _Leased:
         self.revoked = False
         self.finished: list = []
         self.released: list = []
+        self.order = order if order is not None else []
+        self.interaction = InteractionId(uuid4())
 
     async def claim_intake_work(self, ctx, account_id, skip, *, lease_s=60.0):
         if self.status == "done":
@@ -422,7 +460,7 @@ class _Leased:
         self.token = uuid4()
         self.status, self.expires = "claimed", self.now + lease_s
         return IntakeClaim(
-            interaction_id=InteractionId(uuid4()), token=self.token,
+            interaction_id=self.interaction, token=self.token,
             expires_at=datetime.now(timezone.utc), attempts=0,
         )
 
@@ -444,6 +482,7 @@ class _Leased:
 
     async def release_intake_work(self, ctx, claim, *, retry=True, error=""):
         self.released.append(claim.token)
+        self.order.append("released")
         if self.status != "claimed" or self.token != claim.token:
             return None
         self.status = "pending"
@@ -459,11 +498,12 @@ class _Leased:
 class _SlowDraft:
     """The first run waits; the second returns. A cancelled first run is recorded."""
 
-    def __init__(self) -> None:
+    def __init__(self, order: list[str] | None = None) -> None:
         self.entered = asyncio.Event()
         self.release = asyncio.Event()
         self.runs = 0
         self.cancelled = 0
+        self.order = order if order is not None else []
 
     async def run(self, ctx, interaction_id):
         self.runs += 1
@@ -473,6 +513,7 @@ class _SlowDraft:
                 await self.release.wait()
             except asyncio.CancelledError:
                 self.cancelled += 1
+                self.order.append("cancelled")
                 raise
 
 
@@ -513,6 +554,165 @@ def test_a_cancelled_unit_gives_its_claim_back() -> None:
     run(scenario())
 
 
+def test_a_stopped_drain_stops_the_draft_before_giving_the_claim_back() -> None:
+    """W8: stop cancels the item and waits for it, then gives its claim back.
+
+    The review's failure: the claim is released while the draft still runs, so
+    it can draft or send after the work belongs to another worker.
+    """
+
+    async def scenario() -> None:
+        order: list[str] = []
+        store, flows = _Leased(order), _SlowDraft(order)
+        host = Host(SimpleNamespace(), store, flows)
+        task = asyncio.create_task(host.drain(_ctx(), "acct"))
+        await asyncio.wait_for(flows.entered.wait(), 10)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert order == ["cancelled", "released"], order
+        assert store.status == "pending"
+        assert flows.runs == 1, "the draft ran again after it was stopped"
+
+    run(scenario())
+
+
+class _Journal:
+    """One journal row per key, as the SQL journal keeps it: only the insert runs."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, EffectRecord] = {}
+        self.reconciled: list = []
+
+    async def in_transaction(self) -> bool:
+        return False
+
+    async def begin(self, ctx, intent, slot=None):
+        row = self.rows.get(intent.idempotency_key)
+        if row is not None:
+            return JournalClaim(record=row, claimed=False)
+        row = EffectRecord(
+            id=EffectId(uuid4()), kind=intent.kind, target=intent.target,
+            status=EffectStatus.RUNNING, idempotency_key=intent.idempotency_key,
+            attempt=1, created_at=datetime.now(timezone.utc) - timedelta(hours=1),
+        )
+        self.rows[intent.idempotency_key] = row
+        return JournalClaim(record=row, claimed=True)
+
+    def _one(self, effect_id):
+        return next(row for row in self.rows.values() if row.id == effect_id)
+
+    async def finish(self, ctx, effect_id, result):
+        row = self._one(effect_id)
+        done = replace(row, status=EffectStatus.DONE, external_id=result.external_id)
+        self.rows[row.idempotency_key] = done
+        return done
+
+    async def refuse(self, ctx, effect_id, *, detail):
+        row = self._one(effect_id)
+        refused = replace(row, status=EffectStatus.REFUSED, detail=detail)
+        self.rows[row.idempotency_key] = refused
+        return refused
+
+    async def reclaim(self, ctx, effect_id, *, reason):
+        return JournalClaim(record=None, claimed=False)
+
+    async def get(self, ctx, effect_id):
+        return next((row for row in self.rows.values() if row.id == effect_id), None)
+
+    async def reconcile(self, ctx, effect_id, finding):
+        row = self._one(effect_id)
+        if finding.happened is True:
+            status = EffectStatus.RECONCILED_DONE
+        elif finding.happened is False:
+            status = EffectStatus.RECONCILED_ABSENT
+        else:
+            status = EffectStatus.UNKNOWN
+        updated = replace(
+            row, status=status, external_id=finding.external_id or row.external_id,
+            detail=finding.detail,
+        )
+        self.rows[row.idempotency_key] = updated
+        self.reconciled.append(effect_id)
+        return updated
+
+
+_ACCOUNT = uuid4()
+
+
+class _SendingFlows:
+    """A run that sends through the effect journal. Its send waits for the test."""
+
+    def __init__(self, effects, journal) -> None:
+        self.effects = effects
+        self.journal = journal
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+        self.sends = 0
+        self.attempts = 0
+
+    async def run(self, ctx, interaction_id):
+        from kazmax.modules.effects.ports import STALE_EFFECT
+        from kazmax.testing.permits import _permit_for_check
+
+        self.attempts += 1
+        intent = EffectIntent(
+            kind="conversations.reply", target=str(_ACCOUNT),
+            idempotency_key=f"send:{interaction_id}", request_digest="digest",
+            summary="A reply.", network="x.network", interaction_id=UUID(str(interaction_id)),
+        )
+        permit = _permit_for_check(
+            ctx.tenant_id, "conversations.reply", "x.network", str(_ACCOUNT),
+            str(interaction_id), "digest",
+        )
+
+        async def act(record):
+            self.entered.set()
+            await self.release.wait()
+            self.sends += 1
+            return EffectResult(Outcome.DONE, record.id, external_id="sent")
+
+        result = await self.effects.perform(ctx, intent, act, autonomous=True, permit=permit)
+        if result.detail == STALE_EFFECT:
+            await self.effects.record_reconciliation(
+                ctx, result.effect_id,
+                EffectResult(Outcome.REFUSED, result.effect_id, detail="No such send."),
+                checked_by="x.network", account_id=_ACCOUNT,
+            )
+
+
+def test_a_stopped_drain_never_repeats_its_send() -> None:
+    """W8: a send stopped mid-flight is reconciled on the next attempt, not sent again."""
+
+    async def scenario() -> None:
+        store = _Leased()
+        journal = _Journal()
+        effects = EffectService(journal, _NoSwitch(), None)
+        flows = _SendingFlows(effects, journal)
+        host = Host(SimpleNamespace(), store, flows)
+        task = asyncio.create_task(host.drain(_ctx(), "acct"))
+        await asyncio.wait_for(flows.entered.wait(), 10)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert flows.sends == 0, "the send finished after its claim was given back"
+        flows.release.set()
+        await _turns()
+        assert flows.sends == 0, "the cancelled hand kept sending"
+        assert store.status == "pending"
+        assert [row.status for row in journal.rows.values()] == [EffectStatus.RUNNING]
+        await host.drain(_ctx(), "acct")
+        assert flows.attempts == 2
+        assert flows.sends == 0, "the second attempt sent the same effect again"
+        assert journal.reconciled, "the in-flight row was not reconciled"
+        assert [row.status for row in journal.rows.values()] == [EffectStatus.RECONCILED_ABSENT]
+
+    run(scenario())
+
+
+class _NoSwitch:
+    async def engaged_for(self, ctx, **kwargs):
+        return None
+
+
 class _DueSession:
     def __init__(self, completion, expiry) -> None:
         self.completion = completion
@@ -538,6 +738,37 @@ class _DueStore:
 
     async def next_card_attempt_at(self, ctx):
         return self.card
+
+
+def test_work_stored_by_another_process_is_served_within_the_idle_check() -> None:
+    """W10: no wake crosses processes, so the idle wait is bounded and looks again."""
+
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        ctx = _ctx()
+        worker = RuntimeWorker(host, flows, organisations=(ctx,), idle_s=1)
+        worker.start()
+        await _until(lambda: host.queries >= 1)
+        started = asyncio.get_running_loop().time()
+        # Another process stores work. It can only wake its own worker.
+        host.due[str(ctx.tenant_id)] = ("stored-elsewhere",)
+        RuntimeWorker(host, flows).wake(ctx, "stored-elsewhere")
+        await asyncio.wait_for(host.served.wait(), 10)
+        assert asyncio.get_running_loop().time() - started < 5, "the idle check did not look again"
+        await worker.stop()
+
+    run(scenario())
+
+
+def test_the_worker_idle_check_is_a_declared_bounded_setting() -> None:
+    """W10: the idle wait is a declared setting, and a value outside it is clamped."""
+    from kazmax.modules.runtime.settings import SETTINGS, idle_seconds
+
+    setting = next(item for item in SETTINGS if item.id == "runtime.worker.idle_s")
+    assert setting.minimum is not None and setting.maximum is not None
+    assert idle_seconds(0) == setting.minimum
+    assert idle_seconds(10_000) == setting.maximum
+    assert setting.minimum <= idle_seconds(30) <= setting.maximum
 
 
 def test_resume_time_is_the_earliest_of_every_store() -> None:

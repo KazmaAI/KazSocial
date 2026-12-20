@@ -321,22 +321,28 @@ class Host:
                 await asyncio.wait({hand, renewal}, return_when=asyncio.FIRST_COMPLETED)
                 if not hand.done():
                     # The lease is another worker's now: stop before another step.
-                    hand.cancel()
-                    await asyncio.gather(hand, return_exceptions=True)
+                    await self._settle(hand)
                     skipped.add(interaction_id)
                     continue
                 ran = hand.result()
             except PolicyRefused:
+                await self._settle(hand)
                 await self._conversations.release_interaction_text(ctx, interaction_id)
                 await self._conversations.finish_intake_work(ctx, claim)
                 continue
             except KillSwitchEngaged:
+                await self._settle(hand)
                 await self._give_back(ctx, claim, retry=False)
                 raise
             except asyncio.CancelledError:
+                # Stop: the item is stopped and waited for before its claim is
+                # given back, so nothing drafts or sends after another worker
+                # may hold it. The same order on every exit.
+                await self._settle(hand)
                 await self._give_back(ctx, claim)
                 raise
             except Exception as exc:
+                await self._settle(hand)
                 await self._give_back(ctx, claim, error=type(exc).__name__)
                 skipped.add(interaction_id)
                 continue
@@ -369,6 +375,12 @@ class Host:
             if not held:
                 lost.set()
                 return
+
+    async def _settle(self, hand: asyncio.Task) -> None:
+        """Stop the item and wait for it. Its claim is never touched while it runs."""
+        if not hand.done():
+            hand.cancel()
+        await asyncio.gather(hand, return_exceptions=True)
 
     async def _give_back(self, ctx, claim, *, retry: bool = True, error: str = "") -> None:
         """Release a claim this drain still owns. A token that no longer holds is no error."""

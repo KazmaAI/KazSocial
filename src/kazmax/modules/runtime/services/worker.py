@@ -16,7 +16,9 @@ Contract:
 * ``next_due()`` is the earliest stored retry, claim lease or blocked time, or
   None when the worker waits for a wake.
 * ``start()`` runs passes in a background task of this loop. The first pass
-  runs at once, so stored work after a restart does not wait for a wake.
+  runs at once, so stored work after a restart does not wait for a wake. The
+  wait between passes is bounded by ``runtime.worker.idle_s``: work another
+  process stores wakes nobody here, so storage is looked at again within it.
 * ``stop()`` runs no new unit. It waits a bounded time for the current unit,
   then cancels it and gives its claim back.
 
@@ -73,14 +75,17 @@ class RuntimeWorker:
 
     def __init__(
         self, host, flows, *, organisations=(), clock=None, lease_s: float = 60.0,
-        tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S,
+        tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S, idle_s: float | None = None,
     ) -> None:
+        from kazmax.modules.runtime.settings import idle_seconds
+
         self._host = host
         self._flows = flows
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lease_s = lease_s
         self._tenants = tenants
         self._stop_timeout_s = stop_timeout_s
+        self._idle_s = idle_seconds(idle_s)
         self._organisations: dict[str, _Organisation] = {}
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
@@ -201,9 +206,10 @@ class RuntimeWorker:
         if account_id is None:
             return done, None
         if not await self._host.account_open(ctx, account_id):
+            # Only this account waits: its organisation's other accounts still run.
             until = self._clock() + timedelta(seconds=_CLOSED_RETRY_S)
             self._blocked[(str(ctx.tenant_id), str(account_id))] = until
-            return done, until
+            return done, None
         self._blocked.pop((str(ctx.tenant_id), str(account_id)), None)
         done += int(await self._host.drain(ctx, account_id, lease_s=self._lease_s) or 0)
         return done, None
@@ -211,8 +217,12 @@ class RuntimeWorker:
     async def _earliest_due(self) -> datetime | None:
         earliest = None
         now = self._clock()
-        for organisation in self._organisations.values():
+        soon = now + timedelta(seconds=_MIN_RETRY_S)
+        for key, organisation in self._organisations.items():
             candidates = [organisation.retry_at]
+            if organisation.units:
+                # Queued work is ready now: a closed account does not hold it.
+                candidates.append(soon)
             if organisation.retry_at is None or organisation.retry_at <= now:
                 try:
                     candidates.append(await self._host.next_work_at(organisation.ctx))
@@ -225,12 +235,16 @@ class RuntimeWorker:
                         "The worker could not read an organisation's due work: %s",
                         type(exc).__name__,
                     )
+            # A blocked account is looked at again when its block ends.
+            candidates.extend(
+                moment for (tenant, _account), moment in self._blocked.items() if tenant == key
+            )
             for moment in candidates:
                 if moment is None:
                     continue
                 # Due work that made no progress is retried shortly, not in a tight loop.
                 if moment <= now:
-                    moment = now + timedelta(seconds=_MIN_RETRY_S)
+                    moment = soon
                 if earliest is None or moment < earliest:
                     earliest = moment
         return earliest
@@ -280,7 +294,13 @@ class RuntimeWorker:
                 logger.warning("The worker's pass failed: %s", type(exc).__name__)
                 await asyncio.sleep(_FAILED_RETRY_S)
 
-    def _wait_seconds(self) -> float | None:
+    def _wait_seconds(self) -> float:
+        """How long to sleep: the next due time, but never past the idle check.
+
+        ``next_due`` is None when only a wake would start work, and it is this
+        process's view: work another process stores wakes nobody here. The
+        idle check looks at storage again within the declared bound.
+        """
         if self._next_due is None:
-            return None
-        return max(0.0, (self._next_due - self._clock()).total_seconds())
+            return self._idle_s
+        return max(0.0, min((self._next_due - self._clock()).total_seconds(), self._idle_s))

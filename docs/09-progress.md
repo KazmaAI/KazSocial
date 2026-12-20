@@ -40,7 +40,12 @@ app itself refused is settled, and its run is marked with the reason instead
 of being drained for ever. A role grant or delegation that confers
 `approval.decide` has the desk's `reviewers_changed` event (the same path as a
 new link); its role and delegation stores are still stubs, so nothing raises it
-in production yet. 2,389 tests. The
+in production yet. The worker now stops a drained item and waits for it
+before giving its claim back (stop during a slow draft or send runs nothing
+afterwards; a stopped send is reconciled, never repeated), blocks only a
+closed account instead of its whole organisation, and bounds its idle wait
+by the declared `runtime.worker.idle_s`, so work stored by another process
+is served within it. 2,396 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
