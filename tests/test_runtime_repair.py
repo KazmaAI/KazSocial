@@ -2929,6 +2929,46 @@ async def _mixed_intake_batch(ready: SimpleNamespace) -> None:
         assert await counts() == before
 
 
+def test_a_failed_intake_write_leaves_no_person_or_thread(ready: SimpleNamespace) -> None:
+    """Third 35: people, threads, interactions, work and cursor are one transaction."""
+    run(_intake_is_one_transaction(ready))
+
+
+async def _intake_is_one_transaction(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "one-tx")
+    account = await world.store.get_account(world.ctx, account_id)
+
+    async def counts() -> tuple[str, str, str]:
+        return (
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_people "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_threads "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_interactions "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+        )
+
+    before = await counts()
+    tag = uuid4().hex[:8]
+    bad = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.mention", external_id=f"one-tx-{tag}",
+        external_user_id=f"one-tx-person-{tag}", occurred_at=now,
+        visibility=Visibility.PUBLIC, text="bad\x00text", handle="one-tx",
+        conversation_external_id=f"one-tx-thread-{tag}",
+    )
+    with pytest.raises(Exception):
+        await Host(_Intake((bad,)), world.store, _NoFlow()).poll(world.ctx, account_id)
+    assert await counts() == before
+
+
 def test_the_host_stores_the_platforms_reply_window(ready: SimpleNamespace) -> None:
     """An inbound message's reply-window expiry reaches the thread and the send check.
 

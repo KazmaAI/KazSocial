@@ -920,14 +920,18 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
+        *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
     ) -> IntakeBatch:
-        """Store *interactions*, their pending work and *cursor* in one transaction.
+        """Store *people*, *conversations*, *interactions*, their pending work and *cursor*
+        in one transaction.
 
         The returned ids are the stored rows. A repeat keeps the row already
         stored, and its id, and does not open new work when that work is
         already claimed or done. The cursor never moves in a transaction
         that does not store the interactions that read covered. An empty
         batch is allowed: a read that found nothing still covered that range.
+        An interaction that names a freshly built person or conversation keeps
+        the stored id after the write. A failure at any step stores none of it.
         The rows are deleted with the account.
         """
 

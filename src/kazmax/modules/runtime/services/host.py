@@ -221,18 +221,22 @@ class Host:
         now = self._clock()
         for item in received:
             self._check_received(account, item)
+        people: list[NetworkPerson] = []
+        conversations: list[Conversation] = []
         stored = []
         for item in received:
-            person_id = await self._conversations.observe_person(ctx, NetworkPerson(
-                id=NetworkPersonId(new_id()), account_id=account.id,
+            person_id = NetworkPersonId(new_id())
+            people.append(NetworkPerson(
+                id=person_id, account_id=account.id,
                 network=NetworkId(str(account.network)), external_user_id=item.external_user_id,
                 handle=item.handle or item.external_user_id, first_seen=item.occurred_at,
                 last_seen=item.occurred_at, display_name=item.display_name, language=item.language,
             ))
             conversation_id = None
             if item.conversation_external_id:
-                conversation_id = await self._conversations.upsert_conversation(ctx, Conversation(
-                    id=ConversationId(new_id()), account_id=ConnectedAccountId(account.id),
+                conversation_id = ConversationId(new_id())
+                conversations.append(Conversation(
+                    id=conversation_id, account_id=ConnectedAccountId(account.id),
                     network=NetworkId(str(account.network)),
                     external_id=str(item.conversation_external_id), visibility=item.visibility,
                     started_at=item.occurred_at, last_activity_at=item.occurred_at,
@@ -249,7 +253,7 @@ class Host:
         await self._conversations.advance_intake(ctx, IntakeCursor(
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
-        ), tuple(stored))
+        ), tuple(stored), people=tuple(people), conversations=tuple(conversations))
         return await self._drain(ctx, account.id)
 
     async def _drain(self, ctx, account_id) -> int:

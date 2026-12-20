@@ -192,8 +192,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
+        *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
     ) -> IntakeBatch:
-        return await store_sql.advance_intake(self, ctx, cursor, interactions)
+        return await store_sql.advance_intake(
+            self, ctx, cursor, interactions, people=people, conversations=conversations,
+        )
 
     async def claim_intake_work(
         self, ctx: Context, account_id: ConnectedAccountId, skip: tuple[InteractionId, ...],

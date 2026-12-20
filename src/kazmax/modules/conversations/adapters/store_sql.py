@@ -7,6 +7,7 @@ A method the path does not call stays on the class and raises NotWired.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from kazmax.kernel.errors import ConfigError
@@ -237,32 +238,37 @@ async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
     return await _db(adapter).transaction(ctx, work)
 
 
+async def _observe_person(session, ctx, person: NetworkPerson) -> NetworkPersonId:
+    """Observe one person in the caller's transaction. Shared by the one write and intake."""
+    row = await session.fetch_one(
+        "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+        "handle, display_name, language, verified, suspected_bot, followers, tags, "
+        "restricted, subject_key_hash, first_seen, last_seen, deleted_on_network_at) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, '{}'::text[], false, null, %s, %s, %s) "
+        "on conflict (tenant_id, account_id, external_user_id) do update set "
+        "handle = excluded.handle, display_name = excluded.display_name, "
+        "language = excluded.language, verified = excluded.verified, "
+        "suspected_bot = excluded.suspected_bot, followers = excluded.followers, "
+        "last_seen = excluded.last_seen, "
+        "deleted_on_network_at = excluded.deleted_on_network_at "
+        "returning id",
+        (
+            person.id, ctx.tenant_id, person.account_id, str(person.network),
+            person.external_user_id, person.handle, person.display_name, person.language,
+            person.verified, person.suspected_bot, person.followers,
+            person.first_seen, person.last_seen, person.deleted_on_network_at,
+        ),
+    )
+    found = row["id"]
+    await _record_handle(session, ctx, found, person.last_seen)
+    return NetworkPersonId(found)
+
+
 async def observe_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
     """Network-observed identity only. Tags, restriction and consent stay as stored."""
 
     async def work(session):
-        row = await session.fetch_one(
-            "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
-            "handle, display_name, language, verified, suspected_bot, followers, tags, "
-            "restricted, subject_key_hash, first_seen, last_seen, deleted_on_network_at) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, '{}'::text[], false, null, %s, %s, %s) "
-            "on conflict (tenant_id, account_id, external_user_id) do update set "
-            "handle = excluded.handle, display_name = excluded.display_name, "
-            "language = excluded.language, verified = excluded.verified, "
-            "suspected_bot = excluded.suspected_bot, followers = excluded.followers, "
-            "last_seen = excluded.last_seen, "
-            "deleted_on_network_at = excluded.deleted_on_network_at "
-            "returning id",
-            (
-                person.id, ctx.tenant_id, person.account_id, str(person.network),
-                person.external_user_id, person.handle, person.display_name, person.language,
-                person.verified, person.suspected_bot, person.followers,
-                person.first_seen, person.last_seen, person.deleted_on_network_at,
-            ),
-        )
-        found = row["id"]
-        await _record_handle(session, ctx, found, person.last_seen)
-        return NetworkPersonId(found)
+        return await _observe_person(session, ctx, person)
 
     return await _db(adapter).transaction(ctx, work)
 
@@ -438,6 +444,28 @@ def _conversation(row: dict) -> Conversation:
     )
 
 
+async def _upsert_conversation(session, ctx, conversation: Conversation) -> ConversationId:
+    """Upsert one thread in the caller's transaction. Shared by the one write and intake."""
+    row = await session.fetch_one(
+        "insert into conv_threads (id, tenant_id, account_id, network, external_id, "
+        "visibility, status, started_at, last_activity_at, reply_window_ends_at) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+        "on conflict (tenant_id, account_id, external_id) do update set "
+        "last_activity_at = greatest(conv_threads.last_activity_at, excluded.last_activity_at), "
+        "reply_window_ends_at = coalesce("
+        "excluded.reply_window_ends_at, conv_threads.reply_window_ends_at) "
+        "returning id",
+        (
+            conversation.id, ctx.tenant_id, conversation.account_id,
+            str(conversation.network), conversation.external_id,
+            conversation.visibility.value, conversation.status.value,
+            conversation.started_at, conversation.last_activity_at,
+            conversation.reply_window_ends_at,
+        ),
+    )
+    return ConversationId(row["id"])
+
+
 async def upsert_conversation(adapter, ctx, conversation: Conversation) -> ConversationId:
     """One thread per account and external id. A second insert keeps the first row.
 
@@ -447,24 +475,7 @@ async def upsert_conversation(adapter, ctx, conversation: Conversation) -> Conve
     """
 
     async def work(session):
-        row = await session.fetch_one(
-            "insert into conv_threads (id, tenant_id, account_id, network, external_id, "
-            "visibility, status, started_at, last_activity_at, reply_window_ends_at) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
-            "on conflict (tenant_id, account_id, external_id) do update set "
-            "last_activity_at = greatest(conv_threads.last_activity_at, excluded.last_activity_at), "
-            "reply_window_ends_at = coalesce("
-            "excluded.reply_window_ends_at, conv_threads.reply_window_ends_at) "
-            "returning id",
-            (
-                conversation.id, ctx.tenant_id, conversation.account_id,
-                str(conversation.network), conversation.external_id,
-                conversation.visibility.value, conversation.status.value,
-                conversation.started_at, conversation.last_activity_at,
-                conversation.reply_window_ends_at,
-            ),
-        )
-        return ConversationId(row["id"])
+        return await _upsert_conversation(session, ctx, conversation)
 
     return await _db(adapter).transaction(ctx, work)
 
@@ -559,9 +570,13 @@ def _check_interaction(registries, account_id, account_network: str, item: Inter
     )
 
 
-async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...]):
-    """Store the interactions, pending work for each stored id, and the cursor.
+async def advance_intake(
+    adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
+    *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
+):
+    """Store the people, threads, interactions, pending work and cursor.
 
+    All of it is one transaction: a failure at any step stores none of it.
     Each interaction names the cursor's account, that account's network, the
     port's own visibility type and a registered kind. Anything else is
     refused before a row is written.
@@ -573,12 +588,27 @@ async def advance_intake(adapter, ctx, cursor: IntakeCursor, interactions: tuple
         )
         if account_network is None:
             raise _missing("account")
-        stored: list[InteractionId] = []
-        immediate: bool | None = None
         for item in interactions:
             _check_interaction(
                 getattr(adapter, "registries", None), cursor.account_id,
                 str(account_network), item,
+            )
+        person_ids = {
+            person.id: await _observe_person(session, ctx, person) for person in people
+        }
+        conversation_ids = {
+            conversation.id: await _upsert_conversation(session, ctx, conversation)
+            for conversation in conversations
+        }
+        stored: list[InteractionId] = []
+        immediate: bool | None = None
+        for item in interactions:
+            item = replace(
+                item,
+                person_id=person_ids.get(item.person_id, item.person_id),
+                conversation_id=conversation_ids.get(
+                    item.conversation_id, item.conversation_id,
+                ),
             )
             text, expires, immediate = await _retained_private(session, ctx, item, immediate)
             await session.execute(

@@ -22,7 +22,7 @@ app itself refused is settled, and its run is marked with the reason instead
 of being drained for ever. A role grant or delegation that confers
 `approval.decide` has the desk's `reviewers_changed` event (the same path as a
 new link); its role and delegation stores are still stubs, so nothing raises it
-in production yet. 2,360 tests. The
+in production yet. 2,361 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1 done: Third 33 (circuit), 13,
 15, 19, 35 (validation half), 17 (rechecks), 18 (the webhook order). Group 1
 remaining: Third 34, the worker split, and the one-transaction intake. Then
@@ -1081,6 +1081,18 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part B, group 1: the one-transaction intake of
+  Third 35. `advance_intake` now takes the batch's people and conversations
+  and writes people, threads, interactions, pending work and the cursor in
+  one transaction; an interaction keeps the stored id of the person or
+  thread it named. The Host builds those records instead of writing them
+  one by one. `observe_person` and `upsert_conversation` keep their single
+  write, through the same session helpers. Test:
+  `test_a_failed_intake_write_leaves_no_person_or_thread` (a text with a NUL
+  byte fails the interaction insert; no person, thread or interaction row
+  remains). It failed first with person and thread committed. Contract:
+  `ConversationStorePort.advance_intake` gained two keyword-only optional
+  tuples. 2,361 tests. Not pushed.
 - **20 Dec 2026**, the first repair commit of step 15 part B. Pool: `_Held`
   carries its owning adapter and a transaction nests only for that adapter, so
   a transaction on database B inside one on A takes B's own connection and
