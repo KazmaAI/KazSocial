@@ -874,6 +874,53 @@ def test_stop_covers_every_unit() -> None:
     run(scenario())
 
 
+def test_a_slow_unit_does_not_hold_the_next_batch() -> None:
+    """W12: a freed place starts the next ready organisation, not the slowest unit's end.
+
+    A's draft takes ten minutes of the test clock. B stores three batches and a
+    new organisation C stores one; all are served while A still runs.
+    """
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        slow, storing, newcomer = _ctx(), _ctx(), _ctx()
+        known = [slow.tenant_id]
+        hold = asyncio.Event()
+        host.hold = {str(slow.tenant_id): hold}
+
+        async def tenants():
+            return tuple(known)
+
+        worker = RuntimeWorker(
+            host, flows, clock=clock, tenants=tenants, max_units=2, stop_timeout_s=0.5,
+        )
+        worker.wake(slow, "slow-1")
+        worker.start()
+        await asyncio.wait_for(
+            host.started.setdefault(str(slow.tenant_id), asyncio.Event()).wait(), 10,
+        )
+        clock.advance(600)
+
+        def served(ctx) -> int:
+            return sum(1 for tenant, _ in host.drained if tenant == str(ctx.tenant_id))
+
+        for number in range(3):
+            worker.wake(storing, f"batch-{number}")
+            await _until(lambda: served(storing) > number, limit=5000)
+            if number == 0:
+                known.append(newcomer.tenant_id)
+                host.due[str(newcomer.tenant_id)] = ("new-1",)
+        await _until(lambda: served(newcomer) >= 1, limit=5000)
+        assert not hold.is_set(), "a unit was still waiting for the slow one"
+        hold.set()
+        await _until(lambda: (str(slow.tenant_id), "slow-1") in host.drained, limit=5000)
+        await worker.stop()
+        assert host.running == 0
+
+    run(scenario())
+
+
 def test_resume_time_is_the_earliest_of_every_store() -> None:
     """W1: cards, completions and approval expiry are all asked, through their owners."""
 

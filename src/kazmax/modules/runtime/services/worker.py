@@ -94,6 +94,10 @@ class RuntimeWorker:
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
         self._wakeup = asyncio.Event()
+        #: A unit did work: the next ready organisation starts in its place.
+        self._progress = asyncio.Event()
+        #: The unit bound is the worker's, not a pass's: passes share it.
+        self._places = asyncio.Semaphore(self._max_units)
         self._task: asyncio.Task | None = None
         self._stopping = False
         self._next_due: datetime | None = None
@@ -151,13 +155,16 @@ class RuntimeWorker:
             organisation = self._organisations.get(key)
             if organisation is None:
                 continue
+            if organisation.lock.locked():
+                # Its unit still runs: another pass serves it when it is free.
+                continue
             if organisation.retry_at is not None and organisation.retry_at > now:
                 continue
             self._order.remove(key)
             self._order.append(key)
             ready.append((key, organisation))
         if ready:
-            bound = asyncio.Semaphore(self._max_units)
+            bound = self._places
             tasks = [
                 asyncio.create_task(self._guarded(key, organisation, now, bound))
                 for key, organisation in ready
@@ -184,7 +191,11 @@ class RuntimeWorker:
         """One organisation's unit, under the pass bound and its own lock."""
         async with bound, organisation.lock:
             try:
-                return await self._serve(key, organisation, now)
+                done = await self._serve(key, organisation, now)
+                if done:
+                    # A place is free again: the next ready organisation starts.
+                    self._progress.set()
+                return done
             except Exception as exc:  # one organisation never ends the pass
                 organisation.failures += 1
                 organisation.retry_at = self._clock() + timedelta(
@@ -323,10 +334,57 @@ class RuntimeWorker:
                     return
             self._first_pass = False
             try:
-                await self.pass_once()
+                await self._run_passes()
             except Exception as exc:  # a pass never ends the loop
                 logger.warning("The worker's pass failed: %s", type(exc).__name__)
                 await asyncio.sleep(_FAILED_RETRY_S)
+
+    async def _run_passes(self) -> None:
+        """Run passes together, without a barrier between them.
+
+        While any unit still runs, a unit that did work or a wake starts the
+        next pass at once: a freed place serves the next ready organisation,
+        and the slowest unit delays only itself. One organisation still runs
+        one unit at a time, through its lock. Stop starts no new pass and
+        waits for the running ones; a cancelled run stops every unit and
+        waits until each has given its claim back.
+        """
+        running: set[asyncio.Task[int]] = set()
+        # A wake or a progress from before this run is already in the queued work.
+        self._wakeup.clear()
+        self._progress.clear()
+        try:
+            running.add(asyncio.create_task(self.pass_once()))
+            while True:
+                running = {task for task in running if not task.done()}
+                if self._stopping:
+                    if not running:
+                        return
+                    await asyncio.wait(running)
+                    continue
+                if self._wakeup.is_set() or self._progress.is_set():
+                    self._wakeup.clear()
+                    self._progress.clear()
+                    running.add(asyncio.create_task(self.pass_once()))
+                    continue
+                if not running:
+                    return
+                waiters = {
+                    asyncio.create_task(self._wakeup.wait()),
+                    asyncio.create_task(self._progress.wait()),
+                }
+                try:
+                    await asyncio.wait(
+                        {*running, *waiters}, return_when=asyncio.FIRST_COMPLETED,
+                    )
+                finally:
+                    for waiter in waiters:
+                        waiter.cancel()
+        finally:
+            for task in running:
+                task.cancel()
+            if running:
+                await asyncio.gather(*running, return_exceptions=True)
 
     def _wait_seconds(self) -> float:
         """How long to sleep: the next due time, but never past the idle check.

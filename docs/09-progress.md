@@ -48,13 +48,15 @@ by the declared `runtime.worker.idle_s`, so work stored by another process
 is served within it. Units of different organisations now run together up to
 the declared `runtime.worker.units`, lowered to the database pool's limit;
 one organisation still runs one unit at a time, and stop cancels and waits
-for every unit. The Postgres repair tests keep one administrator connection
+for every unit. Passes no longer meet at a barrier: while any unit runs, a
+freed place starts the next ready organisation at once, so a slow unit holds
+only its own place. The Postgres repair tests keep one administrator connection
 per event loop, closed at the end of its run, instead of one per migrator
 call: a run of `tests/test_runtime_repair.py` opened 2,470 connections
 before and 419 after. `Runtime.start` now marks the runtime started only
 after the worker started, so a failure half way leaves nothing running; the
 composition says the caller owns and closes the database and the HTTP
-client. 2,401 tests. The
+client. 2,402 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
@@ -1120,6 +1122,7 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part B, W12: passes run together instead of meeting at a barrier. `RuntimeWorker._run_passes` keeps a set of pass tasks; while any unit still runs, a unit that did work (`_progress`) or a wake starts the next pass at once, and `pass_once` skips an organisation whose lock is held, so a freed place serves the next ready organisation. The unit bound (`runtime.worker.units`) moved from each pass's own semaphore to one on the worker, so overlapping passes share it; one organisation still runs one unit at a time through its lock, and rotation is unchanged. `stop` starts no new pass, waits for the running ones, and a cancelled run still stops every unit and waits for each claim. Test: `test_a_slow_unit_does_not_hold_the_next_batch` (A's draft is held for ten minutes of the test clock; B's three batches and a new organisation C are served while A still runs); it failed first on the second batch. 2,402 tests. Not pushed.
 - **20 Dec 2026**, step 15 part B, group 2: `tests/test_company_path.py` builds its runtime through `build_runtime` too. The registry it configures is a fresh one from the composition, not the shared one, so the test does not change another test's adapters. 2,391 tests. Not pushed.
 - **20 Dec 2026**, step 15 part B, group 2 (the composition): `kazmax.composition` has `RuntimeNeeds`, the documented dependencies, and `build_runtime`, which builds the conversation store, the effect journal, the flow store, the governor, the effect service, the drafting service, the flow loop, the Host, the worker and one `ApprovalDesk` per `ChannelConnection`. The worker discovers organisations through `DatabasePort.tenant_ids`. `Runtime.start` starts the worker and `Runtime.stop` stops it and waits for its unit. The desk takes its `wake` as a constructor argument. Both guides gained "The supported composition" / «التركيبة المدعومة», covering the connection record and its secret references, the decision path to the governor, `add_module` with the organisation's own query and write, and the send endpoint. `tests/test_step11_proof.py` builds its runtime through `build_runtime`. Tests: `test_one_function_builds_the_runtime_and_stop_leaves_nothing_open`, `test_the_runtime_binds_one_desk_per_connection`. 2,391 tests. Not pushed.
 
