@@ -486,11 +486,17 @@ class _LoopPool:
         if self._closed:
             self._live.discard(item)
             _finish(item)
-        else:
-            item.idle_since = time.monotonic()
-            self._idle.append(item)
-            await self._expire()
+            self._wake()
+            return
+        item.idle_since = time.monotonic()
+        self._idle.append(item)
         self._wake()
+        try:
+            await self._expire()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return
 
     def _discard(self, item: _Pooled) -> None:
         self._borrowed.discard(item)

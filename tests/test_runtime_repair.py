@@ -7404,3 +7404,100 @@ async def _matrix_allowed(ready: SimpleNamespace, route: str) -> None:
         "select count(*) from effect_journal "
         f"where target = '{world.account_id}' and status = 'done'"
     ) == "1", route
+
+
+_INTAKE_ORDER_TENANT = "00000000-0000-7000-8000-0000000002a1"
+_INTAKE_ORDER_WORKSPACE = "00000000-0000-7000-8000-0000000002a2"
+_INTAKE_ORDER_LOCK = 1401
+
+
+def test_intake_writes_people_in_one_fixed_order(ready: SimpleNamespace) -> None:
+    """Two workers with the same people in another order must not deadlock."""
+    run(_intake_order(ready, "conv_people", "external_user_id", "people"))
+
+
+def test_intake_writes_threads_in_one_fixed_order(ready: SimpleNamespace) -> None:
+    """Two workers with the same threads in another order must not deadlock."""
+    run(_intake_order(ready, "conv_threads", "external_id", "threads"))
+
+
+async def _intake_order(ready: SimpleNamespace, table: str, column: str, label: str) -> None:
+    """The failure: each call upserts in its batch's order, so one holds A and
+    wants B while the other holds B and wants A, and Postgres aborts one.
+
+    The trigger takes a transaction lock on each row's external id, and both
+    workers wait for each other at their first row, so the interleaving is
+    forced by locks, not by timing.
+    """
+    ctx, store = await _skip_org(
+        ready, _INTAKE_ORDER_TENANT, _INTAKE_ORDER_WORKSPACE, f"intake-order-{label}"
+    )
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-order-{label}", handle="order",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    suffix = uuid4().hex[:6]
+    people = tuple(
+        NetworkPerson(
+            id=NetworkPersonId(new_id()), account_id=account, network=NetworkId("x.network"),
+            external_user_id=f"order-{suffix}-{name}", handle=name,
+            first_seen=now, last_seen=now,
+        )
+        for name in ("a", "b")
+    )
+    conversations = tuple(
+        Conversation(
+            id=ConversationId(new_id()), account_id=account, network=NetworkId("x.network"),
+            external_id=f"thread-{suffix}-{name}", visibility=Visibility.PUBLIC,
+            started_at=now, last_activity_at=now,
+        )
+        for name in ("a", "b")
+    )
+    await ready.migrator.execute("drop sequence if exists kazmax_test_intake_arrivals")
+    await ready.migrator.execute("create sequence kazmax_test_intake_arrivals")
+    await ready.migrator.execute(
+        "grant usage, select on sequence kazmax_test_intake_arrivals to kazmax_app"
+    )
+    await ready.migrator.execute(
+        "create or replace function kazmax_test_intake_order() returns trigger "
+        "language plpgsql as $$ begin "
+        "if current_setting('kazmax.test.intake_order', true) is distinct from 'arrived' then "
+        "perform set_config('kazmax.test.intake_order', 'arrived', true); "
+        "perform nextval('kazmax_test_intake_arrivals'); "
+        "while (select last_value from kazmax_test_intake_arrivals) < 2 loop "
+        "perform pg_sleep(0.005); end loop; end if; "
+        f"perform pg_advisory_xact_lock({_INTAKE_ORDER_LOCK}, hashtext(new.{column})); "
+        "return new; end $$"
+    )
+    await ready.migrator.execute(f"drop trigger if exists kazmax_test_intake_order on {table}")
+    await ready.migrator.execute(
+        f"create trigger kazmax_test_intake_order before insert on {table} "
+        "for each row execute function kazmax_test_intake_order()"
+    )
+
+    def cursor(stream: str) -> IntakeCursor:
+        return IntakeCursor(
+            id=new_id(), account_id=account, stream=stream,
+            receive_via=IntakeReceive.POLLING, cursor="1", last_polled_at=now,
+        )
+
+    forward = dict(
+        people=people if table == "conv_people" else (),
+        conversations=conversations if table == "conv_threads" else (),
+    )
+    backward = dict(
+        people=tuple(reversed(people)) if table == "conv_people" else (),
+        conversations=tuple(reversed(conversations)) if table == "conv_threads" else (),
+    )
+    first = asyncio.create_task(store.advance_intake(ctx, cursor(f"{label}-1"), (), **forward))
+    second = asyncio.create_task(store.advance_intake(ctx, cursor(f"{label}-2"), (), **backward))
+    try:
+        results = await asyncio.gather(first, second, return_exceptions=True)
+    finally:
+        await ready.migrator.execute(f"drop trigger if exists kazmax_test_intake_order on {table}")
+        await ready.migrator.execute("drop function if exists kazmax_test_intake_order()")
+        await ready.migrator.execute("drop sequence if exists kazmax_test_intake_arrivals")
+    failures = [result for result in results if isinstance(result, BaseException)]
+    assert not failures, failures

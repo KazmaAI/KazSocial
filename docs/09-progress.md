@@ -11,7 +11,11 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 20 Dec 2026, on branch `modules-step-5`.
-Step 15 part B is under way. The first repair commit is in. The Postgres pool
+Step 15 part B is under way. The first repair commit is in, and two more
+repairs followed it: a pool release wakes its waiter before it expires the
+connection, so a slow, failed or cancelled close is not the caller's error;
+and intake writes people and threads in one fixed order (external id), so two
+workers with the same batch in another order cannot deadlock. The Postgres pool
 keeps the adapter that owns `_HELD` and nests only for that adapter, expires
 every due idle connection on acquire and release, and closes a connection that
 fails to configure after it opened. The journal's `begin`, `finish`, `refuse`
@@ -1080,6 +1084,20 @@ Two things to know about the tools:
   temporary folder is locked.
 
 ## Log
+
+- **20 Dec 2026**, step 15 part B, two repairs. Pool: `_LoopPool.release`
+  wakes its waiters before it expires the connection, and a close that fails
+  there is not raised at the caller whose work already succeeded (a
+  cancellation still is). Tests:
+  `test_a_failed_close_does_not_reach_release_and_wakes_the_waiter` (the old
+  order raised the close's error) and `test_a_slow_close_does_not_delay_the_waiter`
+  (the waiter timed out while the close waited). Intake: `advance_intake`
+  writes people and threads sorted by external id. Tests:
+  `test_intake_writes_people_in_one_fixed_order` and
+  `test_intake_writes_threads_in_one_fixed_order`, two connections whose
+  batches are reversed; a trigger takes a transaction lock per external id and
+  holds both at their first row, so the interleaving is forced. Both failed
+  first with `DeadlockDetected`. 2,365 tests. Not pushed.
 
 - **20 Dec 2026**, step 15 part B, group 1: the one-transaction intake of
   Third 35. `advance_intake` now takes the batch's people and conversations

@@ -589,6 +589,110 @@ def test_every_due_idle_connection_is_closed(ready) -> None:
     run(scenario())
 
 
+class _FailingClose:
+    """A connection whose close fails, as a server-side close can."""
+
+    def __init__(self, conn: object) -> None:
+        self._conn = conn
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._conn, name)
+
+    async def close(self) -> None:
+        raise RuntimeError("close failed")
+
+
+class _SlowClose:
+    """A connection whose close waits until the test lets it finish."""
+
+    def __init__(self, conn: object, reached: asyncio.Event, finish: asyncio.Event) -> None:
+        self._conn = conn
+        self._reached = reached
+        self._finish = finish
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._conn, name)
+
+    async def close(self) -> None:
+        self._reached.set()
+        await self._finish.wait()
+        await self._conn.close()
+
+
+def _pool_for_waiter(ready):
+    from kazmax.modules.storage.adapters.postgres import _LoopPool
+    from kazmax.modules.storage.ports import PoolSettings
+
+    settings = PoolSettings(
+        min_size=0, max_size=1, acquire_timeout_s=10,
+        idle_timeout_s=0, max_lifetime_s=3600,
+    )
+    return _LoopPool(
+        asyncio.get_running_loop(), settings, {"dsn_ref": _REF, "secrets": ready.vault}
+    )
+
+
+def test_a_failed_close_does_not_reach_release_and_wakes_the_waiter(ready) -> None:
+    """P?: a close that fails while releasing is not the caller's error.
+
+    The failure: release awaited _expire before _wake, so the close's error
+    reached the caller whose work had already succeeded.
+    """
+
+    async def scenario() -> None:
+        pool = _pool_for_waiter(ready)
+        waiter = None
+        try:
+            item = await pool.acquire()
+            item.conn = _FailingClose(item.conn)
+            waiter = asyncio.create_task(pool.acquire())
+            while not pool.stats().waiting:
+                await asyncio.sleep(0)
+            await pool.release(item)
+            taken = await asyncio.wait_for(waiter, 10)
+            await pool.release(taken)
+        finally:
+            if waiter is not None:
+                await asyncio.gather(waiter, return_exceptions=True)
+            await pool.close()
+
+    run(scenario())
+
+
+def test_a_slow_close_does_not_delay_the_waiter(ready) -> None:
+    """P?: release wakes a waiter before it expires the connection.
+
+    The failure: release awaited _expire before _wake, so the waiter slept
+    for as long as the close took although a connection was free.
+    """
+
+    async def scenario() -> None:
+        pool = _pool_for_waiter(ready)
+        reached = asyncio.Event()
+        finish = asyncio.Event()
+        releasing = None
+        try:
+            item = await pool.acquire()
+            item.conn = _SlowClose(item.conn, reached, finish)
+            waiter = asyncio.create_task(pool.acquire())
+            while not pool.stats().waiting:
+                await asyncio.sleep(0)
+            releasing = asyncio.create_task(pool.release(item))
+            await asyncio.wait_for(reached.wait(), 10)
+            taken = await asyncio.wait_for(waiter, 10)
+            assert not releasing.done()
+            finish.set()
+            await releasing
+            await pool.release(taken)
+        finally:
+            finish.set()
+            if releasing is not None:
+                await asyncio.gather(releasing, return_exceptions=True)
+            await pool.close()
+
+    run(scenario())
+
+
 def test_a_connection_that_fails_to_configure_is_closed(ready, monkeypatch) -> None:
     """P3: a connection opened and then not configured is closed, not left as a session."""
     import kazmax.modules.storage.adapters.postgres as postgres

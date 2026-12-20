@@ -579,7 +579,9 @@ async def advance_intake(
     All of it is one transaction: a failure at any step stores none of it.
     Each interaction names the cursor's account, that account's network, the
     port's own visibility type and a registered kind. Anything else is
-    refused before a row is written.
+    refused before a row is written. People and threads are written in one
+    fixed order (external id), so two workers holding the same batch in
+    another order cannot deadlock.
     """
 
     async def work(session):
@@ -594,11 +596,12 @@ async def advance_intake(
                 str(account_network), item,
             )
         person_ids = {
-            person.id: await _observe_person(session, ctx, person) for person in people
+            person.id: await _observe_person(session, ctx, person)
+            for person in sorted(people, key=lambda item: item.external_user_id)
         }
         conversation_ids = {
             conversation.id: await _upsert_conversation(session, ctx, conversation)
-            for conversation in conversations
+            for conversation in sorted(conversations, key=lambda item: item.external_id)
         }
         stored: list[InteractionId] = []
         immediate: bool | None = None
