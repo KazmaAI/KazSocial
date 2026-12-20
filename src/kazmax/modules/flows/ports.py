@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
-from datetime import time
+from datetime import datetime, time
 from enum import StrEnum
 from typing import NewType
 from uuid import UUID
@@ -201,8 +201,17 @@ class FlowStorePort(Port):
         """Record that every card of this waiting run was sent. A retry sends none again."""
 
     @abstractmethod
-    async def waiting_runs_without_cards(self, ctx: Context, *, limit: int = 50) -> list[FlowRun]:
-        """Waiting runs whose cards are not all sent yet, oldest first."""
+    async def waiting_runs_without_cards(
+        self, ctx: Context, *, now: datetime | None = None, limit: int = 50
+    ) -> list[FlowRun]:
+        """Waiting runs whose cards are not all sent and whose next attempt is due."""
+
+    @abstractmethod
+    async def record_card_fault(
+        self, ctx: Context, run_id: FlowRunId, *, attempts: int,
+        next_attempt_at: datetime, error: str,
+    ) -> None:
+        """Store a card fault on the run: the attempts and when to try again."""
 
     @abstractmethod
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:

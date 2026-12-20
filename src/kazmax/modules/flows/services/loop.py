@@ -12,7 +12,7 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -50,8 +50,18 @@ from kazmax.modules.governor.ports import UseKind
 
 logger = logging.getLogger(__name__)
 
-#: The bounded, increasing waits before a card fault is recorded as an end state.
-_CARD_RETRY_DELAYS: tuple[float, ...] = (1.0, 2.0, 4.0)
+#: The longest wait between two attempts of a card that faulted.
+_CARD_RETRY_MAX_S = 3600.0
+
+
+def _now() -> datetime:
+    """The clock of the card retry. A test replaces it."""
+    return datetime.now(timezone.utc)
+
+
+def _card_retry_delay(attempts: int) -> float:
+    """1, 2, 4, ... seconds for the first, second, third attempt, up to an hour."""
+    return min(2.0 ** max(attempts - 1, 0), _CARD_RETRY_MAX_S)
 
 #: The one place the shared ids are written. A flow action maps to the network
 #: action it sends, and a stored draft that is not sent yet maps by visibility.
@@ -161,6 +171,8 @@ class Waiting:
     request_id: UUID | None = None
     policy_id: UUID | None = None
     cards_sent_at: datetime | None = None
+    card_attempts: int = 0
+    card_next_attempt_at: datetime | None = None
 
 
 #: A closed approval that must not send. The waiting run is refused.
@@ -171,6 +183,8 @@ _APPROVAL_RETRY = frozenset({"approval", "approval.request"})
 #: A refusal that does not end the waiting run: a missing approval, or one
 #: already claimed, which recovery settles.
 _KEEP_WAITING = _APPROVAL_RETRY | {"governor.permit", "approval.closed"}
+#: Request states after which its waiting run can never send.
+_CLOSED_REQUESTS = frozenset({"rejected", "changes_requested", "expired", "cancelled"})
 _PRIVATE_REFUSAL = {
     "flows.send_private": (
         "The private send does not match this person and account. "
@@ -896,37 +910,70 @@ class FlowService:
         is logged without any message text or secret.
         """
         done = 0
-        for waiting in await self._store.waiting_runs_without_cards(ctx):
-            if await self._drain_card(ctx, waiting):
-                done += 1
+        for waiting in await self._store.waiting_runs_without_cards(ctx, now=_now()):
+            try:
+                if await self._drain_card(ctx, waiting):
+                    done += 1
+            except Exception as exc:
+                logger.warning(
+                    "A waiting run's cards were not drained: %s", type(exc).__name__,
+                )
         return done
 
     async def _drain_card(self, ctx, waiting) -> bool:
-        """One waiting run's cards, with the retries. True when they were sent."""
-        attempts = 0
-        while True:
-            try:
-                await self._send_waiting_cards(ctx, waiting)
-                return True
-            except PolicyRefused as exc:
-                if exc.policy_id in _KEEP_WAITING:
-                    return False
-                logger.warning("A waiting run is refused: %s", exc.policy_id)
-                await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+        """One waiting run's cards. True when they were sent.
+
+        A fault is stored on the run with an increasing wait (up to an hour)
+        and nothing sleeps here, so one failing run does not delay the others
+        and a poll or webhook returns at once. The run ends only when its
+        approval request expires or is closed.
+        """
+        if await self._request_closed(ctx, waiting):
+            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+            return False
+        try:
+            await self._send_waiting_cards(ctx, waiting)
+            return True
+        except PolicyRefused as exc:
+            if exc.policy_id in _KEEP_WAITING:
                 return False
-            except KillSwitchEngaged as exc:
-                logger.warning("A card waits for the stop switch to clear: %s", exc.scope)
-                return False
-            except Exception as exc:
-                if attempts >= len(_CARD_RETRY_DELAYS):
-                    logger.warning(
-                        "A waiting run ends after %d retries: %s",
-                        attempts, type(exc).__name__,
-                    )
-                    await self._end_waiting(ctx, waiting, FlowRunStatus.FAILED)
-                    return False
-                await asyncio.sleep(_CARD_RETRY_DELAYS[attempts])
-                attempts += 1
+            logger.warning("A waiting run is refused: %s", exc.policy_id)
+            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+            return False
+        except KillSwitchEngaged as exc:
+            logger.warning("A card waits for the stop switch to clear: %s", exc.scope)
+            return False
+        except Exception as exc:
+            await self._card_fault(ctx, waiting, exc)
+            return False
+
+    async def _request_closed(self, ctx, waiting) -> bool:
+        """True when the request this run waits for was rejected, expired or cancelled."""
+        state = await self._waiting(ctx, waiting)
+        if state.request_id is None:
+            return False
+        status = await self._request_state(ctx, state.request_id)
+        return status is not None and str(status) in _CLOSED_REQUESTS
+
+    async def _card_fault(self, ctx, waiting, exc: Exception) -> None:
+        """Store the fault and the next attempt; a fault in recording it is logged."""
+        state = await self._waiting(ctx, waiting)
+        attempts = state.card_attempts + 1
+        delay = _card_retry_delay(attempts)
+        logger.warning(
+            "A card fault waits for attempt %d in %d s: %s",
+            attempts, delay, type(exc).__name__,
+        )
+        try:
+            await self._store.record_card_fault(
+                ctx, waiting.id, attempts=attempts,
+                next_attempt_at=_now() + timedelta(seconds=delay),
+                error=type(exc).__name__,
+            )
+        except Exception as record_exc:
+            logger.warning(
+                "The card fault could not be recorded: %s", type(record_exc).__name__,
+            )
 
     async def _send_waiting_cards(self, ctx, waiting) -> None:
         if waiting.interaction_id is None or waiting.draft_id is None:
@@ -1260,6 +1307,7 @@ class FlowService:
             return Waiting()
         return Waiting(
             row["approval_request_id"], row["approval_policy_id"], row["cards_sent_at"],
+            int(row["card_attempts"] or 0), row["card_next_attempt_at"],
         )
 
     async def _request_state(self, ctx, request_id):

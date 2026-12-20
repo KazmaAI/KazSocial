@@ -5352,11 +5352,16 @@ class _RecordingChannel:
         self.sent: list[tuple[str, str]] = []
         self.failures: list[BaseException] = []
         self.holding: tuple[asyncio.Event, asyncio.Event] | None = None
+        self.down = False
 
     async def send_card(self, ctx, connection, chat_id, card):
         from kazmax.modules.channels.ports import SentMessage
 
         del ctx, connection
+        if self.down:
+            from kazmax.kernel.errors import DeliveryNotStarted
+
+            raise DeliveryNotStarted("The chat app is down.")
         if self.failures:
             raise self.failures.pop(0)
         if self.holding is not None:
@@ -5880,21 +5885,23 @@ async def _cards_for(ready, request, link) -> str:
     ))
 
 
-def test_a_passing_card_fault_is_retried_and_a_lasting_one_is_recorded(
+def test_a_passing_card_fault_is_retried_and_a_lasting_one_waits(
     ready: SimpleNamespace, caplog,
 ) -> None:
-    """A transport fault is not a refusal: retry it, then record an end state."""
+    """A fault is stored with a next attempt, not slept on, and never ends the run."""
     run(_card_faults(ready, caplog))
 
 
 async def _card_faults(ready: SimpleNamespace, caplog) -> None:
     import logging
+    from datetime import timedelta
 
     from kazmax.kernel.errors import ConfigError
     from kazmax.modules.flows.services import loop as flow_loop
 
-    delays = flow_loop._CARD_RETRY_DELAYS
-    flow_loop._CARD_RETRY_DELAYS = (0.0, 0.0)
+    clock = [datetime.now(timezone.utc)]
+    original = flow_loop._now
+    flow_loop._now = lambda: clock[0]
     try:
         world = await _card_world(ready, tag="passing")
         case = await _waiting_card_run(
@@ -5914,10 +5921,13 @@ async def _card_faults(ready: SimpleNamespace, caplog) -> None:
             await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
         finally:
             world.store.get_draft = read
-        assert len(world.channel.sent) == 1
+        assert world.channel.sent == []
         assert (await world.flows._waiting(
             world.ctx, SimpleNamespace(id=case.run),
-        )).cards_sent_at is not None
+        )).card_attempts == 1
+        clock[0] += timedelta(seconds=2)
+        await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+        assert len(world.channel.sent) == 1
 
         world = await _card_world(ready, tag="lasting")
         case = await _waiting_card_run(
@@ -5929,14 +5939,71 @@ async def _card_faults(ready: SimpleNamespace, caplog) -> None:
 
         world.store.get_draft = always
         with caplog.at_level(logging.WARNING, logger="kazmax.modules.flows.services.loop"):
-            await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
-        assert await _run_state(ready, case.run) == "failed"
-        assert (await world.flows._waiting(world.ctx, SimpleNamespace(id=case.run))).cards_sent_at is None
+            for _ in range(5):
+                await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+                clock[0] += timedelta(hours=2)
+        world.store.get_draft = read
+        assert await _run_state(ready, case.run) == "waiting_for_approval"
+        assert (await world.flows._waiting(
+            world.ctx, SimpleNamespace(id=case.run),
+        )).card_attempts == 5
         reported = [record.getMessage() for record in caplog.records]
         assert any("ConfigError" in message for message in reported), reported
         assert all("Lasting fault wording." not in message for message in reported)
+        await ready.migrator.execute(
+            f"update approval_requests set status = 'rejected' where id = '{case.request}'"
+        )
+        await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+        assert await _run_state(ready, case.run) == "refused"
     finally:
-        flow_loop._CARD_RETRY_DELAYS = delays
+        flow_loop._now = original
+
+
+def test_a_short_outage_does_not_end_waiting_approvals(ready: SimpleNamespace) -> None:
+    """Ten minutes of a dead chat app, then up: every waiting approval is asked once."""
+    run(_short_outage(ready))
+
+
+async def _short_outage(ready: SimpleNamespace) -> None:
+    from datetime import timedelta
+
+    from kazmax.modules.flows.services import loop as flow_loop
+
+    clock = [datetime.now(timezone.utc)]
+    original = flow_loop._now
+    flow_loop._now = lambda: clock[0]
+    try:
+        world = await _card_world(ready)
+        cases = [
+            await _waiting_card_run(
+                ready, world, f"outage-{index}", f"Outage {index}.", cards_sent=False,
+            )
+            for index in range(3)
+        ]
+        world.channel.down = True
+        end = clock[0] + timedelta(minutes=10)
+        while clock[0] < end:
+            await world.flows._drain_cards(world.ctx)
+            clock[0] += timedelta(seconds=30)
+        for case in cases:
+            assert await _run_state(ready, case.run) == "waiting_for_approval"
+        world.channel.down = False
+        clock[0] += timedelta(hours=2)
+        await world.flows._drain_cards(world.ctx)
+        assert sorted(body for _chat, body in world.channel.sent) == [
+            "Outage 0.", "Outage 1.", "Outage 2.",
+        ]
+        await world.flows._drain_cards(world.ctx)
+        assert len(world.channel.sent) == 3
+    finally:
+        flow_loop._now = original
+
+
+def test_the_card_retry_delay_grows_to_an_hour() -> None:
+    from kazmax.modules.flows.services import loop as flow_loop
+
+    assert [flow_loop._card_retry_delay(n) for n in (1, 2, 3)] == [1.0, 2.0, 4.0]
+    assert flow_loop._card_retry_delay(20) == 3600.0
 
 
 def test_update_refuses_a_subject_flow_as_create_does(

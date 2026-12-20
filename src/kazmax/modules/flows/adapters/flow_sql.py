@@ -186,8 +186,8 @@ async def waiting_state(adapter, ctx, run_id):
 
     async def work(session):
         return await session.fetch_one(
-            "select approval_request_id, approval_policy_id, cards_sent_at "
-            "from flow_runs where id = %s",
+            "select approval_request_id, approval_policy_id, cards_sent_at, "
+            "card_attempts, card_next_attempt_at from flow_runs where id = %s",
             (run_id,),
         )
 
@@ -212,8 +212,8 @@ async def mark_cards_sent(adapter, ctx, run_id) -> None:
 
     async def work(session):
         await session.execute(
-            "update flow_runs set cards_sent_at = now() "
-            "where id = %s and status = 'waiting_for_approval'",
+            "update flow_runs set cards_sent_at = now(), card_next_attempt_at = null, "
+            "card_last_error = '' where id = %s and status = 'waiting_for_approval'",
             (run_id,),
         )
 
@@ -229,25 +229,44 @@ async def clear_cards_mark(adapter, ctx) -> None:
 
     async def work(session):
         await session.execute(
-            "update flow_runs set cards_sent_at = null "
+            "update flow_runs set cards_sent_at = null, card_next_attempt_at = null "
             "where status = 'waiting_for_approval' and cards_sent_at is not null",
         )
 
     await _db(adapter).transaction(ctx, work)
 
 
-async def waiting_runs_without_cards(adapter, ctx, *, limit: int = 50) -> list[FlowRun]:
-    """Waiting runs whose cards were not all sent, oldest first."""
+async def waiting_runs_without_cards(
+    adapter, ctx, *, now=None, limit: int = 50,
+) -> list[FlowRun]:
+    """Waiting runs whose cards were not all sent and whose next attempt is due."""
 
     async def work(session):
         rows = await session.fetch_all(
             "select * from flow_runs where status = 'waiting_for_approval' "
-            "and cards_sent_at is null order by created_at limit %s",
-            (limit,),
+            "and cards_sent_at is null "
+            "and (card_next_attempt_at is null or card_next_attempt_at <= coalesce(%s, now())) "
+            "order by created_at limit %s",
+            (now, limit),
         )
         return [_run(row) for row in rows]
 
     return await _db(adapter).transaction(ctx, work)
+
+
+async def record_card_fault(
+    adapter, ctx, run_id, *, attempts: int, next_attempt_at, error: str,
+) -> None:
+    """Store a card fault on the run: the attempts and when to try again."""
+
+    async def work(session):
+        await session.execute(
+            "update flow_runs set card_attempts = %s, card_next_attempt_at = %s, "
+            "card_last_error = %s where id = %s and status = 'waiting_for_approval'",
+            (attempts, next_attempt_at, error, run_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
 
 
 _SETTLED = frozenset({"done", "refused", "failed", "unknown"})

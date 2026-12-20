@@ -13,7 +13,7 @@ order". This file says how far along that plan the code is.
 *Last updated 20 Dec 2026, on branch `modules-step-5`.
 Step 15 part B is under way. The Postgres connection pool is in (this pass's
 first commit), after the seven repairs before group 1 (`cb16f95`) and the
-part of group 1 committed in `cdb5454` and `829d3f2`. 2,349 tests. The
+part of group 1 committed in `cdb5454` and `829d3f2`. 2,351 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1 done: Third 33 (circuit), 13,
 15, 19, 35 (validation half), 17 (rechecks), 18 (the webhook order). Group 1
 remaining: Third 34, the worker split, and the one-transaction intake. Then
@@ -1071,6 +1071,32 @@ Two things to know about the tools:
   temporary folder is locked.
 
 ## Log
+
+- **20 Dec 2026**, card defect B: a short outage no longer ends waiting approvals.
+  `flow_runs` stores `card_attempts`, `card_next_attempt_at` and
+  `card_last_error` (migration `0005_card_retry.sql`). A card fault is recorded
+  on the run with an increasing wait (1, 2, 4, ... seconds, capped at an hour)
+  and nothing sleeps inside the poll or webhook; the due time is part of the
+  query, so one failing run does not delay the others, and a restart keeps the
+  schedule. A run ends only when its approval request is rejected, expired,
+  cancelled or changed (`_request_closed`), never after a count of faults. A
+  fault in recording the fault is logged and the pass continues. Two tests:
+  `test_a_passing_card_fault_is_retried_and_a_lasting_one_waits` (the fault is
+  stored, a later attempt sends, five faults leave the run waiting, a rejected
+  request refuses it) and `test_a_short_outage_does_not_end_waiting_approvals`
+  (ten minutes of a dead chat app on a test clock, then up: three waiting
+  approvals are each asked once). `test_the_card_retry_delay_grows_to_an_hour`
+  pins the schedule. The changed test
+  `test_a_passing_card_fault_is_retried_and_a_lasting_one_is_recorded` was
+  renamed and rewritten because it asserted the defect (a lasting fault
+  recorded `failed` after three retries). All failed first. 2,351 tests. Not
+  pushed.
+- **20 Dec 2026**, card defect C is open. A member who gains `approval.decide`
+  through a role grant or a delegation, with no new link, is not asked again:
+  the only event that clears the cards mark is a verified link
+  (`ApprovalDesk._link` calls `_cards_changed`, `clear_cards_mark`). The event
+  that would do it: a role-grant or delegation write that raises the same
+  `channels.cards_changed` mark, which does not exist yet. Recorded as open.
 
 - **20 Dec 2026**, card defect A: a refused card is sent again, once. The
   journal gains `refuse` (a refusal that never reached the network: no finish
