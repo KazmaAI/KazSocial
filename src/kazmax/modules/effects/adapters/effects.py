@@ -35,6 +35,12 @@ class PostgresEffectJournal(Adapter, EffectJournalPort):
     async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:
         return await journal_sql.finish(self, ctx, effect_id, result)
 
+    async def refuse(self, ctx: Context, effect_id: EffectId, *, detail: str) -> EffectRecord:
+        return await journal_sql.refuse(self, ctx, effect_id, detail=detail)
+
+    async def reclaim(self, ctx: Context, effect_id: EffectId, *, reason: str) -> JournalClaim:
+        return await journal_sql.reclaim(self, ctx, effect_id, reason=reason)
+
     async def get(self, ctx: Context, effect_id: EffectId) -> EffectRecord | None:
         return await journal_sql.get(self, ctx, effect_id)
 

@@ -13,7 +13,7 @@ order". This file says how far along that plan the code is.
 *Last updated 20 Dec 2026, on branch `modules-step-5`.
 Step 15 part B is under way. The Postgres connection pool is in (this pass's
 first commit), after the seven repairs before group 1 (`cb16f95`) and the
-part of group 1 committed in `cdb5454` and `829d3f2`. 2,348 tests. The
+part of group 1 committed in `cdb5454` and `829d3f2`. 2,349 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1 done: Third 33 (circuit), 13,
 15, 19, 35 (validation half), 17 (rechecks), 18 (the webhook order). Group 1
 remaining: Third 34, the worker split, and the one-transaction intake. Then
@@ -1071,6 +1071,20 @@ Two things to know about the tools:
   temporary folder is locked.
 
 ## Log
+
+- **20 Dec 2026**, card defect A: a refused card is sent again, once. The
+  journal gains `refuse` (a refusal that never reached the network: no finish
+  time) and `reclaim` (one atomic update of a refused row with no finish time,
+  or a reconciled-absent row, to running with `attempt + 1` and the earlier
+  detail kept). `EffectService.perform` records `RefusedBeforeEffect` and
+  `DeliveryNotStarted` as such a refusal, and with `retry_refused` claims one
+  more attempt; the desk's card delivery sets it. Unknown, running, pending and
+  done rows are never reclaimed, and a refusal the network answered has a
+  finish time, so it is never retried this way. `test_a_refused_card_is_not_marked_sent_and_is_retried_under_its_key`
+  now makes a real adapter call that refuses the connection first and proves
+  the second pass sends exactly once; `test_two_workers_retry_one_refused_card_once`
+  holds the first worker's send open while the second tries, and one card goes
+  out. Both failed first. 2,349 tests. Not pushed.
 
 - **20 Dec 2026**, the order-dependent tests of `tests/test_runtime_repair.py`.
   Two shared states made a cell pass alone and fail in a mixed run: the

@@ -106,6 +106,53 @@ async def finish(adapter, ctx, effect_id, result: EffectResult) -> EffectRecord:
     return await _db(adapter).transaction(ctx, work)
 
 
+async def refuse(adapter, ctx, effect_id, *, detail: str) -> EffectRecord:
+    """A refusal that never reached the network: no finish time, so it can be reclaimed."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "update effect_journal set status = 'refused', detail = %s "
+            "where id = %s and status = 'running' returning *",
+            (detail, effect_id),
+        )
+        if row is None:
+            row = await session.fetch_one(
+                "select * from effect_journal where id = %s", (effect_id,),
+            )
+        if row is None:
+            raise ConfigError("The effect is not stored. الإجراء غير مسجّل.")
+        return _record(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def reclaim(adapter, ctx, effect_id, *, reason: str) -> JournalClaim:
+    """One atomic claim of an effect that provably did not happen.
+
+    Only a refused row without a finish time, or a reconciled-absent row, is
+    claimed. The attempt count rises and the earlier detail is kept.
+    """
+
+    async def work(session):
+        row = await session.fetch_one(
+            "update effect_journal set status = 'running', attempt = attempt + 1, "
+            "detail = case when detail = '' then %s else detail || ' ' || %s end, "
+            "external_id = null, finished_at = null, reconciled_at = null, "
+            "reconciled_by = null, started_at = now() "
+            "where id = %s and (status = 'reconciled_absent' "
+            "or (status = 'refused' and finished_at is null)) returning *",
+            (reason, reason, effect_id),
+        )
+        if row is not None:
+            return JournalClaim(_record(row), True)
+        existing = await session.fetch_one(
+            "select * from effect_journal where id = %s", (effect_id,),
+        )
+        return JournalClaim(None if existing is None else _record(existing), False)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def get(adapter, ctx, effect_id):
     async def work(session):
         row = await session.fetch_one("select * from effect_journal where id = %s", (effect_id,))

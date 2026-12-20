@@ -5350,11 +5350,19 @@ class _RecordingChannel:
 
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
+        self.failures: list[BaseException] = []
+        self.holding: tuple[asyncio.Event, asyncio.Event] | None = None
 
     async def send_card(self, ctx, connection, chat_id, card):
         from kazmax.modules.channels.ports import SentMessage
 
         del ctx, connection
+        if self.failures:
+            raise self.failures.pop(0)
+        if self.holding is not None:
+            entered, release = self.holding
+            entered.set()
+            await release.wait()
         self.sent.append((str(chat_id), card.body))
         return SentMessage(external_id=f"card-{len(self.sent)}", chat_id=chat_id)
 
@@ -5726,29 +5734,61 @@ def test_a_refused_card_is_not_marked_sent_and_is_retried_under_its_key(
 
 
 async def _refused_card_retried(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.errors import DeliveryNotStarted
+
     world = await _card_world(ready)
     case = await _waiting_card_run(
         ready, world, "refused-card", "Refused card wording.", cards_sent=False,
     )
-    link = await _resume_link(ready, world)
-    await _card_effect_row(ready, case.account, case.request, link, "refused")
-    keys: list[str] = []
-    effects = world.desk._effects
-    perform = effects.perform
-
-    async def recorded(ctx, intent, action, **kwargs):
-        keys.append(intent.idempotency_key)
-        return await perform(ctx, intent, action, **kwargs)
-
-    effects.perform = recorded
-    try:
-        await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
-        await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
-    finally:
-        effects.perform = perform
+    world.channel.failures.append(DeliveryNotStarted("The connection was refused."))
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
     assert world.channel.sent == []
-    assert keys == [f"channel.card:{case.request}:{link}"] * 2
-    assert (await world.flows._waiting(world.ctx, SimpleNamespace(id=case.run))).cards_sent_at is None
+    stored = await ready.migrator.fetch_text(
+        "select status || ':' || coalesce(finished_at::text, '') from effect_journal "
+        f"where target = '{case.account}'"
+    )
+    assert stored == "refused:", stored
+    assert await _run_state(ready, case.run) == "waiting_for_approval"
+    assert (await world.flows._waiting(
+        world.ctx, SimpleNamespace(id=case.run),
+    )).cards_sent_at is None
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    assert [body for _chat, body in world.channel.sent] == ["Refused card wording."]
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    assert len(world.channel.sent) == 1
+
+
+def test_two_workers_retry_one_refused_card_once(ready: SimpleNamespace) -> None:
+    """Two workers on one refused card: the reclaim is atomic, so one sends.
+
+    The review's failure: a refused card is never sent again, or two workers
+    both send it. The first worker holds the send open while the second tries.
+    """
+    run(_two_workers_retry_once(ready))
+
+
+async def _two_workers_retry_once(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.errors import DeliveryNotStarted
+
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "two-workers", "One card.", cards_sent=False,
+    )
+    world.channel.failures.append(DeliveryNotStarted("The connection was refused."))
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    entered, release = asyncio.Event(), asyncio.Event()
+    world.channel.holding = (entered, release)
+    first = asyncio.create_task(
+        world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    )
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=10)
+    except TimeoutError:
+        pass
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    release.set()
+    await first
+    assert [body for _chat, body in world.channel.sent] == ["One card."]
 
 
 def test_an_unknown_card_is_marked_sent_reported_and_not_resent(

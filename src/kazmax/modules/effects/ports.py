@@ -181,6 +181,24 @@ class EffectJournalPort(Port):
         """Record the outcome the action returned."""
 
     @abstractmethod
+    async def refuse(self, ctx: Context, effect_id: EffectId, *, detail: str) -> EffectRecord:
+        """Record a refusal that never reached the network.
+
+        The row keeps no finish time, so one later attempt may reclaim it. A
+        refusal the network answered goes through :meth:`finish` instead.
+        """
+
+    @abstractmethod
+    async def reclaim(self, ctx: Context, effect_id: EffectId, *, reason: str) -> JournalClaim:
+        """Claim one more attempt of an effect that provably did not happen.
+
+        One atomic update: only a ``refused`` row with no finish time, or a
+        ``reconciled_absent`` row, is claimed, so exactly one caller wins. An
+        unknown, running, pending or done row is never claimed. The attempt
+        count rises and the earlier detail is kept.
+        """
+
+    @abstractmethod
     async def get(self, ctx: Context, effect_id: EffectId) -> EffectRecord | None:
         """One record."""
 

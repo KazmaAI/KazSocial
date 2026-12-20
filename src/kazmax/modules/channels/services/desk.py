@@ -399,7 +399,7 @@ class ApprovalDesk:
             await self._note(ctx, link, sent.external_id, text, request_id)
             return EffectResult(Outcome.DONE, record.id, sent.external_id)
 
-        return await effects.perform(ctx, intent, act, autonomous=True)
+        return await effects.perform(ctx, intent, act, autonomous=True, retry_refused=True)
 
     def _adapter(self, connection: ChannelConnection):
         """The connection's own chat app. One injected adapter is the step 9 path."""

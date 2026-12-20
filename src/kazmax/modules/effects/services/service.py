@@ -19,7 +19,10 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused, not_wired
+from kazmax.kernel.errors import (
+    ConfigError, DeliveryNotStarted, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
+    not_wired,
+)
 from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.kernel.permit import Permit
 from kazmax.modules.effects.permit import needs_permit
@@ -142,7 +145,7 @@ class EffectService:
 
     async def perform(
         self, ctx: Context, intent: EffectIntent, action: Action, *, autonomous: bool,
-        slot=None, permit: Permit | None = None,
+        slot=None, permit: Permit | None = None, retry_refused: bool = False,
     ) -> EffectResult:
         """Check the stop switch, claim the journal, run *action*, record its outcome.
 
@@ -154,6 +157,9 @@ class EffectService:
         Only the call that inserts the journal row runs *action*. A stored outcome is
         returned as it was recorded. A pending or running row this call did not insert
         is not run. An old one asks for reconciliation first.
+        With *retry_refused*, a stored refusal that never reached the network (or a
+        reconciled-absent row) is claimed once more; a refusal the network answered is
+        not, because it has a finish time. Unknown, running and done are never retried.
         """
         account = _account_of(intent.target)
         try:
@@ -173,10 +179,22 @@ class EffectService:
             )
         claim = await self._journal.begin(ctx, intent, slot)
         if not claim.claimed:
-            return _unchosen(claim)
+            if not retry_refused or claim.record is None:
+                return _unchosen(claim)
+            retried = await self._journal.reclaim(
+                ctx, claim.record.id,
+                reason="Retried after a refusal that never reached the network.",
+            )
+            if not retried.claimed:
+                return _unchosen(claim)
+            claim = retried
         record = claim.record
         try:
             result = await action(record)
+        except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
+            detail = exc.safe_message
+            await self._journal.refuse(ctx, record.id, detail=detail)
+            return EffectResult(Outcome.REFUSED, record.id, detail=detail)
         except Exception:
             result = EffectResult(
                 Outcome.UNKNOWN, record.id, detail="The outcome is unknown. النتيجة غير معروفة.",
