@@ -16,8 +16,8 @@ Step 15 part B is under way. The supported composition is in:
 governor, effects, drafting, flow loop, Host, worker, one desk per chat
 connection) from the installed modules and a documented `RuntimeNeeds`;
 `Runtime.start`/`stop` run it and leave nothing open. Both guides document it,
-and `tests/test_step11_proof.py` now builds its runtime through it instead of
-by hand. The worker was repaired after the review of
+and the two runtime proofs (`tests/test_step11_proof.py`,
+`tests/test_company_path.py`) build their runtime through it instead of by hand. The worker was repaired after the review of
 473b5a8 and 548fb05: it wakes for every store that keeps due work (cards,
 approval completions and approval expiries, each through its owner's
 function), walks every organisation from storage at start so a restart needs
@@ -1106,6 +1106,7 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part B, group 2: `tests/test_company_path.py` builds its runtime through `build_runtime` too. The registry it configures is a fresh one from the composition, not the shared one, so the test does not change another test's adapters. 2,391 tests. Not pushed.
 - **20 Dec 2026**, step 15 part B, group 2 (the composition): `kazmax.composition` has `RuntimeNeeds`, the documented dependencies, and `build_runtime`, which builds the conversation store, the effect journal, the flow store, the governor, the effect service, the drafting service, the flow loop, the Host, the worker and one `ApprovalDesk` per `ChannelConnection`. The worker discovers organisations through `DatabasePort.tenant_ids`. `Runtime.start` starts the worker and `Runtime.stop` stops it and waits for its unit. The desk takes its `wake` as a constructor argument. Both guides gained "The supported composition" / «التركيبة المدعومة», covering the connection record and its secret references, the decision path to the governor, `add_module` with the organisation's own query and write, and the send endpoint. `tests/test_step11_proof.py` builds its runtime through `build_runtime`. Tests: `test_one_function_builds_the_runtime_and_stop_leaves_nothing_open`, `test_the_runtime_binds_one_desk_per_connection`. 2,391 tests. Not pushed.
 
 - **20 Dec 2026**, step 15 part B, the worker repair after the review of
