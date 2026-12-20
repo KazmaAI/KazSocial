@@ -464,6 +464,15 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
+Step 15 part B, after W12 and the composition's K1 and K2: **K3 is next.**
+`policies` and `moderation` are still required from the caller because the
+Postgres stores the governor needs are not wired. K3 wires the smallest
+built-in stores (failing closed), makes them the defaults, and says in both
+guides what remains missing for production. Then K4 (who owns and closes the
+database and the HTTP client, with server-side session counts), K5 (one
+runnable example per guide, executed exactly as printed), the Discord rows of
+the Settlement table, and groups 3 to 6 of the brief.
+
 Step 14 has three remaining parts. Part 1, the Mastodon builder's guide
 gaps, is done (see "Where we are"). Part 2 is the first review's 37
 findings: for each one the second review judged "partly" or "not settled"
