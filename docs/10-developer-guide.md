@@ -1308,6 +1308,52 @@ said. Notes and comments may be English. Titles and notices are English
 and Arabic. `kernel` is the range `>=0.1,<1`. The package version `0.0.0`
 is not that range.
 
+### The supported composition
+
+Do not assemble the runtime by hand. `build_runtime` in
+[src/kazmax/composition.py](../src/kazmax/composition.py) builds the whole
+runtime from the installed modules and a documented set of dependencies:
+the stores, the governor, the effect service, the drafting service, the flow
+loop, the `Host`, the one worker, and one desk per chat connection.
+
+```python
+from kazmax.composition import RuntimeNeeds, build_runtime
+
+runtime = build_runtime(RuntimeNeeds(
+    database=database,         # the relational store (storage)
+    registries=registries,     # registries_at_start(loader.find_modules())
+    modules=modules,           # the installed modules
+    secrets=secrets,           # the secret store the adapters resolve references with
+    models=models,             # the chat model the drafting service asks
+    policies=policies,         # the organisation's rule store
+    moderation=moderation,     # the organisation's moderation store
+    connections=connections,   # the chat connections, one desk each
+))
+await runtime.start()          # the one worker runs stored work
+# ...
+await runtime.stop()           # nothing stays open or claimed
+```
+
+`http` defaults to the pinned HTTP client, and `registry` to an adapter
+registry built from the modules. `clock`, `allow_private` and `lease_s` are
+the worker's clock, the local-address flag for the adapters, and the claim
+lease. Passing `registry` lets you configure an adapter before the runtime is
+built.
+
+The connection is a `ChannelConnection`. Its `secret_refs` name the bot token
+and the webhook secret in the vault; the composition passes the references,
+never the secret. The first connection's desk opens the flow loop's approval
+requests, and each desk is `runtime.desk_for(connection_id)`.
+
+A press is a decision the desk stores. The worker resumes the waiting run,
+the governor permits, and the send runs. Nothing in your adapter tallies the
+decision or sends the reply.
+
+To add a module to an organisation that has a profile, give `add_module` the
+organisation's own `query` and `write`: in a test, the profile's settings
+text; with a database, its transaction. A wired send uses the connection's
+adapter and the endpoint in that adapter's config; keep the loopback default.
+
 ## 6. Publishing, versions, and frozen contracts
 
 Ship the package with `pyproject.toml`. The version is your package

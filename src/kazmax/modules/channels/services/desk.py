@@ -163,7 +163,7 @@ class ApprovalDesk:
 
     def __init__(
         self, database, channel, opener, executed, links=None, adapters=None, registries=None,
-        effects=None,
+        effects=None, wake=None,
     ) -> None:
         self._database = database
         self._channel = channel
@@ -174,7 +174,7 @@ class ApprovalDesk:
         self._registries = registries
         self._effects = effects
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
-        self._wake = None
+        self._wake = wake
         self._cards_changed = None
 
     @property

@@ -11,7 +11,13 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 20 Dec 2026, on branch `modules-step-5`.
-Step 15 part B is under way. The worker was repaired after the review of
+Step 15 part B is under way. The supported composition is in:
+`kazmax.composition.build_runtime` builds the whole runtime (stores,
+governor, effects, drafting, flow loop, Host, worker, one desk per chat
+connection) from the installed modules and a documented `RuntimeNeeds`;
+`Runtime.start`/`stop` run it and leave nothing open. Both guides document it,
+and `tests/test_step11_proof.py` now builds its runtime through it instead of
+by hand. The worker was repaired after the review of
 473b5a8 and 548fb05: it wakes for every store that keeps due work (cards,
 approval completions and approval expiries, each through its owner's
 function), walks every organisation from storage at start so a restart needs
@@ -775,7 +781,7 @@ reads this table: every item appears once, and every test it names exists.
 | Third 27 | open | Not addressed: the row-security proof misses tenant reassignment. | - |
 | Third 28 | open | Not addressed: the starter cannot exercise either documented reply route. | - |
 | Third 29 | open | Not addressed: the worked example uses the internal account UUID. | - |
-| Third 30 | open | Not addressed: neither guide gives a deployable runtime composition. | - |
+| Third 30 | settled | One public `build_runtime` builds the whole runtime from the installed modules and a documented set of dependencies, both guides document it, and the proof builds through it instead of assembling services by hand. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths, test_one_function_builds_the_runtime_and_stop_leaves_nothing_open |
 | Third 31 | open | Not addressed: the staff-channel instructions contradict the pure-method contract. | - |
 | Third 32 | settled | The desk parses one linking code from the text or the command and redeems that, never the whole message. | test_a_link_command_redeems_its_code_not_the_command |
 | Third 33 | settled | A subject-scoped flow is refused at creation and update, a stored one is reported when it is skipped, and circuit scope matches the circuit that governs the interaction's use. | test_a_subject_scoped_flow_is_refused_when_it_is_created, test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use |
@@ -1099,6 +1105,8 @@ Two things to know about the tools:
   temporary folder is locked.
 
 ## Log
+
+- **20 Dec 2026**, step 15 part B, group 2 (the composition): `kazmax.composition` has `RuntimeNeeds`, the documented dependencies, and `build_runtime`, which builds the conversation store, the effect journal, the flow store, the governor, the effect service, the drafting service, the flow loop, the Host, the worker and one `ApprovalDesk` per `ChannelConnection`. The worker discovers organisations through `DatabasePort.tenant_ids`. `Runtime.start` starts the worker and `Runtime.stop` stops it and waits for its unit. The desk takes its `wake` as a constructor argument. Both guides gained "The supported composition" / «التركيبة المدعومة», covering the connection record and its secret references, the decision path to the governor, `add_module` with the organisation's own query and write, and the send endpoint. `tests/test_step11_proof.py` builds its runtime through `build_runtime`. Tests: `test_one_function_builds_the_runtime_and_stop_leaves_nothing_open`, `test_the_runtime_binds_one_desk_per_connection`. 2,391 tests. Not pushed.
 
 - **20 Dec 2026**, step 15 part B, the worker repair after the review of
   473b5a8 and 548fb05 (W1 to W7). `Host.next_work_at` now asks every store

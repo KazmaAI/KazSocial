@@ -57,6 +57,9 @@ LAYERS: dict[str, tuple[str, ...]] = {
     ),
     "kazmax.config": ("kazmax.kernel",),
     "kazmax.events": ("kazmax.kernel",),
+    # The supported composition: it builds the runtime from every installed
+    # module, so it sits above them, like the conformance checks.
+    "kazmax.composition": ("kazmax.kernel", "kazmax.modules"),
 }
 #: While the code moves, legacy packages may import a moved module's contract (its ``ports``), and
 #: nothing else of it (docs/08-modules.md).

@@ -26,29 +26,17 @@ import pytest
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.agent.services.drafting import DraftingService
-from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazmax.modules.channels.ports import ChannelConnection
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.ports import (
     AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId,
 )
-from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
 from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.flows.services.loop import FlowService
-from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
-from kazmax.modules.governor.services.decide import Governor
 from kazmax.modules.models.adapters.ollama import OllamaProvider
 from kazmax.modules.networks.x.ports import XAccountId, XPostRef
 from kazmax.modules.networks.x.services.mentions import XMentionService
 from kazmax.modules.profiles.services.profiles import (
     add_module, apply_profile, examine, load_registered,
 )
-from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.security.adapters.http import PinnedHttpClient
 from test_personal_path import _Rules
@@ -208,10 +196,6 @@ async def _proof(ready) -> None:
 async def _paths(
     ready, bluesky, slack, telegram_urls, bsky_port, slack_port, telegram_port, model_port, model_seen,
 ) -> None:
-    config = {"database": ready.app}
-    store = PostgresConversationStore(config, registries=ready.started.registries)
-    journal = PostgresEffectJournal(config)
-    flows = PostgresFlowStore(config)
     rules = _Rules()
     http = PinnedHttpClient()
     registry = build_registry(ready.started.modules, ready.started.registries, {
@@ -221,7 +205,6 @@ async def _paths(
 
     api = FakeX()
     network = registry.network("x.network")
-    network.config.update({"store": store, "api": api, "journal": journal, "flows": flows})
     registry.network("bluesky.network").config["base_url"] = f"http://127.0.0.1:{bsky_port}"
     registry.channel("slack.channel").config["base_url"] = f"http://127.0.0.1:{slack_port}"
     registry.channel("channel.telegram").config["base_url"] = f"http://127.0.0.1:{telegram_port}"
@@ -239,33 +222,43 @@ async def _paths(
     with pytest.raises(PolicyRefused):
         await routes.add(company, RouteKind.CHANNEL_WEBHOOK, hook_key)
     personal = _ctx(str(resolved), _HOME, "personal")
-    governor = Governor(
-        PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
-        rules, None, store, network, rules, ready.started.registries, ready.app, registry,
+    member = await _approver(ready, _COMPANY)
+    slack_id, hook_ref = await _slack_connection(ready, _COMPANY)
+    telegram_id = await _telegram_connection(ready, _COMPANY, hook_ref)
+    bot = new_id()
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{bot}', '{_COMPANY}', 'telegram-bot', 'channel')"
     )
-    drafting = _Drafts(DraftingService(None, OllamaProvider({
-        "base_url": f"http://127.0.0.1:{model_port}", "model": "local", "http": http,
-    })))
-    links = PostgresChannelLinks({"database": ready.app})
-    effects = EffectService(journal, PostgresKillSwitch(config), None)  # type: ignore[arg-type]
-    desk = ApprovalDesk(
-        ready.app, None, governor._open_request, governor._mark_executed, links, registry,
-        registries=ready.started.registries, effects=effects,
-    )
-    telegram_desk = ApprovalDesk(
-        ready.app, None, governor._open_request, governor._mark_executed, links, registry,
-        registries=ready.started.registries, effects=effects,
-    )
-    flow = FlowService(
-        flows, store, ready.started.registries, governor,
-        effects, network, drafting, desk,
-        registry, modules=ready.started.modules,
-    )
-    host = Host(registry, store, flow)
-    await _personal(ready, personal, api, network, flow, host, store, bluesky, model_seen)
+    from kazmax.composition import RuntimeNeeds, build_runtime
+
+    runtime = build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
+        secrets=ready.vault, models=OllamaProvider({
+            "base_url": f"http://127.0.0.1:{model_port}", "model": "local", "http": http,
+        }), policies=rules, moderation=rules, http=http, registry=registry, allow_private=True,
+        connections=(
+            ChannelConnection(
+                id=slack_id, kind="slack.channel", name="slack", adapter="slack.channel",
+                secret_refs={"webhook_secret": f"secret://{hook_ref}"},
+            ),
+            ChannelConnection(
+                id=telegram_id, kind="channel.telegram", name="telegram",
+                adapter="channel.telegram",
+                secret_refs={
+                    "webhook_secret": f"secret://{hook_ref}", "bot_token": f"secret://{bot}",
+                },
+            ),
+        ),
+    ))
+    network.config.update({
+        "store": runtime.store, "api": api, "journal": runtime.journal, "flows": runtime.flows,
+    })
+    runtime.flow._drafting = _Drafts(runtime.drafting)
+    await _personal(ready, personal, api, network, runtime, bluesky, model_seen)
     await _company(
-        ready, company, api, network, flow, host, desk, telegram_desk, store, slack,
-        telegram_urls,
+        ready, company, api, network, runtime, slack, telegram_urls, member, hook_ref, bot,
+        slack_id, telegram_id,
     )
 
 
@@ -276,7 +269,8 @@ async def _worker_pass(ctx, host, flows) -> int:
     return await RuntimeWorker(host, flows, organisations=(ctx,)).pass_once()
 
 
-async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_seen) -> None:
+async def _personal(ready, ctx, api, network, runtime, bluesky, model_seen) -> None:
+    flow, host, store = runtime.flow, runtime.host, runtime.store
     await api.sim_seed_account(ctx, "madeup")
     started = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
     account = await network.finish_connect(ctx, started.state, "sim")
@@ -338,15 +332,12 @@ async def _personal(ready, ctx, api, network, flow, host, store, bluesky, model_
 
 
 async def _company(
-    ready, ctx, api, network, flow, host, desk, telegram_desk, store, slack, telegram_urls,
+    ready, ctx, api, network, runtime, slack, telegram_urls, member, hook_ref, bot,
+    slack_id, telegram_id,
 ) -> None:
-    member = await _approver(ready, _COMPANY)
-    slack_id, hook_ref = await _slack_connection(ready, _COMPANY)
-    telegram_id = await _telegram_connection(ready, _COMPANY, hook_ref)
-    desk.connection = ChannelConnection(
-        id=slack_id, kind="slack.channel", name="slack", adapter="slack.channel",
-        secret_refs={"webhook_secret": f"secret://{hook_ref}"},
-    )
+    flow, host, store = runtime.flow, runtime.host, runtime.store
+    desk = runtime.desks[str(slack_id)]
+    telegram_desk = runtime.desks[str(telegram_id)]
     ready.vault._values[f"secret://{hook_ref}"] = _SLACK_SECRET
     before = await _count(ready, ctx, "channel_links")
     stale = _slack_body("message", "U1", "D1", "nope", "s1")
@@ -423,18 +414,6 @@ async def _company(
         await flow._publish_approved(ctx, found)
     assert await _count(ready, ctx, "conv_publications") == 1
 
-    bot = new_id()
-    await ready.migrator.execute(
-        "insert into secret_refs (id, tenant_id, name, purpose) values "
-        f"('{bot}', '{_COMPANY}', 'telegram-bot', 'channel')"
-    )
-    telegram_desk.connection = ChannelConnection(
-        id=telegram_id, kind="channel.telegram", name="telegram", adapter="channel.telegram",
-        secret_refs={
-            "webhook_secret": f"secret://{hook_ref}",
-            "bot_token": f"secret://{bot}",
-        },
-    )
     flow._approvals = telegram_desk
     ready.vault._values[f"secret://{hook_ref}"] = _HOOK
     ready.vault._values[f"secret://{bot}"] = "made-up-token"
