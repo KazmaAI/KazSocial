@@ -10,7 +10,17 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 19 Dec 2026, on branch `modules-step-5`.
+*Last updated 20 Dec 2026, on branch `modules-step-5`.
+Step 15 part B is under way. Seven repairs before group 1 are committed
+(`cb16f95`), and group 1 is partly committed (`cdb5454`, plus `829d3f2` for
+the tests one-desk-per-connection changed). 2,336 tests. The catalogue is
+unchanged at 2,700 options (117 wired). Group 1 done: Third 33 (circuit), 13,
+15, 19, 35 (validation half), 17 (rechecks), 18 (the webhook order). Group 1
+remaining: Third 34, the worker split, and the one-transaction intake. Then
+groups 2 to 6 of t15b.md.
+
+The record of the pass before it:
+
 Step 15 has started: the third outside review is recorded, unchanged, at
 `docs/reviews/2026-12-19-codex-third-review.md`. Its runtime findings are
 repaired by rebuilding the flows send path around one record and one executor,
