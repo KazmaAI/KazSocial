@@ -43,6 +43,8 @@ from kazmax.modules.networks.x.adapters.simulator import FakeX
 from kazmax.modules.networks.x.ports import XAccountId
 from kazmax.modules.networks.x.services.mentions import XMentionService
 from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+from kazmax.modules.runtime.services.host import Host
+from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
@@ -224,6 +226,9 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         flows, store, ready.started.registries, governor, effects, network, drafting, desk,
         modules=ready.started.modules,
     )
+    worker = RuntimeWorker(
+        Host(ready.started.adapters, store, flow), flow, organisations=(ctx,),
+    )
     mentions = XMentionService(api, None, None, None, None, None, None, store)  # type: ignore[arg-type]
     await api.sim_seed_account(ctx, "madeup")
     started = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
@@ -275,6 +280,7 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
     )) == 0
     assert await _permits(ready, ctx, request) is False
     await desk.receive(ctx, _hook(_HOOK), _press(ada[1], await _card(ready, ctx, ada[0])))
+    await worker.pass_once()
     assert await _published(ready, ctx) == 1
     assert await _permits(ready, ctx, request) is False
     with pytest.raises(PolicyRefused):
@@ -312,6 +318,7 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         (edited,),
     )))
     await desk.receive(ctx, _hook(_HOOK), _press(ada[1], await _card_for(ready, ctx, ada[0], fresh)))
+    await worker.pass_once()
     assert await _published(ready, ctx) == 2
     with pytest.raises(PolicyRefused):
         await flow._publish_approved(ctx, edited)
@@ -327,11 +334,13 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         (pair,),
     )))
     await desk.receive(ctx, _hook(_HOOK), _press(ada[1], await _card_for(ready, ctx, ada[0], both)))
+    await worker.pass_once()
     assert await _permits(ready, ctx, both) is False
     with pytest.raises(PolicyRefused):
         await flow._publish_approved(ctx, pair)
     assert await _published(ready, ctx) == 2
     await desk.receive(ctx, _hook(_HOOK), _press(ben[1], await _card_for(ready, ctx, ben[0], both)))
+    await worker.pass_once()
     assert await _published(ready, ctx) == 3
     assert await _permits(ready, ctx, both) is False
     with pytest.raises(PolicyRefused):

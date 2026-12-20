@@ -1111,6 +1111,11 @@ Two things to know about the tools:
   reads columns and check constraints that a later migration adds
   (`effective_table_bodies`), with `test_a_record_sees_a_column_and_a_check_added_later`.
   2,376 tests. Not pushed.
+- **20 Dec 2026**, the whole suite after group 1 found one test still driving the
+  approval resume through the desk's receive: `test_the_company_path_approves_in_telegram`.
+  It now runs the real worker pass after each press (and before the second
+  approver's send), with a `Host` over the runtime registry. The whole suite
+  then passed. 2,376 tests. Not pushed.
 
 - **20 Dec 2026**, step 15 part B, two repairs. Pool: `_LoopPool.release`
   wakes its waiters before it expires the connection, and a close that fails
