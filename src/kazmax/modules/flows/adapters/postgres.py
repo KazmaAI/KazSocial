@@ -76,8 +76,8 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     ) -> None:
         await flow_sql.set_waiting_request(self, ctx, run_id, request_id, policy_id)
 
-    async def mark_cards_sent(self, ctx: Context, run_id: FlowRunId) -> None:
-        await flow_sql.mark_cards_sent(self, ctx, run_id)
+    async def mark_cards_sent(self, ctx: Context, run_id: FlowRunId, *, note: str = "") -> None:
+        await flow_sql.mark_cards_sent(self, ctx, run_id, note=note)
 
     async def waiting_runs_without_cards(
         self, ctx: Context, *, now=None, limit: int = 50,

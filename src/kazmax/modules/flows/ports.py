@@ -197,8 +197,12 @@ class FlowStorePort(Port):
         """Name the exact approval request a waiting run waits for, and its policy."""
 
     @abstractmethod
-    async def mark_cards_sent(self, ctx: Context, run_id: FlowRunId) -> None:
-        """Record that every card of this waiting run was sent. A retry sends none again."""
+    async def mark_cards_sent(self, ctx: Context, run_id: FlowRunId, *, note: str = "") -> None:
+        """Record that every card of this waiting run is settled. A retry sends none again.
+
+        *note* is kept on the run for an administrator when a card was refused
+        by the chat app itself; an empty note clears the earlier one.
+        """
 
     @abstractmethod
     async def waiting_runs_without_cards(

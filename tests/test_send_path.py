@@ -286,6 +286,9 @@ async def _no_permit() -> None:
         def __init__(self) -> None:
             self.begun = 0
 
+        async def in_transaction(self):
+            return False
+
         async def begin(self, ctx, intent, slot=None):
             del ctx, intent, slot
             self.begun += 1
@@ -305,6 +308,53 @@ async def _no_permit() -> None:
     with pytest.raises(PolicyRefused):
         await service.perform(None, intent, act, autonomous=True)  # type: ignore[arg-type]
     assert journal.begun == 0 and ran == []
+
+
+def test_a_send_inside_the_callers_transaction_is_refused() -> None:
+    """P5: a record kept in a savepoint could be rolled back after the message left."""
+    asyncio.run(_nested_send())
+
+
+async def _nested_send() -> None:
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.modules.effects.ports import EffectIntent
+    from kazmax.modules.effects.services.service import EffectService
+
+    class _Switches:
+        def __init__(self) -> None:
+            self.asked = 0
+
+        async def engaged_for(self, ctx, **kwargs):
+            del ctx, kwargs
+            self.asked += 1
+            return None
+
+    class _Journal:
+        def __init__(self) -> None:
+            self.begun = 0
+
+        async def in_transaction(self):
+            return True
+
+        async def begin(self, ctx, intent, slot=None):
+            del ctx, intent, slot
+            self.begun += 1
+            raise AssertionError("the journal was claimed inside an open transaction")
+
+    journal, switches = _Journal(), _Switches()
+    service = EffectService(journal, switches, None)  # type: ignore[arg-type]
+    ran = []
+
+    async def act(record):
+        ran.append(record)
+
+    intent = EffectIntent(
+        kind="channel.card", target="00000000-0000-7000-8000-000000000001",
+        idempotency_key="channel.card:request:link", request_digest="digest",
+    )
+    with pytest.raises(ConfigError):
+        await service.perform(None, intent, act, autonomous=True)  # type: ignore[arg-type]
+    assert journal.begun == 0 and switches.asked == 0 and ran == []
 
 
 def test_a_release_without_an_owner_keeps_the_slot() -> None:

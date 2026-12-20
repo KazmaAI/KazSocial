@@ -8,7 +8,7 @@ from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.ids import new_id
 from kazmax.modules.effects.ports import (
-    EffectId, EffectRecord, EffectStatus, JournalClaim, Reconciliation,
+    OPEN_TRANSACTION_EFFECT, EffectId, EffectRecord, EffectStatus, JournalClaim, Reconciliation,
 )
 
 
@@ -17,6 +17,22 @@ def _db(adapter: object):
     if found is None:
         raise ConfigError("The database is not configured. قاعدة البيانات غير مهيأة.")
     return found
+
+
+async def _refuse_open_transaction(adapter: object) -> None:
+    """Refuse a journal write inside the caller's own transaction.
+
+    There it is only a savepoint, which can be rolled back after the message
+    has left. The record of a send must be durable before the send.
+    """
+    probe = getattr(_db(adapter), "in_transaction", None)
+    if probe is None:
+        return
+    answer = probe()
+    if hasattr(answer, "__await__"):
+        answer = await answer
+    if answer:
+        raise ConfigError(OPEN_TRANSACTION_EFFECT)
 
 
 def _record(row: dict) -> EffectRecord:
@@ -47,6 +63,7 @@ async def begin(adapter, ctx, intent, slot=None) -> JournalClaim:
     *slot* runs in the same transaction. It claims anything that must be held
     with the journal, and it inserts this row itself when it returns true.
     """
+    await _refuse_open_transaction(adapter)
     fresh = new_id()
 
     async def work(session):
@@ -89,6 +106,7 @@ async def begin(adapter, ctx, intent, slot=None) -> JournalClaim:
 
 
 async def finish(adapter, ctx, effect_id, result: EffectResult) -> EffectRecord:
+    await _refuse_open_transaction(adapter)
     status = _STATUS[result.outcome]
     finished = datetime.now(timezone.utc)
 
@@ -108,6 +126,7 @@ async def finish(adapter, ctx, effect_id, result: EffectResult) -> EffectRecord:
 
 async def refuse(adapter, ctx, effect_id, *, detail: str) -> EffectRecord:
     """A refusal that never reached the network: no finish time, so it can be reclaimed."""
+    await _refuse_open_transaction(adapter)
 
     async def work(session):
         row = await session.fetch_one(
@@ -130,8 +149,9 @@ async def reclaim(adapter, ctx, effect_id, *, reason: str) -> JournalClaim:
     """One atomic claim of an effect that provably did not happen.
 
     Only a refused row without a finish time, or a reconciled-absent row, is
-    claimed. The attempt count rises and the earlier detail is kept.
+    claimed. The attempt     count rises and the earlier detail is kept.
     """
+    await _refuse_open_transaction(adapter)
 
     async def work(session):
         row = await session.fetch_one(

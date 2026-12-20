@@ -63,6 +63,10 @@ def _card_retry_delay(attempts: int) -> float:
     """1, 2, 4, ... seconds for the first, second, third attempt, up to an hour."""
     return min(2.0 ** max(attempts - 1, 0), _CARD_RETRY_MAX_S)
 
+
+class _CardRefused(Exception):
+    """A chat app refused a card before sending it. Retried with the stored delay."""
+
 #: The one place the shared ids are written. A flow action maps to the network
 #: action it sends, and a stored draft that is not sent yet maps by visibility.
 _NETWORK_ACTION = {
@@ -1415,16 +1419,34 @@ class FlowService:
         deliveries = await self._approvals.send_card(
             ctx, record.interaction, state.request_id, draft, version,
         )
+        retryable: list[str] = []
+        settled: list[str] = []
         for delivery in deliveries:
             if delivery.outcome is Outcome.UNKNOWN:
                 logger.warning(
                     "The card for link %s under request %s is unknown and not resent: %s",
                     delivery.link_id, state.request_id, delivery.detail,
                 )
-        if not any(delivery.outcome is Outcome.REFUSED for delivery in deliveries):
-            # Every eligible reviewer's card is settled: done, or unknown and
-            # never resent. A refused card is retried under its own key.
-            await self._store.mark_cards_sent(ctx, waiting.id)
+            elif delivery.outcome is Outcome.REFUSED:
+                if delivery.retryable:
+                    retryable.append(delivery.detail)
+                else:
+                    settled.append(delivery.detail)
+        if retryable:
+            # A refusal that never reached the chat app: retried under the same
+            # key with the stored, increasing delay, never on every pass.
+            raise _CardRefused(retryable[0])
+        # Every eligible reviewer's card is settled: done, unknown and never
+        # resent, or refused by the chat app itself and never retried. Say so
+        # on the run, so it is not drained for ever and an administrator reads
+        # why when no reviewer could be asked.
+        note = ""
+        if settled:
+            note = (
+                "The chat app refused the card for "
+                f"{len(settled)} reviewer(s): " + "; ".join(sorted(set(settled)))
+            )
+        await self._store.mark_cards_sent(ctx, waiting.id, note=note)
         await self._release_inbound(ctx, record.interaction.id)
 
     async def _deliver(self, ctx, record: SendRecord, permit):

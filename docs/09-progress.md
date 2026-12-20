@@ -11,9 +11,18 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 20 Dec 2026, on branch `modules-step-5`.
-Step 15 part B is under way. The Postgres connection pool is in (this pass's
-first commit), after the seven repairs before group 1 (`cb16f95`) and the
-part of group 1 committed in `cdb5454` and `829d3f2`. 2,351 tests. The
+Step 15 part B is under way. The first repair commit is in. The Postgres pool
+keeps the adapter that owns `_HELD` and nests only for that adapter, expires
+every due idle connection on acquire and release, and closes a connection that
+fails to configure after it opened. The journal's `begin`, `finish`, `refuse`
+and `reclaim`, and `EffectService.perform`, refuse to run inside the caller's
+open transaction, where the record would be a savepoint. A card refused before
+sending waits on the same stored, increasing delay as a fault; a card the chat
+app itself refused is settled, and its run is marked with the reason instead
+of being drained for ever. A role grant or delegation that confers
+`approval.decide` has the desk's `reviewers_changed` event (the same path as a
+new link); its role and delegation stores are still stubs, so nothing raises it
+in production yet. 2,360 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1 done: Third 33 (circuit), 13,
 15, 19, 35 (validation half), 17 (rechecks), 18 (the webhook order). Group 1
 remaining: Third 34, the worker split, and the one-transaction intake. Then
@@ -1072,6 +1081,34 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, the first repair commit of step 15 part B. Pool: `_Held`
+  carries its owning adapter and a transaction nests only for that adapter, so
+  a transaction on database B inside one on A takes B's own connection and
+  role; every due idle connection is expired on acquire and on release, not
+  only the last one handed back; a connection that fails
+  `set_autocommit` (or is cancelled) after opening is closed. Journal: `begin`,
+  `finish`, `refuse`, `reclaim` and `EffectService.perform` refuse to run inside
+  the caller's open transaction, because a savepoint there can be rolled back
+  after the message left (`in_transaction` on `PostgresDatabase` and on the
+  journal port; the slot callback is unchanged). Cards: a delivery refused
+  before sending carries `retryable` and becomes a stored fault, so its
+  attempts follow 1, 2, 4, ... seconds (twelve in an hour, then 2048); a
+  refusal the chat app answered is settled and `mark_cards_sent` records why in
+  `card_last_error`; `ApprovalDesk.reviewers_changed` is the one event a link,
+  a role grant or a delegation raises, and `approvals.delegation_changed` is
+  declared in governor. Tests:
+  `test_a_transaction_on_another_database_takes_its_own_connection`,
+  `test_every_due_idle_connection_is_closed`,
+  `test_a_connection_that_fails_to_configure_is_closed`,
+  `test_a_role_change_does_not_reach_the_next_transaction`,
+  `test_a_journal_write_inside_an_open_transaction_is_refused`,
+  `test_a_send_inside_the_callers_transaction_is_refused`,
+  `test_a_refused_card_waits_on_the_stored_delay`,
+  `test_a_card_the_chat_app_refused_is_settled_and_reported`,
+  `test_a_granted_reviewer_role_asks_the_waiting_request`. All but P4 failed
+  first (P4 proves an existing reset). Changed tests: the `_RecordingChannel`
+  helper counts attempts, the crash test's `broken_mark` takes `note`, and the
+  no-permit journal fake gains `in_transaction`. 2,360 tests. Not pushed.
 - **20 Dec 2026**, card defect B: a short outage no longer ends waiting approvals.
   `flow_runs` stores `card_attempts`, `card_next_attempt_at` and
   `card_last_error` (migration `0005_card_retry.sql`). A card fault is recorded

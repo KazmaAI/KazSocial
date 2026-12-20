@@ -493,3 +493,213 @@ def test_a_failed_connection_never_shows_its_secret() -> None:
 
     run(scenario())
 
+
+_PROBE_ROLE = "kazmax_probe"
+_PROBE_PASSWORD = "probe-password-not-in-config"
+
+
+async def _ensure_probe_role(admin: str) -> None:
+    import psycopg
+    from psycopg import sql
+
+    conn = await psycopg.AsyncConnection.connect(admin, autocommit=True, connect_timeout=10)
+    try:
+        exists = await conn.execute("select 1 from pg_roles where rolname = %s", (_PROBE_ROLE,))
+        verb = "alter" if await exists.fetchone() is not None else "create"
+        await conn.execute(
+            sql.SQL(f"{verb} role {{}} login password {{}} nobypassrls").format(
+                sql.Identifier(_PROBE_ROLE), sql.Literal(_PROBE_PASSWORD)
+            )
+        )
+    finally:
+        await conn.close()
+
+
+def test_a_transaction_on_another_database_takes_its_own_connection(ready) -> None:
+    """P1: the held connection belongs to one adapter; another takes its own, with its role."""
+    other_ref = "secret://00000000-0000-7000-8000-0000000000a4"
+
+    async def scenario() -> None:
+        await _ensure_probe_role(ready.admin)
+        vault = MemoryVault({other_ref: _as_role(ready.admin, _PROBE_ROLE, _PROBE_PASSWORD)})
+        other = PostgresDatabase(
+            {"dsn_ref": other_ref, "secrets": vault, "pool": {"min_size": 0, "max_size": 1}}
+        )
+        app = ready.make(min_size=0, max_size=1)
+        try:
+            async def outer(session):
+                mine = (
+                    await session.fetch_value("select current_user"),
+                    await session.fetch_value("select pg_backend_pid()"),
+                )
+
+                async def inner(inner_session):
+                    return (
+                        await inner_session.fetch_value("select current_user"),
+                        await inner_session.fetch_value("select pg_backend_pid()"),
+                    )
+
+                return mine, await other.transaction(_ctx(_OTHER), inner)
+
+            (outer_role, outer_pid), (inner_role, inner_pid) = await app.transaction(
+                _ctx(_TENANT), outer
+            )
+            assert outer_role == "kazmax_app"
+            assert inner_role == _PROBE_ROLE
+            assert inner_pid != outer_pid
+        finally:
+            await other.close()
+            await app.close()
+
+    run(scenario())
+
+
+def test_every_due_idle_connection_is_closed(ready) -> None:
+    """P2: the coldest connection at the bottom of the LIFO list expires too."""
+    from kazmax.modules.storage.adapters.postgres import _LoopPool
+    from kazmax.modules.storage.ports import PoolSettings
+
+    async def scenario() -> None:
+        settings = PoolSettings(
+            min_size=0, max_size=4, acquire_timeout_s=10,
+            idle_timeout_s=0.05, max_lifetime_s=3600,
+        )
+        pool = _LoopPool(
+            asyncio.get_running_loop(), settings, {"dsn_ref": _REF, "secrets": ready.vault}
+        )
+        try:
+            cold = await pool.acquire()
+            warm = await pool.acquire()
+            await pool.release(cold)
+            await asyncio.sleep(0.1)
+            await pool.release(warm)
+            assert pool.stats().idle == 1
+            bottom = await pool.acquire()
+            top = await pool.acquire()
+            await pool.release(bottom)
+            await pool.release(top)
+            assert pool.stats().idle == 2
+            pool._idle[0].idle_since -= 100
+            fresh = await pool.acquire()
+            assert pool.stats().idle == 0
+            await pool.release(fresh)
+        finally:
+            await pool.close()
+
+    run(scenario())
+
+
+def test_a_connection_that_fails_to_configure_is_closed(ready, monkeypatch) -> None:
+    """P3: a connection opened and then not configured is closed, not left as a session."""
+    import kazmax.modules.storage.adapters.postgres as postgres
+
+    opened: list[object] = []
+    original = postgres._open
+
+    class _Unconfigured:
+        def __init__(self, conn: object) -> None:
+            self._conn = conn
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self._conn, name)
+
+        async def set_autocommit(self, value: bool) -> None:
+            del value
+            raise RuntimeError("cannot configure")
+
+    async def counted(config):
+        conn = await original(config)
+        opened.append(conn)
+        return _Unconfigured(conn)
+
+    monkeypatch.setattr(postgres, "_open", counted)
+
+    async def scenario() -> None:
+        app = ready.make(min_size=0, max_size=1)
+        try:
+            with pytest.raises(RuntimeError):
+                await app.transaction(_ctx(_TENANT), lambda s: s.fetch_value("select 1"))
+        finally:
+            await app.close()
+
+    run(scenario())
+    assert opened and opened[0].closed
+    assert _app_sessions(ready.admin) == 0
+
+
+def test_a_role_change_does_not_reach_the_next_transaction(ready) -> None:
+    """P4: SET ROLE and SET SESSION AUTHORIZATION are gone after DISCARD ALL."""
+    admin_ref = "secret://00000000-0000-7000-8000-0000000000a5"
+
+    async def scenario() -> None:
+        await _ensure_probe_role(ready.admin)
+        app = PostgresDatabase({
+            "dsn_ref": admin_ref, "secrets": MemoryVault({admin_ref: ready.admin}),
+            "pool": {"min_size": 0, "max_size": 1},
+        })
+        try:
+            async def changed(session):
+                await session.execute(f"set role {_PROBE_ROLE}")
+                await session.execute(f"set session authorization {_PROBE_ROLE}")
+                return (
+                    await session.fetch_value("select current_user"),
+                    await session.fetch_value("select session_user"),
+                    await session.fetch_value("select pg_backend_pid()"),
+                )
+
+            async def afterwards(session):
+                return (
+                    await session.fetch_value("select current_user"),
+                    await session.fetch_value("select session_user"),
+                    await session.fetch_value("select pg_backend_pid()"),
+                )
+
+            role, session_role, pid = await app.transaction(_ctx(_TENANT), changed)
+            assert (role, session_role) == (_PROBE_ROLE, _PROBE_ROLE)
+            user, session_user, next_pid = await app.transaction(_ctx(_TENANT), afterwards)
+            assert next_pid == pid
+            assert user == "postgres"
+            assert session_user == "postgres"
+        finally:
+            await app.close()
+
+    run(scenario())
+
+
+def test_a_journal_write_inside_an_open_transaction_is_refused(ready) -> None:
+    """P5: the record of a send must be durable before the send, not a savepoint."""
+    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
+    from kazmax.modules.effects.ports import EffectIntent
+
+    async def scenario() -> None:
+        app = ready.make(min_size=0, max_size=1)
+        journal = PostgresEffectJournal({"database": app})
+        intent = EffectIntent(
+            kind="channel.card", target=str(uuid4()), idempotency_key="card:one",
+            request_digest="digest",
+        )
+        effect = uuid4()
+        try:
+            async def nested(session):
+                assert app.in_transaction() is True
+                with pytest.raises(ConfigError):
+                    await journal.begin(_ctx(_TENANT), intent)
+                with pytest.raises(ConfigError):
+                    await journal.finish(
+                        _ctx(_TENANT), effect, EffectResult(Outcome.DONE, effect)
+                    )
+                with pytest.raises(ConfigError):
+                    await journal.refuse(_ctx(_TENANT), effect, detail="no")
+                with pytest.raises(ConfigError):
+                    await journal.reclaim(_ctx(_TENANT), effect, reason="no")
+                assert await journal.in_transaction() is True
+
+            await app.transaction(_ctx(_TENANT), nested)
+            assert app.in_transaction() is False
+            assert await journal.in_transaction() is False
+        finally:
+            await app.close()
+
+    run(scenario())
+

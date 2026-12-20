@@ -27,8 +27,9 @@ from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.kernel.permit import Permit
 from kazmax.modules.effects.permit import needs_permit
 from kazmax.modules.effects.ports import (
-    IN_FLIGHT_EFFECT, STALE_EFFECT, EffectId, EffectIntent, EffectJournalPort, EffectRecord,
-    EffectStatus, JournalClaim, Reconciliation, delivery_is_stale, journal_reconciliation,
+    IN_FLIGHT_EFFECT, OPEN_TRANSACTION_EFFECT, STALE_EFFECT, EffectId, EffectIntent,
+    EffectJournalPort, EffectRecord, EffectStatus, JournalClaim, Reconciliation,
+    delivery_is_stale, journal_reconciliation,
 )
 
 logger = logging.getLogger(__name__)
@@ -162,6 +163,8 @@ class EffectService:
         not, because it has a finish time. Unknown, running and done are never retried.
         """
         account = _account_of(intent.target)
+        if await self._journal.in_transaction():
+            raise ConfigError(OPEN_TRANSACTION_EFFECT)
         try:
             switch = await self._kill_switches.engaged_for(
                 ctx, workspace_id=intent.workspace_id, account_id=account, action=intent.kind,

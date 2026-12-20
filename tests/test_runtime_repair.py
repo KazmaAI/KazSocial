@@ -5353,11 +5353,13 @@ class _RecordingChannel:
         self.failures: list[BaseException] = []
         self.holding: tuple[asyncio.Event, asyncio.Event] | None = None
         self.down = False
+        self.attempts = 0
 
     async def send_card(self, ctx, connection, chat_id, card):
         from kazmax.modules.channels.ports import SentMessage
 
         del ctx, connection
+        self.attempts += 1
         if self.down:
             from kazmax.kernel.errors import DeliveryNotStarted
 
@@ -5573,7 +5575,7 @@ async def _cards_after_crash(ready: SimpleNamespace) -> None:
             world.desk._links = lambda ctx: _first(all_links)
             mark = world.flows._store.mark_cards_sent
 
-            async def broken_mark(ctx, run_id, _mark=mark):
+            async def broken_mark(ctx, run_id, *, note="", _mark=mark):
                 raise RuntimeError("the worker died after the first card")
 
             world.flows._store.mark_cards_sent = broken_mark
@@ -5997,6 +5999,127 @@ async def _short_outage(ready: SimpleNamespace) -> None:
         assert len(world.channel.sent) == 3
     finally:
         flow_loop._now = original
+
+
+def test_a_granted_reviewer_role_asks_the_waiting_request(ready: SimpleNamespace) -> None:
+    """C3: a grant that confers approval.decide raises the same event as a new link."""
+    run(_granted_reviewer_asked(ready))
+
+
+async def _linked_without_decide(ready: SimpleNamespace, world, name: str):
+    member = await _member(ready, _RESUME_TENANT, name)
+    link = new_id()
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, "
+        "external_user_id, external_chat_id, verified_at) values "
+        f"('{link}', '{_RESUME_TENANT}', '{member}', '{world.connection}', "
+        f"'{name}', 'chat-{name}', now())"
+    )
+    return member, link
+
+
+async def _granted_reviewer_asked(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "grant", "Grant wording.", cards_sent=False,
+    )
+    member, link = await _linked_without_decide(ready, world, "granted")
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    assert await _cards_for(ready, case.request, link) == "0"
+    assert await _cards_for(ready, case.request, await _resume_link(ready, world)) == "1"
+    role = new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_RESUME_TENANT}', 'granted-reviewer', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    await world.desk.reviewers_changed(world.ctx)
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    assert await _cards_for(ready, case.request, link) == "1"
+
+
+def test_a_refused_card_waits_on_the_stored_delay(ready: SimpleNamespace) -> None:
+    """C1: a refusal before sending is a fault: attempts follow the delays, not every pass."""
+    run(_refused_card_delay(ready))
+
+
+async def _refused_card_delay(ready: SimpleNamespace) -> None:
+    from datetime import timedelta
+
+    from kazmax.modules.flows.services import loop as flow_loop
+
+    clock = [datetime.now(timezone.utc)]
+    original = flow_loop._now
+    flow_loop._now = lambda: clock[0]
+    try:
+        world = await _card_world(ready)
+        case = await _waiting_card_run(
+            ready, world, "refused-card", "Refused card wording.", cards_sent=False,
+        )
+        world.channel.down = True
+        end = clock[0] + timedelta(hours=1)
+        passes = 0
+        while clock[0] < end:
+            await world.flows._drain_cards(world.ctx)
+            clock[0] += timedelta(seconds=1)
+            passes += 1
+        assert passes == 3600
+        # Attempts at t = 0, 1, 3, 7, ... 2047: twelve in an hour, then a wait of 2048 s.
+        assert world.channel.attempts == 12
+        state = await world.flows._waiting(world.ctx, SimpleNamespace(id=case.run))
+        assert state.card_attempts == 12
+        assert state.card_next_attempt_at is not None
+        assert await _run_state(ready, case.run) == "waiting_for_approval"
+        world.channel.down = False
+        clock[0] += timedelta(hours=2)
+        await world.flows._drain_cards(world.ctx)
+        assert len(world.channel.sent) == 1
+    finally:
+        flow_loop._now = original
+
+
+def test_a_card_the_chat_app_refused_is_settled_and_reported(ready: SimpleNamespace) -> None:
+    """C2: a refusal with a finish time is never retried, and the run is marked with why."""
+    run(_refused_by_the_app(ready))
+
+
+async def _seed_refused(session, case, link) -> None:
+    await session.execute(
+        "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+        "request_digest, status, summary, actor_kind, started_at, finished_at) "
+        "values (gen_random_uuid(), %s, 'channel.card', %s, %s, 'digest', 'refused', "
+        "'seed', 'system', now(), now())",
+        (
+            UUID(_RESUME_TENANT), str(case.account),
+            f"channel.card:{case.request}:{link}",
+        ),
+    )
+
+
+async def _refused_by_the_app(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "app-refused", "App refused wording.", cards_sent=False,
+    )
+    link = await _resume_link(ready, world)
+    await ready.app.transaction(world.ctx, lambda session: _seed_refused(session, case, link))
+    await world.flows._drain_cards(world.ctx)
+    assert world.channel.sent == []
+    recorded = await ready.migrator.fetch_text(
+        "select coalesce(card_last_error, '') || '|' || (cards_sent_at is not null)::text "
+        f"from flow_runs where id = '{case.run}'"
+    )
+    assert recorded.endswith("|true")
+    assert "refused" in recorded.lower()
+    await world.flows._drain_cards(world.ctx)
+    assert world.channel.attempts == 0
 
 
 def test_the_card_retry_delay_grows_to_an_hour() -> None:

@@ -275,8 +275,13 @@ class _Pooled:
 
 @dataclass(eq=False)
 class _Held:
-    """The connection the current task holds while a transaction runs."""
+    """The connection the current task holds while a transaction runs.
 
+    *owner* is the adapter that opened it. Another database in the same task
+    takes its own connection: its role and its rows are not the first one's.
+    """
+
+    owner: object
     task: object
     pooled: _Pooled
     tenant: str
@@ -287,12 +292,17 @@ class _Held:
 _HELD: contextvars.ContextVar[_Held | None] = contextvars.ContextVar("kazmax_pg_held", default=None)
 
 
-def _finish(item: _Pooled) -> None:
-    """Close the connection now, without an await. Used where a close cannot be awaited."""
+def _finish_conn(conn: object) -> None:
+    """Close a raw connection now, without an await. Used where a close cannot be awaited."""
     try:
-        item.conn.pgconn.finish()  # type: ignore[attr-defined]
+        conn.pgconn.finish()  # type: ignore[attr-defined]
     except Exception:
         pass
+
+
+def _finish(item: _Pooled) -> None:
+    """Close the connection now, without an await. Used where a close cannot be awaited."""
+    _finish_conn(item.conn)
 
 
 def _close_at_loop_end(live: set[_Pooled]) -> None:
@@ -349,13 +359,33 @@ class _LoopPool:
             if waiter in self._waiters:
                 self._waiters.remove(waiter)
 
-    def _expired(self, item: _Pooled, now: float) -> bool:
-        if now - item.opened_at >= self.settings.max_lifetime_s:
-            return True
-        return (
-            len(self._idle) > self.settings.min_size
-            and now - item.idle_since >= self.settings.idle_timeout_s
-        )
+    def _due(self, now: float) -> list[_Pooled]:
+        """Every idle connection that is due to close.
+
+        A connection past its maximum lifetime always goes. An idle one goes
+        when it has waited longer than the idle timeout and more than the
+        pool's minimum would remain. Every connection is examined, not only
+        the last one handed back: the list is used last in, first out, so the
+        coldest connections sit at the bottom.
+        """
+        expired = [
+            item for item in self._idle
+            if now - item.opened_at >= self.settings.max_lifetime_s
+        ]
+        kept = [item for item in self._idle if item not in expired]
+        excess = len(kept) - self.settings.min_size
+        for item in kept:  # oldest idle first
+            if excess > 0 and now - item.idle_since >= self.settings.idle_timeout_s:
+                expired.append(item)
+                excess -= 1
+        return expired
+
+    async def _expire(self) -> None:
+        """Close every due idle connection. One left by a cancellation is found again."""
+        for item in self._due(time.monotonic()):
+            if item in self._idle:
+                self._idle.remove(item)
+            await self._close(item)
 
     async def acquire(self) -> _Pooled:
         try:
@@ -367,24 +397,22 @@ class _LoopPool:
         while True:
             if self._closed:
                 raise ConfigError(_POOL_CLOSED)
-            now = time.monotonic()
-            expired: list[_Pooled] = []
-            while self._idle and self._expired(self._idle[-1], now):
-                expired.append(self._idle.pop())
-            for item in expired:
-                await self._close(item)
+            await self._expire()
             if self._idle:
                 item = self._idle.pop()
                 self._borrowed.add(item)
                 return await self._prepared(item)
             if len(self._borrowed) + self._opening < self.settings.max_size:
                 self._opening += 1
+                conn = None
                 try:
                     conn = await _open(self._config)
                     conn.prepare_threshold = None
                     await conn.set_autocommit(True)
                 except BaseException:
                     self._opening -= 1
+                    if conn is not None:
+                        _finish_conn(conn)
                     self._wake()
                     raise
                 item = _Pooled(conn, time.monotonic())
@@ -407,12 +435,15 @@ class _LoopPool:
             self._live.discard(item)
             _finish(item)
             self._opening += 1
+            conn = None
             try:
                 conn = await _open(self._config)
                 conn.prepare_threshold = None
                 await conn.set_autocommit(True)
             except BaseException:
                 self._opening -= 1
+                if conn is not None:
+                    _finish_conn(conn)
                 self._wake()
                 raise
             self._opening -= 1
@@ -458,6 +489,7 @@ class _LoopPool:
         else:
             item.idle_since = time.monotonic()
             self._idle.append(item)
+            await self._expire()
         self._wake()
 
     def _discard(self, item: _Pooled) -> None:
@@ -593,6 +625,19 @@ class PostgresDatabase(Adapter, DatabasePort):
                 pools[loop] = pool
             return pool
 
+    def in_transaction(self) -> bool:
+        """True when the current task already holds a transaction on this adapter.
+
+        A caller uses it before an outward action: a record kept in a savepoint
+        of the caller's transaction could be rolled back after the message left.
+        """
+        try:
+            task = asyncio.current_task()
+        except RuntimeError:
+            return False
+        held = _HELD.get()
+        return held is not None and held.task is task and held.owner is self
+
     async def transaction(
         self,
         ctx: Context,
@@ -604,7 +649,7 @@ class PostgresDatabase(Adapter, DatabasePort):
     ) -> T:
         task = asyncio.current_task()
         held = _HELD.get()
-        if held is not None and held.task is task:
+        if held is not None and held.task is task and held.owner is self:
             return await self._nested(
                 ctx, work, held, read_only=read_only, isolation=isolation, timeout_s=timeout_s
             )
@@ -612,6 +657,7 @@ class PostgresDatabase(Adapter, DatabasePort):
         pooled = await pool.acquire()
         token = _HELD.set(
             _Held(
+                owner=self,
                 task=task,
                 pooled=pooled,
                 tenant=str(ctx.tenant_id),

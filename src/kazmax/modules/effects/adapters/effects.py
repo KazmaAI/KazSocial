@@ -29,6 +29,15 @@ class PostgresEffectJournal(Adapter, EffectJournalPort):
 
     option_id = "effects.journal.postgres"
 
+    async def in_transaction(self) -> bool:
+        probe = getattr(self.config.get("database"), "in_transaction", None)
+        if probe is None:
+            return False
+        answer = probe()
+        if hasattr(answer, "__await__"):
+            answer = await answer
+        return bool(answer)
+
     async def begin(self, ctx: Context, intent: EffectIntent, slot=None) -> JournalClaim:
         return await journal_sql.begin(self, ctx, intent, slot)
 

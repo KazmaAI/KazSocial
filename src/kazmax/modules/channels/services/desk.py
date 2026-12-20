@@ -13,7 +13,7 @@ from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
-from kazmax.modules.effects.ports import EffectIntent
+from kazmax.modules.effects.ports import EffectIntent, refusal_is_retryable
 from kazmax.modules.security.ports import parse_secret_uri
 from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazmax.modules.channels.ports import (
@@ -35,6 +35,8 @@ class CardDelivery:
     member_id: UUID
     outcome: Outcome | None
     detail: str = ""
+    #: True when a refusal provably never reached the chat app, so one more attempt may claim it.
+    retryable: bool = False
 
 
 def card_effect_key(request_id, link_id) -> str:
@@ -264,8 +266,12 @@ class ApprovalDesk:
             result = await self._deliver_card(
                 ctx, effects, interaction, request_id, link, draft, version,
             )
+            retryable = False
+            if result.outcome is Outcome.REFUSED:
+                stored = await effects.get(ctx, result.effect_id)
+                retryable = stored is not None and refusal_is_retryable(stored)
             delivered.append(CardDelivery(
-                link.id, link.member_id, result.outcome, result.detail,
+                link.id, link.member_id, result.outcome, result.detail, retryable,
             ))
         return tuple(delivered)
 
@@ -419,8 +425,17 @@ class ApprovalDesk:
             ctx, connection.id, code, message.sender_id, message.chat_type,
             message.chat_id or "",
         )
-        if link is not None and self._cards_changed is not None:
-            # A new reviewer may decide the requests already waiting: ask again.
+        if link is not None:
+            await self.reviewers_changed(ctx)
+
+    async def reviewers_changed(self, ctx: Context) -> None:
+        """A member may decide approvals now: a link, a role grant or a delegation.
+
+        Every waiting run asks its eligible reviewers again. A card already
+        sent under its request-and-link key is not sent twice; only a reviewer
+        who was not asked yet receives one.
+        """
+        if self._cards_changed is not None:
             await self._cards_changed(ctx)
 
     async def _press(self, ctx: Context, connection: ChannelConnection, message) -> None:

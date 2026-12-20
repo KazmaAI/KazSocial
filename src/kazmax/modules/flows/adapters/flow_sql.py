@@ -207,14 +207,18 @@ async def set_waiting_request(adapter, ctx, run_id, request_id, policy_id) -> No
     await _db(adapter).transaction(ctx, work)
 
 
-async def mark_cards_sent(adapter, ctx, run_id) -> None:
-    """The cards are all sent. A later retry does not send one again."""
+async def mark_cards_sent(adapter, ctx, run_id, *, note: str = "") -> None:
+    """The cards are all settled. A later retry does not send one again.
+
+    *note* is kept in ``card_last_error`` for an administrator: a card the chat
+    app refused leaves it, a clean pass clears it.
+    """
 
     async def work(session):
         await session.execute(
             "update flow_runs set cards_sent_at = now(), card_next_attempt_at = null, "
-            "card_last_error = '' where id = %s and status = 'waiting_for_approval'",
-            (run_id,),
+            "card_last_error = %s where id = %s and status = 'waiting_for_approval'",
+            (note, run_id),
         )
 
     await _db(adapter).transaction(ctx, work)

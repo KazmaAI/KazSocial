@@ -40,6 +40,15 @@ IN_FLIGHT_EFFECT = (
 )
 
 
+#: Returned when an outward action would be recorded inside the caller's own transaction.
+OPEN_TRANSACTION_EFFECT = (
+    "A send is recorded before it runs, so it cannot run inside the caller's "
+    "transaction: a savepoint there could be rolled back after the message left. "
+    "الإرسال يُسجَّل قبل تنفيذه، فلا يعمل داخل معاملة المستدعي: "
+    "يمكن أن تُلغى نقطة الحفظ هناك بعد خروج الرسالة."
+)
+
+
 class EffectStatus(StrEnum):
     PENDING = "pending"  # recorded, not started (the effect outbox)
     RUNNING = "running"
@@ -111,6 +120,18 @@ def delivery_is_stale(record: EffectRecord, *, now: datetime | None = None) -> b
     return (clock - started).total_seconds() >= IN_FLIGHT_S
 
 
+def refusal_is_retryable(record: EffectRecord) -> bool:
+    """True when a stored refusal provably never reached the network.
+
+    That is the rule :meth:`EffectJournalPort.reclaim` claims by: a refusal
+    with no finish time, or a reconciled-absent row. A refusal the network
+    answered has a finish time and is never retried.
+    """
+    return record.status is EffectStatus.RECONCILED_ABSENT or (
+        record.status is EffectStatus.REFUSED and record.finished_at is None
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class JournalClaim:
     """Whether this call inserted the journal row and may run the action."""
@@ -166,6 +187,16 @@ class Reservation:
 
 class EffectJournalPort(Port):
     """The record of every outward action."""
+
+    async def in_transaction(self) -> bool:
+        """True when the caller already holds a transaction on this journal's database.
+
+        The record of a send must be durable before the send. Inside the
+        caller's transaction it is only a savepoint, which can be rolled back
+        after the message has left, so :meth:`begin`, :meth:`finish`,
+        :meth:`refuse` and :meth:`reclaim` refuse there.
+        """
+        return False
 
     @abstractmethod
     async def begin(self, ctx: Context, intent: EffectIntent, slot=None) -> JournalClaim:
