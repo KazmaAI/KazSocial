@@ -8,6 +8,8 @@ drafting service, the flow loop, the Host and the worker. ``start`` runs it and
 
 from __future__ import annotations
 
+import pytest
+
 from kazmax.composition import Runtime, RuntimeNeeds, build_runtime
 from test_start import run
 
@@ -46,6 +48,32 @@ def test_one_function_builds_the_runtime_and_stop_leaves_nothing_open() -> None:
         assert runtime.worker._task is not None
         await runtime.stop()
         assert runtime.worker._task is None, "stop left the worker open"
+        await runtime.start()
+        await runtime.stop()
+
+    run(scenario())
+
+
+def test_a_start_that_fails_leaves_nothing_running() -> None:
+    """K4: a failure half way through start() leaves nothing running."""
+
+    async def scenario() -> None:
+        runtime = build_runtime(_needs())
+        original = runtime.worker
+
+        class _Broken:
+            def start(self) -> None:
+                raise RuntimeError("the loop is gone")
+
+            async def stop(self) -> None:
+                raise AssertionError("stop reached a worker that never started")
+
+        runtime.worker = _Broken()
+        with pytest.raises(RuntimeError):
+            await runtime.start()
+        assert runtime.started is False
+        await runtime.stop()
+        runtime.worker = original
         await runtime.start()
         await runtime.stop()
 

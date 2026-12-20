@@ -30,6 +30,10 @@ What the caller supplies:
 
 ``Runtime.start()`` starts the one worker; ``Runtime.stop()`` stops it and
 waits for its unit, so nothing stays open or claimed.
+
+Ownership: the caller owns the database, the HTTP client and the registries it
+passes in, and closes them when it is done. The runtime owns only the worker's
+task, and ``stop`` ends it. A start that fails leaves nothing running.
 """
 
 from __future__ import annotations
@@ -107,14 +111,22 @@ class Runtime:
         return self.desks.get(str(connection_id))
 
     async def start(self) -> None:
-        """Start the one worker. Every organisation with stored work is served."""
+        """Start the one worker. Every organisation with stored work is served.
+
+        A start that fails half way leaves nothing running: the runtime is not
+        marked started, and a later start tries again.
+        """
         if self.started:
             return
-        self.started = True
         self.worker.start()
+        self.started = True
 
     async def stop(self) -> None:
-        """Stop the worker and wait for its unit. Nothing stays claimed or open."""
+        """Stop the worker and wait for its unit. Nothing stays claimed or open.
+
+        The runtime owns only the worker's task. The caller owns the database,
+        the HTTP client and the registries it supplied, and closes them.
+        """
         if not self.started:
             return
         self.started = False
