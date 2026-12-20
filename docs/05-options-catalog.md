@@ -35,7 +35,7 @@ calling it raises `NotWired`.
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 85 | 0 | 85 |
-| storage | 59 | 10 | 49 |
+| storage | 59 | 11 | 48 |
 | observability | 19 | 1 | 18 |
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 16 | 6 | 10 |
-| **all** | **2700** | **117** | **2583** |
+| **all** | **2700** | **118** | **2582** |
 
 ## core
 
@@ -1805,7 +1805,7 @@ calling it raises `NotWired`.
 | `storage.migrations.postgres` | Schema migrations for Postgres | ترحيلات المخطط لبوستغريس | wired | `py:kazmax.modules.storage.adapters.postgres:PostgresMigrator` |
 | `storage.migrations.runner` | Migration runner | مشغّل الترحيلات | wired | `py:kazmax.modules.storage.services.migrations:MigrationRunner.upgrade` |
 | `storage.partitioning.time` | Time partitions for append-heavy tables | تقسيم زمني للجداول كثيرة الإضافة | stub | `py:kazmax.db.registry:PARTITION_CANDIDATES` |
-| `storage.pool.builtin` | Built-in connection pool | مجمّع الاتصالات المدمج | stub | `py:kazmax.modules.storage.ports:PoolMode.BUILTIN` |
+| `storage.pool.builtin` | Built-in connection pool | مجمّع الاتصالات المدمج | wired | `py:kazmax.modules.storage.ports:PoolMode.BUILTIN` |
 | `storage.pool.pgbouncer` | PgBouncer in transaction mode | PgBouncer في وضع المعاملات | stub | `py:kazmax.modules.storage.ports:PoolMode.PGBOUNCER_TRANSACTION` |
 | `storage.pool.rds_proxy` | Amazon RDS Proxy | وكيل Amazon RDS | stub | `py:kazmax.modules.storage.ports:PoolMode.RDS_PROXY` |
 | `storage.postgres` | PostgreSQL with row-level security | بوستغريس مع أمان على مستوى الصفوف | wired | `py:kazmax.modules.storage.adapters.postgres:PostgresDatabase` |

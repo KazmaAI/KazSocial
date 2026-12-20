@@ -8,9 +8,14 @@ line, and never starts a child process.
 
 from __future__ import annotations
 
+import asyncio
+import contextvars
 import re
+import threading
 import time
+import weakref
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from kazmax.kernel.context import Context
@@ -24,6 +29,7 @@ from kazmax.modules.storage.ports import (
     MigrationPort,
     MigrationRecord,
     Params,
+    PoolSettings,
     PoolStats,
     ReplicaStatus,
     Session,
@@ -36,6 +42,39 @@ _REFUSED = (
     "اتصال قاعدة البيانات مرجع في الخزنة."
 )
 _FAILED = "The database connection failed. تعذر الاتصال بقاعدة البيانات. "
+_POOL_FULL = (
+    "The database connection pool is full and no connection came free within the wait. "
+    "مجمّع اتصالات قاعدة البيانات ممتلئ ولم يتحرر اتصال خلال مدة الانتظار."
+)
+_POOL_CLOSED = (
+    "The database connection pool is closed. مجمّع اتصالات قاعدة البيانات مغلق."
+)
+_POOL_SETTING = (
+    "The connection pool setting '{name}' is outside its declared bounds. "
+    "إعداد مجمّع الاتصالات '{name}' خارج حدوده المعلنة."
+)
+_POOL_ORDER = (
+    "The connection pool's minimum size cannot exceed its maximum size. "
+    "لا يجوز أن يتجاوز الحد الأدنى لحجم مجمّع الاتصالات حده الأقصى."
+)
+_RESET_FAILED = (
+    "The connection could not be reset, so it was closed instead of reused. "
+    "تعذرت إعادة ضبط الاتصال، فأُغلق بدل إعادة استخدامه."
+)
+_TENANT_LEFT = (
+    "The connection still carries a tenant after its reset, so it is refused. "
+    "الاتصال ما زال يحمل جهة بعد إعادة ضبطه، فتم رفضه."
+)
+_NESTED_TENANT = (
+    "A transaction cannot change the tenant inside another transaction. "
+    "لا يمكن لمعاملة أن تغيّر الجهة داخل معاملة أخرى."
+)
+_NESTED_DIFFERS = (
+    "A transaction nested in the same task keeps the outer tenant, isolation and mode. "
+    "المعاملة المتداخلة في المهمة نفسها تبقى على جهة وعزل ومعاملة المعاملة الخارجية."
+)
+_RESET_SQL = "discard all"
+_TENANT_LEFT_SQL = "select coalesce(current_setting('kazmax.tenant_id', true), '') as tenant"
 
 
 class ConnectionVault(Protocol):
@@ -172,6 +211,298 @@ async def _open(config: Mapping[str, object]):
         raise ConfigError(_FAILED + _quiet(str(exc), dsn)[:300]) from None
 
 
+def _read_pool_settings(config: Mapping[str, object]) -> PoolSettings:
+    """The pool's settings, read from ``config["pool"]`` and held to the declared bounds.
+
+    ``pool`` is a :class:`PoolSettings` or a mapping keyed by the short name
+    (``max_size``) or the full setting id (``storage.pool.max_size``).
+    """
+    from kazmax.modules.storage.settings import SETTINGS
+
+    bounds = {entry.id: (entry.minimum, entry.maximum) for entry in SETTINGS}
+    raw = config.get("pool")
+    given: dict[str, object] = {}
+    if isinstance(raw, PoolSettings):
+        given = {
+            "min_size": raw.min_size,
+            "max_size": raw.max_size,
+            "acquire_timeout_s": raw.acquire_timeout_s,
+            "idle_timeout_s": raw.idle_timeout_s,
+            "max_lifetime_s": raw.max_lifetime_s,
+        }
+    elif isinstance(raw, Mapping):
+        given = dict(raw)
+    elif raw is not None:
+        raise ConfigError(_POOL_SETTING.format(name="storage.pool"))
+
+    def value(name: str, default: object) -> object:
+        for key in (name, "storage.pool." + name):
+            if given.get(key) is not None:
+                return given[key]
+        return default
+
+    def integer(name: str, default: int) -> int:
+        try:
+            number = int(value(name, default))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            raise ConfigError(_POOL_SETTING.format(name="storage.pool." + name)) from None
+        low, high = bounds["storage.pool." + name]
+        if (low is not None and number < low) or (high is not None and number > high):
+            raise ConfigError(_POOL_SETTING.format(name="storage.pool." + name))
+        return number
+
+    min_size = integer("min_size", 1)
+    max_size = integer("max_size", 10)
+    if min_size > max_size:
+        raise ConfigError(_POOL_ORDER)
+    return PoolSettings(
+        min_size=min_size,
+        max_size=max_size,
+        acquire_timeout_s=float(integer("acquire_timeout_s", 10)),
+        idle_timeout_s=float(integer("idle_timeout_s", 300)),
+        max_lifetime_s=float(integer("max_lifetime_s", 1800)),
+    )
+
+
+@dataclass(eq=False)
+class _Pooled:
+    """One open connection and when it was opened and last left idle."""
+
+    conn: object
+    opened_at: float
+    idle_since: float = 0.0
+
+
+@dataclass(eq=False)
+class _Held:
+    """The connection the current task holds while a transaction runs."""
+
+    task: object
+    pooled: _Pooled
+    tenant: str
+    read_only: bool
+    isolation: Isolation
+
+
+_HELD: contextvars.ContextVar[_Held | None] = contextvars.ContextVar("kazmax_pg_held", default=None)
+
+
+def _finish(item: _Pooled) -> None:
+    """Close the connection now, without an await. Used where a close cannot be awaited."""
+    try:
+        item.conn.pgconn.finish()  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
+
+def _close_at_loop_end(live: set[_Pooled]) -> None:
+    """The finalizer of a loop: nothing of its pool stays open when the loop is gone."""
+    for item in list(live):
+        _finish(item)
+    live.clear()
+
+
+class _LoopPool:
+    """The connections of one running event loop. A connection never leaves its loop.
+
+    A connection is handed out only after ``DISCARD ALL`` and a tenant check,
+    and the same reset runs before it goes back to the pool. A connection that
+    had an error, a cancellation or a failed reset is closed, never reused.
+    """
+
+    def __init__(self, loop: object, settings: PoolSettings, config: Mapping[str, object]) -> None:
+        self.settings = settings
+        self._config = config
+        self._idle: list[_Pooled] = []
+        self._borrowed: set[_Pooled] = set()
+        self._opening = 0
+        self._waiters: list[asyncio.Future[None]] = []
+        self._closed = False
+        self._live: set[_Pooled] = set()
+        self._finalizer = weakref.finalize(loop, _close_at_loop_end, self._live)
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def stats(self) -> PoolStats:
+        in_use = len(self._borrowed) + self._opening
+        return PoolStats(
+            size=len(self._idle) + in_use,
+            idle=len(self._idle),
+            in_use=in_use,
+            waiting=len(self._waiters),
+        )
+
+    def _wake(self) -> None:
+        waiters, self._waiters = self._waiters, []
+        for waiter in waiters:
+            if not waiter.done():
+                waiter.set_result(None)
+
+    async def _wait(self) -> None:
+        waiter = asyncio.get_running_loop().create_future()
+        self._waiters.append(waiter)
+        try:
+            await waiter
+        finally:
+            if waiter in self._waiters:
+                self._waiters.remove(waiter)
+
+    def _expired(self, item: _Pooled, now: float) -> bool:
+        if now - item.opened_at >= self.settings.max_lifetime_s:
+            return True
+        return (
+            len(self._idle) > self.settings.min_size
+            and now - item.idle_since >= self.settings.idle_timeout_s
+        )
+
+    async def acquire(self) -> _Pooled:
+        try:
+            return await asyncio.wait_for(self._take(), timeout=self.settings.acquire_timeout_s)
+        except TimeoutError:
+            raise ConfigError(_POOL_FULL) from None
+
+    async def _take(self) -> _Pooled:
+        while True:
+            if self._closed:
+                raise ConfigError(_POOL_CLOSED)
+            now = time.monotonic()
+            expired: list[_Pooled] = []
+            while self._idle and self._expired(self._idle[-1], now):
+                expired.append(self._idle.pop())
+            for item in expired:
+                await self._close(item)
+            if self._idle:
+                item = self._idle.pop()
+                self._borrowed.add(item)
+                return await self._prepared(item)
+            if len(self._borrowed) + self._opening < self.settings.max_size:
+                self._opening += 1
+                try:
+                    conn = await _open(self._config)
+                    conn.prepare_threshold = None
+                    await conn.set_autocommit(True)
+                except BaseException:
+                    self._opening -= 1
+                    self._wake()
+                    raise
+                item = _Pooled(conn, time.monotonic())
+                self._opening -= 1
+                self._borrowed.add(item)
+                self._live.add(item)
+                self._wake()
+                return await self._prepared(item)
+            await self._wait()
+
+    async def _prepared(self, item: _Pooled) -> _Pooled:
+        """*item*, reset and tenant-free, or a fresh replacement when it is broken."""
+        try:
+            await self._reset(item)
+        except asyncio.CancelledError:
+            await self._close(item)
+            raise
+        except Exception:
+            self._borrowed.discard(item)
+            self._live.discard(item)
+            _finish(item)
+            self._opening += 1
+            try:
+                conn = await _open(self._config)
+                conn.prepare_threshold = None
+                await conn.set_autocommit(True)
+            except BaseException:
+                self._opening -= 1
+                self._wake()
+                raise
+            self._opening -= 1
+            fresh = _Pooled(conn, time.monotonic())
+            self._borrowed.add(fresh)
+            self._live.add(fresh)
+            self._wake()
+            return fresh
+        return item
+
+    async def _reset(self, item: _Pooled) -> None:
+        from psycopg import pq
+
+        conn = item.conn
+        if conn.info.transaction_status != pq.TransactionStatus.IDLE:  # type: ignore[attr-defined]
+            await conn.rollback()  # type: ignore[attr-defined]
+        if conn.info.transaction_status != pq.TransactionStatus.IDLE:  # type: ignore[attr-defined]
+            raise ConfigError(_RESET_FAILED)
+        await conn.execute(_RESET_SQL)  # type: ignore[attr-defined]
+        cur = await conn.execute(_TENANT_LEFT_SQL)  # type: ignore[attr-defined]
+        row = await cur.fetchone()
+        if row and next(iter(row.values())):
+            raise ConfigError(_TENANT_LEFT)
+        if conn.info.transaction_status != pq.TransactionStatus.IDLE:  # type: ignore[attr-defined]
+            raise ConfigError(_RESET_FAILED)
+
+    async def release(self, item: _Pooled, *, broken: bool = False) -> None:
+        if broken:
+            self._discard(item)
+            return
+        try:
+            await self._reset(item)
+        except asyncio.CancelledError:
+            self._discard(item)
+            raise
+        except Exception:
+            self._discard(item)
+            return
+        self._borrowed.discard(item)
+        if self._closed:
+            self._live.discard(item)
+            _finish(item)
+        else:
+            item.idle_since = time.monotonic()
+            self._idle.append(item)
+        self._wake()
+
+    def _discard(self, item: _Pooled) -> None:
+        self._borrowed.discard(item)
+        self._live.discard(item)
+        _finish(item)
+        self._wake()
+
+    async def _close(self, item: _Pooled) -> None:
+        self._borrowed.discard(item)
+        self._live.discard(item)
+        try:
+            await item.conn.close()  # type: ignore[attr-defined]
+        except BaseException:
+            _finish(item)
+            self._wake()
+            raise
+        self._wake()
+
+    def finish_now(self) -> None:
+        """Close every connection without an await. For a loop that is already closed."""
+        self._closed = True
+        self._wake()
+        for item in list(self._live):
+            _finish(item)
+        self._live.clear()
+        self._idle.clear()
+        self._borrowed.clear()
+
+    async def close(self) -> None:
+        self._closed = True
+        self._wake()
+        idle, self._idle = self._idle, []
+        try:
+            for item in idle:
+                self._live.discard(item)
+                await item.conn.close()  # type: ignore[attr-defined]
+        except BaseException:
+            for item in idle:
+                if item in self._live:
+                    _finish(item)
+                    self._live.discard(item)
+            raise
+
+
 def _adapt(sql: str, params: Params) -> tuple[str, Params]:
     """psycopg placeholders. A ``$1`` style statement becomes ``%s`` in appearance order."""
     if not params:
@@ -221,11 +552,46 @@ class PostgresDatabase(Adapter, DatabasePort):
 
     Every transaction sets ``kazmax.tenant_id`` before the caller's statements.
     The connection's role is the one in the vault: it must not be a superuser
-    and it must not bypass row security. Each call opens a connection and
-    closes it. A pool waits until a call profile asks for one.
+    and it must not bypass row security. Connections come from one pool per
+    running event loop (``storage.pool.builtin``), bounded by the settings the
+    module declares. A connection is ``DISCARD ALL``-reset and checked to be
+    tenant-free before each use and before it is pooled again. It is closed,
+    never reused, after an error, a cancellation or a failed reset.
+
+    A transaction nested in the same task runs in a savepoint on the same
+    connection and must keep the outer tenant, isolation and mode. A
+    transaction started in a child task takes its own connection and waits,
+    for at most ``acquire_timeout_s``, for one to be free.
     """
 
     option_id = "storage.postgres"
+
+    #: Shared by every adapter, so two threads never build the pool map twice.
+    _pools_lock = threading.Lock()
+
+    def _settings(self) -> PoolSettings:
+        settings = getattr(self, "_pool_settings", None)
+        if settings is None:
+            settings = _read_pool_settings(self.config)
+            self._pool_settings = settings
+        return settings
+
+    def _pool_map(self) -> weakref.WeakKeyDictionary:
+        pools = getattr(self, "_pools", None)
+        if pools is None:
+            pools = weakref.WeakKeyDictionary()
+            self._pools = pools
+        return pools
+
+    def _pool(self) -> _LoopPool:
+        loop = asyncio.get_running_loop()
+        with self._pools_lock:
+            pools = self._pool_map()
+            pool = pools.get(loop)
+            if pool is None or pool.closed:
+                pool = _LoopPool(loop, self._settings(), self.config)
+                pools[loop] = pool
+            return pool
 
     async def transaction(
         self,
@@ -236,20 +602,77 @@ class PostgresDatabase(Adapter, DatabasePort):
         isolation: Isolation = Isolation.READ_COMMITTED,
         timeout_s: float | None = None,
     ) -> T:
-        conn = await _open(self.config)
+        task = asyncio.current_task()
+        held = _HELD.get()
+        if held is not None and held.task is task:
+            return await self._nested(
+                ctx, work, held, read_only=read_only, isolation=isolation, timeout_s=timeout_s
+            )
+        pool = self._pool()
+        pooled = await pool.acquire()
+        token = _HELD.set(
+            _Held(
+                task=task,
+                pooled=pooled,
+                tenant=str(ctx.tenant_id),
+                read_only=read_only,
+                isolation=isolation,
+            )
+        )
+        broken = False
         mode = "read only" if read_only else "read write"
         try:
-            async with conn.transaction():
-                await conn.execute(f"set transaction isolation level {isolation.value} {mode}")
-                await conn.execute(TENANT_BIND_SQL.replace("$1", "%s"), (str(ctx.tenant_id),))
+            async with pooled.conn.transaction():  # type: ignore[attr-defined]
+                await pooled.conn.execute(  # type: ignore[attr-defined]
+                    f"set transaction isolation level {isolation.value} {mode}"
+                )
+                await pooled.conn.execute(  # type: ignore[attr-defined]
+                    TENANT_BIND_SQL.replace("$1", "%s"), (str(ctx.tenant_id),)
+                )
                 if timeout_s is not None:
-                    await conn.execute(
+                    await pooled.conn.execute(  # type: ignore[attr-defined]
                         "select set_config('statement_timeout', %s, true)",
                         (str(int(timeout_s * 1000)),),
                     )
-                return await work(_PgSession(conn))
+                return await work(_PgSession(pooled.conn))
+        except BaseException:
+            broken = True
+            raise
         finally:
-            await conn.close()
+            _HELD.reset(token)
+            await pool.release(pooled, broken=broken)
+
+    async def _nested(
+        self,
+        ctx: Context,
+        work: Callable[[Session], Awaitable[T]],
+        held: _Held,
+        *,
+        read_only: bool,
+        isolation: Isolation,
+        timeout_s: float | None,
+    ) -> T:
+        if str(ctx.tenant_id) != held.tenant:
+            raise ConfigError(_NESTED_TENANT)
+        if read_only != held.read_only or isolation != held.isolation:
+            raise ConfigError(_NESTED_DIFFERS)
+        conn = held.pooled.conn
+        async with conn.transaction():  # type: ignore[attr-defined]  # a savepoint
+            if timeout_s is None:
+                return await work(_PgSession(conn))
+            cur = await conn.execute(  # type: ignore[attr-defined]
+                "select current_setting('statement_timeout') as ms"
+            )
+            row = await cur.fetchone()
+            previous = str(next(iter(row.values()))) if row else "0"
+            await conn.execute(  # type: ignore[attr-defined]
+                "select set_config('statement_timeout', %s, true)", (str(int(timeout_s * 1000)),)
+            )
+            result = await work(_PgSession(conn))
+            await conn.execute(  # type: ignore[attr-defined]
+                "select set_config('statement_timeout', %s, true)", (previous,)
+            )
+            return result
 
     async def read(
         self, ctx: Context, work: Callable[[Session], Awaitable[T]], *, max_lag_s: float | None = None
@@ -273,25 +696,39 @@ class PostgresDatabase(Adapter, DatabasePort):
         self._not_wired()
 
     async def dispatcher_transaction(self, work: Callable[[Session], Awaitable[T]]) -> T:
-        conn = await _open(self.config)
+        pool = self._pool()
+        pooled = await pool.acquire()
+        broken = False
         try:
-            async with conn.transaction():
-                return await work(_PgSession(conn))
+            async with pooled.conn.transaction():  # type: ignore[attr-defined]
+                return await work(_PgSession(pooled.conn))
+        except BaseException:
+            broken = True
+            raise
         finally:
-            await conn.close()
+            await pool.release(pooled, broken=broken)
 
     async def ping(self) -> float:
-        conn = await _open(self.config)
+        pool = self._pool()
+        pooled = await pool.acquire()
         started = time.perf_counter()
+        broken = False
         try:
-            await conn.set_autocommit(True)
-            await conn.execute("select 1")
+            await pooled.conn.execute("select 1")  # type: ignore[attr-defined]
             return (time.perf_counter() - started) * 1000
+        except BaseException:
+            broken = True
+            raise
         finally:
-            await conn.close()
+            await pool.release(pooled, broken=broken)
 
     async def pool_stats(self) -> PoolStats:
-        self._not_wired()
+        loop = asyncio.get_running_loop()
+        with self._pools_lock:
+            pool = self._pool_map().get(loop)
+        if pool is None:
+            return PoolStats(size=0, idle=0, in_use=0, waiting=0)
+        return pool.stats()
 
     async def replicas(self) -> list[ReplicaStatus]:
         self._not_wired()
@@ -303,8 +740,17 @@ class PostgresDatabase(Adapter, DatabasePort):
         self._not_wired()
 
     async def close(self) -> None:
-        """Nothing is kept open between calls."""
-        return None
+        """Close this loop's pool, and any pool of a loop that is already closed."""
+        loop = asyncio.get_running_loop()
+        with self._pools_lock:
+            pools = self._pool_map()
+            pool = pools.pop(loop, None)
+            stale_loops = [item for item in pools if item.is_closed()]
+            stale = [pools.pop(item) for item in stale_loops]
+        for old in stale:
+            old.finish_now()
+        if pool is not None:
+            await pool.close()
 
 
 class PostgresReadReplicas(Adapter, DatabasePort):

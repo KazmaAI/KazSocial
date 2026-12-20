@@ -82,6 +82,11 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "storage.pool.builtin", _M, B("Built-in connection pool", "مجمّع الاتصالات المدمج"),
         "py:kazmax.modules.storage.ports:PoolMode.BUILTIN",
+        status=Status.WIRED,
+        notes=(
+            "One pool per event loop, bounded by the storage.pool settings; "
+            "every connection is reset before reuse."
+        ),
     ),
     Option(
         "storage.pool.pgbouncer", _M,

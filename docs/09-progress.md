@@ -11,10 +11,10 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 20 Dec 2026, on branch `modules-step-5`.
-Step 15 part B is under way. Seven repairs before group 1 are committed
-(`cb16f95`), and group 1 is partly committed (`cdb5454`, plus `829d3f2` for
-the tests one-desk-per-connection changed). 2,336 tests. The catalogue is
-unchanged at 2,700 options (117 wired). Group 1 done: Third 33 (circuit), 13,
+Step 15 part B is under way. The Postgres connection pool is in (this pass's
+first commit), after the seven repairs before group 1 (`cb16f95`) and the
+part of group 1 committed in `cdb5454` and `829d3f2`. 2,348 tests. The
+catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1 done: Third 33 (circuit), 13,
 15, 19, 35 (validation half), 17 (rechecks), 18 (the webhook order). Group 1
 remaining: Third 34, the worker split, and the one-transaction intake. Then
 groups 2 to 6 of t15b.md.
@@ -1071,6 +1071,36 @@ Two things to know about the tools:
   temporary folder is locked.
 
 ## Log
+
+- **20 Dec 2026**, the Postgres connection pool, the first commit of this pass.
+  `PostgresDatabase` keeps one bounded pool per running event loop instead of
+  opening a new TCP connection for every `transaction`, `dispatcher_transaction`
+  and `ping` (`src/kazmax/modules/storage/adapters/postgres.py`). The size,
+  wait, idle and lifetime limits are declared settings (`storage.pool.*` in
+  `src/kazmax/modules/storage/settings.py`, each with a minimum and a maximum,
+  refused outside them). `pool_stats` is wired and `storage.pool.builtin` is
+  wired. Every checkout runs `DISCARD ALL` and a tenant check, and the same
+  reset runs before a connection is pooled again; a connection after an error,
+  a cancellation or a failed reset is closed, never reused; `dispatcher_transaction`
+  always gets a tenant-free connection. A transaction nested in the same task
+  runs in a savepoint on the same connection (a differing tenant, isolation or
+  mode is refused); one started in a child task takes its own connection and
+  waits at most the acquire timeout, which is the clear error it gets instead of
+  a deadlock. Twelve tests in `tests/test_postgres_pool.py` against real
+  Postgres prove it: two tenants alternate over one connection and see neither
+  the other's rows nor its setting, session GUC, advisory lock or temporary
+  table, after an error and after a cancellation too; 200 concurrent
+  transactions over a pool of 4 use at most 4 connections; a server-side kill of
+  every pooled connection is survived; 1,000 transactions open one connection;
+  the wait ends in a clear error; nesting; one pool per loop; a loop's end leaves
+  nothing open; the setting bounds; no secret in an error. The tests found one
+  defect: `DISCARD ALL` deallocates psycopg's cached prepared statements, so a
+  pooled connection is opened with `prepare_threshold=None`. The whole suite
+  before the change: 1,142 s, 2,336 tests, 2 order-dependent failures in
+  `test_runtime_repair.py`. After: 1,058 s, 2,348 tests, 2,347 passed;
+  `test_every_file_has_docstring_and_future_import` failed on one long line in
+  `storage/options.py`, which is fixed. The two order-dependent failures did not
+  repeat in that run; they are still open. Not pushed.
 
 - **20 Dec 2026**, step 15 part B, the full-run fallout of the group 1 commit. One desk now serves one connection, so three tests that reused a desk for a second connection change, keeping their intent: `test_two_connections_keep_their_own_adapter_and_their_own_code` builds one desk per connection; `test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store` builds a second desk instead of swapping the connection; `test_both_examples_run_through_the_runtime_beside_the_step_9_paths` hands the Telegram half its own desk and points the flow at it. `test_a_link_command_redeems_its_code_not_the_command` passes the connection to `_link`, and one long line is wrapped. The governor's circuit resolver is private (`_effective_circuit`), so the service-stub contract test keeps its rule.
 - **20 Dec 2026**, step 15 part B, group 1, the part that is done. Third 33 (circuit): a flow's circuit scope matches only the circuit the governor says governs that use. Third 13: the intake record carries the platform's reply-window expiry, the Host stores it on the thread, and an open window sends while an expired one is refused. Third 15: a desk refuses a different connection and handles a verified webhook's messages on the connection it verified. Third 19: reconciliation refuses a card effect through a network adapter before the adapter is asked. Third 35: the whole intake batch is checked first, and a kind of another network is refused. Third 17: the account is read again after an awaited fetch or webhook, and the connection and option are checked before each card send. Third 18: a bad webhook no longer resumes approved work. Each has a test that failed first. Still open in group 1: Third 34 (no independent retry loop for pending webhook work, no claim token), the worker split (completion processing is still called from a poll), and the one-transaction intake.

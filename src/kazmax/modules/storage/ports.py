@@ -99,7 +99,13 @@ class DatabaseAuth(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class PoolSettings:
-    """The connection pool of one process."""
+    """The connection pool of one process.
+
+    ``min_size`` and ``max_size`` are bounded by the settings the storage
+    module declares (``storage.pool.*``): 0 to 100 and 1 to 100. An idle
+    connection above ``min_size`` is closed after ``idle_timeout_s``, and any
+    connection is replaced after ``max_lifetime_s``.
+    """
 
     mode: PoolMode = PoolMode.BUILTIN
     min_size: int = 1
@@ -107,6 +113,8 @@ class PoolSettings:
     acquire_timeout_s: float = 10.0
     statement_timeout_ms: int = 30_000
     idle_in_transaction_timeout_ms: int = 60_000
+    idle_timeout_s: float = 300.0
+    max_lifetime_s: float = 1800.0
 
 
 @dataclass(frozen=True, slots=True)

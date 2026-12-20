@@ -1848,7 +1848,7 @@ Still before wiring anything:
    Still unproven, so not frozen: the XDK client and a live X account;
    `NetworkPort.fetch_new`, delete, publish and webhooks; subject
    classification and moderation classifiers; memory and knowledge;
-   the HTTP API and the UI; a connection pool; every chat app except
+   the HTTP API and the UI; every chat app except
    the simulated Telegram bot; a live Telegram bot.
 
    A live run needs, from the owner: an X developer app and its keys,
