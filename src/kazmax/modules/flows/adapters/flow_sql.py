@@ -147,27 +147,36 @@ async def claim_delivery(session, ctx, answer_id, account_id, post_key, effect_i
     return False, existing
 
 
-async def start_reply(adapter, ctx, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
+async def start_reply(
+    adapter, ctx, run: FlowRun, answer: FlowAnswer, policy_id=None,
+) -> FlowRunId:
+    """The answer slot and the run in one transaction, with the flow's policy.
+
+    The policy is stored with the run, not named later: a crash between the two
+    would leave a valid waiting run that looks stale.
+    """
+
     async def work(session):
         await session.execute(
             "insert into flow_answers (id, tenant_id, account_id, post_key) values (%s, %s, %s, %s)",
             (answer.id, ctx.tenant_id, answer.account_id, answer.post_key),
         )
-        await _insert_run(session, ctx, run)
+        await _insert_run(session, ctx, run, policy_id=policy_id)
         return run.id
 
     return await _db(adapter).transaction(ctx, work)
 
 
-async def _insert_run(session, ctx, run: FlowRun) -> None:
+async def _insert_run(session, ctx, run: FlowRun, policy_id=None) -> None:
     await session.execute(
         "insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, "
-        "interaction_id, answer_id, account_id, person_id, draft_id, decision_id) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "interaction_id, answer_id, account_id, person_id, draft_id, decision_id, "
+        "approval_policy_id) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             run.id, ctx.tenant_id, run.flow_id, run.action_id, run.status.value, run.ask_kind.value,
             run.interaction_id, run.answer_id, run.account_id, run.person_id, run.draft_id,
-            run.decision_id,
+            run.decision_id, policy_id,
         ),
     )
 
@@ -206,6 +215,22 @@ async def mark_cards_sent(adapter, ctx, run_id) -> None:
             "update flow_runs set cards_sent_at = now() "
             "where id = %s and status = 'waiting_for_approval'",
             (run_id,),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def clear_cards_mark(adapter, ctx) -> None:
+    """A new reviewer linked: every waiting run asks its eligible reviewers again.
+
+    The card journal key is the request and the link, so a card already sent is
+    not sent twice; only a reviewer who was not asked yet receives one.
+    """
+
+    async def work(session):
+        await session.execute(
+            "update flow_runs set cards_sent_at = null "
+            "where status = 'waiting_for_approval' and cards_sent_at is not null",
         )
 
     await _db(adapter).transaction(ctx, work)

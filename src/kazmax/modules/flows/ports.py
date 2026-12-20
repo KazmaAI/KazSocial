@@ -164,7 +164,10 @@ class FlowStorePort(Port):
         """Record a run that is not a reply. A reply uses :meth:`start_reply`."""
 
     @abstractmethod
-    async def start_reply(self, ctx: Context, run: FlowRun, answer: FlowAnswer) -> FlowRunId:
+    async def start_reply(
+        self, ctx: Context, run: FlowRun, answer: FlowAnswer,
+        policy_id: ApprovalPolicyId | None = None,
+    ) -> FlowRunId:
         """Claim the slot and insert the reply run, in one transaction."""
 
     @abstractmethod

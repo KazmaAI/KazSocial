@@ -7,8 +7,10 @@ is required for every outward action. The store records ids, not message text.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from uuid import UUID
@@ -18,8 +20,8 @@ from kazmax.kernel.context import Context
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import (
-    ConfigError, DeliveryNotStarted, DeliveryUnknown, NotWired, PolicyRefused,
-    RefusedBeforeEffect, not_wired,
+    ConfigError, DeliveryNotStarted, DeliveryUnknown, KillSwitchEngaged, NotWired,
+    PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazmax.kernel.fence import FenceSource, FencedText
 from kazmax.kernel.i18n import Locale
@@ -45,6 +47,11 @@ from kazmax.modules.flows.ports import (
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
 from kazmax.modules.governor.ports import UseKind
+
+logger = logging.getLogger(__name__)
+
+#: The bounded, increasing waits before a card fault is recorded as an end state.
+_CARD_RETRY_DELAYS: tuple[float, ...] = (1.0, 2.0, 4.0)
 
 #: The one place the shared ids are written. A flow action maps to the network
 #: action it sends, and a stored draft that is not sent yet maps by visibility.
@@ -209,6 +216,8 @@ class FlowService:
         self._modules = modules
         if approvals is not None and hasattr(approvals, "_resume"):
             approvals._resume = self._resume_completed
+        if approvals is not None and hasattr(approvals, "_cards_changed"):
+            approvals._cards_changed = self._cards_changed
 
     async def _apply_reconciliation(
         self, ctx, effect_id, account_id, network_id, result, *,
@@ -227,20 +236,24 @@ class FlowService:
         that silently never matches is worse than a refusal.
         """
         if isinstance(flow, Flow):
-            require_flow_action(self._registries, flow.action_id)
-            if flow.subject:
-                raise PolicyRefused(
-                    "A subject-scoped flow cannot be evaluated yet. "
-                    "لا يمكن تقييم تدفق مقيّد بموضوع بعد.",
-                    policy_id="flows.subject",
-                )
+            self._refuse_unsupported_flow(flow)
         return await self._store.create_flow(ctx, flow)
 
     async def update(self, ctx: Context, flow: Flow) -> None:
         """Replace a flow's trigger, conditions, action and approval."""
         if isinstance(flow, Flow):
-            require_flow_action(self._registries, flow.action_id)
+            self._refuse_unsupported_flow(flow)
         not_wired("flows.update")
+
+    def _refuse_unsupported_flow(self, flow: Flow) -> None:
+        """One rule for create and update: no flow that can never be evaluated."""
+        require_flow_action(self._registries, flow.action_id)
+        if flow.subject:
+            raise PolicyRefused(
+                "A subject-scoped flow cannot be evaluated yet. "
+                "لا يمكن تقييم تدفق مقيّد بموضوع بعد.",
+                policy_id="flows.subject",
+            )
 
     async def pause(self, ctx: Context, flow_id: FlowId) -> None:
         """Stop matching until resumed."""
@@ -808,8 +821,8 @@ class FlowService:
         latest = await self._latest_request(ctx, record)
         policy = record.approval_policy_id
         if latest is not None and str(latest["status"]) in ("pending", "approved") and (
-            policy is None or latest["policy_id"] is None
-            or str(latest["policy_id"]) == str(policy)
+            policy is None
+            or (latest["policy_id"] is not None and str(latest["policy_id"]) == str(policy))
         ):
             request_id = latest["id"]
             await self._store.set_waiting_request(
@@ -875,45 +888,78 @@ class FlowService:
         return done
 
     async def _drain_cards(self, ctx: Context) -> int:
-        """Send the cards of every waiting run that has not sent them all."""
+        """Send the cards of every waiting run that has not sent them all.
+
+        A lasting refusal ends its run as refused. A passing fault, such as a
+        transport or database error, is retried with a bounded, increasing
+        delay; when it persists the run gets a recorded end state. The reason
+        is logged without any message text or secret.
+        """
         done = 0
         for waiting in await self._store.waiting_runs_without_cards(ctx):
-            try:
-                if waiting.interaction_id is None or waiting.draft_id is None:
-                    await self._end_waiting(ctx, waiting, FlowRunStatus.FAILED)
-                    continue
-                interaction = await self._conversations.get_interaction(
-                    ctx, waiting.interaction_id,
-                )
-                draft = await self._conversations.get_draft(ctx, waiting.draft_id)
-                versions = await self._conversations.versions(ctx, waiting.draft_id)
-                if not versions:
-                    await self._end_waiting(ctx, waiting, FlowRunStatus.FAILED)
-                    continue
-                version = versions[-1]
-                state = await self._waiting(ctx, waiting)
-                flow = await self._waiting_flow(ctx, waiting, state)
-                network_action = _network_action_for(self._registries, str(waiting.action_id))
-                if network_action is None:
-                    await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
-                    continue
-                record = await self._record(
-                    ctx, interaction, draft, version, flow, network_action,
-                    flow_action=str(waiting.action_id), person_id=waiting.person_id,
-                )
-                await self._resend_cards(ctx, record, waiting, state)
+            if await self._drain_card(ctx, waiting):
                 done += 1
-            except PolicyRefused as exc:
-                print("DBGCARD policy", exc.policy_id)
-                if exc.policy_id == "approval.closed":
-                    continue
-                await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
-            except (ConfigError, NotWired) as exc:
-                print("DBGCARD config", type(exc).__name__)
-                await self._end_waiting(ctx, waiting, FlowRunStatus.FAILED)
-            except Exception:
-                continue
         return done
+
+    async def _drain_card(self, ctx, waiting) -> bool:
+        """One waiting run's cards, with the retries. True when they were sent."""
+        attempts = 0
+        while True:
+            try:
+                await self._send_waiting_cards(ctx, waiting)
+                return True
+            except PolicyRefused as exc:
+                if exc.policy_id in _KEEP_WAITING:
+                    return False
+                logger.warning("A waiting run is refused: %s", exc.policy_id)
+                await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+                return False
+            except KillSwitchEngaged as exc:
+                logger.warning("A card waits for the stop switch to clear: %s", exc.scope)
+                return False
+            except Exception as exc:
+                if attempts >= len(_CARD_RETRY_DELAYS):
+                    logger.warning(
+                        "A waiting run ends after %d retries: %s",
+                        attempts, type(exc).__name__,
+                    )
+                    await self._end_waiting(ctx, waiting, FlowRunStatus.FAILED)
+                    return False
+                await asyncio.sleep(_CARD_RETRY_DELAYS[attempts])
+                attempts += 1
+
+    async def _send_waiting_cards(self, ctx, waiting) -> None:
+        if waiting.interaction_id is None or waiting.draft_id is None:
+            await self._end_waiting(ctx, waiting, FlowRunStatus.FAILED)
+            return
+        interaction = await self._conversations.get_interaction(
+            ctx, waiting.interaction_id,
+        )
+        draft = await self._conversations.get_draft(ctx, waiting.draft_id)
+        versions = await self._conversations.versions(ctx, waiting.draft_id)
+        if not versions:
+            await self._end_waiting(ctx, waiting, FlowRunStatus.FAILED)
+            return
+        version = versions[-1]
+        state = await self._waiting(ctx, waiting)
+        flow = await self._waiting_flow(ctx, waiting, state)
+        network_action = _network_action_for(self._registries, str(waiting.action_id))
+        if network_action is None:
+            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+            return
+        record = await self._record(
+            ctx, interaction, draft, version, flow, network_action,
+            flow_action=str(waiting.action_id), person_id=waiting.person_id,
+        )
+        await self._resend_cards(ctx, record, waiting, state)
+
+    async def _cards_changed(self, ctx: Context) -> None:
+        """A reviewer linked: every waiting run asks its eligible reviewers again.
+
+        The journal key is the request and the link, so a card already sent is
+        not sent twice; only a reviewer who was not asked yet receives one.
+        """
+        await flow_sql.clear_cards_mark(self._store, ctx)
 
     async def _run_already_settled(self, ctx, interaction_id, payload) -> bool:
         """True when the run this event names is already settled, so nothing is lost."""
@@ -1289,7 +1335,7 @@ class FlowService:
             ask_kind=AskKind.QUESTION, interaction_id=record.interaction.id,
             account_id=record.interaction.account_id, person_id=record.audience,
             draft_id=record.draft.id, decision_id=decision.id, answer_id=answer.id,
-        ), answer)
+        ), answer, policy_id=record.approval_policy_id)
         stored = await self._store.get_run(ctx, run_id)
         await self._resend_cards(ctx, record, stored, Waiting())
         return run_id, None
@@ -1318,10 +1364,19 @@ class FlowService:
             )
         version = versions[-1]
         _waiting, state = await self._adopt_request(ctx, record, waiting, state)
-        await self._approvals.send_card(
+        deliveries = await self._approvals.send_card(
             ctx, record.interaction, state.request_id, draft, version,
         )
-        await self._store.mark_cards_sent(ctx, waiting.id)
+        for delivery in deliveries:
+            if delivery.outcome is Outcome.UNKNOWN:
+                logger.warning(
+                    "The card for link %s under request %s is unknown and not resent: %s",
+                    delivery.link_id, state.request_id, delivery.detail,
+                )
+        if not any(delivery.outcome is Outcome.REFUSED for delivery in deliveries):
+            # Every eligible reviewer's card is settled: done, or unknown and
+            # never resent. A refused card is retried under its own key.
+            await self._store.mark_cards_sent(ctx, waiting.id)
         await self._release_inbound(ctx, record.interaction.id)
 
     async def _deliver(self, ctx, record: SendRecord, permit):
@@ -1580,6 +1635,10 @@ class FlowService:
             if flow.group_ref not in tuple(getattr(person, "tags", ()) or ()):
                 return False
         if flow.subject:
+            logger.warning(
+                "Flow %s is subject-scoped and cannot be evaluated: it does not match.",
+                flow.id,
+            )
             return False
         if flow.language and (interaction.language or "").casefold() != flow.language.casefold():
             return False

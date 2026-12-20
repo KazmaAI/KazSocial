@@ -256,6 +256,37 @@ def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:
     return sorted(out)
 
 
+#: The command-line entry points that may write to the console.
+PRINTING_ENTRY_POINTS: Final = frozenset({"kazmax.testing.check"})
+
+
+def debug_output_problems(sources: Mapping[str, tuple[str, bool]]) -> list[str]:
+    """``print`` and ``breakpoint`` outside a named command-line entry point.
+
+    A library module never writes to the console: its caller reports. The
+    entry points that do are named in :data:`PRINTING_ENTRY_POINTS`.
+    """
+    out: list[str] = []
+    for name, (text, _is_package) in sorted(sources.items()):
+        if name in PRINTING_ENTRY_POINTS:
+            continue
+        for node in ast.walk(ast.parse(text)):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            called = ""
+            if isinstance(func, ast.Name) and func.id in ("print", "breakpoint"):
+                called = func.id
+            elif (
+                isinstance(func, ast.Attribute) and func.attr in ("print", "breakpoint")
+                and isinstance(func.value, ast.Name) and func.value.id == "builtins"
+            ):
+                called = func.attr
+            if called:
+                out.append(f"{name}:{node.lineno} calls {called}()")
+    return out
+
+
 def subprocess_problems(files: Mapping[str, str], allow: tuple[str, ...] = ()) -> list[str]:
     """Modules that start a child process.
 

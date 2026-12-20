@@ -192,6 +192,24 @@ def test_a_child_process_is_caught() -> None:
     ) == []
 
 
+def test_no_print_or_breakpoint_outside_a_named_entry_point(sources) -> None:
+    """A library never writes to the console. Only the named entry point may."""
+    assert gates.debug_output_problems(sources) == []
+
+
+def test_debug_output_gate_has_a_negative_control() -> None:
+    found = gates.debug_output_problems({
+        "kazmax.modules.memory.services.recall": ('print("x")\nbreakpoint()\n', False),
+        "kazmax.kernel.other": ('import builtins\nbuiltins.print("y")\n', False),
+        "kazmax.testing.check": ('print("the report")\n', True),
+    })
+    assert found == [
+        "kazmax.kernel.other:2 calls print()",
+        "kazmax.modules.memory.services.recall:1 calls print()",
+        "kazmax.modules.memory.services.recall:2 calls breakpoint()",
+    ]
+
+
 # -- a request ends before a delivery is stale --------------------------------
 
 

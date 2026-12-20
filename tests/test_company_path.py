@@ -47,7 +47,7 @@ from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
-_CONTAINER = "kazmax-pg18-company"
+_CONTAINER = f"kazmax-pg18-company-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000e3"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000e4"
 _TENANT = "00000000-0000-7000-8000-0000000000b1"

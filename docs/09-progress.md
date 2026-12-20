@@ -1062,6 +1062,26 @@ Two things to know about the tools:
 
 ## Log
 
+- **20 Dec 2026**, step 15 part B, the seven repairs before group 1, each with
+  a test that failed first. A: the two debug prints are gone, and a gate
+  refuses `print`/`breakpoint` outside the one named entry point
+  (`kazmax.testing.check`), with a negative control. B: `start_reply` stores
+  the flow's policy in the same transaction as the waiting run, so a crash
+  before the request is named no longer makes a valid run look stale; the
+  three crash points are re-run for a flow that names a policy. C: a request
+  is adopted only when its policy is the flow's named one; another policy, or
+  none, is replaced, so staff are not asked to approve what the governor will
+  never accept. D: `send_card` reports each eligible reviewer's journal
+  outcome; the run is marked only when every card is done or unknown, an
+  unknown one is logged and never resent, a refused one is retried under its
+  key, and a verified link clears the mark so a later reviewer is asked too.
+  E: a card fault is retried with a bounded, increasing delay before the run
+  gets an end state; a lasting refusal still ends it at once, the stop switch
+  leaves it waiting, and the log carries no text content or secret. F:
+  `update` refuses a subject-scoped flow as `create` does, and a stored one
+  is logged when it is skipped. G: every test container name is unique per
+  run, so two runs on one computer cannot collide; Docker already picks each
+  port and the tests read it back.
 - **20 Dec 2026**, step 15 part B, group 1 started. Third 32: `/link abcd1234`
   redeems `abcd1234`, from the text or the command, never the whole message.
   Third 33, the subject half: creating a subject-scoped flow is refused until

@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 
-_CONTAINER = "kazmax-pg18-demo"
+_CONTAINER = f"kazmax-pg18-demo-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000a1"
 _TENANT = "00000000-0000-7000-8000-0000000000a2"
 _WORKSPACE = "00000000-0000-7000-8000-0000000000a3"

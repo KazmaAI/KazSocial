@@ -65,7 +65,7 @@ from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
-_CONTAINER = "kazmax-pg18-repair"
+_CONTAINER = f"kazmax-pg18-repair-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000f1"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000f2"
 _TENANT = "00000000-0000-7000-8000-0000000000d1"
@@ -5150,11 +5150,8 @@ async def _card_world(ready: SimpleNamespace, *, reviewers: int = 1, tag: str = 
     return world
 
 
-async def _waiting_card_run(
-    ready: SimpleNamespace, world, label: str, text: str, *, request: bool = True,
-    named: bool = True, cards_sent: bool = False, policy=None,
-):
-    """A waiting run with a real request, as the send path stores it."""
+async def _card_facts(ready: SimpleNamespace, world, label: str, text: str):
+    """A connected account, its person, one stored interaction and a draft."""
     now = datetime.now(timezone.utc)
     account_id = await world.store.save_account(world.ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
@@ -5176,6 +5173,21 @@ async def _waiting_card_run(
         occurred_at=now, received_at=now, person_id=person_id, text="hello", language="en",
     ),))
     draft_id = await _draft(world.store, world.ctx, account_id, interaction_id, text, now)
+    return SimpleNamespace(
+        account=account_id, person=person_id, interaction=interaction_id, draft=draft_id,
+        text=text,
+    )
+
+
+async def _waiting_card_run(
+    ready: SimpleNamespace, world, label: str, text: str, *, request: bool = True,
+    named: bool = True, cards_sent: bool = False, policy=None,
+):
+    """A waiting run with a real request, as the send path stores it."""
+    case = await _card_facts(ready, world, label, text)
+    account_id, person_id, interaction_id, draft_id = (
+        case.account, case.person, case.interaction, case.draft,
+    )
     request_id = None
     if request:
         request_id = await world.governor._open_request(world.ctx, ProposedAction(
@@ -5191,7 +5203,9 @@ async def _waiting_card_run(
         draft_id=draft_id, answer_id=answer_id,
     ), FlowAnswer(
         id=answer_id, account_id=account_id,
-        post_key=hashlib.sha256(f"{account_id}:{external}".encode()).hexdigest(),
+        post_key=hashlib.sha256(
+            f"{account_id}:post-card-{label}".encode(),
+        ).hexdigest(),
     ))
     store = PostgresFlowStore({"database": ready.app})
     if request_id is not None and named:
@@ -5325,6 +5339,351 @@ async def _cards_after_crash(ready: SimpleNamespace) -> None:
         assert sorted(chats) == sorted({"chat-resume", "chat-reviewer-1"}), (state, chats)
         await world.host.poll(world.ctx, case.account)
         assert len(world.channel.sent) == 2, state
+
+
+def test_a_named_policy_survives_a_crash_at_each_card_step(ready: SimpleNamespace) -> None:
+    """The flow's policy is stored with its run, so a crash before the request is named is not stale.
+
+    A flow that names a policy must not be refused as stale after a crash between
+    storing the waiting run and naming its request: the run already carries the
+    policy. In each case the run still waits and the drain sends its card once.
+    """
+    run(_named_policy_after_crash(ready))
+
+
+async def _named_policy_after_crash(ready: SimpleNamespace) -> None:
+    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+
+    for point in ("open", "run", "mark"):
+        world = await _card_world(ready, tag=f"named-{point}")
+        case = await _card_facts(ready, world, f"named-{point}", "Named wording.")
+        named = new_id()
+        await ready.migrator.execute(
+            "insert into approval_policies "
+            "(id, tenant_id, action, required_approvals, priority, second_approver, account_id) "
+            f"values ('{named}', '{_RESUME_TENANT}', 'conversations.reply', 1, 5, false, "
+            f"'{case.account}')"
+        )
+        flow_id = FlowId(new_id())
+        await world.flows._store.create_flow(world.ctx, Flow(
+            id=flow_id, name=f"named-{point}", status=FlowStatus.ACTIVE,
+            trigger_id="flows.interaction", action_id="flows.answer",
+            approval=FlowApproval.POLICY, approval_policy_id=named,
+        ))
+        interaction = await world.store.get_interaction(world.ctx, case.interaction)
+        draft = await world.store.get_draft(world.ctx, case.draft)
+        version = (await world.store.versions(world.ctx, case.draft))[-1]
+        flow = await world.flows._store.get_flow(world.ctx, flow_id)
+        record = await world.flows._record(
+            world.ctx, interaction, draft, version, flow, draft.action,
+            flow_action="flows.answer",
+        )
+        decision = await world.governor.decide(
+            world.ctx, record.proposed(), record.semantics.use,
+            requires_approval=True, approval_policy_id=named,
+        )
+        assert decision.outcome is GovernorOutcome.ASK, point
+        owner, name, original = {
+            "open": (world.flows._store, "set_waiting_request",
+                     world.flows._store.set_waiting_request),
+            "run": (world.desk, "open_request", world.desk.open_request),
+            "mark": (world.flows._store, "mark_cards_sent", world.flows._store.mark_cards_sent),
+        }[point]
+
+        async def broken(*args, **kwargs):
+            raise RuntimeError("the worker died")
+
+        setattr(owner, name, broken)
+        try:
+            with pytest.raises(RuntimeError):
+                await world.flows._wait(world.ctx, record, decision)
+        finally:
+            setattr(owner, name, original)
+        await world.flows._resume_completed(world.ctx)
+        assert len(world.channel.sent) == 1, point
+        runs = await world.flows._store.runs_for_interaction(world.ctx, case.interaction)
+        waiting = [item for item in runs if item.status is FlowRunStatus.WAITING_FOR_APPROVAL]
+        assert len(waiting) == 1, point
+        assert (await world.flows._waiting(world.ctx, waiting[0])).cards_sent_at is not None, point
+
+
+def test_a_named_policy_adopts_only_its_own_request(ready: SimpleNamespace) -> None:
+    """A flow that names a policy never adopts a request with none (or another).
+
+    Adopting it asks staff to approve a request the governor will never accept
+    for this flow. The named policy matches only itself; anything else is
+    replaced by a request under the named policy.
+    """
+    run(_named_policy_adopts_only_itself(ready))
+
+
+async def _named_policy_adopts_only_itself(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "adopt-policy", "Adopt wording.", request=False,
+    )
+    named = new_id()
+    await ready.migrator.execute(
+        "insert into approval_policies "
+        "(id, tenant_id, action, required_approvals, priority, second_approver, account_id) "
+        f"values ('{named}', '{_RESUME_TENANT}', 'conversations.reply', 1, 5, false, "
+        f"'{case.account}')"
+    )
+    other = await world.governor._open_request(world.ctx, ProposedAction(
+        action="conversations.reply", account_id=case.account,
+        interaction_id=case.interaction, person_id=case.person, text=case.text,
+    ), case.draft, 1)
+    await ready.migrator.execute(
+        f"update approval_requests set policy_id = null where id = '{other}'"
+    )
+    flow_id = FlowId(new_id())
+    await world.flows._store.create_flow(world.ctx, Flow(
+        id=flow_id, name="adopt-policy", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.POLICY, approval_policy_id=named,
+    ))
+    interaction = await world.store.get_interaction(world.ctx, case.interaction)
+    draft = await world.store.get_draft(world.ctx, case.draft)
+    version = (await world.store.versions(world.ctx, case.draft))[-1]
+    flow = await world.flows._store.get_flow(world.ctx, flow_id)
+    record = await world.flows._record(
+        world.ctx, interaction, draft, version, flow, draft.action, flow_action="flows.answer",
+    )
+    waiting = (await world.flows._store.runs_for_interaction(
+        world.ctx, case.interaction,
+    ))[0]
+    await world.flows._adopt_request(
+        world.ctx, record, waiting, await world.flows._waiting(world.ctx, waiting),
+    )
+    state = await world.flows._waiting(world.ctx, waiting)
+    assert str(state.request_id) != str(other)
+    assert str(state.policy_id) == str(named)
+
+
+async def _card_effect_row(ready, account, request, link, status: str) -> None:
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+        "request_digest, status, summary) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', 'channel.card', '{account}', "
+        f"'channel.card:{request}:{link}', 'digest', '{status}', 'a card')"
+    )
+
+
+def test_a_refused_card_is_not_marked_sent_and_is_retried_under_its_key(
+    ready: SimpleNamespace,
+) -> None:
+    """A card the journal refused did not go out: the run stays in the drain.
+
+    Marking it sent would hide the reviewer for ever. The retry uses the same
+    request-and-link key, so a card that did go out is never sent twice.
+    """
+    run(_refused_card_retried(ready))
+
+
+async def _refused_card_retried(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "refused-card", "Refused card wording.", cards_sent=False,
+    )
+    link = await _resume_link(ready, world)
+    await _card_effect_row(ready, case.account, case.request, link, "refused")
+    keys: list[str] = []
+    effects = world.desk._effects
+    perform = effects.perform
+
+    async def recorded(ctx, intent, action, **kwargs):
+        keys.append(intent.idempotency_key)
+        return await perform(ctx, intent, action, **kwargs)
+
+    effects.perform = recorded
+    try:
+        await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+        await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    finally:
+        effects.perform = perform
+    assert world.channel.sent == []
+    assert keys == [f"channel.card:{case.request}:{link}"] * 2
+    assert (await world.flows._waiting(world.ctx, SimpleNamespace(id=case.run))).cards_sent_at is None
+
+
+def test_an_unknown_card_is_marked_sent_reported_and_not_resent(
+    ready: SimpleNamespace, caplog,
+) -> None:
+    """An unknown card may have gone out: never resend it, and say so."""
+    run(_unknown_card_reported(ready, caplog))
+
+
+async def _unknown_card_reported(ready: SimpleNamespace, caplog) -> None:
+    import logging
+
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "unknown-card", "Unknown card wording.", cards_sent=False,
+    )
+    link = await _resume_link(ready, world)
+    await _card_effect_row(ready, case.account, case.request, link, "unknown")
+    with caplog.at_level(logging.WARNING, logger="kazmax.modules.flows.services.loop"):
+        await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    assert world.channel.sent == []
+    assert (await world.flows._waiting(world.ctx, SimpleNamespace(id=case.run))).cards_sent_at is not None
+    reported = [record.getMessage() for record in caplog.records]
+    assert any(str(link) in message for message in reported), reported
+    assert all("Unknown card wording." not in message for message in reported)
+
+
+def test_a_reviewer_linked_later_is_asked_for_the_waiting_request(
+    ready: SimpleNamespace,
+) -> None:
+    """A link verified after the cards went out asks the new eligible reviewer."""
+    run(_late_reviewer_asked(ready))
+
+
+async def _late_reviewer_asked(ready: SimpleNamespace) -> None:
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "late-reviewer", "Late reviewer wording.", cards_sent=False,
+    )
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    late = await _link_later(ready, world, "late")
+    assert await _cards_for(ready, case.request, late) == "0"
+    assert (await world.flows._waiting(
+        world.ctx, SimpleNamespace(id=case.run),
+    )).cards_sent_at is None
+    await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+    assert await _cards_for(ready, case.request, late) == "1"
+    assert await _cards_for(ready, case.request, await _resume_link(ready, world)) == "1"
+
+
+async def _link_later(ready: SimpleNamespace, world, name: str) -> None:
+    from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+
+    member = await _member(ready, _RESUME_TENANT, f"late-{name}")
+    role = new_id()
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{_RESUME_TENANT}', 'late-{name}', 'Reviewer', 'مراجع')"
+    )
+    await ready.migrator.execute(
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{role}', 'approval.decide')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{_RESUME_TENANT}', '{member}', '{role}', 'tenant')"
+    )
+    code = await world.desk.issue_code(world.ctx, member)
+    await world.desk._link(world.ctx, IncomingMessage(
+        kind=MessageKind.TEXT, chat_id=f"chat-late-{name}", chat_type=ChatType.DIRECT,
+        sender_id=f"late-{name}", external_id=f"late-{name}",
+        received_at=datetime.now(timezone.utc), text=f"/link {code}",
+    ))
+    found = await ready.migrator.fetch_text(
+        "select id::text from channel_links "
+        f"where connection_id = '{world.connection}' and external_user_id = 'late-{name}'"
+    )
+    return UUID(found)
+
+
+async def _waiting_run(world, run_id):
+    return await world.flows._store.get_run(world.ctx, run_id)
+
+
+async def _cards_for(ready, request, link) -> str:
+    return str(await ready.migrator.fetch_text(
+        "select count(*)::text from effect_journal "
+        f"where idempotency_key = 'channel.card:{request}:{link}'"
+    ))
+
+
+def test_a_passing_card_fault_is_retried_and_a_lasting_one_is_recorded(
+    ready: SimpleNamespace, caplog,
+) -> None:
+    """A transport fault is not a refusal: retry it, then record an end state."""
+    run(_card_faults(ready, caplog))
+
+
+async def _card_faults(ready: SimpleNamespace, caplog) -> None:
+    import logging
+
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.modules.flows.services import loop as flow_loop
+
+    delays = flow_loop._CARD_RETRY_DELAYS
+    flow_loop._CARD_RETRY_DELAYS = (0.0, 0.0)
+    try:
+        world = await _card_world(ready, tag="passing")
+        case = await _waiting_card_run(
+            ready, world, "passing-fault", "Passing fault wording.", cards_sent=False,
+        )
+        read = world.store.get_draft
+        calls = {"n": 0}
+
+        async def failing_once(ctx, draft_id):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise ConfigError("the database blinked")
+            return await read(ctx, draft_id)
+
+        world.store.get_draft = failing_once
+        try:
+            await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+        finally:
+            world.store.get_draft = read
+        assert len(world.channel.sent) == 1
+        assert (await world.flows._waiting(
+            world.ctx, SimpleNamespace(id=case.run),
+        )).cards_sent_at is not None
+
+        world = await _card_world(ready, tag="lasting")
+        case = await _waiting_card_run(
+            ready, world, "lasting-fault", "Lasting fault wording.", cards_sent=False,
+        )
+
+        async def always(ctx, draft_id):
+            raise ConfigError("the database is down")
+
+        world.store.get_draft = always
+        with caplog.at_level(logging.WARNING, logger="kazmax.modules.flows.services.loop"):
+            await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
+        assert await _run_state(ready, case.run) == "failed"
+        assert (await world.flows._waiting(world.ctx, SimpleNamespace(id=case.run))).cards_sent_at is None
+        reported = [record.getMessage() for record in caplog.records]
+        assert any("ConfigError" in message for message in reported), reported
+        assert all("Lasting fault wording." not in message for message in reported)
+    finally:
+        flow_loop._CARD_RETRY_DELAYS = delays
+
+
+def test_update_refuses_a_subject_flow_as_create_does(
+    ready: SimpleNamespace, caplog,
+) -> None:
+    """One rule for create and update; a stored subject flow is reported, not silent."""
+    run(_subject_flow(ready, caplog))
+
+
+async def _subject_flow(ready: SimpleNamespace, caplog) -> None:
+    import logging
+
+    world = await _card_world(ready)
+    case = await _card_facts(ready, world, "subject-flow", "Subject wording.")
+    flow = Flow(
+        id=FlowId(new_id()), name="subject", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.AUTOMATIC, subject="support",
+    )
+    with pytest.raises(PolicyRefused) as created:
+        await world.flows.create(world.ctx, flow)
+    assert created.value.policy_id == "flows.subject"
+    with pytest.raises(PolicyRefused) as updated:
+        await world.flows.update(world.ctx, flow)
+    assert updated.value.policy_id == "flows.subject"
+    await world.flows._store.create_flow(world.ctx, flow)
+    with caplog.at_level(logging.WARNING, logger="kazmax.modules.flows.services.loop"):
+        matched = await world.flows.match(world.ctx, case.interaction)
+    assert str(flow.id) not in [str(item) for item in matched]
+    assert any(str(flow.id) in record.getMessage() for record in caplog.records), (
+        [record.getMessage() for record in caplog.records]
+    )
 
 
 def test_a_waiting_run_is_settled_from_the_stored_outcome(ready: SimpleNamespace) -> None:

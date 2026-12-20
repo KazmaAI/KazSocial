@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -19,6 +20,21 @@ from kazmax.modules.channels.ports import (
     Button, Capability, ChannelConnection, MessageKind, OutgoingCard,
 )
 from kazmax.modules.conversations.ports import ProposedAction
+
+
+@dataclass(frozen=True, slots=True)
+class CardDelivery:
+    """One eligible reviewer's card and what the journal says became of it.
+
+    ``outcome`` is the stored effect outcome: done (sent), unknown (may have
+    been sent: never resent), or refused (not sent: the caller may retry it
+    under the same key). None means no card was attempted.
+    """
+
+    link_id: UUID
+    member_id: UUID
+    outcome: Outcome | None
+    detail: str = ""
 
 
 def card_effect_key(request_id, link_id) -> str:
@@ -157,6 +173,7 @@ class ApprovalDesk:
         self._effects = effects
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
         self._resume = None
+        self._cards_changed = None
 
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
@@ -209,18 +226,31 @@ class ApprovalDesk:
             ctx, interaction, draft, version, policy_id, proposed,
         )
 
-    async def send_card(self, ctx: Context, interaction, request_id, draft, version) -> None:
-        """Send one journaled card per linked member. The stop switch is asked again."""
+    async def send_card(
+        self, ctx: Context, interaction, request_id, draft, version,
+    ) -> tuple[CardDelivery, ...]:
+        """Send one journaled card per linked member. The stop switch is asked again.
+
+        Returns one delivery per eligible reviewer. A card already sent comes
+        back done and is not sent again; an unknown one is never resent; a
+        refused one did not go out, and the caller retries it under the same
+        request-and-link key.
+        """
         if self._effects is None:
             raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
         effects = self._effects
+        delivered = []
         for link in await self._links(ctx):
             if not await self._may_review(ctx, link.member_id, request_id):
                 continue
             await self._require_clear(ctx, effects, interaction)
-            await self._deliver_card(
+            result = await self._deliver_card(
                 ctx, effects, interaction, request_id, link, draft, version,
             )
+            delivered.append(CardDelivery(
+                link.id, link.member_id, result.outcome, result.detail,
+            ))
+        return tuple(delivered)
 
     async def open_card(
         self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,
@@ -352,7 +382,7 @@ class ApprovalDesk:
             await self._note(ctx, link, sent.external_id, text, request_id)
             return EffectResult(Outcome.DONE, record.id, sent.external_id)
 
-        await effects.perform(ctx, intent, act, autonomous=True)
+        return await effects.perform(ctx, intent, act, autonomous=True)
 
     def _adapter(self, connection: ChannelConnection):
         """The connection's own chat app. One injected adapter is the step 9 path."""
@@ -369,10 +399,13 @@ class ApprovalDesk:
         connection = self._connection()
         if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
             return
-        await self._store.redeem_code(
+        link = await self._store.redeem_code(
             ctx, connection.id, code, message.sender_id, message.chat_type,
             message.chat_id or "",
         )
+        if link is not None and self._cards_changed is not None:
+            # A new reviewer may decide the requests already waiting: ask again.
+            await self._cards_changed(ctx)
 
     async def _press(self, ctx: Context, message) -> None:
         payload = message.button_payload or ""

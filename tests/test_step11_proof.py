@@ -55,7 +55,7 @@ from test_personal_path import _Rules
 from test_runtime import example_names_in_the_core, example_option_collisions
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
-_CONTAINER = "kazmax-pg18-proof"
+_CONTAINER = f"kazmax-pg18-proof-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000e3"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000e4"
 _PERSONAL = "00000000-0000-7000-8000-0000000000d1"

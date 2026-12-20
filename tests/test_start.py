@@ -13,6 +13,7 @@ import selectors
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,7 +31,7 @@ def run(coro):
     return asyncio.run(coro)
 
 
-_CONTAINER = "kazmax-pg18-driver"
+_CONTAINER = f"kazmax-pg18-driver-{uuid.uuid4().hex[:10]}"
 _MIGRATION_REF = "secret://00000000-0000-7000-8000-0000000000d1"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000d2"
 
