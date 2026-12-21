@@ -212,11 +212,13 @@ def action_option_problems(registries: object) -> list[str]:
         found = claims.get(action, [])
         if not found:
             out.append(f"{owner}: action kind {action} has no option")
-        elif len(found) > 1:
-            names = ", ".join(sorted(item[0] for item in found))
-            out.append(f"{owner}: action kind {action} is claimed by {names}")
-        elif found[0][1] != owner:
-            out.append(f"{owner}: action kind {action} is claimed by {found[0][1]}")
+        elif len(found) > 1 or found[0][1] != owner:
+            claimants = ",".join(sorted({item[1] for item in found}))
+            names = ",".join(sorted(item[0] for item in found))
+            out.append(
+                f"{owner}: action kind {action} owner={owner} "
+                f"claimant={claimants} options={names}"
+            )
     for action, found in sorted(claims.items()):
         if action not in kinds:
             for option_id, module_id in found:
@@ -260,10 +262,10 @@ def build_registries(modules: Sequence[ModuleInfo],
         entries.extend(Registered(kind, item.id, module.id, item)  # type: ignore[attr-defined]
                        for kind, item in items)
     built = Registries(tuple(entries))
-    visibility = action_visibility_problems(built)
-    if visibility:
+    acceptance = action_visibility_problems(built) + action_option_problems(built)
+    if acceptance:
         raise ConfigError(
-            "The modules' declarations have problems: " + "; ".join(visibility)
+            "The modules' declarations have problems: " + "; ".join(acceptance)
         )
     return built
 

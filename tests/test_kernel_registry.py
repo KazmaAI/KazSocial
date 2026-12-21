@@ -156,11 +156,16 @@ def test_a_module_outside_the_repository_is_accepted(tmp_path, monkeypatch) -> N
         'TOOLS = (Declaration("outside.tool.read", B("Read", "قراءة")),)\n',
         encoding="utf-8",
     )
+    # The action kind needs the option that owns it. Startup refuses a kind with none.
     (folder / "options.py").write_text(
         '"""Options."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
         'from kazmax.kernel.options import Option\n'
-        'OPTIONS = (Option("outside.tool.read", "outside", B("Read", "قراءة"), '
-        '"py:outside_net.kinds:TOOLS"),)\n',
+        'OPTIONS = (\n'
+        '    Option("outside.tool.read", "outside", B("Read", "قراءة"), '
+        '"py:outside_net.kinds:TOOLS"),\n'
+        '    Option("outside.publish", "outside", B("Publish", "نشر"), '
+        '"py:outside_net.kinds:ACTION_KINDS", action="outside.publish"),\n'
+        ')\n',
         encoding="utf-8",
     )
     modules = find_modules(

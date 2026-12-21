@@ -238,6 +238,43 @@ def test_intake_must_be_polling_stream_or_webhook(tmp_path: Path) -> None:
     assert any("intake must be" in item for item in found), found
 
 
+def test_a_plugin_that_claims_another_modules_action_is_refused(tmp_path: Path) -> None:
+    """A network option that claims ``conversations.reply`` is a collision.
+
+    The diagnostic names the owner and the claimant. The network check keeps
+    it, and the same acceptance refuses to build the registries at start.
+    """
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.registry import build_registries
+
+    _network(tmp_path, "kx_claim_reply")
+    options = tmp_path / "kx_claim_reply" / "options.py"
+    text = options.read_text(encoding="utf-8")
+    closing = ")\n"
+    if not text.endswith(closing):
+        raise AssertionError(text)
+    options.write_text(
+        text[: -len(closing)]
+        + "    Option(\"sample.reply\", \"sample.network\", B(\"Reply\", \"رد\"),\n"
+        + "           \"py:kx_claim_reply.adapters.network:SampleNetwork\",\n"
+        + "           action=\"conversations.reply\"),\n"
+        + closing,
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_claim_reply", "sample.network")
+    found = network_problems(module, installed)
+    assert any(
+        "conversations.reply" in item
+        and "owner=conversations" in item
+        and "claimant=conversations,sample.network" in item
+        for item in found
+    ), found
+    with pytest.raises(ConfigError) as caught:
+        build_registries(installed)
+    message = str(caught.value)
+    assert "owner=conversations" in message and "claimant=conversations,sample.network" in message
+
+
 def test_an_outside_network_and_channel_pass(tmp_path: Path) -> None:
     _network(tmp_path, "kx_conf_net")
     module, installed = _load(tmp_path, "kx_conf_net", "sample.network")

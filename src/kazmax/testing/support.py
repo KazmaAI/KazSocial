@@ -77,11 +77,13 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     out.extend(item for item in registry_problems(installed, {}) if module.id in item)
     try:
         built = build_registries(tuple(installed))
-    except ConfigError:
+    except ConfigError as exc:
         built = None
+        out.extend(_acceptance_for(module.id, str(exc)))
     if built is not None:
         out.extend(
-            item for item in action_option_problems(built) if item.startswith(f"{module.id}:")
+            item for item in action_option_problems(built)
+            if _action_option_involves(item, module.id)
         )
     out.extend(kind_overlap_problems(module))
     out.extend(item for item in import_problems(installed) if item.startswith(module.package))
@@ -96,6 +98,36 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     out.extend(_not_wired(module, installed))
     out.extend(_structure_problems(module, installed))
     return out
+
+
+def _field_values(problem: str, name: str) -> list[str]:
+    """The comma-separated ids after ``name=`` in one diagnostic."""
+    marker = name + "="
+    start = problem.find(marker)
+    if start < 0:
+        return []
+    token = problem[start + len(marker):].split(" ", 1)[0]
+    return [item for item in token.split(",") if item]
+
+
+def _action_option_involves(problem: str, module_id: str) -> bool:
+    """True when *module_id* owns the action or claims it."""
+    return (
+        problem.startswith(f"{module_id}:")
+        or module_id in _field_values(problem, "owner")
+        or module_id in _field_values(problem, "claimant")
+    )
+
+
+def _acceptance_for(module_id: str, message: str) -> list[str]:
+    """Action-option lines from a refused registry build that name *module_id*."""
+    prefix = "The modules' declarations have problems: "
+    if message.startswith(prefix):
+        message = message[len(prefix):]
+    return [
+        part for part in message.split("; ")
+        if " owner=" in part and _action_option_involves(part, module_id)
+    ]
 
 
 def interaction_kinds(module: ModuleInfo) -> set[str]:

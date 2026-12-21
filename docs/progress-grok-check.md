@@ -5,8 +5,8 @@ docs/09-progress.md or docs/08-modules.md.
 
 ## Where we are
 
-Branch `grok-check`. Group 3 of the third review, profiles, is done.
-Group 4, the module check, has not started.
+Branch `grok-check`. Group 3 is done. Group 4 has started: Third 22 is in
+this commit. Third 23 is next.
 
 ## What was built
 
@@ -111,21 +111,44 @@ not regenerated.
 | Third 20 | settled | test_an_extra_module_without_its_inputs_is_refused |
 | Third 21 | settled | test_a_deliberate_enable_cannot_skip_its_dependency |
 | Third 36 | settled | test_add_module_reports_the_committed_options |
+| Third 22 | settled | test_a_plugin_that_claims_another_modules_action_is_refused |
+
+### Third 22 — a plugin cannot claim another module's action
+
+Commit: the commit that changes `action_option_problems`.
+
+A collision now reads `owner=<module> claimant=<modules> options=<ids>`.
+The claimant list is every module that declared an option for the action,
+sorted. The network check keeps the line when this module is the owner or a
+claimant. `build_registries` refuses the same lines, and that is what
+`registries_at_start` uses, so start refuses the collision too.
+
+Choice: one line that names every claimant, rather than a second copy of the
+line for each module. The check matches the `owner=` and `claimant=` fields,
+so a line that starts with `conversations:` is still kept for `sample.network`.
+
+The new test failed before the fix: the network check returned no problems.
+It adds `sample.reply` with `action="conversations.reply"`.
+
+Tests whose text changed, and why:
+- `tests/test_action_kinds.py`: the two collision sentences now carry
+  `owner=` and `claimant=`. The old sentence listed option ids, or only the
+  owner's prefix, so the claimant's check dropped it.
+- `tests/test_kernel_registry.py`: the outside sample's `outside.publish`
+  kind now has the option that owns it. Startup refuses a kind with no option.
+
+Affected tests run: 184 passed
+(outside conformance 39, action kinds 9, kernel registry 11, kernel gates 41,
+gates 37, settlement 3, doc paths 5, module template 39).
+`scripts/gen_catalog.py --check` passed. No option was added.
 
 ## Where the next starts
 
-Group 4, the module check, in this order:
-
-1. Third 22. `shared_problems` keeps an `action_option_problems` line only
-   when it starts with the module's id. A plugin that claims
-   `conversations.reply` is reported against `conversations`, so the plugin
-   check is empty. Keep a conflict when this module is the owner or the
-   claimant. The diagnostic needs the owner id and the claimant id. Run the
-   same whole-registry acceptance `start` uses.
-2. Third 23. An empty `ACTION_METHODS`, and a reply bound to `person` or a
-   publish bound to `external`, pass. Cover every declared capability and
-   executable action, and check the role against distinct account, post,
-   person, conversation and content values.
+Third 23. An empty `ACTION_METHODS`, and a reply bound to `person` or a
+publish bound to `external`, pass the check. Cover every declared executable
+action with a binding. A role matches the method only when the parameter
+names are the ones that role passes: a post id, a person id, a conversation
+id, or content. Distinct fixtures, not the argument count.
 3. Third 24. A wired method that raises, and a wired `send_card` that
    returns None, pass because the exercise swallows the error. Require one
    successful call, the port's result type, and simulator-visible behaviour.
