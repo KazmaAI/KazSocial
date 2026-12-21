@@ -1365,6 +1365,37 @@ A press is a decision the desk stores. The worker resumes the waiting run,
 the governor permits, and the send runs. Nothing in your adapter tallies the
 decision or sends the reply.
 
+The example below goes from the composition to one approved, sent reply. It
+runs exactly as printed: `tests/test_runtime_repair.py`
+(`test_the_composition_example_in_both_guides_runs`) executes it against an
+empty organisation and the installed modules, with simulators for the network
+and the staff channel.
+
+```python runtime
+async def demo(
+    database, registries, modules, secrets, models, registry,
+    ctx, interaction, draft, version, press,
+) -> None:
+    """One approved, sent reply: open the request, ask, take a press, send."""
+    from kazmax.composition import RuntimeNeeds, build_runtime
+
+    runtime = build_runtime(RuntimeNeeds(
+        database=database, registries=registries, modules=modules,
+        secrets=secrets, models=models, registry=registry,
+    ))
+    request = await runtime.directory.open_request(ctx, interaction, draft, version)
+    await runtime.directory.send_card(ctx, interaction, request, draft, version)
+    await press(request)               # the reviewer approves in their chat app
+    await runtime.worker.pass_once()    # resumes the waiting run, then sends the reply
+```
+
+`interaction`, `draft` and `version` are the stored incoming interaction and
+the draft that answers it. `press` is the reviewer's chat app: it decides the
+card. `runtime.directory` opens the request once and sends each reviewer's
+card through the connection where that reviewer is linked;
+`runtime.worker.pass_once()` runs one worker pass, which resumes the waiting
+run and sends the reply.
+
 To add a module to an organisation that has a profile, give `add_module` the
 organisation's own `query` and `write`: in a test, the profile's settings
 text; with a database, its transaction. A wired send uses the connection's

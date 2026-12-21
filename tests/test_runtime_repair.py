@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -5699,6 +5700,109 @@ async def _every_connection(ready: SimpleNamespace) -> None:
     await directory.desks[str(world.connection)].receive(world.ctx, {}, b"{}")
     await _work(world.ctx, world.host, world.flows)
     assert world.sender.sent == ["The first wording.", "The second wording."]
+
+
+_K5 = re.compile(r"```python runtime\n(.*?)```", re.DOTALL)
+
+
+def test_the_composition_example_in_both_guides_runs(ready: SimpleNamespace) -> None:
+    """K5: the runtime example printed in each guide runs as printed.
+
+    From an empty organisation and the installed modules, the composition
+    opens one request, asks the reviewer, takes the press and sends the reply.
+    """
+    run(_both_guides_example(ready))
+
+
+async def _both_guides_example(ready: SimpleNamespace) -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    blocks = [
+        _K5.findall((root / "docs" / name).read_text(encoding="utf-8"))
+        for name in ("10-developer-guide.md", "10-developer-guide.ar.md")
+    ]
+    assert all(len(found) == 1 for found in blocks), "each guide prints one runtime example"
+    assert blocks[0] == blocks[1], "the two guides print different code"
+    for guide in blocks:
+        for block in guide:
+            world = await _guide_world(ready)
+            namespace: dict = {}
+            exec(block, namespace)
+            await namespace["demo"](
+                database=world.database, registries=ready.started.registries,
+                modules=ready.started.modules, secrets=ready.vault, models=object(),
+                registry=world.registry, ctx=world.world.ctx, interaction=world.interaction,
+                draft=world.draft, version=world.version, press=world.press,
+            )
+            assert world.world.sender.sent == ["The guide wording."]
+
+
+class _GuideRegistry:
+    """The adapters the example's runtime reaches: one channel, one simulator network."""
+
+    def __init__(self, channel, sender) -> None:
+        self._channel = channel
+        self._sender = sender
+
+    def channel(self, adapter):
+        del adapter
+        return self._channel
+
+    def network(self, network_id):
+        del network_id
+        return self._sender
+
+    def binding(self, network_id, action):
+        del network_id
+        if action == "conversations.reply":
+            return "reply", "in_reply_to"
+        raise PolicyRefused(
+            "This network does not declare that action.", policy_id="runtime.dispatch",
+        )
+
+    def intake(self, network_id):
+        del network_id
+        return "polling"
+
+
+class _OnlyTenant:
+    """The pool as it is, with the worker discovering one organisation."""
+
+    def __init__(self, inner, tenant: str) -> None:
+        self._inner = inner
+        self._tenant = tenant
+
+    async def tenant_ids(self):
+        return [TenantId(UUID(self._tenant))]
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+async def _guide_world(ready: SimpleNamespace):
+    world = await _card_world(ready)
+    channel = _PressCards(ready.vault, "chat-resume", "staff-resume", "hook-secret")
+    world.desk._channel = channel
+    world.channel = channel
+    case = await _waiting_card_run(ready, world, "guide", "The guide wording.")
+    interaction = await world.store.get_interaction(world.ctx, case.interaction)
+    draft = await world.store.get_draft(world.ctx, case.draft)
+    version = (await world.store.versions(world.ctx, case.draft))[-1]
+
+    async def press(request):
+        card = await ready.migrator.fetch_text(
+            "select id::text from channel_approval_cards "
+            f"where approval_request_id = '{request}' and member_id = '{world.member}'"
+        )
+        channel.payload = f"approve:{card}"
+        await world.desk.receive(world.ctx, {}, b"{}")
+
+    return SimpleNamespace(
+        world=world, database=_OnlyTenant(ready.app, _RESUME_TENANT),
+        registry=_GuideRegistry(channel, world.sender),
+        interaction=interaction, draft=draft, version=version, press=press,
+    )
 
 
 async def _card_facts(ready: SimpleNamespace, world, label: str, text: str):

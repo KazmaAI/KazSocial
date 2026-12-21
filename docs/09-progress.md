@@ -73,7 +73,17 @@ the database, the HTTP client and the registries, and the runtime owns only
 the worker's task. `test_start_and_stop_leave_no_session_open` holds one
 server-side session on a dedicated pool, runs start/stop twice, finds no new
 session, then closes the pool and finds none.
-2,407 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
+K5 is partly done: both guides print one runtime example (`python runtime`,
+the same code in English and Arabic), and
+`test_the_composition_example_in_both_guides_runs` executes each exactly as
+printed. From an empty organisation and the installed modules, with the
+incoming interaction and its draft already stored, it opens the request once,
+asks every connection, takes a press and runs one worker pass, which resumes
+the waiting run and sends the approved reply on the simulators. What is
+missing: it starts after intake and drafting, not from an empty interaction
+table, because creating the account, interaction and draft through documented
+calls is the rest of K5.
+2,408 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
 `governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
@@ -485,8 +495,9 @@ Step 15 part B, after W12 and the composition's K1, K2, K6, K3 and K4: **K5 is n
 K3 made the built-in Postgres policy and moderation stores the defaults,
 failing closed, and both guides say what is still missing for production.
 K4 named the owners and proved that start/stop leaves no server-side session.
-Then K5 (one
-runnable example per guide, executed exactly as printed), the Discord rows of
+K5 has its guide example and its test; the rest is to make the example create
+the account, interaction and draft through documented calls, from an empty
+interaction table. Then the Discord rows of
 the Settlement table, and groups 3 to 6 of the brief.
 
 Step 14 has three remaining parts. Part 1, the Mastodon builder's guide
