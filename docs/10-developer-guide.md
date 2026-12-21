@@ -1290,9 +1290,10 @@ starter does, because the migration needs the tenants table. A stub
 `send_card` raises `NotWired` without calling the platform. The card
 records `draft_id`, `version`, and `buttons`. Use the platform's header
 names. Do not keep a rewritten sample name the platform does not use.
-After the secret and the required headers are present, a stub raises
-`NotWired`. It does not return true. A pure helper may answer a stale
-timestamp. The port method still raises. A best practice is not a floor
+`verify_webhook` is pure. It returns `False` when the secret, a required
+header or the timestamp is missing or wrong, and a real boolean when it can
+verify the request. It never raises `NotWired`. Reserve `NotWired` for an
+outward stub, such as `send_card`. A best practice is not a floor
 unless the notes say you chose the stricter reading. `handshake` echoes a
 challenge the platform defines, and an empty request returns `None`. A
 staff channel does not set `INTAKE`. Keep the sample loopback URL. Do not

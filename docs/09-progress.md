@@ -499,7 +499,11 @@ K5 has its guide example and its test; the rest is to make the example create
 the account, interaction and draft through documented calls, from an empty
 interaction table. The Discord builder's 23 items are now in the Settlement
 table (15 and 16 platform-side, 23 partly), and its test expects them.
-Then groups 3 to 6 of the brief.
+Group 6 has started: Third 31 is settled (the staff-channel section now says
+`verify_webhook` is pure, and only an outward stub raises `NotWired`), and
+`test_doc_paths` refuses the old wording in both guides. Then the rest of
+group 6 (Third 28, 29 and the Discord guide items) and groups 3 to 6 of the
+brief.
 
 Step 14 has three remaining parts. Part 1, the Mastodon builder's guide
 gaps, is done (see "Where we are"). Part 2 is the first review's 37
@@ -835,7 +839,7 @@ reads this table: every item appears once, and every test it names exists.
 | Third 28 | open | Not addressed: the starter cannot exercise either documented reply route. | - |
 | Third 29 | open | Not addressed: the worked example uses the internal account UUID. | - |
 | Third 30 | settled | One public `build_runtime` builds the whole runtime from the installed modules and a documented set of dependencies, both guides document it, and the proof builds through it instead of assembling services by hand. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths, test_one_function_builds_the_runtime_and_stop_leaves_nothing_open |
-| Third 31 | open | Not addressed: the staff-channel instructions contradict the pure-method contract. | - |
+| Third 31 | settled | Both guides say `verify_webhook` is pure: `False` for a request it cannot verify, a real boolean for one it can, and `NotWired` only for an outward stub. | test_the_guides_do_not_instruct_what_the_check_refuses |
 | Third 32 | settled | The desk parses one linking code from the text or the command and redeems that, never the whole message. | test_a_link_command_redeems_its_code_not_the_command |
 | Third 33 | settled | A subject-scoped flow is refused at creation and update, a stored one is reported when it is skipped, and circuit scope matches the circuit that governs the interaction's use. | test_a_subject_scoped_flow_is_refused_when_it_is_created, test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use |
 | Third 34 | settled | A claim carries a token and a lease; only the holder renews, completes or gives it back, and an expired holder cannot finish over the new one. The runtime renews the lease while the item runs, stops the item when the renewal fails, and a cancelled unit gives its claim back. A failure retries after 1, 2, 4, ... seconds, then stays failed with its last error. The worker retries an idle account from the stored due time, with no new message. | test_an_expired_claim_cannot_finish_over_the_new_holder, test_failed_intake_work_retries_with_increasing_delays_then_stays_failed, test_an_idle_account_retries_without_a_new_message, test_a_lost_claim_stops_the_slow_draft, test_a_cancelled_unit_gives_its_claim_back |

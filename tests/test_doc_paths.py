@@ -127,12 +127,28 @@ def test_the_guides_do_not_instruct_what_the_check_refuses() -> None:
         "ar": (ROOT / "docs" / "10-developer-guide.ar.md").read_text(encoding="utf-8"),
     }
     refused = {
-        "en": ("then raise `NotWired`", "stays unwired"),
-        "ar": ("ثم يرفع\n`NotWired`", "يبقى غير موصول"),
+        "en": (
+            "then raise `NotWired`", "stays unwired",
+            "After the secret and the required headers are present, a stub raises",
+        ),
+        "ar": (
+            "ثم يرفع\n`NotWired`", "يبقى غير موصول",
+            "الرؤوس اللازمة، الوهمي يرفع",
+        ),
     }
     for language, text in guides.items():
         for phrase in refused[language]:
             assert phrase not in text, (language, phrase)
+    required = {
+        "en": (
+            "`verify_webhook` is pure", "It never raises `NotWired`",
+            "outward stub, such as `send_card`",
+        ),
+        "ar": ("`verify_webhook` نقية", "لا ترفع `NotWired` أبدا", "أبق `NotWired` لوهمي صادر"),
+    }
+    for language, phrases in required.items():
+        for phrase in phrases:
+            assert phrase in guides[language], (language, phrase)
     matrix = {
         "en": ("| Pure method | The closed answer |", "| `verify_webhook` |",
                "| `handshake`, `accept_challenge` |", "| `parse_webhook`, `receive` |"),
