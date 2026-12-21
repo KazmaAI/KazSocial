@@ -708,6 +708,71 @@ async def _desk_routing(ready) -> None:
         await directory.desk_for(four_ctx)
 
 
+def test_start_and_stop_leave_no_session_open(ready) -> None:
+    """K4: the caller owns the database and the HTTP client; the runtime owns the worker.
+
+    Two start/stop cycles on a dedicated pool add no server-side session, and
+    the caller's close returns the server to the baseline.
+    """
+    run(_no_session_left(ready))
+
+
+async def _no_session_left(ready) -> None:
+    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazmax.kernel.ids import TenantId
+    from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+
+    tenant, workspace = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'sessions-{str(tenant)[-12:]}', 'Sessions', 'الجلسات', 'company')"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'w-{str(workspace)[-12:]}', 'Sessions', 'الجلسات')"
+    )
+    ref = f"secret://{new_id()}"
+    ready.vault._values[ref] = ready.vault._values[_APP_REF] + " application_name=k4-proof"
+    database = PostgresDatabase({"dsn_ref": ref, "secrets": ready.vault})
+
+    class _OneTenant:
+        """The worker sees only the new, empty organisation; everything else is the pool's."""
+
+        def __init__(self, inner, tenant_id) -> None:
+            self._inner = inner
+            self._tenant = tenant_id
+
+        async def tenant_ids(self):
+            return [TenantId(UUID(self._tenant))]
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+    async def sessions() -> int:
+        return int(await ready.migrator.fetch_text(
+            "select count(*) from pg_stat_activity where application_name = 'k4-proof'"
+        ))
+
+    http = PinnedHttpClient()
+    runtime = build_runtime(RuntimeNeeds(
+        database=_OneTenant(database, tenant), registries=ready.started.registries,
+        modules=ready.started.modules, secrets=ready.vault, models=object(), http=http,
+    ))
+    ctx = _ctx(str(tenant), str(workspace), "sessions")
+    assert await database.transaction(ctx, lambda session: session.fetch_value("select 1")) == 1
+    held = await sessions()
+    assert held == 1, "the pool does not hold the session this proof counts"
+    counts = []
+    for _ in range(2):
+        await runtime.start()
+        await runtime.stop()
+        assert runtime.started is False and runtime.worker._task is None
+        counts.append(await sessions())
+    assert counts == [held, held], "a start/stop cycle left more sessions open"
+    await database.close()
+    assert await sessions() == 0, "the caller's close did not return the server to the baseline"
+
+
 def test_one_settle_runs_through_the_composition(ready) -> None:
     """K2: the Host gets the effect service, so one settle works through it."""
     run(_one_settle(ready))

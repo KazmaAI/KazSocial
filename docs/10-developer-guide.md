@@ -1340,6 +1340,10 @@ the worker's clock, the local-address flag for the adapters, and the claim
 lease. Passing `registry` lets you configure an adapter before the runtime is
 built.
 
+You own the database, the HTTP client and the registries you pass in: close
+them when you are done. The runtime owns only the worker's task, and `stop`
+ends it.
+
 `policies` and `moderation` default to the built-in Postgres stores. They
 read the rules a decision needs: subject policies, quiet hours, blackout
 periods, posting caps and crisis mode; moderation policies and blocklist
