@@ -759,7 +759,10 @@ The sample is
 A profile that turns a network on must set `governor.circuit.default` and
 `governor.public_approval` in that file. The sample uses `closed` and
 `required`. The allowed circuit values are `open`, `allowlist` and
-`closed`. The allowed approval values are `none` and `required`. A profile
+`closed`. The allowed approval values are `none` and `required`. A channel
+profile does not set them: a channel sends cards under the organisation's
+governor settings, which its network profile or the organisation itself
+sets. A profile
 that turns nothing on is refused. A monitored contact address is an input,
 `place.contact.email`, declared with `value_type` `email`. `inputs` is a
 top-level key. Do not put it under `[settings]`. The organisation
@@ -790,7 +793,23 @@ existing_modules=None, existing_options=None)`. `profiles` is
 returns its text: the service asks for
 `kazmax_tenant_settings_json(<tenant id>)::text` and
 `kazmax_tenant_option_choices_json(<tenant id>)::text`. `write(sql)`
-receives the statement; running it is your step. A key the organisation
+receives the statement; running it is your step. With a database, both are
+its transaction:
+
+```python
+async def query(sql: str) -> str:
+    async def work(session):
+        return str(await session.fetch_value(sql))
+    return await database.read(ctx, work)
+
+async def write(sql: str) -> None:
+    async def work(session):
+        await session.execute(sql)
+    await database.transaction(ctx, work)
+```
+
+The example below fakes `query` with the profile's settings text because it
+runs no SQL. A key the organisation
 already set is not written again, including `governor.circuit.default` and
 `governor.public_approval`. The example adds a module to an organisation
 that already applied the Company profile:
@@ -979,7 +998,8 @@ if __name__ == "guide_example":
 **`options_on` for a wired option that is not a public action.** List the
 module id and each public action that is not held. `send_private` is a
 private action, not a public one, and `fetch_new` is not an action: leave
-both out. A table option and a pure helper stay out too.
+both out. A table option and a pure helper stay out too. A staff channel
+lists its channel id and its public actions, and no table option.
 
 **`start_connect` and `finish_connect`.** "Until" is a gate, not a ban. Keep
 both `NotWired` before the platform's page is read; once it states the
@@ -1093,57 +1113,132 @@ to find your adapter, and a binding for the action it dispatches.
   refusal before a journal row or a publication exists.
 - A shared action id, such as `conversations.reply`, is dispatched by every
   network that binds it. The module's own id, such as `place.publish`, is
-  bound by that module.
+  bound by that module. The starter also declares its reply as a flow
+  action, so a flow may name `place.reply`; its test runs that route with a
+  simulated delivery.
 - `build_registry(modules, registries, config)` constructs every installed
   adapter with that config: the database, the vault, the HTTP client, and
   whatever your adapter needs, such as a simulator. The host then calls
   `registry.network(<network id>)` and `registry.binding(...)`.
 
-The network walkthrough wires `fetch_new` to the simulator:
+The network walkthrough wires `fetch_new` to the simulator and polls through
+`Host`: the adapter resolves the platform account id, and the cursor advances.
 
 ```python runnable
 def demo_walkthrough() -> None:
-    """Wire one capability, build the registry, and fetch through it."""
+    """Wire fetch_new, poll through Host, and keep each event's id stable."""
     import asyncio
     from datetime import datetime, timezone
+    from uuid import uuid4
 
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId, WorkspaceId
+    from kazmax.kernel.registry import Registries, Registered, RegistryKind, registries_at_start
     from kazmax.modules.conversations.ports import (
-        FetchResult, NetworkId, ReceivedInteraction, Visibility,
+        AccountStatus, ConnectedAccount, ConnectedAccountId, FetchResult, IntakeBatch,
+        NetworkId, ReceivedInteraction, Visibility,
     )
+    from kazmax.modules.runtime.services.host import Host
     from kazmax.modules.runtime.services.registry import AdapterRegistry
     from kazmax_place_network.adapters.network import PlaceNetwork
     from kazmax_place_network.simulator import PlaceSimulator
+
+    class AlwaysOpen:
+        """The organisation has the module and its network option on."""
+
+        async def transaction(self, ctx, work):
+            del ctx
+
+            class Session:
+                async def fetch_value(self, sql, args=()):
+                    del sql, args
+                    return True
+
+            return await work(Session())
+
+    class StoredConversations:
+        """The few store answers one poll needs, and the batch it stored."""
+
+        config = {"database": AlwaysOpen()}
+
+        def __init__(self, account, registries) -> None:
+            self.account = account
+            self.registries = registries
+            self.saved = None
+            self.kept = ()
+
+        async def get_account(self, ctx, account_id):
+            del ctx
+            assert account_id == self.account.id
+            return self.account
+
+        async def intake_cursor(self, ctx, account_id, stream):
+            del ctx, account_id, stream
+            return self.saved
+
+        async def advance_intake(self, ctx, cursor, interactions, *, people=(), conversations=()):
+            del ctx, people, conversations
+            self.saved = cursor
+            self.kept = interactions
+            return IntakeBatch(
+                cursor=cursor, interaction_ids=tuple(item.id for item in interactions),
+            )
 
     class SimulatedPlaceNetwork(PlaceNetwork):
         """The starter with one capability wired: fetching new interactions."""
 
         async def fetch_new(self, ctx, account_id, cursor):
-            del ctx, cursor
-            return FetchResult(interactions=tuple(
-                ReceivedInteraction(
-                    network=NetworkId("place.network"), external_account_id=str(account_id),
-                    kind="conversations.mention", external_id=f"made-up-{index}",
-                    external_user_id="made-up-user", occurred_at=datetime.now(timezone.utc),
-                    visibility=Visibility.PUBLIC, text=text,
-                )
-                for index, text in enumerate(self.config["simulator"].fetch())
-            ))
+            # account_id is KazmaX's internal id. The platform wants its own.
+            account = await self.config["accounts"].get_account(ctx, account_id)
+            start = 0 if cursor is None else int(cursor)
+            events = self.config["simulator"].fetch()
+            return FetchResult(
+                interactions=tuple(
+                    ReceivedInteraction(
+                        network=NetworkId("place.network"),
+                        external_account_id=account.external_id,
+                        kind="conversations.mention",
+                        external_id=f"made-up-{start + index}",
+                        external_user_id="made-up-user",
+                        occurred_at=datetime.now(timezone.utc),
+                        visibility=Visibility.PUBLIC,
+                        text=text,
+                    )
+                    for index, text in enumerate(events)
+                ),
+                cursor=str(start + len(events)),
+            )
 
+    base = registries_at_start()
+    extra = () if "place.network" in base.ids(RegistryKind.OPTIONS) else (
+        Registered(RegistryKind.OPTIONS, "place.network", "kazmax_place_network", None),
+    )
+    registries = Registries(base.entries + extra)
+    account = ConnectedAccount(
+        id=ConnectedAccountId(uuid4()), workspace_id=WorkspaceId(uuid4()),
+        network=NetworkId("place.network"), external_id="12345", handle="made-up",
+        status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+    )
+    assert str(account.id) != account.external_id  # the internal id is not the platform's
+    store = StoredConversations(account, registries)
     sim = PlaceSimulator()
     sim.inject("hello")
-    adapter = SimulatedPlaceNetwork({"simulator": sim})
+    adapter = SimulatedPlaceNetwork({"simulator": sim, "accounts": store})
     registry = AdapterRegistry(
-        {"place.network": adapter}, {},
-        {"place.network": (("conversations.reply", "reply", "in_reply_to"),)},
-        {"place.network": "polling"},
+        {"place.network": adapter}, {}, {}, {"place.network": "polling"},
     )
-    assert registry.binding("place.network", "conversations.reply") == ("reply", "in_reply_to")
-    assert registry.intake("place.network") == "polling"
-    fetched = asyncio.run(
-        registry.network("place.network").fetch_new(None, "made-up-account", None)
+    ctx = Context(
+        tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="walkthrough",
     )
-    assert [item.text for item in fetched.interactions] == ["hello"]
-    assert sim.fetch() == ()
+    host = Host(registry, store, None)
+    assert asyncio.run(host.poll(ctx, account.id)) == 0
+    assert [item.external_id for item in store.kept] == ["made-up-0"]
+    assert store.saved.cursor == "1"
+    sim.inject("again")
+    assert asyncio.run(host.poll(ctx, account.id)) == 0
+    assert [item.external_id for item in store.kept] == ["made-up-1"]
+    assert store.saved.cursor == "2"
 
 ```
 
@@ -1308,6 +1403,200 @@ KazmaX journals the call. Do not store inbound text as something a member
 said. Notes and comments may be English. Titles and notices are English
 and Arabic. `kernel` is the range `>=0.1,<1`. The package version `0.0.0`
 is not that range.
+
+### The channel contracts
+
+These tables come from the code: `scripts/gen_guide_contracts.py` writes
+them, and `tests/test_guide_contracts.py` fails when a guide is behind. Both
+guides print the same rows.
+
+**The connection.** Every `ChannelPort` method takes it. Its `secret_refs`
+are vault references, never secrets; the desk reads `bot_token` and
+`webhook_secret` from them. Every method the port declares is required: an
+app that lacks a feature refuses it before acting (a pure method answers the
+closed value, an outward one raises `NotWired`). None is optional.
+
+<!-- contract:connection -->
+| Field | Type | Default |
+|---|---|---|
+| `id` | `ChannelConnectionId` | `-` |
+| `kind` | `str` | `-` |
+| `name` | `str` | `-` |
+| `adapter` | `str` | `-` |
+| `workspace_id` | `WorkspaceId \| None` | `None` |
+| `bot_identity` | `str` | `''` |
+| `settings` | `Mapping[str, str]` | `dict()` |
+| `secret_refs` | `Mapping[str, str]` | `dict()` |
+| `mention_gated` | `bool` | `True` |
+| `groups_allowed` | `bool` | `False` |
+| `linked_only` | `bool` | `True` |
+| `enabled` | `bool` | `True` |
+| `default_locale` | `Locale` | `Locale.EN` |
+<!-- /contract:connection -->
+
+**The capabilities.** A chat app declares what it really supports in its own
+`kinds.py`, as `ChannelCapability(id, title, capability)` items. The central
+map is only the built-in fallback. This is the closed list of values:
+
+<!-- contract:capabilities -->
+| Member | Value |
+|---|---|
+| `BUTTONS` | `buttons` |
+| `FORMS` | `forms` |
+| `THREADS` | `threads` |
+| `FILES` | `files` |
+| `VOICE_NOTES` | `voice_notes` |
+| `EDITS` | `edits` |
+| `DELETES` | `deletes` |
+| `REACTIONS` | `reactions` |
+| `DELIVERY_RECEIPTS` | `delivery_receipts` |
+| `READ_RECEIPTS` | `read_receipts` |
+| `TYPING` | `typing` |
+| `MENTIONS` | `mentions` |
+| `GROUPS` | `groups` |
+| `COMMAND_MENU` | `command_menu` |
+| `RICH_TEXT` | `rich_text` |
+| `WEBHOOKS` | `webhooks` |
+| `LONG_POLLING` | `long_polling` |
+| `LENGTH` | `length` |
+| `SOCKET` | `socket` |
+| `PROACTIVE` | `proactive` |
+| `END_TO_END` | `end_to_end` |
+<!-- /contract:capabilities -->
+
+**The card and its buttons.** A button's id field is `payload`: an opaque,
+signed reference, never an instruction. A card carries no draft id or
+version. The approval request carries the draft and the version, and the desk
+stores them with the card (`channel_approval_cards.draft_id`,
+`draft_version`); do not encode them in the button text.
+
+<!-- contract:card -->
+`OutgoingCard`
+
+| Field | Type | Default |
+|---|---|---|
+| `title` | `str` | `-` |
+| `body` | `str` | `-` |
+| `locale` | `Locale` | `Locale.EN` |
+| `facts` | `tuple[tuple[str, str], ...]` | `()` |
+| `buttons` | `tuple[Button, ...]` | `()` |
+| `text_fallback` | `str` | `''` |
+| `image_ref` | `str \| None` | `None` |
+| `thread_ref` | `str \| None` | `None` |
+| `expires_at` | `datetime \| None` | `None` |
+
+`Button`
+
+| Field | Type | Default |
+|---|---|---|
+| `label` | `str` | `-` |
+| `payload` | `str` | `-` |
+| `style` | `ButtonStyle` | `ButtonStyle.DEFAULT` |
+| `url` | `str \| None` | `None` |
+<!-- /contract:card -->
+
+**The parsed message.** `parse_webhook` returns `IncomingMessage` items; it
+does not return a record of your own. `button_payload` is what the button
+carried, and `callback_ref` is what `acknowledge` takes. For a network,
+`receive` returns `ReceivedInteraction` items instead.
+
+<!-- contract:parsed-message -->
+| Field | Type | Default |
+|---|---|---|
+| `kind` | `MessageKind` | `-` |
+| `chat_id` | `str` | `-` |
+| `chat_type` | `ChatType` | `-` |
+| `sender_id` | `str` | `-` |
+| `external_id` | `str` | `-` |
+| `received_at` | `datetime` | `-` |
+| `sender_name` | `str` | `''` |
+| `text` | `str` | `''` |
+| `thread_ref` | `str \| None` | `None` |
+| `reply_to` | `str \| None` | `None` |
+| `mentions_bot` | `bool` | `False` |
+| `command` | `str \| None` | `None` |
+| `args` | `tuple[str, ...]` | `()` |
+| `button_payload` | `str \| None` | `None` |
+| `callback_ref` | `str \| None` | `None` |
+| `form_values` | `Mapping[str, str]` | `dict()` |
+| `files` | `tuple[FileRef, ...]` | `()` |
+| `receipt_state` | `DeliveryState \| None` | `None` |
+| `locale_hint` | `Locale \| None` | `None` |
+| `connection_id` | `ChannelConnectionId \| None` | `None` |
+<!-- /contract:parsed-message -->
+
+**Acknowledging a press.** `acknowledge` answers within the app's deadline.
+It returns nothing: the acknowledgement is the answer. `callback_ref` comes
+from the parsed message, and `text` is optional. An app that needs no
+acknowledgement leaves the method `NotWired`, as an outward stub.
+
+<!-- contract:acknowledge -->
+`acknowledge(ctx, connection, callback_ref, text=None)`
+
+| Parameter | Type | Default |
+|---|---|---|
+| `ctx` | `Context` | `-` |
+| `connection` | `ChannelConnection` | `-` |
+| `callback_ref` | `str` | `-` |
+| `text` | `str \| None` | `None` |
+<!-- /contract:acknowledge -->
+
+**Linking a member.** `ApprovalDesk.issue_code(ctx, member_id)` issues the
+one-time code; the member types it in a direct chat, and
+`ApprovalDesk.receive` reads it and redeems it. The production store is
+`PostgresChannelLinks` in
+[kazmax.modules.channels.adapters.store_postgres](../src/kazmax/modules/channels/adapters/store_postgres.py),
+implementing `ChannelLinkStore`: `issue_code`, `redeem_code`,
+`take_attempt`, `member_for`, `links_of`, `card_recipients`, `list_links`,
+`unlink` and `set_direct_chat`. A code is spent once: the second redeem
+links nobody.
+
+**From a press to the governor.** Your adapter does not call the governor.
+`parse_webhook` turns the press into an `IncomingMessage` whose
+`button_payload` is the card's payload. `ApprovalDesk.receive` resolves the
+link and the card and writes the decision (`approval_decisions`). The worker
+resumes the waiting run, the governor permits, and the reply is sent.
+Nothing in your adapter tallies the decision.
+
+**The webhook "secret".** `verify_webhook(headers, body, secret)` receives the
+value resolved from the connection's `webhook_secret` reference. Some apps
+sign with a public key, not a secret: it is still the value at that
+reference, it is still not echoed anywhere, and an empty or unproved value is
+`False`.
+
+**Signatures.** Nobody writes cryptography in a module. The security module
+owns `RequestSignerPort` (`security.signing.ed25519`,
+`security.signing.hmac_sha256`); use it when it is wired. Until then a pure
+`verify_webhook` that cannot verify returns `False`; it never raises
+`NotWired`.
+
+**The bot token.** A channel connection holds no token. Its
+`secret_refs["bot_token"]` is the `secret://<uuid>` vault reference. Resolve
+it with `SecretStorePort.resolve`, and `reveal` it only into the
+Authorization header. Store neither the token nor a copy of it in a row.
+
+**INTAKE and a channel webhook.** `INTAKE` is a network's receiving mode
+(`polling`, `webhook`, `stream`). A staff channel does not set it. Its
+webhook arrives on the connection's own route, is routed to the connection,
+and goes to `ApprovalDesk.receive`, which calls `verify_webhook` and then
+`parse_webhook`. The desk does not call `receive`: that is a network's.
+
+**A verification ping.** When the app sends one, answer it in `handshake`
+with a `WebhookReply` the app accepts; `parse_webhook` then returns `()` for
+it. `handshake` is pure: an empty request returns `None`.
+
+**The endpoint of a send.** The adapter's config names it (`endpoint`). Keep
+the loopback default: the simulator answers only that URL. Do not address
+the platform's host from a stub.
+
+**A refused card.** A wired method may still raise `NotWired` when it
+refuses an argument it cannot act on, such as a card with no draft version.
+The check accepts an answer or `NotWired`, not another error. The method's
+own option may still say wired.
+
+**A privacy policy.** A module ships none. The organisation publishes its
+own; the module records the platform's terms and its data duties in
+`TERMS.md`.
 
 ### The supported composition
 

@@ -86,7 +86,13 @@ account, the interaction and the draft through documented calls, then
 once and sends every reviewer's card through their own connection), a press
 decides it, and one worker pass resumes the waiting run and sends the
 approved reply on the simulators.
-2,418 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
+Group 6 is done: Third 28 (the starter's reply route is declared as a flow
+action and bound, with a simulated delivery), Third 29 (the intake walkthrough
+resolves the platform account id, keeps stable event ids, advances the cursor
+and runs through `Host.poll`), and the Discord builder's guide items 1 to 14
+and 17 to 22 answered in both guides; the channel contract tables are
+generated from the code by `scripts/gen_guide_contracts.py`.
+2,420 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
 `governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
@@ -494,20 +500,18 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 15 part B, after W12 and the composition's K1, K2, K6, K3, K4 and K5:
-**group 6 is next.** K5 is done: the guide example now starts from an empty
-database, creates the account, interaction and draft through documented calls,
-and reaches one approved, sent reply. K3 made the built-in Postgres policy and
-moderation stores the defaults, failing closed, and both guides say what is
-still missing for production. K4 named the owners and proved that start/stop
-leaves no server-side session.
-The Discord builder's 23 items are now in the Settlement
-table (15 and 16 platform-side, 23 partly), and its test expects them.
-Group 6 has started: Third 31 is settled (the staff-channel section now says
-`verify_webhook` is pure, and only an outward stub raises `NotWired`), and
-`test_doc_paths` refuses the old wording in both guides. Then the rest of
-group 6 (Third 28 and 29, and every Discord item marked guide: 1 to 14, 17 to
-22) and groups 3 to 6 of the brief.
+Step 15 part B, after W12 and the composition's K1 to K5: **groups 3 to 6 are
+next.** Group 6 is done (Third 28, 29 and the Discord guide items; the channel
+contract tables are generated). K5 is done: the guide example now starts from
+an empty database, creates the account, interaction and draft through
+documented calls, and reaches one approved, sent reply. K3 made the built-in
+Postgres policy and moderation stores the defaults, failing closed, and both
+guides say what is still missing for production. K4 named the owners and
+proved that start/stop leaves no server-side session.
+The Discord builder's 23 items are in the Settlement table (15 and 16
+platform-side, 10 and 23 partly), and its test expects them.
+Group 6's remaining work is none; groups 3 (profiles), 4 (check) continue.
+Group 5 (request signatures) waits until the branches are merged.
 
 Step 14 has three remaining parts. Part 1, the Mastodon builder's guide
 gaps, is done (see "Where we are"). Part 2 is the first review's 37
@@ -840,8 +844,8 @@ reads this table: every item appears once, and every test it names exists.
 | Third 25 | open | Not addressed: a verifier that rejects every valid webhook passes. | - |
 | Third 26 | open | Not addressed: the deletion proof can mistake an unrelated error for protection. | - |
 | Third 27 | open | Not addressed: the row-security proof misses tenant reassignment. | - |
-| Third 28 | open | Not addressed: the starter cannot exercise either documented reply route. | - |
-| Third 29 | open | Not addressed: the worked example uses the internal account UUID. | - |
+| Third 28 | settled | The starter declares its reply as an action kind and a flow action, binds both it and the shared reply action, and its unmodified profile validates; the bound simulated reply delivers. | test_the_profile_runs_one_reply_route |
+| Third 29 | settled | The walkthrough resolves the platform account id from the stored account (internal and external ids differ), gives stable event ids, advances the cursor, and runs through Host.poll. | test_the_walkthrough_runs, test_guide_examples_run_and_come_from_the_templates |
 | Third 30 | settled | One public `build_runtime` builds the whole runtime from the installed modules and a documented set of dependencies, both guides document it, and the proof builds through it instead of assembling services by hand. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths, test_one_function_builds_the_runtime_and_stop_leaves_nothing_open |
 | Third 31 | settled | Both guides say `verify_webhook` is pure: `False` for a request it cannot verify, a real boolean for one it can, and `NotWired` only for an outward stub. | test_the_guides_do_not_instruct_what_the_check_refuses |
 | Third 32 | settled | The desk parses one linking code from the text or the command and redeems that, never the whole message. | test_a_link_command_redeems_its_code_not_the_command |
@@ -934,28 +938,28 @@ reads this table: every item appears once, and every test it names exists.
 | Mastodon 21 | platform-side | Only Mastodon or a server's admins can answer it. | - |
 | Mastodon 22 | platform-side | Only Mastodon or a server's admins can answer it. | - |
 | Mastodon 23 | partly | Both guides answer it; no test proves the prose answer. | - |
-| Discord 1 | open | The guide does not list the `Capability` members; it links the ports. | - |
-| Discord 2 | open | The guide does not list the `ChannelPort` surface or say which methods are optional. | - |
-| Discord 3 | open | The guide names no store interface or method for linking a member. | - |
-| Discord 4 | open | The guide does not say a button's id field is `payload`. | - |
-| Discord 5 | open | The guide does not say where a card's draft id and version live. | - |
-| Discord 6 | open | The guide does not document the record `parse_webhook` returns. | - |
-| Discord 7 | open | The guide does not show how a decision reaches the governor. | - |
-| Discord 8 | open | The guide does not document `acknowledge`'s reference, answer or return. | - |
-| Discord 9 | open | The guide does not say where a channel's public key lives, or that it is not a secret. Group 5 covers the signature. | - |
-| Discord 10 | open | No permitted Ed25519 helper is named. The signature helper is group 5, which waits for both branches. | - |
-| Discord 11 | open | The guide does not define what a `connection` holds. | - |
-| Discord 12 | open | The guide gives the token path for a network account, not for a staff channel. | - |
-| Discord 13 | open | The guide does not explain how a channel webhook arrives when `INTAKE` is unset. | - |
-| Discord 14 | open | The guide does not say how a channel answers a Discord PING. | - |
+| Discord 1 | settled | The guide prints the `Capability` members as a table generated from the code, and says a module declares what it supports in its own `kinds.py`. | test_the_guide_contract_tables_match_the_code |
+| Discord 2 | settled | The guide says every `ChannelPort` method is required: an app without a feature refuses it before acting, and none is optional. | test_the_guides_answer_the_channel_questions |
+| Discord 3 | settled | The guide names `ApprovalDesk.issue_code` and `PostgresChannelLinks` with the `ChannelLinkStore` methods; a code is spent once. | test_the_guides_answer_the_channel_questions |
+| Discord 4 | settled | The card table shows `Button.payload` is the id field: an opaque, signed reference. | test_the_guide_contract_tables_match_the_code |
+| Discord 5 | settled | The guide says a card carries no draft id or version; they are on the approval request and in `channel_approval_cards`. | test_the_guide_contract_tables_match_the_code, test_the_guides_answer_the_channel_questions |
+| Discord 6 | settled | The guide says `parse_webhook` returns `IncomingMessage`, printed as a table from the code. | test_the_guide_contract_tables_match_the_code |
+| Discord 7 | settled | The guide shows the press path: `parse_webhook`, then `ApprovalDesk.receive` writes the decision, the worker resumes, the governor permits, the reply is sent. | test_the_guides_answer_the_channel_questions |
+| Discord 8 | settled | The acknowledge table is generated from the code; `callback_ref` comes from the parsed message, `text` is optional, and the return is `None`. | test_the_guide_contract_tables_match_the_code |
+| Discord 9 | settled | The guide says the value at the `webhook_secret` reference may be a public key and is not a secret, and that an unproved value is `False`. | test_the_guides_answer_the_channel_questions |
+| Discord 10 | partly | The guide says nobody writes cryptography in a module and names `RequestSignerPort`; its Ed25519 and HMAC adapters are stubs until group 5 (request signatures), which waits for the branches. | test_the_guides_answer_the_channel_questions |
+| Discord 11 | settled | The connection table is generated from `ChannelConnection`. | test_the_guide_contract_tables_match_the_code |
+| Discord 12 | settled | The guide gives the channel token path: `secret_refs["bot_token"]`, `SecretStorePort.resolve`, reveal only into the header. | test_the_guides_answer_the_channel_questions |
+| Discord 13 | settled | The guide says `INTAKE` is a network's mode; a channel's webhook goes to `ApprovalDesk.receive`, which calls `verify_webhook` then `parse_webhook`. | test_the_guides_answer_the_channel_questions |
+| Discord 14 | settled | The guide says a verification ping is answered in `handshake` with `WebhookReply`, and `parse_webhook` returns `()` for it. | test_the_guides_answer_the_channel_questions |
 | Discord 15 | platform-side | Discord states no replay window; only Discord can. | - |
 | Discord 16 | platform-side | Discord's rate limits are dynamic; only Discord can state numbers. | - |
-| Discord 17 | open | The guide gives the governor-setting rule for a network, not for a channel that sends cards. | - |
-| Discord 18 | open | The guide does not say whether a channel's table options belong in a profile's `options_on`. | - |
-| Discord 19 | open | The guide's example for adding a module fakes the database. | - |
-| Discord 20 | open | The guide does not give the URL a wired channel send uses. | - |
-| Discord 21 | open | The guide's problem list does not cover an unbound card refused by a wired method. | - |
-| Discord 22 | open | The module layout has no place for a privacy policy. | - |
+| Discord 17 | settled | The guide says the governor-setting rule is for a network profile; a channel profile does not set them and sends under the organisation's settings. | test_the_guides_answer_the_channel_questions |
+| Discord 18 | settled | The guide says a staff channel lists its channel id and public actions, and no table option. | test_the_guides_answer_the_channel_questions |
+| Discord 19 | settled | The guide shows the real query/write over the database's read and transaction, and says the example fakes query only because it runs no SQL. | test_the_guides_answer_the_channel_questions |
+| Discord 20 | settled | The guide names the adapter config's `endpoint` and keeps the loopback default. | test_the_guides_answer_the_channel_questions |
+| Discord 21 | settled | The guide says a wired method refusing an argument it cannot act on raises `NotWired`, which the check accepts, not another error. | test_the_guides_answer_the_channel_questions |
+| Discord 22 | settled | The guide says a module ships no privacy policy; the organisation publishes its own and the module records the terms and data duties in `TERMS.md`. | test_the_guides_answer_the_channel_questions |
 | Discord 23 | partly | The Arabic guide exists beside the English one; nothing depends on the builder reading it. | - |
 
 ## Step 11 safety

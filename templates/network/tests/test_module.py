@@ -140,48 +140,180 @@ def test_the_apply_profile_example_runs() -> None:
 
 
 def demo_walkthrough() -> None:
-    """Wire one capability, build the registry, and fetch through it."""
+    """Wire fetch_new, poll through Host, and keep each event's id stable."""
     import asyncio
     from datetime import datetime, timezone
+    from uuid import uuid4
 
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId, WorkspaceId
+    from kazmax.kernel.registry import Registries, Registered, RegistryKind, registries_at_start
     from kazmax.modules.conversations.ports import (
-        FetchResult, NetworkId, ReceivedInteraction, Visibility,
+        AccountStatus, ConnectedAccount, ConnectedAccountId, FetchResult, IntakeBatch,
+        NetworkId, ReceivedInteraction, Visibility,
     )
+    from kazmax.modules.runtime.services.host import Host
     from kazmax.modules.runtime.services.registry import AdapterRegistry
     from kazmax_place_network.adapters.network import PlaceNetwork
     from kazmax_place_network.simulator import PlaceSimulator
+
+    class AlwaysOpen:
+        """The organisation has the module and its network option on."""
+
+        async def transaction(self, ctx, work):
+            del ctx
+
+            class Session:
+                async def fetch_value(self, sql, args=()):
+                    del sql, args
+                    return True
+
+            return await work(Session())
+
+    class StoredConversations:
+        """The few store answers one poll needs, and the batch it stored."""
+
+        config = {"database": AlwaysOpen()}
+
+        def __init__(self, account, registries) -> None:
+            self.account = account
+            self.registries = registries
+            self.saved = None
+            self.kept = ()
+
+        async def get_account(self, ctx, account_id):
+            del ctx
+            assert account_id == self.account.id
+            return self.account
+
+        async def intake_cursor(self, ctx, account_id, stream):
+            del ctx, account_id, stream
+            return self.saved
+
+        async def advance_intake(self, ctx, cursor, interactions, *, people=(), conversations=()):
+            del ctx, people, conversations
+            self.saved = cursor
+            self.kept = interactions
+            return IntakeBatch(
+                cursor=cursor, interaction_ids=tuple(item.id for item in interactions),
+            )
 
     class SimulatedPlaceNetwork(PlaceNetwork):
         """The starter with one capability wired: fetching new interactions."""
 
         async def fetch_new(self, ctx, account_id, cursor):
-            del ctx, cursor
-            return FetchResult(interactions=tuple(
-                ReceivedInteraction(
-                    network=NetworkId("place.network"), external_account_id=str(account_id),
-                    kind="conversations.mention", external_id=f"made-up-{index}",
-                    external_user_id="made-up-user", occurred_at=datetime.now(timezone.utc),
-                    visibility=Visibility.PUBLIC, text=text,
-                )
-                for index, text in enumerate(self.config["simulator"].fetch())
-            ))
+            # account_id is KazmaX's internal id. The platform wants its own.
+            account = await self.config["accounts"].get_account(ctx, account_id)
+            start = 0 if cursor is None else int(cursor)
+            events = self.config["simulator"].fetch()
+            return FetchResult(
+                interactions=tuple(
+                    ReceivedInteraction(
+                        network=NetworkId("place.network"),
+                        external_account_id=account.external_id,
+                        kind="conversations.mention",
+                        external_id=f"made-up-{start + index}",
+                        external_user_id="made-up-user",
+                        occurred_at=datetime.now(timezone.utc),
+                        visibility=Visibility.PUBLIC,
+                        text=text,
+                    )
+                    for index, text in enumerate(events)
+                ),
+                cursor=str(start + len(events)),
+            )
 
+    base = registries_at_start()
+    extra = () if "place.network" in base.ids(RegistryKind.OPTIONS) else (
+        Registered(RegistryKind.OPTIONS, "place.network", "kazmax_place_network", None),
+    )
+    registries = Registries(base.entries + extra)
+    account = ConnectedAccount(
+        id=ConnectedAccountId(uuid4()), workspace_id=WorkspaceId(uuid4()),
+        network=NetworkId("place.network"), external_id="12345", handle="made-up",
+        status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+    )
+    assert str(account.id) != account.external_id  # the internal id is not the platform's
+    store = StoredConversations(account, registries)
     sim = PlaceSimulator()
     sim.inject("hello")
-    adapter = SimulatedPlaceNetwork({"simulator": sim})
+    adapter = SimulatedPlaceNetwork({"simulator": sim, "accounts": store})
     registry = AdapterRegistry(
-        {"place.network": adapter}, {},
-        {"place.network": (("conversations.reply", "reply", "in_reply_to"),)},
-        {"place.network": "polling"},
+        {"place.network": adapter}, {}, {}, {"place.network": "polling"},
     )
-    assert registry.binding("place.network", "conversations.reply") == ("reply", "in_reply_to")
-    assert registry.intake("place.network") == "polling"
-    fetched = asyncio.run(
-        registry.network("place.network").fetch_new(None, "made-up-account", None)
+    ctx = Context(
+        tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="walkthrough",
     )
-    assert [item.text for item in fetched.interactions] == ["hello"]
-    assert sim.fetch() == ()
+    host = Host(registry, store, None)
+    assert asyncio.run(host.poll(ctx, account.id)) == 0
+    assert [item.external_id for item in store.kept] == ["made-up-0"]
+    assert store.saved.cursor == "1"
+    sim.inject("again")
+    assert asyncio.run(host.poll(ctx, account.id)) == 0
+    assert [item.external_id for item in store.kept] == ["made-up-1"]
+    assert store.saved.cursor == "2"
 
 
 def test_the_walkthrough_runs() -> None:
     demo_walkthrough()
+
+
+def test_the_profile_runs_one_reply_route() -> None:
+    """One reply route is consistent from declaration to a simulated delivery.
+
+    The flow names ``place.reply``: it is a registered flow action and action
+    kind, the unmodified profile turns its option on, the adapter binds it,
+    and the simulated reply answers.
+    """
+    import asyncio
+    from uuid import uuid4
+
+    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import RegistryKind, registries_at_start
+    from kazmax.modules.profiles.services.profiles import examine, load_registered
+    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazmax_place_network.adapters.network import PlaceNetwork
+    from kazmax_place_network.kinds import ACTION_METHODS
+    from kazmax_place_network.simulator import PlaceSimulator
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    problems, resolved = examine(profiles["place.profile"], profiles, modules, registries)
+    assert problems == ()
+    assert "place.reply" in resolved.options_on
+    assert "place.reply" in registries.ids(RegistryKind.FLOW_ACTIONS)
+    assert "place.reply" in registries.ids(RegistryKind.ACTION_KINDS)
+
+    class SimulatedPlaceNetwork(PlaceNetwork):
+        """The starter with one capability wired: delivering a reply."""
+
+        async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):
+            del ctx, permit, account_id
+            text = getattr(content, "text", "")
+            return EffectResult(
+                outcome=Outcome.DONE, effect_id=uuid4(),
+                external_id=self.config["simulator"].publish(f"{in_reply_to_external_id}: {text}"),
+            )
+
+    sim = PlaceSimulator()
+    registry = AdapterRegistry(
+        {"place.network": SimulatedPlaceNetwork({"simulator": sim})}, {},
+        {"place.network": tuple(ACTION_METHODS)}, {},
+    )
+    method, role = registry.binding("place.network", "place.reply")
+    assert (method, role) == ("reply", "in_reply_to")
+    assert registry.binding("place.network", "conversations.reply") == ("reply", "in_reply_to")
+
+    class Content:
+        text = "hello"
+
+    result = asyncio.run(
+        getattr(registry.network("place.network"), method)(
+            None, None, "made-up-account", "made-up-post", Content(),
+        )
+    )
+    assert result.outcome is Outcome.DONE
+    assert sim.posts == ["made-up-post: hello"]

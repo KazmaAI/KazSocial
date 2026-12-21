@@ -692,7 +692,8 @@ if __name__ == "guide_example":
 الاستطلاع الذي ذكرته المنصة. `delete` إجراء علني عندما يرى الجمهور الحذف.
 محفّز SQL يمسح النسخة. طريقة الحذف في بايثون ترفع `NotWired` حتى تُوصَّل.
 الفحص يثبت SQL. `options_on` يسمي معرّف الوحدة وكل إجراء علني غير موقوف.
-خيار الجدول والمساعد الخالص يبقيان خارج القائمة.
+خيار الجدول والمساعد الخالص يبقيان خارج القائمة. وقناة الموظفين تسمي
+معرّف القناة وإجراءاتها العلنية، ولا خيار جدول.
 
 ### تشغيل الوحدة
 
@@ -705,7 +706,9 @@ if __name__ == "guide_example":
 ملف تعريف يشغّل شبكة يجب أن يضبط `governor.circuit.default` و
 `governor.public_approval` في ذلك الملف. العينة تستخدم `closed` و
 `required`. قيم الدائرة المسموحة هي `open` و `allowlist` و `closed`.
-قيم الاعتماد المسموحة هي `none` و `required`. ملف تعريف لا يشغّل شيئا
+قيم الاعتماد المسموحة هي `none` و `required`. وملف تعريف القناة لا
+يضبطهما: القناة ترسل البطاقات وفق إعدادات حاكم الجهة، التي يضبطها ملف
+شبكتها أو الجهة نفسها. ملف تعريف لا يشغّل شيئا
 يُرفض. عنوان التواصل المراقب مدخل، `place.contact.email`، معلن
 بـ `value_type` قيمته `email`. `inputs` مفتاح في أعلى الملف. لا تضعه تحت
 `[settings]`. الجهة تقدمه عند التثبيت. نمط الرمز العام
@@ -733,7 +736,22 @@ existing_modules=None, existing_options=None)`. `profiles` هو
 الخدمة تطلب
 `kazmax_tenant_settings_json(<معرّف الجهة>)::text` و
 `kazmax_tenant_option_choices_json(<معرّف الجهة>)::text`. `write(sql)`
-يستلم العبارة؛ تشغيلها خطوتك. مفتاح ضبطته الجهة مسبقا لا يُكتب مرة أخرى،
+يستلم العبارة؛ تشغيلها خطوتك. ومع قاعدة بيانات، كلاهما معاملة الجهة:
+
+```python
+async def query(sql: str) -> str:
+    async def work(session):
+        return str(await session.fetch_value(sql))
+    return await database.read(ctx, work)
+
+async def write(sql: str) -> None:
+    async def work(session):
+        await session.execute(sql)
+    await database.transaction(ctx, work)
+```
+
+المثال أدناه يزيّف `query` بنص إعدادات الملف لأنه لا يشغّل SQL. مفتاح
+ضبطته الجهة مسبقا لا يُكتب مرة أخرى،
 بما في ذلك `governor.circuit.default` و `governor.public_approval`.
 المثال يضيف وحدة إلى جهة طبّقت `profiles.company`:
 
@@ -1018,56 +1036,131 @@ python -m kazmax.testing river.network
   `external`، ويقول أي وسيطة يمررها وقت التشغيل. الربط الناقص رفض قبل وجود
   صف دفتر أو منشور.
 - معرّف الإجراء المشترك، مثل `conversations.reply`، يشغّله كل شبكة تربطه.
-  ومعرّف الوحدة نفسه، مثل `place.publish`، تربطه تلك الوحدة.
+  ومعرّف الوحدة نفسه، مثل `place.publish`، تربطه تلك الوحدة. والقالب يعلن
+  رده إجراء تدفق أيضا، فيجوز للتدفق أن يسمي `place.reply`؛ واختباره يشغّل ذلك
+  المسار بإرسال محاكى.
 - `build_registry(modules, registries, config)` ينشئ كل محوّل مثبّت بذلك
   الإعداد: قاعدة البيانات والخزنة وعميل HTTP وما يحتاجه محوّلك، مثل محاكي.
   ثم ينادي المضيف `registry.network(<network id>)` و `registry.binding(...)`.
 
-مثال الشبكة العملي يوصّل `fetch_new` بالمحاكي:
+مثال الشبكة العملي يوصّل `fetch_new` بالمحاكي ويستقبل عبر `Host`: المحول يحل
+معرّف الحساب على المنصة، والمؤشر يتقدم.
 
 ```python runnable
 def demo_walkthrough() -> None:
-    """Wire one capability, build the registry, and fetch through it."""
+    """Wire fetch_new, poll through Host, and keep each event's id stable."""
     import asyncio
     from datetime import datetime, timezone
+    from uuid import uuid4
 
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId, WorkspaceId
+    from kazmax.kernel.registry import Registries, Registered, RegistryKind, registries_at_start
     from kazmax.modules.conversations.ports import (
-        FetchResult, NetworkId, ReceivedInteraction, Visibility,
+        AccountStatus, ConnectedAccount, ConnectedAccountId, FetchResult, IntakeBatch,
+        NetworkId, ReceivedInteraction, Visibility,
     )
+    from kazmax.modules.runtime.services.host import Host
     from kazmax.modules.runtime.services.registry import AdapterRegistry
     from kazmax_place_network.adapters.network import PlaceNetwork
     from kazmax_place_network.simulator import PlaceSimulator
+
+    class AlwaysOpen:
+        """The organisation has the module and its network option on."""
+
+        async def transaction(self, ctx, work):
+            del ctx
+
+            class Session:
+                async def fetch_value(self, sql, args=()):
+                    del sql, args
+                    return True
+
+            return await work(Session())
+
+    class StoredConversations:
+        """The few store answers one poll needs, and the batch it stored."""
+
+        config = {"database": AlwaysOpen()}
+
+        def __init__(self, account, registries) -> None:
+            self.account = account
+            self.registries = registries
+            self.saved = None
+            self.kept = ()
+
+        async def get_account(self, ctx, account_id):
+            del ctx
+            assert account_id == self.account.id
+            return self.account
+
+        async def intake_cursor(self, ctx, account_id, stream):
+            del ctx, account_id, stream
+            return self.saved
+
+        async def advance_intake(self, ctx, cursor, interactions, *, people=(), conversations=()):
+            del ctx, people, conversations
+            self.saved = cursor
+            self.kept = interactions
+            return IntakeBatch(
+                cursor=cursor, interaction_ids=tuple(item.id for item in interactions),
+            )
 
     class SimulatedPlaceNetwork(PlaceNetwork):
         """The starter with one capability wired: fetching new interactions."""
 
         async def fetch_new(self, ctx, account_id, cursor):
-            del ctx, cursor
-            return FetchResult(interactions=tuple(
-                ReceivedInteraction(
-                    network=NetworkId("place.network"), external_account_id=str(account_id),
-                    kind="conversations.mention", external_id=f"made-up-{index}",
-                    external_user_id="made-up-user", occurred_at=datetime.now(timezone.utc),
-                    visibility=Visibility.PUBLIC, text=text,
-                )
-                for index, text in enumerate(self.config["simulator"].fetch())
-            ))
+            # account_id is KazmaX's internal id. The platform wants its own.
+            account = await self.config["accounts"].get_account(ctx, account_id)
+            start = 0 if cursor is None else int(cursor)
+            events = self.config["simulator"].fetch()
+            return FetchResult(
+                interactions=tuple(
+                    ReceivedInteraction(
+                        network=NetworkId("place.network"),
+                        external_account_id=account.external_id,
+                        kind="conversations.mention",
+                        external_id=f"made-up-{start + index}",
+                        external_user_id="made-up-user",
+                        occurred_at=datetime.now(timezone.utc),
+                        visibility=Visibility.PUBLIC,
+                        text=text,
+                    )
+                    for index, text in enumerate(events)
+                ),
+                cursor=str(start + len(events)),
+            )
 
+    base = registries_at_start()
+    extra = () if "place.network" in base.ids(RegistryKind.OPTIONS) else (
+        Registered(RegistryKind.OPTIONS, "place.network", "kazmax_place_network", None),
+    )
+    registries = Registries(base.entries + extra)
+    account = ConnectedAccount(
+        id=ConnectedAccountId(uuid4()), workspace_id=WorkspaceId(uuid4()),
+        network=NetworkId("place.network"), external_id="12345", handle="made-up",
+        status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+    )
+    assert str(account.id) != account.external_id  # the internal id is not the platform's
+    store = StoredConversations(account, registries)
     sim = PlaceSimulator()
     sim.inject("hello")
-    adapter = SimulatedPlaceNetwork({"simulator": sim})
+    adapter = SimulatedPlaceNetwork({"simulator": sim, "accounts": store})
     registry = AdapterRegistry(
-        {"place.network": adapter}, {},
-        {"place.network": (("conversations.reply", "reply", "in_reply_to"),)},
-        {"place.network": "polling"},
+        {"place.network": adapter}, {}, {}, {"place.network": "polling"},
     )
-    assert registry.binding("place.network", "conversations.reply") == ("reply", "in_reply_to")
-    assert registry.intake("place.network") == "polling"
-    fetched = asyncio.run(
-        registry.network("place.network").fetch_new(None, "made-up-account", None)
+    ctx = Context(
+        tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="walkthrough",
     )
-    assert [item.text for item in fetched.interactions] == ["hello"]
-    assert sim.fetch() == ()
+    host = Host(registry, store, None)
+    assert asyncio.run(host.poll(ctx, account.id)) == 0
+    assert [item.external_id for item in store.kept] == ["made-up-0"]
+    assert store.saved.cursor == "1"
+    sim.inject("again")
+    assert asyncio.run(host.poll(ctx, account.id)) == 0
+    assert [item.external_id for item in store.kept] == ["made-up-1"]
+    assert store.saved.cursor == "2"
 
 ```
 
@@ -1225,6 +1318,183 @@ if __name__ == "guide_example":
 قاله عضو. الملاحظات والتعليقات يجوز أن تكون بالإنجليزية. العناوين
 والتنبيهات بالإنجليزية والعربية. `kernel` هو المدى `>=0.1,<1`. إصدار
 الحزمة `0.0.0` ليس ذلك المدى.
+
+### عقود القناة
+
+هذه الجداول من الشفرة: `scripts/gen_guide_contracts.py` يكتبها،
+و`tests/test_guide_contracts.py` يفشل عندما يتخلف دليل. الدليلان يطبعان الصفوف نفسها.
+
+**الاتصال.** كل طريقة في `ChannelPort` تأخذه. و`secret_refs` فيه مراجع خزنة، لا
+أسرارا؛ المكتب يقرأ منها `bot_token` و`webhook_secret`. وكل طريقة يعلنها المنفذ
+مطلوبة: التطبيق الذي تنقصه قدرة يرفضها قبل أن يعمل (النقية ترجع الجواب المغلق،
+والصادرة ترفع `NotWired`). لا شيء منها اختياري.
+
+<!-- contract:connection -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `id` | `ChannelConnectionId` | `-` |
+| `kind` | `str` | `-` |
+| `name` | `str` | `-` |
+| `adapter` | `str` | `-` |
+| `workspace_id` | `WorkspaceId \| None` | `None` |
+| `bot_identity` | `str` | `''` |
+| `settings` | `Mapping[str, str]` | `dict()` |
+| `secret_refs` | `Mapping[str, str]` | `dict()` |
+| `mention_gated` | `bool` | `True` |
+| `groups_allowed` | `bool` | `False` |
+| `linked_only` | `bool` | `True` |
+| `enabled` | `bool` | `True` |
+| `default_locale` | `Locale` | `Locale.EN` |
+<!-- /contract:connection -->
+
+**القدرات.** تطبيق الدردشة يعلن ما يدعمه فعلا في `kinds.py` الخاص به، كعناصر
+`ChannelCapability(id, title, capability)`. الخريطة المركزية احتياطي مدمج فقط.
+هذه القائمة المغلقة للقيم:
+
+<!-- contract:capabilities -->
+| العضو | القيمة |
+|---|---|
+| `BUTTONS` | `buttons` |
+| `FORMS` | `forms` |
+| `THREADS` | `threads` |
+| `FILES` | `files` |
+| `VOICE_NOTES` | `voice_notes` |
+| `EDITS` | `edits` |
+| `DELETES` | `deletes` |
+| `REACTIONS` | `reactions` |
+| `DELIVERY_RECEIPTS` | `delivery_receipts` |
+| `READ_RECEIPTS` | `read_receipts` |
+| `TYPING` | `typing` |
+| `MENTIONS` | `mentions` |
+| `GROUPS` | `groups` |
+| `COMMAND_MENU` | `command_menu` |
+| `RICH_TEXT` | `rich_text` |
+| `WEBHOOKS` | `webhooks` |
+| `LONG_POLLING` | `long_polling` |
+| `LENGTH` | `length` |
+| `SOCKET` | `socket` |
+| `PROACTIVE` | `proactive` |
+| `END_TO_END` | `end_to_end` |
+<!-- /contract:capabilities -->
+
+**البطاقة وأزرارها.** حقل معرّف الزر هو `payload`: مرجع غامض موقّع، لا تعليمة.
+والبطاقة لا تحمل معرّف مسودة ولا نسخة. طلب الاعتماد يحمل المسودة والنسخة،
+والمكتب يخزنهما مع البطاقة (`channel_approval_cards.draft_id`،
+`draft_version`)؛ لا ترمزهما في نص الزر.
+
+<!-- contract:card -->
+`OutgoingCard`
+
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `title` | `str` | `-` |
+| `body` | `str` | `-` |
+| `locale` | `Locale` | `Locale.EN` |
+| `facts` | `tuple[tuple[str, str], ...]` | `()` |
+| `buttons` | `tuple[Button, ...]` | `()` |
+| `text_fallback` | `str` | `''` |
+| `image_ref` | `str \| None` | `None` |
+| `thread_ref` | `str \| None` | `None` |
+| `expires_at` | `datetime \| None` | `None` |
+
+`Button`
+
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `label` | `str` | `-` |
+| `payload` | `str` | `-` |
+| `style` | `ButtonStyle` | `ButtonStyle.DEFAULT` |
+| `url` | `str \| None` | `None` |
+<!-- /contract:card -->
+
+**الرسالة المحللة.** `parse_webhook` يرجع عناصر `IncomingMessage`، لا سجلا من عندك.
+`button_payload` ما حمله الزر، و`callback_ref` ما يأخذه `acknowledge`. وللشبكة يرجع
+`receive` عناصر `ReceivedInteraction` بدلا منها.
+
+<!-- contract:parsed-message -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `kind` | `MessageKind` | `-` |
+| `chat_id` | `str` | `-` |
+| `chat_type` | `ChatType` | `-` |
+| `sender_id` | `str` | `-` |
+| `external_id` | `str` | `-` |
+| `received_at` | `datetime` | `-` |
+| `sender_name` | `str` | `''` |
+| `text` | `str` | `''` |
+| `thread_ref` | `str \| None` | `None` |
+| `reply_to` | `str \| None` | `None` |
+| `mentions_bot` | `bool` | `False` |
+| `command` | `str \| None` | `None` |
+| `args` | `tuple[str, ...]` | `()` |
+| `button_payload` | `str \| None` | `None` |
+| `callback_ref` | `str \| None` | `None` |
+| `form_values` | `Mapping[str, str]` | `dict()` |
+| `files` | `tuple[FileRef, ...]` | `()` |
+| `receipt_state` | `DeliveryState \| None` | `None` |
+| `locale_hint` | `Locale \| None` | `None` |
+| `connection_id` | `ChannelConnectionId \| None` | `None` |
+<!-- /contract:parsed-message -->
+
+**الإقرار بضغطة.** `acknowledge` يجيب ضمن مهلة التطبيق. لا يرجع شيئا: الإقرار هو
+الجواب. `callback_ref` يأتي من الرسالة المحللة، و`text` اختياري. والتطبيق الذي لا
+يحتاج إقرارا يترك الطريقة `NotWired`، وهميا صادرا.
+
+<!-- contract:acknowledge -->
+`acknowledge(ctx, connection, callback_ref, text=None)`
+
+| الوسيطة | النوع | الافتراضي |
+|---|---|---|
+| `ctx` | `Context` | `-` |
+| `connection` | `ChannelConnection` | `-` |
+| `callback_ref` | `str` | `-` |
+| `text` | `str \| None` | `None` |
+<!-- /contract:acknowledge -->
+
+**ربط عضو.** `ApprovalDesk.issue_code(ctx, member_id)` يصدر الرمز لمرة واحدة؛
+يكتبه العضو في دردشة مباشرة، و`ApprovalDesk.receive` يقرأه ويستهلكه. مخزن الإنتاج هو
+`PostgresChannelLinks` في
+[kazmax.modules.channels.adapters.store_postgres](../src/kazmax/modules/channels/adapters/store_postgres.py)،
+وينفّذ `ChannelLinkStore`: `issue_code` و`redeem_code` و`take_attempt` و`member_for`
+و`links_of` و`card_recipients` و`list_links` و`unlink` و`set_direct_chat`. الرمز
+يُستهلك مرة: الاستهلاك الثاني لا يربط أحدا.
+
+**من الضغطة إلى الحاكم.** محولك لا ينادي الحاكم. `parse_webhook` يحول الضغطة إلى
+`IncomingMessage` حمولته `button_payload` حمولة البطاقة. و`ApprovalDesk.receive`
+يحل الرابط والبطاقة ويكتب القرار (`approval_decisions`). العامل يستأنف التشغيل
+المنتظر، والحاكم يأذن، والرد يُرسل. لا شيء في محولك يحسب القرار.
+
+**"سر" الويب هوك.** `verify_webhook(headers, body, secret)` يستلم القيمة المحلولة من
+مرجع `webhook_secret` في الاتصال. بعض التطبيقات توقّع بمفتاح علني، لا بسر: يبقى هو
+القيمة عند ذلك المرجع، ولا يُظهر في أي مكان، والقيمة الفارغة أو غير المثبتة `False`.
+
+**التوقيعات.** لا أحد يكتب التشفير في وحدة. وحدة الأمان تملك `RequestSignerPort`
+(`security.signing.ed25519` و`security.signing.hmac_sha256`)؛ استخدمه عندما يوصل.
+وإلى أن يوصل، `verify_webhook` النقية التي لا تستطيع التحقق ترجع `False`، ولا ترفع
+`NotWired` أبدا.
+
+**رمز البوت.** اتصال القناة لا يحمل رمزا. `secret_refs["bot_token"]` هو مرجع الخزنة
+`secret://<uuid>`. حله بـ`SecretStorePort.resolve`، و`reveal` فقط في رأس
+Authorization. لا تخزّن الرمز ولا نسخة منه في صف.
+
+**`INTAKE` وخطاف القناة.** `INTAKE` هو وضع استقبال الشبكة (`polling` و`webhook`
+و`stream`). قناة الموظفين لا تضبطه. خطافها يصل على مسار الاتصال نفسه، ويوجّه إلى
+الاتصال، ويذهب إلى `ApprovalDesk.receive`، الذي ينادي `verify_webhook` ثم
+`parse_webhook`. والمكتب لا ينادي `receive`: ذلك للشبكة.
+
+**نبضة تحقق.** عندما يرسلها التطبيق، أجب عنها في `handshake` بـ`WebhookReply`
+يقبله التطبيق؛ ثم يرجع `parse_webhook` `()` لها. و`handshake` نقية: الطلب الفارغ
+يرجع `None`.
+
+**نقطة نهاية الإرسال.** إعدادات المحول تسميها (`endpoint`). أبق العنوان المحلي
+الافتراضي: المحاكي يجيب ذلك العنوان فقط. لا تخاطب مضيف المنصة من وهمي.
+
+**بطاقة مرفوضة.** الطريقة الموصلة قد ترفع `NotWired` عندما ترفض وسيطة لا تستطيع
+العمل عليها، مثل بطاقة بلا نسخة مسودة. الفحص يقبل جوابا أو `NotWired`، لا خطأ آخر.
+وخيار الطريقة نفسه قد يبقى موصولا.
+
+**سياسة خصوصية.** الوحدة لا تشحن واحدة. المؤسسة تنشر سياستها؛ والوحدة تسجل شروط
+المنصة وواجبات بياناتها في `TERMS.md`.
 
 ### التركيبة المدعومة
 

@@ -33,6 +33,12 @@ ACTION_KINDS = (
     Declaration("place.reply", B("Reply", "رد")),
 )
 
+#: The actions a flow may name. The module's own action is declared here too,
+#: so a flow with action_id "place.reply" resolves to the bound adapter method.
+FLOW_ACTIONS = (
+    Declaration("place.reply", B("Reply", "رد")),
+)
+
 PUBLIC_ACTIONS = (
     Declaration("place.publish", B("Publish", "نشر")),
     Declaration("place.reply", B("Reply", "رد")),
@@ -57,8 +63,10 @@ HELD = (
 )
 
 #: The runtime binding: the action id, the port method, and the role it plays.
-#: The role says which arguments the dispatcher passes.
+#: The role says which arguments the dispatcher passes. The shared reply action
+#: and the module's own reply both reach the one adapter method.
 ACTION_METHODS = (
     ("place.publish", "publish", "new"),
     ("place.reply", "reply", "in_reply_to"),
+    ("conversations.reply", "reply", "in_reply_to"),
 )
