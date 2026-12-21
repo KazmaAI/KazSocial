@@ -1325,8 +1325,8 @@ runtime = build_runtime(RuntimeNeeds(
     modules=modules,           # the installed modules
     secrets=secrets,           # the secret store the adapters resolve references with
     models=models,             # the chat model the drafting service asks
-    policies=policies,         # the organisation's rule store
-    moderation=moderation,     # the organisation's moderation store
+    policies=policies,         # optional: the organisation's rule store
+    moderation=moderation,     # optional: the organisation's moderation store
     connections=connections,   # the chat connections, one desk each
 ))
 await runtime.start()          # the one worker runs stored work
@@ -1340,10 +1340,22 @@ the worker's clock, the local-address flag for the adapters, and the claim
 lease. Passing `registry` lets you configure an adapter before the runtime is
 built.
 
+`policies` and `moderation` default to the built-in Postgres stores. They
+read the rules a decision needs: subject policies, quiet hours, blackout
+periods, posting caps and crisis mode; moderation policies and blocklist
+matches. No stored rule is an empty answer, and a read that fails raises, so
+the governor denies. What is still missing for production: those stores do
+not write rules yet (saving a policy, quiet hours, a blackout, caps, crisis
+mode or a blocklist raises `NotWired`), moderation runs no checks and records
+no verdicts, and escalations are not served. Until they are wired, an
+organisation that must change its rules supplies its own store.
+
 The connection is a `ChannelConnection`. Its `secret_refs` name the bot token
 and the webhook secret in the vault; the composition passes the references,
-never the secret. The first connection's desk opens the flow loop's approval
-requests, and each desk is `runtime.desk_for(connection_id)`.
+never the secret. A request belongs to the organisation: it is opened once,
+and its cards go to every eligible reviewer through the connection where that
+reviewer is linked, across every active connection. Each desk is
+`runtime.desk_for(connection_id)`.
 
 A press is a decision the desk stores. The worker resumes the waiting run,
 the governor permits, and the send runs. Nothing in your adapter tallies the

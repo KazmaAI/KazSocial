@@ -8,17 +8,26 @@ from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
 from kazmax.modules.governor.ports import (
+    BlackoutPeriod,
+    BlackoutReason,
     CheckStep,
     Circuit,
     CircuitId,
     CircuitMode,
     ClosedResponse,
+    CrisisLevel,
+    CrisisMode,
     Decision,
     DecisionId,
     KillScope,
     KillSwitch,
     KillSwitchId,
     Outcome,
+    PostingCaps,
+    QuietAction,
+    QuietHours,
+    SubjectLevel,
+    SubjectPolicy,
     TrustLevel,
     UseKind,
 )
@@ -209,5 +218,124 @@ async def engaged_for(adapter, ctx, *, workspace_id, account_id, action, autonom
             (ctx.tenant_id, workspace_id, account_id, autonomous, ctx.tenant_id),
         )
         return None if row is None else _switch(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+def _note(row: dict) -> Bilingual | None:
+    en, ar = row["note_en"], row["note_ar"]
+    if en or ar:
+        return Bilingual(str(en or ""), str(ar or ""))
+    return None
+
+
+def _subject_policy(row: dict) -> SubjectPolicy:
+    return SubjectPolicy(
+        id=row["id"], subject=str(row["subject"]), terms=tuple(row["terms"] or ()),
+        level=SubjectLevel(str(row["level"])), note=_note(row),
+        applies_to_incoming=bool(row["applies_to_incoming"]),
+        applies_to_outgoing=bool(row["applies_to_outgoing"]),
+        archived=bool(row["archived"]),
+    )
+
+
+async def subject_policies(adapter, ctx) -> tuple[SubjectPolicy, ...]:
+    """Every subject policy; the caller skips an archived one."""
+
+    async def work(session):
+        rows = await session.fetch_all(
+            "select id, subject, terms, level, note_en, note_ar, applies_to_incoming, "
+            "applies_to_outgoing, archived from subject_policies order by created_at, id",
+        )
+        return tuple(_subject_policy(row) for row in rows)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+def _quiet_hours(row: dict) -> QuietHours:
+    return QuietHours(
+        id=row["id"], weekdays=tuple(int(day) for day in row["weekdays"] or ()),
+        start=row["starts_at_local"], end=row["ends_at_local"],
+        time_zone=str(row["timezone"]), action=QuietAction(str(row["action"])),
+        account_id=row["account_id"], archived=bool(row["archived"]),
+    )
+
+
+async def quiet_hours(adapter, ctx) -> tuple[QuietHours, ...]:
+    """Every quiet-hours rule; the caller decides by the account and the clock."""
+
+    async def work(session):
+        rows = await session.fetch_all(
+            "select id, account_id, timezone, weekdays, starts_at_local, ends_at_local, "
+            "action, archived from quiet_hours order by created_at, id",
+        )
+        return tuple(_quiet_hours(row) for row in rows)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+def _blackout(row: dict) -> BlackoutPeriod:
+    return BlackoutPeriod(
+        id=row["id"], reason=BlackoutReason(str(row["reason"])),
+        start=row["starts_at"], end=row["ends_at"], note=_note(row),
+        account_ids=tuple(row["account_ids"] or ()),
+        allow_essential=bool(row["allow_essential"]), archived=bool(row["archived"]),
+    )
+
+
+async def blackout_periods(adapter, ctx, since: datetime | None) -> tuple[BlackoutPeriod, ...]:
+    """The blackout periods that end after *since*, or all of them."""
+
+    async def work(session):
+        rows = await session.fetch_all(
+            "select id, reason, starts_at, ends_at, note_en, note_ar, account_ids, "
+            "allow_essential, archived from blackout_periods "
+            "where %s::timestamptz is null or ends_at > %s "
+            "order by starts_at, id",
+            (since, since),
+        )
+        return tuple(_blackout(row) for row in rows)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def posting_caps(adapter, ctx, account_id) -> PostingCaps | None:
+    """One account's caps, or None when it has no row."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select account_id, posts_per_hour, posts_per_day, replies_per_hour, "
+            "replies_per_day, dms_per_day, min_gap_minutes from posting_caps "
+            "where account_id = %s",
+            (account_id,),
+        )
+        if row is None:
+            return None
+        return PostingCaps(
+            account_id=row["account_id"], posts_per_hour=row["posts_per_hour"],
+            posts_per_day=row["posts_per_day"], replies_per_hour=row["replies_per_hour"],
+            replies_per_day=row["replies_per_day"], dms_per_day=row["dms_per_day"],
+            min_gap_minutes=int(row["min_gap_minutes"]),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def crisis_mode(adapter, ctx, workspace_id) -> CrisisMode:
+    """One workspace's crisis level; no row is the normal level, none."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select workspace_id, level, since, declared_by, holding_template_id, note "
+            "from crisis_modes where workspace_id = %s",
+            (workspace_id,),
+        )
+        if row is None:
+            return CrisisMode(workspace_id, CrisisLevel.NONE)
+        return CrisisMode(
+            workspace_id=row["workspace_id"], level=CrisisLevel(str(row["level"])),
+            since=row["since"], declared_by=row["declared_by"],
+            holding_template_id=row["holding_template_id"], note=str(row["note"]),
+        )
 
     return await _db(adapter).transaction(ctx, work)

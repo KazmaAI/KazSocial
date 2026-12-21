@@ -35,16 +35,17 @@ from kazmax.modules.governor.ports import (
 
 
 class PostgresPolicyStore(Adapter, PolicyStorePort):
-    """The governor's rules in Postgres. Stub: every method raises NotWired.
+    """The governor's rules in Postgres.
 
-    subject_policies, escalation_rules, escalations, quiet_hours, blackout_periods, engagement_rules,
-    posting_caps and crisis_modes.
+    The reads a decision needs are wired (subjects, quiet hours, blackouts,
+    posting caps and crisis mode); every save and the escalation methods
+    still raise NotWired. A read that fails raises, and the governor denies.
     """
 
     option_id = "governor.store.postgres"
 
     async def subject_policies(self, ctx: Context) -> tuple[SubjectPolicy, ...]:
-        self._not_wired()
+        return await rule_sql.subject_policies(self, ctx)
 
     async def save_subject_policy(self, ctx: Context, policy: SubjectPolicy) -> SubjectPolicyId:
         self._not_wired()
@@ -56,13 +57,13 @@ class PostgresPolicyStore(Adapter, PolicyStorePort):
         self._not_wired()
 
     async def quiet_hours(self, ctx: Context) -> tuple[QuietHours, ...]:
-        self._not_wired()
+        return await rule_sql.quiet_hours(self, ctx)
 
     async def save_quiet_hours(self, ctx: Context, quiet: QuietHours) -> QuietHoursId:
         self._not_wired()
 
     async def blackout_periods(self, ctx: Context, since: datetime | None) -> tuple[BlackoutPeriod, ...]:
-        self._not_wired()
+        return await rule_sql.blackout_periods(self, ctx, since)
 
     async def save_blackout_period(self, ctx: Context, period: BlackoutPeriod) -> BlackoutPeriodId:
         self._not_wired()
@@ -74,13 +75,13 @@ class PostgresPolicyStore(Adapter, PolicyStorePort):
         self._not_wired()
 
     async def posting_caps(self, ctx: Context, account_id: ConnectedAccountId) -> PostingCaps | None:
-        self._not_wired()
+        return await rule_sql.posting_caps(self, ctx, account_id)
 
     async def save_posting_caps(self, ctx: Context, caps: PostingCaps) -> None:
         self._not_wired()
 
     async def crisis_mode(self, ctx: Context, workspace_id: WorkspaceId) -> CrisisMode:
-        self._not_wired()
+        return await rule_sql.crisis_mode(self, ctx, workspace_id)
 
     async def set_crisis_mode(self, ctx: Context, mode: CrisisMode) -> None:
         self._not_wired()

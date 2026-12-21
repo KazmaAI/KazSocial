@@ -713,6 +713,70 @@ def test_one_settle_runs_through_the_composition(ready) -> None:
     run(_one_settle(ready))
 
 
+def test_the_runtime_builds_with_the_built_in_rule_stores(ready) -> None:
+    """K3: policies and moderation are not required from the caller.
+
+    The built-in Postgres stores are the defaults. With no rule stored each
+    read is the empty answer a decision treats as "no rule", and a read that
+    fails raises (the governor then denies) instead of answering empty.
+    """
+    run(_built_in_rule_stores(ready))
+
+
+async def _built_in_rule_stores(ready) -> None:
+    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazmax.modules.conversations.ports import ConnectedAccountId, InteractionId, ProposedAction
+    from kazmax.modules.governor.adapters.postgres import PostgresPolicyStore
+    from kazmax.modules.governor.ports import CrisisLevel, Outcome
+    from kazmax.modules.moderation.adapters.store import PostgresModerationStore
+    from kazmax.modules.moderation.ports import ModerationStage
+
+    tenant, workspace, account = new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'rules-{str(tenant)[-12:]}', 'Rules', 'قواعد', 'company')"
+    )
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'w-{str(workspace)[-12:]}', 'Rules', 'قواعد')"
+    )
+    runtime = build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries,
+        modules=ready.started.modules, secrets=ready.vault, models=object(),
+    ))
+    governor = runtime.governor
+    assert isinstance(governor._policies, PostgresPolicyStore)
+    assert isinstance(governor._moderation, PostgresModerationStore)
+    ctx = _ctx(str(tenant), str(workspace), "rules")
+    assert await governor._policies.subject_policies(ctx) == ()
+    assert await governor._policies.quiet_hours(ctx) == ()
+    assert await governor._policies.blackout_periods(ctx, None) == ()
+    assert await governor._policies.posting_caps(ctx, ConnectedAccountId(account)) is None
+    crisis = await governor._policies.crisis_mode(ctx, workspace)
+    assert crisis.level is CrisisLevel.NONE
+    assert await governor._moderation.policies(ctx, ModerationStage.BEFORE_PUBLISH) == ()
+    assert await governor._moderation.match_blocklists(ctx, "any text", None, ()) == ()
+
+    class _Broken:
+        async def transaction(self, ctx, work):
+            del ctx, work
+            raise RuntimeError("the database is down")
+
+    with pytest.raises(RuntimeError):
+        await PostgresPolicyStore({"database": _Broken()}).quiet_hours(ctx)
+    broken = PostgresModerationStore({"database": _Broken()})
+    with pytest.raises(RuntimeError):
+        await broken.policies(ctx, None)
+    governor._moderation = broken
+    proposed = ProposedAction(
+        action="conversations.reply", account_id=ConnectedAccountId(account),
+        interaction_id=InteractionId(new_id()), person_id=None, text="hello",
+    )
+    assert await governor._blocked(ctx, proposed) is None
+    decision = await governor.check_moderation(ctx, proposed)
+    assert decision is not None and decision.outcome is Outcome.DENY
+
+
 async def _one_settle(ready) -> None:
     from kazmax.composition import RuntimeNeeds, build_runtime
     from kazmax.modules.networks.x.adapters.simulator import FakeX

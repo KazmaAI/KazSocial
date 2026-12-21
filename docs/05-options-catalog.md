@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 96 | 0 | 96 |
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
-| moderation | 80 | 0 | 80 |
+| moderation | 80 | 1 | 79 |
 | channels | 101 | 3 | 98 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
@@ -43,13 +43,13 @@ calling it raises `NotWired`.
 | conversations | 67 | 6 | 61 |
 | evals | 41 | 0 | 41 |
 | flows | 20 | 6 | 14 |
-| governor | 161 | 14 | 147 |
+| governor | 161 | 15 | 146 |
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 16 | 6 | 10 |
-| **all** | **2700** | **118** | **2582** |
+| **all** | **2700** | **120** | **2580** |
 
 ## core
 
@@ -940,7 +940,7 @@ calling it raises `NotWired`.
 | `moderation.provider.model` | Moderation by a model | الإشراف بنموذج | stub | `py:kazmax.modules.moderation.adapters.classifiers:ModelClassifier` |
 | `moderation.provider.openai` | OpenAI moderation | الإشراف عبر OpenAI | stub | `py:kazmax.modules.moderation.adapters.classifiers:OpenAIModeration` |
 | `moderation.provider.perspective` | Perspective API | واجهة Perspective | stub | `py:kazmax.modules.moderation.adapters.classifiers:PerspectiveClassifier` |
-| `moderation.store.postgres` | Moderation records in Postgres | سجلات الإشراف في Postgres | stub | `py:kazmax.modules.moderation.adapters.store:PostgresModerationStore` |
+| `moderation.store.postgres` | Moderation records in Postgres | سجلات الإشراف في Postgres | wired | `py:kazmax.modules.moderation.adapters.store:PostgresModerationStore` |
 
 ## channels
 
@@ -2240,7 +2240,7 @@ calling it raises `NotWired`.
 | `governor.permit` | Permits for allowed actions | تصاريح للإجراءات المسموحة | wired | `py:kazmax.modules.governor.services.decide:Governor.permit` |
 | `governor.posting_caps` | Posting frequency caps | حدود عدد المنشورات | stub | `py:kazmax.modules.governor.services.timing:TimingService.within_caps` |
 | `governor.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_quiet_hours` |
-| `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | stub | `py:kazmax.modules.governor.adapters.postgres:PostgresPolicyStore` |
+| `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | wired | `py:kazmax.modules.governor.adapters.postgres:PostgresPolicyStore` |
 | `governor.subjects` | Subject policy decision | قرار سياسة الموضوع | stub | `py:kazmax.modules.governor.services.subjects:SubjectPolicyService.decide` |
 | `governor.subjects.classify` | Subject finding | تحديد الموضوعات | stub | `py:kazmax.modules.governor.services.subjects:SubjectPolicyService.subjects_of` |
 | `governor.subjects.level.allowed` | Subject policy: Allowed | سياسة الموضوع: مسموح | stub | `py:kazmax.modules.governor.ports:SubjectLevel.ALLOWED` |

@@ -6,7 +6,7 @@ Moved from ``kazmax/options/areas/intelligence.py`` (areas moderation); the ids 
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "moderation"
 
@@ -184,8 +184,10 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Moderation records in Postgres', 'سجلات الإشراف في Postgres'),
         'py:kazmax.modules.moderation.adapters.store:PostgresModerationStore',
+        status=Status.WIRED,
         notes=('moderation_policies, moderation_results, blocklists and blocklist_entries, through '
-               "the platform's DatabasePort."),
+               "the platform's DatabasePort. The policy and blocklist reads are wired; the other "
+               "methods are still stubs."),
     ),
     Option(
         'moderation.blocklists',

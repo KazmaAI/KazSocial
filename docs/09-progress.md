@@ -60,8 +60,16 @@ client. K6 is repaired: a request names no single desk. It is opened once,
 and `DeskDirectory.send_card` asks every active connection of the
 organisation, so each eligible reviewer gets their card through the
 connection where they are linked. `desk_for` no longer narrows by a
-request's card, and its unused card lookup is gone. 2,405 tests. The
-catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1
+request's card, and its unused card lookup is gone. K3 is done:
+`RuntimeNeeds.policies` and `moderation` are optional, and the built-in
+`PostgresPolicyStore` and `PostgresModerationStore` are the defaults. They
+read what a decision needs (subject policies, quiet hours, blackout periods,
+posting caps, crisis mode; moderation policies and blocklist matches),
+answer with no rule when their tables are empty, and raise on a failed read,
+so the governor denies. Their saves, the escalation methods and the
+moderation-provider checks are still unwired, and both guides say so.
+2,406 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
+`governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
 worker split (`RuntimeWorker`: start, stop, one pass, what is due next,
@@ -468,11 +476,10 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 15 part B, after W12 and the composition's K1, K2 and K6: **K3 is next.**
-`policies` and `moderation` are still required from the caller because the
-Postgres stores the governor needs are not wired. K3 wires the smallest
-built-in stores (failing closed), makes them the defaults, and says in both
-guides what remains missing for production. Then K4 (who owns and closes the
+Step 15 part B, after W12 and the composition's K1, K2, K6 and K3: **K4 is next.**
+K3 made the built-in Postgres policy and moderation stores the defaults,
+failing closed, and both guides say what is still missing for production.
+Then K4 (who owns and closes the
 database and the HTTP client, with server-side session counts), K5 (one
 runnable example per guide, executed exactly as printed), the Discord rows of
 the Settlement table, and groups 3 to 6 of the brief.

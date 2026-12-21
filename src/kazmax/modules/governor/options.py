@@ -697,6 +697,8 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B("The governor's rules in Postgres", 'قواعد الضابط في Postgres'),
         'py:kazmax.modules.governor.adapters.postgres:PostgresPolicyStore',
+        status=Status.WIRED,
+        notes='The reads a decision needs; the saves and escalations are still stubs.',
     ),
     Option(
         'governor.crisis.declare',

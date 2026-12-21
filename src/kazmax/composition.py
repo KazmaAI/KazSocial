@@ -18,8 +18,9 @@ What the caller supplies:
 * ``secrets``: the secret store the adapters resolve vault references with.
 * ``models``: the chat model the drafting service asks.
 * ``policies`` and ``moderation``: the organisation's rule and moderation
-  stores. The built-in Postgres ones are declared but not wired yet, so an
-  install supplies working ones.
+  stores. The built-in Postgres stores are the defaults: they read what a
+  decision needs, answer with no rule when none is stored, and raise when a
+  read fails (the governor then denies). Their writes are still unwired.
 * ``http``: the HTTP client. The pinned client is built when it is omitted.
 * ``registry``: an adapter registry already built and configured. One is
   built from the modules when it is omitted.
@@ -54,8 +55,13 @@ from kazmax.modules.effects.services.service import EffectService
 from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
 from kazmax.modules.flows.services.loop import FlowService
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+from kazmax.modules.governor.adapters.postgres import (
+    PostgresCircuitStore,
+    PostgresDecisionLog,
+    PostgresPolicyStore,
+)
 from kazmax.modules.governor.services.decide import Governor
+from kazmax.modules.moderation.adapters.store import PostgresModerationStore
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.runtime.services.worker import RuntimeWorker
@@ -71,8 +77,8 @@ class RuntimeNeeds:
     modules: Sequence[object]
     secrets: object
     models: object
-    policies: object
-    moderation: object
+    policies: object | None = None
+    moderation: object | None = None
     http: object | None = None
     registry: object | None = None
     connections: tuple[ChannelConnection, ...] = ()
@@ -329,9 +335,13 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
     switches = PostgresKillSwitch(config)
+    policies = needs.policies if needs.policies is not None else PostgresPolicyStore(config)
+    moderation = (
+        needs.moderation if needs.moderation is not None else PostgresModerationStore(config)
+    )
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), switches,
-        needs.policies, None, store, None, needs.moderation, needs.registries,
+        policies, None, store, None, moderation, needs.registries,
         needs.database, registry,
     )
     effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
