@@ -68,6 +68,10 @@ posting caps, crisis mode; moderation policies and blocklist matches),
 answer with no rule when their tables are empty, and raise on a failed read,
 so the governor denies. Their saves, the escalation methods and the
 moderation-provider checks are still unwired, and both guides say so.
+Blocklist matching applies each match kind the table allows (`exact`,
+`whole_word`) and refuses an unknown one, so a list it cannot apply denies
+instead of silently not applying; the table allows no regular-expression
+kind, so stored text is never run as a pattern.
 K4 is done: the composition and both guides say the caller owns and closes
 the database, the HTTP client and the registries, and the runtime owns only
 the worker's task. `test_start_and_stop_leave_no_session_open` holds one
@@ -83,7 +87,7 @@ the waiting run and sends the approved reply on the simulators. What is
 missing: it starts after intake and drafting, not from an empty interaction
 table, because creating the account, interaction and draft through documented
 calls is the rest of K5.
-2,408 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
+2,418 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
 `governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the

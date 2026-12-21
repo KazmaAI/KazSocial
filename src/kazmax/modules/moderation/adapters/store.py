@@ -58,7 +58,23 @@ def _policy(row: dict) -> ModerationPolicy:
     )
 
 
+#: The match kinds the table allows (``blocklist_entries.match_kind``).
+_MATCH_KINDS = ("exact", "whole_word")
+
+
 def _hit_span(text: str, value: str, match_kind: str) -> tuple[int, int] | None:
+    """Where *value* matches *text*, by the entry's match kind.
+
+    An unknown kind raises, so the governor denies; it never falls back to
+    another kind and silently lets the block not apply. The table allows only
+    the two literal kinds, so stored text is matched as data and is never run
+    as a regular expression.
+    """
+    if match_kind not in _MATCH_KINDS:
+        raise ConfigError(
+            f"Unknown blocklist match kind: {match_kind!r}. "
+            f"نوع مطابقة غير معروف في قائمة الحظر: {match_kind!r}."
+        )
     if not value:
         return None
     if match_kind == "exact":
