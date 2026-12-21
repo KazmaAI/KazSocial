@@ -710,6 +710,78 @@ def test_an_action_bound_twice_is_refused(tmp_path: Path) -> None:
     assert any("bound twice" in item for item in found), found
 
 
+def test_an_advertised_action_without_a_binding_is_refused(tmp_path: Path) -> None:
+    """An empty ACTION_METHODS does not cover an action the module declares."""
+    _network(tmp_path, "kx_bind_empty")
+    kinds = tmp_path / "kx_bind_empty" / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + "\nACTION_KINDS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n"
+        + "PUBLIC_ACTIONS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n"
+        + "ACTION_METHODS = ()\n",
+        encoding="utf-8",
+    )
+    options = tmp_path / "kx_bind_empty" / "options.py"
+    options.write_text(
+        options.read_text(encoding="utf-8").replace(
+            ")\n",
+            "    Option(\"sample.publish\", \"sample.network\", B(\"Publish\", \"نشر\"),\n"
+            "           \"py:kx_bind_empty.adapters.network:SampleNetwork\",\n"
+            "           action=\"sample.publish\"),\n)\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, "kx_bind_empty", "sample.network")
+    found = network_problems(module, installed)
+    assert any("sample.publish" in item and "no binding" in item for item in found), found
+
+
+def test_a_reply_bound_to_a_person_is_refused(tmp_path: Path) -> None:
+    """person and in_reply_to take the same number of arguments. They are not the same role.
+
+    person passes a person id. reply's parameter is the post id.
+    """
+    _network(tmp_path, "kx_bind_person")
+    _actions(tmp_path, "kx_bind_person", role="person")
+    module, installed = _load(tmp_path, "kx_bind_person", "sample.network")
+    found = network_problems(module, installed)
+    assert any(
+        "reply" in item and "does not match role" in item and "person" in item
+        for item in found
+    ), found
+
+
+def test_a_publish_bound_to_an_external_id_is_refused(tmp_path: Path) -> None:
+    """external and new take the same number of arguments. publish receives content, not an id."""
+    _network(tmp_path, "kx_bind_external")
+    kinds = tmp_path / "kx_bind_external" / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + "\nACTION_KINDS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n"
+        + "PUBLIC_ACTIONS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n",
+        encoding="utf-8",
+    )
+    options = tmp_path / "kx_bind_external" / "options.py"
+    options.write_text(
+        options.read_text(encoding="utf-8").replace(
+            ")\n",
+            "    Option(\"sample.publish\", \"sample.network\", B(\"Publish\", \"نشر\"),\n"
+            "           \"py:kx_bind_external.adapters.network:SampleNetwork\",\n"
+            "           action=\"sample.publish\"),\n)\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    _actions(tmp_path, "kx_bind_external", action="sample.publish", method="publish", role="external")
+    module, installed = _load(tmp_path, "kx_bind_external", "sample.network")
+    found = network_problems(module, installed)
+    assert any(
+        "publish" in item and "does not match role" in item and "external" in item
+        for item in found
+    ), found
+
+
 def test_a_role_that_does_not_match_the_method_is_refused(tmp_path: Path) -> None:
     """in_reply_to passes the interaction id. publish does not take it."""
     _network(tmp_path, "kx_bind_sig")

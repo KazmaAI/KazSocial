@@ -5,8 +5,8 @@ docs/09-progress.md or docs/08-modules.md.
 
 ## Where we are
 
-Branch `grok-check`. Group 3 is done. Group 4 has started: Third 22 is in
-this commit. Third 23 is next.
+Branch `grok-check`. Group 3 is done. Group 4: Third 22 and Third 23 are
+committed. Third 24 is next.
 
 ## What was built
 
@@ -112,6 +112,7 @@ not regenerated.
 | Third 21 | settled | test_a_deliberate_enable_cannot_skip_its_dependency |
 | Third 36 | settled | test_add_module_reports_the_committed_options |
 | Third 22 | settled | test_a_plugin_that_claims_another_modules_action_is_refused |
+| Third 23 | settled | test_an_advertised_action_without_a_binding_is_refused, test_a_reply_bound_to_a_person_is_refused, test_a_publish_bound_to_an_external_id_is_refused |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -142,16 +143,33 @@ Affected tests run: 184 passed
 gates 37, settlement 3, doc paths 5, module template 39).
 `scripts/gen_catalog.py --check` passed. No option was added.
 
+### Third 23 — a binding must cover the action and match the role's arguments
+
+Commit: the commit that changes `_ROLE_NAMES` in `testing/binding.py`.
+
+Every action kind the module declares needs a row in `ACTION_METHODS`. A
+role matches the method only when the parameter names are the ones that role
+passes. `person` and `in_reply_to` both take five arguments; `person` passes
+a person id and `reply` names a post id, so that binding is refused.
+`external` and `new` both take four; `publish` names `content`, so binding
+it to `external` is refused. The drive's account, post, person, conversation
+and content values are five different strings.
+
+The three new tests failed first. Each check returned no problems.
+
+Affected tests: the gate run after the line wrap was 88 passed (gates 37,
+kernel gates 41, settlement 3, doc paths 5, and the two wrapped binding
+tests). Outside conformance passed in the run before that wrap. Two
+module-template checks failed while another pytest was using the same
+containers, and each passed when run alone. `gen_catalog.py --check` passed.
+No test assertion was loosened. The line-wrap only splits two asserts so
+they fit the 100-character line.
+
 ## Where the next starts
 
-Third 23. An empty `ACTION_METHODS`, and a reply bound to `person` or a
-publish bound to `external`, pass the check. Cover every declared executable
-action with a binding. A role matches the method only when the parameter
-names are the ones that role passes: a post id, a person id, a conversation
-id, or content. Distinct fixtures, not the argument count.
-3. Third 24. A wired method that raises, and a wired `send_card` that
-   returns None, pass because the exercise swallows the error. Require one
-   successful call, the port's result type, and simulator-visible behaviour.
+Third 24. A wired method that raises, and a wired `send_card` that
+returns None, pass because the exercise swallows the error. Require one
+successful call, the port's result type, and simulator-visible behaviour.
 4. Third 25. A verifier that returns False for every request passes. Require
    a module-owned signed fixture: accept it, reject an altered body, a wrong
    secret and a stale time, and parse the event. The result must be a real

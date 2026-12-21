@@ -18,12 +18,15 @@ from kazmax.kernel.loader import ModuleInfo
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
 _CURSORS = ("harbour-cursor", "ferry-cursor")
-_ROLE_PARAMS = {
-    "in_reply_to": 5,
-    "person": 5,
-    "conversation": 5,
-    "new": 4,
-    "external": 4,
+# The names the dispatcher passes for each role. The same count is not the same
+# call: person passes a person id where reply expects a post id, and external
+# passes an id where publish expects content.
+_ROLE_NAMES = {
+    "in_reply_to": ("ctx", "permit", "account_id", "in_reply_to_external_id", "content"),
+    "person": ("ctx", "permit", "account_id", "external_user_id", "content"),
+    "conversation": ("ctx", "permit", "account_id", "conversation_external_id", "content"),
+    "new": ("ctx", "permit", "account_id", "content"),
+    "external": ("ctx", "permit", "account_id", "external_id"),
 }
 
 
@@ -216,6 +219,17 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
     return out
 
 
+def _executable_actions(module: ModuleInfo, registries: object) -> set[str]:
+    """Action kinds this module declares. Each one needs a binding."""
+    from kazmax.kernel.registry import RegistryKind
+
+    return {
+        entry.id
+        for entry in registries.entries  # type: ignore[attr-defined]
+        if entry.kind is RegistryKind.ACTION_KINDS and entry.module == module.id
+    }
+
+
 def _action_problems(
     module: ModuleInfo, registries: object, adapter: object, out: list[str],
 ) -> list[tuple[str, str, str]]:
@@ -245,10 +259,14 @@ def _action_problems(
             out.append(f"{module.id}: {method} is not on the adapter")
             continue
         params = [p for p in inspect.signature(fn).parameters.values() if p.name != "self"]
-        if len(params) != _ROLE_PARAMS.get(role, -1):
+        names = tuple(p.name for p in params)
+        if _ROLE_NAMES.get(role) != names:
             out.append(f"{module.id}: {method} does not match role {role}")
             continue
         ready.append((action, method, role))
+    for action in _executable_actions(module, registries):
+        if action not in seen:
+            out.append(f"{module.id}: {action} has no binding")
     return ready
 
 
@@ -336,6 +354,16 @@ async def _drive(
             conversation_id=ConversationId(new_id()),
         )
         content = OutgoingContent(text=_TEXTS[variant], language="en", extras={"effect_id": new_id()})
+        # A swapped role must not be able to hide behind one shared string.
+        fixtures = {
+            "account": account.external_id,
+            "post": interaction.external_id,
+            "person": "person-harbour",
+            "conversation": "thread-harbour",
+            "content": content.text,
+        }
+        if len(set(fixtures.values())) != len(fixtures):
+            out.append(f"{module.id}: the role fixtures are not distinct")
         for action, method, role in actions:
             permit = _permit_for_check(
                 tenant, action, network_id, str(account.id), str(interaction.id),
