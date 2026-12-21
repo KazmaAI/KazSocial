@@ -1331,7 +1331,11 @@ def _installed_json(modules: Sequence[ModuleInfo]) -> str:
 def _catalog_rows(
     registries: Registries, modules: Sequence[ModuleInfo],
 ) -> tuple[tuple[str, str, str, str], ...]:
-    """Option, network, profile and required-input rows the database checks."""
+    """Option, network, profile, member and required-input rows the database checks.
+
+    A member row names a module the profile itself lists. The database computes
+    the rest of the closure from ``profile_module_requires``.
+    """
     rows: set[tuple[str, str, str, str]] = set()
     for entry in registries.entries:
         if entry.kind is RegistryKind.OPTIONS:
@@ -1347,9 +1351,11 @@ def _catalog_rows(
             chain = _chain(loaded[profile_id], loaded)
             if isinstance(chain, ProfileProblem):
                 raise ProfileRefused(chain)
-            _named, _options, _settings, _notices, inputs = _merged(chain)
+            named, _options, _settings, _notices, inputs = _merged(chain)
             for key in inputs:
                 rows.add((module.id, "input", key, profile_id))
+            for member in named:
+                rows.add((module.id, "member", member, profile_id))
     return tuple(sorted(rows))
 
 
