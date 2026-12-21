@@ -10,7 +10,7 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 20 Dec 2026, on branch `modules-step-5`.
+*Last updated 21 Dec 2026, on branch `modules-step-5`.
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
 governor, effects, drafting, flow loop, Host, worker, one desk per chat
@@ -56,7 +56,11 @@ call: a run of `tests/test_runtime_repair.py` opened 2,470 connections
 before and 419 after. `Runtime.start` now marks the runtime started only
 after the worker started, so a failure half way leaves nothing running; the
 composition says the caller owns and closes the database and the HTTP
-client. 2,404 tests. The
+client. K6 is repaired: a request names no single desk. It is opened once,
+and `DeskDirectory.send_card` asks every active connection of the
+organisation, so each eligible reviewer gets their card through the
+connection where they are linked. `desk_for` no longer narrows by a
+request's card, and its unused card lookup is gone. 2,405 tests. The
 catalogue is 2,700 options, 118 wired (`storage.pool.builtin` is wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
@@ -464,7 +468,7 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 15 part B, after W12 and the composition's K1 and K2: **K3 is next.**
+Step 15 part B, after W12 and the composition's K1, K2 and K6: **K3 is next.**
 `policies` and `moderation` are still required from the caller because the
 Postgres stores the governor needs are not wired. K3 wires the smallest
 built-in stores (failing closed), makes them the defaults, and says in both

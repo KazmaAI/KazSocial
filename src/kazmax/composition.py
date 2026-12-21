@@ -89,11 +89,13 @@ class RuntimeNeeds:
 class DeskDirectory:
     """The runtime's desks, one per stored chat connection, found by organisation.
 
-    A request is served by the desk of its own organisation, narrowed to the
-    connection that the account's workspace (or the request's card) names.
-    The connections are read from storage on every call, so one added or
-    disabled while running takes effect without a restart. No suitable desk
-    is a readable refusal, never silence.
+    A request belongs to the organisation, not to one desk: it is opened once,
+    and its cards go to every eligible reviewer through the connection where
+    that reviewer is linked, across every active connection. A desk is chosen
+    by the account's workspace only when a request is opened. The connections
+    are read from storage on every call, so one added or disabled while
+    running takes effect without a restart. No active connection is a readable
+    refusal, never silence.
     """
 
     def __init__(
@@ -181,13 +183,13 @@ class DeskDirectory:
                 self._desks.pop(key, None)
         return tuple(found)
 
-    async def desk_for(self, ctx, *, account_id=None, request_id=None) -> ApprovalDesk:
-        """The one desk that serves this organisation and connection, or a refusal."""
+    async def desk_for(self, ctx, *, account_id=None) -> ApprovalDesk:
+        """The one desk that serves this organisation and account, or a refusal.
+
+        Used to open a request. Sending its cards uses every desk
+        (:meth:`send_card`): the request names no single connection.
+        """
         desks = {str(desk.connection.id): desk for desk in await self._stored(ctx)}
-        if request_id is not None:
-            connection = await self._card_connection(ctx, request_id)
-            if connection is not None:
-                desks = {key: desk for key, desk in desks.items() if key == str(connection)}
         workspace = None
         if account_id is not None and self._conversations is not None:
             account = await self._conversations.get_account(ctx, account_id)
@@ -212,37 +214,40 @@ class DeskDirectory:
             policy_id="approval.desk",
         )
 
-    async def _card_connection(self, ctx, request_id):
-        """The connection that sent this request's card, if one did."""
-        transaction = getattr(self._database, "transaction", None)
-        if transaction is None:
-            return None
-
-        async def work(session):
-            return await session.fetch_value(
-                "select l.connection_id from channel_approval_cards c "
-                "join channel_links l on l.tenant_id = c.tenant_id and l.id = c.link_id "
-                "where c.tenant_id = %s and c.approval_request_id = %s limit 1",
-                (ctx.tenant_id, request_id),
-            )
-
-        return await transaction(ctx, work)
-
     async def open_request(
         self, ctx, interaction, draft, version, proposed=None, policy_id=None,
     ):
-        """The request of this proposal, opened by the desk that belongs to it."""
+        """Open (or reuse) the request of this proposal once.
+
+        The request is the organisation's. The desk only reaches the governor
+        that stores it, so a request names no single connection.
+        """
         desk = await self.desk_for(ctx, account_id=interaction.account_id)
         return await desk.open_request(
             ctx, interaction, draft, version, proposed, policy_id,
         )
 
     async def send_card(self, ctx, interaction, request_id, draft, version):
-        """The card of this request, sent by the desk that belongs to it."""
-        desk = await self.desk_for(
-            ctx, account_id=interaction.account_id, request_id=request_id,
-        )
-        return await desk.send_card(ctx, interaction, request_id, draft, version)
+        """Send each eligible reviewer's card through their own connection.
+
+        Every active connection of the organisation is asked, in stored
+        order. A reviewer linked on a connection receives the card there;
+        the request-and-link journal key means a second call sends nothing
+        twice. One connection that cannot send refuses the call, so no
+        reviewer is skipped in silence.
+        """
+        desks = await self._stored(ctx)
+        if not desks:
+            raise PolicyRefused(
+                "No approval desk serves this request. لا مكتب اعتماد يخدم هذا الطلب.",
+                policy_id="approval.desk",
+            )
+        delivered = []
+        for desk in desks:
+            delivered.extend(
+                await desk.send_card(ctx, interaction, request_id, draft, version)
+            )
+        return tuple(delivered)
 
     async def mark_sent(self, ctx, request_id) -> None:
         """The decision is executed; no chat connection is needed for it."""

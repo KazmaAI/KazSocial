@@ -5567,6 +5567,140 @@ async def _card_world(ready: SimpleNamespace, *, reviewers: int = 1, tag: str = 
     return world
 
 
+class _PressCards:
+    """A staff channel for one connection: records cards, presses one on demand."""
+
+    def __init__(self, vault, chat: str, sender: str, secret: str) -> None:
+        self.config = {"secrets": vault}
+        self.chat = chat
+        self.sender = sender
+        self.secret = secret
+        self.payload = ""
+        self.cards: list[tuple[str, str]] = []
+
+    async def verify_webhook(self, headers, body, secret):
+        del headers, body
+        return bool(secret) and secret == self.secret
+
+    async def parse_webhook(self, headers, body):
+        from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+
+        del headers, body
+        return (IncomingMessage(
+            kind=MessageKind.BUTTON_PRESS, chat_id=self.chat, chat_type=ChatType.DIRECT,
+            sender_id=self.sender, external_id=f"press-{self.sender}",
+            received_at=datetime.now(timezone.utc), button_payload=self.payload,
+        ),)
+
+    async def send_card(self, ctx, connection, chat_id, card):
+        from kazmax.modules.channels.ports import SentMessage
+
+        del ctx, connection
+        self.cards.append((str(chat_id), card.body))
+        return SentMessage(external_id=f"card-{len(self.cards)}", chat_id=chat_id)
+
+
+class _Channels:
+    """The adapters of the made-up connections, by kind."""
+
+    def __init__(self, by_kind) -> None:
+        self._by_kind = by_kind
+
+    def channel(self, channel_id: str):
+        return self._by_kind[channel_id]
+
+
+async def _second_channel(ready, kind: str, name: str):
+    """A second active general connection, with its webhook secret."""
+    hook, connection = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook}', '{_RESUME_TENANT}', '{name}-hook-{hook}', 'channel')"
+    )
+    await ready.migrator.execute(
+        "insert into channel_connections "
+        "(id, tenant_id, kind, name, signing_secret_ref_id, status) values "
+        f"('{connection}', '{_RESUME_TENANT}', '{kind}', '{name}', '{hook}', 'active')"
+    )
+    ready.vault._values[f"secret://{hook}"] = f"{name}-secret"
+    return connection, f"{name}-secret"
+
+
+async def _link_member(ready, member, connection, user: str, chat: str):
+    link = new_id()
+    await ready.migrator.execute(
+        "insert into channel_links (id, tenant_id, member_id, connection_id, "
+        "external_user_id, external_chat_id, verified_at) values "
+        f"('{link}', '{_RESUME_TENANT}', '{member}', '{connection}', "
+        f"'{user}', '{chat}', now())"
+    )
+
+
+def test_a_request_asks_every_connection_once(ready: SimpleNamespace) -> None:
+    """K6: two general chat connections. Each reviewer is asked once, on their own.
+
+    The review's failure: the directory returned the first general connection,
+    so a reviewer linked on the second chat app was never asked. A request
+    belongs to the organisation, not to one desk. A decision from either
+    connection releases the waiting reply.
+    """
+    run(_every_connection(ready))
+
+
+async def _every_connection(ready: SimpleNamespace) -> None:
+    from kazmax.composition import DeskDirectory
+
+    world = await _card_world(ready)
+    teams, teams_secret = await _second_channel(ready, "channel.teams", "teams")
+    second = await _reviewer(ready, _RESUME_TENANT, "second")
+    await _link_member(ready, second, teams, "teams-user", "chat-teams")
+    telegram = _PressCards(ready.vault, "chat-resume", "staff-resume", "hook-secret")
+    teams_app = _PressCards(ready.vault, "chat-teams", "teams-user", teams_secret)
+    directory = DeskDirectory(
+        ready.app, world.store,
+        _Channels({"channel.telegram": telegram, "channel.teams": teams_app}),
+        world.governor._open_request, world.governor._mark_executed,
+        registries=ready.started.registries, effects=world.flows._effects,
+    )
+    world.flows._approvals = directory
+
+    async def card_case(label: str, text: str):
+        case = await _waiting_card_run(ready, world, label, text)
+        interaction = await world.store.get_interaction(world.ctx, case.interaction)
+        draft = await world.store.get_draft(world.ctx, case.draft)
+        version = (await world.store.versions(world.ctx, case.draft))[-1]
+        await directory.send_card(world.ctx, interaction, case.request, draft, version)
+        return case
+
+    async def card_of(case, member):
+        return str(await ready.migrator.fetch_text(
+            "select id::text from channel_approval_cards "
+            f"where approval_request_id = '{case.request}' and member_id = '{member}'"
+        ))
+
+    first = await card_case("every-1", "The first wording.")
+    assert telegram.cards == [("chat-resume", "The first wording.")]
+    assert teams_app.cards == [("chat-teams", "The first wording.")]
+
+    # The same request again: the journal key is the request and the link.
+    interaction = await world.store.get_interaction(world.ctx, first.interaction)
+    draft = await world.store.get_draft(world.ctx, first.draft)
+    version = (await world.store.versions(world.ctx, first.draft))[-1]
+    await directory.send_card(world.ctx, interaction, first.request, draft, version)
+    assert len(telegram.cards) == 1 and len(teams_app.cards) == 1
+
+    teams_app.payload = f"approve:{await card_of(first, second)}"
+    await directory.desks[str(teams)].receive(world.ctx, {}, b"{}")
+    await _work(world.ctx, world.host, world.flows)
+    assert world.sender.sent == ["The first wording."]
+
+    second_case = await card_case("every-2", "The second wording.")
+    telegram.payload = f"approve:{await card_of(second_case, world.member)}"
+    await directory.desks[str(world.connection)].receive(world.ctx, {}, b"{}")
+    await _work(world.ctx, world.host, world.flows)
+    assert world.sender.sent == ["The first wording.", "The second wording."]
+
+
 async def _card_facts(ready: SimpleNamespace, world, label: str, text: str):
     """A connected account, its person, one stored interaction and a draft."""
     now = datetime.now(timezone.utc)
