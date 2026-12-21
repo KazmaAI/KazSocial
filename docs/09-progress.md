@@ -497,8 +497,9 @@ failing closed, and both guides say what is still missing for production.
 K4 named the owners and proved that start/stop leaves no server-side session.
 K5 has its guide example and its test; the rest is to make the example create
 the account, interaction and draft through documented calls, from an empty
-interaction table. Then the Discord rows of
-the Settlement table, and groups 3 to 6 of the brief.
+interaction table. The Discord builder's 23 items are now in the Settlement
+table (15 and 16 platform-side, 23 partly), and its test expects them.
+Then groups 3 to 6 of the brief.
 
 Step 14 has three remaining parts. Part 1, the Mastodon builder's guide
 gaps, is done (see "Where we are"). Part 2 is the first review's 37
@@ -712,8 +713,8 @@ platform-side questions.
 ## Settlement
 
 One line per item: the 37 findings of the first outside review (`Codex`),
-the 40 of the second (`Second`), and the STUCK items of the Bluesky, Slack
-and Mastodon builders. The state is one of:
+the 40 of the second (`Second`), and the STUCK items of the Bluesky, Slack,
+Mastodon and Discord builders. The state is one of:
 
 - **settled**: a named test fails without the fix and covers the whole
   finding.
@@ -925,6 +926,29 @@ reads this table: every item appears once, and every test it names exists.
 | Mastodon 21 | platform-side | Only Mastodon or a server's admins can answer it. | - |
 | Mastodon 22 | platform-side | Only Mastodon or a server's admins can answer it. | - |
 | Mastodon 23 | partly | Both guides answer it; no test proves the prose answer. | - |
+| Discord 1 | open | The guide does not list the `Capability` members; it links the ports. | - |
+| Discord 2 | open | The guide does not list the `ChannelPort` surface or say which methods are optional. | - |
+| Discord 3 | open | The guide names no store interface or method for linking a member. | - |
+| Discord 4 | open | The guide does not say a button's id field is `payload`. | - |
+| Discord 5 | open | The guide does not say where a card's draft id and version live. | - |
+| Discord 6 | open | The guide does not document the record `parse_webhook` returns. | - |
+| Discord 7 | open | The guide does not show how a decision reaches the governor. | - |
+| Discord 8 | open | The guide does not document `acknowledge`'s reference, answer or return. | - |
+| Discord 9 | open | The guide does not say where a channel's public key lives, or that it is not a secret. Group 5 covers the signature. | - |
+| Discord 10 | open | No permitted Ed25519 helper is named. The signature helper is group 5, which waits for both branches. | - |
+| Discord 11 | open | The guide does not define what a `connection` holds. | - |
+| Discord 12 | open | The guide gives the token path for a network account, not for a staff channel. | - |
+| Discord 13 | open | The guide does not explain how a channel webhook arrives when `INTAKE` is unset. | - |
+| Discord 14 | open | The guide does not say how a channel answers a Discord PING. | - |
+| Discord 15 | platform-side | Discord states no replay window; only Discord can. | - |
+| Discord 16 | platform-side | Discord's rate limits are dynamic; only Discord can state numbers. | - |
+| Discord 17 | open | The guide gives the governor-setting rule for a network, not for a channel that sends cards. | - |
+| Discord 18 | open | The guide does not say whether a channel's table options belong in a profile's `options_on`. | - |
+| Discord 19 | open | The guide's example for adding a module fakes the database. | - |
+| Discord 20 | open | The guide does not give the URL a wired channel send uses. | - |
+| Discord 21 | open | The guide's problem list does not cover an unbound card refused by a wired method. | - |
+| Discord 22 | open | The module layout has no place for a privacy policy. | - |
+| Discord 23 | partly | The Arabic guide exists beside the English one; nothing depends on the builder reading it. | - |
 
 ## Step 11 safety
 
