@@ -12,7 +12,7 @@ Group 4 has not started.
 
 ### Third 20 — an extra module needs its own profile and inputs
 
-Commit: (filled in after the commit).
+Commit: `f15c2f6ed32b60148869610793aaf2573bed28a4`.
 
 SQL computes the permitted closure from the selected profile and the
 catalogue. `profile_module_catalog` gains kind `member`: the modules a
@@ -43,23 +43,49 @@ Affected tests run: 226 passed
 settlement 3, doc paths 5, storage migrations 3). The schema loaded.
 No test was edited to make it pass. No gate was loosened.
 
+### Third 21 — an enable rechecks the dependency closure under the lock
+
+Commit: the commit that adds `0016_module_closure.sql`.
+
+`kazmax_guard_enabled_closure` is a deferred constraint trigger on
+`profile_modules`. At the end of the transaction it re-reads the row and
+walks the whole requirement closure. A module that is on while something it
+requires is off raises, and the transaction rolls back. Direct choice, add,
+remove and apply all write `profile_modules`, so they all meet it. The
+profile lock is an advisory transaction lock, so it is still held when the
+trigger runs.
+
+Choice: a deferred constraint trigger, not a before-row check. One statement
+can enable a module and its dependency together. A row trigger would see the
+dependency still off and refuse a valid call. The trigger reads the row
+again, so a module that ends the transaction off is not checked.
+
+Test: `test_a_deliberate_enable_cannot_skip_its_dependency`. It failed before
+the fix. Two connections. The remover holds the profile lock, turns storage
+off, and commits only when `pg_locks` shows the enable waiting on that lock.
+The enable then commits. Before the fix the result was `security:true` and
+`storage:false`. The synchronisation is the lock grant and the waiting lock,
+not a sleep. A 30 second statement timeout only stops a lost session.
+
+Affected tests run: 227 passed
+(schema 93, profiles 28, platform schema 17, gates 37, kernel gates 41,
+settlement 3, doc paths 5, storage migrations 3). The schema loaded.
+No test was edited to make it pass. No gate was loosened.
+
 ## Settlement
 
 | Item | State | Test |
 |---|---|---|
 | Third 20 | settled | test_an_extra_module_without_its_inputs_is_refused |
+| Third 21 | settled | test_a_deliberate_enable_cannot_skip_its_dependency |
 
 ## Where the next starts
 
-Third 21. A deliberate enable (`module_choice_sql` and the module guard)
-must validate the whole dependency closure inside the locked database
-operation, for direct choices and for add, remove and apply. Prove the race
-with two Postgres connections and a forced interleaving: one removes the
-dependency, the other enables the module that requires it, and the
-organisation must not be left with the module on and the dependency off.
-
-Then Third 36: `add_module` returns the effective state read from the locked
-SQL operation, for an existing option, a newly enabled one, a restored one,
-a deliberate off and an unresolved one.
+Third 36. `kazmax_add_module` still returns void, and `add_module` builds
+`Resolved` with `_effective_options` before the write. An option the
+organisation enabled outside the profile is reported on the first restore
+and omitted on the second, while the database keeps it on. Return the state
+read back from the locked SQL operation, and cover an existing option, a
+newly enabled one, a restored one, a deliberate off and an unresolved one.
 
 Then group 4, Third 22 to 27 and 37 to 40.

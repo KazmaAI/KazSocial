@@ -6197,3 +6197,109 @@ def test_an_extra_module_without_its_inputs_is_refused(loaded_schema: None) -> N
         """)
     finally:
         apply_sql(original)
+
+
+def _run_sql(sql: str) -> tuple[int, str, str]:
+    """One psql session. The return code is non-zero when the script is refused."""
+    command = _runner()
+    assert command is not None
+    proc = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True, timeout=45)
+    return (
+        proc.returncode,
+        proc.stdout.decode("utf-8", "replace"),
+        proc.stderr.decode("utf-8", "replace"),
+    )
+
+
+def _lock_halves(tenant: str) -> str:
+    """SQL expressions for the advisory-lock identity ``kazmax_profile_lock`` uses."""
+    return (
+        f"hashtextextended('kazmax-profile-{tenant}', 0)",
+        f"((hashtextextended('kazmax-profile-{tenant}', 0) >> 32) & 4294967295)::oid",
+        f"(hashtextextended('kazmax-profile-{tenant}', 0) & 4294967295)::oid",
+    )
+
+
+def test_a_deliberate_enable_cannot_skip_its_dependency(loaded_schema: None) -> None:
+    """Enabling security after storage was removed must not leave security on.
+
+    The enable is prepared while storage is on. A second connection takes the
+    profile lock, turns storage off, and commits only once the enable is
+    waiting on that lock. The enable then runs. Security must stay off.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import apply_profile, module_choice_sql
+
+    assert loaded_schema is None
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    tenant = "00000000-0000-7000-8000-0000000000e9"
+    tiny = Profile(
+        "profiles.storageonly", Bilingual("Storage", "تخزين"), "1",
+        modules=("i18n", "storage"),
+    )
+    applied: list[str] = []
+    apply_profile(tiny, {}, modules, registries, tenant, applied.append)
+    enable = module_choice_sql(modules, {"i18n", "storage"}, tenant, "security", True)
+    disable = module_choice_sql(modules, set(), tenant, "storage", False)
+    _key, high, low = _lock_halves(tenant)
+    apply_sql(
+        "insert into tenants (id, slug, name_en, name_ar) "
+        f"values ('{tenant}', 'enable-race', 'Enable', 'تشغيل');\n"
+        f"{applied[0]}\n"
+        "insert into profile_modules (id, tenant_id, module_id, enabled, kept_floors) "
+        f"values (gen_random_uuid(), '{tenant}', 'security', false, false);\n"
+        "create or replace function kazmax_test_wait_for_profile_waiter(p_tenant uuid) "
+        "returns void language plpgsql as $$ "
+        "declare key bigint := hashtextextended('kazmax-profile-' || p_tenant::text, 0); "
+        "declare high oid := ((key >> 32) & 4294967295)::oid; "
+        "declare low oid := (key & 4294967295)::oid; "
+        "begin loop exit when exists ("
+        "select 1 from pg_locks where locktype = 'advisory' and not granted "
+        "and classid = high and objid = low and objsubid = 1); end loop; end $$;"
+    )
+    remover = (
+        "begin;\n"
+        "set local statement_timeout = '30s';\n"
+        f"{disable}\n"
+        f"select kazmax_test_wait_for_profile_waiter('{tenant}');\n"
+        "commit;\n"
+    )
+    enabler = (
+        "begin;\n"
+        "set local statement_timeout = '30s';\n"
+        f"{enable}\n"
+        "commit;\n"
+    )
+    wait_held = (
+        "set statement_timeout = '30s';\n"
+        "do $body$ declare high oid := " + high + "; declare low oid := " + low + "; begin "
+        "loop exit when exists (select 1 from pg_locks where locktype = 'advisory' "
+        "and granted and classid = high and objid = low and objsubid = 1); end loop; "
+        "end $body$;\n"
+    )
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            removing = pool.submit(_run_sql, remover)
+            apply_sql(wait_held)
+            enabling = pool.submit(_run_sql, enabler)
+            remove_code, remove_out, remove_err = removing.result(timeout=45)
+            enable_code, enable_out, enable_err = enabling.result(timeout=45)
+        state = apply_sql(
+            "select module_id || ':' || enabled::text from profile_modules "
+            f"where tenant_id = '{tenant}' and module_id in ('security', 'storage') "
+            "order by module_id"
+        )
+        assert remove_code == 0, (remove_err, remove_out)
+        assert enable_code != 0, (enable_out, enable_err, state)
+        assert "security:false" in state and "storage:false" in state, (
+            state, enable_err, remove_err,
+        )
+        assert "security:true" not in state
+    finally:
+        apply_sql("drop function if exists kazmax_test_wait_for_profile_waiter(uuid);")
