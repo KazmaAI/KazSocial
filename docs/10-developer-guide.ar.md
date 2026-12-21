@@ -1276,33 +1276,37 @@ await runtime.stop()           # لا يبقى شيء مفتوحا أو محجو
 الضغطة قرار يخزنه المكتب. العامل يستأنف التشغيل المنتظر، والحاكم يأذن، والإرسال
 يحدث. لا شيء في محولك يحسب القرار أو يرسل الرد.
 
-المثال التالي يمضي من التركيبة إلى رد واحد معتمد ومرسل. يعمل كما هو مطبوع:
+المثال التالي يبدأ من قاعدة بيانات فارغة والوحدات المثبتة ويصل إلى رد واحد معتمد
+ومرسل. ينشئ الحساب والتفاعل والمسودة بنداءات موثقة فقط، ويعمل كما هو مطبوع:
 `tests/test_runtime_repair.py` (`test_the_composition_example_in_both_guides_runs`)
-ينفذه على مؤسسة فارغة والوحدات المثبتة، مع محاكيات للشبكة وقناة الموظفين.
+ينفذه، مع محاكيات للشبكة وقناة الموظفين.
 
 ```python runtime
 async def demo(
     database, registries, modules, secrets, models, registry,
-    ctx, interaction, draft, version, press,
+    ctx, account, cursor, interaction, draft, version, press,
 ) -> None:
-    """One approved, sent reply: open the request, ask, take a press, send."""
+    """From an empty database to one approved, sent reply."""
     from kazmax.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
         database=database, registries=registries, modules=modules,
         secrets=secrets, models=models, registry=registry,
     ))
-    request = await runtime.directory.open_request(ctx, interaction, draft, version)
-    await runtime.directory.send_card(ctx, interaction, request, draft, version)
-    await press(request)               # the reviewer approves in their chat app
-    await runtime.worker.pass_once()    # resumes the waiting run, then sends the reply
+    await runtime.store.save_account(ctx, account)
+    batch = await runtime.store.advance_intake(ctx, cursor, (interaction,))
+    draft_id = await runtime.store.create_draft(ctx, draft, version)
+    await runtime.flow.reply_now(ctx, batch.interaction_ids[0], draft_id)  # asks
+    await press(draft_id)            # the reviewer approves in their chat app
+    await runtime.worker.pass_once()  # resumes the waiting run, then sends the reply
 ```
 
-`interaction` و`draft` و`version` هي التفاعل الوارد المخزن والمسودة التي ترد
-عليه. `press` تطبيق دردشة المراجع: يحسم البطاقة. `runtime.directory` يفتح الطلب
-مرة واحدة ويرسل بطاقة كل مراجع عبر الاتصال الذي هو مرتبط فيه؛
-و`runtime.worker.pass_once()` يشغل مرة واحدة للعامل، فتستأنف التشغيل المنتظر
-وترسل الرد.
+`account` و`cursor` و`interaction` و`draft` و`version` هي الصفوف الجديدة:
+الحساب الموصل، ومؤشر الاستقبال، والتفاعل الوارد، والمسودة التي ترد عليه. `press`
+تطبيق دردشة المراجع: يحسم البطاقة. `reply_now` يسأل الحاكم؛ والرد العلني الذي
+يحتاج اعتمادا يخزّن التشغيل المنتظر، ويفتح الطلب مرة واحدة، ويرسل بطاقة كل مراجع
+عبر الاتصال الذي هو مرتبط فيه. و`runtime.worker.pass_once()` يشغل مرة واحدة
+للعامل، فتستأنف التشغيل المنتظر وترسل الرد.
 
 لإضافة وحدة إلى مؤسسة لها ملف تعريف، أعط `add_module` دالتي `query` و`write`
 الخاصتين بالمؤسسة: في الاختبار نص إعدادات الملف، ومع قاعدة بيانات معاملتها.

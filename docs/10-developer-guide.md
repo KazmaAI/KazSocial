@@ -1366,34 +1366,39 @@ A press is a decision the desk stores. The worker resumes the waiting run,
 the governor permits, and the send runs. Nothing in your adapter tallies the
 decision or sends the reply.
 
-The example below goes from the composition to one approved, sent reply. It
-runs exactly as printed: `tests/test_runtime_repair.py`
-(`test_the_composition_example_in_both_guides_runs`) executes it against an
-empty organisation and the installed modules, with simulators for the network
-and the staff channel.
+The example below starts from an empty database and the installed modules and
+reaches one approved, sent reply. It creates the account, the interaction and
+the draft through documented calls only, and it runs exactly as printed:
+`tests/test_runtime_repair.py`
+(`test_the_composition_example_in_both_guides_runs`) executes it, with
+simulators for the network and the staff channel.
 
 ```python runtime
 async def demo(
     database, registries, modules, secrets, models, registry,
-    ctx, interaction, draft, version, press,
+    ctx, account, cursor, interaction, draft, version, press,
 ) -> None:
-    """One approved, sent reply: open the request, ask, take a press, send."""
+    """From an empty database to one approved, sent reply."""
     from kazmax.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
         database=database, registries=registries, modules=modules,
         secrets=secrets, models=models, registry=registry,
     ))
-    request = await runtime.directory.open_request(ctx, interaction, draft, version)
-    await runtime.directory.send_card(ctx, interaction, request, draft, version)
-    await press(request)               # the reviewer approves in their chat app
-    await runtime.worker.pass_once()    # resumes the waiting run, then sends the reply
+    await runtime.store.save_account(ctx, account)
+    batch = await runtime.store.advance_intake(ctx, cursor, (interaction,))
+    draft_id = await runtime.store.create_draft(ctx, draft, version)
+    await runtime.flow.reply_now(ctx, batch.interaction_ids[0], draft_id)  # asks
+    await press(draft_id)            # the reviewer approves in their chat app
+    await runtime.worker.pass_once()  # resumes the waiting run, then sends the reply
 ```
 
-`interaction`, `draft` and `version` are the stored incoming interaction and
-the draft that answers it. `press` is the reviewer's chat app: it decides the
-card. `runtime.directory` opens the request once and sends each reviewer's
-card through the connection where that reviewer is linked;
+`account`, `cursor`, `interaction`, `draft` and `version` are the new rows: the
+connected account, its intake cursor, the incoming interaction and the draft
+that answers it. `press` is the reviewer's chat app: it decides the card.
+`reply_now` asks the governor; a public reply that needs approval stores the
+waiting run, opens the request once and sends each reviewer's card through the
+connection where that reviewer is linked.
 `runtime.worker.pass_once()` runs one worker pass, which resumes the waiting
 run and sends the reply.
 

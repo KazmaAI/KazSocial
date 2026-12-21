@@ -5708,8 +5708,9 @@ _K5 = re.compile(r"```python runtime\n(.*?)```", re.DOTALL)
 def test_the_composition_example_in_both_guides_runs(ready: SimpleNamespace) -> None:
     """K5: the runtime example printed in each guide runs as printed.
 
-    From an empty organisation and the installed modules, the composition
-    opens one request, asks the reviewer, takes the press and sends the reply.
+    From an empty database and the installed modules, the example creates the
+    account, the interaction and the draft, then reaches one approved, sent
+    reply: the governor asks, the reviewer presses, the worker sends.
     """
     run(_both_guides_example(ready))
 
@@ -5732,8 +5733,9 @@ async def _both_guides_example(ready: SimpleNamespace) -> None:
             await namespace["demo"](
                 database=world.database, registries=ready.started.registries,
                 modules=ready.started.modules, secrets=ready.vault, models=object(),
-                registry=world.registry, ctx=world.world.ctx, interaction=world.interaction,
-                draft=world.draft, version=world.version, press=world.press,
+                registry=world.registry, ctx=world.world.ctx, account=world.account,
+                cursor=world.cursor, interaction=world.interaction, draft=world.draft,
+                version=world.version, press=world.press,
             )
             assert world.world.sender.sent == ["The guide wording."]
 
@@ -5785,22 +5787,41 @@ async def _guide_world(ready: SimpleNamespace):
     channel = _PressCards(ready.vault, "chat-resume", "staff-resume", "hook-secret")
     world.desk._channel = channel
     world.channel = channel
-    case = await _waiting_card_run(ready, world, "guide", "The guide wording.")
-    interaction = await world.store.get_interaction(world.ctx, case.interaction)
-    draft = await world.store.get_draft(world.ctx, case.draft)
-    version = (await world.store.versions(world.ctx, case.draft))[-1]
+    now = datetime.now(timezone.utc)
+    account = ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
+        network=NetworkId("x.network"), external_id="acct-guide", handle="guide",
+        status=AccountStatus.CONNECTED, connected_at=now,
+    )
+    cursor = IntakeCursor(
+        id=new_id(), account_id=account.id, stream="mentions",
+        receive_via=IntakeReceive.POLLING, cursor="1", last_polled_at=now,
+    )
+    interaction = Interaction(
+        id=InteractionId(new_id()), account_id=account.id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id="post-guide", visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, text="hello", language="en",
+    )
+    draft = Draft(
+        id=DraftId(new_id()), account_id=account.id, action="conversations.reply",
+        state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
+    )
+    version = DraftVersion(
+        id=new_id(), draft_id=draft.id, number=1, text="The guide wording.",
+        language="en", written_at=now, by_agent=True,
+    )
 
-    async def press(request):
+    async def press(draft_id):
         card = await ready.migrator.fetch_text(
             "select id::text from channel_approval_cards "
-            f"where approval_request_id = '{request}' and member_id = '{world.member}'"
+            f"where draft_id = '{draft_id}' and member_id = '{world.member}'"
         )
         channel.payload = f"approve:{card}"
         await world.desk.receive(world.ctx, {}, b"{}")
 
     return SimpleNamespace(
         world=world, database=_OnlyTenant(ready.app, _RESUME_TENANT),
-        registry=_GuideRegistry(channel, world.sender),
+        registry=_GuideRegistry(channel, world.sender), account=account, cursor=cursor,
         interaction=interaction, draft=draft, version=version, press=press,
     )
 

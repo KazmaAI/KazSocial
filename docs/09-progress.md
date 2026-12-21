@@ -77,16 +77,15 @@ the database, the HTTP client and the registries, and the runtime owns only
 the worker's task. `test_start_and_stop_leave_no_session_open` holds one
 server-side session on a dedicated pool, runs start/stop twice, finds no new
 session, then closes the pool and finds none.
-K5 is partly done: both guides print one runtime example (`python runtime`,
+K5 is done: both guides print one runtime example (`python runtime`,
 the same code in English and Arabic), and
 `test_the_composition_example_in_both_guides_runs` executes each exactly as
-printed. From an empty organisation and the installed modules, with the
-incoming interaction and its draft already stored, it opens the request once,
-asks every connection, takes a press and runs one worker pass, which resumes
-the waiting run and sends the approved reply on the simulators. What is
-missing: it starts after intake and drafting, not from an empty interaction
-table, because creating the account, interaction and draft through documented
-calls is the rest of K5.
+printed. From an empty organisation and the installed modules, it creates the
+account, the interaction and the draft through documented calls, then
+`reply_now` asks the governor (which stores the waiting run, opens the request
+once and sends every reviewer's card through their own connection), a press
+decides it, and one worker pass resumes the waiting run and sends the
+approved reply on the simulators.
 2,418 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
 `governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
@@ -495,19 +494,20 @@ trigger id. The agent does not import flows.
 
 ## Where to pick up
 
-Step 15 part B, after W12 and the composition's K1, K2, K6, K3 and K4: **K5 is next.**
-K3 made the built-in Postgres policy and moderation stores the defaults,
-failing closed, and both guides say what is still missing for production.
-K4 named the owners and proved that start/stop leaves no server-side session.
-K5 has its guide example and its test; the rest is to make the example create
-the account, interaction and draft through documented calls, from an empty
-interaction table. The Discord builder's 23 items are now in the Settlement
+Step 15 part B, after W12 and the composition's K1, K2, K6, K3, K4 and K5:
+**group 6 is next.** K5 is done: the guide example now starts from an empty
+database, creates the account, interaction and draft through documented calls,
+and reaches one approved, sent reply. K3 made the built-in Postgres policy and
+moderation stores the defaults, failing closed, and both guides say what is
+still missing for production. K4 named the owners and proved that start/stop
+leaves no server-side session.
+The Discord builder's 23 items are now in the Settlement
 table (15 and 16 platform-side, 23 partly), and its test expects them.
 Group 6 has started: Third 31 is settled (the staff-channel section now says
 `verify_webhook` is pure, and only an outward stub raises `NotWired`), and
 `test_doc_paths` refuses the old wording in both guides. Then the rest of
-group 6 (Third 28, 29 and the Discord guide items) and groups 3 to 6 of the
-brief.
+group 6 (Third 28 and 29, and every Discord item marked guide: 1 to 14, 17 to
+22) and groups 3 to 6 of the brief.
 
 Step 14 has three remaining parts. Part 1, the Mastodon builder's guide
 gaps, is done (see "Where we are"). Part 2 is the first review's 37
