@@ -5,8 +5,8 @@ docs/09-progress.md or docs/08-modules.md.
 
 ## Where we are
 
-Branch `grok-check`. Group 3 of the third review, profiles, is in progress.
-Group 4 has not started.
+Branch `grok-check`. Group 3 of the third review, profiles, is done.
+Group 4, the module check, has not started.
 
 ## What was built
 
@@ -45,7 +45,7 @@ No test was edited to make it pass. No gate was loosened.
 
 ### Third 21 — an enable rechecks the dependency closure under the lock
 
-Commit: the commit that adds `0016_module_closure.sql`.
+Commit: `f790014a947967755a7df859a2b4af7a96781caa`.
 
 `kazmax_guard_enabled_closure` is a deferred constraint trigger on
 `profile_modules`. At the end of the transaction it re-reads the row and
@@ -72,20 +72,99 @@ Affected tests run: 227 passed
 settlement 3, doc paths 5, storage migrations 3). The schema loaded.
 No test was edited to make it pass. No gate was loosened.
 
+### Third 36 — add_module returns the committed effective state
+
+Commit: the commit that adds `0017_committed_state.sql`.
+
+`kazmax_add_module` returns jsonb read after its writes, in the same locked
+transaction: each module it touched, and each option of those modules with
+enabled, off_cause and removed_with. When `write` returns that text,
+`add_module` uses it and drops the proposal. An option already on stays in
+the result. A removal this call turns back on is on. A row this call inserts
+is on. An organisation off stays off. An unresolved option stays off and is
+named. When `write` does not run the statement, the same rules are applied
+to the origins just read, including an option the profile does not name
+that is already on.
+
+Choice: the service prefers the SQL payload. The pre-write calculation is
+only the fallback for a caller that collects the statement and runs it
+later. The new test runs the statement and therefore checks the payload.
+
+Test: `test_add_module_reports_the_committed_options`. It failed before the
+fix. The second addition omitted `bluesky.fetch_new` from `stored_options`
+while the database kept it enabled. The same return names `bluesky.like`
+(inserted by this call), `bluesky.publish` (restored, then already on),
+leaves `bluesky.reply` out (organisation off) and names `bluesky.quote`
+as unresolved.
+
+Affected tests run: 228 passed
+(schema 94, profiles 28, platform schema 17, gates 37, kernel gates 41,
+settlement 3, doc paths 5, storage migrations 3). The schema loaded.
+No test was edited to make it pass. No gate was loosened.
+`scripts/gen_catalog.py --check` passed. No option changed. docs/05 was
+not regenerated.
+
 ## Settlement
 
 | Item | State | Test |
 |---|---|---|
 | Third 20 | settled | test_an_extra_module_without_its_inputs_is_refused |
 | Third 21 | settled | test_a_deliberate_enable_cannot_skip_its_dependency |
+| Third 36 | settled | test_add_module_reports_the_committed_options |
 
 ## Where the next starts
 
-Third 36. `kazmax_add_module` still returns void, and `add_module` builds
-`Resolved` with `_effective_options` before the write. An option the
-organisation enabled outside the profile is reported on the first restore
-and omitted on the second, while the database keeps it on. Return the state
-read back from the locked SQL operation, and cover an existing option, a
-newly enabled one, a restored one, a deliberate off and an unresolved one.
+Group 4, the module check, in this order:
 
-Then group 4, Third 22 to 27 and 37 to 40.
+1. Third 22. `shared_problems` keeps an `action_option_problems` line only
+   when it starts with the module's id. A plugin that claims
+   `conversations.reply` is reported against `conversations`, so the plugin
+   check is empty. Keep a conflict when this module is the owner or the
+   claimant. The diagnostic needs the owner id and the claimant id. Run the
+   same whole-registry acceptance `start` uses.
+2. Third 23. An empty `ACTION_METHODS`, and a reply bound to `person` or a
+   publish bound to `external`, pass. Cover every declared capability and
+   executable action, and check the role against distinct account, post,
+   person, conversation and content values.
+3. Third 24. A wired method that raises, and a wired `send_card` that
+   returns None, pass because the exercise swallows the error. Require one
+   successful call, the port's result type, and simulator-visible behaviour.
+4. Third 25. A verifier that returns False for every request passes. Require
+   a module-owned signed fixture: accept it, reject an altered body, a wrong
+   secret and a stale time, and parse the event. The result must be a real
+   boolean.
+5. Third 26. The deletion proof treats any insert error as protection, and
+   it skips every column ending in `_ref` and every foreign-key column. No
+   name is an exemption by itself. Only a closed list, an enum, or a CHECK
+   that limits a reference to a form such as `secret://` is. Build an insert
+   that succeeds without a tombstone, repeat it under deletion, and classify
+   that refusal. Test a kind-only change on its own, with another account
+   holding the same external id.
+6. Third 27. The row-security proof never changes a visible row's tenant,
+   and the insert probe accepts an error class used for other refusals.
+   Reassign the tenant of an owned row and read both tenants. Insert
+   successfully as the probe role into the same tenant. Read enablement and
+   forced status from the catalogue.
+7. Third 37. Profile success does not prove the network can run. Reject a
+   profile that names a reply, a floor and a table without the network
+   option, and a network plus an approval with no bound action. Exclude
+   floors and tables from ordinary choices. Require the platform-term
+   evidence the guide promises.
+8. Third 38. The migration inventory reads only `public`. Inventory every
+   non-system schema with schema-qualified names. Define the supported
+   relation types and reject an unsupported schema or an unaccounted
+   relation. Read the real row-security flags.
+9. Third 39. `start` and the check do not share one validator. `start`
+   checks the request window; the check does not. The signature check
+   ignores kinds and changed defaults. A network manifest at layer 7 is
+   accepted. One non-mutating readiness validator for both. Compare
+   signatures by the calls they accept. Enforce the documented layer.
+10. Third 40. Every problem carries a code with its own English and Arabic
+    text at the source, an index of the codes, and a test of each. Stop
+    matching English substrings.
+
+Files: `src/kazmax/testing`, `src/kazmax/options/gates.py`,
+`src/kazmax/kernel/gates.py`, `tests/test_outside_conformance.py`,
+`tests/test_module_template.py`, `tests/test_check_step12.py`,
+`tests/test_deletion_proof.py`. Do not edit the forbidden list in the
+task. A change that belongs in one of those files is recorded here instead.

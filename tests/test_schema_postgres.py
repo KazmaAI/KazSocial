@@ -6303,3 +6303,113 @@ def test_a_deliberate_enable_cannot_skip_its_dependency(loaded_schema: None) -> 
         assert "security:true" not in state
     finally:
         apply_sql("drop function if exists kazmax_test_wait_for_profile_waiter(uuid);")
+
+
+def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
+    """The return is the state the locked write left, both times.
+
+    ``bluesky.fetch_new`` was enabled apart from the profile. Removal turns it
+    off with the module, and the addition turns it back on. ``bluesky.like``
+    has no row, so the addition inserts it. ``bluesky.reply`` is the
+    organisation's own off. ``bluesky.quote`` is unresolved. The first return
+    and the second return name the same enabled options, and the second does
+    not drop ``bluesky.fetch_new`` while the database keeps it on.
+    """
+    import sys
+
+    from kazmax.kernel.loader import find_builtin, find_modules, find_plugins
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import (
+        add_module, apply_profile, choice_sql, examine, install_rules,
+        load_registered, remove_module,
+    )
+
+    assert loaded_schema is None
+    root = Path(__file__).resolve().parents[1] / "examples" / "bluesky"
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+    class _Entry:
+        name = "bluesky.network"
+        value = "kazmax_bluesky_network"
+
+    extra = find_plugins((_Entry(),))
+    builtin = find_builtin()
+    seen = {module.id for module in builtin}
+    modules = tuple(sorted(
+        (*builtin, *(item for item in extra if item.id not in seen)),
+        key=lambda item: item.id,
+    ))
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    found, company = examine(loaded["profiles.company"], loaded, modules, registries)
+    assert found == () and company is not None
+    tenant = "00000000-0000-7000-8000-0000000000ea"
+    applied: list[str] = []
+    apply_profile(
+        loaded["profiles.company"], loaded, modules, registries, tenant, applied.append,
+    )
+
+    def stored_settings(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return json.dumps([
+            {"key": key, "value": value} for key, value in company.settings
+        ])
+
+    prepared: list[str] = []
+    add_module(
+        "bluesky.network", loaded, modules, registries, tenant, prepared.append,
+        query=stored_settings,
+    )
+    turned_on = choice_sql(registries, tenant, "bluesky.fetch_new", True)
+    turned_off = choice_sql(registries, tenant, "bluesky.reply", False)
+    removed: list[str] = []
+    remove_module("bluesky.network", modules, registries, tenant, removed.append)
+    base = find_modules()
+    original = install_rules(registries_at_start(base), base)
+
+    def live(sql: str) -> str:
+        return apply_sql(sql).strip()
+
+    try:
+        apply_sql(install_rules(registries, modules))
+        apply_sql(
+            "insert into tenants (id, slug, name_en, name_ar) "
+            f"values ('{tenant}', 'committed-options', 'Committed', 'مثبت');\n"
+            f"{applied[0]}\n{prepared[0]}\n{turned_on}\n{turned_off}\n{removed[0]}\n"
+            "update profile_options set enabled = false, off_cause = 'unresolved', "
+            f"removed_with = 'bluesky.network' where tenant_id = '{tenant}' "
+            "and option_id = 'bluesky.quote';\n"
+            f"delete from profile_options where tenant_id = '{tenant}' "
+            "and option_id = 'bluesky.like';\n"
+        )
+
+        def run(sql: str) -> str:
+            return apply_sql(sql).strip()
+
+        first = add_module(
+            "bluesky.network", loaded, modules, registries, tenant, run, query=live,
+        )
+        assert "bluesky.fetch_new" in first.stored_options
+        assert "bluesky.like" in first.stored_options
+        assert "bluesky.publish" in first.stored_options
+        assert "bluesky.reply" not in first.stored_options
+        assert "bluesky.quote" in first.unresolved
+        assert "bluesky.quote" not in first.stored_options
+        second = add_module(
+            "bluesky.network", loaded, modules, registries, tenant, run, query=live,
+        )
+        assert "bluesky.fetch_new" in second.stored_options
+        assert "bluesky.like" in second.stored_options
+        assert "bluesky.publish" in second.stored_options
+        assert "bluesky.reply" not in second.stored_options
+        assert "bluesky.quote" in second.unresolved
+        assert "bluesky.quote" not in second.stored_options
+        kept = apply_sql(
+            "select enabled::text from profile_options "
+            f"where tenant_id = '{tenant}' and option_id = 'bluesky.fetch_new'"
+        ).strip()
+        assert kept == "true"
+    finally:
+        apply_sql(original)
