@@ -109,6 +109,8 @@ def test_wired_options_are_few_and_real() -> None:
         "model.provider.ollama",
         "moderation.store.postgres",
         "security.http.pinned",
+        "security.signing.ed25519",
+        "security.signing.hmac_sha256",
         "storage.migrations.postgres",
         "storage.postgres",
         "storage.tenant_routes.postgres",

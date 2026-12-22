@@ -26,7 +26,7 @@ calling it raises `NotWired`.
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 3 | 6 |
-| security | 58 | 3 | 55 |
+| security | 58 | 6 | 52 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 16 | 6 | 10 |
-| **all** | **2700** | **120** | **2580** |
+| **all** | **2700** | **123** | **2577** |
 
 ## core
 
@@ -1220,9 +1220,9 @@ calling it raises `NotWired`.
 | `security.secret_scan.builtin` | Built-in secret scanner | ماسح الأسرار المدمج | stub | `py:kazmax.modules.security.adapters.secret_scan:BuiltinSecretScanner` |
 | `security.secret_scan.gitleaks` | Gitleaks secret scanner | ماسح الأسرار Gitleaks | stub | `py:kazmax.modules.security.adapters.secret_scan:GitleaksScanner` |
 | `security.secret_scan.repository` | Secret scanning of the code and images | فحص الشيفرة وصور الحاويات بحثًا عن أسرار | stub | `py:kazmax.plugins.supply_chain:scan_repository` |
-| `security.signing.ed25519` | Ed25519 signatures | توقيعات Ed25519 | stub | `py:kazmax.modules.security.adapters.signing:Ed25519Signer` |
-| `security.signing.hmac_sha256` | HMAC-SHA256 signatures | توقيعات HMAC-SHA256 | stub | `py:kazmax.modules.security.adapters.signing:HmacSha256Signer` |
-| `security.signing.verify` | Verifying signed requests | التحقق من الطلبات الموقّعة | stub | `py:kazmax.modules.security.ports:RequestSignerPort.verify` |
+| `security.signing.ed25519` | Ed25519 signatures | توقيعات Ed25519 | wired | `py:kazmax.modules.security.adapters.signing:Ed25519Signer` |
+| `security.signing.hmac_sha256` | HMAC-SHA256 signatures | توقيعات HMAC-SHA256 | wired | `py:kazmax.modules.security.adapters.signing:HmacSha256Signer` |
+| `security.signing.verify` | Verifying signed requests | التحقق من الطلبات الموقّعة | wired | `py:kazmax.modules.security.ports:RequestSignerPort.verify` |
 | `security.ssrf.address_check` | Refusing private and metadata addresses | رفض العناوين الداخلية وعناوين البيانات الوصفية | stub | `py:kazmax.modules.security.ports:HttpClientPort.check_address` |
 | `security.tls` | TLS settings | إعدادات بروتوكول TLS | stub | `py:kazmax.config.security:TlsSettings` |
 | `security.trusted_proxies` | Client address behind trusted proxies | عنوان العميل خلف وكلاء موثوقين | stub | `py:kazmax.modules.security.ports:WebGuardPort.client_ip` |

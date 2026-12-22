@@ -262,6 +262,283 @@ class SignatureAlgorithm(StrEnum):
     ED25519 = "ed25519"
 
 
+class SignatureEncoding(StrEnum):
+    """How a signature or a secret is written as text."""
+
+    TEXT = "text"
+    HEX = "hex"
+    BASE64 = "base64"
+    BASE64URL = "base64url"
+
+
+class TimestampUnit(StrEnum):
+    """The unit of a timestamp header."""
+
+    SECONDS = "seconds"
+    MILLISECONDS = "milliseconds"
+
+
+@dataclass(frozen=True, slots=True)
+class SignatureScheme:
+    """How one platform marks a signed request. A module declares this as data.
+
+    Platforms differ in header names, in what is signed, in the encoding of
+    the signature and in whether they send a timestamp. ``signed`` is a
+    template over ``{timestamp}``, ``{message_id}`` and ``{body}``: the first
+    two are their header text and the body is the raw bytes. The signature
+    header holds one or more candidates (a rotation) separated by
+    ``signature_separator``, each encoded as ``signature_encoding`` and after
+    ``signature_prefix`` when one is declared. ``secret_encoding`` decodes the
+    stored secret; ``secret_prefix`` is dropped when present.
+
+    ``shared_token`` is a platform that sends the secret itself in a header
+    (Telegram's webhook token) instead of a signature: it is compared in
+    constant time and nothing is signed.
+
+    A signature proves who sent the bytes, not that the request is new: a
+    replay inside the tolerance window verifies again. The receiver that
+    stores the effect refuses it (see :class:`RequestSignerPort`).
+    """
+
+    algorithm: SignatureAlgorithm = SignatureAlgorithm.HMAC_SHA256
+    signature_header: str = "webhook-signature"
+    timestamp_header: str | None = "webhook-timestamp"
+    message_id_header: str | None = "webhook-id"
+    signed: str = "{message_id}.{timestamp}.{body}"
+    signature_encoding: SignatureEncoding = SignatureEncoding.BASE64
+    signature_prefix: str = "v1,"
+    signature_separator: str = " "
+    secret_encoding: SignatureEncoding = SignatureEncoding.BASE64
+    secret_prefix: str = "whsec_"
+    timestamp_unit: TimestampUnit = TimestampUnit.SECONDS
+    shared_token: bool = False
+
+
+#: The Standard Webhooks scheme (standardwebhooks.com): ``webhook-id``,
+#: ``webhook-timestamp`` and ``v1,<base64>`` signatures over
+#: ``{id}.{timestamp}.{body}``, with a ``whsec_`` base64 secret.
+STANDARD_WEBHOOKS = SignatureScheme()
+
+
+def _header_once(headers: Mapping[str, str], name: str) -> tuple[bool, str]:
+    """(exactly one header of that name, whatever its case; its text)."""
+    if not isinstance(headers, Mapping):
+        return False, ""
+    wanted = name.casefold()
+    found = [
+        value for key, value in headers.items()
+        if isinstance(key, str) and key.casefold() == wanted
+    ]
+    if len(found) != 1 or not isinstance(found[0], str):
+        return False, ""
+    return True, found[0]
+
+
+def _decode_text(text: str, encoding: SignatureEncoding) -> bytes:
+    """The bytes behind *text*; ``ValueError`` when it is not that encoding."""
+    if encoding is SignatureEncoding.TEXT:
+        return text.encode("utf-8")
+    if encoding is SignatureEncoding.HEX:
+        import binascii
+
+        return binascii.unhexlify(text)
+    import base64
+
+    if encoding is SignatureEncoding.BASE64:
+        return base64.b64decode(text, validate=True)
+    padded = text + "=" * (-len(text) % 4)
+    return base64.urlsafe_b64decode(padded)
+
+
+def _encode_text(raw: bytes, encoding: SignatureEncoding) -> str:
+    if encoding is SignatureEncoding.HEX:
+        return raw.hex()
+    if encoding is SignatureEncoding.TEXT:
+        raise ValueError("binary bytes are not text")
+    import base64
+
+    if encoding is SignatureEncoding.BASE64:
+        return base64.b64encode(raw).decode("ascii")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _signed_message(scheme: SignatureScheme, body: bytes, timestamp: str, message_id: str) -> bytes:
+    """The bytes a platform signs, from its template."""
+    values = {
+        "body": body,
+        "timestamp": timestamp.encode("utf-8"),
+        "message_id": message_id.encode("utf-8"),
+    }
+    out = bytearray()
+    text = scheme.signed
+    position = 0
+    while True:
+        start = text.find("{", position)
+        if start < 0:
+            out += text[position:].encode("utf-8")
+            return bytes(out)
+        end = text.find("}", start)
+        if end < 0:
+            raise ValueError("the signed template has an unclosed field")
+        out += text[position:start].encode("utf-8")
+        out += values[text[start + 1:end]]
+        position = end + 1
+
+
+def _timestamp_seconds(text: str, unit: TimestampUnit) -> float:
+    """Epoch seconds of a header timestamp; ``ValueError`` when it is not digits."""
+    if not text or not text.isascii() or not text.isdigit():
+        raise ValueError("not a timestamp")
+    value = int(text)
+    return value / 1000.0 if unit is TimestampUnit.MILLISECONDS else float(value)
+
+
+def _candidates(presented: str, scheme: SignatureScheme):
+    """Each signature candidate, with the declared prefix removed."""
+    for item in presented.split(scheme.signature_separator):
+        if scheme.signature_prefix:
+            if not item.startswith(scheme.signature_prefix):
+                continue
+            item = item[len(scheme.signature_prefix):]
+        if item:
+            yield item
+
+
+def _any_candidate(presented: str, scheme: SignatureScheme, check) -> bool:
+    """True when some candidate passes *check*. Every candidate is checked."""
+    matched = False
+    for item in _candidates(presented, scheme):
+        try:
+            raw = _decode_text(item, scheme.signature_encoding)
+        except (ValueError, TypeError):
+            continue
+        matched |= bool(check(raw))
+    return matched
+
+
+def verify_signed_request(
+    scheme: SignatureScheme,
+    secret: str,
+    headers: Mapping[str, str],
+    body: bytes,
+    *,
+    now: float,
+    tolerance_s: int,
+) -> bool:
+    """Whether *headers* sign *body* under *scheme*, in constant time.
+
+    Every failure is ``False``, never an exception: a missing, repeated or
+    empty header, a bad encoding, an empty or unresolved secret, a wrong
+    length, a stale or future timestamp, or a changed body. The secret must be
+    resolved already: a ``secret://`` reference is refused. A replay inside
+    the tolerance window still verifies; the receiver that stores the effect
+    refuses it.
+    """
+    import hashlib
+    import hmac
+
+    if not isinstance(secret, str) or not secret.strip():
+        return False
+    if secret.startswith(f"{SECRET_URI_SCHEME}://"):
+        return False
+    if not isinstance(headers, Mapping):
+        return False
+    if not isinstance(body, (bytes, bytearray, memoryview)):
+        return False
+    body = bytes(body)
+    present, presented = _header_once(headers, scheme.signature_header)
+    if not present or not presented:
+        return False
+    if scheme.shared_token:
+        try:
+            return hmac.compare_digest(presented, secret)
+        except TypeError:
+            return False
+    timestamp = ""
+    if scheme.timestamp_header is not None:
+        present, timestamp = _header_once(headers, scheme.timestamp_header)
+        if not present or not timestamp:
+            return False
+        try:
+            seconds = _timestamp_seconds(timestamp, scheme.timestamp_unit)
+        except ValueError:
+            return False
+        try:
+            if abs(float(now) - seconds) > float(tolerance_s):
+                return False
+        except (TypeError, ValueError):
+            return False
+    message_id = ""
+    if scheme.message_id_header is not None:
+        present, message_id = _header_once(headers, scheme.message_id_header)
+        if not present or not message_id:
+            return False
+    try:
+        message = _signed_message(scheme, body, timestamp, message_id)
+    except (KeyError, ValueError):
+        return False
+    key = secret
+    if scheme.secret_prefix and key.startswith(scheme.secret_prefix):
+        key = key[len(scheme.secret_prefix):]
+    try:
+        key_bytes = _decode_text(key, scheme.secret_encoding)
+    except (ValueError, TypeError):
+        return False
+    if not key_bytes:
+        return False
+    if scheme.algorithm is SignatureAlgorithm.ED25519:
+        from kazmax.modules.security.adapters.signing import verify_ed25519
+
+        return _any_candidate(
+            presented, scheme, lambda raw: verify_ed25519(key_bytes, raw, message),
+        )
+    expected = hmac.new(key_bytes, message, hashlib.sha256).digest()
+    return _any_candidate(
+        presented, scheme, lambda raw: hmac.compare_digest(raw, expected),
+    )
+
+
+def sign_request_headers(
+    scheme: SignatureScheme,
+    secret: str,
+    body: bytes,
+    *,
+    message_id: str,
+    timestamp: datetime,
+) -> dict[str, str]:
+    """The headers that sign *body*: the id, the timestamp and the signature.
+
+    HMAC-SHA256 and a shared token only. Ed25519 signing needs a private key,
+    which this helper does not take; the Ed25519 adapter raises ``NotWired``.
+    """
+    import hashlib
+    import hmac
+    from datetime import timezone
+
+    if not isinstance(secret, str) or not secret.strip():
+        raise ValueError("an empty secret cannot sign")
+    if scheme.shared_token:
+        return {scheme.signature_header: secret}
+    if scheme.algorithm is not SignatureAlgorithm.HMAC_SHA256:
+        raise ValueError("only HMAC-SHA256 or a shared token can be signed here")
+    key = secret
+    if scheme.secret_prefix and key.startswith(scheme.secret_prefix):
+        key = key[len(scheme.secret_prefix):]
+    key_bytes = _decode_text(key, scheme.secret_encoding)
+    moment = timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
+    seconds = int(moment.astimezone(timezone.utc).timestamp())
+    stamp = str(seconds * 1000 if scheme.timestamp_unit is TimestampUnit.MILLISECONDS else seconds)
+    message = _signed_message(scheme, bytes(body), stamp, message_id)
+    signature = _encode_text(hmac.new(key_bytes, message, hashlib.sha256).digest(),
+                             scheme.signature_encoding)
+    headers = {scheme.signature_header: scheme.signature_prefix + signature}
+    if scheme.timestamp_header is not None:
+        headers[scheme.timestamp_header] = stamp
+    if scheme.message_id_header is not None:
+        headers[scheme.message_id_header] = message_id
+    return headers
+
+
 # --- inbound requests ------------------------------------------------------------
 
 
@@ -521,13 +798,26 @@ class RateLimiterPort(Port):
 
 
 class RequestSignerPort(Port):
-    """Signs outgoing webhooks and verifies signed requests."""
+    """Signs outgoing webhooks and verifies signed requests.
+
+    A signature proves the sender and the bytes, not that the request is new.
+    A replay inside the tolerance window verifies again. This port does not
+    refuse it: the receiver that stores the effect does. The approval desk
+    decides a card once (its row leaves ``pending``), and the effect journal
+    claims one request-and-link key once. A verifier alone cannot refuse a
+    replay, because it keeps no state.
+    """
 
     @abstractmethod
     async def sign(
-        self, ctx: Context, secret: SecretRef, body: bytes, *, message_id: str, timestamp: datetime
+        self, ctx: Context, secret: SecretRef, body: bytes, *, message_id: str,
+        timestamp: datetime, scheme: SignatureScheme | None = None,
     ) -> dict[str, str]:
-        """The headers that sign *body* (id, timestamp and signature)."""
+        """The headers that sign *body* (id, timestamp and signature).
+
+        *scheme* is the platform's :class:`SignatureScheme`; ``None`` is
+        :data:`STANDARD_WEBHOOKS`. The secret is read through the store.
+        """
 
     @abstractmethod
     async def verify(
@@ -538,8 +828,14 @@ class RequestSignerPort(Port):
         body: bytes,
         *,
         tolerance_s: int = 300,
+        scheme: SignatureScheme | None = None,
     ) -> bool:
-        """Whether *headers* sign *body*, in constant time, within the time tolerance."""
+        """Whether *headers* sign *body*, in constant time, within the time tolerance.
+
+        *scheme* is the platform's :class:`SignatureScheme`; ``None`` is
+        :data:`STANDARD_WEBHOOKS`. Every failure is ``False``. The secret
+        (an Ed25519 public key included) is read through the store.
+        """
 
 
 class WebGuardPort(Port):
