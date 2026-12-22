@@ -464,6 +464,55 @@ def test_module_records_match_their_tables(real_modules) -> None:
     assert gates.record_problems(real_modules) == []
 
 
+def test_a_record_without_the_table_annotation_is_refused(sample_tree: SampleTree) -> None:
+    """A table named in prose, in quotation marks, or only by a column map is not annotated."""
+    ports = '''
+from dataclasses import dataclass
+from typing import ClassVar
+from uuid import UUID
+
+
+@dataclass(frozen=True, slots=True)
+class NamedBare:
+    """memory_facts: the table is named, and not annotated."""
+
+    id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Quoted:
+    """'memory_good': quotation marks are not the annotation."""
+
+    id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Mapped:
+    """A record that maps columns and names no table."""
+
+    __columns__: ClassVar[dict[str, str]] = {"note": "remark"}
+    id: UUID
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Value:
+    """A value type. It names no table."""
+
+    id: UUID
+'''
+    sample_tree.add(
+        "memory", ports=ports,
+        files={"migrations/0001_facts.sql": "create table memory_facts (id uuid primary key);\n"},
+    )
+    found = gates.record_problems(sample_tree.modules())
+    assert found == [
+        "memory: Mapped maps columns and names no table",
+        "memory: NamedBare names memory_facts without the table annotation",
+        "memory: Quoted names memory_good without the table annotation",
+    ]
+
+
 def test_record_checker_catches_fields_and_enums_that_differ(sample_tree: SampleTree) -> None:
     sample_tree.add("agent", files={"migrations/0001_agent.sql": _secured("agent_runs")})
     sample_tree.add("memory", ports=RECORDS, files={"migrations/0001_facts.sql": RECORD_SQL})

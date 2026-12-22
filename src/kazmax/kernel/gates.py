@@ -1057,6 +1057,19 @@ def _record_tables(cls: type) -> list[str]:
     return _BACKTICKED.findall(first)
 
 
+def _bare_table_name(first: str) -> str | None:
+    """A table name the first line states without two backticks on each side."""
+    if _BACKTICKED.search(first):
+        return None
+    quoted = re.match(r"""^['\"]([a-z][a-z0-9_]*)['\"]""", first)
+    if quoted is not None and "_" in quoted.group(1):
+        return quoted.group(1)
+    lead = re.match(r"^([a-z][a-z0-9_]*)\b", first)
+    if lead is not None and "_" in lead.group(1):
+        return lead.group(1)
+    return None
+
+
 def _record_field_problems(module: ModuleInfo, cls: type, table: str, body: str) -> list[str]:
     out = []
     columns = _split_columns(body)
@@ -1096,9 +1109,10 @@ def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
     """Each port record has a column for every field, and each enum field the values of its check.
 
     A record is a dataclass in the module's ``ports.py`` whose docstring's first
-    line names a table in double backquotes; ``__columns__`` maps a field to a
-    column of another name, or to a tuple of columns that hold it together,
-    and a field ``x`` may also be stored as ``x_id``.
+    line names a table in double backquotes. A first line that names a table in
+    prose or in quotation marks, and a column map with no table, are refused.
+    ``__columns__`` maps a field to a column of another name, or to a tuple of
+    columns that hold it together, and a field ``x`` may also be stored as ``x_id``.
     """
     owners = table_owners(modules)
     out = []
@@ -1112,7 +1126,21 @@ def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                    and cls.__module__ == ports.__name__]
         for cls in records:
             fields = {field.name for field in dataclasses.fields(cls)}
-            for table in _record_tables(cls):
+            tables = _record_tables(cls)
+            if not tables:
+                if getattr(cls, "__columns__", None):
+                    out.append(f"{module.id}: {cls.__name__} maps columns and names no table")
+                else:
+                    doc = cls.__dict__.get("__doc__") or ""
+                    first = doc.strip().splitlines()[0].strip() if doc.strip() else ""
+                    bare = _bare_table_name(first)
+                    if bare is not None:
+                        out.append(
+                            f"{module.id}: {cls.__name__} names {bare} "
+                            "without the table annotation"
+                        )
+                continue
+            for table in tables:
                 if table in fields:
                     continue
                 if table in bodies:

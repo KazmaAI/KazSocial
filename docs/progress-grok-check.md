@@ -653,6 +653,18 @@ allows, and a refusal keeps that floor's id.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — a record names its table in two backticks
+
+A first line that names a table in prose or in quotation marks is refused,
+and so is a column map with no table. A value type that names no table is
+not a record. Codex 31 is settled.
+
+`test_a_record_without_the_table_annotation_is_refused` failed first: the
+check returned no problems.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
