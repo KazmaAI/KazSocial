@@ -547,6 +547,11 @@ CODES: dict[str, Code] = {
         'Add fixtures.SIGNED_WEBHOOK with the secret, the body, the timestamp and the headers.',
         'أضف fixtures.SIGNED_WEBHOOK بالسر والجسم والوقت والترويسات.',
     ),
+    'bound_action_off': Code(
+        'الملف يترك إجراء مربوطا متوقفا.',
+        'Turn that action\'s option on in the profile that binds it.',
+        'شغّل خيار ذلك الإجراء في الملف الذي يربطه.',
+    ),
     'accepts_webhook': Code(
         'وحدة بلا ويب هوك قبلت ويب هوك.',
         'Keep verify_webhook returning false. A polling or stream module does not accept a webhook.',

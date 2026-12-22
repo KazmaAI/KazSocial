@@ -385,6 +385,43 @@ def test_the_check_calls_a_stub_with_realistic_arguments(
         assert word in " ".join(_GUIDES[language].read_text(encoding="utf-8").split()), language
 
 
+def test_a_profile_that_leaves_its_bound_action_off_names_the_action_and_the_option(
+    starter,
+) -> None:
+    """Mastodon 11: the refusal names the action and the option, in both languages."""
+    from types import SimpleNamespace
+
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.testing.profiles import off_bound_actions
+
+    _cls, options = starter
+    entries = [
+        Registered(RegistryKind.OPTIONS, opt.id, "place.network", opt)
+        for opt in options.values()
+    ]
+    reply = Option(
+        "conversations.approval.reply", "conversations",
+        B("Reply", "رد"), "py:kazmax.modules.conversations.kinds:ACTION_KINDS",
+        action="conversations.reply",
+    )
+    entries.append(Registered(RegistryKind.OPTIONS, reply.id, "conversations", reply))
+    registries = Registries(tuple(entries))
+    profile = Profile(
+        "place.profile", B("Place", "مكان"), "1", "",
+        ("place.network",),
+        ("place.network", "place.publish", "place.reply"),
+        (), (), (), (),
+    )
+    module = SimpleNamespace(id="place.network", package="kazmax_place_network")
+    found = off_bound_actions(module, profile, {profile.id: profile}, registries)
+    assert len(found) == 1, found
+    item = found[0]
+    for text in (str(item), item.ar, item.do_en, item.do_ar):
+        assert "conversations.reply" in text, text
+        assert "conversations.approval.reply" in text, text
+
+
 def test_the_starter_profile_turns_on_every_bound_action_and_an_off_one_is_refused(
     starter,
 ) -> None:

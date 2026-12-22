@@ -7,12 +7,13 @@ and Arabic. The data file is ``profiles/<id>.toml``.
 
 from __future__ import annotations
 
+import importlib
 import re
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from kazmax.kernel.diagnostics import note, with_module
+from kazmax.kernel.diagnostics import Diagnostic, note, with_module
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
@@ -227,6 +228,61 @@ def _verdict(
     if not named and not on:
         found.append(note("turns_nothing_on", "A profile that turns nothing on is refused."))
     return found, on
+
+
+def off_bound_actions(
+    module: object,
+    profile: Profile,
+    profiles: Mapping[str, Profile],
+    registries: Registries,
+) -> list[Diagnostic]:
+    """A bound action whose option this profile leaves off, named in both languages.
+
+    The English, the Arabic and both remedies name the action and the option.
+    """
+    from kazmax.modules.profiles.ports import option_for_action
+
+    chain, broken = _chain(profile, profiles)
+    if broken:
+        return []
+    _named, options, _settings, _inputs = _merged(chain)
+    on = {option_id for option_id, flag in options.items() if flag}
+    package = getattr(module, "package", "")
+    try:
+        kinds = importlib.import_module(f"{package}.kinds")
+    except ImportError:
+        return []
+    found: list[Diagnostic] = []
+    seen: set[str] = set()
+    for item in getattr(kinds, "ACTION_METHODS", ()) or ():
+        if not (isinstance(item, tuple) and item):
+            continue
+        action = str(item[0])
+        if action in seen:
+            continue
+        seen.add(action)
+        option_id = option_for_action(registries, action)
+        if not isinstance(option_id, str) or option_id in on:
+            continue
+        en = (
+            f"Profile '{profile.id}' leaves action '{action}' off. "
+            f"Turn option '{option_id}' on."
+        )
+        ar = (
+            f"الملف '{profile.id}' يترك الإجراء '{action}' متوقفا. "
+            f"شغّل الخيار '{option_id}'."
+        )
+        do_en = (
+            f"Add '{option_id}' to options_on. It is the option for action '{action}'."
+        )
+        do_ar = (
+            f"أضف '{option_id}' إلى options_on. هو خيار الإجراء '{action}'."
+        )
+        found.append(Diagnostic(
+            en, "bound_action_off", ar, do_en, do_ar,
+            {"action": action, "option": option_id},
+        ))
+    return found
 
 
 def examine_profile(
@@ -511,6 +567,7 @@ def _profile_report(
             continue
         for item in examine_profile(profile, loaded, installed, registries):
             out.append(with_module(module.id, item))
+        out.extend(off_bound_actions(module, profile, loaded, registries))
         notices.extend(profile_notices(profile, loaded, installed, registries))
     return out, notices
 
