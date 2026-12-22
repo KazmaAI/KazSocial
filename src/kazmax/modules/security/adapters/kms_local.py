@@ -211,6 +211,16 @@ class LocalMasterKey(Adapter, KeyManagementPort):
 
     async def retire_version(self, ctx: Context, key_id: KeyId, version: int) -> None:
         async def work(session):
+            live = await session.fetch_value(
+                "select exists (select 1 from vault_secrets where tenant_id = %s "
+                "and encryption_key_id = %s and destroyed_at is null)",
+                (ctx.tenant_id, key_id),
+            )
+            if live is True:
+                raise ConfigError(
+                    "A live secret still uses this key version. "
+                    "الإصدار لا يزال مستعملا بسر حي.",
+                )
             await session.execute(
                 "update encryption_keys set status = 'retired', retired_at = now() "
                 "where tenant_id = %s and id = %s and version = %s "

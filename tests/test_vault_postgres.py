@@ -190,6 +190,51 @@ async def _first_uses(ready: SimpleNamespace) -> None:
     assert int(active) == 1
 
 
+def test_a_key_live_secrets_need_is_not_retired(ready: SimpleNamespace) -> None:
+    """A master key version is kept while one undestroyed secret still uses it."""
+    run(_retire(ready))
+
+
+async def _retire(ready: SimpleNamespace) -> None:
+    import pytest
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.ids import TenantId
+    from kazmax.modules.security.adapters.kms_local import LocalMasterKey
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazmax.modules.security.ports import KeyId, KeyPurpose, SecretValue
+
+    tenant = "00000000-0000-7000-8000-00000000e102"
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'vault-retire', 'Vault', 'خزنة', 'company') on conflict (id) do nothing"
+    )
+    ctx = Context(
+        tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="retire",
+    )
+    kms = LocalMasterKey({"database": ready.app, "master_key": bytes(range(32))})
+    vault = BuiltinVault({"database": ready.app, "master_key": bytes(range(32))})
+    ref = await vault.put(ctx, "retire-hold", SecretValue("kept"), purpose="channel")
+    row = await ready.app.transaction(ctx, lambda session: session.fetch_one(
+        "select v.encryption_key_id, k.version from vault_secrets v "
+        "join encryption_keys k on k.tenant_id = v.tenant_id and k.id = v.encryption_key_id "
+        "where v.secret_ref_id = %s",
+        (ref.id,),
+    ))
+    key_id, version = KeyId(row["encryption_key_id"]), int(row["version"])
+    with pytest.raises(ConfigError, match="مستعمل|used"):
+        await kms.retire_version(ctx, key_id, version)
+    await vault.destroy_version(ctx, ref, 1)
+    await kms.retire_version(ctx, key_id, version)
+    status = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select status from encryption_keys where id = %s", (key_id,),
+    ))
+    assert status == "retired"
+    assert await kms.list_versions(ctx, KeyPurpose.VAULT)
+
+
 def test_a_master_key_file_is_read_as_exactly_its_bytes(tmp_path) -> None:
     """A key that begins or ends with whitespace is kept; only one trailing newline is dropped."""
     from pathlib import Path
