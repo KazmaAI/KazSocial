@@ -21,7 +21,7 @@ calling it raises `NotWired`.
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 1 | 79 |
-| channels | 101 | 4 | 97 |
+| channels | 101 | 5 | 96 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 17 | 7 | 10 |
-| **all** | **2702** | **128** | **2574** |
+| **all** | **2702** | **129** | **2573** |
 
 ## core
 
@@ -1042,7 +1042,7 @@ calling it raises `NotWired`.
 | `channel.voice.speech_to_text` | Voice notes to text | تحويل الرسائل الصوتية إلى نص | stub | `py:kazmax.modules.channels.services.service:ChannelService.transcribe_voice` |
 | `channel.web` | Web chat | المحادثة عبر الويب | stub | `py:kazmax.modules.channels.adapters.web:WebChatChannel` |
 | `channel.webex` | Webex | ويبكس | stub | `py:kazmax.modules.channels.adapters.webex:WebexChannel` |
-| `channel.webhooks.receive` | Receive webhooks safely | استقبال خطافات الويب بأمان | stub | `py:kazmax.modules.channels.services.service:ChannelService.receive_webhook` |
+| `channel.webhooks.receive` | Receive webhooks safely | استقبال خطافات الويب بأمان | wired | `py:kazmax.modules.channels.services.service:ChannelService.receive_webhook` |
 | `channel.wecom` | WeCom (WeChat Work) | وي كوم (ويتشات للأعمال) | stub | `py:kazmax.modules.channels.adapters.wecom:WeComChannel` |
 | `channel.whatsapp` | WhatsApp (Cloud API) | واتساب (واجهة السحابة) | stub | `py:kazmax.modules.channels.whatsapp.adapters.whatsapp:WhatsAppChannel` |
 | `channel.zoom_chat` | Zoom Team Chat | دردشة فريق زوم | stub | `py:kazmax.modules.channels.adapters.zoom_chat:ZoomChatChannel` |

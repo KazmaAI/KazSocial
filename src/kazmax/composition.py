@@ -16,6 +16,11 @@ What the caller supplies:
 * ``registries`` and ``modules``: the registries and the installed modules,
   from ``registries_at_start(loader.find_modules())``.
 * ``secrets``: the secret store the adapters resolve vault references with.
+  When it is omitted, the built-in vault over ``database`` is built, reading
+  the declared local master key file at ``master_key_path``.
+* ``master_key_path``: the install's master key file
+  (``settings.secrets.master_key_path``); it also reaches every adapter built
+  from the modules.
   Each adapter also gets ``config["settings"]``, which reads its organisation's
   applied settings (``SettingReader``), scoped to the adapter's module.
 * ``models``: the chat model the drafting service asks.
@@ -49,8 +54,14 @@ from datetime import datetime
 
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.modules.agent.services.drafting import DraftingService
-from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazmax.modules.channels.adapters.store_postgres import (
+    PostgresChannelLinks,
+    PostgresChannelOutbox,
+    PostgresChannelStore,
+)
+from kazmax.modules.channels.ports import ChannelConnection
 from kazmax.modules.channels.services.desk import ApprovalDesk
+from kazmax.modules.channels.services.service import ChannelService
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.services.private import PrivateTextService
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
@@ -69,6 +80,7 @@ from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,8 +90,13 @@ class RuntimeNeeds:
     database: object
     registries: object
     modules: Sequence[object]
-    secrets: object
     models: object
+    #: The secret store. The built-in vault over ``database`` and
+    #: ``master_key_path`` is built when it is omitted.
+    secrets: object | None = None
+    #: The declared local master key file (``settings.secrets.master_key_path``):
+    #: it reaches the built vault and every adapter built from the modules.
+    master_key_path: str | None = None
     policies: object | None = None
     moderation: object | None = None
     http: object | None = None
@@ -135,6 +152,10 @@ class DeskDirectory:
         """A connection the caller supplied, before storage has it."""
         return self._bind(connection, owner=None)
 
+    async def for_connection(self, ctx, connection: ChannelConnection) -> ApprovalDesk:
+        """The desk of one routed connection (its store already read it for this organisation)."""
+        return self._bind(connection, owner=str(ctx.tenant_id))
+
     def set_cards_changed(self, callback) -> None:
         """Every desk, now and later, tells the flow loop that reviewers changed."""
         self._cards_changed = callback
@@ -160,14 +181,18 @@ class DeskDirectory:
 
     async def _stored(self, ctx) -> tuple[ApprovalDesk, ...]:
         """This organisation's active connections, read now."""
+        from kazmax.modules.channels.adapters.store_postgres import (
+            CONNECTION_COLUMNS,
+            connection_from_row,
+        )
+
         transaction = getattr(self._database, "transaction", None)
         if transaction is None:
             return tuple(self._desks.values())
 
         async def work(session):
             return await session.fetch_all(
-                "select id, kind, name, workspace_id, status, bot_token_ref_id, "
-                "signing_secret_ref_id from channel_connections "
+                f"select {CONNECTION_COLUMNS} from channel_connections "
                 "where tenant_id = %s and status = 'active' order by created_at, id",
                 (ctx.tenant_id,),
             )
@@ -177,16 +202,7 @@ class DeskDirectory:
         found = []
         seen = set()
         for row in rows:
-            refs = {}
-            if row["bot_token_ref_id"]:
-                refs["bot_token"] = f"secret://{row['bot_token_ref_id']}"
-            if row["signing_secret_ref_id"]:
-                refs["webhook_secret"] = f"secret://{row['signing_secret_ref_id']}"
-            connection = ChannelConnection(
-                id=ChannelConnectionId(row["id"]), kind=str(row["kind"]),
-                name=str(row["name"]), adapter=str(row["kind"]),
-                workspace_id=row["workspace_id"], secret_refs=refs, enabled=True,
-            )
+            connection = connection_from_row(row)
             found.append(self._bind(connection, owner))
             seen.add(str(row["id"]))
         for key, held in list(self._owners.items()):
@@ -283,6 +299,10 @@ class Runtime:
     worker: RuntimeWorker
     directory: DeskDirectory
     maintenance: object
+    #: The one channel service: webhooks in, by their routed connection.
+    channels: object
+    #: Chat connections, read and written the one way.
+    connections: object
     started: bool = False
 
     @property
@@ -330,14 +350,24 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     ``start``/``stop`` run it.
     """
     config = {"database": needs.database}
+    secrets = needs.secrets
+    if secrets is None:
+        from kazmax.modules.security.adapters.vault import BuiltinVault
+
+        secrets = BuiltinVault({
+            "database": needs.database, "master_key_path": needs.master_key_path,
+        })
     registry = needs.registry
     if registry is None:
-        registry = build_registry(needs.modules, needs.registries, {
+        adapter_config: dict[str, object] = {
             "database": needs.database,
             "http": needs.http if needs.http is not None else PinnedHttpClient(),
-            "secrets": needs.secrets,
+            "secrets": secrets,
             "allow_private": needs.allow_private,
-        })
+        }
+        if needs.master_key_path is not None:
+            adapter_config["master_key_path"] = needs.master_key_path
+        registry = build_registry(needs.modules, needs.registries, adapter_config)
     store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
@@ -365,6 +395,15 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     )
     for connection in needs.connections:
         directory.seed(connection)
+    tenant_routes = PostgresTenantRoutes(config)
+    channel_store = PostgresChannelStore({
+        "database": needs.database, "routes": tenant_routes,
+        "registries": needs.registries,
+    })
+    channel_service = ChannelService(
+        channel_store, PostgresChannelLinks(config), PostgresChannelOutbox(config),
+        {}, desks=directory,
+    )
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
         directory, registry, modules=needs.modules,
@@ -384,7 +423,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         database=needs.database, registry=registry, store=store, journal=journal,
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
         flow=flow, host=host, worker=worker, directory=directory,
-        maintenance=maintenance,
+        maintenance=maintenance, channels=channel_service, connections=channel_store,
     )
 
 

@@ -43,11 +43,19 @@ class LocalMasterKey(Adapter, KeyManagementPort):
                 "المفتاح الرئيسي المحلي يحتاج ملفا خارج مجلد البيانات.",
             )
         try:
-            key = Path(str(named)).read_bytes().strip()
+            raw = Path(str(named)).read_bytes()
         except OSError as exc:
             raise ConfigError(
                 "The local master key file could not be read. تعذّرت قراءة ملف المفتاح الرئيسي.",
             ) from exc
+        # The key is exactly its bytes. Only one trailing line ending of a
+        # longer file is dropped; a whitespace byte inside the 32 is part of it.
+        key = raw
+        if len(raw) > _KEY_BYTES:
+            if raw.endswith(b"\r\n"):
+                key = raw[:-2]
+            elif raw.endswith(b"\n"):
+                key = raw[:-1]
         if len(key) != _KEY_BYTES:
             raise ConfigError(
                 "The local master key must be 32 bytes. يجب أن يكون المفتاح الرئيسي 32 بايت.",
@@ -96,7 +104,16 @@ class LocalMasterKey(Adapter, KeyManagementPort):
         )
 
     async def _active(self, session, ctx, purpose: KeyPurpose):
-        """The active key row for this purpose, made if there is none."""
+        """The active key row for this purpose, made if there is none.
+
+        One transaction at a time per organisation and purpose: two first uses
+        at once make one key, and two rotations give two versions in order,
+        instead of a unique violation from the database.
+        """
+        await session.fetch_value(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"kazmax-kms:{ctx.tenant_id}:{purpose.value}",),
+        )
         row = await session.fetch_one(
             "select id, version, purpose, status, provider, created_at from encryption_keys "
             "where tenant_id = %s and purpose = %s and status = 'active'",
@@ -194,6 +211,16 @@ class LocalMasterKey(Adapter, KeyManagementPort):
 
     async def retire_version(self, ctx: Context, key_id: KeyId, version: int) -> None:
         async def work(session):
+            live = await session.fetch_value(
+                "select exists (select 1 from vault_secrets where tenant_id = %s "
+                "and encryption_key_id = %s and destroyed_at is null)",
+                (ctx.tenant_id, key_id),
+            )
+            if live is True:
+                raise ConfigError(
+                    "A live secret still uses this key version. "
+                    "الإصدار لا يزال مستعملا بسر حي.",
+                )
             await session.execute(
                 "update encryption_keys set status = 'retired', retired_at = now() "
                 "where tenant_id = %s and id = %s and version = %s "
