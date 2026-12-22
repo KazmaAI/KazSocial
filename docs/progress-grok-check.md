@@ -628,6 +628,18 @@ still is. Codex 20 is settled.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — terms are an https page and a date
+
+A network profile's notice needs both languages, a day and a year, and an
+`https://` page. The check cannot prove the page is the platform's. Both
+guides say a person confirms it. Codex 32 and Third 37 are settled.
+
+`test_terms_need_an_https_page_and_a_date` and
+`test_a_profile_that_uses_a_network_must_turn_its_option_on`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

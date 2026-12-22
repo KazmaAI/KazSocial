@@ -137,13 +137,10 @@ def _terms_sentences(
     )
     if not uses:
         return []
-    for notice in notices:
-        text = getattr(notice, "text", None)
-        source = str(getattr(notice, "source", "") or "")
-        en = str(getattr(text, "en", "") or "")
-        ar = str(getattr(text, "ar", "") or "")
-        if en and ar and en != ar and source:
-            return []
+    from kazmax.kernel.registry import terms_notice_ready
+
+    if terms_notice_ready(notices):
+        return []
     return ["A profile that turns a network on must record the platform terms."]
 
 

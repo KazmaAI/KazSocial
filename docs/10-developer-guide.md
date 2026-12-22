@@ -780,7 +780,10 @@ and a pure helper stay out. An option that is still a stub may be listed.
 Applying the profile, examining it before the write, and the module check
 each name that option in English and Arabic. The code is `option_not_wired`.
 The notice is not a refusal. The capability is not in force until the option
-is wired.
+is wired. A profile that turns a network on records the platform's terms in
+both languages, with the date they were read and an `https://` page. The
+check can see that the page is well formed and that a date is written. It
+cannot prove the page is the platform's own. A person confirms that.
 
 ### Turning the module on
 

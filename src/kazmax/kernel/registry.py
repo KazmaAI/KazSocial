@@ -209,6 +209,32 @@ def _prefix_overlaps(modules: Sequence[ModuleInfo]) -> list[str]:
     return sorted(set(out))
 
 
+_TERMS_DAY = re.compile(r"(?<!\d)(?:[1-9]|[12]\d|3[01])(?!\d)")
+_TERMS_YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+
+
+def terms_notice_ready(notices: Sequence[object]) -> bool:
+    """A network's terms notice has both languages, an https page, and a date.
+
+    The check cannot prove the page is the platform's own. A person confirms that.
+    """
+    from urllib.parse import urlparse
+
+    for notice in notices:
+        text = getattr(notice, "text", None)
+        source = str(getattr(notice, "source", "") or "").strip()
+        en = str(getattr(text, "en", "") or "")
+        ar = str(getattr(text, "ar", "") or "")
+        page = urlparse(source)
+        dated = (
+            _TERMS_DAY.search(en) is not None and _TERMS_YEAR.search(en) is not None
+            and _TERMS_DAY.search(ar) is not None and _TERMS_YEAR.search(ar) is not None
+        )
+        if en and ar and en != ar and dated and page.scheme == "https" and page.hostname:
+            return True
+    return False
+
+
 def unwired_option_notices(
     option_ids: Sequence[str], registries: Registries,
 ) -> list[Diagnostic]:

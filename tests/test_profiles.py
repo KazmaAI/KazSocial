@@ -248,6 +248,61 @@ _UNWIRED_GOVERNMENT = (
 )
 
 
+def test_terms_need_an_https_page_and_a_date() -> None:
+    """A network profile's terms need both languages, an https page, and a date.
+
+    A file path is not a page. The check cannot prove the page is the
+    platform's own. A person confirms that. The guide says so.
+    """
+    settings = (
+        ("governor.public_approval", "none"),
+        ("governor.circuit.default", "open"),
+    )
+    dated = Notice(
+        B("Read on 16 December 2026.", "تاريخ القراءة 16 ديسمبر 2026."),
+        "https://docs.x.com/developer-guidelines",
+    )
+    path = Notice(
+        B("Read on 16 December 2026.", "تاريخ القراءة 16 ديسمبر 2026."),
+        "docs/08-modules.md",
+    )
+    undated = Notice(
+        B("The terms were read.", "قُرئت الشروط."),
+        "https://docs.x.com/developer-guidelines",
+    )
+    base = dict(
+        modules=("networks.x",),
+        options_on=("x.network", "conversations.approval.reply"),
+        settings=settings,
+    )
+    assert _codes(_profile(notices=(path,), **base)) == ["platform_terms"]
+    assert _codes(_profile(notices=(undated,), **base)) == ["platform_terms"]
+    assert _codes(_profile(notices=(dated,), **base)) == []
+
+
+def test_a_profile_that_uses_a_network_must_turn_its_option_on() -> None:
+    """Using a network without its network option is refused."""
+    profile = _profile(
+        modules=("networks.x",),
+        options_on=("conversations.approval.reply",),
+        settings=(
+            ("governor.public_approval", "none"),
+            ("governor.circuit.default", "open"),
+        ),
+        notices=(Notice(
+            B("Read on 16 December 2026.", "تاريخ القراءة 16 ديسمبر 2026."),
+            "https://docs.x.com/developer-guidelines",
+        ),),
+    )
+    assert any("x.network" in item for item in _codes(profile) or [""]) or any(
+        "must turn" in item for item in [
+            problem.message.en for problem in examine(
+                profile, {}, _MODULES, _REGISTRIES,
+            )[0]
+        ]
+    )
+
+
 def test_an_unwired_option_is_a_notice_not_a_refusal() -> None:
     """Retention and legal holds are named, and the profile is still applied.
 
