@@ -7958,7 +7958,10 @@ async def _bounded_retries(ready: SimpleNamespace) -> None:
         )
         claim = await store.claim_intake_work(ctx, account, ())
         assert claim is not None, attempt
-        before = datetime.now(timezone.utc)
+        # The store sets the wait by the database's clock, so that clock measures it.
+        before = await ready.app.transaction(
+            ctx, lambda session: session.fetch_value("select clock_timestamp()"),
+        )
         status = await store.release_intake_work(ctx, claim, error=f"boom-{attempt}")
         row = await ready.app.transaction(ctx, lambda session: session.fetch_one(
             "select status, attempts, next_attempt_at, last_error from conv_intake_work "
