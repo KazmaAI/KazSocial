@@ -604,6 +604,99 @@ def _webhook_problems(
     return out
 
 
+def _annotated_return(cls: type, name: str) -> object:
+    """The port's declared return, walking past an override that declares none."""
+    import typing
+
+    for base in cls.__mro__:
+        func = base.__dict__.get(name)
+        if isinstance(func, (staticmethod, classmethod)):
+            func = func.__func__
+        if not callable(func):
+            continue
+        notes = getattr(func, "__annotations__", {})
+        if "return" not in notes:
+            continue
+        try:
+            return typing.get_type_hints(func).get("return", inspect.Signature.empty)
+        except Exception:  # noqa: BLE001 - an unresolved note is still a name
+            raw = notes["return"]
+            if raw is None or raw == "None":
+                return type(None)
+            return raw if isinstance(raw, (type, str)) else inspect.Signature.empty
+    return inspect.Signature.empty
+
+
+def _result_label(expected: object) -> str:
+    """A short name for a return annotation."""
+    import types
+    import typing
+
+    if expected is type(None):
+        return "None"
+    name = getattr(expected, "__name__", None)
+    if isinstance(name, str) and name:
+        return name
+    origin = typing.get_origin(expected)
+    if origin is typing.Union or origin is types.UnionType:
+        return " | ".join(_result_label(item) for item in typing.get_args(expected))
+    if isinstance(expected, str) and expected:
+        return expected
+    return "the port result"
+
+
+def _result_matches(result: object, expected: object) -> bool:
+    """Whether *result* is the port's declared return type."""
+    import types
+    import typing
+
+    if expected is type(None) or expected is None:
+        return result is None
+    if isinstance(expected, str):
+        head = expected.split("[", 1)[0].split("|", 1)[0].strip()
+        return type(result).__name__ == head
+    origin = typing.get_origin(expected)
+    if origin is typing.Union or origin is types.UnionType:
+        return any(_result_matches(result, item) for item in typing.get_args(expected))
+    if isinstance(origin, type):
+        return isinstance(result, origin)
+    if isinstance(expected, type):
+        return isinstance(result, expected)
+    return result is not None
+
+
+def _expects_sent_message(expected: object) -> bool:
+    """True when the port says the result is a sent message."""
+    import types
+    import typing
+
+    if expected == "SentMessage" or getattr(expected, "__name__", "") == "SentMessage":
+        return True
+    origin = typing.get_origin(expected)
+    if origin is typing.Union or origin is types.UnionType:
+        return any(_expects_sent_message(item) for item in typing.get_args(expected))
+    return False
+
+
+def _wired_result_problems(where: str, name: str, cls: type, result: object) -> list[str]:
+    """A wired method returns the port's type. A sent message has an external id."""
+    expected = _annotated_return(cls, name)
+    if expected is inspect.Signature.empty:
+        if result is None:
+            return [f"{where}.{name}: a wired method returned nothing"]
+        return []
+    if not _result_matches(result, expected):
+        got = "nothing" if result is None else type(result).__name__
+        label = _result_label(expected)
+        return [f"{where}.{name}: a wired method returned {got}, not {label}"]
+    if not _expects_sent_message(expected):
+        return []
+    external = getattr(result, "external_id", None)
+    if isinstance(external, str) and external.strip():
+        return []
+    return [f"{where}.{name}: a wired method returned SentMessage without an external id"]
+
+
 def stub_problems(
     adapters: Iterable[type[Adapter]], options: dict[str, Option], issue: object = None,
 ) -> list[str]:
@@ -614,8 +707,10 @@ def stub_problems(
     recording HTTP client and the safe config keys its module reads, and with
     present arguments, so a send is reachable. A stub raises ``NotWired`` for
     its option id and does not call HTTP first. A method whose own option is
-    wired, or whose class option is wired, may return. A request recorded
-    before ``NotWired`` is a problem either way.
+    wired, or whose class option is wired, returns the port's result type.
+    A sent message carries a non-empty external id. A request recorded
+    before ``NotWired`` is a problem either way. A method that is not wired
+    may still raise ``NotWired``.
     """
     out = []
     loop = asyncio.new_event_loop()
@@ -680,6 +775,8 @@ def stub_problems(
                             out.extend(_webhook_problems(loop, method, where, issue))
                     elif not wired:
                         out.append(f"{where}.{name}: returned instead of raising NotWired")
+                    else:
+                        out.extend(_wired_result_problems(where, name, cls, result))
     finally:
         loop.close()
     return out

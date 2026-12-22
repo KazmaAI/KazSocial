@@ -878,6 +878,122 @@ def test_a_wired_method_that_raises_not_wired_is_refused(tmp_path: Path) -> None
     assert any("a wired method raised NotWired" in item for item in found), found
 
 
+def test_a_wired_reply_that_raises_for_its_own_action_is_refused(tmp_path: Path) -> None:
+    """The probe calls reply as conversations.reply. The module's own action still has to finish.
+
+    A method that is not wired may raise NotWired. This reply is wired, and it
+    raises only when the permit names sample.reply.
+    """
+    package = "kx_wired_action"
+    _network(tmp_path, package)
+    _actions(tmp_path, package, action="sample.reply")
+    kinds = tmp_path / package / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + '\nACTION_KINDS = (Declaration("sample.reply", B("Reply", "رد")),)\n'
+        + 'PUBLIC_ACTIONS = (Declaration("sample.reply", B("Reply", "رد")),)\n',
+        encoding="utf-8",
+    )
+    options = tmp_path / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    text = text.replace(
+        ")\n",
+        "    Option(\"sample.reply\", \"sample.network\", B(\"Reply\", \"رد\"),\n"
+        f"           \"py:{package}.adapters.network:SampleNetwork.reply\",\n"
+        "           status=Status.WIRED, action=\"sample.reply\"),\n)\n",
+        1,
+    )
+    options.write_text(text, encoding="utf-8")
+    reply = (
+        "        from uuid import uuid4\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        if getattr(permit, \"action\", \"\") == \"sample.reply\":\n"
+        "            raise RuntimeError(\"broke\")\n"
+        "        return EffectResult(Outcome.DONE, uuid4())\n"
+    )
+    # fetch_new stays unwired, so NotWired is still a complete answer for it.
+    _bodies(tmp_path, package, "        not_wired(self.option_id)\n", reply)
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any(
+        "sample.reply" in item and "reply" in item and "RuntimeError" in item
+        for item in found
+    ), found
+
+
+def test_a_wired_card_that_returns_nothing_is_refused(tmp_path: Path) -> None:
+    """A wired send_card has to return the port's sent message, with an external id."""
+    package = "kx_wired_card"
+    _channel(tmp_path, package)
+    options = tmp_path / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    text = text.replace(
+        ")\n",
+        "    Option(\"sample.send_card\", \"sample.channel\", B(\"Card\", \"بطاقة\"),\n"
+        f"           \"py:{package}.adapters.channel:SampleChannel.send_card\",\n"
+        "           status=Status.WIRED),\n)\n",
+        1,
+    )
+    options.write_text(text, encoding="utf-8")
+    adapter = tmp_path / package / "adapters" / "channel.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace(
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        not_wired(self.option_id)",
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        return None",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.channel")
+    found = channel_problems(module, installed)
+    assert any("send_card" in item and "SentMessage" in item for item in found), found
+
+
+def test_a_wired_card_without_an_external_id_is_refused(tmp_path: Path) -> None:
+    """A sent card the caller can see carries a non-empty external id."""
+    package = "kx_wired_card_id"
+    _channel(tmp_path, package)
+    options = tmp_path / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    text = text.replace(
+        ")\n",
+        "    Option(\"sample.send_card\", \"sample.channel\", B(\"Card\", \"بطاقة\"),\n"
+        f"           \"py:{package}.adapters.channel:SampleChannel.send_card\",\n"
+        "           status=Status.WIRED),\n)\n",
+        1,
+    )
+    options.write_text(text, encoding="utf-8")
+    adapter = tmp_path / package / "adapters" / "channel.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace(
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        not_wired(self.option_id)",
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        from kazmax.modules.channels.ports import SentMessage\n"
+            "        return SentMessage(external_id=\"\", chat_id=\"harbour-chat\")",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.channel")
+    found = channel_problems(module, installed)
+    assert any("send_card" in item and "external id" in item for item in found), found
+
+
 def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
     _network(tmp_path, "kx_wired_err")
     _wire_methods(tmp_path, "kx_wired_err", ("fetch_new",))

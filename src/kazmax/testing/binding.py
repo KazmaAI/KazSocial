@@ -2,9 +2,8 @@
 
 The arguments are the port's own types, with realistic values. A module cannot
 recognise the check by a stand-in type. A result that is not the port's result
-is a problem. ``NotWired`` from a stub is not, and neither is an exception
-from inside a wired method: that method still has to work, which is a separate
-check.
+is a problem. ``NotWired`` from a method that is not wired is not. A wired
+method has to finish: an exception names the action and the method.
 """
 
 from __future__ import annotations
@@ -270,6 +269,29 @@ def _action_problems(
     return ready
 
 
+def _method_is_wired(adapter: object, name: str, registries: object) -> bool:
+    """True when this method's option is wired, or the class option is."""
+    from kazmax.kernel.options import Option, Status
+    from kazmax.kernel.registry import RegistryKind
+    from kazmax.options.gates import _method_wired
+
+    options: dict[str, Option] = {}
+    for entry in getattr(registries, "entries", ()):
+        kind = getattr(entry, "kind", None)
+        value = getattr(entry, "value", None)
+        if kind is RegistryKind.OPTIONS and isinstance(value, Option):
+            options[entry.id] = value
+    cls = type(adapter)
+    opt = options.get(getattr(cls, "option_id", ""))
+    class_wired = opt is not None and opt.status is Status.WIRED
+    return _method_wired(cls, name, options, class_wired)
+
+
+def _wired_failure(module_id: str, action: str, method: str, exc: BaseException) -> str:
+    """One line naming the action, the method and the exception."""
+    return f"{module_id}: {action} {method} a wired method raised {type(exc).__name__}"
+
+
 def _load_anchor(anchor: str) -> object:
     import importlib
 
@@ -345,7 +367,8 @@ async def _drive(
             if not any("fetch_new returned" in item for item in out):
                 out.append(f"{module.id}: fetch_new returned its own type, not FetchResult")
         except Exception:
-            # stub_problems reports a wired method that raises. The drive must not abort.
+            # An unwired fetch may raise NotWired, which is handled above.
+            # The drive still runs the module's own actions.
             pass
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
@@ -369,22 +392,29 @@ async def _drive(
                 tenant, action, network_id, str(account.id), str(interaction.id),
                 content_digest(content.text),
             )
+            wired = _method_is_wired(adapter, method, registries)
             covered = None
             try:
                 covered = await perform_network(
                     guard, method, role, ctx, permit, interaction, interaction.person_id,
                     content, conversations,
                 )
-            except NotWired:
-                pass
+            except NotWired as exc:
+                if wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
             except PolicyRefused as exc:
                 if getattr(exc, "policy_id", "") == "runtime.dispatch":
                     out.append(f"{module.id}: {method} is not on the adapter")
+                elif wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
             except TypeError as exc:
                 if "positional" in str(exc) or "argument" in str(exc):
                     out.append(f"{module.id}: {method} does not match role {role}")
-            except Exception:
-                pass
+                elif wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
+            except Exception as exc:
+                if wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
             if isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE:
                 out.append(
                     f"{module.id}: {method} does not complete against its own simulator "

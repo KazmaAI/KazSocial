@@ -5,8 +5,8 @@ docs/09-progress.md or docs/08-modules.md.
 
 ## Where we are
 
-Branch `grok-check`. Group 3 is done. Group 4: Third 22 and Third 23 are
-committed. Third 24 is next.
+Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
+are committed. Third 25 is next.
 
 ## What was built
 
@@ -113,6 +113,7 @@ not regenerated.
 | Third 36 | settled | test_add_module_reports_the_committed_options |
 | Third 22 | settled | test_a_plugin_that_claims_another_modules_action_is_refused |
 | Third 23 | settled | test_an_advertised_action_without_a_binding_is_refused, test_a_reply_bound_to_a_person_is_refused, test_a_publish_bound_to_an_external_id_is_refused |
+| Third 24 | settled | test_a_wired_reply_that_raises_for_its_own_action_is_refused, test_a_wired_card_that_returns_nothing_is_refused, test_a_wired_card_without_an_external_id_is_refused |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -165,44 +166,79 @@ containers, and each passed when run alone. `gen_catalog.py --check` passed.
 No test assertion was loosened. The line-wrap only splits two asserts so
 they fit the 100-character line.
 
+### Third 24 — a wired method has to finish as the port describes
+
+Commit: the commit that records a wired method's own failure.
+
+A method is wired when its own option is wired, and otherwise when the class
+option is. That is the same rule as `stub_problems`. A method that is not
+wired may still raise `NotWired`. A wired method has to complete.
+
+The probe still permits a call as `conversations.reply`. The drive calls the
+module's own action. An unexpected exception there is
+`{module}: {action} {method} a wired method raised {Type}`. It is not also
+reported as a permit the method accepted. A wired return has to be the port's
+declared result. The annotation is taken from the port when the override
+declares none. `send_card` returns `SentMessage` with a non-empty external
+id. `EffectResult.external_id` stays optional: the port says it is present
+only when the other side gave one.
+
+Choice: the type check runs for every wired method, built-in and outside.
+`test_every_stub_raises_not_wired_with_its_id` stayed empty, so no built-in
+wired method returns the wrong type to the probe. No starter failed.
+
+The three new tests failed first. Each check returned no problems.
+
+Affected tests run: 203 passed
+(outside conformance 45, gates 37, kernel gates 41, settlement 3, doc paths 5,
+check step 12 24, intelligence contracts 9, module template 39). The schema
+loaded. `scripts/gen_catalog.py --check` passed. No option was added. No test
+assertion was loosened.
+
 ## Where the next starts
 
-Third 24. A wired method that raises, and a wired `send_card` that
-returns None, pass because the exercise swallows the error. Require one
-successful call, the port's result type, and simulator-visible behaviour.
-4. Third 25. A verifier that returns False for every request passes. Require
-   a module-owned signed fixture: accept it, reject an altered body, a wrong
-   secret and a stale time, and parse the event. The result must be a real
-   boolean.
-5. Third 26. The deletion proof treats any insert error as protection, and
-   it skips every column ending in `_ref` and every foreign-key column. No
-   name is an exemption by itself. Only a closed list, an enum, or a CHECK
-   that limits a reference to a form such as `secret://` is. Build an insert
-   that succeeds without a tombstone, repeat it under deletion, and classify
-   that refusal. Test a kind-only change on its own, with another account
-   holding the same external id.
-6. Third 27. The row-security proof never changes a visible row's tenant,
-   and the insert probe accepts an error class used for other refusals.
-   Reassign the tenant of an owned row and read both tenants. Insert
-   successfully as the probe role into the same tenant. Read enablement and
-   forced status from the catalogue.
-7. Third 37. Profile success does not prove the network can run. Reject a
-   profile that names a reply, a floor and a table without the network
-   option, and a network plus an approval with no bound action. Exclude
-   floors and tables from ordinary choices. Require the platform-term
-   evidence the guide promises.
-8. Third 38. The migration inventory reads only `public`. Inventory every
-   non-system schema with schema-qualified names. Define the supported
-   relation types and reject an unsupported schema or an unaccounted
-   relation. Read the real row-security flags.
-9. Third 39. `start` and the check do not share one validator. `start`
-   checks the request window; the check does not. The signature check
-   ignores kinds and changed defaults. A network manifest at layer 7 is
-   accepted. One non-mutating readiness validator for both. Compare
-   signatures by the calls they accept. Enforce the documented layer.
-10. Third 40. Every problem carries a code with its own English and Arabic
-    text at the source, an index of the codes, and a test of each. Stop
-    matching English substrings.
+Third 25. A verifier that returns False for every request passes. Require
+a module-owned signed fixture: accept it, reject an altered body, a wrong
+secret and a stale time, and parse the event. The result must be a real
+boolean.
+
+Third 26. The deletion proof treats any insert error as protection, and
+it skips every column ending in `_ref` and every foreign-key column. No
+name is an exemption by itself. Only a closed list, an enum, or a CHECK
+that limits a reference to a form such as `secret://` is. Build an insert
+that succeeds without a tombstone, repeat it under deletion, and classify
+that refusal. Test a kind-only change on its own, with another account
+holding the same external id.
+
+Third 27. The row-security proof never changes a visible row's tenant,
+and the insert probe accepts an error class used for other refusals.
+Reassign the tenant of an owned row and read both tenants. Insert
+successfully as the probe role into the same tenant. Read enablement and
+forced status from the catalogue.
+
+Third 37. Profile success does not prove the network can run. Reject a
+profile that names a reply, a floor and a table without the network
+option, and a network plus an approval with no bound action. Exclude
+floors and tables from ordinary choices. Require the platform-term
+evidence the guide promises.
+
+Third 38. The migration inventory reads only `public`. Inventory every
+non-system schema with schema-qualified names. Define the supported
+relation types and reject an unsupported schema or an unaccounted
+relation. Read the real row-security flags.
+
+Third 39. `start` and the check do not share one validator. `start`
+checks the request window; the check does not. The signature check
+ignores kinds and changed defaults. A network manifest at layer 7 is
+accepted. One non-mutating readiness validator for both. Compare
+signatures by the calls they accept. Enforce the documented layer.
+Do not edit a forbidden file. If the validator has to live in one, record
+that here and go on.
+
+Third 40. Every problem carries a code with its own English and Arabic
+text at the source, an index of the codes, and a test of each. Stop
+matching English substrings, including the `owner=` and `claimant=` fields
+parsed out of text in `testing/support.py`: pass those as fields.
 
 Files: `src/kazmax/testing`, `src/kazmax/options/gates.py`,
 `src/kazmax/kernel/gates.py`, `tests/test_outside_conformance.py`,
