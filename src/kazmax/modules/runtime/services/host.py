@@ -64,7 +64,11 @@ class Host:
         )
 
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
-        """Verify a webhook, parse it, and store it. A bad signature stores nothing."""
+        """Verify a webhook, parse it, and store it. A bad signature stores nothing.
+
+        When it cannot tell, such as a database fault, it raises: the route
+        answers with a retryable error, so the platform delivers it again.
+        """
         account = await self._conversations.get_account(ctx, account_id)
         mode = self._guard(str(account.network))
         if mode != "webhook":

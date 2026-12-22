@@ -143,3 +143,41 @@ def test_a_profile_read_error_keeps_the_message_and_retries(ready) -> None:
         assert len(flows.ran) == 1
 
     run(scenario())
+
+
+class _Webhook(_Registry):
+    """A webhook network that reports the items it was given."""
+
+    def __init__(self, items) -> None:
+        super().__init__(self)
+        self.items = items
+
+    def intake(self, network_id: str) -> str:
+        del network_id
+        return "webhook"
+
+    async def verify_webhook(self, headers, body) -> bool:
+        del headers, body
+        return True
+
+    async def receive(self, headers, body):
+        del headers, body
+        return tuple(self.items)
+
+
+def test_a_webhook_that_could_not_be_stored_is_not_accepted(ready) -> None:
+    """The same swallowed error answered success, so the platform never delivered it again."""
+
+    async def scenario() -> None:
+        ctx, store, account = await _org(ready)
+        hook = _Webhook((_item("hook-1"),))
+        async with _profile_reads_time_out(ready, ctx) as slow:
+            with pytest.raises(Exception) as raised:
+                await Host(hook, slow, _Flows()).webhook(ctx, account, {}, b"{}")
+        assert "private question" not in str(raised.value)
+        assert await _work_row(ready, ctx, "hook-1") == ""
+        # The platform delivers it again, and it is stored.
+        await Host(hook, store, _Flows()).webhook(ctx, account, {}, b"{}")
+        assert await _work_row(ready, ctx, "hook-1") == "a made-up private question|pending|0"
+
+    run(scenario())

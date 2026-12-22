@@ -484,6 +484,18 @@ from a platform event to a flow run:
    order. The flow drafts, asks the governor, and dispatches the action
    through the effect journal.
 
+**Closed is not the same as could not tell.** `Host.webhook` returns when the
+batch is stored, or when it is refused for good: a signature that does not
+verify, an account that is not connected, a module or an option that is off.
+When it could not tell, for example a database fault while it read the
+account, the profile or the cursor, or while it stored, it raises. The route
+then answers with a retryable error (HTTP 503), never with success and never
+with a permanent refusal, so the platform delivers the event again. A
+`verify_webhook` or `receive` that cannot finish raises too; it does not
+return `False` or `()` for a fault. `Host.poll` raises the same way and keeps
+the cursor. A stored message whose account cannot be read keeps its text: the
+claim goes back with an increasing wait.
+
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
 
