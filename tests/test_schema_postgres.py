@@ -2211,6 +2211,9 @@ def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema:
         insert into conv_inbox_items (id, tenant_id, account_id, interaction_id, received_at)
             values ('00000000-0000-7000-8000-00000000026c', '{_TENANT}', '{_ACCOUNT}',
                     '00000000-0000-7000-8000-00000000026b', now());
+        insert into conv_intake_work (id, tenant_id, account_id, interaction_id, status, queued_at)
+            values ('00000000-0000-7000-8000-0000000002c0', '{_TENANT}', '{_ACCOUNT}',
+                    '00000000-0000-7000-8000-00000000026b', 'pending', now());
         insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
             values ('00000000-0000-7000-8000-000000000271', '{_TENANT}', '{_ACCOUNT}',
                     'post-del', 'acct', 'hello');
@@ -2358,6 +2361,9 @@ def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema:
                   where id = '00000000-0000-7000-8000-00000000027a') <> 'kept' then 'other-tenant'
             when (select text from conv_interactions
                   where id = '00000000-0000-7000-8000-00000000029f') <> '' then 'late-text'
+            when (select status from conv_intake_work
+                  where id = '00000000-0000-7000-8000-0000000002c0') <> 'cancelled'
+                then 'work-not-cancelled'
             else 'ok' end;
     """)
     assert result == "ok"

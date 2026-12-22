@@ -22,6 +22,10 @@ Contract:
 * ``stop()`` runs no new unit. It waits a bounded time for the current unit,
   then cancels it and gives its claim back.
 
+A unit also runs the maintenance job the worker was given, once per
+organisation (the runtime passes the clearing of expired private text), so no
+request path does that work.
+
 Every organisation is served on its own: a failure in one sets it aside with
 an increasing delay and the pass goes on with the rest.
 """
@@ -78,7 +82,7 @@ class RuntimeWorker:
     def __init__(
         self, host, flows, *, organisations=(), clock=None, lease_s: float = 60.0,
         tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S, idle_s: float | None = None,
-        max_units: int | None = None,
+        max_units: int | None = None, maintenance=None,
     ) -> None:
         from kazmax.modules.runtime.settings import idle_seconds, units_at_once
 
@@ -90,6 +94,9 @@ class RuntimeWorker:
         self._stop_timeout_s = stop_timeout_s
         self._idle_s = idle_seconds(idle_s)
         self._max_units = int(units_at_once(max_units))
+        #: Periodic housekeeping of one organisation, such as clearing expired
+        #: private text. It runs in the unit, so a request path never does it.
+        self._maintenance = maintenance
         self._organisations: dict[str, _Organisation] = {}
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
@@ -245,6 +252,9 @@ class RuntimeWorker:
     async def _run_unit(self, ctx, account_id) -> tuple[int, datetime | None]:
         """One bounded unit. Returns what it ran and when it may run again."""
         done = 0
+        if self._maintenance is not None:
+            # Housekeeping runs in the worker, never in a request path.
+            done += int(await self._maintenance(ctx) or 0)
         resume = getattr(self._flows, "_resume_completed", None)
         if resume is not None:
             done += int(await resume(ctx) or 0)

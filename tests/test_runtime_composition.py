@@ -111,3 +111,15 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
         assert runtime.desk._cards_changed == runtime.flow._cards_changed
 
     run(scenario())
+
+
+def test_the_worker_runs_the_private_text_cleanup() -> None:
+    """Second 16: the composition hands the real service to the worker's unit."""
+    from kazmax.modules.conversations.services.private import PrivateTextService
+
+    async def scenario() -> None:
+        runtime = build_runtime(_needs())
+        assert isinstance(runtime.maintenance, PrivateTextService)
+        assert runtime.worker._maintenance == runtime.maintenance.clear_expired_private_text
+
+    run(scenario())
