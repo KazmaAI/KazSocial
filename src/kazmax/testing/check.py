@@ -763,6 +763,11 @@ begin
       if SQLERRM = 'reassigned' then
         raise exception 'reassigned';
       end if;
+      -- Only a row-security refusal is protection. Any other error is
+      -- reported, and the message names the constraint.
+      if SQLERRM not like '%row-level security%' then
+        raise exception 'reassign-error: %', SQLERRM;
+      end if;
   end;
   perform set_config('kazmax.tenant_id', '{_TENANT}', true);
   select count(*) into seen from {table};
@@ -854,6 +859,15 @@ end $$;
                     f"{table}: المنظمة المالكة لم تستطع حذف صفها",
                     "The same policy must allow the delete when kazmax.tenant_id matches.",
                     "السياسة نفسها يجب أن تسمح بالحذف عندما يطابق kazmax.tenant_id.",
+                ))
+            elif "reassign-error" in text:
+                out.append(_item(
+                    f"{table}: the tenant reassignment was refused by something "
+                    f"other than row security: {exc}",
+                    f"{table}: رُفض نقل المنظمة لسبب غير أمن الصفوف: {exc}",
+                    "Only the row-security policy may refuse the new tenant. "
+                    "The message names the other constraint.",
+                    "سياسة أمن الصفوف وحدها ترفض المنظمة الجديدة. الرسالة تسمي القيد الآخر.",
                 ))
             elif "reassigned" in text:
                 out.append(_item(

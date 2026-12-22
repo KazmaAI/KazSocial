@@ -931,6 +931,35 @@ def test_a_refusal_that_is_not_row_security_fails_the_check(tmp_path: Path) -> N
     assert "something other than row security" in checked.stdout
 
 
+def test_a_reassignment_refused_by_another_constraint_is_not_row_security(tmp_path: Path) -> None:
+    """A constraint on the tenant move is not the row-security policy.
+
+    The select policy would also refuse a new tenant, and it does so before a
+    table check runs. A before-update trigger names ``larch_keep_tenant``.
+    That error used to be swallowed, and the proof then said the policy held.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "larch")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    extra = (
+        "\ncreate function larch_keep_tenant() returns trigger language plpgsql as $$\n"
+        "begin\n"
+        "    if NEW.tenant_id is distinct from OLD.tenant_id then\n"
+        "        raise exception 'violates check constraint \"larch_keep_tenant\"';\n"
+        "    end if;\n"
+        "    return NEW;\n"
+        "end $$;\n"
+        "create trigger larch_keep_tenant before update of tenant_id on larch_notes\n"
+        "    for each row execute function larch_keep_tenant();\n"
+    )
+    sql_path.write_text(text + extra, encoding="utf-8", newline="\n")
+    checked = _checked(dest, "larch.network", "kazmax-larch-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "something other than row security" in checked.stdout
+    assert "larch_keep_tenant" in checked.stdout
+
+
 def test_a_permission_error_is_not_row_security(tmp_path: Path) -> None:
     """42501 from a trigger is not the row-security policy.
 

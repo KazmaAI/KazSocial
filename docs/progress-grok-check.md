@@ -10,7 +10,8 @@ are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
 committed. Third 37 through Third 40 are committed. The review round
 is in progress: a CHECK exempts only a column it forces into `secret://`,
-and a unique column is filled with a value of its own type.
+and a unique column is filled with a value of its own type. A tenant
+move counts as row security only when the policy itself refuses it.
 
 ## What was built
 
@@ -419,6 +420,21 @@ Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons
 (`creates_a_permit`, `not_fetchresult`, `returned_instead_of_raising_notwired`,
 `webhook_raised`, `no_binding`).
+
+### Review round — only a row-security refusal protects a tenant move
+
+The reassignment proof used `when others` and treated every error as the
+policy holding. A select policy refuses a new tenant before a table check
+runs, so the test raises first, from a before-update trigger, and names
+`larch_keep_tenant`. That error is its own problem. A message that contains
+`row-level security` is still the policy.
+
+`test_a_reassignment_refused_by_another_constraint_is_not_row_security`
+failed first: the check reported no problems. It now names the constraint
+and says the refusal was something other than row security.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
 
 ## The whole suite
 
