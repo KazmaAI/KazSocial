@@ -238,3 +238,71 @@ def test_a_send_that_slips_past_the_checks_is_refused_at_the_publication(ready) 
                 world.ctx, None, case["request"], None, SimpleNamespace(text=""))
 
     run(body())
+
+
+# -- a hold refuses a removal, and a release is followed by the clearing -------
+
+
+async def _hold(ready, classes: str) -> str:
+    hold = str(new_id())
+    await ready.migrator.execute(
+        "insert into legal_holds (id, tenant_id, name, reason, data_classes) values "
+        f"('{hold}', '{repair._RESUME_TENANT}', 'h', 'r', array[{classes}]::text[])")
+    return hold
+
+
+async def _release(ready, hold: str) -> None:
+    await ready.migrator.execute(
+        f"update legal_holds set released_at = now() where id = '{hold}'")
+
+
+@pytest.mark.parametrize("row", ["person", "interaction"])
+@pytest.mark.parametrize("classes", ["'drafts'", ""], ids=["one-class", "everything"])
+def test_a_hold_refuses_the_removal_of_a_row(ready, row: str, classes: str) -> None:
+    async def body() -> None:
+        _world, case = await _case(ready, private=True)
+        hold = await _hold(ready, classes)
+        table = "conv_people" if row == "person" else "conv_interactions"
+        for where in (f"id = '{case[row]}'", f"tenant_id = '{repair._RESUME_TENANT}'"):
+            with pytest.raises(Exception, match="legal hold is in force"):
+                await ready.migrator.execute(f"delete from {table} where {where}")
+        state = await _state(ready, case)
+        assert state["draft"] == _QUOTE and state["card"] == _QUOTE
+        assert state["request"] != "cancelled"
+        assert await ready.migrator.fetch_text(
+            f"select text from conv_interactions where id = '{case['interaction']}'"
+        ) == "my made-up secret"
+        await _release(ready, hold)
+        await ready.migrator.execute(f"delete from {table} where id = '{case[row]}'")
+        _assert_erased(await _state(ready, case))
+
+    run(body())
+
+
+def test_a_network_deletion_and_a_deletion_wins_rule_still_remove_a_row(ready) -> None:
+    async def body() -> None:
+        _world, case = await _case(ready)
+        await _hold(ready, "")
+        await _tombstone(ready, "person", "person-erase")
+        _assert_erased(await _state(ready, case))
+        await ready.migrator.execute(f"delete from conv_people where id = '{case['person']}'")
+
+        _world, case = await _case(ready)
+        await _hold(ready, "'drafts'")
+        await ready.migrator.execute(
+            "insert into retention_policies (id, tenant_id, data_class, precedence) values "
+            f"('{new_id()}', '{repair._RESUME_TENANT}', 'drafts', 'deletion_wins')")
+        await ready.migrator.execute(f"delete from conv_people where id = '{case['person']}'")
+        _assert_erased(await _state(ready, case))
+
+    run(body())
+
+
+def test_a_hold_on_an_unrelated_class_refuses_nothing(ready) -> None:
+    async def body() -> None:
+        _world, case = await _case(ready)
+        await _hold(ready, "'members'")
+        await ready.migrator.execute(f"delete from conv_people where id = '{case['person']}'")
+        _assert_erased(await _state(ready, case))
+
+    run(body())
