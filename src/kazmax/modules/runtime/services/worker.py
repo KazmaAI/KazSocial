@@ -22,12 +22,17 @@ Contract:
 * ``stop()`` runs no new unit. It waits a bounded time for the current unit,
   then cancels it and gives its claim back.
 
-A pass also runs the maintenance job the worker was given for each
+A pass also starts the maintenance job the worker was given for each
 organisation, on its own interval (``runtime.worker.maintenance_s``), so no
-request path does that work. Housekeeping fails on its own: a failure is
-logged by its type only, retried on its own increasing wait, and it never
-holds back the organisation's work, nor is it held back by that work or by
-the stop switch.
+request path does that work. Housekeeping runs beside the units, never before
+them: one run at a time for an organisation, a bounded number together (one
+fewer than the unit bound, so it never takes every place of the database
+pool), and a time limit for each run (a timeout is a failure). Housekeeping
+fails on its own: a failure is logged by its type only, retried on its own
+increasing wait, and it never holds back the organisation's work, nor is it
+held back by that work or by the stop switch. ``stop()`` cancels it and waits
+for it within the stop bound, leaving no task behind. An organisation that
+storage no longer names is forgotten, with its housekeeping state.
 
 Every organisation is served on its own: a failure in one sets it aside with
 an increasing delay and the pass goes on with the rest.
@@ -62,6 +67,9 @@ _STOPPED_RETRY_S = 5.0
 _MIN_RETRY_S = 1.0
 #: stop() waits this long for the running unit, then cancels it and gives it back.
 _STOP_TIMEOUT_S = 30.0
+#: The longest one housekeeping run may take. It matches the database's statement
+#: timeout, so a place is freed even when a locked table holds the run.
+_HOUSEKEEPING_TIMEOUT_S = 30.0
 
 #: The actor of the worker's own organisation walk. It is system work under a tenant.
 _SYSTEM_ACTOR = UUID("00000000-0000-0000-0000-0000000000ff")
@@ -94,6 +102,7 @@ class RuntimeWorker:
         self, host, flows, *, organisations=(), clock=None, lease_s: float = 60.0,
         tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S, idle_s: float | None = None,
         max_units: int | None = None, maintenance=None, maintenance_s: float | None = None,
+        maintenance_timeout_s: float | None = None,
     ) -> None:
         from kazmax.modules.runtime.settings import (
             idle_seconds,
@@ -114,7 +123,18 @@ class RuntimeWorker:
         #: request path, and its failures stay its own.
         self._maintenance = maintenance
         self._maintenance_s = maintenance_seconds(maintenance_s)
+        self._maintenance_timeout_s = (
+            _HOUSEKEEPING_TIMEOUT_S
+            if maintenance_timeout_s is None or maintenance_timeout_s <= 0
+            else float(maintenance_timeout_s)
+        )
         self._housekeeping: dict[str, _Housekeeping] = {}
+        #: One housekeeping run per organisation, still running.
+        self._housekeeping_tasks: dict[str, asyncio.Task] = {}
+        #: Housekeeping runs together, but never every place of the pool: a unit
+        #: can always take one. A one-place pool must take turns, bounded by the
+        #: run's time limit.
+        self._housekeeping_places = asyncio.Semaphore(max(1, self._max_units - 1))
         self._organisations: dict[str, _Organisation] = {}
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
@@ -156,11 +176,26 @@ class RuntimeWorker:
         )
 
     async def _discover(self) -> None:
-        """Add every organisation storage names, so a restart or a new one needs no wake."""
+        """Reconcile the organisations with storage: add every one it names.
+
+        Storage is the authority: an organisation it no longer names is gone,
+        and its queued work, block and housekeeping state are forgotten with
+        it. One whose unit still runs is kept until that unit is done, so a
+        late wake cannot open a second unit for the same organisation.
+        """
         if self._tenants is None:
             return
-        for tenant_id in await self._tenants():
-            self._organisation(self._system_context(tenant_id))
+        named = {str(tenant_id) for tenant_id in await self._tenants()}
+        for key in named:
+            self._organisation(self._system_context(key))
+        for key in [key for key in self._organisations if key not in named]:
+            if self._organisations[key].lock.locked():
+                continue
+            del self._organisations[key]
+            self._housekeeping.pop(key, None)
+            for pair in [pair for pair in self._blocked if pair[0] == key]:
+                del self._blocked[pair]
+        self._order = deque(key for key in self._order if key in self._organisations)
 
     @tenantless
     async def pass_once(self) -> int:
@@ -175,7 +210,9 @@ class RuntimeWorker:
         """
         await self._discover()
         now = self._clock()
-        await self._run_housekeeping(now)
+        # Started beside the units, never awaited here: a slow clean-up holds
+        # neither this pass, nor the next, nor a wake, nor another organisation.
+        self._start_housekeeping(now)
         ready: list[tuple[str, _Organisation]] = []
         for key in list(self._order):
             organisation = self._organisations.get(key)
@@ -268,18 +305,22 @@ class RuntimeWorker:
         """An increasing wait for repeated failures: 5, 10, 20, ... up to five minutes."""
         return min(_FAILED_RETRY_S * 2.0 ** max(failures - 1, 0), _FAILED_RETRY_MAX_S)
 
-    async def _run_housekeeping(self, now: datetime) -> int:
-        """Run each organisation's housekeeping when its own interval is due.
+    def _start_housekeeping(self, now: datetime) -> None:
+        """Start each due organisation's housekeeping beside the units.
 
         It is separate from the organisation's unit: its failure is logged by
         type only, retried on its own increasing wait, and never changes the
         organisation's retry or failure count. It runs whatever the unit's
-        state, the stop switch included.
+        state, the stop switch included. One run at a time for an
+        organisation: while it runs, no second one starts, whatever the
+        interval says.
         """
-        if self._maintenance is None:
-            return 0
-        done = 0
+        if self._maintenance is None or self._stopping:
+            return
         for key, organisation in list(self._organisations.items()):
+            running = self._housekeeping_tasks.get(key)
+            if running is not None and not running.done():
+                continue
             state = self._housekeeping.get(key)
             if state is None:
                 state = _Housekeeping()
@@ -288,19 +329,37 @@ class RuntimeWorker:
                 continue
             # Claim the slot before the call, so a second pass does not overlap it.
             state.at = now + timedelta(seconds=self._maintenance_s)
-            try:
-                done += int(await self._maintenance(organisation.ctx) or 0)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # housekeeping fails on its own, never the unit's
-                state.failures += 1
-                state.at = now + timedelta(seconds=self._failure_delay(state.failures))
-                logger.warning(
-                    "The worker's housekeeping failed: %s", type(exc).__name__,
+            task = asyncio.create_task(self._housekeep(organisation.ctx, state))
+            self._housekeeping_tasks[key] = task
+            task.add_done_callback(
+                lambda finished, key=key: self._housekeeping_done(key, finished),
+            )
+
+    async def _housekeep(self, ctx, state: _Housekeeping) -> None:
+        """One bounded housekeeping run: a place, a time limit, its own failure."""
+        try:
+            async with self._housekeeping_places:
+                await asyncio.wait_for(
+                    self._maintenance(ctx), self._maintenance_timeout_s,
                 )
-                continue
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # a timeout included: housekeeping fails on its own
+            state.failures += 1
+            state.at = self._clock() + timedelta(seconds=self._failure_delay(state.failures))
+            logger.warning("The worker's housekeeping failed: %s", type(exc).__name__)
+        else:
             state.failures = 0
-        return done
+        finally:
+            # Its due time changed: let the loop look again instead of sleeping.
+            self._wakeup.set()
+
+    def _housekeeping_done(self, key: str, task: asyncio.Task) -> None:
+        """Forget a finished run, and read its outcome so nothing is left unretrieved."""
+        if self._housekeeping_tasks.get(key) is task:
+            del self._housekeeping_tasks[key]
+        if not task.cancelled():
+            task.exception()
 
     async def _run_unit(self, ctx, account_id) -> tuple[int, datetime | None]:
         """One bounded unit. Returns what it ran and when it may run again."""
@@ -378,6 +437,8 @@ class RuntimeWorker:
         self._stopping = True
         self._wakeup.set()
         task, self._task = self._task, None
+        # Housekeeping first: its places go back to the unit that is finishing.
+        await self._stop_housekeeping()
         if task is None or task.done():
             return
         try:
@@ -385,6 +446,22 @@ class RuntimeWorker:
         except TimeoutError:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+    async def _stop_housekeeping(self) -> None:
+        """Cancel every running clean-up and wait for it, within the stop bound."""
+        tasks = [task for task in self._housekeeping_tasks.values() if not task.done()]
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*tasks, return_exceptions=True), self._stop_timeout_s,
+                )
+            except TimeoutError:
+                logger.warning("The worker's housekeeping did not stop in time")
+        for key, task in list(self._housekeeping_tasks.items()):
+            if task.done():
+                del self._housekeeping_tasks[key]
 
     async def _run(self) -> None:
         while not self._stopping:

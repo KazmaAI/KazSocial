@@ -885,7 +885,8 @@ def test_a_slow_unit_does_not_hold_the_next_batch() -> None:
         clock = _Clock()
         host, flows = _Host(), _Flows()
         slow, storing, newcomer = _ctx(), _ctx(), _ctx()
-        known = [slow.tenant_id]
+        # Storage names every organisation that exists, as kazmax_tenant_ids() does.
+        known = [slow.tenant_id, storing.tenant_id]
         hold = asyncio.Event()
         host.hold = {str(slow.tenant_id): hold}
 
@@ -1054,24 +1055,30 @@ def test_a_failing_housekeeping_does_not_hold_back_the_organisations_work(caplog
 
         worker = RuntimeWorker(host, flows, clock=clock, maintenance=maintenance)
         ctx = _ctx()
+        key = str(ctx.tenant_id)
         for number in range(3):
             worker.wake(ctx, f"work-{number}")
         for _ in range(3):
             await worker.pass_once()
         assert len(host.drained) == 3, "a broken clean-up stopped the organisation's replies"
-        organisation = worker._organisations[str(ctx.tenant_id)]
+        # The clean-up runs beside the units now: wait for its failure to be recorded.
+        await _until(
+            lambda: worker._housekeeping[key].failures == 1
+            and key not in worker._housekeeping_tasks
+        )
+        organisation = worker._organisations[key]
         assert organisation.retry_at is None, "the clean-up set the organisation aside"
         assert organisation.failures == 0
         assert attempts == [clock.now]
-        clock.advance(5)
+        wait = worker._housekeeping[key].at - clock.now
+        clock.advance(wait.total_seconds())
         await worker.pass_once()
+        await _until(
+            lambda: worker._housekeeping[key].failures == 2
+            and key not in worker._housekeeping_tasks
+        )
         assert len(attempts) == 2
-        clock.advance(5)
-        await worker.pass_once()
-        assert len(attempts) == 2, "the second wait is not longer than the first"
-        clock.advance(5)
-        await worker.pass_once()
-        assert len(attempts) == 3
+        assert worker._housekeeping[key].at - clock.now > wait, "the second wait is not longer"
 
     run(scenario())
     assert "RuntimeError" in caplog.text
@@ -1083,9 +1090,11 @@ def test_housekeeping_is_not_held_back_by_the_stop_switch() -> None:
         clock = _Clock()
         host, flows = _Host(), _Flows()
         ran: list[str] = []
+        cleaned = asyncio.Event()
 
         async def maintenance(ctx) -> int:
             ran.append(str(ctx.tenant_id))
+            cleaned.set()
             return 1
 
         worker = RuntimeWorker(host, flows, clock=clock, maintenance=maintenance)
@@ -1093,13 +1102,187 @@ def test_housekeeping_is_not_held_back_by_the_stop_switch() -> None:
         host.stop_switch = {str(ctx.tenant_id)}
         worker.wake(ctx, "stopped-1")
         await worker.pass_once()
+        await asyncio.wait_for(cleaned.wait(), 5)
         assert ran == [str(ctx.tenant_id)], "the switch held the housekeeping back"
         assert host.drained == []
         organisation = worker._organisations[str(ctx.tenant_id)]
         assert organisation.retry_at == clock.now + timedelta(seconds=5)
         clock.advance(60)
+        cleaned.clear()
         await worker.pass_once()
+        await asyncio.wait_for(cleaned.wait(), 5)
         assert len(ran) == 2
+
+    run(scenario())
+
+
+def test_a_hanging_housekeeping_does_not_hold_back_the_units_or_the_others() -> None:
+    """The review: one hanging clean-up delayed every organisation's replies."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        first, second, third = _ctx(), _ctx(), _ctx()
+        hanging = str(first.tenant_id)
+        started = asyncio.Event()
+        cleaned = {str(second.tenant_id): asyncio.Event(), str(third.tenant_id): asyncio.Event()}
+        hold = asyncio.Event()
+
+        async def maintenance(ctx) -> int:
+            tenant = str(ctx.tenant_id)
+            if tenant == hanging:
+                started.set()
+                await hold.wait()
+                return 0
+            cleaned[tenant].set()
+            return 0
+
+        worker = RuntimeWorker(
+            host, flows, clock=clock, maintenance=maintenance,
+            organisations=(first, second, third),
+        )
+        for ctx in (first, second, third):
+            worker.wake(ctx, f"work-{ctx.tenant_id}")
+        await asyncio.wait_for(worker.pass_once(), 5)
+        assert len(host.drained) == 3, "a hanging clean-up held back a unit"
+        await asyncio.wait_for(started.wait(), 5)
+        await asyncio.wait_for(cleaned[str(second.tenant_id)].wait(), 5)
+        await asyncio.wait_for(cleaned[str(third.tenant_id)].wait(), 5)
+        hold.set()
+        await worker.stop()
+        assert worker._housekeeping_tasks == {}, "a task was left behind"
+
+    run(scenario())
+
+
+def test_a_second_pass_starts_no_second_housekeeping_run() -> None:
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        ctx = _ctx()
+        calls = 0
+        started = asyncio.Event()
+        hold = asyncio.Event()
+
+        async def maintenance(given) -> int:
+            nonlocal calls
+            calls += 1
+            started.set()
+            await hold.wait()
+            return 0
+
+        worker = RuntimeWorker(
+            host, flows, clock=clock, maintenance=maintenance, organisations=(ctx,),
+        )
+        await asyncio.wait_for(worker.pass_once(), 5)
+        await asyncio.wait_for(started.wait(), 5)
+        clock.advance(3600)
+        await asyncio.wait_for(worker.pass_once(), 5)
+        assert calls == 1, "a second run started while the first still ran"
+        hold.set()
+        await worker.stop()
+
+    run(scenario())
+
+
+def test_stop_cancels_a_hanging_housekeeping_and_leaves_no_task() -> None:
+    async def scenario() -> None:
+        host, flows = _Host(), _Flows()
+        ctx = _ctx()
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def maintenance(given) -> int:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return 0
+
+        worker = RuntimeWorker(
+            host, flows, maintenance=maintenance, organisations=(ctx,), stop_timeout_s=1,
+        )
+        await asyncio.wait_for(worker.pass_once(), 5)
+        await asyncio.wait_for(started.wait(), 5)
+        await asyncio.wait_for(worker.stop(), 5)
+        assert cancelled.is_set(), "stop did not cancel the clean-up"
+        assert worker._housekeeping_tasks == {}, "stop left a housekeeping task behind"
+
+    run(scenario())
+
+
+def test_a_timed_out_housekeeping_is_a_failure_and_retries_later() -> None:
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        ctx = _ctx()
+        key = str(ctx.tenant_id)
+        attempts = 0
+        started = asyncio.Event()
+
+        async def maintenance(given) -> int:
+            nonlocal attempts
+            attempts += 1
+            started.set()
+            await asyncio.Event().wait()
+            return 0
+
+        worker = RuntimeWorker(
+            host, flows, clock=clock, maintenance=maintenance, organisations=(ctx,),
+            maintenance_timeout_s=0.01,
+        )
+        await asyncio.wait_for(worker.pass_once(), 5)
+        first = worker._housekeeping_tasks[key]
+        await asyncio.wait_for(first, 5)
+        assert attempts == 1
+        assert worker._housekeeping[key].failures == 1, "a timeout is not a failure"
+        assert worker._housekeeping[key].at == clock.now + timedelta(seconds=5)
+        started.clear()
+        clock.advance(5)
+        await asyncio.wait_for(worker.pass_once(), 5)
+        second = worker._housekeeping_tasks[key]
+        assert second is not first, "the retry reused the finished run"
+        await asyncio.wait_for(started.wait(), 5)
+        await asyncio.wait_for(second, 5)
+        assert attempts == 2
+        assert worker._housekeeping[key].failures == 2
+        assert worker._housekeeping[key].at == clock.now + timedelta(seconds=10)
+        await worker.stop()
+
+    run(scenario())
+
+
+def test_an_organisation_that_is_gone_leaves_no_housekeeping_state() -> None:
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        first, second = _ctx(), _ctx()
+        known = [first.tenant_id, second.tenant_id]
+        cleaned: list[str] = []
+
+        async def tenants():
+            return tuple(known)
+
+        async def maintenance(ctx) -> int:
+            cleaned.append(str(ctx.tenant_id))
+            return 0
+
+        worker = RuntimeWorker(
+            host, flows, clock=clock, tenants=tenants, maintenance=maintenance,
+        )
+        await worker.pass_once()
+        await _until(lambda: len(cleaned) == 2 and not worker._housekeeping_tasks)
+        assert set(worker._housekeeping) == {str(first.tenant_id), str(second.tenant_id)}
+        known.remove(second.tenant_id)
+        clock.advance(60)
+        await worker.pass_once()
+        assert str(second.tenant_id) not in worker._housekeeping, "a gone organisation kept state"
+        assert str(first.tenant_id) in worker._housekeeping
+        await _until(lambda: len(cleaned) == 3)
+        assert cleaned[2] == str(first.tenant_id)
+        await worker.stop()
 
     run(scenario())
 

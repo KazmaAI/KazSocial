@@ -25,7 +25,9 @@ no wake, gives blocked and stopped work its own retry instead of spinning,
 bounds each unit by a fixed item count and a time budget, isolates one
 failing organisation, renews a claim while its item runs (and stops the item
 when the renewal fails), and stops with a bounded wait that cancels and gives
-the claim back. Two more repairs came before it: a pool release wakes its
+the claim back. Housekeeping runs beside the units, never before them: one
+bounded run per organisation at a time, with a time limit, so a hanging
+clean-up delays nobody. Two more repairs came before it: a pool release wakes its
 waiter before it expires the
 connection, so a slow, failed or cancelled close is not the caller's error;
 and intake writes people and threads in one fixed order (external id), so two
@@ -1261,6 +1263,8 @@ modules with no problem (after this work: no module implements a primitive;
 the Discord example's hand-written Ed25519 is gone).
 
 ## Log
+
+- **22 Dec 2026**, step 15 part B review repair 4 (housekeeping beside the units): `RuntimeWorker.pass_once` awaited `_run_housekeeping` before any unit started, one organisation after another, so one hanging clean-up stopped every organisation from being served (the reviewer saw three organisations, none served; with the 30 s statement timeout that is 30 s per organisation per pass). Housekeeping now starts as its own task beside the units: one run at a time for an organisation, `max(1, units - 1)` runs together (never every place of the database pool), each run under a time limit (`maintenance_timeout_s`, default 30 s, the statement timeout; a timeout is a failure with the same increasing wait), its own increasing wait on failure, and no effect on the organisation's retry or failures. `stop()` cancels every run and waits for it within the stop bound, leaving no task behind. `_discover` now reconciles with storage: an organisation `kazmax_tenant_ids()` no longer names is forgotten with its queued work, block and housekeeping state (unless its unit still runs). Five tests failed first: a hanging clean-up with three organisations (all three units served, the other two cleaned), no second run on a second pass, stop while it hangs, a timeout then a longer retry, and a gone organisation's state. Changed test: `test_a_slow_unit_does_not_hold_the_next_batch`'s stand-in tenant source now names every organisation that exists, as the real store does. `tests/test_runtime_worker.py`: 37 tests.
 
 - **22 Dec 2026**, step 15 part B, the dispatch check narrowed again after the whole suite found one failure: a wired method that refuses on a branch (the Bluesky example's `reply`, which calls `_not_wired()` when the simulator cannot answer) was refused as a stub. A declared stub is now a straight-line method whose code always ends in `not_wired`; a method with a branch is not one. `tests/test_step11_proof.py` is green again. `tests/test_runtime_repair.py`: 206 tests.
 
