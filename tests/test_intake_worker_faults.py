@@ -730,3 +730,126 @@ def test_a_batch_about_another_account_is_still_refused_whole(ready) -> None:
         assert await _stored(ready, ctx) == {}
 
     run(scenario())
+
+
+# -- a small pool under real concurrency, and stop in the middle of a drain --------
+
+
+def _pooled(ready, size: int) -> PostgresDatabase:
+    return PostgresDatabase({
+        "dsn_ref": _APP_REF, "secrets": ready.vault,
+        "pool": {"min_size": 0, "max_size": size},
+    })
+
+
+async def _rows(ready, organisations) -> str:
+    tenants = ",".join(f"'{ctx.tenant_id}'" for ctx, _store, _account in organisations)
+    return await ready.migrator.fetch_text(
+        "select coalesce(string_agg(status || ':' || found, ',' order by status), '') from ("
+        "select status, count(*) as found from conv_intake_work "
+        f"where tenant_id in ({tenants}) group by status) as counted"
+    )
+
+
+async def _stored_work(ready, database, organisations: int, items: int) -> list:
+    made = []
+    for _ in range(organisations):
+        ctx, store, account = await _org(ready, database)
+        batch = tuple(_poll_item(f"post-{number}") for number in range(items))
+        await Host(_Registry(_Poll(batch)), store, _Flows()).poll(ctx, account)
+        made.append((ctx, store, account))
+    return made
+
+
+@pytest.mark.parametrize("size", [1, 2])
+def test_a_small_pool_drains_every_organisation_once(ready, size) -> None:
+    async def scenario() -> None:
+        database = _pooled(ready, size)
+        try:
+            organisations = await _stored_work(ready, database, organisations=4, items=3)
+            store = organisations[0][1]
+            ran: Counter = Counter()
+
+            class _Reads:
+                async def run(self, ctx, interaction_id):
+                    ran[interaction_id] += 1
+                    await store.get_interaction(ctx, interaction_id)
+                    # Long enough for the lease to be renewed beside it.
+                    await asyncio.sleep(0.4)
+                    await store.get_interaction(ctx, interaction_id)
+
+            worker = RuntimeWorker(
+                Host(SimpleNamespace(), store, _Reads()), _NoFlows(),
+                organisations=[ctx for ctx, _s, _a in organisations],
+                max_units=database.pool_limit, lease_s=0.6, idle_s=1,
+            )
+            worker.start()
+            try:
+                async with asyncio.timeout(90):
+                    while await _rows(ready, organisations) != "done:12":
+                        await asyncio.sleep(0.1)
+            finally:
+                await worker.stop()
+            assert len(ran) == 12 and set(ran.values()) == {1}, ran
+        finally:
+            await database.close()
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("size", [1, 2])
+def test_stop_in_the_middle_of_a_database_drain_gives_every_claim_back(ready, size) -> None:
+    """Stop cancels a unit while its statement runs: nothing stays claimed, nothing is lost."""
+
+    async def scenario() -> None:
+        database = _pooled(ready, size)
+        try:
+            organisations = await _stored_work(ready, database, organisations=3, items=2)
+            store = organisations[0][1]
+            entered = asyncio.Event()
+
+            class _InAStatement:
+                async def run(self, ctx, interaction_id):
+                    async def work(session):
+                        entered.set()
+                        await session.execute("select pg_sleep(20)")
+
+                    await database.transaction(ctx, work)
+
+            contexts = [ctx for ctx, _s, _a in organisations]
+            worker = RuntimeWorker(
+                Host(SimpleNamespace(), store, _InAStatement()), _NoFlows(),
+                organisations=contexts, max_units=size, stop_timeout_s=0.3, idle_s=1,
+            )
+            worker.start()
+            await asyncio.wait_for(entered.wait(), 30)
+            async with asyncio.timeout(60):
+                await worker.stop()
+            left = await _rows(ready, organisations)
+            assert left == "pending:6", left
+            claimed = await ready.migrator.fetch_text(
+                "select count(*) from conv_intake_work where claim_token is not null"
+                f" and tenant_id in ({','.join(repr(str(c.tenant_id)) for c in contexts)})"
+            )
+            assert claimed == "0"
+            # The pool still serves, and a new worker finishes what was kept.
+            await ready.migrator.execute(
+                "update conv_intake_work set next_attempt_at = null where status = 'pending'"
+            )
+            flows = _Flows()
+            again = RuntimeWorker(
+                Host(SimpleNamespace(), store, flows), _NoFlows(),
+                organisations=contexts, max_units=size, idle_s=1,
+            )
+            again.start()
+            try:
+                async with asyncio.timeout(60):
+                    while await _rows(ready, organisations) != "done:6":
+                        await asyncio.sleep(0.1)
+            finally:
+                await again.stop()
+            assert len(flows.ran) == len(set(flows.ran)) == 6
+        finally:
+            await database.close()
+
+    run(scenario())

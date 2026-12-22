@@ -267,7 +267,10 @@ class RuntimeWorker:
                 # Stop covers every unit: cancel them all and wait until each
                 # has given its claim back.
                 for task in tasks:
-                    task.cancel()
+                    # Once each. The gather cancelled them already, and a second
+                    # cancel would interrupt the unit giving its claim back.
+                    if not task.cancelling():
+                        task.cancel()
                 while not all(task.done() for task in tasks):
                     await asyncio.gather(
                         *(task for task in tasks if not task.done()), return_exceptions=True,
