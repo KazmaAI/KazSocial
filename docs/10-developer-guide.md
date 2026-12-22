@@ -1266,9 +1266,11 @@ The command prints each step it finished, in English and Arabic: the
 module loaded, migrations applied on `kazmax-module-check`, row security
 checked as a non-superuser, the deletion behaviour proved (a network
 module only), and profiles validated. It does not print a step it
-skipped. If Docker or the image is not available, it exits non-zero and
-prints the problem in both languages. It does not print `No problems`
-for that run.
+skipped. If Docker is stopped, it prints one sentence in English and
+Arabic and does not report the module as faulty, and it does not print
+`No problems`. If the image is missing, it exits non-zero and prints
+that problem in both languages. It does not print `No problems` for
+that run.
 
 When every step that applies has finished and nothing was refused, the
 last line is `No problems. لا مشكلات.`
