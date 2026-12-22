@@ -251,9 +251,16 @@ async def operation_open_in(
     """True when *module_id* is enabled and each option is enabled, in *session*.
 
     The caller's own transaction reads it, so a removal that commits first is
-    seen by the write it would otherwise race. The query stays in this module,
-    which owns the tables.
+    seen by the write it would otherwise race. It takes the profile lock
+    shared before reading (``kazmax_profile_read_lock``): a profile change
+    takes it exclusively, so a removal either commits before this read or
+    waits for this transaction, never slips between the read and the write.
+    The query stays in this module, which owns the tables.
     """
+    await session.fetch_value(  # type: ignore[attr-defined]
+        "select kazmax_profile_read_lock(%s)",
+        (ctx.tenant_id,),
+    )
     module = await session.fetch_value(  # type: ignore[attr-defined]
         "select enabled from profile_modules where tenant_id = %s and module_id = %s",
         (ctx.tenant_id, module_id),

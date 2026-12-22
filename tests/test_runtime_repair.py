@@ -3063,6 +3063,125 @@ async def _removal_wins_the_intake_write(ready: SimpleNamespace, route: str) -> 
     assert stored == "0"
 
 
+@pytest.mark.parametrize("route", ["fetch", "webhook"])
+def test_a_removal_cannot_commit_between_the_profile_read_and_the_intake_write(
+    ready: SimpleNamespace, route: str,
+) -> None:
+    """Two connections: past its module read, intake holds the removal, so it cannot slip in."""
+    run(_removal_waits_for_the_intake_profile_read(ready, route))
+
+
+async def _removal_waits_for_the_intake_profile_read(
+    ready: SimpleNamespace, route: str,
+) -> None:
+    import psycopg
+
+    from kazmax.modules.profiles.services.profiles import load_registered, remove_module
+
+    tenant, workspace = str(new_id()), str(new_id())
+    ctx, store = await _skip_org(
+        ready, tenant, workspace, "read-race-" + tenant.replace("-", "")[:12],
+    )
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-read-{uuid4().hex[:8]}",
+        handle="read", status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    account = await store.get_account(ctx, account_id)
+    # The first pass stores the cursor row the second pass writes.
+    await Host(_Intake(()), store, _NoFlow()).poll(ctx, account_id)
+    external = f"read-race-{uuid4().hex[:8]}"
+    received = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.mention", external_id=external,
+        external_user_id=f"user-{uuid4().hex[:8]}", occurred_at=now,
+        visibility=Visibility.PUBLIC, text="between the read and the write", handle="read",
+    )
+    holder = await psycopg.AsyncConnection.connect(
+        ready.vault._values[_APP_REF], autocommit=False,
+    )
+    remover_name = f"kazmax-read-race-{uuid4().hex[:10]}"
+    remover = await psycopg.AsyncConnection.connect(
+        ready.vault._values[_APP_REF], autocommit=False, application_name=remover_name,
+    )
+    task = None
+    removal = None
+    released = False
+    removal_won = False
+    try:
+        await holder.execute("select set_config('kazmax.tenant_id', %s, true)", (tenant,))
+        await holder.execute(
+            "select id from conv_intake_cursors "
+            "where tenant_id = %s and account_id = %s for update",
+            (tenant, account_id),
+        )
+        if route == "fetch":
+            host = Host(_Intake((received,)), store, _NoFlow())
+            task = asyncio.create_task(host.poll(ctx, account_id))
+        else:
+            host = Host(_ReceivingWebhook((received,)), store, _NoFlow())
+            task = asyncio.create_task(host.webhook(ctx, account_id, {}, b"{}"))
+        waited = False
+        for _ in range(200):
+            waiting = await ready.migrator.fetch_text(
+                "select count(*)::text from pg_stat_activity "
+                "where wait_event_type = 'Lock' and query like '%%conv_intake_cursors%%'"
+            )
+            if waiting not in (None, "", "0"):
+                waited = True
+                break
+            if task.done():
+                break
+            await asyncio.sleep(0.05)
+        assert waited is True, "the intake write never waited on the cursor row"
+        assert task.done() is False
+        await remover.execute("select set_config('kazmax.tenant_id', %s, true)", (tenant,))
+        sqls: list[str] = []
+        remove_module(
+            "networks.x", ready.started.modules, ready.started.registries, tenant,
+            sqls.append,
+        )
+
+        async def remove_and_commit() -> None:
+            for sql in sqls:
+                await remover.execute(sql)
+            await remover.commit()
+
+        removal = asyncio.create_task(remove_and_commit())
+        for _ in range(200):
+            if removal.done():
+                removal_won = True
+                break
+            blocking = await ready.migrator.fetch_text(
+                "select count(*)::text from pg_stat_activity "
+                f"where wait_event = 'advisory' and application_name = '{remover_name}'"
+            )
+            if blocking not in (None, "", "0"):
+                break
+            await asyncio.sleep(0.05)
+        await holder.rollback()
+        released = True
+        await asyncio.wait_for(removal, 10)
+        await asyncio.wait_for(task, 10)
+    finally:
+        if not released:
+            await holder.rollback()
+        if removal is not None and not removal.done():
+            removal.cancel()
+        if task is not None and not task.done():
+            task.cancel()
+        await holder.close()
+        await remover.close()
+    stored = await ready.migrator.fetch_text(
+        f"select count(*)::text from conv_interactions where external_id = '{external}'"
+    )
+    if removal_won:
+        assert stored == "0", "the intake stored an interaction after the module was removed"
+    else:
+        assert stored == "1", "the intake refused although it read the module before the removal"
+
+
 def test_a_removal_during_the_fetch_stores_nothing(ready: SimpleNamespace) -> None:
     """The account is read again after the awaited fetch, before anything is stored."""
     run(_removed_during_fetch(ready))
