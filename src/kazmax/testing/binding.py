@@ -30,6 +30,18 @@ _ROLE_NAMES = {
 }
 
 
+def _role_fits(role: str, names: tuple[str, ...]) -> bool:
+    """Whether a method with these parameters can play *role*.
+
+    ``NetworkPort.send_private`` names its address ``conversation_external_id``,
+    and an adapter binds the role it addresses: the stored thread, or the
+    person. So ``person`` also fits that signature. It never fits a post id.
+    """
+    if names == _ROLE_NAMES.get(role):
+        return True
+    return role == "person" and names == _ROLE_NAMES["conversation"]
+
+
 class _Http:
     """A client that never opens a socket. The adapter may call it."""
 
@@ -220,14 +232,27 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
 
 
 def _executable_actions(module: ModuleInfo, registries: object) -> set[str]:
-    """Action kinds this module declares. Each one needs a binding."""
+    """Action kinds this module offers to run. Each one needs a binding.
+
+    An action is offered when its option is wired, or points into the module's
+    own adapters. A stub that points only at a declaration has no method yet.
+    """
+    from kazmax.kernel.options import Status
     from kazmax.kernel.registry import RegistryKind
 
-    return {
-        entry.id
-        for entry in registries.entries  # type: ignore[attr-defined]
+    entries = registries.entries  # type: ignore[attr-defined]
+    own = {
+        entry.id for entry in entries
         if entry.kind is RegistryKind.ACTION_KINDS and entry.module == module.id
     }
+    adapters = f"py:{module.package}.adapters"
+    later = {
+        entry.value.action for entry in entries
+        if entry.kind is RegistryKind.OPTIONS
+        and entry.value.status is Status.STUB
+        and not entry.value.anchor.startswith((adapters + ".", adapters + ":"))
+    }
+    return own - later
 
 
 def _action_problems(
@@ -260,7 +285,7 @@ def _action_problems(
             continue
         params = [p for p in inspect.signature(fn).parameters.values() if p.name != "self"]
         names = tuple(p.name for p in params)
-        if _ROLE_NAMES.get(role) != names:
+        if not _role_fits(role, names):
             out.append(f"{module.id}: {method} does not match role {role}")
             continue
         ready.append((action, method, role))
