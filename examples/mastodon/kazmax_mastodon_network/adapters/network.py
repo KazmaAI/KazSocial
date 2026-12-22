@@ -96,7 +96,8 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
             polls=True,
             quotes=True,
             public_posts=True,
-            reply_window=False,
+            # TERMS.md records no page that states there is no reply window.
+            reply_window=None,
             approved_templates=False,
             max_text_length=None,
             media_kinds=(),

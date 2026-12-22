@@ -15,6 +15,7 @@ options_on = [
     "place.network",
     "place.publish",
     "place.reply",
+    "conversations.approval.reply",
     "model.provider.ollama",
 ]
 

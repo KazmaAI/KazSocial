@@ -1,8 +1,8 @@
 """Write the channel contract tables the developer guide prints, from the code.
 
 Both guides carry the same markers, for example ``<!-- contract:connection -->``
-and ``<!-- contract:connection -->`` closing. The rows are the code's dataclass
-fields, enum members and method parameters. ``--check`` fails when a guide is
+opening and ``<!-- /contract:connection -->`` closing. The rows are the code's
+dataclass fields, enum members and method signatures. ``--check`` fails when a guide is
 behind; ``--write`` updates both.
 
     python scripts/gen_guide_contracts.py --write
@@ -20,10 +20,12 @@ from kazmax.modules.channels.ports import (
     Button,
     Capability,
     ChannelConnection,
+    ChannelLinkStore,
     ChannelPort,
     IncomingMessage,
     OutgoingCard,
 )
+from kazmax.modules.conversations.ports import NetworkPort
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = {
@@ -108,6 +110,43 @@ def _parameter_table(function, lang: str) -> list[str]:
     return lines
 
 
+def port_methods(port: type) -> list[str]:
+    """The names a port declares abstract, in the order it declares them."""
+    return [
+        name for name, value in vars(port).items()
+        if getattr(value, "__isabstractmethod__", False)
+    ]
+
+
+def _signature(function) -> str:
+    """``name(parameter: type, ...) -> type`` without ``self``, as the source writes it."""
+    signature = inspect.signature(function)
+    shown = []
+    for name, parameter in signature.parameters.items():
+        if name == "self":
+            continue
+        text = name
+        if parameter.annotation is not inspect.Parameter.empty:
+            text += f": {parameter.annotation}"
+        if parameter.default is not inspect.Parameter.empty:
+            text += f" = {parameter.default!r}"
+        shown.append(text)
+    returns = ""
+    if signature.return_annotation is not inspect.Signature.empty:
+        returns = f" -> {signature.return_annotation}"
+    return f"{function.__name__}({', '.join(shown)}){returns}"
+
+
+def _method_blocks() -> list[str]:
+    """Every method of the three ports, one signature a line."""
+    lines: list[str] = []
+    for port in (ChannelPort, ChannelLinkStore, NetworkPort):
+        lines.extend([f"`{port.__name__}`", "", "```text"])
+        lines.extend(_signature(getattr(port, name)) for name in port_methods(port))
+        lines.extend(["```", ""])
+    return lines[:-1]
+
+
 def _blocks(lang: str) -> dict[str, list[str]]:
     return {
         "connection": _field_table(ChannelConnection, lang),
@@ -117,6 +156,7 @@ def _blocks(lang: str) -> dict[str, list[str]]:
         ),
         "parsed-message": _field_table(IncomingMessage, lang),
         "acknowledge": _parameter_table(ChannelPort.acknowledge, lang),
+        "methods": _method_blocks(),
     }
 
 

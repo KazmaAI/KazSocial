@@ -3,9 +3,11 @@
 Each chat app is one adapter of :class:`ChannelPort`. An organisation may
 connect several bots or apps (``channel_connections``); a member links their
 own chat identity with a one-time code typed in a direct chat
-(``channel_links``); every message in and out is kept (``channel_messages``),
-and every send goes through the outbox (``channel_outbox``), which says
-whether it was delivered.
+(``channel_links``). ``channel_messages`` is the message log: today the
+approval desk records only the approval cards it sends there, and nothing
+calls :meth:`ChannelStore.record_message`, so incoming text is not kept.
+``channel_outbox`` (:class:`ChannelOutbox`) is declared for sends and their
+delivery state; the desk journals its card sends through the effect service.
 
 A raw webhook arrives before the organisation is known: :meth:`ChannelPort.verify_webhook`
 and :meth:`ChannelPort.parse_webhook` are ``@tenantless``, and the connection

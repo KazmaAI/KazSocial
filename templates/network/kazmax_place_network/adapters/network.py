@@ -53,7 +53,10 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
             # bound. The guide says how to add a private send or a delete.
             private_messages=False,
             deletes=False,
-            reply_window=False,
+            # No page states this sample's reply window, so it is left not
+            # stated (None). Put False only when the platform's page says
+            # there is none.
+            reply_window=None,
             extras={"intake": INTAKE},
         )
 

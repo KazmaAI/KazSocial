@@ -469,8 +469,11 @@ class NetworkCapabilities:
     quotes: bool = False
     #: The network has a public feed the account can publish to.
     public_posts: bool = False
-    #: A free-form private reply is limited to reply_window_ends_at.
-    reply_window: bool = False
+    #: Three states. True: the platform limits a free-form private reply to
+    #: reply_window_ends_at. False: the platform's own page states there is no
+    #: window. None (the default): not stated, so an account whose window is
+    #: ``unknown`` may not send free-form. Only an explicit False means none.
+    reply_window: bool | None = None
     #: A send after the window needs a template the network approved.
     approved_templates: bool = False
     max_text_length: int | None = None

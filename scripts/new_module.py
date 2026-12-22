@@ -94,7 +94,12 @@ def _check_prefix(prefix: str) -> str:
 def _rewrite(
     text: str, kind: str, name: str, prefix: str, title_ar: str, private_uuid: str,
 ) -> str:
-    """Replace sample tokens. A hyphenated token such as ``x-place-secret`` stays."""
+    """Replace sample tokens. A hyphenated token such as ``x-place-secret`` stays.
+
+    Only whole tokens change. A class name holding the sample at a CamelCase
+    boundary (``SimulatedPlaceNetwork``) changes; ``replace_all``, ``workplace.``
+    and ``Placeholder`` stay.
+    """
     sample = _SAMPLES[kind]
     token = sample["token"]
     title = _title(name)
@@ -106,14 +111,14 @@ def _rewrite(
     text = text.replace(f'title_en = "{old_en}"', f'title_en = "{en}"')
     text = text.replace(f'title_ar = "{old_ar}"', f'title_ar = "{_TITLE_SLOT}"')
     text = re.sub(
-        rf"\b{sample['cls']}([A-Za-z0-9_]*)",
-        lambda match: title + match.group(1),
+        rf"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])){sample['cls']}(?![a-z])",
+        title,
         text,
     )
     text = text.replace(f"kazmax-{token}-", f"kazmax-{name}-")
     text = text.replace(f"kazmax_{token}_", f"kazmax_{name}_")
-    text = text.replace(f"{token}_", f"{name}_")
-    text = text.replace(f"{token}.", prefix)
+    text = re.sub(rf"(?<![A-Za-z0-9]){token}_", f"{name}_", text)
+    text = re.sub(rf"(?<![A-Za-z0-9]){token}\.", prefix, text)
     text = re.sub(
         rf"(?<![A-Za-z0-9_-]){token}(?![A-Za-z0-9_-])",
         name,

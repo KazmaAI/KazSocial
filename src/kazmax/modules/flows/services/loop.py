@@ -1941,7 +1941,7 @@ class FlowService:
             status = "approved"
         kind = account.reply_window.value
         if (
-            getattr(found, "reply_window", True) is not True
+            getattr(found, "reply_window", None) is False
             and account.reply_window is not ReplyWindow.TIMED
         ):
             kind = ReplyWindow.NONE.value

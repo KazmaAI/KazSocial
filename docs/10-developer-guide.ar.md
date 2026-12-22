@@ -49,7 +49,7 @@ KazmaX إطار. تدير المنظمة وكيلا يقرأ ويرد على ا�
   floors». نافذة رد، وقالب معتمد حيث تطلبه الشبكة، وطريق إلى شخص.
 
 تسجّل وحدتك قواعدها بالطريقة نفسها، في `kinds.py`، مع الصفحة والتاريخ في
-الملاحظات.
+الملاحظات. قناة الموظفين لا تعلن قواعد (القسم 5).
 
 ## 3. ابدأ من القالب
 
@@ -63,8 +63,10 @@ python scripts/new_module.py channel river --title-ar نهر --into river-channe
 `river` اسم المنصة. `--title-ar` لازم. الأمر يرفض عنوانا بلا حرف عربي.
 بادئة الشبكة في الأصل `river.`. وبادئة نسخة القناة في الأصل `riverch.`،
 فلا تتداخلان. كل معرّف تسجّله يبدأ ببادئتك. الأمر ينسخ
-القالب ويستبدل كل اسم عينة: `PlacePort` وكل صنف `Place` آخر، و `place_`
-و `place.` والكلمة `place` وحدها في مضيف أو مسار.
+القالب ويستبدل كل اسم عينة حين يكون رمزا كاملا: `PlacePort`، وكل اسم صنف
+يحوي `Place` (مثل `SimulatedPlaceNetwork`)، و `place_`، و `place.`، والكلمة
+`place` وحدها في مضيف أو مسار. والكلمة الأطول التي تحويه فقط، مثل
+`replace_all`، تبقى.
 
 KazmaX غير منشور في فهرس حزم. ثبّت هذه النسخة في بيئة افتراضية من جذر
 المستودع. قد تكون البيئة من صنع uv. استخدم الأداة نفسها لـ KazmaX ولحزمتك.
@@ -195,8 +197,8 @@ python -m venv .clean
 
 ### المعرّفات والبيان والأنواع
 
-البيان هو `module.toml`. `layer` لشبكة أو لقناة موظفين هو 6. `requires`
-يسمي الوحدات التي تستورد `ports` منها. قالب الشبكة يطلب `storage` و
+البيان هو `module.toml`. `layer` لشبكة أو لقناة موظفين هو 6. اطلب الوحدات التي تستورد منافذها، و`storage` عندما يشير ترحيل إلى `tenants`؛
+`requires` هي تلك القائمة. قالب الشبكة يطلب `storage` و
 `conversations` و `security`. قالب القناة يطلب `storage` و `channels` و
 `security`.
 
@@ -296,6 +298,8 @@ lookup_person(ctx, account_id, external_user_id)
 deletions(ctx, account_id, since)
 ```
 
+أنواعها في كتلة الطرق في القسم 5.
+
 حقول `OutboundRequest`: method و url و headers و body و timeout_s و
 max_bytes و allow_http و allow_private و local_only و
 follow_checked_redirects و client_certificate. `headers` و `body`
@@ -312,9 +316,13 @@ follow_checked_redirects و client_certificate. `headers` و `body`
 edits و deletes و polls و quotes و public_posts و reply_window و
 approved_templates و max_text_length و media_kinds و extras.
 
-`reply_window` في `NetworkCapabilities` قيمة منطقية: للشبكة نافذة رد.
-نافذة الحساب نفسه أمر آخر. `unknown` يرفض إرسالا حرا. `none` يعني أن
-الشبكة بلا نافذة. `timed` يعني أن النهاية الفارغة نافذة مغلقة.
+`reply_window` في `NetworkCapabilities` له ثلاث قيم. `True`: للمنصة نافذة
+رد. `False`: صفحة المنصة نفسها تذكر أنه لا نافذة. `None`، وهي الأصل: لم
+يُذكر. `False` الصريحة وحدها تعني لا نافذة؛ ومع `None` أو `True` لا يرسل
+حسابٌ نافذتُه `unknown` إرسالا حرا. نافذة الحساب نفسه أمر آخر: اضبط
+`ConnectedAccount.reply_window` في `finish_connect`؛ وأصلها `unknown`.
+`unknown` يرفض إرسالا حرا. `none` يعني أن لا نافذة تسري على الحساب. `timed` يعني أن
+النهاية الفارغة نافذة مغلقة.
 
 `reconcile` يرجع `EffectResult` عندما يُوصَّل. الحقول: outcome و
 effect_id و external_id و detail. `outcome` هو `done` أو `refused` أو
@@ -336,7 +344,7 @@ effect_id و external_id و detail. `outcome` هو `done` أو `refused` أو
 
 يرث المحوّل `Adapter` والمنفذ. يُبنى بلا وسائط لازمة. الطريقة التي تنادي
 المنصة ترفع `NotWired` لمعرّف `option_id`، حتى عندما يناديها الفحص بوسائط
-فارغة. `floors` و `check` و `capabilities` قرارات خالصة. ترجع قيما. يقبل
+واقعية. `floors` و `check` و `capabilities` قرارات خالصة. ترجع قيما. يقبل
 الفحص هذه القيم ويرفض شكلا خاطئا. ما زال يرفض طريقة منصة ترجع بدل أن ترفع
 `NotWired`.
 
@@ -712,9 +720,14 @@ if __name__ == "guide_example":
 الأكبر تجاوز. لا يستطيع الملف إطفاء قاعدة.
 
 القواعد تأتي من صفحات المنصة نفسها. اكتب الصفحة والتاريخ في ملاحظات
-التصريح. قواعد إكس في
-[docs/08-modules.md](08-modules.md) مثال على ذلك الشكل. ليست قائمة تُنسخ
-إلى شبكة أخرى. التوصية ليست قاعدة إلا إذا اخترت القراءة الأشد، وقلت ذلك
+التصريح. التصريح الذي يسجّل صفحته وتاريخه هكذا:
+
+```text
+Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
+            "Stated at https://example.invalid/terms, read 1 January 2027.")
+```
+
+قواعد إكس في [docs/08-modules.md](08-modules.md) ليست قائمة تُنسخ إلى شبكة أخرى. التوصية ليست قاعدة إلا إذا اخترت القراءة الأشد، وقلت ذلك
 في الملاحظات.
 
 قراءة واحدة لما تتركه صفحة الشبكة مفتوحا. صفحة لا تذكر رقما ليست إعدادا.
@@ -726,14 +739,18 @@ if __name__ == "guide_example":
 كلمة المرور ليست إعدادا. `fetch_new` يبقى `NotWired` حتى يكون لديك نداء
 الاستطلاع الذي ذكرته المنصة. `delete` إجراء علني عندما يرى الجمهور الحذف.
 محفّز SQL يمسح النسخة. طريقة الحذف في بايثون ترفع `NotWired` حتى تُوصَّل.
-الفحص يثبت SQL. `options_on` يسمي معرّف الوحدة وكل إجراء علني غير موقوف.
+الفحص يثبت SQL. `options_on` يسمي معرّف الوحدة وكل إجراء علني غير موقوف والخيار الذي يحكم كل
+إجراء مشترك تربطه الوحدة.
 خيار الجدول والمساعد الخالص يبقيان خارج القائمة. وقناة الموظفين تسمي
 معرّف القناة وإجراءاتها العلنية، ولا خيار جدول.
 
 ### تشغيل الوحدة
 
 الملف الذي يُشحن مع الوحدة يشغّل معرّف الوحدة وكل إجراء علني غير موقوف.
-الوحدات التي تطلبها تعمل لأن البيان يقول ذلك. القواعد ليست تحت
+الإجراء المشترك الذي تربطه، مثل `conversations.reply`، يشغّله الخيار الذي
+يحكمه (`conversations.approval.reply`). وأضف أي خيار يحتاجه طريق الوحدة، مثل
+نموذج محلي: العينة تذكر `model.provider.ollama`. الوحدات التي تطلبها تعمل لأن
+البيان يقول ذلك. القواعد ليست تحت
 `options_on`. المعرّفات الموقوفة ليست هناك أيضا. خيار الجدول ليس إجراء؛
 اتركه.
 العينة هي
@@ -749,6 +766,11 @@ if __name__ == "guide_example":
 `[settings]`. الجهة تقدمه عند التثبيت. نمط الرمز العام
 يبقى `[A-Za-z0-9_.]+`. البريد يُفحص كبريد، في بايثون وفي SQL، ولا يُقبل
 بتوسيع ذلك النمط.
+
+التنبيه جدول `[[notices]]` فيه `en` و`ar` و`source` اختياري. يذكر `source` أين
+قُرئت القاعدة: عنوان صفحة أو مسار مستند. يجوز أن يحمل الملف عدة تنبيهات.
+والملف الذي يشغّل شبكة يحتاج تنبيها واحدا على الأقل يختلف فيه `en` عن `ar`
+ويكون `source` فيه غير فارغ.
 
 `PROFILES` في `profiles.py`، بجانب `kinds.py`. كل عنصر `Declaration`:
 المعرّف، وعنوان بالإنجليزية والعربية. المعرّف هو الملف `profiles/<id>.toml`.
@@ -917,7 +939,7 @@ if __name__ == "guide_example":
 الخزنة. جدول وحدتك الخاص، بمفتاح الحساب، يحمل مرجع `secret://<uuid>`.
 المحوّل يُبنى بخريطة الإعداد: `SecretStorePort` تحت المفتاح الذي يستخدمه
 التركيب (`secrets` في إثبات وقت التشغيل) و `HttpClientPort` تحت `http`.
-حلّل المرجع، ثم `await store.resolve(ctx, ref)`، ثم ناد `reveal` على القيمة.
+وجدولك الخاص يُقرأ عبر `DatabasePort` تحت المفتاح `database`. حلّل المرجع، ثم `await store.resolve(ctx, ref)`، ثم ناد `reveal` على القيمة.
 أرسل النص في الرأس فقط.
 
 **ماذا ترجع `HttpClientPort.request`.** `OutboundResponse`: `status` (عدد
@@ -964,9 +986,14 @@ if __name__ == "guide_example":
     demo_reason()
 ```
 
-**`options_on` لخيار موصول ليس إجراء علنيا.** اذكر معرّف الوحدة وكل إجراء
-علني غير موقوف. `send_private` إجراء خاص، لا علني، و `fetch_new` ليس
-إجراء. اتركهما خارجا. وخيار الجدول والمساعد الخالص يبقيان خارجا أيضا.
+**`options_on` لخيار موصول ليس إجراء علنيا.** `options_on` يشغّل ما يجوز
+تنفيذه. اذكر معرّف الوحدة وكل إجراء علني غير موقوف، وللإجراء المشترك الذي
+تربطه الخيارَ الذي يحكمه (`conversations.approval.reply`). الإجراء المتروك
+يُرفض عند الإرسال. وإذا كانت وحدتك ترسل رسائل خاصة، فاذكر أيضا الخيار الذي
+يحكم ذلك الإجراء (`conversations.approval.send_private` للإجراء المشترك؛
+و`send_private` ليس إجراء علنيا). `fetch_new` ليس إجراء: اتركه خارجا. وخيار
+الجدول والمساعد الخالص يبقيان خارجا أيضا. قناة الموظفين تذكر معرّف قناتها
+وإجراءاتها العلنية، ولا خيار جدول.
 
 **`start_connect` و `finish_connect`.** «حتى» بوابة، لا منع. أبق كليهما
 `NotWired` قبل قراءة صفحة المنصة؛ وعندما تذكر المعاملات، وصّلهما بها. كلمة
@@ -987,7 +1014,8 @@ if __name__ == "guide_example":
 - المحادثة تنتمي إلى هذا الحساب وهذا المعرّف الخارجي؛
 - الشخص لم ينسحب وليس مقيّدا؛
 - نافذة الرد: نافذة مغلقة أو غير معروفة ترفض إرسالا حرا، وقالب معتمد لهذا
-  الحساب وحده يعبر المغلقة؛
+  الحساب وحده يعبر المغلقة. والشبكة التي قدرتها `reply_window` هي `False`
+  صراحة بلا نافذة ما لم يكن الحساب `timed`؛
 - محوّل الشبكة `check` ما زال يسمح.
 
 المحادثة الناقصة تُرفض قبل الإذن، ولا تكتب صفا في الدفتر.
@@ -999,8 +1027,9 @@ if __name__ == "guide_example":
 المحوّل والمحاكي لا يربطان.
 
 **رأس العينة وأمر النسخ.** أمر النسخ يستبدل الرموز الكاملة للعينة:
-`PlacePort`، وكل صنف `Place` آخر، و `place_`، و `place.`، والكلمة `place`
-وحدها في مضيف أو مسار. الرمز الموصول بشرطة مثل `x-place-secret` ليس اسم
+`PlacePort`، وكل اسم صنف يحوي `Place`، و `place_`، و `place.`، والكلمة `place`
+وحدها في مضيف أو مسار. والكلمة الأطول التي تحوي اسم العينة فقط، مثل
+`replace_all` أو `workplace.`، تبقى. الرمز الموصول بشرطة مثل `x-place-secret` ليس اسم
 عينة ويبقى. غيّر ذلك الرأس إلى رأس المنصة، أو احذفه عندما لا يكون للمنصة
 رأس. لا تبق اسما للعينة لا تستخدمه المنصة.
 
@@ -1246,7 +1275,7 @@ def demo_walkthrough() -> None:
   لا ينفّذ `NetworkPort`.
 - بطاقة الاعتماد رسالة بأزرار. إرسالها يمر أيضا عبر `HttpClientPort`.
   القرار صف يملكه الحاكم من قبل. محوّلك لا يحسب الأصوات.
-- ربط العضو يستخدم رمزا لمرة واحدة. الاسترداد الثاني يفشل. محاكي العينة
+- ربط العضو يستخدم رمزا لمرة واحدة. الاسترداد الثاني يفشل، والرمز الجديد لعضو يستبدل رمزه السابق. محاكي العينة
   ليس مخزن الربط في الإنتاج. يُظهر القاعدة:
 
 ```python runnable
@@ -1273,13 +1302,12 @@ class DeskChannelSimulator:
         })
 
     def issue_code(self, member: str) -> str:
-        """A fresh code for one member. Another member gets another code."""
+        """A fresh code for one member. It replaces that member's earlier code."""
         import uuid
 
         if not isinstance(member, str) or not member.strip():
             raise ValueError("unknown member")
-        if member in self._codes.values():
-            raise ValueError("code already outstanding")
+        self._codes = {code: held for code, held in self._codes.items() if held != member}
         code = uuid.uuid4().hex
         self._codes[code] = member
         return code
@@ -1337,14 +1365,16 @@ if __name__ == "guide_example":
 قواعد. صفا `no floors` و `no network id` للشبكة فقط. اطلب `storage` و
 `channels` و `security` كما يفعل قالب القناة، لأن الترحيل يحتاج جدول
 الجهات. `send_card` الوهمي يرفع
-`NotWired` دون أن ينادي المنصة. البطاقة تسجّل `draft_id` و `version` و `buttons`. استخدم أسماء
+`NotWired` دون أن ينادي المنصة. `OutgoingCard` تحمل `buttons` ولا تحمل معرّف مسودة ولا نسخة؛ والمكتب يخزّن
+المسودة والنسخة مع البطاقة. ومحاكي العينة يسجّل `draft_id` و `version` بجانب
+الأزرار، ليبيّن لأي مسودة كانت البطاقة. استخدم أسماء
 رؤوس المنصة. لا تبق اسما أعاد أمر النسخ كتابته والمنصة لا تستخدمه. `verify_webhook` نقية. ترجع `False` عندما يغيب السر أو رأس مطلوب أو يكون
 الطابع قديما أو خاطئا، وترجع قيمة منطقية حقيقية عندما تستطيع التحقق من الطلب.
 لا ترفع `NotWired` أبدا. أبق `NotWired` لوهمي صادر، مثل `send_card`. الممارسة
 الأفضل ليست قاعدة إلا إذا قالت الملاحظات إنك اخترت القراءة الأشد.
 `handshake` يعيد التحدي الذي تعرّفه المنصة، والطلب الفارغ يرجع `None`.
-قناة الموظفين لا تضبط `INTAKE`. أبق عنوان الحلقة المحلية في العينة. لا
-تخاطب مضيف المنصة من وهمي. أبق مهلة العينة عندما لا تذكر المنصة مهلة. لا
+قناة الموظفين لا تضبط `INTAKE`. الوهمي لا يرسل شيئا ولا يسمي مضيفا. `OutboundRequest.timeout_s` أصله 30.0؛
+أبق هذا الأصل عندما لا تذكر المنصة مهلة. لا
 تخترع معدلا. رقم ذُكر كتوصية يكون حدا أقصى فقط عندما تقول الملاحظات إنك
 اخترت القراءة الأشد. قيمة تساوي ذلك الحد مسموحة. لا تعلن رقما لم تذكره
 المنصة. `verify_webhook` يستلم السر المحلول، لا مرجع `secret://`. قناة
@@ -1358,6 +1388,78 @@ if __name__ == "guide_example":
 
 هذه الجداول من الشفرة: `scripts/gen_guide_contracts.py` يكتبها،
 و`tests/test_guide_contracts.py` يفشل عندما يتخلف دليل. الدليلان يطبعان الصفوف نفسها.
+
+**الطرق.** كل طرق `ChannelPort` و`ChannelLinkStore` و`NetworkPort` بمعاملاتها.
+لا شيء في المنتج ينادي `ChannelPort.send_message` اليوم: المكتب يرسل البطاقات.
+
+<!-- contract:methods -->
+`ChannelPort`
+
+```text
+verify_webhook(headers: Mapping[str, str], body: bytes, secret: str) -> bool
+handshake(headers: Mapping[str, str], query: Mapping[str, str], body: bytes) -> WebhookReply | None
+parse_webhook(headers: Mapping[str, str], body: bytes) -> tuple[IncomingMessage, ...]
+connect(ctx: Context, connection: ChannelConnection, webhook_url: str) -> ConnectionCheck
+disconnect(ctx: Context, connection: ChannelConnection) -> None
+health(ctx: Context, connection: ChannelConnection) -> ConnectionCheck
+start_receiving(ctx: Context, connection: ChannelConnection) -> None
+stop_receiving(ctx: Context, connection: ChannelConnection) -> None
+register_commands(ctx: Context, connection: ChannelConnection, commands: tuple[CommandSpec, ...]) -> None
+send_message(ctx: Context, connection: ChannelConnection, chat_id: str, message: OutgoingMessage) -> SentMessage
+send_card(ctx: Context, connection: ChannelConnection, chat_id: str, card: OutgoingCard) -> SentMessage
+update_card(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, card: OutgoingCard) -> None
+edit_message(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, message: OutgoingMessage) -> None
+delete_message(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str) -> None
+acknowledge(ctx: Context, connection: ChannelConnection, callback_ref: str, text: str | None = None) -> None
+send_file(ctx: Context, connection: ChannelConnection, chat_id: str, file: OutgoingFile) -> SentMessage
+download_file(ctx: Context, connection: ChannelConnection, file: FileRef, max_bytes: int) -> bytes
+send_typing(ctx: Context, connection: ChannelConnection, chat_id: str) -> None
+react(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, emoji: str) -> None
+start_thread(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, title: str) -> str
+open_direct_chat(ctx: Context, connection: ChannelConnection, chat_user_id: str) -> str
+chat_info(ctx: Context, connection: ChannelConnection, chat_id: str) -> ChatInfo
+user_info(ctx: Context, connection: ChannelConnection, chat_user_id: str) -> ChatUser
+delivery_status(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str) -> DeliveryReceipt
+leave_chat(ctx: Context, connection: ChannelConnection, chat_id: str) -> None
+```
+
+`ChannelLinkStore`
+
+```text
+issue_code(ctx: Context, member_id: MemberId, kind: str, connection_id: ChannelConnectionId) -> LinkCode
+redeem_code(ctx: Context, connection_id: ChannelConnectionId, code: str, chat_user_id: str, chat_type: ChatType, direct_chat_id: str) -> ChannelLink | None
+take_attempt(ctx: Context, kind: str, chat_user_id: str) -> bool
+member_for(ctx: Context, kind: str, chat_user_id: str) -> MemberId | None
+links_of(ctx: Context, member_id: MemberId) -> tuple[ChannelLink, ...]
+card_recipients(ctx: Context, connection_id: ChannelConnectionId) -> tuple[ChannelLink, ...]
+list_links(ctx: Context, page: PageRequest, kind: str | None = None) -> PageOf[ChannelLink]
+unlink(ctx: Context, link_id: ChannelLinkId) -> None
+set_direct_chat(ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> None
+```
+
+`NetworkPort`
+
+```text
+capabilities(ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities
+floors(ctx: Context) -> tuple[NetworkFloor, ...]
+check(ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]
+start_connect(ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart
+finish_connect(ctx: Context, state: str, code: str) -> ConnectedAccount
+disconnect(ctx: Context, account_id: ConnectedAccountId) -> None
+verify_webhook(headers: Mapping[str, str], body: bytes) -> bool
+accept_challenge(query: Mapping[str, str]) -> str | None
+receive(headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]
+fetch_new(ctx: Context, account_id: ConnectedAccountId, cursor: str | None) -> FetchResult
+conversation(ctx: Context, account_id: ConnectedAccountId, external_id: str) -> tuple[ReceivedInteraction, ...]
+publish(ctx: Context, permit: Permit, account_id: ConnectedAccountId, content: OutgoingContent) -> EffectResult
+reply(ctx: Context, permit: Permit, account_id: ConnectedAccountId, in_reply_to_external_id: str, content: OutgoingContent) -> EffectResult
+send_private(ctx: Context, permit: Permit, account_id: ConnectedAccountId, conversation_external_id: str, content: OutgoingContent) -> EffectResult
+delete(ctx: Context, permit: Permit, account_id: ConnectedAccountId, external_id: str) -> EffectResult
+reconcile(ctx: Context, account_id: ConnectedAccountId, effect_id: EffectId) -> EffectResult
+lookup_person(ctx: Context, account_id: ConnectedAccountId, external_user_id: str) -> PersonProfile | None
+deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tuple[NetworkDeletion, ...]
+```
+<!-- /contract:methods -->
 
 **الاتصال.** كل طريقة في `ChannelPort` تأخذه. و`secret_refs` فيه مراجع خزنة، لا
 أسرارا؛ المكتب يقرأ منها `bot_token` و`webhook_secret`. وكل طريقة يعلنها المنفذ
@@ -1492,7 +1594,8 @@ if __name__ == "guide_example":
 [kazmax.modules.channels.adapters.store_postgres](../src/kazmax/modules/channels/adapters/store_postgres.py)،
 وينفّذ `ChannelLinkStore`: `issue_code` و`redeem_code` و`take_attempt` و`member_for`
 و`links_of` و`card_recipients` و`list_links` و`unlink` و`set_direct_chat`. الرمز
-يُستهلك مرة: الاستهلاك الثاني لا يربط أحدا.
+يُستهلك مرة: الاستهلاك الثاني لا يربط أحدا. ينتهي الرمز بعد 15 دقيقة
+(`CODE_TTL`)، والرمز الجديد يستبدل رمز ذلك العضو السابق على ذلك الاتصال.
 
 **من الضغطة إلى الحاكم.** محولك لا ينادي الحاكم. `parse_webhook` يحول الضغطة إلى
 `IncomingMessage` حمولته `button_payload` حمولة البطاقة. و`ApprovalDesk.receive`
@@ -1503,10 +1606,13 @@ if __name__ == "guide_example":
 مرجع `webhook_secret` في الاتصال. بعض التطبيقات توقّع بمفتاح علني، لا بسر: يبقى هو
 القيمة عند ذلك المرجع، ولا يُظهر في أي مكان، والقيمة الفارغة أو غير المثبتة `False`.
 
-**التوقيعات.** لا أحد يكتب التشفير في وحدة. وحدة الأمان تملك `RequestSignerPort`
-(`security.signing.ed25519` و`security.signing.hmac_sha256`)؛ استخدمه عندما يوصل.
-وإلى أن يوصل، `verify_webhook` النقية التي لا تستطيع التحقق ترجع `False`، ولا ترفع
-`NotWired` أبدا.
+**التوقيعات.** لا أحد يكتب التشفير في وحدة. في `verify_webhook` صرّح بـ
+`SignatureScheme` الخاص بالمنصة وأرجع
+`verify_signed_request(scheme, secret, headers, body, now=…, tolerance_s=…)`
+من `kazmax.modules.security.ports`؛ تغطي HMAC-SHA256 و Ed25519 وترجع `False`
+عند كل فشل. `verify_signed_request` يقارن في زمن ثابت؛ لا تقارن التوقيع
+بنفسك. أما `RequestSignerPort` (`security.signing.ed25519`
+و`security.signing.hmac_sha256`) فللشفرة التي تحمل `Context` و `SecretRef`.
 
 التوقيع لا يرفض إعادة الإرسال. الطلب الموقّع نفسه داخل نافذة السماح يتحقق مرة أخرى،
 لأن المتحقق لا يحفظ حالة. الذي يرفضها هو المتلقي الذي يخزّن الأثر: مكتب الاعتماد
@@ -1603,20 +1709,28 @@ if __name__ == "guide_example":
 Authorization. لا تخزّن الرمز ولا نسخة منه في صف.
 
 **`INTAKE` وخطاف القناة.** `INTAKE` هو وضع استقبال الشبكة (`polling` و`webhook`
-و`stream`). قناة الموظفين لا تضبطه. خطافها يصل على مسار الاتصال نفسه، ويوجّه إلى
-الاتصال، ويذهب إلى `ApprovalDesk.receive`، الذي ينادي `verify_webhook` ثم
-`parse_webhook`. والمكتب لا ينادي `receive`: ذلك للشبكة.
+و`stream`). قناة الموظفين لا تضبطه. خطاف القناة غايته `ApprovalDesk.receive`،
+الذي ينادي `verify_webhook` ثم `parse_webhook`. والمكتب لا ينادي `receive`: ذلك
+للشبكة. ومسار الخطاف لم يُوصَّل بعد: `hooks/channels/{webhook_key}` معلن فقط،
+و`ChannelService.receive_webhook` ترفع `NotWired`، فلا يصل اليوم طلب من تطبيق
+المحادثة إلى المكتب عبر KazmaX.
 
-**نبضة تحقق.** عندما يرسلها التطبيق، أجب عنها في `handshake` بـ`WebhookReply`
-يقبله التطبيق؛ ثم يرجع `parse_webhook` `()` لها. و`handshake` نقية: الطلب الفارغ
-يرجع `None`.
+**نبضة تحقق.** `handshake` تحسب الجواب: أرجع `WebhookReply` يقبله التطبيق، ويرجع
+`parse_webhook` `()` للنبضة. و`handshake` نقية: الطلب الفارغ يرجع `None`. ولا شيء
+ينادي `handshake` بعد، لأن المسار لم يُوصَّل، فلا تُجاب النبضة اليوم. اكتبها
+واختبرها مع ذلك.
 
-**نقطة نهاية الإرسال.** إعدادات المحول تسميها (`endpoint`). أبق العنوان المحلي
-الافتراضي: المحاكي يجيب ذلك العنوان فقط. لا تخاطب مضيف المنصة من وهمي.
+**نقطة نهاية الإرسال.** الوهمي لا يرسل شيئا ولا يسمي مضيفا. لا مفتاح قياسيا
+اسمه `endpoint`، ومحاكي العينة لا يجيب أي عنوان. عندما توصّل إرسالا، اقرأ
+العنوان من إعداد المحوّل تحت مفتاح تختاره. `build_runtime` يمرر `database` و
+`http` و `secrets` و `allow_private` فقط، فضع مفتاحك في سجل محولات تبنيه
+وتمرره في `registry`. الاختبارات تمرر عنوان الحلقة المحلية.
 
 **بطاقة مرفوضة.** الطريقة الموصلة قد ترفع `NotWired` عندما ترفض وسيطة لا تستطيع
-العمل عليها، مثل بطاقة بلا نسخة مسودة. الفحص يقبل جوابا أو `NotWired`، لا خطأ آخر.
-وخيار الطريقة نفسه قد يبقى موصولا.
+العمل عليها، مثل بطاقة بلا نص. الفحص يقبل جوابا أو `NotWired`، لا خطأ آخر.
+وخيار الطريقة نفسه قد يبقى موصولا. وعند التشغيل يسجّل سجل الإجراءات `NotWired`
+المرفوعة داخل إرسال كنتيجة مجهولة، ولا تُعاد المحاولة أبدا. أما الإرسال الحقيقي
+المرفوض قبل أن يخرج شيء فيرفع `RefusedBeforeEffect`، ويسجّله السجل مرفوضا.
 
 **سياسة خصوصية.** الوحدة لا تشحن واحدة. المؤسسة تنشر سياستها؛ والوحدة تسجل شروط
 المنصة وواجبات بياناتها في `TERMS.md`.
@@ -1705,8 +1819,8 @@ async def demo(
 
 لإضافة وحدة إلى مؤسسة لها ملف تعريف، أعط `add_module` دالتي `query` و`write`
 الخاصتين بالمؤسسة: في الاختبار نص إعدادات الملف، ومع قاعدة بيانات معاملتها.
-والإرسال الموصل يستخدم محول الاتصال ونقطة النهاية في إعدادات ذلك المحول؛ أبق
-العنوان المحلي الافتراضي.
+والإرسال الموصل يستخدم محول الاتصال، بالعنوان من إعدادات ذلك المحول؛
+والاختبارات تمرر عنوان الحلقة المحلية.
 
 ## 6. النشر والإصدارات والعقود المجمدة
 
@@ -1758,10 +1872,11 @@ async def demo(
 
 1. اقرأ الشروط الحالية. اكتب الصفحة والتاريخ. علّم القواعد.
 2. انسخ قالب الشبكة أو قالب القناة. املأ الاسم والبادئة.
-3. اضبط معرّف البيان والبادئة وبادئة الجداول. اطلب فقط الوحدات التي
-   تستورد منافذها.
-4. أعلن معرّف الشبكة. للقناة لا تعلن معرّف شبكة. أعلن الأنواع والإجراءات
-   العلنية والقواعد والمعرّفات الموقوفة. العناوين بالإنجليزية والعربية.
+3. اضبط معرّف البيان والبادئة وبادئة الجداول. اطلب الوحدات التي تستورد
+   منافذها، و`storage` عندما يشير ترحيل إلى `tenants`.
+4. للشبكة أعلن معرّف الشبكة والأنواع والإجراءات العلنية والقواعد. قناة
+   الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة. أعلن المعرّفات
+   الموقوفة. العناوين بالإنجليزية والعربية.
 5. أضف خيارا لكل قدرة. وجّه كل رابط إلى شفرة حقيقية أو جدول حقيقي.
 6. أضف إعدادا بحد أقصى فقط عندما تذكر المنصة الرقم. لا تدع الملف يتجاوزه.
 7. طابِق كل حقل سجل بعمود.
