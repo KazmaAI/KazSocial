@@ -1669,6 +1669,16 @@ if __name__ == "guide_example":
     demo_ed25519()
 ```
 
+**A scheme that proves nothing is refused.** `SignatureScheme` checks itself
+where it is written, with a `ConfigError` in English and Arabic: the template
+must include `{body}`; a declared timestamp or message id header must appear
+in the template; every template field must have its header declared; a field
+other than `body`, `timestamp` and `message_id` is unknown; a brace must
+close; the signature header and the separator must not be empty; and a shared
+token signs nothing, so it declares no timestamp header, no message id header
+and an empty template. A platform that needs one of these is named with its
+page instead of loosening the rule.
+
 **The bot token.** A channel connection holds no token. Its
 `secret_refs["bot_token"]` is the `secret://<uuid>` vault reference. Resolve
 it with `SecretStorePort.resolve`, and `reveal` it only into the

@@ -260,6 +260,52 @@ def test_no_header_or_secret_value_raises() -> None:
             ) is False, (scheme.algorithm, "secret", bad)
 
 
+def test_a_scheme_that_proves_nothing_is_refused_at_construction() -> None:
+    """A declaration whose template leaves a live header out proves nothing."""
+    from dataclasses import replace
+
+    from kazmax.kernel.errors import ConfigError
+
+    shared = SignatureScheme(
+        shared_token=True,
+        signature_header="x-token",
+        timestamp_header=None,
+        message_id_header=None,
+        signed="",
+        signature_encoding=SignatureEncoding.TEXT,
+        signature_prefix="",
+        secret_encoding=SignatureEncoding.TEXT,
+        secret_prefix="",
+    )
+    cases = [
+        # The review: a changed body was accepted with only the timestamp signed.
+        ("template without the body", _TIMED, {"signed": "v0:{timestamp}"}),
+        ("template with no field at all", _HEX_HMAC, {"signed": ""}),
+        ("declared timestamp header not signed", _TIMED, {"signed": "{body}"}),
+        ("declared message id header not signed", _HEX_HMAC,
+         {"message_id_header": "x-id", "signed": "{body}"}),
+        ("template timestamp with no header", _HEX_HMAC, {"signed": "{timestamp}{body}"}),
+        ("template message id with no header", _HEX_HMAC, {"signed": "{message_id}{body}"}),
+        ("unknown field", _HEX_HMAC, {"signed": "{body}{nonce}"}),
+        ("unclosed brace", _HEX_HMAC, {"signed": "{body"}),
+        ("empty signature header", _HEX_HMAC, {"signature_header": ""}),
+        ("empty separator", _HEX_HMAC, {"signature_separator": ""}),
+        ("empty timestamp header", _TIMED, {"timestamp_header": ""}),
+        ("shared token with a timestamp", shared, {"timestamp_header": "x-timestamp"}),
+        ("shared token with a message id", shared, {"message_id_header": "x-id"}),
+        ("shared token with a template", shared, {"signed": "{body}"}),
+    ]
+    for name, base, changes in cases:
+        with pytest.raises(ConfigError) as caught:
+            replace(base, **changes)
+        message = str(caught.value)
+        assert any("\u0600" <= char <= "\u06ff" for char in message), (name, message)
+        assert any("a" <= char.lower() <= "z" for char in message), (name, message)
+    # The valid declarations still construct.
+    assert SignatureScheme() is not None
+    assert shared is not None
+
+
 def test_a_shared_token_scheme() -> None:
     scheme = SignatureScheme(
         shared_token=True,

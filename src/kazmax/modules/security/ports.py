@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import ClassVar, NewType
+from typing import ClassVar, NewType, NoReturn
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -298,6 +298,13 @@ class SignatureScheme:
     A signature proves who sent the bytes, not that the request is new: a
     replay inside the tolerance window verifies again. The receiver that
     stores the effect refuses it (see :class:`RequestSignerPort`).
+
+    A declaration that proves nothing is refused where it is written, with a
+    ``ConfigError``: a template without ``{body}``, a declared timestamp or
+    message id header the template does not cover, a template field whose
+    header is not declared, an unknown field, an unclosed brace, an empty
+    signature header or separator, or a shared token that also declares a
+    timestamp, a message id or a template.
     """
 
     algorithm: SignatureAlgorithm = SignatureAlgorithm.HMAC_SHA256
@@ -312,6 +319,85 @@ class SignatureScheme:
     secret_prefix: str = "whsec_"
     timestamp_unit: TimestampUnit = TimestampUnit.SECONDS
     shared_token: bool = False
+
+    def __post_init__(self) -> None:
+        """Refuse a declaration that proves nothing, in English and Arabic."""
+
+        def refuse(english: str, arabic: str) -> NoReturn:
+            raise ConfigError(f"{english} {arabic}")
+
+        if not isinstance(self.signature_header, str) or not self.signature_header:
+            refuse(
+                "The signature header must be named.",
+                "يجب تسمية ترويسة التوقيع.",
+            )
+        if not isinstance(self.signature_separator, str) or not self.signature_separator:
+            refuse(
+                "The signature separator must not be empty.",
+                "لا يجوز أن يكون فاصل التوقيع فارغاً.",
+            )
+        if not isinstance(self.signed, str):
+            refuse("The signed template must be text.", "يجب أن يكون قالب التوقيع نصاً.")
+        if self.shared_token:
+            if (
+                self.timestamp_header is not None
+                or self.message_id_header is not None
+                or self.signed
+            ):
+                refuse(
+                    "A shared token signs nothing: declare no timestamp header, "
+                    "no message id header and an empty template.",
+                    "الرمز المشترك لا يوقّع شيئاً: لا تعلن ترويسة وقت ولا ترويسة "
+                    "معرّف رسالة وقالباً فارغاً.",
+                )
+            return
+        fields: list[str] = []
+        position = 0
+        while True:
+            start = self.signed.find("{", position)
+            if start < 0:
+                break
+            end = self.signed.find("}", start)
+            if end < 0:
+                refuse(
+                    "The signed template has an unclosed field.",
+                    "قالب التوقيع يحوي حقلاً غير مغلق.",
+                )
+            fields.append(self.signed[start + 1:end])
+            position = end + 1
+        for name in fields:
+            if name not in ("body", "timestamp", "message_id"):
+                refuse(
+                    f"The signed template names an unknown field '{name}'.",
+                    f"قالب التوقيع يسمّي حقلاً مجهولاً '{name}'.",
+                )
+        if "body" not in fields:
+            refuse(
+                "The signed template must include {body}: a signature that "
+                "leaves the body out proves nothing about it.",
+                "يجب أن يتضمن قالب التوقيع {body}: توقيع يترك النص خارجه لا يثبت عنه شيئاً.",
+            )
+        for header, field_name in (
+            (self.timestamp_header, "timestamp"),
+            (self.message_id_header, "message_id"),
+        ):
+            if header is not None and not header:
+                refuse(
+                    f"The {field_name} header is declared but not named.",
+                    f"ترويسة {field_name} معلنة بلا اسم.",
+                )
+            if header is not None and field_name not in fields:
+                refuse(
+                    f"The {field_name} header is declared but the signed template "
+                    f"does not cover {{{field_name}}}.",
+                    f"ترويسة {field_name} معلنة لكن قالب التوقيع لا يغطي {{{field_name}}}.",
+                )
+            if header is None and field_name in fields:
+                refuse(
+                    f"The signed template covers {{{field_name}}} but no "
+                    f"{field_name} header is declared.",
+                    f"قالب التوقيع يغطي {{{field_name}}} لكن لا ترويسة {field_name} معلنة.",
+                )
 
 
 #: The Standard Webhooks scheme (standardwebhooks.com): ``webhook-id``,
