@@ -21,6 +21,7 @@ from kazmax.modules.security.ports import (
     OutboundResponse,
     UrlReaderPort,
     redact_secrets,
+    without_query,
 )
 
 _PRIVATE = (
@@ -56,13 +57,17 @@ class _Redact(logging.Filter):
 def _redact_value(value: object) -> object:
     if isinstance(value, bool | int | float) or value is None:
         return value
-    return redact_secrets(value if isinstance(value, str) else str(value))
+    return without_query(redact_secrets(value if isinstance(value, str) else str(value)))
 
 
 def _arm_logs() -> logging.Logger:
     log = logging.getLogger("kazmax.http")
     redact = _Redact()
-    for name in ("kazmax.http", "httpx", "httpcore"):
+    # A logger's filter does not see its children's records, so each is named.
+    for name in (
+        "kazmax.http", "httpx", "httpcore", "httpcore.connection", "httpcore.http11",
+        "httpcore.http2", "httpcore.proxy", "httpcore.socks",
+    ):
         logger = logging.getLogger(name)
         if not any(isinstance(item, _Redact) for item in logger.filters):
             logger.addFilter(redact)
@@ -104,8 +109,10 @@ def _scrub(exc: BaseException) -> None:
     request = getattr(exc, "request", None)
     url = getattr(request, "url", None)
     if url is not None:
-        path = url.raw_path.decode("ascii", "replace")
-        request.url = url.copy_with(raw_path=redact_secrets(path).encode("ascii"))
+        path = url.raw_path.decode("ascii", "replace").split("?", 1)[0]
+        request.url = url.copy_with(
+            raw_path=redact_secrets(path).encode("ascii"), userinfo=b"", fragment=None,
+        )
     if exc.args:
         exc.args = tuple(_redact_value(arg) if isinstance(arg, str) else arg for arg in exc.args)
     if exc.__cause__ is not None:
@@ -180,7 +187,7 @@ async def _exchange(
 
     log = _arm_logs()
     target = urlsplit(request.url).path or "/"
-    log.info("http %s %s", request.method, redact_secrets(request.url))
+    log.info("http %s %s", request.method, without_query(redact_secrets(request.url)))
     log.info("metric http_request target=%s", redact_secrets(target))
     timeout = httpx.Timeout(request.timeout_s)
     started = time.perf_counter()

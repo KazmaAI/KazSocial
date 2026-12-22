@@ -170,3 +170,42 @@ def test_a_redirect_on_the_same_origin_keeps_the_request() -> None:
         assert "Bearer MADE-UP-BEARER" in head
 
     run(body())
+
+
+def test_no_query_and_no_user_info_is_logged() -> None:
+    async def ok(reader, writer):
+        await _head(reader)
+        await _answer(
+            writer, "HTTP/1.1 200 OK\r\nx-next: http://h/p?access_token=MADE-UP-TOKEN\r\n")
+
+    async def body() -> None:
+        found: list[str] = []
+
+        class _Grab(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                found.append(record.getMessage())
+
+        handler = _Grab()
+        names = ("kazmax.http", "httpx", "httpcore.http11", "httpcore.connection")
+        before = {name: logging.getLogger(name).level for name in names}
+        for name in names:
+            logging.getLogger(name).addHandler(handler)
+            logging.getLogger(name).setLevel(logging.DEBUG)
+        server, port = await _serve(ok)
+        url = f"http://127.0.0.1:{port}/v1?access_token=MADE-UP-TOKEN&q=private-words#frag"
+        try:
+            await PinnedHttpClient()._send(_request(url))
+            with pytest.raises(ConfigError) as refused:
+                await PinnedHttpClient()._send(_request(
+                    f"http://user:MADE-UP-PASSWORD@127.0.0.1:{port}/v1"))
+        finally:
+            server.close()
+            for name, level in before.items():
+                logging.getLogger(name).removeHandler(handler)
+                logging.getLogger(name).setLevel(level)
+        shown = "\n".join(found) + repr(_request(url)) + str(refused.value)
+        assert "/v1" in shown
+        for secret in ("MADE-UP-TOKEN", "private-words", "MADE-UP-PASSWORD"):
+            assert secret not in shown
+
+    run(body())
