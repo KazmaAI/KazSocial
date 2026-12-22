@@ -34,6 +34,9 @@ _METADATA = {
     ipaddress.ip_address("169.254.170.2"),
     ipaddress.ip_address("fd00:ec2::254"),
 }
+#: The request headers another origin may see. Every other one is dropped.
+_PLAIN_HEADERS = frozenset({"accept", "accept-encoding", "accept-language", "user-agent"})
+_PORTS = {"http": 80, "https": 443}
 _REDIRECTS = {301, 302, 303, 307, 308}
 _HOPS = 5
 
@@ -134,6 +137,11 @@ async def _resolve(host: str) -> tuple[str, ...] | None:
     except OSError:
         return None
     return tuple(found) if found else None
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parsed = urlsplit(url)
+    return parsed.scheme, parsed.hostname or "", parsed.port or _PORTS.get(parsed.scheme)
 
 
 async def _verdict(url: str, *, allow_private: bool, local_only: bool) -> AddressVerdict:
@@ -314,10 +322,26 @@ class PinnedHttpClient(Adapter, HttpClientPort):
                 if followed and location and hop == _HOPS:
                     raise DeliveryUnknown("Too many redirects. تحويلات كثيرة.")
                 return response
-            method, body = current.method, current.body
+            method, body, headers = current.method, current.body, dict(current.headers)
             if response.status in {301, 302, 303}:
                 method, body = "GET", None
-            current = replace(current, method=method, url=urljoin(current.url, location), body=body)
+                headers = {
+                    key: value for key, value in headers.items()
+                    if not key.lower().startswith("content-")
+                }
+            url = urljoin(current.url, location)
+            crossed = _origin(url) != _origin(current.url)
+            if crossed:
+                if body is not None:
+                    raise DeliveryUnknown(
+                        "A body is not carried to another origin. "
+                        "لا يُنقل المحتوى إلى أصل آخر."
+                    )
+                headers = {
+                    key: value for key, value in headers.items()
+                    if key.lower() in _PLAIN_HEADERS
+                }
+            current = replace(current, method=method, url=url, body=body, headers=headers)
         raise DeliveryUnknown("Too many redirects. تحويلات كثيرة.")
 
 

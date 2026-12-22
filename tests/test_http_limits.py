@@ -105,3 +105,68 @@ def test_a_deadline_before_the_request_left_is_not_started(monkeypatch) -> None:
             await client._send(_request("http://127.0.0.1:1/", timeout_s=0.2))
 
     run(body())
+
+
+async def _redirected(status: int, *, same_origin: bool, method: str = "POST"):
+    """What the redirect's target received after *status*."""
+    seen: list[str] = []
+
+    async def target(reader, writer):
+        seen.append(await _head(reader))
+        await _answer(writer, "HTTP/1.1 200 OK\r\n")
+
+    other, other_port = await _serve(target, "127.0.0.2")
+
+    async def first(reader, writer):
+        head = await _head(reader)
+        if head.split()[1] == "/x":
+            seen.append(head)
+            await _answer(writer, "HTTP/1.1 200 OK\r\n")
+            return
+        where = "/x" if same_origin else f"http://127.0.0.2:{other_port}/x"
+        await _answer(writer, f"HTTP/1.1 {status} T\r\nlocation: {where}\r\n", b"")
+
+    server, port = await _serve(first)
+    try:
+        await PinnedHttpClient()._send(_request(
+            f"http://127.0.0.1:{port}/", method=method, follow_checked_redirects=True,
+            headers={"Authorization": "Bearer MADE-UP-BEARER", "x-api-key": "MADE-UP-KEY",
+                     "cookie": "made-up-cookie", "content-type": "application/json",
+                     "accept": "application/json"},
+            body=b'{"made-up-body":1}' if method == "POST" else None,
+        ))
+    finally:
+        server.close()
+        other.close()
+    return seen
+
+
+@pytest.mark.parametrize("status", [301, 302, 303])
+def test_another_origin_gets_no_credential_cookie_custom_header_or_body(status: int) -> None:
+    async def body() -> None:
+        (head,) = await _redirected(status, same_origin=False)
+        lowered = head.lower()
+        assert head.startswith("GET /x")
+        for text in (*_SECRETS, "authorization", "x-api-key", "cookie", "content-type"):
+            assert text.lower() not in lowered
+        assert "accept: application/json" in lowered
+
+    run(body())
+
+
+@pytest.mark.parametrize("status", [307, 308])
+def test_a_body_is_not_carried_to_another_origin(status: int) -> None:
+    async def body() -> None:
+        with pytest.raises(DeliveryUnknown):
+            await _redirected(status, same_origin=False)
+
+    run(body())
+
+
+def test_a_redirect_on_the_same_origin_keeps_the_request() -> None:
+    async def body() -> None:
+        (head,) = await _redirected(307, same_origin=True)
+        assert head.startswith("POST /x")
+        assert "Bearer MADE-UP-BEARER" in head
+
+    run(body())
