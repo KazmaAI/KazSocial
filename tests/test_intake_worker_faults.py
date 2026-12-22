@@ -30,6 +30,7 @@ from kazmax.modules.conversations.ports import (
 )
 from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
 from kazmax.modules.runtime.services.host import Host
+from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 from test_runtime_repair import _APP_REF, _REF, _Flows, _Poll, _Registry, ready, run  # noqa: F401
 
@@ -181,3 +182,125 @@ def test_a_webhook_that_could_not_be_stored_is_not_accepted(ready) -> None:
         assert await _work_row(ready, ctx, "hook-1") == "a made-up private question|pending|0"
 
     run(scenario())
+
+
+# -- 3: one queued task per organisation -------------------------------------------
+
+
+def _ctx() -> Context:
+    return Context(
+        tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="faults",
+    )
+
+
+class _NoFlows:
+    async def _resume_completed(self, ctx) -> int:
+        return 0
+
+
+class _WorkHost:
+    """One stored item per organisation, unless a test says otherwise."""
+
+    def __init__(self) -> None:
+        self.started: list[tuple[str, str]] = []
+        self.done: set[str] = set()
+        self.failing: set[str] = set()
+        self.tasks = 0
+
+    async def due_accounts(self, ctx):
+        return () if str(ctx.tenant_id) in self.done else ("a",)
+
+    async def account_open(self, ctx, account) -> bool:
+        return True
+
+    async def next_work_at(self, ctx):
+        return None
+
+    async def drain(self, ctx, account, *, lease_s: float = 60.0) -> int:
+        tenant = str(ctx.tenant_id)
+        self.started.append((tenant, str(account)))
+        self.tasks = max(self.tasks, len(asyncio.all_tasks()))
+        await asyncio.sleep(0)
+        if tenant in self.failing:
+            raise RuntimeError("made-up failure")
+        if tenant in self.done:
+            return 0
+        self.done.add(tenant)
+        return 1
+
+
+def _tasks() -> tuple[int, int, int]:
+    """All tasks, unit tasks, and the most unit tasks any one organisation has."""
+    tasks = asyncio.all_tasks()
+    keys = Counter(
+        task.get_coro().cr_frame.f_locals["key"] for task in tasks
+        if task.get_coro().__name__ == "_guarded" and task.get_coro().cr_frame is not None
+    )
+    return len(tasks), sum(keys.values()), max(keys.values(), default=0)
+
+
+async def _until(condition) -> None:
+    """Wait for *condition*. The bound only stops a broken test from hanging."""
+    async with asyncio.timeout(120):
+        while not condition():
+            await asyncio.sleep(0.005)
+
+
+def test_thousands_of_organisations_queue_one_task_each() -> None:
+    """2,000 organisations made 1,000,480 tasks, and a failing one ignored its back-off."""
+
+    async def scenario() -> None:
+        host = _WorkHost()
+        organisations = [_ctx() for _ in range(2000)]
+        bad = organisations[1000]
+        host.failing.add(str(bad.tenant_id))
+        worker = RuntimeWorker(
+            host, _NoFlows(), organisations=organisations, max_units=4, idle_s=300,
+        )
+        peak = units = each = 0
+        worker.start()
+        async with asyncio.timeout(120):
+            while len(host.done) < 1999:
+                total, queued, most = _tasks()
+                peak, units, each = max(peak, total), max(units, queued), max(each, most)
+                await asyncio.sleep(0.005)
+        peak = max(peak, host.tasks)
+        await worker.stop()
+        runs = Counter(tenant for tenant, _ in host.started)
+        assert each == 1, "an organisation had two queued tasks"
+        assert units <= 2000, units
+        # Besides the unit tasks, only the passes that wait for them: never more.
+        assert peak <= 2 * 2000 + 20, peak
+        assert runs[str(bad.tenant_id)] == 1, "the failing organisation ignored its back-off"
+        # Each organisation runs its item, and at most looks once more.
+        assert max(runs.values()) <= 3, runs.most_common(3)
+
+    asyncio.run(scenario())
+
+
+def test_stop_starts_no_queued_unit() -> None:
+    """Units already queued for a place started during stop."""
+
+    async def scenario() -> None:
+        release = asyncio.Event()
+
+        class _Held(_WorkHost):
+            async def drain(self, ctx, account, *, lease_s: float = 60.0) -> int:
+                self.started.append((str(ctx.tenant_id), str(account)))
+                await release.wait()
+                return 1
+
+        host = _Held()
+        worker = RuntimeWorker(
+            host, _NoFlows(), organisations=[_ctx() for _ in range(2000)],
+            max_units=2, idle_s=300,
+        )
+        worker.start()
+        await _until(lambda: len(host.started) == 2)
+        stopping = asyncio.create_task(worker.stop())
+        await asyncio.sleep(0)
+        release.set()
+        await stopping
+        assert len(host.started) == 2
+
+    asyncio.run(scenario())

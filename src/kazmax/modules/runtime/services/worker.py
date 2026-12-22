@@ -85,6 +85,12 @@ class _Organisation:
     failures: int = 0
     #: One unit of this organisation at a time.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    #: Its task, running or waiting for a place. Never a second one beside it.
+    task: asyncio.Task | None = None
+
+    @property
+    def queued(self) -> bool:
+        return self.task is not None and not self.task.done()
 
 
 @dataclass
@@ -189,7 +195,7 @@ class RuntimeWorker:
         for key in named:
             self._organisation(self._system_context(key))
         for key in [key for key in self._organisations if key not in named]:
-            if self._organisations[key].lock.locked():
+            if self._organisations[key].queued:
                 continue
             del self._organisations[key]
             self._housekeeping.pop(key, None)
@@ -218,8 +224,8 @@ class RuntimeWorker:
             organisation = self._organisations.get(key)
             if organisation is None:
                 continue
-            if organisation.lock.locked():
-                # Its unit still runs: another pass serves it when it is free.
+            if organisation.queued:
+                # Its unit runs or waits for a place: it is never queued twice.
                 continue
             if organisation.retry_at is not None and organisation.retry_at > now:
                 continue
@@ -228,10 +234,12 @@ class RuntimeWorker:
             ready.append((key, organisation))
         if ready:
             bound = self._places
-            tasks = [
-                asyncio.create_task(self._guarded(key, organisation, now, bound))
-                for key, organisation in ready
-            ]
+            tasks = []
+            for key, organisation in ready:
+                organisation.task = asyncio.create_task(
+                    self._guarded(key, organisation, now, bound),
+                )
+                tasks.append(organisation.task)
             try:
                 done = sum(await asyncio.gather(*tasks))
             except asyncio.CancelledError:
@@ -246,13 +254,22 @@ class RuntimeWorker:
                 raise
         else:
             done = 0
-        self._next_due = await self._earliest_due()
+        # Storage is walked once, by the pass that finishes last: not by every
+        # pass while units are still queued, and not while stopping.
+        if not self._stopping and not any(
+            organisation.queued for organisation in self._organisations.values()
+        ):
+            self._next_due = await self._earliest_due()
         return done
 
     async def _guarded(self, key: str, organisation: _Organisation, now: datetime,
                        bound: asyncio.Semaphore) -> int:
         """One organisation's unit, under the pass bound and its own lock."""
         async with bound, organisation.lock:
+            # It may have waited long for its place: look again.
+            retry_at = organisation.retry_at
+            if self._stopping or (retry_at is not None and retry_at > self._clock()):
+                return 0
             try:
                 done = await self._serve(key, organisation, now)
                 if done:
