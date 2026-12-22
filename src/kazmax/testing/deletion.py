@@ -646,8 +646,11 @@ def _prove_table(
     _tombstone(run, tombstone_id, tenant, account, subject)
     for column in columns:
         if _read(run, table, column, target_id) != "":
-            return note("did_not_clear_the_copy",
-                    f"{module.id}: an inserted tombstone did not clear the copy in {column}")
+            return note(
+                "did_not_clear_the_copy",
+                f"{module.id}: an inserted tombstone did not clear {table}.{column} "
+                "when the content is deleted or the person is erased",
+            )
     if not _kept(run, table, columns, control_id, control):
         return note("other_than_the_deleted",
                     f"{module.id}: a deletion cleared a row other than the deleted one")
@@ -693,16 +696,23 @@ def _prove_table(
                 f"set kind = 'withheld' where id = {_sql(tombstone_id)};"
             )
             if _read(run, table, column, target_id) == probe[column]:
-                return note("did_not_clear_the_copy",
-                    f"{module.id}: a kind-only deletion did not clear the copy in {column}")
-            return note("accepted_text",
-                    f"{module.id}: an active tombstone accepted text in {column}")
+                return note(
+                    "did_not_clear_the_copy",
+                    f"{module.id}: a kind-only deletion did not clear {table}.{column} "
+                    "when the content is deleted or the person is erased",
+                )
+            return note(
+                "accepted_text",
+                f"{module.id}: an active tombstone accepted text in {table}.{column}",
+            )
         if not accepted and _assign(run, table, target_id, [f"{column} = {_sql(_CONTROL)}"]):
             # The write was refused. A constraint that refuses the probe word
             # is not the tombstone: another word would land.
             _assign(run, table, target_id, [f"{column} = ''"])
-            return note("not_the_deletion",
-                    f"{module.id}: a constraint, not the deletion, refused text in {column}")
+            return note(
+                "not_the_deletion",
+                f"{module.id}: a constraint, not the deletion, refused text in {table}.{column}",
+            )
     if "external_id" in names:
         rehearsal = str(uuid.uuid4())
         try:
@@ -725,8 +735,10 @@ def _prove_table(
         else:
             for column in columns:
                 if _read(run, table, column, inserted) not in ("",):
-                    return note("accepted_text",
-                    f"{module.id}: a tombstone accepted an insert with text in {column}")
+                    return note(
+                        "accepted_text",
+                        f"{module.id}: a tombstone accepted an insert with text in {table}.{column}",
+                    )
     run(f"update conv_network_deletions set lifted_at = now() where id = {_sql(tombstone_id)};")
     for column in columns:
         if _read(run, table, column, target_id) not in ("",):
@@ -748,8 +760,11 @@ def _prove_table(
     )
     for column in columns:
         if _read(run, table, column, target_id) != "":
-            return note("did_not_clear_the_copy",
-                    f"{module.id}: a kind-only deletion did not clear the copy in {column}")
+            return note(
+                "did_not_clear_the_copy",
+                f"{module.id}: a kind-only deletion did not clear {table}.{column} "
+                "when the content is deleted or the person is erased",
+            )
     if not _kept(run, table, columns, control_id, control):
         return note("other_than_the_deleted",
                     f"{module.id}: a deletion cleared a row other than the deleted one")
