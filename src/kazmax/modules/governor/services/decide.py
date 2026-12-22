@@ -7,11 +7,13 @@ This package is the only place that creates a production permit
 factory in ``kazmax.testing.permits``, which a module cannot import.
 
 A step that cannot read what it needs refuses. It does not treat the gap as permission.
+It marks that refusal ``unread``: it is not a no, so no work ends on the strength of it.
 The database is a required dependency. A profile's missing setting is a refusal of its own.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -45,6 +47,8 @@ from kazmax.modules.governor.ports import (
     UseKind,
 )
 from kazmax.modules.governor.services.subjects import SubjectPolicyService
+from kazmax.modules.profiles.ports import SettingRefused
+from kazmax.modules.storage.ports import could_not_tell
 from kazmax.modules.moderation.ports import ModerationStage, ModerationStorePort
 
 _MODES = {CircuitMode.OPEN.value, CircuitMode.ALLOWLIST.value, CircuitMode.CLOSED.value}
@@ -264,7 +268,7 @@ class Governor:
                 action=proposed.action, autonomous=True,
             )
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, None, CheckStep.STOP_ALL,
                 "The stop-all switch could not be read.", "تعذّر قراءة مفتاح الإيقاف الشامل.",
             )
@@ -310,8 +314,10 @@ class Governor:
                     ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR, verdict.reason,
                     (verdict.floor_id,),
                 )
-        except Exception:
-            return self._deny(
+        except Exception as exc:
+            refused = self._deny if isinstance(exc, SettingRefused) and not could_not_tell(exc) \
+                else self._unread
+            return refused(
                 ctx, proposed, None, CheckStep.NETWORK_FLOOR,
                 "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
             )
@@ -338,7 +344,7 @@ class Governor:
         try:
             match = await self._effective_circuit(ctx, proposed.account_id, use)
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The circuit could not be read.", "تعذّر قراءة الدائرة.",
             )
@@ -348,7 +354,7 @@ class Governor:
             except _NoDatabase:
                 return self._deny(ctx, proposed, use, CheckStep.CIRCUIT, *_NO_DATABASE)
             except Exception:
-                return self._deny(
+                return self._unread(
                     ctx, proposed, use, CheckStep.CIRCUIT,
                     "The circuit default could not be read.", "تعذّر قراءة الوضع الافتراضي للدائرة.",
                 )
@@ -380,7 +386,7 @@ class Governor:
         try:
             account = await self._people.get_account(ctx, proposed.account_id)
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, None, CheckStep.FEATURE,
                 "The account could not be read.", "تعذّر قراءة الحساب.",
             )
@@ -397,7 +403,10 @@ class Governor:
         except _NoDatabase:
             return self._deny(ctx, proposed, None, CheckStep.FEATURE, *_NO_DATABASE)
         except Exception:
-            enabled = None
+            return self._unread(
+                ctx, proposed, None, CheckStep.FEATURE,
+                "The feature could not be read.", "تعذّر قراءة الميزة.",
+            )
         if enabled is None:
             return self._deny(
                 ctx, proposed, None, CheckStep.FEATURE,
@@ -448,7 +457,7 @@ class Governor:
             account = await self._people.get_account(ctx, proposed.account_id)
             crisis = await self._policies.crisis_mode(ctx, account.workspace_id)
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, None, CheckStep.QUOTA,
                 "The quota rules could not be read.", "تعذّر قراءة قواعد الحصة.",
             )
@@ -511,7 +520,7 @@ class Governor:
         try:
             policies = await self._policies.subject_policies(ctx)
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, None, CheckStep.SUBJECT,
                 "The subject rules could not be read.", "تعذّر قراءة قواعد الموضوع.",
             )
@@ -523,7 +532,7 @@ class Governor:
                 ctx, proposed.account_id, proposed.text, True,
             )
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, None, CheckStep.SUBJECT,
                 "The subject could not be classified.", "تعذّر تصنيف الموضوع.",
             )
@@ -549,7 +558,7 @@ class Governor:
         try:
             policies = await self._moderation.policies(ctx, ModerationStage.BEFORE_PUBLISH)
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, None, CheckStep.MODERATION,
                 "Moderation could not be read.", "تعذّر قراءة المراجعة.",
             )
@@ -584,7 +593,7 @@ class Governor:
             except _NoDatabase:
                 return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
             except Exception:
-                return self._deny(
+                return self._unread(
                     ctx, proposed, None, CheckStep.APPROVAL,
                     "The approval could not be read.", "تعذّر قراءة الاعتماد.",
                 )
@@ -604,7 +613,10 @@ class Governor:
         except _NoDatabase:
             return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
         except Exception:
-            public = None
+            return self._unread(
+                ctx, proposed, None, CheckStep.APPROVAL,
+                "The action's visibility could not be read.", "تعذّر قراءة ظهور الإجراء.",
+            )
         if public is None:
             return self._deny(
                 ctx, proposed, None, CheckStep.APPROVAL,
@@ -617,7 +629,7 @@ class Governor:
         except _NoDatabase:
             return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
         except Exception:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, None, CheckStep.APPROVAL,
                 "Public approval could not be read.", "تعذّر قراءة اعتماد العلن.",
             )
@@ -636,7 +648,7 @@ class Governor:
             except _NoDatabase:
                 return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
             except Exception:
-                return self._deny(
+                return self._unread(
                     ctx, proposed, None, CheckStep.APPROVAL,
                     "The approval could not be read.", "تعذّر قراءة الاعتماد.",
                 )
@@ -773,7 +785,7 @@ class Governor:
     ) -> Decision | None:
         blocked = await self._blocked(ctx, proposed)
         if blocked is None:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The blocklist could not be read.", "تعذّر قراءة قائمة الحظر.",
             )
@@ -792,7 +804,7 @@ class Governor:
             )
         count = await self._asks_today(ctx, proposed.person_id)
         if count is None:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The daily limit could not be read.", "تعذّر قراءة الحد اليومي.",
             )
@@ -814,7 +826,7 @@ class Governor:
             return None
         person_tags = await self._tags(ctx, proposed.person_id) if tags else ()
         if tags and person_tags is None:
-            return self._deny(
+            return self._unread(
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The person's groups could not be read.", "تعذّر قراءة مجموعات الشخص.",
             )
@@ -983,6 +995,13 @@ class Governor:
     ) -> Decision:
         return self._decision(ctx, proposed, use, Outcome.DENY, step, _say(en, ar), ())
 
+    def _unread(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None, step: CheckStep,
+        en: str, ar: str,
+    ) -> Decision:
+        """A deny because a read failed. It permits nothing, and it is not a no."""
+        return replace(self._deny(ctx, proposed, use, step, en, ar), unread=True)
+
     async def _option_enabled(self, ctx: Context, option_id: str):
         found = await self._value(ctx, "select kazmax_option_enabled(%s, %s)", (ctx.tenant_id, option_id))
         if found is True or found is False:
@@ -1002,14 +1021,12 @@ class Governor:
         return None
 
     async def _request_permits(self, ctx: Context, request_id) -> bool:
+        """A read that fails raises: it is not a withdrawn approval."""
         if self._database is None:
             return False
-        try:
-            found = await self._value(
-                ctx, "select kazmax_request_permits(%s, %s)", (ctx.tenant_id, request_id),
-            )
-        except Exception:
-            return False
+        found = await self._value(
+            ctx, "select kazmax_request_permits(%s, %s)", (ctx.tenant_id, request_id),
+        )
         return bool(found)
 
     async def _value(self, ctx: Context, sql: str, args: tuple):

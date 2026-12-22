@@ -207,7 +207,9 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
             return 0
         try:
             number = await settings.value(ctx, "mastodon.rate.max_per_5_min")  # type: ignore[attr-defined]
-        except RefusedBeforeEffect:
+        except RefusedBeforeEffect as exc:
+            if getattr(exc, "reason", "") == "setting_unreadable":
+                raise  # could not tell is not a limit of zero
             return 0
         return max(number, 0)
 
@@ -349,7 +351,9 @@ async def _send(
     target = "" if reply_to is None else str(reply_to)
     try:
         stored = await adapter._recorded(ctx)
-    except RefusedBeforeEffect:
+    except RefusedBeforeEffect as exc:
+        if getattr(exc, "reason", "") == "setting_unreadable":
+            raise  # the send path keeps the work and tries again
         return _refused("The settings could not be read.", "تعذّرت قراءة الإعدادات.")
     if not floors_allow(stored, _proposal(action, target, text)):
         return _refused("A floor refused.", "قاعدة رفضت.")

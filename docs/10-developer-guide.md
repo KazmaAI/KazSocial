@@ -1055,7 +1055,11 @@ default. Every call reads storage, so a change is seen by the next call. It
 raises `SettingRefused` (a `RefusedBeforeEffect`) for an id that is not
 declared or that your module may not read, for a stored value outside the
 declared bounds or type, and for a read that failed. Do not catch it and use a
-default. No reader in the config means nothing was read: refuse. Your module
+default. A failed read carries the reason `setting_unreadable`: let it leave your
+method, a send included, because the runtime keeps the work and tries again. Any
+other reason is a refusal that ends the work. A method of yours whose own read
+fails raises too; it never answers no. No reader in the config means nothing was
+read: refuse. Your module
 reads its own settings, and one another module declares with `shared=True` when
 your manifest requires that module. A value with no declared type and no bound
 is a token, `[A-Za-z0-9_.]+`, so it holds no spaces. `check` may await this

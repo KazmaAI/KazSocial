@@ -824,6 +824,9 @@ class Decision:
     draft_id: DraftId | None = None
     draft_version: int | None = None
     content_digest: str = ""
+    #: True for a deny because a read failed. It permits nothing and it is not a
+    #: no: the caller keeps the work and asks again.
+    unread: bool = False
 
 
 class CircuitStorePort(Port):

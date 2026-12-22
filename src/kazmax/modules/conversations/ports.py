@@ -989,6 +989,7 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def release_intake_work(
         self, ctx: Context, claim: IntakeClaim, *, retry: bool = True, error: str = "",
+        keep: bool = False,
     ) -> IntakeWorkStatus | None:
         """Give claimed work back. Only the holder of the token can.
 
@@ -996,7 +997,9 @@ class ConversationStorePort(Port):
         (1, 2, 4, ... seconds); after the bounded number of attempts it is
         ``failed``, with *error* kept for an administrator. Without *retry*
         (the stop switch, a disabled module) it is pending at once and the
-        attempt is not counted. None when the token no longer matches.
+        attempt is not counted. With *keep* (a read failed, so nothing was
+        decided) the row is pending again after the same increasing delay and is
+        never ``failed``. None when the token no longer matches.
         """
 
     @abstractmethod

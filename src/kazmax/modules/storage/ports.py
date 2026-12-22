@@ -45,6 +45,7 @@ from typing import Any, Final, Protocol, TypeVar
 
 from kazmax.kernel.base import Port, tenantless
 from kazmax.kernel.context import Context
+from kazmax.kernel.errors import ConfigError, KazmaXError
 from kazmax.kernel.ids import TenantId
 
 
@@ -65,6 +66,59 @@ Params = Sequence[Any] | Mapping[str, Any]
 #: The first statement of every transaction. Row security reads this setting,
 #: and ``true`` makes it local to the transaction.
 TENANT_BIND_SQL = "select set_config('kazmax.tenant_id', $1, true)"
+
+
+# -- "could not tell" is not "no" --------------------------------------------------
+#
+# A read that failed answers nothing. It never ends work for good, never
+# releases a person's text, never counts as an answer and never permits a send.
+
+
+class StorageUnavailable(ConfigError):
+    """The database could not be asked: no connection, or no free place in the pool."""
+
+    code = "storage_unavailable"
+
+
+class CouldNotTell(KazmaXError):
+    """A step could not read what it needs, so it has no answer yet.
+
+    It is not a refusal. The caller keeps the work, gives its claim back and
+    tries again later. It is never a permission either.
+    """
+
+    code = "could_not_tell"
+
+    def __init__(self, what: str) -> None:
+        super().__init__(
+            f"Could not read {what}. It will be tried again. "
+            "تعذّرت القراءة. ستُعاد المحاولة."
+        )
+
+
+#: Driver errors that mean the database did not answer. Named, so this file
+#: imports no driver.
+_DRIVER_SILENCE = frozenset({"OperationalError", "InterfaceError"})
+
+
+def could_not_tell(exc: BaseException) -> bool:
+    """True when *exc* says a read did not happen, not that the answer is no."""
+    if isinstance(exc, (CouldNotTell, StorageUnavailable, ConnectionError)):
+        return True
+    if getattr(exc, "reason", None) == "setting_unreadable":
+        return True
+    # The stop switch that could not be read is raised as engaged, scope unknown.
+    if getattr(exc, "code", None) == "kill_switch_engaged" and getattr(exc, "scope", None) == "unknown":
+        return True
+    return any(
+        base.__name__ in _DRIVER_SILENCE and base.__module__.startswith("psycopg")
+        for base in type(exc).__mro__
+    )
+
+
+def is_answer(exc: BaseException) -> bool:
+    """True when *exc* is a deliberate answer of KazmaX: a real no."""
+    return isinstance(exc, KazmaXError) and not could_not_tell(exc)
 
 
 class Isolation(StrEnum):

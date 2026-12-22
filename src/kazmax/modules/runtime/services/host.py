@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
+from kazmax.modules.storage.ports import could_not_tell
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, IntakeCursor, IntakeReceive, Interaction,
     InteractionId, NetworkId, NetworkPerson, NetworkPersonId, Visibility,
@@ -410,7 +411,7 @@ class Host:
                 await self._settle(hand)
                 if exc.policy_id == _COULD_NOT_TELL:
                     # Not a refusal for good: the person could not be read.
-                    await self._give_back(ctx, claim, error=type(exc).__name__)
+                    await self._give_back(ctx, claim, error=type(exc).__name__, keep=True)
                     skipped.add(interaction_id)
                     continue
                 await self._conversations.release_interaction_text(ctx, interaction_id)
@@ -429,7 +430,9 @@ class Host:
                 raise
             except Exception as exc:
                 await self._settle(hand)
-                await self._give_back(ctx, claim, error=type(exc).__name__)
+                await self._give_back(
+                    ctx, claim, error=type(exc).__name__, keep=could_not_tell(exc),
+                )
                 skipped.add(interaction_id)
                 continue
             finally:
@@ -468,10 +471,13 @@ class Host:
             hand.cancel()
         await asyncio.gather(hand, return_exceptions=True)
 
-    async def _give_back(self, ctx, claim, *, retry: bool = True, error: str = "") -> None:
+    async def _give_back(
+        self, ctx, claim, *, retry: bool = True, error: str = "", keep: bool = False,
+    ) -> None:
         """Release a claim this drain still owns. A token that no longer holds is no error."""
+        kept = {"keep": True} if keep else {}
         await self._conversations.release_intake_work(
-            ctx, claim, retry=retry, error=error,
+            ctx, claim, retry=retry, error=error, **kept,
         )
 
     async def _hand(self, ctx, interaction_id) -> bool:

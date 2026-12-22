@@ -13,8 +13,31 @@ from __future__ import annotations
 from kazmax.kernel.errors import RefusedBeforeEffect
 
 
+async def network_target(role: str, ctx, interaction, audience, conversations) -> tuple:
+    """What the role passes besides the account. It reads, and sends nothing.
+
+    The send path reads it before the effect journal is claimed, so a read that
+    fails leaves nothing behind. A role nothing calls, or a private send with no
+    thread id, is refused.
+    """
+    if role in ("in_reply_to", "external"):
+        return (interaction.external_id,)
+    if role == "person":
+        person = await conversations.get_person(ctx, audience)
+        return (person.external_user_id,)
+    if role == "conversation":
+        return (await _conversation_external(conversations, ctx, interaction),)
+    if role == "new":
+        return ()
+    raise RefusedBeforeEffect(
+        "The action role is not one this runtime calls. دور الإجراء غير معروف.",
+        reason="runtime.dispatch",
+    )
+
+
 async def perform_network(
     adapter, method: str, role: str, ctx, permit, interaction, audience, content, conversations,
+    *, target: tuple | None = None,
 ):
     """Call the adapter method the network declared for this action."""
     fn = getattr(adapter, method, None)
@@ -23,23 +46,12 @@ async def perform_network(
             "The adapter has no such method. المحول بلا هذه الدالة.",
             reason="runtime.dispatch",
         )
+    if target is None:
+        target = await network_target(role, ctx, interaction, audience, conversations)
     account_id = interaction.account_id
-    if role == "in_reply_to":
-        return await fn(ctx, permit, account_id, interaction.external_id, content)
-    if role == "person":
-        person = await conversations.get_person(ctx, audience)
-        return await fn(ctx, permit, account_id, person.external_user_id, content)
-    if role == "conversation":
-        external = await _conversation_external(conversations, ctx, interaction)
-        return await fn(ctx, permit, account_id, external, content)
-    if role == "new":
-        return await fn(ctx, permit, account_id, content)
     if role == "external":
-        return await fn(ctx, permit, account_id, interaction.external_id)
-    raise RefusedBeforeEffect(
-        "The action role is not one this runtime calls. دور الإجراء غير معروف.",
-        reason="runtime.dispatch",
-    )
+        return await fn(ctx, permit, account_id, *target)
+    return await fn(ctx, permit, account_id, *target, content)
 
 
 async def _conversation_external(conversations, ctx, interaction) -> str:

@@ -23,6 +23,7 @@ from kazmax.kernel.base import Adapter
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.ids import TenantId
 from kazmax.modules.storage.ports import (
+    StorageUnavailable,
     T,
     TENANT_BIND_SQL,
     DatabasePort,
@@ -209,7 +210,7 @@ async def _open(config: Mapping[str, object]):
     try:
         return await psycopg.AsyncConnection.connect(dsn, row_factory=dict_row, connect_timeout=10)
     except Exception as exc:
-        raise ConfigError(_FAILED + _quiet(str(exc), dsn)[:300]) from None
+        raise StorageUnavailable(_FAILED + _quiet(str(exc), dsn)[:300]) from None
 
 
 def _read_pool_settings(config: Mapping[str, object]) -> PoolSettings:
@@ -392,12 +393,12 @@ class _LoopPool:
         try:
             return await asyncio.wait_for(self._take(), timeout=self.settings.acquire_timeout_s)
         except TimeoutError:
-            raise ConfigError(_POOL_FULL) from None
+            raise StorageUnavailable(_POOL_FULL) from None
 
     async def _take(self) -> _Pooled:
         while True:
             if self._closed:
-                raise ConfigError(_POOL_CLOSED)
+                raise StorageUnavailable(_POOL_CLOSED)
             await self._expire()
             if self._idle:
                 item = self._idle.pop()
@@ -462,14 +463,14 @@ class _LoopPool:
         if conn.info.transaction_status != pq.TransactionStatus.IDLE:  # type: ignore[attr-defined]
             await conn.rollback()  # type: ignore[attr-defined]
         if conn.info.transaction_status != pq.TransactionStatus.IDLE:  # type: ignore[attr-defined]
-            raise ConfigError(_RESET_FAILED)
+            raise StorageUnavailable(_RESET_FAILED)
         await conn.execute(_RESET_SQL)  # type: ignore[attr-defined]
         cur = await conn.execute(_TENANT_LEFT_SQL)  # type: ignore[attr-defined]
         row = await cur.fetchone()
         if row and next(iter(row.values())):
             raise ConfigError(_TENANT_LEFT)
         if conn.info.transaction_status != pq.TransactionStatus.IDLE:  # type: ignore[attr-defined]
-            raise ConfigError(_RESET_FAILED)
+            raise StorageUnavailable(_RESET_FAILED)
 
     async def release(self, item: _Pooled, *, broken: bool = False) -> None:
         if broken:

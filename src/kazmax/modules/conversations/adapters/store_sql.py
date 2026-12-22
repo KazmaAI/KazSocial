@@ -910,11 +910,14 @@ async def finish_intake_work(adapter, ctx, claim: IntakeClaim) -> bool:
 
 async def release_intake_work(
     adapter, ctx, claim: IntakeClaim, *, retry: bool = True, error: str = "",
+    keep: bool = False,
 ) -> IntakeWorkStatus | None:
     """Give the claimed row back, only while this token holds it.
 
     A retry waits 1, 2, 4, ... seconds and ends failed after the last attempt.
     Without a retry the row is pending at once and the attempt is not counted.
+    With *keep* the count stops one short of the last attempt: a read that
+    failed never ends work for good, and the delay still grows.
     """
 
     async def work(session):
@@ -927,6 +930,8 @@ async def release_intake_work(
             return None
         if retry:
             attempts = int(row["attempts"]) + 1
+            if keep:
+                attempts = min(attempts, _INTAKE_MAX_ATTEMPTS - 1)
             if attempts >= _INTAKE_MAX_ATTEMPTS:
                 status, delay = IntakeWorkStatus.FAILED, None
             else:

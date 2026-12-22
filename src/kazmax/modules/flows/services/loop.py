@@ -41,15 +41,27 @@ from kazmax.modules.effects.ports import (
 )
 from kazmax.modules.flows.adapters import flow_sql
 from kazmax.modules.flows.kinds import require_flow_action
-from kazmax.modules.flows.services.dispatch import perform_network
+from kazmax.modules.flows.services.dispatch import network_target, perform_network
 from kazmax.modules.flows.ports import (
     AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus,
     FlowStatus, FlowStorePort, LimitScope,
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
 from kazmax.modules.governor.ports import UseKind
+from kazmax.modules.storage.ports import CouldNotTell, could_not_tell, is_answer
 
 logger = logging.getLogger(__name__)
+
+#: What the journal keeps for a send that stopped on a failed read. Nothing left,
+#: and effects 0008 and flows 0007 read the prefix: the same key runs again.
+_UNREAD_SEND = (
+    "could-not-tell: a read failed, so nothing was sent. "
+    "فشلت قراءة، فلم يُرسل شيء."
+)
+
+#: A chat connection that is off, or that could not be read: the desk answers
+#: both with this. The run waits for its cards until its request closes.
+_DESK_CLOSED = "channels.desk"
 
 #: The longest wait between two attempts of a card that faulted.
 _CARD_RETRY_MAX_S = 3600.0
@@ -591,7 +603,9 @@ class FlowService:
         if interaction.person_id is not None:
             try:
                 person = await self._conversations.get_person(ctx, interaction.person_id)
-            except (ConfigError, NotWired):
+            except (ConfigError, NotWired) as exc:
+                if could_not_tell(exc):
+                    raise
                 person = None
         approval_required = False
         approval_policy = None
@@ -646,6 +660,9 @@ class FlowService:
                 requires_approval=record.approval_required or waiting is not None,
                 approval_policy_id=record.approval_policy_id,
             )
+        if decision.unread:
+            # Not a no: no refused run, no release, no end for a waiting run.
+            raise CouldNotTell("what the governor needs")
         if (
             decision.action != record.network_action
             or decision.account_id != record.interaction.account_id
@@ -783,6 +800,8 @@ class FlowService:
                 flow_action=flow_action, person_id=person_id, account_id=account_id,
             )
         except (ConfigError, NotWired) as exc:
+            if could_not_tell(exc):
+                raise
             return FlowRunId(new_id()), EffectResult(
                 Outcome.REFUSED, new_id(), detail=exc.safe_message,
             )
@@ -955,14 +974,27 @@ class FlowService:
             event = await self._lease_completion(ctx, database)
             if event is None:
                 return done
-            if event.get("exhausted"):
-                await self._fail_completion(ctx, database, event)
-                done += 1
-                continue
-            if await self._apply_completion(ctx, event):
-                await self._dispatch_completion(ctx, database, event["id"])
-                done += 1
+            try:
+                if event.get("exhausted"):
+                    await self._fail_completion(ctx, database, event)
+                    done += 1
+                elif await self._apply_completion(ctx, event):
+                    await self._dispatch_completion(ctx, database, event["id"])
+                    done += 1
+            except Exception as exc:
+                if not could_not_tell(exc):
+                    raise
+                logger.warning("An approval completion could not be read: %s", type(exc).__name__)
+                await self._defer_completion(ctx, database, event["id"])
         return done
+
+    async def _defer_completion(self, ctx, database, event_id) -> None:
+        """The approved reply stays approved and waits. The attempt is not counted."""
+
+        async def work(session):
+            await session.execute("select kazmax_defer_approval_completion(%s)", (event_id,))
+
+        await database.transaction(ctx, work)
 
     async def _record_due_executions(self, ctx, database) -> None:
         """Record each done send whose approval does not say so yet. A fault waits."""
@@ -1012,6 +1044,9 @@ class FlowService:
             return True
         except PolicyRefused as exc:
             if exc.policy_id in _KEEP_WAITING:
+                return False
+            if exc.policy_id == _DESK_CLOSED:
+                await self._card_fault(ctx, waiting, exc)
                 return False
             logger.warning("A waiting run is refused: %s", exc.policy_id)
             await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
@@ -1192,7 +1227,9 @@ class FlowService:
             return False
         try:
             decision = await self._governor._decisions.get(ctx, decision_id)
-        except Exception:
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("the claimed decision") from exc
             return False
         if (
             state.request_id is None or decision.approval_request_id is None
@@ -1246,7 +1283,9 @@ class FlowService:
             await self._execute(ctx, record, waiting=run, claimed_decision=decision)
         except PolicyRefused:
             return True
-        except ConfigError:
+        except ConfigError as exc:
+            if could_not_tell(exc):
+                raise
             return True
         return True
 
@@ -1275,7 +1314,9 @@ class FlowService:
                 )
             else:
                 await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
-        except ConfigError:
+        except ConfigError as exc:
+            if could_not_tell(exc):
+                raise
             return
         if run.answer_id is None or run.account_id is None:
             return
@@ -1337,7 +1378,9 @@ class FlowService:
         status = _settled_status(result)
         try:
             await self._store.finish_waiting(ctx, run.id, decision.id, status)
-        except ConfigError:
+        except ConfigError as exc:
+            if could_not_tell(exc):
+                raise
             return
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
             if run.answer_id is not None and run.account_id is not None:
@@ -1368,7 +1411,9 @@ class FlowService:
             status = FlowRunStatus.FAILED
         try:
             await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
-        except ConfigError:
+        except ConfigError as exc:
+            if could_not_tell(exc):
+                raise
             return True
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED) and run.answer_id is not None:
             post_key = await self._answer_key(ctx, run.answer_id)
@@ -1498,7 +1543,10 @@ class FlowService:
         stored = await self._store.get_run(ctx, run_id)
         try:
             await self._resend_cards(ctx, record, stored, Waiting())
-        except PolicyRefused:
+        except PolicyRefused as exc:
+            if exc.policy_id == _DESK_CLOSED:
+                await self._card_fault(ctx, stored, exc)
+                return run_id, None
             # No desk, no draft or no policy: the run is refused, not left silent.
             await self._end_waiting(ctx, stored, FlowRunStatus.REFUSED)
             raise
@@ -1584,6 +1632,18 @@ class FlowService:
                     Outcome.REFUSED, new_id(), detail=exc.safe_message,
                 ), False, False,
             )
+        try:
+            target = await network_target(
+                role, ctx, interaction, record.audience, self._conversations,
+            )
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("whom to send to") from exc
+            return (
+                new_id(), post_key, EffectResult(
+                    Outcome.REFUSED, new_id(), detail=exc.safe_message,
+                ), False, False,
+            )
         now = datetime.now(timezone.utc)
         publication_id = new_id()
         answer_id = new_id()
@@ -1599,6 +1659,11 @@ class FlowService:
         )
         owned = {"value": False}
         reached = {"value": False}
+        unread = {"value": False}
+
+        def nothing_left():
+            unread["value"] = True
+            return RefusedBeforeEffect(_UNREAD_SEND, reason="could_not_tell")
 
         async def slot(session, effect_id):
             reached["value"] = True
@@ -1615,21 +1680,28 @@ class FlowService:
                 template_id=_template_id(version) if record.semantics.private else None,
                 extras={"effect_id": journal.id},
             )
-            await self._conversations.record_publication(ctx, Publication(
-                id=publication_id, account_id=interaction.account_id,
-                action=record.network_action, state=PublicationState.PENDING,
-                created_at=now, draft_id=draft.id, effect_id=journal.id,
-                permit_id=permit.id,
-            ))
+            try:
+                await self._conversations.record_publication(ctx, Publication(
+                    id=publication_id, account_id=interaction.account_id,
+                    action=record.network_action, state=PublicationState.PENDING,
+                    created_at=now, draft_id=draft.id, effect_id=journal.id,
+                    permit_id=permit.id,
+                ))
+            except Exception as exc:
+                if is_answer(exc):
+                    raise
+                raise nothing_left() from exc
             try:
                 result = await perform_network(
                     adapter, method, role, ctx, permit, interaction, record.audience,
-                    content, self._conversations,
+                    content, self._conversations, target=target,
                 )
             except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
                 await self._conversations.set_publication_state(
                     ctx, publication_id, PublicationState.FAILED, None, exc.safe_message,
                 )
+                if could_not_tell(exc):
+                    raise nothing_left() from exc
                 return EffectResult(Outcome.REFUSED, journal.id, detail=exc.safe_message)
             except Exception as exc:
                 detail = (
@@ -1655,6 +1727,14 @@ class FlowService:
         result = await self._effects.perform(
             ctx, intent, act, autonomous=True, slot=slot, permit=permit,
         )
+        if unread["value"]:
+            # The journal row is refused and reusable. An automatic send holds
+            # no slot; a waiting run keeps its own.
+            if owned["value"] and waiting_run_id is None:
+                await self._store.release_answer(
+                    ctx, interaction.account_id, post_key, result.effect_id,
+                )
+            raise CouldNotTell("what the send needs")
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
         return answer_id, post_key, result, owned["value"], (
@@ -1672,7 +1752,9 @@ class FlowService:
         """
         try:
             fresh = await self._conversations.get_interaction(ctx, record.interaction.id)
-        except Exception:
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("the interaction") from exc
             return "The interaction could not be read. تعذّر قراءة التفاعل."
         if getattr(fresh, "deleted_on_network_at", None) is not None:
             return "The interaction was deleted on its network. حُذف التفاعل على شبكته."
@@ -1700,8 +1782,12 @@ class FlowService:
             return False
         try:
             decision = await self._governor.check_feature(ctx, record.proposed())
-        except Exception:
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("the switches") from exc
             return False
+        if decision is not None and decision.unread:
+            raise CouldNotTell("the switches")
         return decision is None
 
     async def _floors_closed(self, ctx, record: SendRecord) -> bool:
@@ -1718,7 +1804,9 @@ class FlowService:
             for verdict in verdicts:
                 if floor_verdict_problem(verdict) is not None or verdict.allowed is not True:
                     return True
-        except Exception:
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("the network's floors") from exc
             return True
         return False
 
@@ -1813,10 +1901,12 @@ class FlowService:
         ):
             return False
         if flow.group_ref:
+            if interaction.person_id is None:
+                return False
             try:
                 person = await self._conversations.get_person(ctx, interaction.person_id)
-            except Exception:
-                return False
+            except Exception as exc:
+                raise CouldNotTell("the person's groups") from exc
             if flow.group_ref not in tuple(getattr(person, "tags", ()) or ()):
                 return False
         if flow.subject:
@@ -1852,8 +1942,8 @@ class FlowService:
             return False
         try:
             governing = await resolve(ctx, account.id, use)
-        except Exception:
-            return False
+        except Exception as exc:
+            raise CouldNotTell("the circuit") from exc
         return governing is not None and governing.id == flow.circuit_id
 
     async def _private_problem(self, ctx, record: SendRecord) -> str | None:
@@ -1884,8 +1974,8 @@ class FlowService:
             return closed
         try:
             person = await self._conversations.get_person(ctx, person_id)
-        except (ConfigError, NotWired):
-            return "conversations.person.unreadable"
+        except (ConfigError, NotWired) as exc:
+            raise CouldNotTell("the person") from exc
         if (
             person.account_id != interaction.account_id
             or str(person.network) != str(interaction.network)
@@ -1895,7 +1985,9 @@ class FlowService:
         if interaction.conversation_id is not None:
             try:
                 thread = await self._conversations.get_conversation(ctx, interaction.conversation_id)
-            except (ConfigError, NotWired):
+            except (ConfigError, NotWired) as exc:
+                if could_not_tell(exc):
+                    raise
                 return "runtime.dispatch"
             if (
                 thread.account_id != interaction.account_id
@@ -1923,9 +2015,9 @@ class FlowService:
             if caps is None:
                 return "conversations.floor.reply_window"
             found = await caps(ctx, account.id)
-        except (ConfigError, NotWired, PolicyRefused):
-            return "conversations.floor.reply_window"
-        except Exception:
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("the network's capabilities") from exc
             return "conversations.floor.reply_window"
         if getattr(found, "private_messages", False) is not True:
             return "flows.send_private"
@@ -1988,13 +2080,17 @@ class FlowService:
         return await self._person_closed(ctx, getattr(interaction, "person_id", None))
 
     async def _person_closed(self, ctx, person_id) -> str | None:
-        """An opt-out or a restriction on one stored person. Unreadable refuses."""
+        """An opt-out or a restriction on one stored person.
+
+        A person who cannot be read raises ``CouldNotTell``: nothing is sent,
+        and it is not taken for an opt-out.
+        """
         if person_id is None:
             return None
         try:
             person = await self._conversations.get_person(ctx, person_id)
-        except Exception:
-            return "conversations.person.unreadable"
+        except Exception as exc:
+            raise CouldNotTell("the person") from exc
         if getattr(person, "restricted", False):
             return "conversations.person.restricted"
         if "never_reply" in tuple(getattr(person, "tags", ()) or ()):
