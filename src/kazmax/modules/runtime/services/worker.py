@@ -152,6 +152,10 @@ class RuntimeWorker:
         self._task: asyncio.Task | None = None
         self._stopping = False
         self._next_due: datetime | None = None
+        #: A failed read of the organisations waits, and the known ones stay.
+        self._discovery_at: datetime | None = None
+        self._discovery_failures = 0
+        self._discovering = False
         self._first_pass = True
         for ctx in organisations:
             self._organisation(ctx)
@@ -189,9 +193,25 @@ class RuntimeWorker:
         it. One whose unit still runs is kept until that unit is done, so a
         late wake cannot open a second unit for the same organisation.
         """
-        if self._tenants is None:
+        if self._tenants is None or self._discovering:
             return
-        named = {str(tenant_id) for tenant_id in await self._tenants()}
+        if self._discovery_at is not None and self._clock() < self._discovery_at:
+            return
+        self._discovering = True
+        try:
+            named = {str(tenant_id) for tenant_id in await self._tenants()}
+        except Exception as exc:  # the known organisations are still served
+            self._discovery_failures += 1
+            self._discovery_at = self._clock() + timedelta(
+                seconds=self._failure_delay(self._discovery_failures),
+            )
+            logger.warning(
+                "The worker could not read the organisations: %s", type(exc).__name__,
+            )
+            return
+        finally:
+            self._discovering = False
+        self._discovery_at, self._discovery_failures = None, 0
         for key in named:
             self._organisation(self._system_context(key))
         for key in [key for key in self._organisations if key not in named]:
@@ -432,6 +452,10 @@ class RuntimeWorker:
                     moment = soon
                 if earliest is None or moment < earliest:
                     earliest = moment
+        if self._discovery_at is not None:
+            moment = max(self._discovery_at, soon)
+            if earliest is None or moment < earliest:
+                earliest = moment
         return earliest
 
     @tenantless
@@ -514,6 +538,13 @@ class RuntimeWorker:
         try:
             running.add(asyncio.create_task(self.pass_once()))
             while True:
+                for task in running:
+                    if task.done() and not task.cancelled() and task.exception() is not None:
+                        # Read it, say its type only, and wait before looking again.
+                        logger.warning(
+                            "The worker's pass failed: %s", type(task.exception()).__name__,
+                        )
+                        self._next_due = self._clock() + timedelta(seconds=_FAILED_RETRY_S)
                 running = {task for task in running if not task.done()}
                 if self._stopping:
                     if not running:

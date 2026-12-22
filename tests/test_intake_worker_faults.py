@@ -304,3 +304,67 @@ def test_stop_starts_no_queued_unit() -> None:
         assert len(host.started) == 2
 
     asyncio.run(scenario())
+
+
+# -- 4: a failing organisation read ------------------------------------------------
+
+
+def test_a_failing_tenant_read_backs_off_and_keeps_the_organisations(caplog) -> None:
+    """13,886 calls in one second, the full error text logged, an exception never retrieved."""
+
+    async def scenario() -> None:
+        calls = 0
+        fail = False
+        known = uuid4()
+        unretrieved: list = []
+        asyncio.get_running_loop().set_exception_handler(
+            lambda loop, context: unretrieved.append(context)
+        )
+
+        async def tenants():
+            nonlocal calls
+            calls += 1
+            if fail:
+                raise RuntimeError("row value SECRET-TEXT")
+            return [known]
+
+        now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+        host = _WorkHost()
+        worker = RuntimeWorker(
+            host, _NoFlows(), tenants=tenants, clock=lambda: now, idle_s=1,
+        )
+        await worker.pass_once()
+        fail = True
+        host.done.clear()
+        # The known organisation is still served, and the read is not repeated.
+        for _ in range(50):
+            await worker.pass_once()
+            host.done.clear()
+        assert calls == 2, calls
+        assert len(host.started) == 51
+        assert worker.next_due() is not None and worker.next_due() > now
+        waits = []
+        for _ in range(4):
+            before = calls
+            step = 0
+            while calls == before:
+                step += 1
+                now += timedelta(seconds=1)
+                await worker.pass_once()
+            waits.append(step)
+        assert waits == [5, 10, 20, 40], waits
+        worker.start()
+        for _ in range(100):
+            worker.wake(_ctx())
+            await asyncio.sleep(0)
+        await worker.stop()
+        import gc
+
+        gc.collect()
+        await asyncio.sleep(0)
+        assert unretrieved == []
+
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(scenario())
+    assert "SECRET-TEXT" not in caplog.text
+    assert "RuntimeError" in caplog.text
