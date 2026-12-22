@@ -253,7 +253,9 @@ async def _hold(ready, classes: str) -> str:
 
 async def _release(ready, hold: str) -> None:
     await ready.migrator.execute(
-        f"update legal_holds set released_at = now() where id = '{hold}'")
+        "update legal_holds set released_at = now(), release_reason = 'the case closed', "
+        "released_by = (select id from members "
+        f"where tenant_id = '{repair._RESUME_TENANT}' limit 1) where id = '{hold}'")
 
 
 @pytest.mark.parametrize("row", ["person", "interaction"])
