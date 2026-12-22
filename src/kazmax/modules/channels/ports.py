@@ -212,9 +212,6 @@ class ChannelConnection:
     linked_only: bool = True
     enabled: bool = True
     default_locale: Locale = Locale.EN
-    #: The raw webhook key, only on the value returned when one is made or
-    #: changed. Only its digest is stored, so a connection read back has "".
-    webhook_key: str = ""
 
 
 @dataclass(frozen=True, slots=True)

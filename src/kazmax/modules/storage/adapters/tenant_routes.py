@@ -32,9 +32,13 @@ class PostgresTenantRoutes(Adapter, TenantRoutesPort):
         return database
 
     async def resolve(self, kind: RouteKind, key: str) -> TenantId | None:
+        """The organisation a key routes to, or None. An inactive one routes nothing."""
+
         async def work(session):
             found = await session.fetch_value(
-                "select tenant_id from tenant_routes where kind = %s and key = %s",
+                "select r.tenant_id from tenant_routes r "
+                "join tenants t on t.id = r.tenant_id "
+                "where r.kind = %s and r.key = %s and t.status = 'active'",
                 (str(kind), key),
             )
             return None if found is None else TenantId(found)

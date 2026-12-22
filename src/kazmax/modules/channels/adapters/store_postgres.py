@@ -117,7 +117,7 @@ class PostgresChannelStore(Adapter, ChannelStore):
     @staticmethod
     def _webhook_key(connection: ChannelConnection) -> str:
         """The key the caller gave, in its field or its settings. "" when none."""
-        given = connection.webhook_key or connection.settings.get("webhook_key") or ""
+        given = connection.settings.get("webhook_key") or ""
         if given and not isinstance(given, str):
             raise ConfigError(
                 "A webhook key is text. مفتاح خطاف الويب نص.",
@@ -166,7 +166,8 @@ class PostgresChannelStore(Adapter, ChannelStore):
             return await self._one(session, ctx, connection.id)
 
         saved = await self._database().transaction(ctx, work)
-        return replace(saved, webhook_key=key)
+        # The raw key is returned once, in settings. Only its digest is stored.
+        return replace(saved, settings={**saved.settings, "webhook_key": key})
 
     async def update_connection(self, ctx: Context, connection: ChannelConnection) -> ChannelConnection:
         token, hook, extra = self._ref_ids(connection)
@@ -207,7 +208,9 @@ class PostgresChannelStore(Adapter, ChannelStore):
             return await self._one(session, ctx, connection.id)
 
         saved = await self._database().transaction(ctx, work)
-        return replace(saved, webhook_key=given)
+        if not given:
+            return saved
+        return replace(saved, settings={**saved.settings, "webhook_key": given})
 
     async def delete_connection(self, ctx: Context, connection_id: ChannelConnectionId) -> None:
         async def work(session):
@@ -273,11 +276,6 @@ class PostgresChannelStore(Adapter, ChannelStore):
         )
 
         async def work(session):
-            status = await session.fetch_value(
-                "select status from tenants where id = %s", (tenant_id,),
-            )
-            if status != "active":
-                return None
             row = await session.fetch_one(
                 f"select {CONNECTION_COLUMNS} from channel_connections "
                 "where tenant_id = %s and webhook_path_hash = %s and status = 'active'",

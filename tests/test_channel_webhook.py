@@ -303,7 +303,7 @@ async def _walk(ready, ctx, other, member, other_member, slack, slack_port, mode
         adapter="slack.channel", workspace_id=UUID(_WORKSPACE),
         secret_refs={"webhook_secret": f"secret://{hook}"},
     ))
-    key = connection.webhook_key
+    key = connection.settings["webhook_key"]
     assert key, "the connection has no webhook key"
     digest = __import__("hashlib").sha256(key.encode()).hexdigest()
     assert await store.route(key) is not None
@@ -399,7 +399,7 @@ async def _walk(ready, ctx, other, member, other_member, slack, slack_port, mode
     assert await store.route(key) is not None
     routed = await store.route(key)
     assert routed[0] == ctx.tenant_id
-    assert await store.route(other_connection.webhook_key) is None
+    assert await store.route(other_connection.settings["webhook_key"]) is None
     from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 
     links = PostgresChannelLinks({"database": ready.app})

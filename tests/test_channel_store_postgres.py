@@ -62,9 +62,9 @@ async def _routed(ready: SimpleNamespace) -> None:
         id=ChannelConnectionId(new_id()), kind="channel.telegram", name="routed",
         adapter="channel.telegram", secret_refs={"webhook_secret": f"secret://{hook}"},
     ))
-    key = saved.webhook_key
+    key = saved.settings.get("webhook_key", "")
     assert key, "no webhook key was made"
-    assert saved.settings.get("webhook_key") is None
+    assert "webhook_key" not in (await store.get_connection(ctx, saved.id)).settings
     digest = hashlib.sha256(key.encode()).hexdigest()
     routes = PostgresTenantRoutes({"database": ready.app})
     assert await routes.resolve(RouteKind.CHANNEL_WEBHOOK, digest) == ctx.tenant_id
