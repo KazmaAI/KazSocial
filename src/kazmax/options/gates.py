@@ -683,6 +683,9 @@ def _sample(hint: object, name: str, issue: object, network: str, depth: int = 0
     return _call_values(network, issue).get(name, _real_argument(name, issue))
 
 
+_UNSHARED = object()
+
+
 def _reachable_args(
     method: object, network: str = "x.network", issue: object = None,
 ) -> tuple[list[object], dict[str, object]]:
@@ -700,8 +703,9 @@ def _reachable_args(
         if p.name == "self":
             continue
         hint = hints.get(p.name)
-        if hint is None:
-            value = shared.get(p.name, _real_argument(p.name, issue))
+        current = shared.get(p.name, _UNSHARED)
+        if hint is None or (current is not _UNSHARED and _result_matches(current, hint)):
+            value = current if current is not _UNSHARED else _real_argument(p.name, issue)
         else:
             value = _sample(hint, p.name, issue, network)
         if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
