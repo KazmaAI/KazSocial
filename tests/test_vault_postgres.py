@@ -50,6 +50,37 @@ async def _prefix(ready: SimpleNamespace) -> None:
     ]
 
 
+def test_a_destroyed_current_version_is_not_resolved_from_an_older_one(
+    ready: SimpleNamespace,
+) -> None:
+    """Resolving without a version reads current_version, and a deleted reference refuses."""
+    run(_destroyed_current(ready))
+
+
+async def _destroyed_current(ready: SimpleNamespace) -> None:
+    import pytest
+
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazmax.modules.security.ports import SecretRef, SecretValue
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'vault', 'Vault', 'خزنة', 'company') on conflict (id) do nothing"
+    )
+    ctx = _ctx()
+    vault = BuiltinVault({"database": ready.app, "master_key": bytes(range(32))})
+    ref = await vault.put(ctx, "destroyed-current", SecretValue("first"), purpose="channel")
+    await vault.rotate(ctx, ref, SecretValue("second"))
+    await vault.destroy_version(ctx, ref, 2)
+    with pytest.raises(ConfigError):
+        await vault.resolve(ctx, ref)
+    assert (await vault.resolve(ctx, SecretRef(ref.id, version=1))).reveal() == "first"
+    await vault.delete(ctx, ref)
+    with pytest.raises(ConfigError):
+        await vault.resolve(ctx, SecretRef(ref.id, version=1))
+
+
 def test_a_master_key_file_is_read_as_exactly_its_bytes(tmp_path) -> None:
     """A key that begins or ends with whitespace is kept; only one trailing newline is dropped."""
     from pathlib import Path

@@ -77,26 +77,26 @@ class BuiltinVault(Adapter, SecretStorePort):
         return await self._database().transaction(ctx, work)
 
     async def resolve(self, ctx: Context, ref: SecretRef) -> SecretValue:
+        columns = (
+            "select v.version, v.algorithm, v.nonce, v.ciphertext, v.wrapped_data_key, "
+            "v.encryption_key_id, k.version as key_version "
+            "from secret_refs r "
+            "join vault_secrets v on v.tenant_id = r.tenant_id and v.secret_ref_id = r.id "
+            "join encryption_keys k on k.tenant_id = v.tenant_id "
+            "and k.id = v.encryption_key_id "
+            "where r.tenant_id = %s and r.id = %s and r.deleted_at is null "
+            "and v.destroyed_at is null "
+        )
+
         async def work(session):
             if ref.version is None:
+                # The current version only: a destroyed one never falls back to an older one.
                 return await session.fetch_one(
-                    "select v.version, v.algorithm, v.nonce, v.ciphertext, v.wrapped_data_key, "
-                    "v.encryption_key_id, k.version as key_version "
-                    "from vault_secrets v "
-                    "join encryption_keys k on k.tenant_id = v.tenant_id "
-                    "and k.id = v.encryption_key_id "
-                    "where v.tenant_id = %s and v.secret_ref_id = %s "
-                    "and v.destroyed_at is null order by v.version desc limit 1",
+                    columns + "and v.version = r.current_version",
                     (ctx.tenant_id, ref.id),
                 )
             return await session.fetch_one(
-                "select v.version, v.algorithm, v.nonce, v.ciphertext, v.wrapped_data_key, "
-                "v.encryption_key_id, k.version as key_version "
-                "from vault_secrets v "
-                "join encryption_keys k on k.tenant_id = v.tenant_id "
-                "and k.id = v.encryption_key_id "
-                "where v.tenant_id = %s and v.secret_ref_id = %s and v.version = %s "
-                "and v.destroyed_at is null",
+                columns + "and v.version = %s",
                 (ctx.tenant_id, ref.id, ref.version),
             )
 
