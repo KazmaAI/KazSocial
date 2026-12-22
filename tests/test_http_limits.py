@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import socket
 import time
 
 import pytest
 
 from kazmax.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
+from kazmax.modules.security.adapters import http as http_module
 from kazmax.modules.security.adapters.http import PinnedHttpClient, _kind, _permitted
 from kazmax.modules.security.ports import OutboundRequest, OutboundResponse
 
@@ -103,6 +105,98 @@ def test_a_deadline_before_the_request_left_is_not_started(monkeypatch) -> None:
         monkeypatch.setattr(client, "check_address", never)
         with pytest.raises(DeliveryNotStarted):
             await client._send(_request("http://127.0.0.1:1/", timeout_s=0.2))
+
+    run(body())
+
+
+def _closed_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def test_a_refused_connection_after_a_redirect_is_not_called_unsent() -> None:
+    received: list[str] = []
+    closed = _closed_port()
+
+    async def first(reader, writer):
+        received.append(await _head(reader))
+        await _answer(
+            writer, f"HTTP/1.1 303 T\r\nlocation: http://127.0.0.1:{closed}/x\r\n", b"")
+
+    async def body() -> None:
+        server, port = await _serve(first)
+        with pytest.raises(DeliveryUnknown):
+            await PinnedHttpClient()._send(_request(
+                f"http://127.0.0.1:{port}/", method="POST", follow_checked_redirects=True))
+        server.close()
+        assert received[0].startswith("POST ")
+
+    run(body())
+
+
+@pytest.mark.parametrize("way", [
+    "refused-connection", "refused-address", "plain-http", "malformed-url", "dns-failure",
+    "timeout", "too-many-redirects",
+])
+def test_no_failure_after_a_redirect_says_nothing_was_sent(monkeypatch, way: str) -> None:
+    """The first hop is answered here; a public address is used and never contacted."""
+    first = "https://93.184.216.34/"
+    target = {
+        "refused-connection": f"https://127.0.0.1:{_closed_port()}/",
+        "refused-address": "https://169.254.169.254/",
+        "plain-http": "http://93.184.216.34/",
+        "malformed-url": "https://[bad/",
+        "dns-failure": "https://made-up.invalid/",
+        "timeout": "https://slow.invalid/",
+        "too-many-redirects": first,
+    }[way]
+    real_exchange, real_resolve = http_module._exchange, http_module._resolve
+    calls: list[str] = []
+
+    async def exchange(request, address, left):
+        calls.append(request.url)
+        if len(calls) == 1 or way == "too-many-redirects":
+            return OutboundResponse(status=303, headers={"location": target}, body=b"")
+        return await real_exchange(request, address, left)
+
+    async def resolve(host):
+        if host == "slow.invalid":
+            await asyncio.sleep(30)
+        if host == "made-up.invalid":
+            return None
+        return await real_resolve(host)
+
+    monkeypatch.setattr(http_module, "_exchange", exchange)
+    monkeypatch.setattr(http_module, "_resolve", resolve)
+
+    async def body() -> None:
+        with pytest.raises(DeliveryUnknown):
+            await PinnedHttpClient()._send(_request(
+                first, method="POST", allow_http=False, follow_checked_redirects=True,
+                timeout_s=2.0))
+        assert calls[0] == first
+
+    run(body())
+
+
+@pytest.mark.parametrize("url", [
+    "closed", "https://169.254.169.254/", "http://93.184.216.34/", "https://[bad/",
+    "https://made-up.invalid/",
+])
+def test_a_proven_refusal_of_the_first_hop_is_not_started(monkeypatch, url: str) -> None:
+    real_resolve = http_module._resolve
+
+    async def resolve(host):
+        return None if host == "made-up.invalid" else await real_resolve(host)
+
+    monkeypatch.setattr(http_module, "_resolve", resolve)
+    if url == "closed":
+        url = f"https://127.0.0.1:{_closed_port()}/"
+
+    async def body() -> None:
+        with pytest.raises(DeliveryNotStarted):
+            await PinnedHttpClient()._send(_request(url, method="POST", allow_http=False))
 
     run(body())
 

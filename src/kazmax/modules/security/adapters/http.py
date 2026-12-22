@@ -12,7 +12,12 @@ from urllib.parse import SplitResult, urljoin, urlsplit
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.effects import request_exceeds_delivery
-from kazmax.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
+from kazmax.kernel.errors import (
+    ConfigError,
+    DeliveryNotStarted,
+    DeliveryUnknown,
+    RefusedBeforeEffect,
+)
 from kazmax.modules.security.ports import (
     AddressVerdict,
     FetchedPage,
@@ -333,6 +338,12 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             if left[0]:
                 raise DeliveryUnknown("The request timed out. انتهت مهلة الطلب.") from None
             raise DeliveryNotStarted("The request timed out. انتهت مهلة الطلب.") from None
+        except (DeliveryNotStarted, RefusedBeforeEffect) as exc:
+            # A caller takes either as proof that nothing left. After a redirect
+            # an earlier hop's request did, whatever stopped this one.
+            if left[0]:
+                raise DeliveryUnknown(exc.safe_message) from None
+            raise
 
     async def _follow(self, request: OutboundRequest, left: list[bool]) -> OutboundResponse:
         current = request
@@ -355,6 +366,8 @@ class PinnedHttpClient(Adapter, HttpClientPort):
                     f"The redirect address was refused ({verdict.reason}). رُفض عنوان التحويل."
                 )
             response = await _exchange(current, verdict.addresses[0], left)
+            # An answer proves the request left, whatever the transport reported.
+            left[0] = True
             followed = current.follow_checked_redirects and response.status in _REDIRECTS
             location = response.headers.get("location", "")
             if not followed or not location or hop == _HOPS:
