@@ -393,12 +393,6 @@ class Host:
         item = await self._conversations.get_interaction(ctx, interaction_id)
         if getattr(item, "deleted_on_network_at", None) is not None:
             return False
-        # The state is read again here, not only when the work was claimed: a
-        # removal that committed meanwhile wins over this hand.
-        if not await self._operational(
-            ctx, await self._conversations.get_account(ctx, item.account_id),
-        ):
-            return False
         lookup = getattr(self._flows, "_runs_for_interaction", None)
         if lookup is not None and await lookup(ctx, interaction_id):
             return False

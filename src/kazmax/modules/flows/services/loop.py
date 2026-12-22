@@ -1935,11 +1935,9 @@ class FlowService:
 
         The journal and the publication are not opened until this succeeds.
         A missing adapter, a missing binding, a missing method, an attribute
-        that is not callable or not async, a stub option, or a missing
+        that is not callable or not async, a declared stub, or a missing
         argument is proven. It is not an unknown send.
         """
-        from kazmax.kernel.options import Status
-
         adapter = self._adapter_for(str(record.account.network))
         method, role = record.semantics.method, record.semantics.role
         if role not in {"in_reply_to", "person", "conversation", "new", "external"}:
@@ -1963,14 +1961,12 @@ class FlowService:
                 "The adapter's method is not async. دالة المحول ليست غير متزامنة.",
                 policy_id="runtime.dispatch",
             )
-        if self._registries is not None:
-            status = self._action_status(record.network_action)
-            if status is Status.STUB:
-                raise PolicyRefused(
-                    "The action's option is declared but not wired. "
-                    "خيار الإجراء معلن لكنه غير موصول.",
-                    policy_id="runtime.dispatch",
-                )
+        if _is_declared_stub(bound):
+            raise PolicyRefused(
+                "The adapter's method is declared but not wired. "
+                "دالة المحول معلنة لكنها غير موصولة.",
+                policy_id="runtime.dispatch",
+            )
         if role == "conversation" and record.interaction.conversation_id is None:
             raise PolicyRefused(
                 "The private conversation has no id. المحادثة الخاصة بلا معرّف.",
@@ -1990,22 +1986,6 @@ class FlowService:
         if self._network is None:
             raise ConfigError("No network adapter is configured. لا محول شبكة.")
         return self._network
-
-    def _action_status(self, action: str):
-        """The declared status of the one option that governs *action*, or None.
-
-        Two options for one action is not one answer, so it is None, as for none.
-        """
-        found = None
-        for entry in getattr(self._registries, "entries", ()):
-            if entry.kind is not RegistryKind.OPTIONS:
-                continue
-            if getattr(entry.value, "action", "") != action:
-                continue
-            if found is not None:
-                return None
-            found = getattr(entry.value, "status", None)
-        return found
 
     def _binding(self, network_id: str, action: str) -> tuple[str, str]:
         """Method and role from the adapter registry, or from that module's package.
@@ -2042,6 +2022,23 @@ def _delivery_key(interaction) -> str:
     return hashlib.sha256(
         f"{interaction.account_id}:{interaction.external_id}".encode(),
     ).hexdigest()
+
+
+def _is_declared_stub(method) -> bool:
+    """True when the method's own code calls ``not_wired`` or ``_not_wired``.
+
+    A stub declares itself that way. It is read from the code object, never
+    by calling it: a call would reach the platform.
+    """
+    pending = [getattr(method, "__code__", None)]
+    while pending:
+        code = pending.pop()
+        if code is None:
+            continue
+        if "not_wired" in code.co_names or "_not_wired" in code.co_names:
+            return True
+        pending.extend(const for const in code.co_consts if hasattr(const, "co_names"))
+    return False
 
 
 def _template_id(version):

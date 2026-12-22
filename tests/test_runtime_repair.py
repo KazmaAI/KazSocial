@@ -19,9 +19,10 @@ import pytest
 
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect
+from kazmax.kernel.errors import (
+    KillSwitchEngaged, NotWired, PolicyRefused, RefusedBeforeEffect,
+)
 from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
-from kazmax.kernel.options import Status
 from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.ports import (
@@ -583,31 +584,10 @@ class _OddAdapter:
         return "reply", "in_reply_to"
 
 
-class _StubStatus:
-    """The real registries, except the option that governs one action is a stub."""
-
-    def __init__(self, inner, action: str) -> None:
-        self._inner = inner
-        self._action = action
-
-    def __getattr__(self, name):
-        return getattr(self._inner, name)
-
-    @property
-    def entries(self):
-        out = []
-        for entry in self._inner.entries:
-            if (
-                entry.kind is RegistryKind.OPTIONS
-                and getattr(entry.value, "action", "") == self._action
-            ):
-                out.append(SimpleNamespace(
-                    kind=entry.kind, id=entry.id, module=entry.module,
-                    value=SimpleNamespace(action=self._action, status=Status.STUB),
-                ))
-            else:
-                out.append(entry)
-        return tuple(out)
+async def _stub_reply(ctx, permit, account_id, in_reply_to, content):
+    """A method that declares itself unwired, as a module stub does."""
+    del ctx, permit, account_id, in_reply_to, content
+    raise NotWired("madeup.stub")
 
 
 async def _unusable_bindings_refuse(ready: SimpleNamespace) -> None:
@@ -615,7 +595,9 @@ async def _unusable_bindings_refuse(ready: SimpleNamespace) -> None:
         del ctx, permit, account_id, in_reply_to, content
         return None
 
-    for label, reply in (("not-callable", "not a method"), ("not-async", sync_reply)):
+    for label, reply in (
+        ("not-callable", "not a method"), ("not-async", sync_reply), ("not-wired", _stub_reply),
+    ):
         world = await _delivery_world(ready, label, hold=False)
         world.flows._adapters = _OddAdapter(reply)
         result = await world.flows._send(
@@ -624,15 +606,6 @@ async def _unusable_bindings_refuse(ready: SimpleNamespace) -> None:
         )
         assert result[1].outcome is Outcome.REFUSED, label
         assert await _nothing_written(ready, world) is True, label
-
-    world = await _delivery_world(ready, "not-wired", hold=False)
-    world.flows._registries = _StubStatus(ready.started.registries, "conversations.reply")
-    result = await world.flows._send(
-        world.ctx, world.interaction, world.draft, world.version, None,
-        "flows.answer", "conversations.reply",
-    )
-    assert result[1].outcome is Outcome.REFUSED
-    assert await _nothing_written(ready, world) is True
 
 
 async def _nothing_written(ready: SimpleNamespace, world) -> bool:
@@ -3001,20 +2974,23 @@ class _DisconnectingPoll:
         return FetchResult(interactions=(self.item,), cursor="gone")
 
 
+@pytest.mark.parametrize("route", ["fetch", "webhook"])
 def test_a_removal_that_commits_first_wins_over_the_intake_write(
-    ready: SimpleNamespace,
+    ready: SimpleNamespace, route: str,
 ) -> None:
     """Two connections: a module removal commits while intake's write waits, and it refuses."""
-    run(_removal_wins_the_intake_write(ready))
+    run(_removal_wins_the_intake_write(ready, route))
 
 
-async def _removal_wins_the_intake_write(ready: SimpleNamespace) -> None:
+async def _removal_wins_the_intake_write(ready: SimpleNamespace, route: str) -> None:
     import psycopg
 
     from kazmax.modules.profiles.services.profiles import load_registered, remove_module
 
     tenant, workspace = str(new_id()), str(new_id())
-    ctx, store = await _skip_org(ready, tenant, workspace, "removal-race")
+    ctx, store = await _skip_org(
+        ready, tenant, workspace, "race-" + tenant.replace("-", "")[:12],
+    )
     now = datetime.now(timezone.utc)
     account_id = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
@@ -3041,8 +3017,12 @@ async def _removal_wins_the_intake_write(ready: SimpleNamespace) -> None:
         await holder.execute(
             "select id from conv_accounts where id = %s for update", (account_id,),
         )
-        host = Host(_Intake((received,)), store, _NoFlow())
-        task = asyncio.create_task(host.poll(ctx, account_id))
+        if route == "fetch":
+            host = Host(_Intake((received,)), store, _NoFlow())
+            task = asyncio.create_task(host.poll(ctx, account_id))
+        else:
+            host = Host(_ReceivingWebhook((received,)), store, _NoFlow())
+            task = asyncio.create_task(host.webhook(ctx, account_id, {}, b"{}"))
         waited = False
         for _ in range(200):
             waiting = await ready.migrator.fetch_text(
