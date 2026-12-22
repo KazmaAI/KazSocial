@@ -20,7 +20,7 @@ import pytest
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import (
-    KillSwitchEngaged, NotWired, PolicyRefused, RefusedBeforeEffect,
+    KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
 from kazmax.kernel.registry import RegistryKind
@@ -585,9 +585,9 @@ class _OddAdapter:
 
 
 async def _stub_reply(ctx, permit, account_id, in_reply_to, content):
-    """A method that declares itself unwired, as a module stub does."""
+    """A method that declares itself unwired, as the module stubs do."""
     del ctx, permit, account_id, in_reply_to, content
-    raise NotWired("madeup.stub")
+    not_wired("madeup.stub")
 
 
 async def _unusable_bindings_refuse(ready: SimpleNamespace) -> None:

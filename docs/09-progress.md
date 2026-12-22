@@ -1262,6 +1262,8 @@ the Discord example's hand-written Ed25519 is gone).
 
 ## Log
 
+- **22 Dec 2026**, step 15 part B, the dispatch check narrowed again after the whole suite found one failure: a wired method that refuses on a branch (the Bluesky example's `reply`, which calls `_not_wired()` when the simulator cannot answer) was refused as a stub. A declared stub is now a straight-line method whose code always ends in `not_wired`; a method with a branch is not one. `tests/test_step11_proof.py` is green again. `tests/test_runtime_repair.py`: 206 tests.
+
 - **22 Dec 2026**, step 15 part B, the dispatch check corrected after the whole suite: the option-status check refused `conversations.reply` (its approval option is declared a stub while the send is wired), so `_prepare_dispatch` now reads the method's own code object for a `not_wired` call instead. The hand-time account recheck in `Host._hand` was reverted: it broke the worker's fake-store tests, and Third 17's drain generation is still missing, so that line is partly again. `tests/test_runtime_repair.py`: 206 tests (the intake race is parametrised over fetch and webhook).
 
 - **22 Dec 2026**, step 15 part B, older finding Second 18: `_prepare_dispatch` proved only that the method existed. It now also refuses an attribute that is not callable, a method that is not async, and an action whose option is declared as a stub (`Status.STUB`), all before the journal, the answer slot or the publication is opened. `test_a_binding_to_an_unusable_method_is_refused_before_any_effect` covers the three (it failed before the fix: the not-callable case was recorded DONE). The line is settled; `tests/test_runtime_repair.py`: 205 tests.

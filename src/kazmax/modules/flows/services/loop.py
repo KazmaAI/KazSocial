@@ -2025,20 +2025,23 @@ def _delivery_key(interaction) -> str:
 
 
 def _is_declared_stub(method) -> bool:
-    """True when the method's own code calls ``not_wired`` or ``_not_wired``.
+    """True when the method always ends in ``not_wired``: it is a declared stub.
 
-    A stub declares itself that way. It is read from the code object, never
-    by calling it: a call would reach the platform.
+    Read from the code object, never by calling it: a call would reach the
+    platform. A method with a branch is not a stub: it answers some requests
+    and refuses others (a simulator refuses when it cannot reach its server).
     """
-    pending = [getattr(method, "__code__", None)]
-    while pending:
-        code = pending.pop()
-        if code is None:
-            continue
-        if "not_wired" in code.co_names or "_not_wired" in code.co_names:
-            return True
-        pending.extend(const for const in code.co_consts if hasattr(const, "co_names"))
-    return False
+    import dis
+
+    code = getattr(method, "__code__", None)
+    if code is None:
+        return False
+    if not {"not_wired", "_not_wired", "NotWired"} & set(code.co_names):
+        return False
+    return not any(
+        op.opcode in dis.hasjrel or op.opcode in dis.hasjabs
+        for op in dis.get_instructions(code)
+    )
 
 
 def _template_id(version):
