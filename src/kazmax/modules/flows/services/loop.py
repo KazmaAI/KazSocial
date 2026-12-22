@@ -246,10 +246,24 @@ class FlowService:
         checked_by: str, post_key: str | None = None,
     ):
         """Write one network check onto its effect, publication and run."""
-        return await flow_sql.apply_reconciliation(
+        touched: list = []
+        record = await flow_sql.apply_reconciliation(
             self._store, ctx, effect_id, account_id, network_id, result,
-            checked_by=checked_by, post_key=post_key,
+            checked_by=checked_by, post_key=post_key, touched=touched,
         )
+        if result.outcome is not Outcome.UNKNOWN:
+            for interaction_id in touched:
+                if interaction_id is not None:
+                    await self._release_inbound(ctx, interaction_id)
+        return record
+
+    async def _lease_reconciliations(self, ctx) -> list:
+        """The unsettled sends due to be asked about, leased for their next wait."""
+        return await flow_sql.lease_reconciliations(self._store, ctx)
+
+    async def _give_up_reconciling(self, ctx, effect_id, account_id, network_id) -> None:
+        """No answer within the bound: unknown, and a person must look."""
+        await flow_sql.give_up(self._store, ctx, effect_id, account_id, network_id)
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow.
@@ -881,7 +895,10 @@ class FlowService:
         and the pending approval's expiry through the governor's function.
         None when nothing stored is waiting.
         """
-        moments = [await self._store.next_card_attempt_at(ctx)]
+        moments = [
+            await self._store.next_card_attempt_at(ctx),
+            await flow_sql.next_reconciliation_at(self._store, ctx),
+        ]
         database = flow_sql._db(self._store)
 
         async def read(session):
@@ -1204,7 +1221,23 @@ class FlowService:
         return True
 
     async def _end_waiting(self, ctx, run, status: FlowRunStatus) -> None:
-        """Record the end of a waiting run that will not send, and release its slot."""
+        """Record the end of a waiting run that will not send, and release its slot.
+
+        A run whose send was journalled is not ended against that journal: a
+        send in flight stays waiting until it is settled or reconciled, and a
+        done or unknown one ends as that.
+        """
+        held = None if run.answer_id is None else await flow_sql.held_effect(
+            self._store, ctx, run.answer_id,
+        )
+        if held is not None:
+            _effect_id, state = held
+            if state in ("pending", "running"):
+                return
+            if state in ("done", "reconciled_done"):
+                status = FlowRunStatus.DONE
+            elif state == "unknown":
+                status = FlowRunStatus.UNKNOWN
         try:
             await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
         except ConfigError:

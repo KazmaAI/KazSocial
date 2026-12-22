@@ -205,3 +205,123 @@ def test_an_execution_is_not_recorded_without_a_done_effect(ready) -> None:
             )
 
     run(scenario())
+
+
+async def _with_effects(ready, world) -> None:
+    """The host as the runtime composes it: it can reach the journal."""
+    world.host = repair.Host(
+        repair._Registry(world.sender), world.store, world.flows, world.flows._effects,
+    )
+
+
+async def _die_during_send(world, *, delivered: bool) -> None:
+    async def die():
+        raise _Died
+
+    name = "after_send" if delivered else "before_send"
+    setattr(world.sender, name, die)
+    with pytest.raises(_Died):
+        await world.flows._resume_completed(world.ctx)
+    setattr(world.sender, name, None)
+
+
+async def _passes(ready, world, case, count: int) -> None:
+    """Real worker passes, each with every stored wait already over."""
+    for _ in range(count):
+        await ready.migrator.execute(
+            "update domain_events set next_attempt_at = null "
+            f"where aggregate_id = '{case['request']}' and status = 'pending'"
+        )
+        if await _value(ready, "select to_regclass('flow_reconciliations') is not null") in ("t", "True"):
+            await ready.migrator.execute(
+                "update flow_reconciliations set next_at = now() "
+                f"where tenant_id = '{repair._RESUME_TENANT}'"
+            )
+        await repair._work(world.ctx, world.host, world.flows)
+
+
+async def _make_stale(ready, case) -> None:
+    await ready.migrator.execute(
+        "update effect_journal set created_at = now() - interval '5 minutes' "
+        f"where idempotency_key = 'conversations.reply:{case['interaction']}:1'"
+    )
+
+
+async def _told(ready, case, event_type: str) -> list[str]:
+    found = await _value(
+        ready,
+        "select coalesce(string_agg(payload->>'reason_en' || '|' || (payload->>'reason_ar'), "
+        "';'), '') from domain_events "
+        f"where event_type = '{event_type}' and payload->>'run_id' = '{case['run']}'",
+    )
+    return [item for item in found.split(";") if item]
+
+
+@pytest.mark.parametrize("delivered", [True, False], ids=["delivered", "not_delivered"])
+def test_a_send_left_running_is_asked_about_and_never_sent_again(ready, delivered) -> None:
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        case = await _approved(ready, world, f"died-{delivered}")
+        await _die_during_send(world, delivered=delivered)
+        sent = list(world.sender.sent)
+        # Past the last attempt of the completion event, the send still unsettled.
+        await _passes(ready, world, case, 12)
+        assert await repair._run_state(ready, case["run"]) == "waiting_for_approval"
+        assert world.sender.asks == 0, "a live delivery was asked about"
+        await _make_stale(ready, case)
+        asked_inside = []
+        reconcile = world.sender.reconcile
+
+        async def watched(ctx, account_id, effect_id):
+            asked_inside.append(ready.app.in_transaction())
+            return await reconcile(ctx, account_id, effect_id)
+
+        world.sender.reconcile = watched
+        await _passes(ready, world, case, 3)
+        assert asked_inside == [False]
+        assert world.sender.sent == sent, "it was sent again"
+        story = await _story(ready, case)
+        assert story["claimed"] == "true"
+        if delivered:
+            assert (story["run"], story["effect"], story["publication"]) == (
+                "done", "reconciled_done", "published",
+            )
+        else:
+            assert (story["run"], story["effect"], story["publication"], story["executed"]) == (
+                "refused", "reconciled_absent", "failed", "false",
+            )
+            told = await _told(ready, case, "flows.run_refused")
+            assert len(told) == 1 and "not delivered" in told[0] and "لم تُسلَّم" in told[0]
+
+    run(scenario())
+
+
+def test_a_platform_that_cannot_answer_ends_with_a_person(ready) -> None:
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        case = await _approved(ready, world, "cannot")
+        await _die_during_send(world, delivered=True)
+        world.sender.answer = "cannot"
+        await _make_stale(ready, case)
+        sent = list(world.sender.sent)
+        waits = []
+        for _ in range(12):
+            await _passes(ready, world, case, 1)
+            waits.append(float(await _value(
+                ready,
+                "select coalesce(max(extract(epoch from next_at - updated_at)), 0)::text "
+                f"from flow_reconciliations where tenant_id = '{repair._RESUME_TENANT}'",
+            )))
+        assert world.sender.asks == 8
+        assert waits[:8] == sorted(waits[:8]) and waits[0] > 0 and waits[7] > waits[0]
+        assert world.sender.sent == sent
+        story = await _story(ready, case)
+        assert (story["run"], story["effect"], story["publication"], story["executed"]) == (
+            "unknown", "unknown", "outcome_unknown", "false",
+        )
+        told = await _told(ready, case, "flows.run_unknown")
+        assert len(told) == 1 and "person" in told[0] and "شخص" in told[0]
+
+    run(scenario())

@@ -349,6 +349,15 @@ effect_id, external_id, detail. `outcome` is `done`, `refused`, or
 `unknown`. Until the call exists, the method raises `NotWired`, like every
 other method that would call the platform.
 
+The worker calls `reconcile` for every send that has no answer: after a
+send raised, or 60 seconds after a worker died while sending. It asks up to
+eight times, waiting longer each time (30 seconds, doubling to an hour),
+with a 30 second limit for each call and no database transaction open. So
+`reconcile` only reads: it never sends. Answer `refused` only when the
+platform shows that the send did not happen, and `unknown` when you cannot
+tell. After the last call the run is `unknown`, staff are told through the
+event `flows.run_unknown`, and nothing is sent again.
+
 The first line of a record's docstring names the table in two backtick
 characters on each side, as in a Markdown code span. Every field is a column.
 
