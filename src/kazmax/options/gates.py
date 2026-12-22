@@ -423,6 +423,14 @@ def _config_keys(cls: type) -> set[str]:
     return keys
 
 
+def _check_registries() -> object:
+    """The registries a real start passes in."""
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+
+    return registries_at_start(find_modules())
+
+
 def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
     """A recording client, plus every safe dependency this module reads.
 
@@ -633,6 +641,8 @@ def _sample(hint: object, name: str, issue: object, network: str, depth: int = 0
             return "Hello from the harbour."
         if name == "chat_id":
             return "harbour-chat"
+        if name == "action":
+            return "conversations.reply"
         return f"{name}-harbour" if name else "harbour"
     if hint is bytes:
         return b"Hello from the harbour."
@@ -1250,6 +1260,7 @@ def stub_problems(
     """
     out = []
     loop = asyncio.new_event_loop()
+    registries = _check_registries()
     try:
         for cls in adapters:
             opt = options.get(getattr(cls, "option_id", ""))
@@ -1259,10 +1270,18 @@ def stub_problems(
             where = f"{cls.__module__}:{cls.__qualname__}"
             http = _RecordingHttp()
             try:
-                inst = cls(_adapter_config(cls, http))
+                inst = cls(_adapter_config(cls, http), registries=registries)
             except TypeError:
                 try:
-                    inst = cls()
+                    inst = cls(_adapter_config(cls, http))
+                except TypeError:
+                    try:
+                        inst = cls()
+                    except Exception as exc:  # noqa: BLE001 - reported as a problem
+                        out.append(
+                            f"{where}: does not build with no arguments ({type(exc).__name__})"
+                        )
+                        continue
                 except Exception as exc:  # noqa: BLE001 - reported as a problem
                     out.append(f"{where}: does not build with no arguments ({type(exc).__name__})")
                     continue
