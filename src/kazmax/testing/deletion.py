@@ -116,14 +116,171 @@ def _closed_columns(definitions: Sequence[str]) -> set[str]:
     return found
 
 
+def _outer(text: str) -> str:
+    """Drop one matching pair of parentheses around the whole text."""
+    text = text.strip()
+    while text.startswith("(") and text.endswith(")") and _balanced(text[1:-1]):
+        text = text[1:-1].strip()
+    return text
+
+
+def _balanced(text: str) -> bool:
+    depth = 0
+    for char in text:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
+def _ands(text: str) -> list[str]:
+    """Top-level AND parts. OR stays inside a part."""
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    lower = text.lower()
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif depth == 0 and lower.startswith(" and ", i):
+            parts.append(text[start:i].strip())
+            i += 5
+            start = i
+            continue
+        i += 1
+    parts.append(text[start:].strip())
+    return [part for part in parts if part]
+
+
+_FORCED = re.compile(r"^(\w+)\s+like\s+'secret://%'$", re.IGNORECASE)
+_NULLABLE = re.compile(
+    r"^(\w+)\s+is\s+null\s+or\s+(\w+)\s+like\s+'secret://%'$", re.IGNORECASE,
+)
+
+
+def _forced_column(conjunct: str) -> str:
+    """The column one conjunct forces into ``secret://``, or ''."""
+    text = _outer(conjunct)
+    if re.search(r"\bnot\b", text, re.IGNORECASE):
+        return ""
+    match = _FORCED.match(text)
+    if match:
+        return match.group(1)
+    match = _NULLABLE.match(text)
+    if match and match.group(1) == match.group(2):
+        return match.group(1)
+    return ""
+
+
+def _normal_check(definition: str) -> str:
+    text = _CAST.sub("", definition.strip())
+    if text.lower().startswith("check"):
+        text = text[5:]
+    return _outer(re.sub(r"~~", "like", text, flags=re.IGNORECASE))
+
+
 def _reference_forms(definitions: Sequence[str], names: set[str]) -> set[str]:
-    """Columns a CHECK limits to a reference form such as ``secret://``."""
+    """Columns a CHECK forces into ``secret://`` and nothing else.
+
+    A conjunct on that column alone, a positive anchored match, null allowed.
+    Negation, OR with another predicate, and an unanchored pattern do not.
+    """
     found: set[str] = set()
     for definition in definitions:
         if "secret://" not in definition.lower():
             continue
-        found |= set(_WORD.findall(_plain(definition))) & names
+        for conjunct in _ands(_normal_check(definition)):
+            column = _forced_column(conjunct)
+            if column in names:
+                found.add(column)
     return found
+
+
+def _probe_forms(run: Callable[[str], str], table: str, names: set[str]) -> set[str] | None:
+    """Ask Postgres which columns a check forces into ``secret://``.
+
+    None when this runner cannot run the probe. A rolled-back update tries
+    plain text, the form, and the form not at the start. Only a check
+    violation of that column's own constraint exempts it.
+    """
+    if not table.isidentifier() or not names:
+        return set()
+    listed = ", ".join(f"'{name}'" for name in sorted(names) if name.isidentifier())
+    if not listed:
+        return set()
+    script = (
+        "select name || '|' || result from ("
+        "select name, pg_temp.kx_form_result('" + table + "', name) as result "
+        "from unnest(array[" + listed + "]) as name"
+        ") probe;"
+    )
+    prepare = (
+        "create or replace function pg_temp.kx_form_result(tbl text, col text) "
+        "returns text language plpgsql as $kx$ "
+        "declare plain text; formed text; shifted text; "
+        "begin "
+        "if (select count(*) from pg_temp.kx_form_ready(tbl)) = 0 then "
+        "  return 'skip'; "
+        "end if; "
+        "begin "
+        "  execute format('update %I set %I = %L where ctid = "
+        "(select ctid from %I limit 1)', tbl, col, 'plain note', tbl); "
+        "  raise exception 'accepted'; "
+        "exception "
+        "  when check_violation then null; "
+        "  when others then "
+        "    if SQLERRM = 'accepted' then return 'copy'; end if; "
+        "    return 'copy'; "
+        "end; "
+        "begin "
+        "  execute format('update %I set %I = %L where ctid = "
+        "(select ctid from %I limit 1)', tbl, col, 'secret://vault/one', tbl); "
+        "  raise exception 'accepted'; "
+        "exception "
+        "  when others then "
+        "    if SQLERRM <> 'accepted' then return 'copy'; end if; "
+        "end; "
+        "begin "
+        "  execute format('update %I set %I = %L where ctid = "
+        "(select ctid from %I limit 1)', tbl, col, 'xsecret://vault/one', tbl); "
+        "  raise exception 'accepted'; "
+        "exception "
+        "  when check_violation then return 'exempt'; "
+        "  when others then "
+        "    if SQLERRM = 'accepted' then return 'copy'; end if; "
+        "    return 'copy'; "
+        "end; "
+        "return 'copy'; "
+        "end $kx$; "
+        "create or replace function pg_temp.kx_form_ready(tbl text) "
+        "returns setof int language plpgsql as $kx$ "
+        "begin return query execute format('select 1 from %I limit 1', tbl); end $kx$; "
+    )
+    try:
+        out = run(prepare + script)
+    except (AssertionError, RuntimeError, OSError):
+        return None
+    found: set[str] = set()
+    seen = False
+    for line in out.splitlines():
+        line = line.strip()
+        if "|" not in line:
+            continue
+        name, result = line.split("|", 1)
+        result = result.strip()
+        if result == "skip":
+            continue
+        seen = True
+        if result == "exempt" and name in names:
+            found.add(name)
+    return found if seen else None
 
 
 def _content_columns(
@@ -138,7 +295,10 @@ def _content_columns(
     enums = _type_kinds(run, table)
     definitions = _checks(run, table)
     closed = _closed_columns(definitions)
-    forms = _reference_forms(definitions, {name for name, _udt in columns})
+    text_names = {name for name, udt in columns if udt in _TEXT}
+    forms = _probe_forms(run, table, text_names)
+    if forms is None:
+        forms = _reference_forms(definitions, text_names)
     names = [
         name for name, udt in columns
         if udt in _TEXT and name not in _NOT_COPY

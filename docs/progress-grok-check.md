@@ -8,7 +8,8 @@ docs/09-progress.md or docs/08-modules.md.
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
-committed. Third 37 through Third 40 are committed. The whole suite has run.
+committed. Third 37 through Third 40 are committed. The review round
+is in progress: a CHECK exempts only a column it forces into `secret://`.
 
 ## What was built
 
@@ -377,6 +378,22 @@ Arabic sentence.
 Bluesky, Slack and Discord passed the module check. Conformance, outside
 conformance and the gates passed. `scripts/gen_catalog.py --check` passed.
 No option changed.
+
+### Review round — a secret form exempts only the column it forces
+
+A CHECK exempts a column only when one conjunct is a positive anchored
+`like 'secret://%'` on that column alone. Null is allowed. Negation, OR
+with another predicate, and an unanchored pattern do not. On Postgres the
+proof also tries the three values inside a rolled-back update and trusts
+that result.
+
+Tests that failed first: `test_a_check_does_not_exempt_a_column_it_does_not_force`,
+`test_a_negated_secret_pattern_is_still_a_content_copy`,
+`test_an_unanchored_secret_pattern_is_still_a_content_copy`.
+`test_postgres_exempts_only_the_column_a_check_forces` asks the database.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
 
 ## The whole suite
 

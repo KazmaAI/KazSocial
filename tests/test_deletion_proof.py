@@ -366,6 +366,67 @@ def test_a_secret_uri_check_is_not_a_content_copy(tmp_path: Path) -> None:
     assert content_tables(db.run, module) == [("sample_notes", ("body",))]
 
 
+def test_a_check_does_not_exempt_a_column_it_does_not_force(tmp_path: Path) -> None:
+    """A conjunct on another column does not exempt body.
+
+    ``CHECK (body is not null and ref like 'secret://%')`` names body and
+    still stores ordinary text there. Only ref is forced into the form.
+    """
+    db = _Db(
+        ("body", "ref"), clear=("body",),
+        checks=("CHECK (body is not null and ref like 'secret://%')",),
+    )
+    module = _module(tmp_path, ("body", "ref"))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_a_negated_secret_pattern_is_still_a_content_copy(tmp_path: Path) -> None:
+    """``not like 'secret://%'`` stores ordinary text. It is not an exemption."""
+    db = _Db(("body",), clear=("body",), checks=("CHECK (body not like 'secret://%')",))
+    module = _module(tmp_path, ("body",))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_an_unanchored_secret_pattern_is_still_a_content_copy(tmp_path: Path) -> None:
+    """A pattern that matches secret:// anywhere does not force the form."""
+    db = _Db(("body",), clear=("body",), checks=("CHECK (body like '%secret://%')",))
+    module = _module(tmp_path, ("body",))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_postgres_exempts_only_the_column_a_check_forces(tmp_path: Path) -> None:
+    """The check database, not the text of the CHECK, decides the exemption."""
+    from kazmax.testing.deletion import _probe_forms
+    from test_schema_postgres import apply_sql
+
+    apply_sql("drop table if exists kx_form_notes;")
+    apply_sql(
+        "create table kx_form_notes (\n"
+        "    id uuid primary key,\n"
+        "    tenant_id uuid not null,\n"
+        "    body text not null,\n"
+        "    ref text,\n"
+        "    negated text,\n"
+        "    loose text,\n"
+        "    constraint kx_pair check (body is not null and ref like 'secret://%'),\n"
+        "    constraint kx_neg check (negated not like 'secret://%'),\n"
+        "    constraint kx_loose check (loose like '%secret://%')\n"
+        ");\n"
+        "insert into kx_form_notes (id, tenant_id, body, ref, negated, loose) values (\n"
+        "    '00000000-0000-7000-8000-0000000000d1',\n"
+        "    '00000000-0000-7000-8000-0000000000c1',\n"
+        "    'note', 'secret://vault/one', 'plain', 'secret://x'\n"
+        ");\n"
+    )
+    try:
+        probed = _probe_forms(
+            apply_sql, "kx_form_notes", {"body", "ref", "negated", "loose"},
+        )
+    finally:
+        apply_sql("drop table if exists kx_form_notes;")
+    assert probed == {"ref"}, probed
+
+
 def test_a_duplicate_reference_is_not_counted_as_protection(tmp_path: Path) -> None:
     """An insert that fails for a unique reference is not the tombstone refusing it."""
     db = _Db(("body",), unique=("message_ref",), insert_while_tombstoned="keep")
