@@ -34,6 +34,7 @@ OPTIONS: tuple[Option, ...] = (
         "secrets.envelope.aes_gcm", _M,
         B("Envelope encryption with AES-256-GCM", "التشفير المغلّف بخوارزمية AES-256-GCM"),
         "py:kazmax.modules.security.adapters.cipher:AesGcmEnvelopeCipher",
+        status=Status.WIRED,
     ),
     Option(
         "secrets.files", _M, B("Mounted secret files", "ملفات أسرار مركّبة"),
@@ -63,6 +64,7 @@ OPTIONS: tuple[Option, ...] = (
         "secrets.kms.local", _M, B("Local master key", "مفتاح رئيسي محلي"),
         "py:kazmax.modules.security.adapters.kms_local:LocalMasterKey",
         notes="For single-server and offline installs; keep the key file out of backups of the data.",
+        status=Status.WIRED,
     ),
     Option(
         "secrets.kms.pkcs11", _M,
@@ -107,6 +109,7 @@ OPTIONS: tuple[Option, ...] = (
         "secrets.vault.builtin", _M, B("Built-in encrypted vault", "الخزنة المشفرة المدمجة"),
         "py:kazmax.modules.security.adapters.vault:BuiltinVault",
         requires=("storage.postgres", "secrets.envelope.aes_gcm"),
+        status=Status.WIRED,
     ),
     Option(
         "secrets.vault_storage", _M, B("Encrypted vault rows", "صفوف الخزنة المشفرة"),

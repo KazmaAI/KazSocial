@@ -36,40 +36,174 @@ from kazmax.modules.channels.ports import (
 class PostgresChannelStore(Adapter, ChannelStore):
     """Chat-app connections and the message log, in channel_connections and channel_messages.
 
-    Stub: every method raises ``NotWired`` until it is wired.
+    A secret reference is a ``secret://<uuid>``: only the reference is stored,
+    never the secret.
     """
 
     option_id = "channel.store.postgres"
 
+    _COLUMNS = (
+        "id, tenant_id, workspace_id, kind, name, bot_token_ref_id, "
+        "signing_secret_ref_id, app_id, status, webhook_path_hash"
+    )
+
+    @staticmethod
+    def _ref_id(connection: ChannelConnection, name: str):
+        from kazmax.modules.security.ports import parse_secret_uri
+
+        uri = connection.secret_refs.get(name)
+        return None if not uri else parse_secret_uri(uri).id
+
+    @classmethod
+    def _connection(cls, row) -> ChannelConnection:
+        refs = {}
+        if row["bot_token_ref_id"]:
+            refs["bot_token"] = f"secret://{row['bot_token_ref_id']}"
+        if row["signing_secret_ref_id"]:
+            refs["webhook_secret"] = f"secret://{row['signing_secret_ref_id']}"
+        return ChannelConnection(
+            id=ChannelConnectionId(row["id"]), kind=str(row["kind"]),
+            name=str(row["name"]), adapter=str(row["kind"]),
+            workspace_id=row["workspace_id"], bot_identity=str(row["app_id"] or ""),
+            secret_refs=refs, enabled=str(row["status"]) == "active",
+        )
+
+    def _database(self):
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError(
+                "The channel store needs a database. متجر القنوات يحتاج قاعدة بيانات.",
+            )
+        return database
+
     async def create_connection(self, ctx: Context, connection: ChannelConnection) -> ChannelConnection:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "insert into channel_connections "
+                "(id, tenant_id, workspace_id, kind, name, bot_token_ref_id, "
+                "signing_secret_ref_id, app_id, status) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    connection.id, ctx.tenant_id, connection.workspace_id, connection.kind,
+                    connection.name, self._ref_id(connection, "bot_token"),
+                    self._ref_id(connection, "webhook_secret"), connection.bot_identity or None,
+                    "active" if connection.enabled else "disabled",
+                ),
+            )
+            return await self._one(session, ctx, connection.id)
+
+        return await self._database().transaction(ctx, work)
 
     async def update_connection(self, ctx: Context, connection: ChannelConnection) -> ChannelConnection:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "update channel_connections set workspace_id = %s, name = %s, "
+                "bot_token_ref_id = %s, signing_secret_ref_id = %s, app_id = %s, "
+                "status = %s where tenant_id = %s and id = %s",
+                (
+                    connection.workspace_id, connection.name,
+                    self._ref_id(connection, "bot_token"),
+                    self._ref_id(connection, "webhook_secret"),
+                    connection.bot_identity or None,
+                    "active" if connection.enabled else "disabled",
+                    ctx.tenant_id, connection.id,
+                ),
+            )
+            return await self._one(session, ctx, connection.id)
+
+        return await self._database().transaction(ctx, work)
 
     async def delete_connection(self, ctx: Context, connection_id: ChannelConnectionId) -> None:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "delete from channel_connections where tenant_id = %s and id = %s",
+                (ctx.tenant_id, connection_id),
+            )
+
+        await self._database().transaction(ctx, work)
 
     async def get_connection(self, ctx: Context, connection_id: ChannelConnectionId) -> ChannelConnection:
-        self._not_wired()
+        async def work(session):
+            return await self._one(session, ctx, connection_id)
+
+        return await self._database().transaction(ctx, work)
 
     async def list_connections(
         self, ctx: Context, kind: ChannelKind | None = None
     ) -> tuple[ChannelConnection, ...]:
-        self._not_wired()
+        async def work(session):
+            if kind is None:
+                rows = await session.fetch_all(
+                    f"select {self._COLUMNS} from channel_connections "
+                    "where tenant_id = %s order by created_at, id",
+                    (ctx.tenant_id,),
+                )
+            else:
+                rows = await session.fetch_all(
+                    f"select {self._COLUMNS} from channel_connections "
+                    "where tenant_id = %s and kind = %s order by created_at, id",
+                    (ctx.tenant_id, str(kind)),
+                )
+            return tuple(self._connection(row) for row in rows)
+
+        return await self._database().transaction(ctx, work)
 
     async def route(self, webhook_key: str) -> tuple[TenantId, ChannelConnection] | None:
+        """The organisation and connection for a webhook key. Not wired: see the debt.
+
+        ``channel_connections`` forces row security, so a tenantless lookup
+        cannot read it as the application role. A webhook key routes through
+        ``TenantRoutesPort`` (a global table) first, and the connection is then
+        read bound to that organisation (docs/09-progress.md).
+        """
         self._not_wired()
 
     async def record_message(
         self, ctx: Context, connection_id: ChannelConnectionId, message: IncomingMessage
     ) -> ChannelMessageId | None:
-        self._not_wired()
+        """Keep an incoming message. None when this external id was already seen."""
+
+        async def work(session):
+            row = await session.fetch_one(
+                "insert into channel_messages "
+                "(id, tenant_id, connection_id, direction, external_chat_id, "
+                "external_message_id, kind, body, callback_data, received_at) "
+                "values (%s, %s, %s, 'inbound', %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, connection_id, direction, external_message_id) "
+                "do nothing returning id",
+                (
+                    new_id(), ctx.tenant_id, connection_id, message.chat_id,
+                    message.external_id, str(message.kind), message.text or None,
+                    message.button_payload, message.received_at,
+                ),
+            )
+            return None if row is None else ChannelMessageId(row["id"])
+
+        return await self._database().transaction(ctx, work)
 
     async def history(
         self, ctx: Context, connection_id: ChannelConnectionId, chat_id: str, page: PageRequest
     ) -> PageOf[IncomingMessage]:
+        """A chat's recent messages. Not wired: the log cannot rebuild one.
+
+        ``channel_messages`` keeps the kind, the body and the time, not the
+        sender id or the chat type, so an IncomingMessage read back would be a
+        half-filled record. It stays a debt until the log keeps what the port
+        promises (docs/09-progress.md).
+        """
         self._not_wired()
+
+    async def _one(self, session, ctx: Context, connection_id: ChannelConnectionId) -> ChannelConnection:
+        row = await session.fetch_one(
+            f"select {self._COLUMNS} from channel_connections "
+            "where tenant_id = %s and id = %s",
+            (ctx.tenant_id, connection_id),
+        )
+        if row is None:
+            raise ConfigError(
+                "The chat connection was not found. لم يُعثر على اتصال الدردشة.",
+            )
+        return self._connection(row)
 
 
 #: A sender may try this many codes in one window. The next attempt is refused.

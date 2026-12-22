@@ -1,0 +1,69 @@
+"""The built-in vault: a secret is sealed in Postgres and read back only by reference."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from uuid import UUID, uuid4
+
+import pytest
+
+from test_start import ready, run  # noqa: F401 - ready is the fixture
+
+_TENANT = "00000000-0000-7000-8000-00000000e101"
+
+
+def _ctx():
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId
+
+    return Context(
+        tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="vault",
+    )
+
+
+def test_a_secret_is_sealed_stored_and_resolved(ready: SimpleNamespace) -> None:
+    run(_sealed(ready))
+
+
+async def _sealed(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazmax.modules.security.ports import SecretValue
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'vault', 'Vault', 'خزنة', 'company') on conflict (id) do nothing"
+    )
+    ctx = _ctx()
+    master = bytes(range(32))
+    vault = BuiltinVault({"database": ready.app, "master_key": master})
+    ref = await vault.put(ctx, "hook-secret", SecretValue("s3cr3t-hook"), purpose="channel")
+    assert ref.uri().startswith("secret://")
+    resolved = await vault.resolve(ctx, ref)
+    assert resolved.reveal() == "s3cr3t-hook"
+    assert "s3cr3t-hook" not in repr(resolved)
+    stored = await ready.migrator.fetch_text(
+        "select count(*)::text from vault_secrets where secret_ref_id = "
+        f"'{ref.id}' and ciphertext <> convert_to('s3cr3t-hook', 'UTF8') "
+        "and wrapped_data_key <> ''::bytea"
+    )
+    assert stored == "1", "the value was stored unsealed"
+    other = BuiltinVault({"database": ready.app, "master_key": bytes([9]) * 32})
+    with pytest.raises(ConfigError):
+        await other.resolve(ctx, ref)
+    rotated = await vault.rotate(ctx, ref, SecretValue("s3cr3t-hook-2"))
+    assert (await vault.resolve(ctx, ref)).reveal() == "s3cr3t-hook-2"
+    assert (await vault.resolve(ctx, rotated)).reveal() == "s3cr3t-hook-2"
+    described = await vault.describe(ctx, ref)
+    assert described.versions == 2
+    assert "s3cr3t-hook" not in repr(described)
+    assert [item.name for item in await vault.list_secrets(ctx, prefix="hook")] == [
+        "hook-secret",
+    ]
+    await vault.destroy_version(ctx, ref, 1)
+    assert (await vault.resolve(ctx, ref)).reveal() == "s3cr3t-hook-2"
+    assert await vault.health() is True
+    await vault.delete(ctx, ref)
+    with pytest.raises(ConfigError):
+        await vault.resolve(ctx, ref)

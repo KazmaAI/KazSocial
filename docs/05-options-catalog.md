@@ -21,12 +21,12 @@ calling it raises `NotWired`.
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 1 | 79 |
-| channels | 101 | 3 | 98 |
+| channels | 101 | 4 | 97 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 3 | 6 |
-| security | 58 | 6 | 52 |
+| security | 58 | 9 | 49 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 16 | 6 | 10 |
-| **all** | **2700** | **123** | **2577** |
+| **all** | **2700** | **127** | **2573** |
 
 ## core
 
@@ -1028,7 +1028,7 @@ calling it raises `NotWired`.
 | `channel.sms.smpp` | SMS (SMPP to an operator) | الرسائل النصية (SMPP لدى مشغّل الاتصالات) | stub | `py:kazmax.modules.channels.adapters.sms_smpp:SmppSmsChannel` |
 | `channel.sms.twilio` | SMS (Twilio) | الرسائل النصية (تويليو) | stub | `py:kazmax.modules.channels.adapters.sms_twilio:TwilioSmsChannel` |
 | `channel.sms.unifonic` | SMS (Unifonic) | الرسائل النصية (يونيفونك) | stub | `py:kazmax.modules.channels.adapters.sms_unifonic:UnifonicSmsChannel` |
-| `channel.store.postgres` | Chat connections and message log in Postgres | اتصالات المحادثة وسجل الرسائل في Postgres | stub | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelStore` |
+| `channel.store.postgres` | Chat connections and message log in Postgres | اتصالات المحادثة وسجل الرسائل في Postgres | wired | `py:kazmax.modules.channels.adapters.store_postgres:PostgresChannelStore` |
 | `channel.table.channel_connections` | Table: chat-app connections | جدول: اتصالات تطبيقات المحادثة | stub | `table:channel_connections` |
 | `channel.table.channel_link_attempts` | Table: link-code attempts | جدول: محاولات رمز الربط | stub | `table:channel_link_attempts` |
 | `channel.table.channel_links` | Table: members' chat identities | جدول: هويات المحادثة للأعضاء | stub | `table:channel_links` |
@@ -1175,14 +1175,14 @@ calling it raises `NotWired`.
 | `secrets.azure_key_vault` | Azure Key Vault secrets | أسرار Azure Key Vault | stub | `py:kazmax.modules.security.adapters.azure:AzureKeyVaultSecrets` |
 | `secrets.encryption_keys` | Key versions | إصدارات المفاتيح | stub | `table:encryption_keys` |
 | `secrets.env` | Environment variables (development) | متغيرات البيئة (للتطوير) | stub | `py:kazmax.modules.security.adapters.env:EnvironmentSecrets` |
-| `secrets.envelope.aes_gcm` | Envelope encryption with AES-256-GCM | التشفير المغلّف بخوارزمية AES-256-GCM | stub | `py:kazmax.modules.security.adapters.cipher:AesGcmEnvelopeCipher` |
+| `secrets.envelope.aes_gcm` | Envelope encryption with AES-256-GCM | التشفير المغلّف بخوارزمية AES-256-GCM | wired | `py:kazmax.modules.security.adapters.cipher:AesGcmEnvelopeCipher` |
 | `secrets.files` | Mounted secret files | ملفات أسرار مركّبة | stub | `py:kazmax.modules.security.adapters.env:MountedFileSecrets` |
 | `secrets.gcp_secret_manager` | Google Secret Manager | مدير الأسرار في Google | stub | `py:kazmax.modules.security.adapters.gcp:GcpSecretManager` |
 | `secrets.hashicorp_vault` | HashiCorp Vault | خزنة HashiCorp Vault | stub | `py:kazmax.modules.security.adapters.hashicorp:HashiCorpVault` |
 | `secrets.kms.aws` | AWS KMS | خدمة إدارة المفاتيح AWS KMS | stub | `py:kazmax.modules.security.adapters.aws:AwsKms` |
 | `secrets.kms.azure_key_vault` | Azure Key Vault keys | مفاتيح Azure Key Vault | stub | `py:kazmax.modules.security.adapters.azure:AzureKeyVaultKeys` |
 | `secrets.kms.gcp` | Google Cloud KMS | خدمة إدارة المفاتيح في Google | stub | `py:kazmax.modules.security.adapters.gcp:GcpKms` |
-| `secrets.kms.local` | Local master key | مفتاح رئيسي محلي | stub | `py:kazmax.modules.security.adapters.kms_local:LocalMasterKey` |
+| `secrets.kms.local` | Local master key | مفتاح رئيسي محلي | wired | `py:kazmax.modules.security.adapters.kms_local:LocalMasterKey` |
 | `secrets.kms.pkcs11` | Hardware security module (PKCS#11) | وحدة أمان مادية (PKCS#11) | stub | `py:kazmax.modules.security.adapters.pkcs11:Pkcs11Hsm` |
 | `secrets.kms.rotation` | Key rotation and re-wrapping | تدوير المفاتيح وإعادة تغليفها | stub | `py:kazmax.modules.security.ports:KeyManagementPort.rotate` |
 | `secrets.kms.vault_transit` | HashiCorp Vault Transit keys | مفاتيح Transit في HashiCorp Vault | stub | `py:kazmax.modules.security.adapters.hashicorp:VaultTransitKeys` |
@@ -1191,7 +1191,7 @@ calling it raises `NotWired`.
 | `secrets.refs` | Secret references | مراجع الأسرار | stub | `table:secret_refs` |
 | `secrets.rotation` | Secret rotation | تدوير الأسرار | stub | `py:kazmax.modules.security.ports:SecretStorePort.rotate` |
 | `secrets.value_wrapper` | Secret values that never print | قيم سرية لا تُطبع أبدًا | wired | `py:kazmax.modules.security.ports:SecretValue` |
-| `secrets.vault.builtin` | Built-in encrypted vault | الخزنة المشفرة المدمجة | stub | `py:kazmax.modules.security.adapters.vault:BuiltinVault` |
+| `secrets.vault.builtin` | Built-in encrypted vault | الخزنة المشفرة المدمجة | wired | `py:kazmax.modules.security.adapters.vault:BuiltinVault` |
 | `secrets.vault_storage` | Encrypted vault rows | صفوف الخزنة المشفرة | stub | `table:vault_secrets` |
 | `security.blind_index` | Searching encrypted columns (blind index) | البحث في الأعمدة المشفرة (فهرس أعمى) | stub | `py:kazmax.modules.security.ports:CipherPort.blind_index` |
 | `security.column_encryption` | Column encryption at rest | تشفير الأعمدة أثناء التخزين | stub | `py:kazmax.modules.security.ports:CipherPort.encrypt_column` |
