@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import logging
 from dataclasses import dataclass, replace
@@ -1933,9 +1934,12 @@ class FlowService:
         """The adapter, method and role. A gap here is a refusal before delivery.
 
         The journal and the publication are not opened until this succeeds.
-        A missing adapter, a missing binding, a missing method or a missing
+        A missing adapter, a missing binding, a missing method, an attribute
+        that is not callable or not async, a stub option, or a missing
         argument is proven. It is not an unknown send.
         """
+        from kazmax.kernel.options import Status
+
         adapter = self._adapter_for(str(record.account.network))
         method, role = record.semantics.method, record.semantics.role
         if role not in {"in_reply_to", "person", "conversation", "new", "external"}:
@@ -1943,11 +1947,30 @@ class FlowService:
                 "The action role is not one this runtime calls. دور الإجراء غير معروف.",
                 policy_id="runtime.dispatch",
             )
-        if getattr(adapter, method, None) is None:
+        bound = getattr(adapter, method, None)
+        if bound is None:
             raise PolicyRefused(
                 "The adapter has no such method. المحول بلا هذه الدالة.",
                 policy_id="runtime.dispatch",
             )
+        if not callable(bound):
+            raise PolicyRefused(
+                "The adapter's method is not callable. دالة المحول غير قابلة للنداء.",
+                policy_id="runtime.dispatch",
+            )
+        if not inspect.iscoroutinefunction(bound):
+            raise PolicyRefused(
+                "The adapter's method is not async. دالة المحول ليست غير متزامنة.",
+                policy_id="runtime.dispatch",
+            )
+        if self._registries is not None:
+            status = self._action_status(record.network_action)
+            if status is Status.STUB:
+                raise PolicyRefused(
+                    "The action's option is declared but not wired. "
+                    "خيار الإجراء معلن لكنه غير موصول.",
+                    policy_id="runtime.dispatch",
+                )
         if role == "conversation" and record.interaction.conversation_id is None:
             raise PolicyRefused(
                 "The private conversation has no id. المحادثة الخاصة بلا معرّف.",
@@ -1967,6 +1990,22 @@ class FlowService:
         if self._network is None:
             raise ConfigError("No network adapter is configured. لا محول شبكة.")
         return self._network
+
+    def _action_status(self, action: str):
+        """The declared status of the one option that governs *action*, or None.
+
+        Two options for one action is not one answer, so it is None, as for none.
+        """
+        found = None
+        for entry in getattr(self._registries, "entries", ()):
+            if entry.kind is not RegistryKind.OPTIONS:
+                continue
+            if getattr(entry.value, "action", "") != action:
+                continue
+            if found is not None:
+                return None
+            found = getattr(entry.value, "status", None)
+        return found
 
     def _binding(self, network_id: str, action: str) -> tuple[str, str]:
         """Method and role from the adapter registry, or from that module's package.

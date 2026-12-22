@@ -21,6 +21,7 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+from kazmax.kernel.options import Status
 from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.ports import (
@@ -558,6 +559,95 @@ def test_a_missing_binding_is_a_refusal_not_an_unknown_effect(ready: SimpleNames
     sent. Two deliveries overlap, and neither writes that unknown row.
     """
     run(_missing_binding_refuses(ready))
+
+
+def test_a_binding_to_an_unusable_method_is_refused_before_any_effect(
+    ready: SimpleNamespace,
+) -> None:
+    """A method that is not callable, not async or not wired is a refusal, not unknown."""
+    run(_unusable_bindings_refuse(ready))
+
+
+class _OddAdapter:
+    """An adapter whose ``reply`` is whatever the test sets, bound as in_reply_to."""
+
+    def __init__(self, reply) -> None:
+        self.reply = reply
+
+    def network(self, network_id: str):
+        del network_id
+        return self
+
+    def binding(self, network_id: str, action: str) -> tuple[str, str]:
+        del network_id, action
+        return "reply", "in_reply_to"
+
+
+class _StubStatus:
+    """The real registries, except the option that governs one action is a stub."""
+
+    def __init__(self, inner, action: str) -> None:
+        self._inner = inner
+        self._action = action
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    @property
+    def entries(self):
+        out = []
+        for entry in self._inner.entries:
+            if (
+                entry.kind is RegistryKind.OPTIONS
+                and getattr(entry.value, "action", "") == self._action
+            ):
+                out.append(SimpleNamespace(
+                    kind=entry.kind, id=entry.id, module=entry.module,
+                    value=SimpleNamespace(action=self._action, status=Status.STUB),
+                ))
+            else:
+                out.append(entry)
+        return tuple(out)
+
+
+async def _unusable_bindings_refuse(ready: SimpleNamespace) -> None:
+    def sync_reply(ctx, permit, account_id, in_reply_to, content):
+        del ctx, permit, account_id, in_reply_to, content
+        return None
+
+    for label, reply in (("not-callable", "not a method"), ("not-async", sync_reply)):
+        world = await _delivery_world(ready, label, hold=False)
+        world.flows._adapters = _OddAdapter(reply)
+        result = await world.flows._send(
+            world.ctx, world.interaction, world.draft, world.version, None,
+            "flows.answer", "conversations.reply",
+        )
+        assert result[1].outcome is Outcome.REFUSED, label
+        assert await _nothing_written(ready, world) is True, label
+
+    world = await _delivery_world(ready, "not-wired", hold=False)
+    world.flows._registries = _StubStatus(ready.started.registries, "conversations.reply")
+    result = await world.flows._send(
+        world.ctx, world.interaction, world.draft, world.version, None,
+        "flows.answer", "conversations.reply",
+    )
+    assert result[1].outcome is Outcome.REFUSED
+    assert await _nothing_written(ready, world) is True
+
+
+async def _nothing_written(ready: SimpleNamespace, world) -> bool:
+    """No journal row, no answer slot and no publication for this account."""
+    for table, column in (
+        ("effect_journal", "target"), ("flow_answers", "account_id"),
+        ("conv_publications", "account_id"),
+    ):
+        count = await ready.migrator.fetch_text(
+            f"select count(*)::text from {table} "
+            f"where tenant_id = '{_RACE_TENANT}' and {column} = '{world.account_id}'"
+        )
+        if count != "0":
+            return False
+    return True
 
 
 def test_a_stale_delivery_is_reconciled_and_not_sent(ready: SimpleNamespace) -> None:
