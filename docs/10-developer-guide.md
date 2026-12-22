@@ -496,6 +496,13 @@ return `False` or `()` for a fault. `Host.poll` raises the same way and keeps
 the cursor. A stored message whose account cannot be read keeps its text: the
 claim goes back with an increasing wait.
 
+**One item has a deadline.** The runtime gives one stored message, and one
+pass of its completion work, 300 seconds. Past that it cancels the task and the
+claim goes back with a retry. An adapter method lets
+`asyncio.CancelledError` through and does not catch it to carry on. A send that
+was cut off is not repeated: its effect stays `running` or `unknown` in the
+journal, and `reconcile` is how its outcome is learned.
+
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
 

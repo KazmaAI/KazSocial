@@ -29,10 +29,16 @@ from kazmax.modules.conversations.ports import (
     Visibility,
 )
 from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+from kazmax.modules.effects.ports import EffectStatus
+from kazmax.modules.effects.services.service import EffectService
+from kazmax.modules.runtime.services import host as host_module
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase
-from test_runtime_repair import _APP_REF, _REF, _Flows, _Poll, _Registry, ready, run  # noqa: F401
+from test_runtime_repair import (  # noqa: F401
+    _APP_REF, _REF, _Flows, _Poll, _Registry, _delivery_world, ready, run,
+)
+from test_runtime_worker import _Journal, _Leased, _NoSwitch, _OpenProfile, _SendingFlows, _turns
 
 
 # -- the database world -----------------------------------------------------------
@@ -368,3 +374,178 @@ def test_a_failing_tenant_read_backs_off_and_keeps_the_organisations(caplog) -> 
         asyncio.run(scenario())
     assert "SECRET-TEXT" not in caplog.text
     assert "RuntimeError" in caplog.text
+
+
+# -- 5: every item has a deadline --------------------------------------------------
+
+
+def test_the_item_deadline_is_longer_than_a_send_and_bounded() -> None:
+    assert 120.0 <= host_module.ITEM_DEADLINE_S <= host_module.ITEM_DEADLINE_MAX_S <= 3600.0
+    for given, kept in ((None, host_module.ITEM_DEADLINE_S), (0, host_module.ITEM_DEADLINE_S),
+                        (-1, host_module.ITEM_DEADLINE_S), (5, 5.0),
+                        (10**9, host_module.ITEM_DEADLINE_MAX_S)):
+        assert Host(None, None, None, item_deadline_s=given).item_deadline_s == kept
+
+
+class _Queues(_OpenProfile):
+    """One claimed intake row per organisation, kept the way the store keeps it."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, _Leased] = {}
+
+    def of(self, ctx) -> _Leased:
+        return self.rows.setdefault(str(ctx.tenant_id), _Leased())
+
+    async def claim_intake_work(self, ctx, account_id, skip, *, lease_s=60.0):
+        row = self.of(ctx)
+        if row.interaction in skip:
+            return None
+        return await row.claim_intake_work(ctx, account_id, skip, lease_s=lease_s)
+
+    async def renew_intake_work(self, ctx, claim, *, lease_s=60.0):
+        return await self.of(ctx).renew_intake_work(ctx, claim, lease_s=lease_s)
+
+    async def finish_intake_work(self, ctx, claim):
+        return await self.of(ctx).finish_intake_work(ctx, claim)
+
+    async def release_intake_work(self, ctx, claim, *, retry=True, error=""):
+        return await self.of(ctx).release_intake_work(ctx, claim, retry=retry, error=error)
+
+    async def release_interaction_text(self, ctx, interaction_id):
+        pass
+
+    async def get_interaction(self, ctx, interaction_id):
+        return await self.of(ctx).get_interaction(ctx, interaction_id)
+
+    async def due_intake_accounts(self, ctx):
+        return () if self.of(ctx).status == "done" else ("acct",)
+
+
+def test_hung_items_give_their_places_back(monkeypatch) -> None:
+    """Two places and two hung organisations: nobody else was ever served."""
+    monkeypatch.setattr(host_module, "ITEM_DEADLINE_S", 0.2)
+
+    async def scenario() -> None:
+        hung = [_ctx(), _ctx()]
+        healthy = _ctx()
+        served: list[str] = []
+
+        class _Hang:
+            async def run(self, ctx, interaction_id):
+                if ctx.tenant_id != healthy.tenant_id:
+                    await asyncio.Event().wait()
+                served.append(str(ctx.tenant_id))
+
+        store = _Queues()
+        worker = RuntimeWorker(
+            Host(SimpleNamespace(), store, _Hang()), _Hang(),
+            organisations=[*hung, healthy], max_units=2, idle_s=1,
+        )
+        worker.start()
+        try:
+            await _until(lambda: served)
+            await _until(lambda: all(store.of(ctx).released for ctx in hung))
+        finally:
+            await worker.stop()
+        assert all(store.of(ctx).status == "pending" for ctx in hung)
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_hung_completion_work_gives_its_place_back(monkeypatch) -> None:
+    """The unit's completion work can send too, and has the same deadline."""
+    monkeypatch.setattr(host_module, "ITEM_DEADLINE_S", 0.2)
+
+    async def scenario() -> None:
+        hung, healthy = _ctx(), _ctx()
+
+        class _Resume:
+            async def _resume_completed(self, ctx) -> int:
+                if ctx.tenant_id == hung.tenant_id:
+                    await asyncio.Event().wait()
+                return 0
+
+        host = _WorkHost()
+        host.item_deadline_s = 0.2
+        worker = RuntimeWorker(
+            host, _Resume(), organisations=[hung, healthy], max_units=1, idle_s=1,
+        )
+        worker.start()
+        try:
+            await _until(lambda: str(healthy.tenant_id) in host.done)
+        finally:
+            await worker.stop()
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_a_deadline_never_sends_twice(monkeypatch) -> None:
+    """The request left, then the answer hung: the effect stays running and is not repeated."""
+    monkeypatch.setattr(host_module, "ITEM_DEADLINE_S", 0.2)
+
+    async def scenario() -> None:
+        store, journal = _Leased(), _Journal()
+        effects = EffectService(journal, _NoSwitch(), None)
+        flows = _SendingFlows(effects, journal)
+        host = Host(SimpleNamespace(), store, flows)
+        # The send has left: the run is past `entered` and hangs before its answer.
+        assert await host.drain(_ctx(), "acct", max_items=1) == 0
+        assert flows.entered.is_set() and flows.attempts == 1
+        assert store.status == "pending" and len(store.released) == 1
+        assert [row.status for row in journal.rows.values()] == [EffectStatus.RUNNING]
+        flows.release.set()
+        await _turns()
+        assert flows.sends == 0, "the cancelled hand kept going"
+        await host.drain(_ctx(), "acct")
+        assert flows.attempts == 2 and flows.sends == 0
+        assert journal.reconciled, "the running effect was not asked about"
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_a_real_send_cut_off_by_the_deadline_is_not_repeated(ready, monkeypatch) -> None:
+    """The same, with the real flows, governor, journal and database."""
+    monkeypatch.setattr(host_module, "ITEM_DEADLINE_S", 5.0)
+
+    async def scenario() -> None:
+        world = await _delivery_world(ready, "deadline")
+
+        class _Deliver:
+            async def run(self, ctx, interaction_id):
+                assert interaction_id == world.interaction.id
+                await world.flows._send(
+                    ctx, world.interaction, world.draft, world.version, None,
+                    "flows.answer", "conversations.reply",
+                )
+
+        store = PostgresConversationStore(
+            {"database": ready.app}, registries=ready.started.registries,
+        )
+        host = Host(SimpleNamespace(), store, _Deliver())
+        tenant = world.ctx.tenant_id
+        row = (
+            "select status || '|' || attempts from conv_intake_work "
+            f"where interaction_id = '{world.interaction.id}'"
+        )
+        effects = (
+            "select string_agg(status, ',') from effect_journal "
+            f"where tenant_id = '{tenant}' and idempotency_key like '%{world.interaction.id}%'"
+        )
+        try:
+            assert await host.drain(world.ctx, world.account_id, max_items=1) == 0
+            assert len(world.sender.sent) == 1
+            assert await ready.migrator.fetch_text(row) == "pending|1"
+            assert await ready.migrator.fetch_text(effects) == "running"
+            world.sender.release.set()
+            await ready.migrator.execute(
+                "update conv_intake_work set next_attempt_at = null "
+                f"where interaction_id = '{world.interaction.id}'"
+            )
+            await host.drain(world.ctx, world.account_id, max_items=1)
+            assert len(world.sender.sent) == 1, "the reply was sent a second time"
+            assert await ready.migrator.fetch_text(effects) == "running"
+        finally:
+            if world.sender._conn is not None:
+                await world.sender._conn.close()
+
+    run(scenario())

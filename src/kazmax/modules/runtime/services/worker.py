@@ -51,6 +51,7 @@ from kazmax.kernel.base import tenantless
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import KillSwitchEngaged
 from kazmax.kernel.ids import TenantId
+from kazmax.modules.runtime.services.host import ITEM_DEADLINE_S
 
 logger = logging.getLogger(__name__)
 
@@ -403,7 +404,10 @@ class RuntimeWorker:
         done = 0
         resume = getattr(self._flows, "_resume_completed", None)
         if resume is not None:
-            done += int(await resume(ctx) or 0)
+            # It sends too, so it has the deadline one intake item has.
+            done += int(await asyncio.wait_for(
+                resume(ctx), getattr(self._host, "item_deadline_s", None) or ITEM_DEADLINE_S,
+            ) or 0)
         if account_id is None:
             return done, None
         if not await self._host.account_open(ctx, account_id):

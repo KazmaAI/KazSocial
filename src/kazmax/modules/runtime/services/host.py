@@ -26,17 +26,30 @@ _STREAM = "intake"
 UNIT_MAX_ITEMS = 10
 UNIT_BUDGET_S = 5.0
 
+#: The longest one item may run before its claim goes back with a retry. It is
+#: longer than a real send takes: a model call, then a network call whose own
+#: timeout is far shorter. A caller may set it, up to the maximum.
+ITEM_DEADLINE_S = 300.0
+ITEM_DEADLINE_MAX_S = 3600.0
+
 
 class Host:
     """Routes an account to its network adapter and stores what that adapter reports."""
 
-    def __init__(self, registry, conversations, flows, effects=None, clock=None, wake=None) -> None:
+    def __init__(
+        self, registry, conversations, flows, effects=None, clock=None, wake=None,
+        item_deadline_s: float | None = None,
+    ) -> None:
         self._registry = registry
         self._conversations = conversations
         self._flows = flows
         self._effects = effects
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._wake = wake
+        self.item_deadline_s = (
+            ITEM_DEADLINE_S if item_deadline_s is None or not item_deadline_s > 0
+            else min(float(item_deadline_s), ITEM_DEADLINE_MAX_S)
+        )
 
     async def poll(self, ctx, account_id) -> int:
         """Read new interactions for one account. How many were handed to flows.
@@ -303,6 +316,11 @@ class Host:
         increasing retry, and the stop switch keeps it without counting an
         attempt. At most *max_items* items are handled, or *budget_s* of work,
         then the unit yields so one organisation cannot hold the pass.
+
+        An item that runs past ``item_deadline_s`` is cancelled and its claim
+        goes back with a retry. Cancelling sends nothing again: an effect that
+        had started stays running or unknown in the journal, under the same
+        key, so the next attempt asks about it and does not repeat it.
         """
         handed = 0
         handled = 0
@@ -322,12 +340,22 @@ class Host:
             hand = asyncio.create_task(self._hand(ctx, interaction_id))
             renewal = asyncio.create_task(self._renew(ctx, claim, lease_s, lost))
             try:
-                await asyncio.wait({hand, renewal}, return_when=asyncio.FIRST_COMPLETED)
+                await asyncio.wait(
+                    {hand, renewal}, timeout=self.item_deadline_s,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
                 if not hand.done():
-                    # The lease is another worker's now: stop before another step.
+                    # The lease is another worker's now, or the deadline passed:
+                    # stop before another step.
+                    late = not renewal.done()
                     await self._settle(hand)
-                    skipped.add(interaction_id)
-                    continue
+                    if not late:
+                        skipped.add(interaction_id)
+                        continue
+                    if hand.cancelled():
+                        await self._give_back(ctx, claim, error="TimeoutError")
+                        skipped.add(interaction_id)
+                        continue
                 ran = hand.result()
             except PolicyRefused:
                 await self._settle(hand)
