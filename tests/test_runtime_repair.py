@@ -3112,6 +3112,69 @@ async def _mixed_intake_batch(ready: SimpleNamespace) -> None:
         assert await counts() == before
 
 
+def test_a_mixed_webhook_batch_writes_nothing(ready: SimpleNamespace) -> None:
+    """Second 32 on the webhook route: the whole batch is checked before any write."""
+    run(_mixed_webhook_batch(ready))
+
+
+async def _mixed_webhook_batch(ready: SimpleNamespace) -> None:
+    world = await _dm_org(ready)
+    account_id, now = await _dm_account(world.store, world.ctx, "hook-mixed")
+    account = await world.store.get_account(world.ctx, account_id)
+
+    def item(label: str, external_account: str | None = None) -> ReceivedInteraction:
+        return ReceivedInteraction(
+            network=NetworkId("x.network"),
+            external_account_id=external_account or account.external_id,
+            kind="conversations.mention", external_id=f"hook-{label}-{uuid4().hex[:8]}",
+            external_user_id=f"hook-person-{label}", occurred_at=now,
+            visibility=Visibility.PUBLIC, text="hello", handle=label,
+            conversation_external_id=f"hook-thread-{label}",
+        )
+
+    async def counts() -> tuple[str, str]:
+        return (
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_people "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+            await ready.migrator.fetch_text(
+                "select count(*)::text from conv_interactions "
+                f"where tenant_id = '{_DM_TENANT}' and account_id = '{account_id}'"
+            ),
+        )
+
+    before = await counts()
+    with pytest.raises(PolicyRefused):
+        await Host(
+            _ReceivingWebhook((item("ok"), item("wrong", "other"))), world.store, _NoFlow(),
+        ).webhook(world.ctx, account_id, {}, b"{}")
+    assert await counts() == before
+
+
+class _ReceivingWebhook:
+    """A webhook adapter that reports whatever batch the test gives it."""
+
+    def __init__(self, items) -> None:
+        self.items = items
+
+    def intake(self, network_id: str) -> str:
+        del network_id
+        return "webhook"
+
+    def network(self, network_id: str):
+        del network_id
+        return self
+
+    async def verify_webhook(self, headers, body) -> bool:
+        del headers, body
+        return True
+
+    async def receive(self, headers, body):
+        del headers, body
+        return tuple(self.items)
+
+
 def test_a_failed_intake_write_leaves_no_person_or_thread(ready: SimpleNamespace) -> None:
     """Third 35: people, threads, interactions, work and cursor are one transaction."""
     run(_intake_is_one_transaction(ready))
