@@ -69,4 +69,6 @@ OPTIONS: tuple[Option, ...] = (
     _table("flows.table.flows", "flows", "flows", "التدفقات"),
     _table("flows.table.runs", "flow_runs", "flow runs", "تشغيل التدفقات"),
     _table("flows.table.answers", "flow_answers", "answer slots", "خانات الإجابة"),
+    _table("flows.table.reconciliations", "flow_reconciliations",
+           "questions about unsettled sends", "السؤال عن الإرسال غير المحسوم"),
 )

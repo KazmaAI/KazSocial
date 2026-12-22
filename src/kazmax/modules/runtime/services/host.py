@@ -10,6 +10,7 @@ worker hands the stored work to the flows (``runtime.services.worker``).
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timezone
 
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
@@ -25,6 +26,13 @@ _STREAM = "intake"
 #: One unit hands on at most this many items, or works at most this long, then yields.
 UNIT_MAX_ITEMS = 10
 UNIT_BUDGET_S = 5.0
+
+#: How often one unsettled send is asked about before a person must look.
+RECONCILE_ATTEMPTS = 8
+#: The longest one question to a platform may take.
+RECONCILE_TIMEOUT_S = 30.0
+
+logger = logging.getLogger(__name__)
 
 
 class Host:
@@ -147,6 +155,44 @@ class Host:
             ctx, stored.id, account.id, str(account.network), result,
             checked_by=str(account.network),
         )
+
+    async def reconcile_due(self, ctx) -> int:
+        """Ask about every unsettled send that is due. How many were settled. Never sends.
+
+        The lease counts the attempt and sets the longer wait before anything
+        is asked. The ask runs outside any database transaction, with a time
+        limit. After the last attempt a send still unsettled is left unknown
+        and staff are told.
+        """
+        lease = getattr(self._flows, "_lease_reconciliations", None)
+        if lease is None or self._effects is None:
+            return 0
+        from kazmax.modules.effects.ports import EffectStatus
+
+        open_states = (EffectStatus.PENDING, EffectStatus.RUNNING, EffectStatus.UNKNOWN)
+        settled = 0
+        for row in await lease(ctx):
+            effect_id, account_id = row["effect_id"], row["account_id"]
+            try:
+                account = await self._conversations.get_account(ctx, account_id)
+                if row["attempts"] <= RECONCILE_ATTEMPTS:
+                    try:
+                        await asyncio.wait_for(
+                            self.settle(ctx, str(account.network), account.id, effect_id),
+                            RECONCILE_TIMEOUT_S,
+                        )
+                    except Exception as exc:  # not wired, down or slow: no answer
+                        logger.warning("A send could not be reconciled: %s", type(exc).__name__)
+                stored = await self._effects.get(ctx, effect_id)
+                if stored is None or stored.status not in open_states:
+                    settled += 1
+                elif row["attempts"] >= RECONCILE_ATTEMPTS:
+                    await self._flows._give_up_reconciling(
+                        ctx, effect_id, account.id, str(account.network),
+                    )
+            except Exception as exc:  # one send never stops the rest
+                logger.warning("A reconciliation failed: %s", type(exc).__name__)
+        return settled
 
     async def _operational(self, ctx, account) -> bool:
         """The account is connected and its network module and option are on.

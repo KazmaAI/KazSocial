@@ -367,6 +367,9 @@ class RuntimeWorker:
         resume = getattr(self._flows, "_resume_completed", None)
         if resume is not None:
             done += int(await resume(ctx) or 0)
+        reconcile = getattr(self._host, "reconcile_due", None)
+        if reconcile is not None:
+            done += int(await reconcile(ctx) or 0)
         if account_id is None:
             return done, None
         if not await self._host.account_open(ctx, account_id):

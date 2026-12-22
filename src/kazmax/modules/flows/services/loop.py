@@ -246,10 +246,24 @@ class FlowService:
         checked_by: str, post_key: str | None = None,
     ):
         """Write one network check onto its effect, publication and run."""
-        return await flow_sql.apply_reconciliation(
+        touched: list = []
+        record = await flow_sql.apply_reconciliation(
             self._store, ctx, effect_id, account_id, network_id, result,
-            checked_by=checked_by, post_key=post_key,
+            checked_by=checked_by, post_key=post_key, touched=touched,
         )
+        if result.outcome is not Outcome.UNKNOWN:
+            for interaction_id in touched:
+                if interaction_id is not None:
+                    await self._release_inbound(ctx, interaction_id)
+        return record
+
+    async def _lease_reconciliations(self, ctx) -> list:
+        """The unsettled sends due to be asked about, leased for their next wait."""
+        return await flow_sql.lease_reconciliations(self._store, ctx)
+
+    async def _give_up_reconciling(self, ctx, effect_id, account_id, network_id) -> None:
+        """No answer within the bound: unknown, and a person must look."""
+        await flow_sql.give_up(self._store, ctx, effect_id, account_id, network_id)
 
     async def create(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow.
@@ -382,6 +396,7 @@ class FlowService:
         """
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         self._refuse_closed(await self._closed_person(ctx, interaction))
+        await self._refuse_while_waiting(ctx, interaction_id)
         draft = await self._conversations.get_draft(ctx, draft_id)
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         matched = await self.match(ctx, interaction_id)
@@ -453,6 +468,7 @@ class FlowService:
             )
         interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
         self._refuse_closed(await self._closed_person(ctx, interaction))
+        await self._refuse_while_waiting(ctx, interaction.id)
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         matched = await self.match(ctx, interaction.id)
         flow = await self._store.get_flow(ctx, matched[0]) if matched else None
@@ -462,6 +478,12 @@ class FlowService:
         )
         _run_id, result = await self._execute(ctx, record)
         return result
+
+    async def _refuse_while_waiting(self, ctx, interaction_id) -> None:
+        """A waiting run holds its interaction: nothing else answers it, before any permit."""
+        runs = await self._store.runs_for_interaction(ctx, interaction_id)
+        if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
+            raise PolicyRefused(flow_sql.WAITING_HOLDS, policy_id="flows.waiting")
 
     def _private_action(self, network_action: str) -> bool:
         """Whether the registry gives this action exactly one visibility, private.
@@ -604,7 +626,10 @@ class FlowService:
         except PolicyRefused as exc:
             if waiting is None or exc.policy_id in _KEEP_WAITING:
                 raise
-            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+            await self._end_waiting(
+                ctx, waiting, FlowRunStatus.REFUSED,
+                reason=flow_sql.WITHDRAWN if exc.policy_id == "approval.withdrawn" else None,
+            )
             raise
 
     async def _execute_route(
@@ -679,7 +704,9 @@ class FlowService:
         else:
             permit = await self._governor.permit(ctx, decision.id)
         _require_bound_permit(permit, record)
-        answer_id, post_key, result, owned, stored = await self._deliver(ctx, record, permit)
+        answer_id, post_key, result, owned, stored = await self._deliver(
+            ctx, record, permit, waiting_run_id=None if waiting is None else waiting.id,
+        )
         if stored:
             # Another delivery claimed this slot and journal; its run is the
             # record. A waiting run is settled from that stored outcome.
@@ -726,7 +753,7 @@ class FlowService:
                 and decision.approval_request_id is not None
                 and self._approvals is not None
             ):
-                await self._approvals.mark_sent(ctx, decision.approval_request_id)
+                await self._record_execution(ctx, decision.approval_request_id)
             return run.id, result
         await self._store.finish_waiting(ctx, waiting.id, decision.id, status)
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
@@ -739,7 +766,7 @@ class FlowService:
             and self._approvals is not None
             and decision.approval_request_id is not None
         ):
-            await self._approvals.mark_sent(ctx, decision.approval_request_id)
+            await self._record_execution(ctx, decision.approval_request_id)
         if status is not FlowRunStatus.UNKNOWN:
             await self._release_inbound(ctx, record.interaction.id)
         return waiting.id, result
@@ -881,7 +908,10 @@ class FlowService:
         and the pending approval's expiry through the governor's function.
         None when nothing stored is waiting.
         """
-        moments = [await self._store.next_card_attempt_at(ctx)]
+        moments = [
+            await self._store.next_card_attempt_at(ctx),
+            await flow_sql.next_reconciliation_at(self._store, ctx),
+        ]
         database = flow_sql._db(self._store)
 
         async def read(session):
@@ -918,6 +948,7 @@ class FlowService:
             )
 
         await database.transaction(ctx, expire)
+        await self._record_due_executions(ctx, database)
         await self._drain_cards(ctx)
         done = 0
         while done < 50:
@@ -932,6 +963,19 @@ class FlowService:
                 await self._dispatch_completion(ctx, database, event["id"])
                 done += 1
         return done
+
+    async def _record_due_executions(self, ctx, database) -> None:
+        """Record each done send whose approval does not say so yet. A fault waits."""
+
+        async def work(session):
+            await session.fetch_value(
+                "select kazmax_record_due_executions(%s)", (ctx.tenant_id,),
+            )
+
+        try:
+            await database.transaction(ctx, work)
+        except Exception as exc:
+            logger.warning("Executions were not recorded: %s", type(exc).__name__)
 
     async def _drain_cards(self, ctx: Context) -> int:
         """Send the cards of every waiting run that has not sent them all.
@@ -1192,8 +1236,11 @@ class FlowService:
                 flow_action=str(run.action_id), person_id=run.person_id,
                 expected=(decision.draft_version, decision.content_digest),
             )
-        except PolicyRefused:
-            await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
+        except PolicyRefused as exc:
+            await self._end_waiting(
+                ctx, run, FlowRunStatus.REFUSED,
+                reason=flow_sql.WITHDRAWN if exc.policy_id == "approval.superseded" else None,
+            )
             return True
         try:
             await self._execute(ctx, record, waiting=run, claimed_decision=decision)
@@ -1203,10 +1250,31 @@ class FlowService:
             return True
         return True
 
-    async def _end_waiting(self, ctx, run, status: FlowRunStatus) -> None:
-        """Record the end of a waiting run that will not send, and release its slot."""
+    async def _end_waiting(self, ctx, run, status: FlowRunStatus, *, reason=None) -> None:
+        """Record the end of a waiting run that will not send, and release its slot.
+
+        A run whose send was journalled is not ended against that journal: a
+        send in flight stays waiting until it is settled or reconciled, and a
+        done or unknown one ends as that.
+        """
+        held = None if run.answer_id is None else await flow_sql.held_effect(
+            self._store, ctx, run.answer_id,
+        )
+        if held is not None:
+            _effect_id, state = held
+            if state in ("pending", "running"):
+                return
+            if state in ("done", "reconciled_done"):
+                status = FlowRunStatus.DONE
+            elif state == "unknown":
+                status = FlowRunStatus.UNKNOWN
         try:
-            await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
+            if reason is not None and status is FlowRunStatus.REFUSED:
+                await flow_sql.finish_waiting(
+                    self._store, ctx, run.id, run.decision_id, status, reason=reason,
+                )
+            else:
+                await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
         except ConfigError:
             return
         if run.answer_id is None or run.account_id is None:
@@ -1282,7 +1350,7 @@ class FlowService:
             status is FlowRunStatus.DONE and self._approvals is not None
             and decision.approval_request_id is not None
         ):
-            await self._approvals.mark_sent(ctx, decision.approval_request_id)
+            await self._record_execution(ctx, decision.approval_request_id)
         if status is not FlowRunStatus.UNKNOWN and run.interaction_id is not None:
             await self._release_inbound(ctx, run.interaction_id)
 
@@ -1309,8 +1377,19 @@ class FlowService:
                     ctx, run.account_id, post_key, waiting_run_id=run.id,
                 )
         elif status is FlowRunStatus.DONE and self._approvals is not None:
-            await self._approvals.mark_sent(ctx, request_id)
+            await self._record_execution(ctx, request_id)
         return True
+
+    async def _record_execution(self, ctx, request_id) -> None:
+        """Note that the approved send happened. A fault here is not a failed send.
+
+        The message already left, so the run, the publication and the private
+        text are settled whatever this write does.
+        """
+        try:
+            await self._approvals.mark_sent(ctx, request_id)
+        except Exception as exc:
+            logger.warning("An execution was not recorded: %s", type(exc).__name__)
 
     async def _effect_status(self, ctx, key: str):
         database = flow_sql._db(self._store)
@@ -1482,7 +1561,7 @@ class FlowService:
         await self._store.mark_cards_sent(ctx, waiting.id, note=note)
         await self._release_inbound(ctx, record.interaction.id)
 
-    async def _deliver(self, ctx, record: SendRecord, permit):
+    async def _deliver(self, ctx, record: SendRecord, permit, *, waiting_run_id=None):
         """Claim, gate, dispatch and record one send. Returns what this call owns.
 
         ``owned`` is true only when this call claimed the answer slot and the
@@ -1525,6 +1604,7 @@ class FlowService:
             reached["value"] = True
             won, existing = await flow_sql.claim_delivery(
                 session, ctx, answer_id, interaction.account_id, post_key, effect_id, intent,
+                waiting_run_id=waiting_run_id,
             )
             owned["value"] = bool(won)
             return won, existing

@@ -2749,6 +2749,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "flows": "Not in the API yet: the flows module's routes come with the api module.",
     "flow_runs": "Not in the API yet: the flows module's routes come with the api module.",
     "flow_answers": "Not in the API yet: the flows module's routes come with the api module.",
+    "flow_reconciliations": "How often an unsettled send was asked about. Not exposed.",
     "profile_installs": "Not in the API yet: the profiles module's routes come with the api module.",
     "profile_modules": "Not in the API yet: the profiles module's routes come with the api module.",
     "profile_options": "Not in the API yet: the profiles module's routes come with the api module.",

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.ids import new_id
 from kazmax.modules.effects.ports import EffectId, EffectRecord, EffectStatus
 from kazmax.modules.flows.ports import (
     AskKind,
@@ -121,7 +123,16 @@ async def start_run(adapter, ctx, run: FlowRun) -> FlowRunId:
     return await _db(adapter).transaction(ctx, work)
 
 
-async def claim_delivery(session, ctx, answer_id, account_id, post_key, effect_id, intent):
+#: Why a direct send is refused while an approval is still being waited for.
+WAITING_HOLDS = (
+    "A reply to this interaction is waiting for approval. Decide that one first. "
+    "يوجد رد على هذا التفاعل ينتظر الاعتماد. احسم ذلك الرد أولا."
+)
+
+
+async def claim_delivery(
+    session, ctx, answer_id, account_id, post_key, effect_id, intent, *, waiting_run_id=None,
+):
     """Claim the answer slot and the journal row in the caller's transaction.
 
     Returns whether this call won, and the journal id already on the slot when
@@ -138,6 +149,15 @@ async def claim_delivery(session, ctx, answer_id, account_id, post_key, effect_i
         ),
     )
     if won is True:
+        # Read after the slot is held: a waiting run stored meanwhile is seen.
+        # Raising rolls the claim and the journal row back together.
+        holder = await session.fetch_value(
+            "select id from flow_runs where interaction_id = %s "
+            "and status = 'waiting_for_approval' limit 1",
+            (intent.interaction_id,),
+        )
+        if holder is not None and str(holder) != str(waiting_run_id):
+            raise PolicyRefused(WAITING_HOLDS, policy_id="flows.waiting")
         return True, effect_id
     existing = await session.fetch_value(
         "select effect_id from flow_answers "
@@ -290,8 +310,13 @@ async def record_card_fault(
 _SETTLED = frozenset({"done", "refused", "failed", "unknown"})
 
 
-async def finish_waiting(adapter, ctx, run_id, decision_id, status: FlowRunStatus) -> None:
-    """Record the delivery outcome. A waiting run is the only row that changes."""
+async def finish_waiting(
+    adapter, ctx, run_id, decision_id, status: FlowRunStatus, *, reason=None,
+) -> None:
+    """Record the delivery outcome. A waiting run is the only row that changes.
+
+    *reason*, English and Arabic, is told to staff in the same transaction.
+    """
     if status.value not in _SETTLED:
         raise ConfigError(
             "A waiting run settles to done, refused, failed or unknown. "
@@ -306,6 +331,8 @@ async def finish_waiting(adapter, ctx, run_id, decision_id, status: FlowRunStatu
         )
         if updated is None:
             raise ConfigError("The waiting run was not settled. لم يُغلق تشغيل الانتظار.")
+        if reason is not None:
+            await tell_staff(session, ctx, "flows.run_refused", reason, run_id=run_id)
 
     await _db(adapter).transaction(ctx, work)
 
@@ -422,9 +449,148 @@ def _effect(row: dict) -> EffectRecord:
     )
 
 
+#: What staff read about a send that did not end as sent, in both languages.
+NOT_DELIVERED = (
+    "The message was not delivered. The approval is not used again.",
+    "لم تُسلَّم الرسالة. لا يُستعمل الاعتماد مرة أخرى.",
+)
+WITHDRAWN = (
+    "The approval no longer permits this send. Nothing was sent.",
+    "لم يعد الاعتماد يصرّح بهذا الإرسال. لم يُرسل شيء.",
+)
+PERSON_MUST_LOOK = (
+    "It is unknown whether the message was sent. A person must look.",
+    "لا يُعرف هل أُرسلت الرسالة. يجب أن يراجعها شخص.",
+)
+
+
+async def tell_staff(session, ctx, event_type: str, reason, *, run_id=None, effect_id=None) -> None:
+    """One outbox event for staff, in the caller's transaction. No message text."""
+    subject = run_id if run_id is not None else effect_id
+    payload = {
+        "reason_en": reason[0], "reason_ar": reason[1],
+        "run_id": None if run_id is None else str(run_id),
+        "effect_id": None if effect_id is None else str(effect_id),
+    }
+    await session.execute(
+        "select kazmax_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+        (
+            ctx.tenant_id, new_id(), event_type,
+            "flow_run" if run_id is not None else "effect", str(subject),
+            json.dumps(payload, ensure_ascii=False),
+        ),
+    )
+
+
+async def _runs_of_effect(session, ctx, effect_id) -> list[dict]:
+    return await session.fetch_all(
+        "select run.id, run.interaction_id from flow_runs run "
+        "join flow_answers answer on answer.id = run.answer_id "
+        "where answer.tenant_id = %s and answer.effect_id = %s",
+        (ctx.tenant_id, effect_id),
+    )
+
+
+async def lease_reconciliations(adapter, ctx, *, limit: int = 10) -> list[dict]:
+    """The unsettled sends due to be asked about, each leased for its next wait.
+
+    The attempt is counted and the next time stored before anything is asked,
+    so a worker that dies while asking still moves towards the bound, and a
+    second worker does not ask at the same time. The wait doubles from 30
+    seconds up to an hour.
+    """
+
+    async def work(session):
+        await session.execute(
+            "insert into flow_reconciliations (tenant_id, effect_id, account_id) "
+            "select answer.tenant_id, answer.effect_id, answer.account_id "
+            "from kazmax_unresolved_effects(%s) open "
+            "join flow_answers answer on answer.effect_id = open.id "
+            "where answer.tenant_id = %s "
+            "on conflict (tenant_id, effect_id) do nothing",
+            (ctx.tenant_id, ctx.tenant_id),
+        )
+        return await session.fetch_all(
+            "update flow_reconciliations set attempts = attempts + 1, "
+            "next_at = now() + make_interval(secs => least(30 * power(2, attempts), 3600)) "
+            "where tenant_id = %s and effect_id in ("
+            "select due.effect_id from flow_reconciliations due "
+            "join kazmax_unresolved_effects(%s) open on open.id = due.effect_id "
+            "where due.tenant_id = %s and due.ended_at is null and due.next_at <= now() "
+            "and open.ask_from <= now() order by due.next_at limit %s "
+            "for update of due skip locked) "
+            "returning effect_id, account_id, attempts",
+            (ctx.tenant_id, ctx.tenant_id, ctx.tenant_id, limit),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def next_reconciliation_at(adapter, ctx) -> datetime | None:
+    """When the next unsettled send may be asked about, or None."""
+
+    async def work(session):
+        return await session.fetch_value(
+            "select min(greatest(open.ask_from, coalesce(asked.next_at, open.ask_from))) "
+            "from kazmax_unresolved_effects(%s) open "
+            "join flow_answers answer on answer.effect_id = open.id "
+            "left join flow_reconciliations asked "
+            "on asked.tenant_id = answer.tenant_id and asked.effect_id = open.id "
+            "where answer.tenant_id = %s and asked.ended_at is null",
+            (ctx.tenant_id, ctx.tenant_id),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def held_effect(adapter, ctx, answer_id) -> tuple | None:
+    """The journal row an answer slot names, with its state. None before any send."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select effect_id, kazmax_effect_state(effect_id) as state "
+            "from flow_answers where id = %s",
+            (answer_id,),
+        )
+        if row is None or row["effect_id"] is None:
+            return None
+        return row["effect_id"], str(row["state"] or "")
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def give_up(adapter, ctx, effect_id, account_id, network_id) -> None:
+    """The bound is reached: record unknown everywhere and tell staff, once."""
+
+    async def work(session):
+        ended = await session.fetch_value(
+            "update flow_reconciliations set ended_at = now() "
+            "where tenant_id = %s and effect_id = %s and ended_at is null returning effect_id",
+            (ctx.tenant_id, effect_id),
+        )
+        if ended is None:
+            return
+        await session.fetch_one(
+            "select * from kazmax_apply_reconciliation("
+            "%s, %s, %s, %s, 'unknown', null, %s, 'flows.reconciliation', null)",
+            (
+                ctx.tenant_id, effect_id, account_id, str(network_id),
+                " ".join(PERSON_MUST_LOOK),
+            ),
+        )
+        runs = await _runs_of_effect(session, ctx, effect_id)
+        for run_id in [row["id"] for row in runs] or [None]:
+            await tell_staff(
+                session, ctx, "flows.run_unknown", PERSON_MUST_LOOK,
+                run_id=run_id, effect_id=effect_id,
+            )
+
+    await _db(adapter).transaction(ctx, work)
+
+
 async def apply_reconciliation(
     adapter, ctx, effect_id, account_id, network_id, result: EffectResult, *,
-    checked_by: str, post_key: str | None = None,
+    checked_by: str, post_key: str | None = None, touched: list | None = None,
 ) -> EffectRecord:
     """Record one network check and the publication and run that belong to it.
 
@@ -438,6 +604,8 @@ async def apply_reconciliation(
         )
 
     async def work(session):
+        # Read first: an absent send releases its slot, and the run with it.
+        runs = await _runs_of_effect(session, ctx, effect_id)
         try:
             row = await session.fetch_one(
                 "select * from kazmax_apply_reconciliation("
@@ -461,6 +629,21 @@ async def apply_reconciliation(
             raise
         if row is None:
             raise ConfigError("The effect is not stored. الإجراء غير مسجّل.")
+        changed = await session.fetch_value(
+            "select current_setting('kazmax.reconcile_changed', true)",
+        )
+        if changed == "t" and result.outcome is Outcome.REFUSED:
+            for run_id in [item["id"] for item in runs] or [None]:
+                await tell_staff(
+                    session, ctx, "flows.run_refused", NOT_DELIVERED,
+                    run_id=run_id, effect_id=effect_id,
+                )
+        # The approval, the run, the effect and the publication from one answer.
+        await session.fetch_value(
+            "select kazmax_record_due_executions(%s)", (ctx.tenant_id,),
+        )
+        if touched is not None:
+            touched.extend(item["interaction_id"] for item in runs)
         return _effect(row)
 
     return await _db(adapter).transaction(ctx, work)

@@ -1324,6 +1324,28 @@ _DIGEST = "decode('01020304', 'hex')"
 _OTHER = "decode('aabbccdd', 'hex')"
 
 
+def _done_effect(request: str, effect: str) -> str:
+    """SQL for the fact an execution now needs: this request's send, done and published."""
+    return f"""
+        alter table approval_requests disable trigger approval_requests_action;
+        update approval_requests
+            set action = 'conversations.reply', account_id = '{_ACCOUNT}',
+                subject_digest = 'sent-text'
+            where id = '{request}';
+        alter table approval_requests enable trigger approval_requests_action;
+        insert into effect_journal (
+                id, tenant_id, kind, target, idempotency_key, request_digest, status)
+            select '{effect}', tenant_id, action, account_id::text,
+                   action || ':' || subject_id::text || ':' || draft_version::text,
+                   subject_digest, 'done'
+            from approval_requests where id = '{request}';
+        insert into conv_publications (
+                id, tenant_id, account_id, action, state, draft_id, effect_id)
+            select '{effect}', tenant_id, account_id, action, 'published', draft_id, '{effect}'
+            from approval_requests where id = '{request}';
+    """
+
+
 def _fail(statement: str, message: str) -> str:
     """SQL that is 'ok' only when *statement* raises *message*."""
     body = statement.strip()
@@ -3495,6 +3517,7 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
             values ('00000000-0000-7000-8000-0000000004b8', '{_TENANT}', '{request_done}',
                     '{_MEMBER}', 'edit_and_approve', '');
         update approval_requests set claimed_at = now() where id = '{request_done}';
+        {_done_effect(request_done, '00000000-0000-7000-8000-0000000004ef')}
         update approval_requests set executed_at = now() where id = '{request_done}';
         update conv_drafts set current_version = 3 where id = '{draft}';
         update conv_drafts set current_version = 2 where id = '{draft_done}';
@@ -3737,6 +3760,7 @@ def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> Non
             end if;
         end $$;
         update approval_requests set claimed_at = now() where id = '{request_exec}';
+        {_done_effect(request_exec, '00000000-0000-7000-8000-0000000006ef')}
         update approval_requests set executed_at = now() where id = '{request_exec}';
     """ + _fail(
         f"""insert into approval_decisions (
