@@ -1076,6 +1076,67 @@ def test_a_table_the_check_did_not_see_fails_it(tmp_path: Path) -> None:
     assert "moss_more" in checked.stdout
 
 
+def test_a_table_in_another_schema_is_refused(tmp_path: Path) -> None:
+    """A table outside public is part of the inventory.
+
+    The review's failure: the catalogue read only public, so the checker
+    never established ownership or tenant isolation for the other schema.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "pike")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    sql_path.write_text(
+        sql_path.read_text(encoding="utf-8")
+        + "\ncreate schema pike_app;\n"
+        "create table pike_app.notes (\n"
+        "    id uuid primary key,\n"
+        "    tenant_id uuid not null\n"
+        ");\n"
+        "alter table pike_app.notes enable row level security;\n"
+        "alter table pike_app.notes force row level security;\n",
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "pike.network", "kazmax-pike-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "pike_app.notes" in checked.stdout
+    assert "unsupported application schema" in checked.stdout
+
+
+def test_a_view_is_an_unsupported_relation(tmp_path: Path) -> None:
+    """A view can show tenant rows. The supported kinds are tables only."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "reed")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    sql_path.write_text(
+        sql_path.read_text(encoding="utf-8")
+        + "\ncreate view reed_open as select tenant_id from reed_notes;\n",
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "reed.network", "kazmax-reed-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "public.reed_open" in checked.stdout
+    assert "unsupported relation" in checked.stdout
+
+
+def test_an_unaccounted_relation_is_named() -> None:
+    """A supported table that no migration diff recorded is refused by name."""
+    from kazmax.testing.check import _Relation, _unaccounted, _unsupported
+
+    side = _Relation("public", "side", "r", "true|true")
+    found = _unaccounted(set(), {}, (side,))
+    assert found is not None and "unaccounted relation public.side" in found.en
+    held = _unaccounted(set(), {"dune.network": {"side"}}, (side,))
+    assert held is None
+    other = _Relation("pike_app", "notes", "r", "true|true")
+    refused = _unsupported(other, "pike.network")
+    assert refused is not None
+    assert "unsupported application schema pike_app.notes" in refused.en
+    view = _Relation("public", "reed_open", "v", "false|false")
+    refused_view = _unsupported(view, "reed.network")
+    assert refused_view is not None
+    assert "unsupported relation public.reed_open" in refused_view.en
+
+
 def test_an_accepted_arabic_title_is_not_rewritten(tmp_path: Path) -> None:
     """The copy replaces sample names in the code, not in the title the developer gave.
 

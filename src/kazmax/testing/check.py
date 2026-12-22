@@ -684,6 +684,104 @@ def _wait() -> None:
     raise RuntimeError(f"{last[-300:]} {detail}")
 
 
+# r is an ordinary table, p a partitioned table. The tenant proof reads these.
+_SUPPORTED_KINDS = frozenset({"r", "p"})
+# A view, a materialized view or a foreign table can show rows the proof never reads.
+_ROW_KINDS = _SUPPORTED_KINDS | frozenset({"v", "m", "f"})
+# The only application schema a module may create a relation in.
+_SUPPORTED_SCHEMAS = frozenset({"public"})
+_SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "pg_toast")
+
+
+@dataclass(frozen=True, slots=True)
+class _Relation:
+    """One relation in a non-system schema, named ``schema.name``."""
+
+    schema: str
+    name: str
+    kind: str
+    #: ``relrowsecurity|relforcerowsecurity`` from pg_class, or empty when unread.
+    flags: str = ""
+
+    @property
+    def identity(self) -> str:
+        return f"{self.schema}.{self.name}"
+
+
+def _relation_sql() -> str:
+    """Relations that can hold or show rows, outside Postgres's own schemas."""
+    schemas = ", ".join(f"'{name}'" for name in _SYSTEM_SCHEMAS)
+    kinds = ", ".join(f"'{kind}'" for kind in sorted(_ROW_KINDS))
+    return (
+        "select n.nspname || '|' || c.relname || '|' || c.relkind::text || '|' || "
+        "c.relrowsecurity::text || '|' || c.relforcerowsecurity::text "
+        "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        f"where n.nspname not in ({schemas}) "
+        "and n.nspname not like 'pg_temp_%' "
+        "and n.nspname not like 'pg_toast_temp_%' "
+        f"and c.relkind in ({kinds}) "
+        "order by 1;"
+    )
+
+
+def _relations() -> tuple[_Relation, ...]:
+    """Every application relation, with its schema-qualified name and its flags."""
+    found: list[_Relation] = []
+    for line in _psql(_DATABASE, _relation_sql()).splitlines():
+        parts = line.strip().split("|")
+        if len(parts) != 5 or not parts[0] or not parts[1] or not parts[2]:
+            continue
+        schema, name, kind, enabled, forced = parts
+        found.append(_Relation(schema, name, kind, f"{enabled}|{forced}"))
+    return tuple(found)
+
+
+def _unsupported(rel: _Relation, owner: str) -> Explained | None:
+    """Refuse a schema or a relation kind the tenant proof does not cover."""
+    who = owner or "the database"
+    if rel.schema not in _SUPPORTED_SCHEMAS:
+        return _item(
+            f"{who}: unsupported application schema {rel.identity}",
+            f"{who}: مخطط تطبيق غير مدعوم {rel.identity}",
+            "Create tables in public. The check refuses any other application schema.",
+            "أنشئ الجداول في public. الفحص يرفض أي مخطط تطبيق آخر.",
+        )
+    if rel.kind not in _SUPPORTED_KINDS:
+        return _item(
+            f"{who}: unsupported relation {rel.identity}",
+            f"{who}: علاقة غير مدعومة {rel.identity}",
+            "Use an ordinary or partitioned table. A view or a foreign table is refused.",
+            "استخدم جدولا عاديا أو مجزأ. العرض أو الجدول الأجنبي مرفوض.",
+        )
+    return None
+
+
+def _qualified(name: str) -> str:
+    return name if "." in name else f"public.{name}"
+
+
+def _unaccounted(
+    baseline: set[str], created: Mapping[str, set[str]], now: Sequence[_Relation],
+) -> Explained | None:
+    """A relation no migration diff attributed, and that the proof does not cover."""
+    accounted = set(baseline)
+    for names in created.values():
+        accounted.update(_qualified(name) for name in names)
+    for rel in now:
+        if rel.identity in accounted:
+            continue
+        problem = _unsupported(rel, "")
+        if problem is not None:
+            return problem
+        return _item(
+            f"unaccounted relation {rel.identity}",
+            f"علاقة بلا حساب {rel.identity}",
+            "Every application relation must come from a module migration.",
+            "كل علاقة في مخطط التطبيق يجب أن تأتي من ترحيل وحدة.",
+        )
+    return None
+
+
 def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
     from kazmax.kernel.errors import ConfigError
 
@@ -691,7 +789,9 @@ def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
         files = ordered_migrations(installed)
     except ConfigError as exc:
         return explain(str(exc))
-    known = set(_catalogue())
+    now = _relations()
+    baseline = {rel.identity for rel in now}
+    known = set(baseline)
     created: dict[str, set[str]] = {}
     for label, path in files:
         try:
@@ -703,21 +803,57 @@ def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
                 "Fix that migration and run the check again.",
                 "أصلح هذا الترحيل ثم أعد الفحص.",
             )
-        now = set(_catalogue())
+        now = _relations()
         owner = label.rsplit("/", 1)[0] if "/" in label else ""
-        created.setdefault(owner, set()).update(now - known)
-        known = now
+        created.setdefault(owner, set())
+        for rel in now:
+            if rel.identity in known:
+                continue
+            problem = _unsupported(rel, owner)
+            if problem is not None:
+                return problem
+            created[owner].add(rel.name)
+        known = {rel.identity for rel in now}
+    problem = _unaccounted(baseline, created, now)
+    if problem is not None:
+        return problem
     _state["tables"] = created
+    _state["flags"] = {rel.identity: rel.flags for rel in now}
     return None
 
 
-def _catalogue() -> tuple[str, ...]:
-    """Every table in the check database's public schema."""
-    out = _psql(
+def _schema_name(table: str) -> tuple[str, str] | None:
+    """``schema.name`` or a bare name in the supported schema."""
+    if table.count(".") > 1:
+        return None
+    if "." in table:
+        schema, name = table.split(".", 1)
+    else:
+        schema, name = "public", table
+    if not schema.isidentifier() or not name.isidentifier():
+        return None
+    return schema, name
+
+
+def _flags_for(table: str) -> str:
+    """Row-security flags from the inventory, read again when the inventory has none.
+
+    The value is ``relrowsecurity|relforcerowsecurity`` from ``pg_class``.
+    """
+    located = _schema_name(table)
+    if located is None:
+        return ""
+    identity = f"{located[0]}.{located[1]}"
+    stored = _state.get("flags")
+    if isinstance(stored, dict) and identity in stored:
+        return str(stored[identity])
+    schema, name = located
+    return _psql(
         _DATABASE,
-        "select tablename from pg_tables where schemaname = 'public' order by tablename;",
-    )
-    return tuple(line.strip() for line in out.splitlines() if line.strip())
+        "select c.relrowsecurity::text || '|' || c.relforcerowsecurity::text "
+        "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        f"where n.nspname = '{schema}' and c.relname = '{name}';",
+    ).strip()
 
 
 def _created() -> dict[str, set[str]]:
@@ -992,14 +1128,15 @@ def _security(
     fixtures = fixtures or {}
     out: list[Explained] = []
     for table in tables:
-        if not table.isidentifier():
+        if _schema_name(table) is None:
+            out.append(_item(
+                f"unaccounted relation {table}",
+                f"علاقة بلا حساب {table}",
+                "Name the relation schema.name, with both parts as ordinary identifiers.",
+                "سمّ العلاقة schema.name، وكل جزء معرّف عادي.",
+            ))
             continue
-        flags = _psql(
-            _DATABASE,
-            "select c.relrowsecurity::text || '|' || c.relforcerowsecurity::text "
-            "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
-            f"where n.nspname = 'public' and c.relname = '{table}';",
-        ).strip()
+        flags = _flags_for(table)
         if flags != "true|true":
             out.append(_item(
                 f"{table}: row security is not enabled and forced",

@@ -8,7 +8,7 @@ docs/09-progress.md or docs/08-modules.md.
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
-committed. Third 37 is committed. Third 38 is next.
+committed. Third 37 and Third 38 are committed. Third 39 is next.
 
 ## What was built
 
@@ -120,6 +120,7 @@ not regenerated.
 | Third 26 | settled | test_a_ref_suffix_is_still_a_content_copy, test_a_foreign_key_text_column_is_still_a_content_copy, test_a_duplicate_reference_is_not_counted_as_protection, test_a_kind_only_change_leaves_the_other_account |
 | Third 27 | settled | test_a_permission_error_is_not_row_security |
 | Third 37 | settled | test_a_declared_action_without_a_binding_is_refused, test_a_table_is_not_a_choice |
+| Third 38 | settled | test_a_table_in_another_schema_is_refused, test_a_view_is_an_unsupported_relation, test_an_unaccounted_relation_is_named |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -302,12 +303,32 @@ Bluesky, Slack and Discord passed the module check. Mastodon failed it.
 The gates passed. `test_conformance.py` and `test_outside_conformance.py`
 passed on this profile logic.
 
-## Where the next starts
+### Third 38 — the inventory sees every application relation
 
-Third 38. The migration inventory reads only `public`. Inventory every
-non-system schema with schema-qualified names. Define the supported
-relation types and reject an unsupported schema or an unaccounted
-relation. Read the real row-security flags.
+Commit: the commit that inventories relations outside `public`.
+
+The catalogue reads `pg_class` for every non-system schema. A relation is
+named `schema.name`. Supported kinds are an ordinary table (`r`) and a
+partitioned table (`p`), and only in `public`. A view, a materialized view
+or a foreign table is refused. Any other application schema is refused.
+A supported table that no migration diff recorded is an unaccounted
+relation. Row security still comes from `pg_class.relrowsecurity` and
+`relforcerowsecurity`, now keyed by that schema-qualified name.
+
+Choice: `public` is the only supported schema. Proving tenant isolation in
+a schema the probe is not granted would hide the relation again. Sequences
+are not inventoried: identity columns create them, and refusing them would
+fail modules that already pass.
+
+The two module checks failed first. Each reported no problems. One created
+`pike_app.notes`. The other created the view `public.reed_open`.
+
+Bluesky, Slack and Discord passed the module check. Mastodon failed it
+for the same reasons as before. Conformance, outside conformance and the
+gates passed. `scripts/gen_catalog.py --check` passed. No option changed.
+No test assertion was loosened.
+
+## Where the next starts
 
 Third 39. `start` and the check do not share one validator. `start`
 checks the request window; the check does not. The signature check
