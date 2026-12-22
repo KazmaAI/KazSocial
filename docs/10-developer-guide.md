@@ -331,6 +331,17 @@ class is in
 `NetworkPort` is in
 [src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
 
+`timeout_s` is one deadline for the whole exchange, redirects and body
+included. A redirect to another origin keeps no credential, cookie or custom
+header, and a 307 or 308 that carries a body to another origin is refused.
+The log shows no query and no user info.
+
+A table of yours that keeps a person's words, or text made from them, clears
+it on deletion, expiry and opt-out. A network deletion is
+`conv_network_deletions`. The other causes set
+`conv_interactions.source_erased_at` and `conv_drafts.source_erased_at`:
+use a trigger on `update of` that column.
+
 `FloorVerdict` fields: floor_id, allowed, reason.
 
 `ProposedAction` fields: action, account_id, interaction_id, person_id, text, draft_id, draft_version.
@@ -437,7 +448,7 @@ value when the platform has nothing to say:
 |---|---|
 | `verify_webhook` | `False` for a missing signature, a wrong signature, a stale timestamp, or a body that is not text. |
 | `handshake`, `accept_challenge` | `None` when the request is not a challenge, or the platform has no handshake. |
-| `parse_webhook`, `receive` | `()` when there is nothing to read. |
+| `parse_webhook`, `receive` | `()` when there is nothing to read, a body of an unexpected shape included. A field of the wrong type gives no message. |
 | `floors`, `check` | One value for every declared floor id; an empty tuple only when `FLOORS` is empty. |
 | `capabilities` | The `NetworkCapabilities` of this network. |
 
