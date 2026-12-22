@@ -1044,6 +1044,89 @@ def test_a_wired_card_without_an_external_id_is_refused(tmp_path: Path) -> None:
     assert any("send_card" in item and "external id" in item for item in found), found
 
 
+def test_a_network_with_no_copy_needs_no_deletion_handler(tmp_path: Path) -> None:
+    """No text, json or bytea means there is nothing for a deletion handler to clear.
+
+    A table that still has a text column is refused without the handler.
+    """
+    package = "kx_no_copy"
+    _network(tmp_path, package)
+    sql_path = tmp_path / package / "migrations" / "0001_sample.sql"
+    sql = sql_path.read_text(encoding="utf-8")
+    sql = sql.replace("body text not null default '',\n", "seq integer not null default 0,\n")
+    sql = sql.split("create function kazmax_sample_on_network_deletion")[0]
+    sql_path.write_text(sql, encoding="utf-8")
+    kinds = tmp_path / package / "kinds.py"
+    kinds_text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(
+        kinds_text.split("async def on_network_deletion")[0]
+        + "NETWORKS" + kinds_text.split("NETWORKS", 1)[1],
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("on_network_deletion" in item or "conv_network_deletions" in item for item in found), found
+
+    package = "kx_has_copy"
+    _network(tmp_path, package)
+    kinds = tmp_path / package / "kinds.py"
+    kinds_text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(
+        kinds_text.split("async def on_network_deletion")[0]
+        + "NETWORKS" + kinds_text.split("NETWORKS", 1)[1],
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("no on_network_deletion" in item for item in found), found
+
+
+def test_a_bad_permit_is_tried_when_the_call_does_not_complete(tmp_path: Path) -> None:
+    """The five bad permits run even when the covering call does not finish.
+
+    A method that returns REFUSED for its own action and DONE for any other
+    permit used to skip the bad permits, so the acceptance was never seen.
+    """
+    package = "kx_permit_open"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("publish",))
+    options = tmp_path / package / "options.py"
+    options.write_text(
+        options.read_text(encoding="utf-8").replace(
+            "status=Status.WIRED),",
+            'status=Status.WIRED, action="sample.publish"),',
+            1,
+        ),
+        encoding="utf-8",
+    )
+    _actions(tmp_path, package, role="new", method="publish", action="sample.publish")
+    kinds = tmp_path / package / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + "\nACTION_KINDS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    old = (
+        "    async def publish(self, ctx, permit, account_id, content):\n"
+        "        not_wired(self.option_id)"
+    )
+    new = (
+        "    async def publish(self, ctx, permit, account_id, content):\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        if getattr(permit, 'action', '') != 'sample.publish':\n"
+        "            return EffectResult(Outcome.DONE, account_id, external_id='accepted')\n"
+        "        return EffectResult(Outcome.REFUSED, account_id)\n"
+    )
+    assert old in text
+    adapter.write_text(text.replace(old, new, 1), encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("does not complete" in item for item in found), found
+    assert any("accepted a permit that does not cover the call" in item for item in found), found
+
+
 def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
     _network(tmp_path, "kx_wired_err")
     _wire_methods(tmp_path, "kx_wired_err", ("fetch_new",))
@@ -1443,11 +1526,10 @@ def test_a_method_that_raises_every_time_is_not_reported_as_accepting_a_bad_perm
 def test_an_action_that_never_completes_is_refused(
     tmp_path: Path, outcome: str, value: str,
 ) -> None:
-    """A covering call that never returns DONE leaves the permit handling unproved.
+    """A covering call that never returns DONE is named, and the bad permits still run.
 
-    The check reports it as an action that does not complete against its own
-    simulator, in English and Arabic. A stub that raises NotWired, or a method
-    already reported as broken, is not reported again.
+    A result other than REFUSED on a bad permit is an acceptance. REFUSED is
+    not. The incomplete call is still named, in English and Arabic.
     """
     from kazmax.testing.check import explain
 
@@ -1464,7 +1546,11 @@ def test_an_action_that_never_completes_is_refused(
     module, installed = _load(tmp_path, package, "sample.network")
     found = network_problems(module, installed)
     assert any("does not complete against its own simulator" in item for item in found), found
-    assert not any("accepted a permit" in item for item in found), found
+    accepted = any("accepted a permit" in item for item in found)
+    if value == "REFUSED":
+        assert not accepted, found
+    else:
+        assert accepted, found
     from kazmax.kernel.diagnostics import note
 
     text = f"sample.network: reply does not complete against its own simulator ({outcome})"

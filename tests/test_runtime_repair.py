@@ -5215,7 +5215,9 @@ def _outside_action(base):
     ))
 
 
-def test_an_outside_modules_own_action_runs_through_the_flow(ready: SimpleNamespace) -> None:
+def test_an_outside_modules_own_action_runs_through_the_flow(
+    ready: SimpleNamespace, base_rules: None,
+) -> None:
     """A module outside the repository declares an action kind, and it dispatches.
 
     The review's failure: the flow service maps only the two shared flow
@@ -5225,6 +5227,7 @@ def test_an_outside_modules_own_action_runs_through_the_flow(ready: SimpleNamesp
 
 
 async def _outside_action_send(ready: SimpleNamespace) -> None:
+    from kazmax.modules.profiles.services.profiles import install_rules
     from kazmax.modules.runtime.services.registry import AdapterRegistry
 
     await ready.migrator.execute(
@@ -5245,6 +5248,10 @@ async def _outside_action_send(ready: SimpleNamespace) -> None:
     )
     await ready.migrator.execute(sqls[0])
     await ready.migrator.execute(
+        "update tenant_settings set value = '\"none\"'::jsonb "
+        f"where tenant_id = '{_ACTION_TENANT}' and key = 'governor.public_approval'"
+    )
+    await ready.migrator.execute(
         "insert into profile_modules (id, tenant_id, module_id, enabled) values "
         f"('{new_id()}', '{_ACTION_TENANT}', 'placeext', true)"
     )
@@ -5257,6 +5264,7 @@ async def _outside_action_send(ready: SimpleNamespace) -> None:
         trace_id="outside-action", workspace_id=WorkspaceId(UUID(_ACTION_WORKSPACE)),
     )
     registries = _outside_action(ready.started.registries)
+    await ready.migrator.execute(install_rules(registries, ready.started.modules))
     store = PostgresConversationStore({"database": ready.app}, registries=registries)
     now = datetime.now(timezone.utc)
     account_id = await store.save_account(ctx, ConnectedAccount(
@@ -7671,6 +7679,9 @@ async def _matrix_world(
     )
     registries = _outside_matrix(ready.started.registries) if outside else ready.started.registries
     if outside:
+        from kazmax.modules.profiles.services.profiles import install_rules
+
+        await ready.migrator.execute(install_rules(registries, ready.started.modules))
         await ready.migrator.execute(
             "insert into profile_modules (id, tenant_id, module_id, enabled) values "
             f"('{new_id()}', '{tenant}', 'placeext', true)"
@@ -8389,7 +8400,9 @@ async def _cross_account_draft(ready: SimpleNamespace) -> None:
 
 
 @pytest.mark.parametrize("route", sorted(_ROUTES))
-def test_an_allowed_route_sends_once(ready: SimpleNamespace, route: str) -> None:
+def test_an_allowed_route_sends_once(
+    ready: SimpleNamespace, base_rules: None, route: str,
+) -> None:
     run(_matrix_allowed(ready, route))
 
 

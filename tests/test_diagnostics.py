@@ -28,6 +28,38 @@ def test_every_code_has_its_own_text() -> None:
         assert shown.ar == spec.ar
 
 
+def test_a_problem_the_check_writes_carries_a_code() -> None:
+    """A free sentence stays unclassified. A sentence the check writes carries a code.
+
+    An unexpected exception stays a free sentence. The check does not invent a
+    code by reading the English.
+    """
+    import re
+    from pathlib import Path
+
+    shown = explain("a person wrote this sentence")
+    assert shown.code == "unclassified"
+    root = Path(__file__).resolve().parents[1] / "src" / "kazmax" / "testing"
+    pattern = re.compile(
+        r"""(?:\bappend|\breturn)\b.*(?:f?["']\{module\.id\}:|f?["'][A-Z]|\[f?["'][A-Z])"""
+    )
+    names = {"binding.py", "channel.py", "network.py", "profiles.py", "support.py", "deletion.py"}
+    bare: list[str] = []
+    for path in sorted(root.glob("*.py")):
+        if path.name not in names:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "note(" in line or "coded(" in line:
+                continue
+            if not pattern.search(line):
+                continue
+            # An unexpected exception stays a free sentence. It is unclassified.
+            if any(token in line for token in ("{exc}", "{type(exc)", "could not")):
+                continue
+            bare.append(f"{path.name}:{number}: {line.strip()}")
+    assert bare == []
+
+
 def test_a_bare_sentence_is_not_matched() -> None:
     """Searching the English is not how a code is chosen."""
     shown = explain("river.network: no floors")

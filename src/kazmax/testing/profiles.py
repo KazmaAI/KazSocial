@@ -46,40 +46,40 @@ def read_profile(path: Path) -> Profile | str:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError:
-        return f"Profile file '{path.name}' is not valid TOML."
+        return note("profile_shape", f"Profile file '{path.name}' is not valid TOML.")
     if not isinstance(data, dict):
-        return "A profile file must be a table."
+        return note("profile_shape", "A profile file must be a table.")
     unknown = sorted(set(data) - _KEYS)
     if unknown:
-        return f"Unknown profile key '{unknown[0]}'."
+        return note("profile_shape", f"Unknown profile key '{unknown[0]}'.")
     for key in ("id", "title_en", "title_ar"):
         if not isinstance(data.get(key), str) or not str(data.get(key)).strip():
-            return f"Profile key '{key}' is missing."
+            return note("profile_shape", f"Profile key '{key}' is missing.")
     version = data.get("version", "")
     if isinstance(version, bool) or not isinstance(version, (str, int)):
-        return "Profile version must be text."
+        return note("profile_shape", "Profile version must be text.")
     try:
         title = Bilingual(str(data["title_en"]), str(data["title_ar"]))
     except ValueError:
-        return "The profile title needs English and Arabic."
+        return note("profile_shape", "The profile title needs English and Arabic.")
     notices: list[Notice] = []
     for item in data.get("notices", []):
         if not isinstance(item, dict):
-            return "A notice must be a table."
+            return note("profile_shape", "A notice must be a table.")
         try:
             text = Bilingual(str(item.get("en", "")), str(item.get("ar", "")))
         except ValueError:
-            return "A notice needs English and Arabic."
+            return note("profile_shape", "A notice needs English and Arabic.")
         source = item.get("source", "")
         if not isinstance(source, str):
-            return "A notice source must be text."
+            return note("profile_shape", "A notice source must be text.")
         notices.append(Notice(text, source))
     settings_raw = data.get("settings", {})
     if not isinstance(settings_raw, dict):
-        return "Profile settings must be a table."
+        return note("profile_shape", "Profile settings must be a table.")
     extends = data.get("extends", "")
     if not isinstance(extends, str):
-        return "Profile extends must be text."
+        return note("profile_shape", "Profile extends must be text.")
     modules = _strings(data.get("modules", []))
     options_on = _strings(data.get("options_on", []))
     options_off = _strings(data.get("options_off", []))
@@ -89,7 +89,7 @@ def read_profile(path: Path) -> Profile | str:
         ("options_off", options_off), ("inputs", inputs),
     ):
         if isinstance(value, str):
-            return f"Profile key '{key}' {value}."
+            return note("profile_shape", f"Profile key '{key}' {value}.")
     return Profile(
         str(data["id"]), title, str(version), extends,
         modules, options_on, options_off,
@@ -103,7 +103,10 @@ def _table_sentences(option_ids: Sequence[str], registries: Registries) -> list[
         if entry.kind is RegistryKind.OPTIONS
         and str(getattr(entry.value, "anchor", "")).startswith("table:")
     }
-    return [f"A table is not a choice: '{option_id}'." for option_id in option_ids if option_id in tables]
+    return [
+        note("table_choice", f"A table is not a choice: '{option_id}'.")
+        for option_id in option_ids if option_id in tables
+    ]
 
 
 def _network_option_sentences(
@@ -116,7 +119,8 @@ def _network_option_sentences(
             continue
         if entry.id in on:
             continue
-        found.append(f"A profile that uses a network must turn '{entry.id}' on.")
+        found.append(note("network_option",
+            f"A profile that uses a network must turn '{entry.id}' on."))
     return found
 
 
@@ -137,32 +141,27 @@ def _terms_sentences(
     )
     if not uses:
         return []
-    for notice in notices:
-        text = getattr(notice, "text", None)
-        source = str(getattr(notice, "source", "") or "")
-        en = str(getattr(text, "en", "") or "")
-        ar = str(getattr(text, "ar", "") or "")
-        if en and ar and en != ar and source:
-            return []
-    return ["A profile that turns a network on must record the platform terms."]
+    from kazmax.kernel.registry import terms_notice_ready
+
+    if terms_notice_ready(notices):
+        return []
+    return [note("platform_terms",
+                 "A profile that turns a network on must record the platform terms.")]
 
 
-def examine_profile(
+def _verdict(
     profile: Profile,
     profiles: Mapping[str, Profile],
     modules: Sequence[ModuleInfo],
     registries: Registries,
-) -> list[str]:
-    """English reasons *profile* is refused. Empty when it can be applied.
-
-    The sentences match the built-in validator. A test fails when they drift.
-    """
+) -> tuple[list[str], list[str]]:
+    """The refusal sentences, and the options the profile turns on."""
     chain, broken = _chain(profile, profiles)
     if broken:
-        return [broken]
+        return [broken], []
     for item in chain:
         if not _SAFE.fullmatch(item.version or ""):
-            return [f"Profile '{item.id}' has no usable version."]
+            return [note("no_version", f"Profile '{item.id}' has no usable version.")], []
     named, options, settings, inputs = _merged(chain)
     by_id = {module.id: module for module in modules}
     enabled, missing = _closure(named, by_id)
@@ -180,42 +179,44 @@ def examine_profile(
     for option_id in on:
         if option_id in held:
             reason = held[option_id]
-            found.append(
-                f"'{option_id}' stays off until the network answers. {reason.en}")
+            found.append(note(
+                "stays_off",
+                f"'{option_id}' stays off until the network answers. {reason.en}"))
         elif _outside_model(registries, option_id):
-            found.append(f"An outside model is not on by default: '{option_id}'.")
+            found.append(note("outside_model",
+            f"An outside model is not on by default: '{option_id}'."))
         elif option_id not in option_ids and option_id not in floors:
-            found.append(f"Unknown id '{option_id}'.")
+            found.append(note("unknown_id", f"Unknown id '{option_id}'."))
     for option_id in off:
         if option_id in floors:
-            found.append(f"A floor is not a choice: '{option_id}'.")
+            found.append(note("is_not_a_choice", f"A floor is not a choice: '{option_id}'."))
         elif option_id not in option_ids:
-            found.append(f"Unknown id '{option_id}'.")
+            found.append(note("unknown_id", f"Unknown id '{option_id}'."))
     present = {module_id for module_id in enabled if module_id in by_id}
     for option_id in on:
         if option_id in held or _outside_model(registries, option_id):
             continue
         owner = _owner(registries, option_id)
         if owner is not None and owner not in present:
-            found.append(f"Option '{option_id}' needs module '{owner}'.")
+            found.append(note("needs_module", f"Option '{option_id}' needs module '{owner}'."))
     for key, value in settings.items():
         if key not in setting_ids:
-            found.append(f"Unknown id '{key}'.")
+            found.append(note("unknown_id", f"Unknown id '{key}'."))
             continue
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
-            found.append(f"Option '{key}' needs module '{owner}'.")
+            found.append(note("needs_module", f"Option '{key}' needs module '{owner}'."))
             continue
         reason = _setting_reason(registries, key, value)
         if reason:
             found.append(reason)
     for key in inputs:
         if key not in setting_ids:
-            found.append(f"Unknown id '{key}'.")
+            found.append(note("unknown_id", f"Unknown id '{key}'."))
             continue
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
-            found.append(f"Option '{key}' needs module '{owner}'.")
+            found.append(note("needs_module", f"Option '{key}' needs module '{owner}'."))
     notices = [notice for item in chain for notice in item.notices]
     found.extend(_network_governor(named, on, settings))
     found.extend(_table_sentences([*on, *off], registries))
@@ -224,8 +225,37 @@ def examine_profile(
     found.extend(_unbound_sentences(on, tuple(modules), registries))
     found.extend(_terms_sentences(notices, present, registries))
     if not named and not on:
-        found.append("A profile that turns nothing on is refused.")
+        found.append(note("turns_nothing_on", "A profile that turns nothing on is refused."))
+    return found, on
+
+
+def examine_profile(
+    profile: Profile,
+    profiles: Mapping[str, Profile],
+    modules: Sequence[ModuleInfo],
+    registries: Registries,
+) -> list[str]:
+    """English reasons *profile* is refused. Empty when it can be applied.
+
+    The sentences match the built-in validator. A test fails when they drift.
+    """
+    found, _on = _verdict(profile, profiles, modules, registries)
     return found
+
+
+def profile_notices(
+    profile: Profile,
+    profiles: Mapping[str, Profile],
+    modules: Sequence[ModuleInfo],
+    registries: Registries,
+) -> list[object]:
+    """Stubs the profile turns on. Empty when the profile is refused."""
+    from kazmax.kernel.registry import unwired_option_notices
+
+    found, on = _verdict(profile, profiles, modules, registries)
+    if found:
+        return []
+    return list(unwired_option_notices(on, registries))
 
 
 def _declared_type(registries: Registries, key: str) -> str:
@@ -262,7 +292,7 @@ def _beyond(registries: Registries, key: str, value: object) -> bool:
 def _setting_reason(registries: Registries, key: str, value: object) -> str:
     """The English sentence the built-in validator uses. Empty when the value fits."""
     if _beyond(registries, key, value):
-        return f"The setting '{key}' is beyond its floor."
+        return note("beyond_its_floor", f"The setting '{key}' is beyond its floor.")
     kind = _declared_type(registries, key)
     if kind == "boolean":
         ok = isinstance(value, bool)
@@ -279,16 +309,16 @@ def _setting_reason(registries: Registries, key: str, value: object) -> str:
                 entry = None
             choices = tuple(getattr(entry.value, "choices", ()) or ()) if entry is not None else ()
             if choices and value not in choices:
-                return f"The setting '{key}' must be one of: {', '.join(choices)}."
+                return note("not_one_of", f"The setting '{key}' must be one of: {', '.join(choices)}.")
     else:
         ok = False
     if ok:
         return ""
     if kind == "email":
-        return f"The setting '{key}' is not a valid email."
+        return note("not_email", f"The setting '{key}' is not a valid email.")
     if kind == "token":
-        return f"The setting '{key}' is not a token of its declared type."
-    return f"The setting '{key}' does not match its declared type."
+        return note("not_token", f"The setting '{key}' is not a token of its declared type.")
+    return note("setting_type", f"The setting '{key}' does not match its declared type.")
 
 
 def _is_action(registries: Registries, option_id: str) -> bool:
@@ -314,7 +344,8 @@ def _network_action(
     ) or any(option_id.endswith(".network") for option_id in option_ids)
     if not named or any(_is_action(registries, option_id) for option_id in option_ids):
         return []
-    return ["A profile that turns a network on must enable an action."]
+    return [note("network_action",
+                 "A profile that turns a network on must enable an action.")]
 
 
 def _network_governor(
@@ -338,7 +369,7 @@ def _chain(profile: Profile, profiles: Mapping[str, Profile]) -> tuple[list[Prof
     current = profile
     while True:
         if current.id in seen:
-            return [], f"The extends chain is broken at '{current.id}'."
+            return [], note("extends_chain", f"The extends chain is broken at '{current.id}'.")
         seen.add(current.id)
         ordered.append(current)
         if not current.extends:
@@ -346,7 +377,7 @@ def _chain(profile: Profile, profiles: Mapping[str, Profile]) -> tuple[list[Prof
         parent = profiles.get(current.extends)
         if parent is None or parent.id == current.id:
             target = current.extends or current.id
-            return [], f"The extends chain is broken at '{target}'."
+            return [], note("extends_chain", f"The extends chain is broken at '{target}'.")
         current = parent
 
 
@@ -380,7 +411,7 @@ def _closure(named: Sequence[str], by_id: Mapping[str, ModuleInfo]) -> tuple[set
             continue
         module = by_id.get(module_id)
         if module is None:
-            missing.append(f"Module '{module_id}' is not installed.")
+            missing.append(note("is_not_installed", f"Module '{module_id}' is not installed."))
             enabled.add(module_id)
             continue
         enabled.add(module_id)
@@ -416,7 +447,8 @@ def _declared(module: ModuleInfo) -> tuple[list[tuple[str, Bilingual]], list[str
         title = getattr(item, "title", None)
         if kind is RegistryKind.PROFILES and isinstance(getattr(item, "id", None), str):
             if not isinstance(title, Bilingual):
-                return [], [f"{module.id}: profile '{item.id}' has no bilingual title"]
+                return [], [note("no_bilingual_title",
+                     f"{module.id}: profile '{item.id}' has no bilingual title")]
             found.append((item.id, title))
     return found, []
 
@@ -433,44 +465,63 @@ def _load_all(modules: Sequence[ModuleInfo]) -> tuple[dict[str, Profile], list[s
                 continue
             profile = read_profile(path)
             if isinstance(profile, str):
-                problems.append(f"{module.id}: {profile}")
+                problems.append(with_module(module.id, profile))
                 continue
             if profile.id != profile_id or profile.title != title:
-                problems.append(f"{module.id}: profile '{profile_id}' does not match its file")
+                problems.append(note("does_not_match_its_file",
+            f"{module.id}: profile '{profile_id}' does not match its file"))
                 continue
             loaded[profile.id] = profile
     return loaded, problems
 
 
-def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
-    """File and registration problems, then the same refusals as the built-in validator."""
+def _profile_report(
+    module: ModuleInfo, installed: Sequence[ModuleInfo],
+) -> tuple[list[str], list[object]]:
+    """Refusals, then notices for stubs the profile turns on."""
     declared, problems = _declared(module)
     folder = module.path / "profiles"
     files = sorted(folder.glob("*.toml")) if folder.is_dir() else []
     expected = {f"{profile_id}.toml" for profile_id, _title in declared}
     for profile_id, _title in declared:
         if not (folder / f"{profile_id}.toml").is_file():
-            problems.append(f"{module.id}: profile '{profile_id}' has no data file")
+            problems.append(note("has_no_data_file",
+            f"{module.id}: profile '{profile_id}' has no data file"))
     for path in files:
         if path.name not in expected:
-            problems.append(f"{module.id}: profile file '{path.name}' is not registered")
+            problems.append(note("is_not_registered",
+            f"{module.id}: profile file '{path.name}' is not registered"))
     if problems:
-        return problems
+        return problems, []
     if not declared and not files:
-        return [note("no_profile", f"{module.id}: no profile")]
+        return [note("no_profile", f"{module.id}: no profile")], []
     try:
         registries = build_registries(tuple(installed))
     except ConfigError as exc:
-        return [f"{module.id}: profiles could not be checked: {exc}"]
+        return [f"{module.id}: profiles could not be checked: {exc}"], []
     loaded, load_problems = _load_all(installed)
     own = [item for item in load_problems if item.startswith(f"{module.id}:")]
     if own:
-        return own
+        return own, []
     out: list[str] = []
+    notices: list[object] = []
     for profile_id, _title in declared:
         profile = loaded.get(profile_id)
         if profile is None:
             continue
         for item in examine_profile(profile, loaded, installed, registries):
             out.append(with_module(module.id, item))
-    return out
+        notices.extend(profile_notices(profile, loaded, installed, registries))
+    return out, notices
+
+
+def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    """File and registration problems, then the same refusals as the built-in validator."""
+    problems, _notices = _profile_report(module, installed)
+    return problems
+
+
+def profile_notice_items(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[object]:
+    """Stubs named when the module's profiles are checked. Not refusals."""
+    _problems, notices = _profile_report(module, installed)
+    return notices

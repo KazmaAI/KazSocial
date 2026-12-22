@@ -652,7 +652,10 @@ def test_a_network_profile_that_enables_no_action_is_refused() -> None:
     bound = Profile(
         "profiles.trial", B("Trial", "تجربة"), "1", "",
         ("networks.x",), ("x.network", "conversations.approval.reply"), (), settings,
-        (Notice(B("X terms were read.", "قُرئت شروط إكس."), "docs/08-modules.md"),), (),
+        (Notice(
+            B("Read on 16 December 2026.", "قُرئ في 16 ديسمبر 2026."),
+            "https://docs.x.com/developer-guidelines",
+        ),), (),
     )
     _real, resolved = examine(bound, {}, modules, registries)
     assert resolved is not None

@@ -464,6 +464,55 @@ def test_module_records_match_their_tables(real_modules) -> None:
     assert gates.record_problems(real_modules) == []
 
 
+def test_a_record_without_the_table_annotation_is_refused(sample_tree: SampleTree) -> None:
+    """A table named in prose, in quotation marks, or only by a column map is not annotated."""
+    ports = '''
+from dataclasses import dataclass
+from typing import ClassVar
+from uuid import UUID
+
+
+@dataclass(frozen=True, slots=True)
+class NamedBare:
+    """memory_facts: the table is named, and not annotated."""
+
+    id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Quoted:
+    """'memory_good': quotation marks are not the annotation."""
+
+    id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Mapped:
+    """A record that maps columns and names no table."""
+
+    __columns__: ClassVar[dict[str, str]] = {"note": "remark"}
+    id: UUID
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Value:
+    """A value type. It names no table."""
+
+    id: UUID
+'''
+    sample_tree.add(
+        "memory", ports=ports,
+        files={"migrations/0001_facts.sql": "create table memory_facts (id uuid primary key);\n"},
+    )
+    found = gates.record_problems(sample_tree.modules())
+    assert found == [
+        "memory: Mapped maps columns and names no table",
+        "memory: NamedBare names memory_facts without the table annotation",
+        "memory: Quoted names memory_good without the table annotation",
+    ]
+
+
 def test_record_checker_catches_fields_and_enums_that_differ(sample_tree: SampleTree) -> None:
     sample_tree.add("agent", files={"migrations/0001_agent.sql": _secured("agent_runs")})
     sample_tree.add("memory", ports=RECORDS, files={"migrations/0001_facts.sql": RECORD_SQL})
@@ -766,11 +815,19 @@ def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
             "    hashlib.sha256(text.encode()).hexdigest()\n"
             "    hmac.compare_digest(expected, given)\n"
             "    hmac.new(key, raw, hashlib.sha256)\n"
+            "    hmac.new(key, raw, 'sha256')\n"
             "    secrets.token_hex(16)\n"
             "    base64.b64encode(raw)\n"
             "    pow(2, 10)\n"
+            "    small = (1 << 10) - 1\n"
             "    int.from_bytes(raw, 'big')\n"
+            "    return small\n"
         ),
+        "alias.py": "import hashlib as h\nh.sha512(b'message')\n",
+        "imported.py": "from hashlib import sha512\nsha512(b'message')\n",
+        "digest_import.py": "from hmac import digest\ndigest(b'key', b'message', 'sha256')\n",
+        "named_mac.py": "import hmac\nhmac.new(b'key', b'message', 'sha512')\n",
+        "shift.py": "FIELD = (1 << 255) - 19\n",
     }
     folder = tmp_path / "sample_crypto"
     folder.mkdir()
@@ -789,7 +846,26 @@ def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
     assert "sample_crypto.field:" in text and "power 255" in text
     assert "sample_crypto.order:" in text and "wider than 64 bits" in text
     assert "sample_crypto.ed25519:" in text and "verify implements a primitive" in text
+    assert "sample_crypto.alias:" in text and "hashlib.sha512" in text
+    assert "sample_crypto.imported:" in text and "hashlib.sha512" in text
+    assert "sample_crypto.digest_import:" in text and "hmac.digest" in text
+    assert "sample_crypto.named_mac:" in text and "sha512" in text
+    assert "sample_crypto.shift:" in text and "shift 255" in text
     assert "sample_crypto.ok:" not in text
+    hidden = tmp_path / "tests" / "sample_hidden"
+    hidden.mkdir(parents=True)
+    (hidden / "mod.py").write_text("shared = pow(base, secret, modulus)\n", encoding="utf-8")
+    (hidden / "tests").mkdir()
+    (hidden / "tests" / "vector.py").write_text(
+        "shared = pow(base, secret, modulus)\n", encoding="utf-8",
+    )
+    parked = ModuleInfo(
+        ModuleManifest(id="sample.hidden", version="0.0.0", title=title, layer=4, kernel="0.1.0"),
+        "sample_hidden", hidden, builtin=False,
+    )
+    hidden_found = "\n".join(gates.crypto_problems([parked]))
+    assert "sample_hidden.mod:" in hidden_found, hidden_found
+    assert "sample_hidden.tests" not in hidden_found
     home = tmp_path / "adapters"
     home.mkdir()
     (home / "signing.py").write_text("shared = pow(base, secret, modulus)\n", encoding="utf-8")

@@ -200,6 +200,15 @@ class _Db:
                     return db.values.get("module", True)
                 if "kazmax_tenant_setting_text" in sql:
                     return db.values.get(args[1])
+                if "kazmax_action_visibility" in sql:
+                    if "visibility" in db.values:
+                        return db.values["visibility"]
+                    flag = db.values.get("public")
+                    if flag is True:
+                        return "public"
+                    if flag is False:
+                        return "unknown"
+                    return None
                 if "kazmax_action_is_public" in sql:
                     return db.values.get("public")
                 if "governor_decisions" in sql:
@@ -304,15 +313,30 @@ def test_the_feature_uses_the_account_network_and_not_a_platform_name() -> None:
     assert "x.network" not in decision.reason.en
 
 
+def test_an_unknown_sql_visibility_is_refused() -> None:
+    """SQL unknown is its own answer. It is not a private action, and it does not allow."""
+    database = _Db({"visibility": "unknown", "governor.public_approval": "none"})
+    governor = _governor(database=database)
+    decision = _run(governor.check_approval(_ctx(), _proposed(uuid4())))
+    assert decision is not None and decision.outcome is Outcome.DENY
+    assert "unknown" in decision.reason.en
+    disagreed = _Db({"visibility": "private", "governor.public_approval": "none"})
+    governor = _governor(database=disagreed)
+    clash = _run(governor.check_approval(_ctx(), _proposed(uuid4())))
+    assert clash is not None and clash.outcome is Outcome.DENY
+
+
 def test_public_actions_come_from_the_registry_function() -> None:
     """A kind outside the old six still asks when the function says it is public."""
     database = _Db({"public": True, "governor.public_approval": "required"})
     governor = _governor(database=database)
     decision = _run(governor.check_approval(_ctx(), _proposed(uuid4(), action="x.quote")))
     assert decision is not None and decision.outcome is Outcome.ASK
-    assert any("kazmax_action_is_public" in sql for sql in database.sqls)
-    private = _Db({"public": False})
-    governor = _governor(database=private)
+    assert any("kazmax_action_visibility" in sql for sql in database.sqls)
+    private = _Db({"visibility": "private"})
+    governor = _governor(
+        database=private, registries=_Reg(public=(), private=("conversations.reply",)),
+    )
     assert _run(governor.check_approval(_ctx(), _proposed(uuid4()))) is None
 
 
@@ -499,6 +523,14 @@ def _floor_decision(floors, rows, extra=()):
     return _run(governor.check_network_floors(_ctx(), _proposed(uuid4())))
 
 
+def test_a_network_that_declares_no_floors_is_refused() -> None:
+    """The governor and the check agree: a network with no floors does not pass."""
+    decision = _floor_decision((), ())
+    assert decision is not None
+    assert decision.outcome is Outcome.DENY
+    assert "no floors" in decision.reason.en
+
+
 def test_a_missing_floor_verdict_refuses() -> None:
     decision = _floor_decision(("sample.floor.one",), ())
     assert decision is not None and decision.reason.en == "A declared floor has no verdict."
@@ -599,8 +631,16 @@ def test_each_account_is_checked_only_against_its_own_network() -> None:
 
 
 def test_a_complete_floor_answer_allows_and_a_refusal_keeps_its_id() -> None:
-    """An empty declaration allows an empty answer. A shared floor may be answered too."""
-    assert _floor_decision((), ()) is None
+    """A declared floor with a true verdict allows. A shared floor may be answered too.
+
+    An empty declaration is a refusal. ``test_a_network_that_declares_no_floors_is_refused``
+    owns that case.
+    """
+    complete = _floor_decision(
+        ("sample.floor.one",),
+        (FloorVerdict("sample.floor.one", True),),
+    )
+    assert complete is None
     shared = (_FloorEntry(RegistryKind.FLOORS, "conversations.floor.private_opt_out", "conversations"),)
     answered = _floor_decision(
         ("sample.floor.one",),
