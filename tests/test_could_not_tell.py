@@ -12,6 +12,12 @@ is written for it.
 
 A read made several times on a path is failed from its first and from its second
 occurrence. ``KAZMAX_TELL_OCCURRENCES`` raises that number for a longer sweep.
+
+The time is database round trips, one walk after another: nothing here sleeps,
+the waits are moved by SQL. So each path is split by read point into shards.
+Each shard is a test of its own, and a runner may give each its own process,
+which then has its own database: ``-k "approved-reply and part2of6"``. Every
+shard checks the whole table; together the shards fail every read in it.
 """
 
 from __future__ import annotations
@@ -51,6 +57,8 @@ _TEXT = "please help me @madeup"
 #: Rounds with the fault on. More than the eight attempts after which work fails.
 _FAULTED_ROUNDS = 10
 _HEALED_ROUNDS = 6
+#: The read points of one path are dealt out to this many tests.
+_SHARDS = 6
 #: A read made many times is failed from its first, second, ... occurrence.
 _MAX_OCCURRENCES = int(os.environ.get("KAZMAX_TELL_OCCURRENCES", "2"))
 
@@ -507,8 +515,8 @@ async def _served(scenario) -> None:
         await channel.wait_closed()
 
 
-async def _sweep(ready, private: bool, phase: str, ports) -> None:
-    """Fail each read of one phase, one at a time."""
+async def _sweep(ready, private: bool, phase: str, shard: int, ports) -> None:
+    """Fail each read of one shard of one phase, one at a time."""
     world, seen = await _walk(ready, private, "", None, ports)
     await _check_answered(world, None)
     found = Counter(seen[phase])
@@ -517,7 +525,7 @@ async def _sweep(ready, private: bool, phase: str, ports) -> None:
     assert len(decided) == len(gate) + len(aside) + len(desk), "a read has two decisions"
     assert set(found) - decided == set(), "a new read has no decision in the table"
     assert decided - set(found) == set(), "the table names a read that no longer happens"
-    for point, count in sorted(found.items()):
+    for point, count in sorted(found.items())[shard::_SHARDS]:
         if point in desk:
             with pytest.raises(_NoCard):
                 await _walk(ready, private, phase, (point, 0), ports)
@@ -528,15 +536,16 @@ async def _sweep(ready, private: bool, phase: str, ports) -> None:
             await _check_answered(world, fault)
 
 
+@pytest.mark.parametrize("shard", range(_SHARDS), ids=lambda n: f"part{n + 1}of{_SHARDS}")
 @pytest.mark.parametrize(
     ("private", "phase"), [(True, "send"), (False, "ask"), (False, "send")],
     ids=["automatic-private-reply", "public-reply-to-the-card", "approved-reply"],
 )
 def test_a_failed_read_neither_ends_nor_releases_nor_sends(
-    ready: SimpleNamespace, private: bool, phase: str,
+    ready: SimpleNamespace, private: bool, phase: str, shard: int,
 ) -> None:
     async def scenario(ports) -> None:
-        await _sweep(ready, private, phase, ports)
+        await _sweep(ready, private, phase, shard, ports)
 
     run(_served(scenario))
 
