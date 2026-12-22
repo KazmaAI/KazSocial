@@ -92,7 +92,7 @@ resolves the platform account id, keeps stable event ids, advances the cursor
 and runs through `Host.poll`), and the Discord builder's guide items 1 to 14
 and 17 to 22 answered in both guides; the channel contract tables are
 generated from the code by `scripts/gen_guide_contracts.py`.
-2,445 tests. The catalogue is 2,700 options, 123 wired (`storage.pool.builtin`,
+2,455 tests (the whole suite passed at the end of the review-repair pass). The catalogue is 2,700 options, 123 wired (`storage.pool.builtin`,
 `governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
@@ -412,7 +412,7 @@ security probe and the deletion proof on the actual relations.*
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
-- **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
+- **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. The last pass repaired the review of 4a47dff to 8745c79: an over-long timestamp is refused before it is converted, housekeeping fails on its own interval outside the organisation's unit, and a signature scheme that proves nothing is refused at construction. It also settled Second 4 and Third 17 (the in-transaction recheck, on fetch, webhook and card send), Second 32 (the webhook route) and Second 18 (an unusable binding refused before any effect). Open: Second 12 (`executed_at` is still set by the claim, before the send), Second 38 (the wheel end-to-end test), Codex 12 (the vault, connection store and tenant route inventory). One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
 - **Tests:** 2,445 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
