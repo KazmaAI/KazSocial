@@ -57,7 +57,7 @@ from kazmax.modules.channels.adapters.store_postgres import (
     PostgresChannelOutbox,
     PostgresChannelStore,
 )
-from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazmax.modules.channels.ports import ChannelConnection
 from kazmax.modules.channels.services.desk import ApprovalDesk
 from kazmax.modules.channels.services.service import ChannelService
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
