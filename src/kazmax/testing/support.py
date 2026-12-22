@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import inspect
 import re
 from collections.abc import Sequence
@@ -165,16 +164,9 @@ def _tables(module: ModuleInfo) -> set[str]:
 
 
 def _adapters(module: ModuleInfo) -> list[type[Adapter]]:
-    found: list[type[Adapter]] = []
-    for path in sorted(module.path.rglob("*.py")):
-        if path.name == "__init__.py":
-            continue
-        relative = path.relative_to(module.path).with_suffix("")
-        mod = importlib.import_module(module.package + "." + ".".join(relative.parts))
-        for obj in vars(mod).values():
-            if inspect.isclass(obj) and issubclass(obj, Adapter) and obj.__module__ == mod.__name__:
-                found.append(obj)
-    return found
+    from kazmax.kernel.gates import module_adapters
+
+    return module_adapters(module)
 
 
 def _option_index(installed: Sequence[ModuleInfo]) -> dict:
@@ -225,20 +217,11 @@ def port_method_problems(cls: type, port: type) -> list[str]:
 
 def collect_port_methods(modules: Sequence[ModuleInfo]) -> list[tuple[str, object, object]]:
     """Port methods a network or channel adapter implements, for the readiness check."""
+    from kazmax.kernel.gates import collect_port_methods as collect
     from kazmax.modules.channels.ports import ChannelPort
     from kazmax.modules.conversations.ports import NetworkPort
 
-    pairs: list[tuple[str, object, object]] = []
-    for module in modules:
-        for port in (NetworkPort, ChannelPort):
-            for cls in adapter_subclasses(module, port):
-                for name in sorted(getattr(port, "__abstractmethods__", ())):
-                    impl = getattr(cls, name, None)
-                    original = getattr(port, name, None)
-                    if impl is None or original is None:
-                        continue
-                    pairs.append((f"{cls.__name__}.{name}", impl, original))
-    return pairs
+    return collect(modules, (NetworkPort, ChannelPort))
 
 
 def _own_options(module: ModuleInfo) -> list[object]:

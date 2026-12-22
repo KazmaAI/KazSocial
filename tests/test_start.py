@@ -149,9 +149,14 @@ def test_a_long_request_timeout_refuses_before_migrations(monkeypatch: pytest.Mo
     from kazmax import start
     from kazmax.modules.profiles.services.profiles import StartRefused
 
+    from kazmax.kernel.diagnostics import note
+
     monkeypatch.setattr(
         gates, "request_window_problems",
-        lambda files: ["security/adapters/http.py:1 timeout 60 meets the stale mark 60"],
+        lambda files: [note(
+            "request_window",
+            "security/adapters/http.py:1 timeout 60 meets the stale mark 60",
+        )],
     )
     seen: list[str] = []
 
@@ -168,6 +173,61 @@ def test_a_long_request_timeout_refuses_before_migrations(monkeypatch: pytest.Mo
         run(start(Migrations(), object()))
     assert seen == []
     assert caught.value.__cause__ is not None
+
+
+def test_start_uses_the_problem_code_not_the_english(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sentence that contains the old words is not the window. The code is."""
+    import kazmax.kernel.gates as gates
+    from kazmax import start
+    from kazmax.kernel.diagnostics import note
+    from kazmax.modules.profiles.services.profiles import StartRefused
+
+    monkeypatch.setattr(
+        gates, "request_window_problems",
+        lambda files: ["a plain string that mentions a stale mark"],
+    )
+
+    class Migrations:
+        async def verify(self) -> list[str]:
+            return []
+
+        async def apply(self, *, target: str | None = None, dry_run: bool = False) -> list[object]:
+            return []
+
+    with pytest.raises(StartRefused) as caught:
+        run(start(Migrations(), object()))
+    assert "stale delivery" not in str(caught.value)
+
+    monkeypatch.setattr(
+        gates, "request_window_problems",
+        lambda files: [note("request_window", "the clock is the problem")],
+    )
+    with pytest.raises(StartRefused, match="stale delivery"):
+        run(start(Migrations(), object()))
+
+
+def test_start_does_not_load_the_testing_package() -> None:
+    """A fresh process that calls start does not import kazmax.testing."""
+    script = (
+        "import sys\n"
+        "from kazmax import start\n"
+        "async def go():\n"
+        "    class Migrations:\n"
+        "        async def verify(self):\n"
+        "            return []\n"
+        "        async def apply(self, *, target=None, dry_run=False):\n"
+        "            return []\n"
+        "    try:\n"
+        "        await start(Migrations(), object())\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "import asyncio\n"
+        "asyncio.run(go())\n"
+        "bad = [n for n in sys.modules if n == 'kazmax.testing' or n.startswith('kazmax.testing.')]\n"
+        "raise SystemExit(0 if not bad else 1)\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def _outside(folder: Path) -> SimpleNamespace:

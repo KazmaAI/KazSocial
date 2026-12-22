@@ -40,6 +40,11 @@ def test_the_kernel_imports_only_the_kernel(sources) -> None:
     assert gates.kernel_import_problems(sources) == []
 
 
+def test_nothing_outside_testing_imports_it() -> None:
+    """Production code does not import kazmax.testing. The check package stays a check."""
+    assert gates.testing_import_problems(SRC) == []
+
+
 def test_kernel_import_checker_catches_module_imports() -> None:
     found = gates.kernel_import_problems({
         "kazmax.kernel.sample": ("from kazmax.modules.memory.ports import Fact\n", False),

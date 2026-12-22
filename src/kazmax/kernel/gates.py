@@ -479,6 +479,72 @@ def platform_layer_problems(modules: Sequence[ModuleInfo]) -> list[str]:
     return out
 
 
+def module_adapters(module: ModuleInfo) -> list[type]:
+    """Adapter classes defined in *module*. The kernel does not import a platform."""
+    from kazmax.kernel.base import Adapter
+
+    found: list[type] = []
+    if not module.path.is_dir():
+        return found
+    for path in sorted(module.path.rglob("*.py")):
+        if path.name == "__init__.py" or "__pycache__" in path.parts:
+            continue
+        relative = path.relative_to(module.path).with_suffix("")
+        mod = importlib.import_module(module.package + "." + ".".join(relative.parts))
+        for obj in vars(mod).values():
+            if inspect.isclass(obj) and issubclass(obj, Adapter) and obj.__module__ == mod.__name__:
+                found.append(obj)
+    return found
+
+
+def collect_port_methods(
+    modules: Sequence[ModuleInfo], ports: Sequence[type],
+) -> list[tuple[str, object, object]]:
+    """``(label, implementation, port method)`` for adapters of *ports*.
+
+    Startup and the module check both pass this to :func:`readiness_problems`.
+    """
+    pairs: list[tuple[str, object, object]] = []
+    for module in modules:
+        classes = module_adapters(module)
+        for port in ports:
+            for cls in classes:
+                if not issubclass(cls, port):
+                    continue
+                for name in sorted(getattr(port, "__abstractmethods__", ())):
+                    impl = getattr(cls, name, None)
+                    original = getattr(port, name, None)
+                    if impl is None or original is None:
+                        continue
+                    pairs.append((f"{cls.__name__}.{name}", impl, original))
+    return pairs
+
+
+def testing_import_problems(root: Path) -> list[str]:
+    """Python under *root* outside ``kazmax/testing`` that imports ``kazmax.testing``."""
+    out: list[str] = []
+    base = root / "kazmax"
+    if not base.is_dir():
+        return out
+    for path in sorted(base.rglob("*.py")):
+        if "testing" in path.relative_to(base).parts:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            modules: list[str] = []
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                modules = [node.module]
+            for name in modules:
+                if name == "kazmax.testing" or name.startswith("kazmax.testing."):
+                    out.append(f"{path.relative_to(root)} imports {name}")
+    return sorted(out)
+
+
 def readiness_problems(
     modules: Sequence[ModuleInfo],
     port_methods: Sequence[tuple[str, object, object]] = (),
@@ -492,7 +558,7 @@ def readiness_problems(
     out.extend(platform_layer_problems(modules))
     for label, impl, original in port_methods:
         if not same_call_shape(impl, original):
-            out.append(f"{label} wrong port signature")
+            out.append(note("wrong_port_signature", f"{label} wrong port signature"))
     return sorted(set(out))
 
 

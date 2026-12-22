@@ -14,7 +14,8 @@ and a unique column is filled with a value of its own type. A tenant
 move counts as row security only when the policy itself refuses it. A
 signed webhook may omit a timestamp when the fixture cites the page that
 says the platform sends none. A platform is a network or a channel by what
-it declares or implements, not by the spelling of its id.
+it declares or implements, not by the spelling of its id. Startup does not
+import `kazmax.testing`.
 
 ## What was built
 
@@ -477,6 +478,23 @@ The id is not read.
 
 `test_a_platform_is_its_port_or_its_declaration_not_its_id` failed first.
 It reported `bluesky.network` and said nothing about `bluesky`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — startup does not load the check package
+
+`collect_port_methods` lives in the kernel. `kazmax.start` passes it the
+network and channel ports and does not import `kazmax.testing`. A file
+under `src/kazmax` outside `testing` that imports `kazmax.testing` is a
+problem. Start chooses the refusal from the problem's code
+(`request_window`, `wrong_port_signature`), not from English words. A
+wrong action call is `signature.bind` of the role's arguments. A fetch
+that cannot take the intake arguments is reported the same way.
+
+`test_nothing_outside_testing_imports_it`,
+`test_start_does_not_load_the_testing_package`, and
+`test_start_uses_the_problem_code_not_the_english`.
 
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.

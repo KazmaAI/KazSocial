@@ -71,17 +71,21 @@ async def start(migrations: object, db: object) -> Started:
     from kazmax.modules.storage.services.migrations import MigrationRunner
 
     modules = loader.find_modules()
-    from kazmax.kernel.gates import readiness_problems
-    from kazmax.testing.support import collect_port_methods
+    from kazmax.kernel.gates import collect_port_methods, readiness_problems
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
 
     try:
-        problems = readiness_problems(modules, collect_port_methods(modules))
+        problems = readiness_problems(
+            modules, collect_port_methods(modules, (NetworkPort, ChannelPort)),
+        )
     except Exception as exc:
         raise StartRefused(_SHAPE) from exc
     if problems:
-        if any("stale mark" in item for item in problems):
+        codes = {getattr(item, "code", "") for item in problems}
+        if "request_window" in codes:
             raise StartRefused(_WINDOW) from ConfigError(problems[0])
-        if any("wrong port signature" in item for item in problems):
+        if "wrong_port_signature" in codes:
             raise StartRefused(_SHAPE) from ConfigError(problems[0])
         raise StartRefused(_LAYER) from ConfigError(problems[0])
     try:

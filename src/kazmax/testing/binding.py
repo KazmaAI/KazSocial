@@ -30,6 +30,15 @@ _ROLE_NAMES = {
 }
 
 
+def _binds(fn: object, arguments: tuple[object, ...]) -> bool:
+    """Whether *arguments* match *fn*. The decision is the signature, not an error's text."""
+    try:
+        inspect.signature(fn).bind(*arguments)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 def _role_fits(role: str, names: tuple[str, ...]) -> bool:
     """Whether a method with these parameters can play *role*.
 
@@ -417,6 +426,9 @@ async def _drive(
     conversations = _Conversations(account, registries)
     host = Host(guarded, conversations, _Flows())
     mode = guarded.intake(network_id)
+    fetch = getattr(adapter, "fetch_new", None)
+    if mode != "webhook" and (fetch is None or not _binds(fetch, (ctx, account.id, None))):
+        out.append(f"{module.id}: fetch_new does not accept the intake call")
     for variant in (0, 1):
         conversations.variant = variant
         try:
@@ -430,12 +442,6 @@ async def _drive(
                 await host.poll(ctx, account.id)
         except NotWired:
             pass
-        except AttributeError:
-            if not any("fetch_new returned" in item for item in out):
-                out.append(coded(
-                    "not_fetchresult",
-                    f"{module.id}: fetch_new returned its own type, not FetchResult",
-                ))
         except Exception:
             # An unwired fetch may raise NotWired, which is handled above.
             # The drive still runs the module's own actions.
@@ -464,6 +470,11 @@ async def _drive(
             )
             wired = _method_is_wired(adapter, method, registries)
             covered = None
+            fn = getattr(adapter, method, None)
+            arguments = tuple(object() for _ in _ROLE_NAMES.get(role, ()))
+            if fn is None or not arguments or not _binds(fn, arguments):
+                out.append(f"{module.id}: {method} does not match role {role}")
+                continue
             try:
                 covered = await perform_network(
                     guard, method, role, ctx, permit, interaction, interaction.person_id,
@@ -478,9 +489,7 @@ async def _drive(
                 elif wired:
                     out.append(_wired_failure(module.id, action, method, exc))
             except TypeError as exc:
-                if "positional" in str(exc) or "argument" in str(exc):
-                    out.append(f"{module.id}: {method} does not match role {role}")
-                elif wired:
+                if wired:
                     out.append(_wired_failure(module.id, action, method, exc))
             except Exception as exc:
                 if wired:
