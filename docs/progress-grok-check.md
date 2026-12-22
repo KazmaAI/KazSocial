@@ -606,6 +606,16 @@ with only "does not complete". Codex 6 is settled.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — json and bytea are copies
+
+A json, jsonb or bytea column is a copy. A boolean is not. Second 27 is
+settled. Third 26 names the conditional-check proof as well.
+
+`test_json_and_bytea_are_content_copies`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

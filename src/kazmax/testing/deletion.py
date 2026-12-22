@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql, table_bodies
 
-_TEXT = frozenset({"text", "varchar"})
+_TEXT = frozenset({"text", "varchar", "json", "jsonb", "bytea"})
 _NOT_COPY = frozenset({"external_id", "id"})
 _PROBE = "back"
 _CONTROL = "front"

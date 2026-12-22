@@ -346,6 +346,18 @@ def test_a_foreign_key_text_column_is_still_a_content_copy(tmp_path: Path) -> No
     assert tables == [("sample_notes", ("body", "kind_id"))], tables
 
 
+def test_json_and_bytea_are_content_copies(tmp_path: Path) -> None:
+    """A json value and a bytea value are copies. A boolean is not."""
+    from kazmax.testing.deletion import _content_columns
+
+    db = _Db(("body",))
+    copies = _content_columns(db.run, "sample_notes", [
+        ("body", "text"), ("payload", "json"), ("doc", "jsonb"),
+        ("raw", "bytea"), ("flag", "bool"),
+    ])
+    assert copies == ("body", "payload", "doc", "raw"), copies
+
+
 def test_a_ref_suffix_is_still_a_content_copy(tmp_path: Path) -> None:
     """A column named message_ref is text. The name does not exempt it."""
     db = _Db(("body", "message_ref"), clear=("body",))
