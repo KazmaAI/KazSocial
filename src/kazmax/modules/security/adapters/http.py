@@ -163,7 +163,9 @@ def _retarget(request: object, address: str) -> None:
     request.url = url.copy_with(host=address)  # type: ignore[attr-defined]
 
 
-async def _exchange(request: OutboundRequest, address: str) -> OutboundResponse:
+async def _exchange(
+    request: OutboundRequest, address: str, left: list[bool],
+) -> OutboundResponse:
     import time
 
     import httpx
@@ -175,12 +177,20 @@ async def _exchange(request: OutboundRequest, address: str) -> OutboundResponse:
     timeout = httpx.Timeout(request.timeout_s)
     started = time.perf_counter()
 
+    async def trace(event: str, info: object) -> None:
+        del info
+        # From here on the other side may have the request.
+        if event.endswith("send_request_headers.started"):
+            left[0] = True
+
+
     class _Pin(httpx.AsyncBaseTransport):
         def __init__(self) -> None:
             self._inner = httpx.AsyncHTTPTransport(verify=True, retries=0, trust_env=False)
 
         async def handle_async_request(self, outgoing: httpx.Request) -> httpx.Response:
             _retarget(outgoing, address)
+            outgoing.extensions["trace"] = trace
             return await self._inner.handle_async_request(outgoing)
 
         async def aclose(self) -> None:
@@ -253,7 +263,12 @@ class PinnedHttpClient(Adapter, HttpClientPort):
         return await _verdict(url, allow_private=allow_private, local_only=local_only)
 
     async def _send(self, request: OutboundRequest) -> OutboundResponse:
-        """The checked request. Only a failure proven before sending raises DeliveryNotStarted."""
+        """The checked request. Only a failure proven before sending raises DeliveryNotStarted.
+
+        ``timeout_s`` is one deadline for the whole exchange: the address checks,
+        every redirect and the body. A socket timeout alone restarts with each
+        byte, so a slow server could hold a request far past it.
+        """
         if request.client_certificate is not None:
             raise DeliveryNotStarted("A client certificate is not wired. شهادة العميل غير موصولة.")
         if request.timeout_s <= 0:
@@ -265,6 +280,17 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             )
         if request.max_bytes <= 0:
             raise DeliveryNotStarted("The response limit is not set. حد الاستجابة غير محدد.")
+        # Set once any hop's request may have reached the other side.
+        left = [False]
+        try:
+            async with asyncio.timeout(request.timeout_s):
+                return await self._follow(request, left)
+        except TimeoutError:
+            if left[0]:
+                raise DeliveryUnknown("The request timed out. انتهت مهلة الطلب.") from None
+            raise DeliveryNotStarted("The request timed out. انتهت مهلة الطلب.") from None
+
+    async def _follow(self, request: OutboundRequest, left: list[bool]) -> OutboundResponse:
         current = request
         for hop in range(_HOPS + 1):
             parsed = urlsplit(current.url)
@@ -281,7 +307,7 @@ class PinnedHttpClient(Adapter, HttpClientPort):
                 raise DeliveryUnknown(
                     f"The redirect address was refused ({verdict.reason}). رُفض عنوان التحويل."
                 )
-            response = await _exchange(current, verdict.addresses[0])
+            response = await _exchange(current, verdict.addresses[0], left)
             followed = current.follow_checked_redirects and response.status in _REDIRECTS
             location = response.headers.get("location", "")
             if not followed or not location or hop == _HOPS:
