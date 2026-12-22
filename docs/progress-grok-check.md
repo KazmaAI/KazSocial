@@ -8,7 +8,7 @@ docs/09-progress.md or docs/08-modules.md.
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
-committed. Third 37 through Third 40 are committed. The whole suite is next.
+committed. Third 37 through Third 40 are committed. The whole suite has run.
 
 ## What was built
 
@@ -378,7 +378,24 @@ Bluesky, Slack and Discord passed the module check. Conformance, outside
 conformance and the gates passed. `scripts/gen_catalog.py --check` passed.
 No option changed.
 
+## The whole suite
+
+Two parts, so the files that reset `kazmax-grok-test` did not run beside
+each other.
+
+`tests/test_schema_postgres.py`, `tests/test_conformance.py` and
+`tests/test_outside_conformance.py` exited 0.
+
+The other files exited 1 the first time. The only failure was
+`tests/test_x_adapters.py::test_adapters_import_only_the_core_and_ports`.
+`XNetwork.for_check` imported the simulator module. That test allows an
+adapter to import the kernel, `kazmax.ports`, and a module's own ports.
+The check client is now a recorder in `network.py`. It returns
+`EffectResult` for a reply and a private message and does not call X.
+Re-ran that test and
+`tests/test_conformance.py::test_every_network_module_matches_the_contract`.
+Both passed.
+
 ## Where the next starts
 
-The findings through Third 40 are committed. Run the whole suite once, in
-parts that do not share a database, and record the result here.
+Nothing in this task is left open. Claude moves this file into docs/09.
