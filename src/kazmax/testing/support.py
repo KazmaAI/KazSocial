@@ -85,6 +85,11 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
             item for item in action_option_problems(built)
             if _action_option_involves(item, module.id)
         )
+    from kazmax.kernel.gates import crypto_problems
+
+    out.extend(
+        item for item in crypto_problems([module]) if module.package in item
+    )
     out.extend(kind_overlap_problems(module))
     out.extend(item for item in import_problems(installed) if item.startswith(module.package))
     out.extend(item for item in sdk_problems(installed) if item.startswith(module.package))

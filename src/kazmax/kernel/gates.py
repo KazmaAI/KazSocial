@@ -138,6 +138,111 @@ def module_files(module: ModuleInfo, modules: Sequence[ModuleInfo]) -> list[tupl
     return out
 
 
+_CRYPTO_HASHES = frozenset({
+    "sha512", "sha384", "sha3_256", "sha3_512", "blake2b", "blake2s", "new",
+    "pbkdf2_hmac", "scrypt",
+})
+_CRYPTO_NAME = (
+    "sign", "verify", "ed25519", "curve", "cipher", "encrypt", "decrypt",
+    "hmac", "mac", "nonce",
+)
+_CRYPTO_BITS = (ast.Mod, ast.LShift, ast.RShift, ast.BitAnd, ast.BitXor)
+_SECURITY_ADAPTERS = "kazmax.modules.security.adapters"
+
+
+def _crypto_int(node: ast.AST) -> int | None:
+    if isinstance(node, ast.Constant) and type(node.value) is int:
+        return node.value
+    return None
+
+
+def _crypto_call(node: ast.Call) -> tuple[str, str]:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id, ""
+    if isinstance(func, ast.Attribute):
+        base = func.value
+        if isinstance(base, ast.Name):
+            return base.id, func.attr
+    return "", ""
+
+
+def _crypto_primitive(node: ast.AST) -> bool:
+    """A function or class that both reads a key-sized int and does bit arithmetic."""
+    name = getattr(node, "name", "")
+    if not any(token in name.lower() for token in _CRYPTO_NAME):
+        return False
+    reads = False
+    bits = False
+    for child in ast.walk(node):
+        if isinstance(child, ast.BinOp) and type(child.op) in _CRYPTO_BITS:
+            bits = True
+        if not isinstance(child, ast.Call):
+            continue
+        func = child.func
+        if (
+            isinstance(func, ast.Attribute) and func.attr == "from_bytes"
+            and isinstance(func.value, ast.Name) and func.value.id == "int"
+        ):
+            reads = True
+    return reads and bits
+
+
+def _crypto_in_tree(tree: ast.AST, where: str) -> list[str]:
+    found: list[str] = []
+
+    def add(line: int, detail: str) -> None:
+        found.append(f"hand-written cryptography: {where}:{line} {detail}")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            base, attr = _crypto_call(node)
+            if (base, attr) in {("pow", ""), ("builtins", "pow")} and len(node.args) == 3:
+                add(node.lineno, "pow with a modulus")
+            elif base == "hmac" and attr == "digest":
+                add(node.lineno, "hmac.digest")
+        elif isinstance(node, ast.Attribute):
+            owner = node.value
+            if isinstance(owner, ast.Name) and owner.id == "hashlib" and node.attr in _CRYPTO_HASHES:
+                add(node.lineno, f"hashlib.{node.attr}")
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            base = _crypto_int(node.left)
+            exponent = _crypto_int(node.right)
+            if base is not None and exponent is not None and exponent >= 64:
+                add(node.lineno, f"power {exponent}")
+        elif isinstance(node, ast.Constant) and type(node.value) is int:
+            if node.value.bit_length() > 64:
+                add(node.lineno, "integer wider than 64 bits")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if _crypto_primitive(node):
+                add(node.lineno, f"{node.name} implements a primitive")
+    return found
+
+
+def crypto_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """Hand-written cryptography in a module's own files.
+
+    Tests may carry a published vector. The security adapters are the one
+    home of the ``cryptography`` package. Every other file calls a primitive;
+    it does not implement one.
+    """
+    out: list[str] = []
+    for module in modules:
+        for modname, path, _is_package in module_files(module, modules):
+            if not modname.startswith(module.package):
+                continue
+            if modname == _SECURITY_ADAPTERS or modname.startswith(_SECURITY_ADAPTERS + "."):
+                continue
+            if "tests" in path.parts:
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except (OSError, SyntaxError):
+                continue
+            out.extend(_crypto_in_tree(tree, modname))
+    return sorted(out)
+
+
 # -- rule 1: the kernel imports nothing from any module -------------------------
 
 def kernel_import_problems(sources: Mapping[str, tuple[str, bool]]) -> list[str]:

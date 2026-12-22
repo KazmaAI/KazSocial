@@ -730,3 +730,76 @@ def test_an_outward_action_needs_a_binding_and_an_approval_does_not(tmp_path: Pa
     )
     assert any("sample.publish" in item for item in found), found
     assert not any("desk.gate" in item for item in found), found
+
+
+def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
+    """Each negative control is refused by the rule the merge note names.
+
+    The positive controls, and the security adapters, are not.
+    """
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import ModuleInfo, find_modules
+    from kazmax.kernel.manifest import ModuleManifest
+    from kazmax.testing.check import explain
+
+    order = (
+        "7237005577332262213973186563042994240857116359379907606001950938285454250989"
+    )
+    files = {
+        "mac.py": (
+            "import hmac\nimport hashlib\n"
+            "def mac(key, body):\n"
+            "    return hmac.new(key, body, hashlib.sha512).digest()\n"
+        ),
+        "named.py": 'import hashlib\ndigest = hashlib.new("sha512", b"message").digest()\n',
+        "mod.py": "shared = pow(base, secret, modulus)\n",
+        "field.py": "FIELD = 2 ** 255 - 19\n",
+        "order.py": f"ORDER = {order}\n",
+        "ed25519.py": (
+            "def verify(public, message, signature):\n"
+            "    n = int.from_bytes(signature, 'little')\n"
+            "    return (point * n) % FIELD\n"
+        ),
+        "ok.py": (
+            "import hashlib, hmac, secrets, base64\n"
+            "def digest(text, key, raw, expected, given):\n"
+            "    hashlib.sha256(text.encode()).hexdigest()\n"
+            "    hmac.compare_digest(expected, given)\n"
+            "    hmac.new(key, raw, hashlib.sha256)\n"
+            "    secrets.token_hex(16)\n"
+            "    base64.b64encode(raw)\n"
+            "    pow(2, 10)\n"
+            "    int.from_bytes(raw, 'big')\n"
+        ),
+    }
+    folder = tmp_path / "sample_crypto"
+    folder.mkdir()
+    for name, source in files.items():
+        (folder / name).write_text(source, encoding="utf-8")
+    title = Bilingual("Crypto", "تشفير")
+    module = ModuleInfo(
+        ModuleManifest(id="sample.crypto", version="0.0.0", title=title, layer=4, kernel="0.1.0"),
+        "sample_crypto", folder, builtin=False,
+    )
+    found = gates.crypto_problems([module])
+    text = "\n".join(found)
+    assert "sample_crypto.mac:" in text and "hashlib.sha512" in text
+    assert "sample_crypto.named:" in text and "hashlib.new" in text
+    assert "sample_crypto.mod:" in text and "pow with a modulus" in text
+    assert "sample_crypto.field:" in text and "power 255" in text
+    assert "sample_crypto.order:" in text and "wider than 64 bits" in text
+    assert "sample_crypto.ed25519:" in text and "verify implements a primitive" in text
+    assert "sample_crypto.ok:" not in text
+    home = tmp_path / "adapters"
+    home.mkdir()
+    (home / "signing.py").write_text("shared = pow(base, secret, modulus)\n", encoding="utf-8")
+    adapters = ModuleInfo(
+        ModuleManifest(id="security.adapters", version="0.0.0", title=title, layer=1, kernel="0.1.0"),
+        "kazmax.modules.security.adapters", home, builtin=False,
+    )
+    assert gates.crypto_problems([adapters]) == []
+    assert gates.crypto_problems(find_modules()) == []
+    explained = explain(found[0])
+    assert explained.code == "hand_written_cryptography"
+    assert explained.ar
+    assert explained.do_en and explained.do_ar

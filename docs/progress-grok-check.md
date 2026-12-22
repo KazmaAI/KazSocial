@@ -539,6 +539,21 @@ resolved government set did not contain the five operations.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — hand-written cryptography is refused
+
+`crypto_problems` in the kernel follows the merge note. A file under a
+`tests` directory is out of scope, and so is
+`kazmax.modules.security.adapters`. The rest refuse a three-argument `pow`,
+a constant power whose exponent is 64 or more, an integer wider than 64
+bits, the named hashlib and `hmac.digest` calls, and a function or class
+whose name is a primitive and that both calls `int.from_bytes` and uses
+bit or modular arithmetic. `hashlib.sha256` passed as a value is included,
+so `hmac.new(..., hashlib.sha512)` is refused. The installed modules have
+no problem. No honest file was refused, so no rule was narrowed.
+
+`test_hand_written_cryptography_is_refused`. The check maps a line that
+starts with `hand-written cryptography` to one bilingual remedy.
+
 ## The whole suite
 
 Two parts, so the files that reset `kazmax-grok-test` did not run beside

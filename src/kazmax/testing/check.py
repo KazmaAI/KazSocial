@@ -70,6 +70,14 @@ def explain(raw: str) -> Explained:
     if isinstance(raw, Diagnostic):
         pairs = tuple(sorted(raw.fields.items()))
         return _item(str(raw), raw.ar, raw.do_en, raw.do_ar, raw.code, pairs)
+    if str(raw).startswith("hand-written cryptography"):
+        return _item(
+            str(raw),
+            "تشفير مكتوب باليد. الوحدة تستدعي أداة، ولا تكتبها.",
+            "Call the security module. Do not implement a primitive.",
+            "استدع وحدة الأمن. لا تكتب أداة تشفير.",
+            "hand_written_cryptography",
+        )
     spec = CODES["unclassified"]
     return _item(str(raw), spec.ar, spec.do_en, spec.do_ar, "unclassified")
 
