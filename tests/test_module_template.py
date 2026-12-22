@@ -202,6 +202,40 @@ def test_a_published_wheel_installs_from_a_local_path(tmp_path: Path) -> None:
     assert "Migrations applied on kazmax-module-check-" in checked.stdout
 
 
+def test_an_outside_module_from_its_wheel_runs_the_runtime_and_replies(tmp_path: Path) -> None:
+    """Second 38: the whole path from wheels, with no repository on the path.
+
+    The clean environment has only the KazmaX wheel and the outside module's
+    wheel. ``scripts/outside_run.py`` starts a disposable Postgres, applies the
+    module's profile to an empty database, builds the runtime from the
+    composition example in the developer guide, and delivers one reply through
+    the module's simulator.
+    """
+    clean = tmp_path / "clean"
+    made = _run(["uv", "venv", str(clean)])
+    assert made.returncode == 0, (made.stdout + made.stderr)[-2000:]
+    clean_python = clean / ("Scripts" if os.name == "nt" else "bin") / (
+        "python.exe" if os.name == "nt" else "python"
+    )
+    wheels: list[Path] = []
+    for label, source in (("core", _ROOT), ("outside", _ROOT / "examples" / "bluesky")):
+        out = tmp_path / label
+        out.mkdir()
+        built = _run(["uv", "build", "--wheel", "--out-dir", str(out), str(source)])
+        assert built.returncode == 0, (built.stdout + built.stderr)[-2000:]
+        found = list(out.glob("*.whl"))
+        assert len(found) == 1, [path.name for path in out.iterdir()]
+        wheels.append(found[0])
+    for wheel in wheels:
+        installed = _run(["uv", "pip", "install", "--python", str(clean_python), str(wheel)])
+        assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    ran = _run([str(clean_python), str(_ROOT / "scripts" / "outside_run.py")], env)
+    assert ran.returncode == 0, ran.stdout + "\n" + ran.stderr
+    assert "The simulator received the reply" in ran.stdout
+
+
 def _copy(dest: Path, kind: str, name: str) -> None:
     python = sys.executable
     script = str(_ROOT / "scripts" / "new_module.py")
