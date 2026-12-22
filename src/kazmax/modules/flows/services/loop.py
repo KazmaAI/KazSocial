@@ -935,6 +935,7 @@ class FlowService:
             )
 
         await database.transaction(ctx, expire)
+        await self._record_due_executions(ctx, database)
         await self._drain_cards(ctx)
         done = 0
         while done < 50:
@@ -949,6 +950,19 @@ class FlowService:
                 await self._dispatch_completion(ctx, database, event["id"])
                 done += 1
         return done
+
+    async def _record_due_executions(self, ctx, database) -> None:
+        """Record each done send whose approval does not say so yet. A fault waits."""
+
+        async def work(session):
+            await session.fetch_value(
+                "select kazmax_record_due_executions(%s)", (ctx.tenant_id,),
+            )
+
+        try:
+            await database.transaction(ctx, work)
+        except Exception as exc:
+            logger.warning("Executions were not recorded: %s", type(exc).__name__)
 
     async def _drain_cards(self, ctx: Context) -> int:
         """Send the cards of every waiting run that has not sent them all.

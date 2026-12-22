@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 
@@ -323,5 +324,55 @@ def test_a_platform_that_cannot_answer_ends_with_a_person(ready) -> None:
         )
         told = await _told(ready, case, "flows.run_unknown")
         assert len(told) == 1 and "person" in told[0] and "شخص" in told[0]
+
+    run(scenario())
+
+
+async def _raise_lost_answer() -> None:
+    raise RuntimeError("the answer was lost")
+
+
+def test_an_unknown_send_found_delivered_settles_all_four_at_once(ready) -> None:
+    """One answer from the platform: approval, run, effect and publication together."""
+
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        case = await _approved(ready, world, "lost-answer")
+        world.sender.after_send = _raise_lost_answer
+        await world.flows._resume_completed(world.ctx)
+        assert await _story(ready, case) == {
+            "executed": "false", "claimed": "true", "run": "unknown", "effect": "unknown",
+            "publication": "outcome_unknown",
+        }
+        effect_id = await _value(
+            ready,
+            "select id::text from effect_journal where idempotency_key = "
+            f"'conversations.reply:{case['interaction']}:1'",
+        )
+        await world.host.settle(world.ctx, "x.network", case["account"], UUID(effect_id))
+        assert await _story(ready, case) == {**_SENT, "effect": "reconciled_done"}
+        assert world.sender.sent == ["Approved wording lost-answer."]
+
+    run(scenario())
+
+
+def test_an_execution_lost_after_the_run_was_settled_is_recorded_later(ready) -> None:
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        case = await _approved(ready, world, "died-before-record")
+
+        async def die(ctx, request_id):
+            raise _Died
+
+        executed = world.desk._executed
+        world.desk._executed = die
+        with pytest.raises(_Died):
+            await world.flows._resume_completed(world.ctx)
+        world.desk._executed = executed
+        await _passes(ready, world, case, 2)
+        assert await _story(ready, case) == _SENT
+        assert len(world.sender.sent) == 1
 
     run(scenario())

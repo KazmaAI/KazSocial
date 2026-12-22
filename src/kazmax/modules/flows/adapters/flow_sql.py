@@ -609,6 +609,10 @@ async def apply_reconciliation(
                     session, ctx, "flows.run_refused", NOT_DELIVERED,
                     run_id=run_id, effect_id=effect_id,
                 )
+        # The approval, the run, the effect and the publication from one answer.
+        await session.fetch_value(
+            "select kazmax_record_due_executions(%s)", (ctx.tenant_id,),
+        )
         if touched is not None:
             touched.extend(item["interaction_id"] for item in runs)
         return _effect(row)
