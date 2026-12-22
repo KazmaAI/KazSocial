@@ -396,6 +396,7 @@ class FlowService:
         """
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         self._refuse_closed(await self._closed_person(ctx, interaction))
+        await self._refuse_while_waiting(ctx, interaction_id)
         draft = await self._conversations.get_draft(ctx, draft_id)
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         matched = await self.match(ctx, interaction_id)
@@ -467,6 +468,7 @@ class FlowService:
             )
         interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
         self._refuse_closed(await self._closed_person(ctx, interaction))
+        await self._refuse_while_waiting(ctx, interaction.id)
         version = (await self._conversations.versions(ctx, draft_id))[-1]
         matched = await self.match(ctx, interaction.id)
         flow = await self._store.get_flow(ctx, matched[0]) if matched else None
@@ -476,6 +478,12 @@ class FlowService:
         )
         _run_id, result = await self._execute(ctx, record)
         return result
+
+    async def _refuse_while_waiting(self, ctx, interaction_id) -> None:
+        """A waiting run holds its interaction: nothing else answers it, before any permit."""
+        runs = await self._store.runs_for_interaction(ctx, interaction_id)
+        if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
+            raise PolicyRefused(flow_sql.WAITING_HOLDS, policy_id="flows.waiting")
 
     def _private_action(self, network_action: str) -> bool:
         """Whether the registry gives this action exactly one visibility, private.
@@ -696,7 +704,9 @@ class FlowService:
         else:
             permit = await self._governor.permit(ctx, decision.id)
         _require_bound_permit(permit, record)
-        answer_id, post_key, result, owned, stored = await self._deliver(ctx, record, permit)
+        answer_id, post_key, result, owned, stored = await self._deliver(
+            ctx, record, permit, waiting_run_id=None if waiting is None else waiting.id,
+        )
         if stored:
             # Another delivery claimed this slot and journal; its run is the
             # record. A waiting run is settled from that stored outcome.
@@ -1551,7 +1561,7 @@ class FlowService:
         await self._store.mark_cards_sent(ctx, waiting.id, note=note)
         await self._release_inbound(ctx, record.interaction.id)
 
-    async def _deliver(self, ctx, record: SendRecord, permit):
+    async def _deliver(self, ctx, record: SendRecord, permit, *, waiting_run_id=None):
         """Claim, gate, dispatch and record one send. Returns what this call owns.
 
         ``owned`` is true only when this call claimed the answer slot and the
@@ -1594,6 +1604,7 @@ class FlowService:
             reached["value"] = True
             won, existing = await flow_sql.claim_delivery(
                 session, ctx, answer_id, interaction.account_id, post_key, effect_id, intent,
+                waiting_run_id=waiting_run_id,
             )
             owned["value"] = bool(won)
             return won, existing

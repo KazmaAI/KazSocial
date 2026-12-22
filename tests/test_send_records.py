@@ -16,8 +16,9 @@ from uuid import UUID
 import pytest
 
 from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import new_id
-from kazmax.modules.conversations.ports import DraftVersion
+from kazmax.modules.conversations.ports import DraftVersion, ProposedAction
 
 import test_runtime_repair as repair
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
@@ -406,5 +407,93 @@ def test_recovery_after_a_claim_sends_nothing_the_approval_no_longer_permits(
         assert story["run"] == "refused"
         told = await _told(ready, case, "flows.run_refused")
         assert len(told) == 1 and "no longer permits" in told[0] and "لم يعد" in told[0]
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("which", ["same_draft", "another_draft", "no_approval"])
+def test_reply_now_is_refused_while_a_waiting_run_holds_the_interaction(ready, which) -> None:
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        if which == "no_approval":
+            # Nothing asks for a person, so only the waiting run stands in the way.
+            await ready.migrator.execute(
+                "update tenant_settings set value = '\"none\"'::jsonb "
+                f"where tenant_id = '{repair._RESUME_TENANT}' "
+                "and key = 'governor.public_approval'"
+            )
+        case = await repair._waiting_reply(ready, world, which, f"Approved wording {which}.")
+        now = datetime.now(timezone.utc)
+        draft = case["draft"]
+        if which != "same_draft":
+            draft = await repair._draft(
+                world.store, world.ctx, case["account"], case["interaction"], "Other wording.", now,
+            )
+        if which == "another_draft":
+            other = await world.governor._open_request(world.ctx, ProposedAction(
+                action="conversations.reply", account_id=case["account"],
+                interaction_id=case["interaction"], person_id=case["person"],
+                text="Other wording.",
+            ), draft, 1)
+            await ready.migrator.execute(
+                "insert into approval_decisions "
+                "(id, tenant_id, request_id, decided_by, decision, channel) "
+                f"values ('{new_id()}', '{repair._RESUME_TENANT}', '{other}', "
+                f"'{world.member}', 'approve', 'desk')"
+            )
+        if which == "same_draft":
+            world.channel.press(f"approve:{case['card']}")
+            await world.desk.receive(world.ctx, {}, b"{}")
+        permits = []
+        permit = world.governor.permit
+
+        async def counted(ctx, decision_id):
+            permits.append(decision_id)
+            return await permit(ctx, decision_id)
+
+        world.governor.permit = counted
+        with pytest.raises(PolicyRefused) as refused:
+            await world.flows.reply_now(world.ctx, case["interaction"], draft)
+        assert "waiting for approval" in refused.value.safe_message
+        assert "ينتظر الاعتماد" in refused.value.safe_message
+        assert permits == [] and world.sender.sent == []
+        world.governor.permit = permit
+        assert await repair._run_state(ready, case["run"]) == "waiting_for_approval"
+        # The waiting draft goes out once, on its own approval, and only that one.
+        if which != "same_draft":
+            world.channel.press(f"approve:{case['card']}")
+            await world.desk.receive(world.ctx, {}, b"{}")
+        await _passes(ready, world, case, 2)
+        assert world.sender.sent == [f"Approved wording {which}."]
+        assert await _story(ready, case) == _SENT
+
+    run(scenario())
+
+
+def test_an_approval_is_not_executed_by_another_drafts_send(ready) -> None:
+    """The journal key is the same for two drafts of one version: the draft decides."""
+
+    async def scenario() -> None:
+        world = await _world(ready)
+        case = await repair._waiting_reply(ready, world, "borrowed", "Same words.")
+        other = await repair._draft(
+            world.store, world.ctx, case["account"], case["interaction"], "Same words.",
+            datetime.now(timezone.utc),
+        )
+        world.channel.press(f"approve:{case['card']}")
+        await world.desk.receive(world.ctx, {}, b"{}")
+        await world.flows._resume_completed(world.ctx)
+        await ready.migrator.execute(
+            "update conv_publications set draft_id = "
+            f"'{other}' where draft_id = '{case['draft']}'"
+        )
+        await ready.migrator.execute(
+            "alter table approval_requests disable trigger user; "
+            f"update approval_requests set executed_at = null where id = '{case['request']}'; "
+            "alter table approval_requests enable trigger user;"
+        )
+        await world.flows._resume_completed(world.ctx)
+        assert (await _story(ready, case))["executed"] == "false"
 
     run(scenario())

@@ -123,7 +123,16 @@ async def start_run(adapter, ctx, run: FlowRun) -> FlowRunId:
     return await _db(adapter).transaction(ctx, work)
 
 
-async def claim_delivery(session, ctx, answer_id, account_id, post_key, effect_id, intent):
+#: Why a direct send is refused while an approval is still being waited for.
+WAITING_HOLDS = (
+    "A reply to this interaction is waiting for approval. Decide that one first. "
+    "يوجد رد على هذا التفاعل ينتظر الاعتماد. احسم ذلك الرد أولا."
+)
+
+
+async def claim_delivery(
+    session, ctx, answer_id, account_id, post_key, effect_id, intent, *, waiting_run_id=None,
+):
     """Claim the answer slot and the journal row in the caller's transaction.
 
     Returns whether this call won, and the journal id already on the slot when
@@ -140,6 +149,15 @@ async def claim_delivery(session, ctx, answer_id, account_id, post_key, effect_i
         ),
     )
     if won is True:
+        # Read after the slot is held: a waiting run stored meanwhile is seen.
+        # Raising rolls the claim and the journal row back together.
+        holder = await session.fetch_value(
+            "select id from flow_runs where interaction_id = %s "
+            "and status = 'waiting_for_approval' limit 1",
+            (intent.interaction_id,),
+        )
+        if holder is not None and str(holder) != str(waiting_run_id):
+            raise PolicyRefused(WAITING_HOLDS, policy_id="flows.waiting")
         return True, effect_id
     existing = await session.fetch_value(
         "select effect_id from flow_answers "
