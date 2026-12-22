@@ -99,6 +99,7 @@ def test_wired_options_are_few_and_real() -> None:
     assert wired_adapters == [
         "approvals.kill_switch.postgres",
         "channel.links.postgres",
+        "channel.store.postgres",
         "channel.telegram",
         "conversations.store.postgres",
         "effects.journal.postgres",
@@ -108,6 +109,9 @@ def test_wired_options_are_few_and_real() -> None:
         "governor.store.postgres",
         "model.provider.ollama",
         "moderation.store.postgres",
+        "secrets.envelope.aes_gcm",
+        "secrets.kms.local",
+        "secrets.vault.builtin",
         "security.http.pinned",
         "security.signing.ed25519",
         "security.signing.hmac_sha256",

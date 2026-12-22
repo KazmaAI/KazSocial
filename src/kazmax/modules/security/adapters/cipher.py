@@ -8,19 +8,49 @@ from kazmax.modules.security.ports import CipherPort, KeyPurpose, Sealed
 
 
 class AesGcmEnvelopeCipher(Adapter, CipherPort):
-    """Envelope encryption with AES-256-GCM. Stub: every method raises NotWired.
+    """Envelope encryption with AES-256-GCM, the sealing the vault stores.
 
-    cryptography's AESGCM: a fresh data key per object, 96-bit random nonces, associated data binding
-    tenant, table, column and row.
+    cryptography's AESGCM: a fresh data key per object, 96-bit random nonces,
+    and associated data the caller supplies (the vault binds tenant, secret
+    and version). The key-management adapter wraps the data key; this adapter
+    never holds a key in clear beyond the call.
     """
 
     option_id = "secrets.envelope.aes_gcm"
 
+    def _kms(self):
+        from kazmax.modules.security.adapters.kms_local import LocalMasterKey
+
+        given = self.config.get("kms")
+        if given is not None:
+            return given
+        return LocalMasterKey(self.config)
+
     async def seal(self, ctx: Context, plaintext: bytes, *, purpose: KeyPurpose, aad: bytes) -> Sealed:
-        self._not_wired()
+        import os
+
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+        data_key, wrapped = await self._kms().generate_data_key(ctx, purpose)
+        nonce = os.urandom(12)
+        ciphertext = AESGCM(data_key).encrypt(nonce, plaintext, aad)
+        return Sealed("AES-256-GCM", nonce, ciphertext, wrapped)
 
     async def open(self, ctx: Context, sealed: Sealed, *, aad: bytes) -> bytes:
-        self._not_wired()
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from kazmax.kernel.errors import ConfigError
+
+        if sealed.algorithm != "AES-256-GCM":
+            raise ConfigError(
+                "The sealed value uses an unknown algorithm. القيمة المختومة تستخدم خوارزمية غير معروفة.",
+            )
+        data_key = await self._kms().unwrap(ctx, sealed.wrapped_key)
+        try:
+            return AESGCM(data_key).decrypt(sealed.nonce, sealed.ciphertext, aad)
+        except Exception as exc:
+            raise ConfigError(
+                "The sealed value could not be opened. تعذّر فتح القيمة المختومة.",
+            ) from exc
 
     async def encrypt_column(self, ctx: Context, table: str, column: str, value: bytes) -> bytes:
         self._not_wired()

@@ -418,9 +418,9 @@ security probe and the deletion proof on the actual relations.*
 - **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
   build structure and contracts: modules, ports, records, tables, options,
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
-- **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. The last pass repaired the review of 4a47dff to 8745c79: an over-long timestamp is refused before it is converted, housekeeping fails on its own interval outside the organisation's unit, and a signature scheme that proves nothing is refused at construction. It also settled Second 4 and Third 17 (the in-transaction recheck, on fetch, webhook and card send), Second 32 (the webhook route) and Second 18 (an unusable binding refused before any effect). Open: Second 12 (`executed_at` is still set by the claim, before the send), Second 38 (the wheel end-to-end test), Codex 12 (the vault, connection store and tenant route inventory). One commit per step or sub-step,
+- **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. The last pass repaired the review of cdd8994 to b89d60f: housekeeping runs beside the units (bounded, timed, cancellable); the profile read in the writing transaction holds a removal out; the drain rechecks the account at the hand (Third 17); the claim is recorded apart from the execution (Second 12); an outside module runs from its wheel through the guide's runtime (Second 38); and the vault, connection store and tenant routes are inventoried (Codex 12, partly: see "Codex 12: what is not wired"). One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,445 pass, including the schema load when
+- **Tests:** 2,463 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -428,7 +428,7 @@ security probe and the deletion proof on the actual relations.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,700 options in the
-  catalogue (123 wired). `profiles.load`, `profiles.validate`,
+  catalogue (127 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
@@ -757,7 +757,7 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 9 | settled | A channel package declares its capabilities in its own kinds.py, the desk reads them for the connection's adapter, and the central map is only the built-in fallback. | test_a_channel_declares_its_own_capabilities |
 | Codex 10 | settled | The starter demo applies the Government profile with load_registered, apply_profile, the organisation id, the writer and supplied; both guides quote it and the fence test runs it. | test_guide_examples_run_and_come_from_the_templates |
 | Codex 11 | settled | The starter declares its reply as an action kind and a flow action, binds it and the shared reply action, its unmodified profile validates, and the bound simulated reply delivers. | test_the_profile_runs_one_reply_route, test_the_starter_profile_can_run_the_path_alone |
-| Codex 12 | partly | Routing is in, but the vault and the connection store keep production operations unwired, and the proof supplies its own. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
+| Codex 12 | partly | The built-in vault now stores and resolves a secret sealed in Postgres (envelope encryption through the local master key), and tenant routes are fully wired. The connection store is wired except its route (a tenantless read of a row-secured table) and its history (the log keeps too little to rebuild a message); the channel and events outboxes are not wired. Every remaining operation is listed with its reason in "Codex 12: what is not wired". | test_a_secret_is_sealed_stored_and_resolved, test_a_connection_is_saved_routed_and_logged, test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 13 | settled | Neither starter runs a demo at import. | test_each_template_installs_and_checks_clean |
 | Codex 14 | settled | The gate rejects NotWired from a pure method. | test_a_pure_method_answers_and_a_send_before_not_wired_is_caught |
 | Codex 15 | settled | The guide documents Status.WIRED, and a wired method that raises NotWired is refused. | test_a_wired_method_that_raises_not_wired_is_refused |
@@ -1266,7 +1266,43 @@ check, the positive ones must not, and the gate must be run over the installed
 modules with no problem (after this work: no module implements a primitive;
 the Discord example's hand-written Ed25519 is gone).
 
+### Codex 12: what is not wired
+
+The exact inventory after this pass. An option is wired or a stub (docs/07);
+a method still raising `NotWired` is named here as a debt.
+
+**Vault** (`src/kazmax/modules/security/adapters/`):
+
+| Adapter | Wired | Not wired, and why |
+|---|---|---|
+| `BuiltinVault` (`secrets.vault.builtin`) | put, resolve, rotate, describe, list_secrets, destroy_version, delete, health | none |
+| `LocalMasterKey` (`secrets.kms.local`) | all nine | none. It reads a 32-byte key from `master_key_path` (or `master_key` in a test); the composition does not pass the declared setting yet |
+| `AesGcmEnvelopeCipher` (`secrets.envelope.aes_gcm`) | seal, open | encrypt_column, decrypt_column, blind_index, reencrypt. They belong to the options `security.column_encryption` and `security.blind_index`, which stay stubs: no column list and no blind-index key are designed |
+| `AesSivCipher` (`security.crypto.aes_siv`) | none | all six. Deterministic encryption is not on the finish line |
+| the outside vaults (HashiCorp, AWS, Azure, GCP, Kubernetes, mounted files, environment) | none | every operation. Each is a separate deployment backend; the built-in vault serves the finish line |
+
+**Connection store** (`channels/adapters/store_postgres.py`):
+
+| Adapter | Wired | Not wired, and why |
+|---|---|---|
+| `PostgresChannelStore` (`channel.store.postgres`) | create_connection, update_connection, delete_connection, get_connection, list_connections, record_message | route: `channel_connections` forces row security, so a tenantless lookup cannot read it; a webhook key belongs in `tenant_routes` first, and nothing calls `TenantRoutesPort.add` for one yet. history: `channel_messages` keeps no sender id or chat type, so an `IncomingMessage` cannot be rebuilt |
+| `PostgresChannelOutbox` (`channel.outbox.postgres`) | none | enqueue, claim_due, mark_sent, mark_failed, mark_unknown, record_receipt, get_item, list_items. The finish line sends cards through the desk's journal, not this outbox |
+
+**Outbox** (`events/adapters/postgres.py`): `PostgresOutbox` has none
+wired: append, claim, mark_dispatched, mark_failed, replay, purge. The events
+the finish line writes are stored by SQL triggers in `domain_events`; no
+dispatcher claims them yet, and publishing is not on the reply path.
+
+**Tenant routes** (`storage/adapters/tenant_routes.py`): every operation is
+wired (resolve, add, remove, list_routes, remove_all). Nothing in the
+composition calls `add` for a webhook key yet; that is the debt that keeps
+the webhook route from being tenant-bound end to end.
+
 ## Log
+
+- **22 Dec 2026**, step 15 part B, the whole suite once at the end: 2,463 tests, all passed, none skipped (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`, exit 0). The catalogue is 2,700 options, 127 wired. Not pushed.
+
+- **22 Dec 2026**, step 15 part B, Codex 12 (the vault and connection store inventory): `BuiltinVault` stores a secret sealed with AES-256-GCM under a data key that `LocalMasterKey` wraps, and resolves it by reference (`tests/test_vault_postgres.py`: the stored ciphertext is not the value, another master key cannot open it, a rotation keeps the old version readable until it is destroyed, and a deleted secret does not resolve). `PostgresChannelStore` saves, reads, lists, updates, deletes and logs connections (`tests/test_channel_store_postgres.py`). Every operation still unwired in the vault, connection store, outbox and tenant routes is listed with its reason in "Codex 12: what is not wired"; tenant routes have none. The options `secrets.vault.builtin`, `secrets.kms.local`, `secrets.envelope.aes_gcm` and `channel.store.postgres` are now WIRED, and `test_wired_options_are_few_and_real` names them (it failed first without them). The catalogue is regenerated.
 
 - **22 Dec 2026**, step 15 part B, Second 38 (the outside module end to end): `scripts/outside_run.py` runs with only the KazmaX wheel and the Bluesky example's wheel installed, no repository on `sys.path`. It starts a disposable pgvector Postgres, applies every migration, applies `bluesky.profile` to a new organisation, turns on the shared reply approval option, and runs the runtime example printed in `docs/10-developer-guide.md` (read from the guide and executed as printed) with the Bluesky network pointed at its own simulator. The reviewer's press goes through a desk, and the reply is delivered through the simulator (`The simulator received the reply`). `test_an_outside_module_from_its_wheel_runs_the_runtime_and_replies` builds both wheels, installs them into a clean venv and runs the script there. `tests/test_module_template.py`: 40 tests.
 
