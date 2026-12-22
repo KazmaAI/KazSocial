@@ -177,14 +177,17 @@ class BuiltinVault(Adapter, SecretStorePort):
         )
 
     async def list_secrets(self, ctx: Context, *, prefix: str = "") -> list[SecretMeta]:
+        # The prefix is text the caller wrote, not a LIKE pattern: % and _ are literal.
+        pattern = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
         async def work(session):
             return await session.fetch_all(
                 "select r.id, r.name, r.purpose, r.created_at, r.rotated_at, r.rotation_days, "
                 "(select count(*) from vault_secrets v where v.tenant_id = r.tenant_id "
                 "and v.secret_ref_id = r.id and v.destroyed_at is null) as versions "
                 "from secret_refs r where r.tenant_id = %s and r.deleted_at is null "
-                "and r.name like %s order by r.name",
-                (ctx.tenant_id, prefix + "%"),
+                "and r.name like %s escape '\\' order by r.name",
+                (ctx.tenant_id, pattern),
             )
 
         rows = await self._database().transaction(ctx, work)

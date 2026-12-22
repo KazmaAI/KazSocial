@@ -26,6 +26,30 @@ def test_a_secret_is_sealed_stored_and_resolved(ready: SimpleNamespace) -> None:
     run(_sealed(ready))
 
 
+def test_a_list_prefix_is_not_a_pattern(ready: SimpleNamespace) -> None:
+    """``%`` and ``_`` in a prefix are literal characters, as the caller wrote them."""
+    run(_prefix(ready))
+
+
+async def _prefix(ready: SimpleNamespace) -> None:
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazmax.modules.security.ports import SecretValue
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'vault', 'Vault', 'خزنة', 'company') on conflict (id) do nothing"
+    )
+    ctx = _ctx()
+    vault = BuiltinVault({"database": ready.app, "master_key": bytes(range(32))})
+    for name in ("a%b", "a_b", "axb"):
+        await vault.put(ctx, name, SecretValue(name), purpose="channel")
+    assert [item.name for item in await vault.list_secrets(ctx, prefix="a%")] == ["a%b"]
+    assert [item.name for item in await vault.list_secrets(ctx, prefix="a_")] == ["a_b"]
+    assert [item.name for item in await vault.list_secrets(ctx, prefix="a")] == [
+        "a%b", "a_b", "axb",
+    ]
+
+
 def test_a_master_key_file_is_read_as_exactly_its_bytes(tmp_path) -> None:
     """A key that begins or ends with whitespace is kept; only one trailing newline is dropped."""
     from pathlib import Path
