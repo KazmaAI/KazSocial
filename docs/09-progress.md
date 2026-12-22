@@ -1192,6 +1192,74 @@ Two things to know about the tools:
 - Pass `--basetemp` to pytest, pointing at a scratch folder, when the default
   temporary folder is locked.
 
+## For the merge
+
+### The gate that refuses home-made cryptography (Grok's files)
+
+This is the exact rule for `crypto_problems(modules)` in
+`kazmax/kernel/gates.py`, called from `shared_problems`
+(`kazmax/testing/support.py`) for the module's own files
+(`item.startswith(module.package)`) and from the kernel gate test over every
+installed module. It returns English lines that start with
+`hand-written cryptography`; `kazmax/testing/check.py` gets one bilingual row
+for that prefix, with an English and an Arabic hint.
+
+**Scope.** Every Python file `module_files` returns, except a file under a
+directory named `tests` (a test may carry a published vector), and except
+`kazmax.modules.security.adapters` and what is below it (the one SDK home for
+`cryptography`; `SDK_HOMES`).
+
+**The rule.** A module calls a cryptographic primitive; it never implements
+one. In scope, each of these is refused:
+
+1. A call to `pow` (plain or `builtins.pow`) with exactly three arguments
+   (modular exponentiation).
+2. A `BinOp` `Pow` whose base and exponent are both integer constants and
+   whose exponent is 64 or more (a field or curve size written as `2 ** n`).
+3. An integer constant of more than 64 bits (a curve, field or order
+   constant). A bytes constant is not refused: a made-up key or test data is
+   ordinary bytes.
+4. A call to any of `hashlib.sha512`, `hashlib.sha384`, `hashlib.sha3_256`,
+   `hashlib.sha3_512`, `hashlib.blake2b`, `hashlib.blake2s`, `hashlib.new`,
+   `hashlib.pbkdf2_hmac`, `hashlib.scrypt`, `hmac.digest` (a hash or KDF used
+   to build a primitive).
+5. A file that has a function or class whose name contains one of
+   `sign`, `verify`, `ed25519`, `curve`, `cipher`, `encrypt`, `decrypt`,
+   `hmac`, `mac`, `nonce`, and that also has both an `int.from_bytes` call
+   and one of `%`, `<<`, `>>`, `&`, `^` (bit or modular arithmetic on a
+   key-sized number: a primitive written by hand).
+
+**Allowed everywhere** (not cryptography written by hand): `hashlib.sha256`
+(a content digest, a checksum), `hmac.compare_digest` (a constant-time
+compare), `hmac.new` with SHA-256 (the standard library's MAC), `secrets`
+(randomness for a one-time code), `base64` (an encoding), and `int.to_bytes`
+/ `int.from_bytes` for ids. The security module's `adapters/` may use
+`cryptography` for everything.
+
+**Negative controls.** Each must be refused by the check it names; each is
+one small file added to a sample module in `tests/test_kernel_gates.py`:
+
+| Control | Refused by |
+|---|---|
+| `def mac(key, body): return hmac.new(key, body, hashlib.sha512).digest()` | 4 |
+| `digest = hashlib.new("sha512", message).digest()` | 4 |
+| `shared = pow(base, secret, modulus)` | 1 |
+| `FIELD = 2 ** 255 - 19` | 2 |
+| `ORDER = 7237005577332262213973186563042994240857116359379907606001950938285454250989` | 3 |
+| a restored `examples/discord/kazmax_discord_channel/ed25519.py` (it had `verify`, `int.from_bytes` and `%`) | 5 |
+| `def verify(public, message, signature): n = int.from_bytes(signature, "little"); return (point * n) % FIELD` | 5 |
+
+**Positive controls.** Each must pass: `hashlib.sha256(text.encode()).hexdigest()`,
+`hmac.compare_digest(expected, given)`, `hmac.new(key, body, hashlib.sha256)`,
+`secrets.token_hex(16)`, `base64.b64encode(raw)`, `pow(2, 10)`,
+`int.from_bytes(raw, "big")`, and the security module's own
+`adapters/signing.py`.
+
+**Test that the gate itself works.** The negative controls must fail the
+check, the positive ones must not, and the gate must be run over the installed
+modules with no problem (after this work: no module implements a primitive;
+the Discord example's hand-written Ed25519 is gone).
+
 ## Log
 
 - **22 Dec 2026**, step 15 part B, group 5 item 3: the Slack, Discord and Telegram inbound verification now calls the security module's `verify_signed_request` with each platform's declared `SignatureScheme` (data in `checks.py` / the Telegram adapter, not code). `examples/discord/kazmax_discord_channel/ed25519.py` is deleted; the Discord test signs with `cryptography` and checks one OpenSSL signature through `verify_ed25519`. Every existing negative test stays; the Discord positive tests now name `now` (a timestamp window is enforced, where the platform states none and the stricter 300 s is chosen). Telegram's shared token is modelled as a shared-token scheme. The examples pass `python -m kazmax.testing slack.channel` and `discord.channel` with no problems.
