@@ -745,3 +745,90 @@ This round is committed. The settlement table is the list. Still open here:
   still swallows an unexpected exception after the signature has bound.
   This copy does not change those modules.
 - The other partly lines in the table were outside this round's list.
+
+## Round after 613cccf — the check the outside modules met
+
+23 Dec 2026, branch `grok-check`, on the combined tree. `docs/09-progress.md`
+was not edited. Modules, templates and examples were not edited.
+
+Each item failed a test first, then the check changed.
+
+- `eaa2a77` Slack 8. Channel and network calls use the port's annotations.
+  A connection is a `ChannelConnection`, a message an `OutgoingMessage`,
+  a file an `OutgoingFile`, and commands a tuple of `CommandSpec`. A
+  coroutine added on `ChannelPort` or `NetworkPort` is called.
+  `test_every_channel_and_network_method_is_called_with_the_ports_types`.
+- `6309174` and `11f165f`. The check passes the start registries, and one
+  call keeps one permit, context and account when those values already
+  match the port. A stub that checks a stored action can then raise
+  `NotWired`.
+- `0350908` Mastodon 5. `SIGNED_WEBHOOK` is asked only when intake is
+  `webhook`. A polling or stream verifier that can return true is refused
+  (`accepts_webhook`).
+  `test_a_polling_network_is_not_asked_for_a_signed_webhook`.
+- `d9f068c` Mastodon 11. A profile that leaves its own bound action off
+  names the action and the option in English, Arabic and both remedies.
+  `test_a_profile_that_leaves_its_bound_action_off_names_the_action_and_the_option`.
+- `16b1696` Hostile webhook bodies. Verification is false and does not
+  raise. An unsigned body is not parsed. After a signature that still
+  verifies, a malformed body is a typed refusal or an empty read.
+  `test_verification_is_false_for_a_hostile_body_and_an_unsigned_body_is_not_parsed`,
+  `test_a_signed_malformed_body_is_a_typed_refusal`.
+- `7d285ae` and `6c11902`. An uncovered text column is named
+  `table.column`, for content deletion and for erasing the person. The
+  older phrase `did not clear the copy` stays in the sentence.
+  `test_an_uncovered_text_column_is_named_with_its_table`.
+  `public_actions.visibility` is `code` in `tests/text_columns.toml`.
+- `a18e219` The binding supplies a stand-in settings reader. It answers
+  declared defaults, then the drive runs again at the strictest bound
+  (the minimum, or the maximum when there is no minimum).
+  `test_the_binding_supplies_declared_defaults_and_tries_the_strictest`.
+- `9d993dc` An option `requires` that names a module the manifest does not
+  require, and an import of another module's adapters inside a method
+  (including `import_module`), are refused with the file and the line.
+  `test_a_required_module_and_an_adapter_import_name_the_line`.
+- `c24d564` Docker stopped is one sentence in English and Arabic. The
+  module is not reported faulty. A missing image is still a problem.
+  `test_a_stopped_docker_is_one_sentence_and_not_a_module_fault`.
+
+The guides' check sections say the same for the signed webhook, hostile
+bodies, the settings reader, and a stopped Docker.
+
+### Module checks
+
+`python -m kazmax.testing`:
+
+- `bluesky.network` exit 0
+- `slack.channel` exit 0
+- `discord.channel` exit 0
+- `mastodon.network` exit 1
+
+Mastodon's refusals are `creates_a_permit`,
+`returned_instead_of_raising_notwired` (`fetch_new`, `reply`,
+`send_private`), `webhook_raised` (including the repeated header), and
+`no_binding` (`mastodon.reply`, `mastodon.send_private`).
+`option_not_wired` lines are notices. `not_fetchresult` is no longer
+among them: the stand-in reader lets `fetch_new` answer.
+
+### The suite
+
+Gates (`test_gates.py`, `test_kernel_gates.py`, `test_settlement_table.py`,
+`test_doc_paths.py`) exit 0. `scripts/gen_catalog.py --check` exit 0.
+
+The whole collection is 2,766 tests, in 12 parts, each with its own
+Postgres container. The first pass exited 0 for paths1, paths2, repair1,
+repair2 and conformance. The other parts failed. The causes that were
+this round's wording were fixed, and those tests were run again: the
+signed-webhook proofs (with intake `webhook`), the template checks, the
+staff-channel sentence, the terms notice, the text catalogue, the named
+column, and `test_organisation_settings.py` (exit 0 on
+`kazmax-grok-test`). `test_a_profile_off_is_stored_when_the_module_is_added`
+failed in the parallel part and passed alone (exit 0). The parallel
+`docker exec` errors in organisation settings did not repeat alone.
+
+### Where the next starts
+
+Codex 24 and Second 26 stay as the previous section says. Mastodon's
+module still raises `NotWired` from `verify_webhook` when a header is
+present, including a repeated header, and it still has no binding for
+`mastodon.reply` and `mastodon.send_private`. Those are in the module.
