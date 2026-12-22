@@ -103,22 +103,25 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         from kazmax.modules.conversations.ports import FetchResult, ReceivedInteraction, Visibility
 
         items = []
-        for row in payload.get("items") or ():
-            if not isinstance(row, dict):
+        rows = payload.get("items")
+        for row in rows if isinstance(rows, list) else ():
+            if not _readable(row):
                 continue
             items.append(ReceivedInteraction(
                 network=NetworkId("bluesky.network"),
-                external_account_id=str(row.get("external_account_id", "")),
-                kind=str(row.get("kind") or "bluesky.mention"),
-                external_id=str(row.get("external_id", "")),
-                external_user_id=str(row.get("external_user_id", "")),
+                external_account_id=row["external_account_id"],
+                kind=row.get("kind") or "bluesky.mention",
+                external_id=row["external_id"],
+                external_user_id=row["external_user_id"],
                 occurred_at=datetime.now(timezone.utc),
                 visibility=Visibility.PUBLIC,
-                text=str(row.get("text", "")),
-                handle=str(row.get("handle", "")),
+                text=row["text"],
+                handle=row.get("handle") or "",
             ))
         found = payload.get("cursor")
-        return FetchResult(tuple(items), None if found in (None, "") else str(found))
+        if not isinstance(found, str | int) or found == "":
+            return FetchResult(tuple(items), None)
+        return FetchResult(tuple(items), str(found))
 
     async def finish_connect(self, ctx, state, code):
         del ctx, state, code
@@ -171,6 +174,18 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         self._not_wired()
 
 
+def _readable(row: object) -> bool:
+    """A notification with its ids and text as strings. Any other shape gives no item."""
+    if not isinstance(row, dict):
+        return False
+    ids = ("external_account_id", "external_id", "external_user_id")
+    if not all(isinstance(row.get(name), str) and row[name] for name in ids):
+        return False
+    if not isinstance(row.get("text"), str):
+        return False
+    return all(isinstance(row.get(name) or "", str) for name in ("kind", "handle"))
+
+
 def _covers(ctx, permit, account_id) -> bool:
     """True when the permit covers this reply. This does not construct a permit."""
     from datetime import datetime, timezone
@@ -207,7 +222,7 @@ async def _call(adapter, ctx, method: str, path: str, body: bytes | None, cursor
     ))
     try:
         payload = json.loads(response.body.decode())
-    except (AttributeError, UnicodeError, json.JSONDecodeError):
+    except (AttributeError, UnicodeError, ValueError, RecursionError):
         return None
     if not isinstance(payload, dict) or getattr(response, "status", 200) >= 400:
         return None

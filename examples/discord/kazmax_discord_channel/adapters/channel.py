@@ -144,7 +144,7 @@ class DiscordChannel(Adapter, ChannelPort):
             return ()
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             return ()
         if not isinstance(data, dict) or data.get("type") != 3:
             return ()
@@ -159,10 +159,15 @@ class DiscordChannel(Adapter, ChannelPort):
         member = data.get("member")
         if isinstance(member, dict) and isinstance(member.get("user"), dict):
             user = member["user"]
+        pressed = data.get("id")
+        channel = data.get("channel_id")
+        person = user.get("id") if isinstance(user, dict) else None
+        if not all(isinstance(value, str) and value for value in (pressed, channel, person)):
+            return ()
         return (DiscordDecision(
-            interaction_id=str(data.get("id", "")),
-            discord_user_id=str(user.get("id", "")) if isinstance(user, dict) else "",
-            channel_id=str(data.get("channel_id", "")),
+            interaction_id=pressed,
+            discord_user_id=person,
+            channel_id=channel,
             custom_id=custom_id,
             draft_id=parsed[0],
             draft_version=parsed[1],

@@ -109,25 +109,30 @@ class SlackChannel(Adapter, ChannelPort):
             return ()
         try:
             payload = json.loads(body.decode())
-        except (UnicodeError, json.JSONDecodeError):
+        except (UnicodeError, ValueError, RecursionError):
             return ()
         if not isinstance(payload, dict):
             return ()
-        now = datetime.now(timezone.utc)
         kind = payload.get("type")
+        said = "value" if kind == "button" else "text"
+        if not all(isinstance(payload.get(name), str) for name in ("channel", "user", "ts", said)):
+            return ()
+        if not (payload["channel"] and payload["user"] and payload["ts"]):
+            return ()
+        now = datetime.now(timezone.utc)
         if kind == "button":
             return (IncomingMessage(
-                kind=MessageKind.BUTTON_PRESS, chat_id=str(payload.get("channel", "")),
-                chat_type=ChatType.DIRECT, sender_id=str(payload.get("user", "")),
-                external_id=str(payload.get("ts", "")), received_at=now,
-                button_payload=str(payload.get("value", "")),
+                kind=MessageKind.BUTTON_PRESS, chat_id=payload["channel"],
+                chat_type=ChatType.DIRECT, sender_id=payload["user"],
+                external_id=payload["ts"], received_at=now,
+                button_payload=payload["value"],
             ),)
         if kind == "message":
             return (IncomingMessage(
-                kind=MessageKind.TEXT, chat_id=str(payload.get("channel", "")),
-                chat_type=ChatType.DIRECT, sender_id=str(payload.get("user", "")),
-                external_id=str(payload.get("ts", "")), received_at=now,
-                text=str(payload.get("text", "")),
+                kind=MessageKind.TEXT, chat_id=payload["channel"],
+                chat_type=ChatType.DIRECT, sender_id=payload["user"],
+                external_id=payload["ts"], received_at=now,
+                text=payload["text"],
             ),)
         return ()
 

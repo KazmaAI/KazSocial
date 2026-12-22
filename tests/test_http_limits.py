@@ -264,3 +264,95 @@ def test_a_malformed_redirect_is_the_modules_own_refusal() -> None:
         server.close()
 
     run(body())
+
+
+# -- odd bodies at the chat and network adapters ------------------------------
+
+_DEEP = b"[" * 100_000
+_ODD = [
+    b"[]", b"5", b"null", b'"x"', b"{}", b"\xff", _DEEP,
+    b'{"message":{"chat":"x"}}', b'{"message":"x"}', b'{"message":{}}',
+    b'{"message":{"text":null,"chat":{"id":1},"from":{"id":1},"message_id":2}}',
+    b'{"message":{"text":{"a":1},"chat":{"id":1},"from":{"id":1},"message_id":2}}',
+    b'{"message":{"text":"hi","chat":{"id":null},"from":{"id":1},"message_id":2}}',
+    b'{"callback_query":{"message":5}}',
+    b'{"callback_query":{"id":"1","from":"x","data":"a","message":{"chat":{"id":1}}}}',
+    b'{"callback_query":{"id":"1","from":{"id":1},"data":null,"message":{"chat":{"id":1}}}}',
+    b'{"type":"message","text":null,"user":"u","channel":"c","ts":"1"}',
+    b'{"type":"message","text":"hi","user":{"id":1},"channel":"c","ts":"1"}',
+    b'{"type":"button","value":null,"user":"u","channel":"c","ts":"1"}',
+    b'{"type":3,"data":"x"}', b'{"type":3,"data":{"custom_id":5}}',
+]
+
+
+def _parsers():
+    from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
+    from kazmax_discord_channel.adapters.channel import DiscordChannel
+    from kazmax_slack_channel.adapters.channel import SlackChannel
+
+    return [TelegramChannel({}), SlackChannel({}), DiscordChannel({})]
+
+
+@pytest.mark.parametrize("index", range(3), ids=["telegram", "slack", "discord"])
+def test_an_odd_body_gives_no_message_and_no_error(index: int) -> None:
+    adapter = _parsers()[index]
+
+    async def body() -> None:
+        for raw in _ODD:
+            assert await adapter.parse_webhook({}, raw) == (), raw[:60]
+
+    run(body())
+
+
+def test_an_ordinary_body_is_still_read() -> None:
+    telegram, slack, _discord = _parsers()
+
+    async def body() -> None:
+        (text,) = await telegram.parse_webhook(
+            {}, b'{"message":{"text":"hi","chat":{"id":1},"from":{"id":2},"message_id":3}}')
+        assert (text.text, text.chat_id, text.sender_id, text.external_id) == ("hi", "1", "2", "3")
+        (press,) = await telegram.parse_webhook(
+            {}, b'{"callback_query":{"id":"9","from":{"id":2},"data":"approve:x",'
+                b'"message":{"chat":{"id":1}}}}')
+        assert press.button_payload == "approve:x"
+        (said,) = await slack.parse_webhook(
+            {}, b'{"type":"message","text":"hi","user":"u","channel":"c","ts":"1"}')
+        assert said.text == "hi"
+
+    run(body())
+
+
+@pytest.mark.parametrize("raw", [
+    b"[]", b"5", b"null", b"\xff", _DEEP, b'{"items":5}', b'{"items":"x"}', b'{"items":[5,null]}',
+    b'{"items":[{"text":null,"external_id":"1","external_user_id":"2",'
+    b'"external_account_id":"a"}]}',
+    b'{"items":[{"text":"x","external_id":null,"external_user_id":"2",'
+    b'"external_account_id":"a"}]}',
+])
+def test_bluesky_reads_an_odd_answer_without_an_item(raw: bytes) -> None:
+    from kazmax_bluesky_network.adapters.network import BlueskyNetwork
+
+    from kazmax.kernel.errors import NotWired
+
+    class _Http:
+        async def request(self, ctx, request):
+            return OutboundResponse(status=200, headers={}, body=raw)
+
+    async def body() -> None:
+        adapter = BlueskyNetwork({"http": _Http(), "base_url": "http://127.0.0.1:1"})
+        try:
+            found = await adapter.fetch_new(object(), "account", None)
+        except NotWired:
+            return  # an answer that is not an object: the adapter's own refusal
+        assert found.interactions == ()
+
+    run(body())
+
+
+@pytest.mark.parametrize("raw", [b"5", b"{}", b"\xff", _DEEP, b"[5,null]"])
+def test_mastodon_reads_an_odd_answer_without_an_item(raw: bytes) -> None:
+    from kazmax_mastodon_network.adapters.network import _mentions, _object, _visibility
+
+    assert _mentions(raw) == []
+    assert _object(raw) == {}
+    assert _visibility(raw) == ""
