@@ -20,7 +20,11 @@ from kazmax.modules.security.adapters.isolate import OutsideSocket, guard
 
 _IMAGE = "pgvector/pgvector:pg18"
 _CONTAINER_PREFIX = "kazmax-module-check-"
-_state = {"container": ""}
+_state = {"container": "", "notice": ""}
+_DOCKER_STOPPED = (
+    "Docker is stopped, so this check did not run. "
+    "Docker متوقف، لذا لم يُنفَّذ هذا الفحص."
+)
 
 
 class ContainerExists(RuntimeError):
@@ -165,6 +169,20 @@ def _docker(*args: str) -> subprocess.CompletedProcess[str]:
 def _done(en: str, ar: str) -> None:
     """One step that finished. A skipped step is not printed."""
     print(f"{en} {ar}", flush=True)
+
+
+def _daemon_stopped(detail: str) -> bool:
+    """True when the Docker daemon is not running. A missing image is not this."""
+    text = detail.lower()
+    marks = (
+        "cannot connect to the docker daemon",
+        "is the docker daemon running",
+        "docker_engine",
+        "dockerdesktoplinuxengine",
+        "error during connect",
+        "npipe://",
+    )
+    return any(mark in text for mark in marks)
 
 
 def _docker_unavailable(detail: str) -> Explained:
@@ -993,6 +1011,9 @@ def _database_body(
             "اترك تلك الحاوية. الفحص ينشئ اسما جديدا ولا يحذف إلا إياه.",
         )]
     except RuntimeError as exc:
+        if _daemon_stopped(str(exc)):
+            _state["notice"] = _DOCKER_STOPPED
+            return []
         return [_docker_unavailable(str(exc))]
     _state["created"] = True
     _state["container"] = name
@@ -1106,6 +1127,7 @@ def modules_under_check(
 
 def check(wanted: Sequence[str]) -> list[Explained]:
     """Problems for the named plugin modules, or every plugin module."""
+    _state["notice"] = ""
     try:
         with guard():
             return _check(wanted)
@@ -1176,8 +1198,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Fix the cause named above and run the check again.",
             "أصلح السبب المذكور أعلاه ثم أعد الفحص.",
         )]
+    notice = str(_state.get("notice") or "")
+    if notice:
+        print(notice)
     if not found:
-        print("No problems. لا مشكلات.")
+        if not notice:
+            print("No problems. لا مشكلات.")
         return 0
     for item in found:
         _print(item)

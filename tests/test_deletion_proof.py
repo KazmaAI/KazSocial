@@ -244,6 +244,15 @@ def test_clearing_only_body_does_not_certify_original_text(tmp_path: Path) -> No
     assert any("original_text" in item for item in found)
 
 
+def test_an_uncovered_text_column_is_named_with_its_table(tmp_path: Path) -> None:
+    """The check names table.column, for content deletion and for erasing the person."""
+    db = _Db(("body", "aside"), clear=("body",))
+    found = _prove(tmp_path, db, ("body", "aside"))
+    assert any(
+        "sample_notes.aside" in item and "person is erased" in item for item in found
+    ), found
+
+
 def test_a_constraint_on_back_is_not_tombstone_protection(tmp_path: Path) -> None:
     db = _Db(("body",), reject_probe_always=True)
     found = _prove(tmp_path, db, ("body",))

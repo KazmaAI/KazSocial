@@ -334,6 +334,39 @@ def test_the_copy_replaces_whole_sample_tokens_and_keeps_the_hyphenated_header(
 # -- Mastodon 2 and 11 ---------------------------------------------------------
 
 
+def test_a_polling_network_is_not_asked_for_a_signed_webhook(
+    starter, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mastodon 5: ask for SIGNED_WEBHOOK only when intake is a webhook.
+
+    A polling verifier that can still answer true is refused, not excused.
+    """
+    cls, options = starter
+    wired = {
+        **options,
+        cls.option_id: replace(options[cls.option_id], status=Status.WIRED),
+    }
+    found = stub_problems([cls], wired)
+    assert not any("no signed webhook fixture" in item for item in found), found
+
+    async def verify_webhook(self, headers, body):
+        del self, body
+        if isinstance(headers, dict) and headers.get("x-place-secret") == "real-secret":
+            return True
+        return False
+
+    monkeypatch.setattr(cls, "verify_webhook", verify_webhook)
+    found = stub_problems([cls], wired)
+    assert not any("no signed webhook fixture" in item for item in found), found
+    assert any("polling" in item and "webhook" in item for item in found), found
+
+    from kazmax_place_network import kinds
+
+    monkeypatch.setattr(kinds, "INTAKE", "webhook")
+    found = stub_problems([cls], wired)
+    assert any("no signed webhook fixture" in item for item in found), found
+
+
 def test_the_check_calls_a_stub_with_realistic_arguments(
     starter, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -350,6 +383,43 @@ def test_the_check_calls_a_stub_with_realistic_arguments(
     assert seen and all(value not in (None, "") for value in seen[0])
     for language, word in (("en", "with realistic arguments"), ("ar", "بوسائط واقعية")):
         assert word in " ".join(_GUIDES[language].read_text(encoding="utf-8").split()), language
+
+
+def test_a_profile_that_leaves_its_bound_action_off_names_the_action_and_the_option(
+    starter,
+) -> None:
+    """Mastodon 11: the refusal names the action and the option, in both languages."""
+    from types import SimpleNamespace
+
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.testing.profiles import off_bound_actions
+
+    _cls, options = starter
+    entries = [
+        Registered(RegistryKind.OPTIONS, opt.id, "place.network", opt)
+        for opt in options.values()
+    ]
+    reply = Option(
+        "conversations.approval.reply", "conversations",
+        B("Reply", "رد"), "py:kazmax.modules.conversations.kinds:ACTION_KINDS",
+        action="conversations.reply",
+    )
+    entries.append(Registered(RegistryKind.OPTIONS, reply.id, "conversations", reply))
+    registries = Registries(tuple(entries))
+    profile = Profile(
+        "place.profile", B("Place", "مكان"), "1", "",
+        ("place.network",),
+        ("place.network", "place.publish", "place.reply"),
+        (), (), (), (),
+    )
+    module = SimpleNamespace(id="place.network", package="kazmax_place_network")
+    found = off_bound_actions(module, profile, {profile.id: profile}, registries)
+    assert len(found) == 1, found
+    item = found[0]
+    for text in (str(item), item.ar, item.do_en, item.do_ar):
+        assert "conversations.reply" in text, text
+        assert "conversations.approval.reply" in text, text
 
 
 def test_the_starter_profile_turns_on_every_bound_action_and_an_off_one_is_refused(

@@ -382,6 +382,80 @@ def import_problems(modules: Sequence[ModuleInfo]) -> list[str]:
     return sorted(out)
 
 
+def option_requires_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """An option ``requires`` a module the manifest does not require.
+
+    The report names ``options.py`` and the line of that requirement.
+    """
+    known = {module.id for module in modules}
+    out: list[str] = []
+    for module in modules:
+        path = module.path / "options.py"
+        if not path.is_file():
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        allowed = set(module.manifest.requires) | {module.id}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.keyword) or node.arg != "requires":
+                continue
+            value = node.value
+            elts = value.elts if isinstance(value, (ast.Tuple, ast.List)) else []
+            for elt in elts:
+                if not isinstance(elt, ast.Constant) or not isinstance(elt.value, str):
+                    continue
+                name = elt.value
+                if name in known and name not in allowed:
+                    out.append(
+                        f"{module.package}.options.py:{elt.lineno} requires {name}, "
+                        "which the manifest does not require"
+                    )
+    return sorted(out)
+
+
+def _names_other_adapters(target: str, own: str, others: Sequence[str]) -> bool:
+    if ".adapters" not in target:
+        return False
+    if target == own or target.startswith(own + "."):
+        return False
+    return any(target == other or target.startswith(other + ".") for other in others)
+
+
+def adapter_import_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """A method that imports another module's adapters, with the file and the line."""
+    packages = [module.package for module in modules]
+    out: list[str] = []
+    for module in modules:
+        others = [name for name in packages if name != module.package]
+        for modname, path, _is_package in module_files(module, modules):
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except (OSError, SyntaxError):
+                continue
+            for node in ast.walk(tree):
+                target = ""
+                line = 0
+                if isinstance(node, ast.Call) and node.args:
+                    func = node.func
+                    called = isinstance(func, ast.Attribute) and func.attr == "import_module"
+                    called = called or (isinstance(func, ast.Name) and func.id == "__import__")
+                    arg = node.args[0]
+                    if called and isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        target, line = arg.value, node.lineno
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    target, line = node.module, node.lineno
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if _names_other_adapters(alias.name, module.package, others):
+                            out.append(f"{modname}:{alias.lineno} imports {alias.name}")
+                    continue
+                if target and _names_other_adapters(target, module.package, others):
+                    out.append(f"{modname}:{line} imports {target}")
+    return sorted(set(out))
+
+
 # -- rule 9: outside packages and SDKs ------------------------------------------
 
 def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:

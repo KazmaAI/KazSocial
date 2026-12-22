@@ -15,7 +15,7 @@ import pkgutil
 import re
 import sys
 import textwrap
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import ModuleType
 
@@ -230,10 +230,27 @@ def adapter_registration_problems(adapters: Iterable[type[Adapter]], options: di
 
 
 def _port_methods(cls: type) -> list[str]:
+    """Every method the check calls.
+
+    Abstract methods of each port, plus every coroutine declared on
+    ``ChannelPort`` and ``NetworkPort``. A method added to either port is
+    called even when it is not abstract yet, so it cannot be missed.
+    """
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
+
     names: set[str] = set()
+    driven = {ChannelPort, NetworkPort}
     for base in cls.__mro__:
-        if isinstance(base, type) and issubclass(base, Port) and base is not Port:
-            names.update(getattr(base, "__abstractmethods__", ()))
+        if not (isinstance(base, type) and issubclass(base, Port) and base is not Port):
+            continue
+        names.update(getattr(base, "__abstractmethods__", ()))
+        if base not in driven:
+            continue
+        for name, value in base.__dict__.items():
+            func = value.__func__ if isinstance(value, (staticmethod, classmethod)) else value
+            if inspect.iscoroutinefunction(func):
+                names.add(name)
     return sorted(names)
 
 
@@ -406,6 +423,14 @@ def _config_keys(cls: type) -> set[str]:
     return keys
 
 
+def _check_registries() -> object:
+    """The registries a real start passes in."""
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+
+    return registries_at_start(find_modules())
+
+
 def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
     """A recording client, plus every safe dependency this module reads.
 
@@ -531,22 +556,158 @@ def _call_values(network: str, issue: object = None) -> dict[str, object]:
     }
 
 
+def _parameter_hints(method: object) -> dict[str, object]:
+    """Parameter types from the port. The port's annotation wins over an untyped override."""
+    import typing
+
+    func = method.__func__ if inspect.ismethod(method) else method
+    name = getattr(func, "__name__", "")
+    owners = list(type(method.__self__).__mro__) if inspect.ismethod(method) else []
+    hints: dict[str, object] = {}
+
+    def take(source: object, *, overwrite: bool) -> None:
+        try:
+            found = typing.get_type_hints(source)
+        except Exception:  # noqa: BLE001 - an unresolved note is skipped
+            found = dict(getattr(source, "__annotations__", {}) or {})
+        for key, value in found.items():
+            if key == "return":
+                continue
+            if overwrite or key not in hints:
+                hints[key] = value
+
+    for base in owners:
+        if not (isinstance(base, type) and issubclass(base, Port) and base is not Port):
+            continue
+        defined = base.__dict__.get(name)
+        if isinstance(defined, (staticmethod, classmethod)):
+            defined = defined.__func__
+        if defined is not None:
+            take(defined, overwrite=True)
+    take(func, overwrite=False)
+    return hints
+
+
+def _sample(hint: object, name: str, issue: object, network: str, depth: int = 0) -> object:
+    """One value of *hint*. A permit still comes from the check factory."""
+    import dataclasses
+    import enum
+    import types
+    import typing
+    from datetime import datetime, timezone
+    from uuid import UUID, uuid4
+
+    if depth > 6 or hint is None or hint is inspect.Parameter.empty:
+        return _call_values(network, issue).get(name, _real_argument(name, issue))
+    if getattr(hint, "__name__", "") == "Permit":
+        return _real_argument("permit", issue)
+    origin = typing.get_origin(hint)
+    args = typing.get_args(hint)
+    if origin is typing.Annotated:
+        return _sample(args[0], name, issue, network, depth + 1)
+    if origin is typing.Literal and args:
+        return args[0]
+    if origin is typing.Union or origin is types.UnionType:
+        arms = [item for item in args if item is not type(None)]
+        if not arms:
+            return None
+        return _sample(arms[0], name, issue, network, depth + 1)
+    if origin in {tuple, list, set, frozenset}:
+        if len(args) == 2 and args[1] is Ellipsis:
+            inner = (_sample(args[0], name, issue, network, depth + 1),)
+            if origin is tuple:
+                return inner
+            return origin(inner)
+        if origin is tuple and args:
+            return tuple(_sample(item, name, issue, network, depth + 1) for item in args)
+        if origin is tuple:
+            return ()
+        inner = _sample(args[0], name, issue, network, depth + 1) if args else "harbour"
+        return origin((inner,))
+    if origin in {dict, typing.Mapping, typing.MutableMapping} or (
+        isinstance(origin, type) and issubclass(origin, dict)
+    ) or getattr(origin, "__name__", "") in {"Mapping", "MutableMapping"}:
+        key_t = args[0] if args else str
+        val_t = args[1] if len(args) > 1 else str
+        return {
+            _sample(key_t, "key", issue, network, depth + 1):
+            _sample(val_t, name, issue, network, depth + 1),
+        }
+    supertype = getattr(hint, "__supertype__", None)
+    if supertype is not None and callable(hint):
+        return hint(_sample(supertype, name, issue, network, depth + 1))  # type: ignore[operator]
+    if hint is str:
+        if name in {"text", "body"}:
+            return "Hello from the harbour."
+        if name == "chat_id":
+            return "harbour-chat"
+        if name == "action":
+            return "conversations.reply"
+        return f"{name}-harbour" if name else "harbour"
+    if hint is bytes:
+        return b"Hello from the harbour."
+    if hint is int:
+        return 20
+    if hint is float:
+        return 1.0
+    if hint is bool:
+        return True
+    if hint is UUID:
+        return uuid4()
+    if hint is datetime:
+        return datetime.now(timezone.utc)
+    if isinstance(hint, type) and issubclass(hint, enum.Enum):
+        return next(iter(hint))
+    if isinstance(hint, type) and dataclasses.is_dataclass(hint):
+        try:
+            field_hints = typing.get_type_hints(hint)
+        except Exception:  # noqa: BLE001 - build from the field's own note
+            field_hints = {}
+        kwargs: dict[str, object] = {}
+        for field in dataclasses.fields(hint):
+            has_default = (
+                field.default is not dataclasses.MISSING
+                or field.default_factory is not dataclasses.MISSING
+            )
+            if has_default:
+                continue
+            kwargs[field.name] = _sample(
+                field_hints.get(field.name, field.type), field.name, issue, network, depth + 1,
+            )
+        try:
+            return hint(**kwargs)  # type: ignore[operator]
+        except Exception:  # noqa: BLE001 - a value the type rejects falls back
+            return _call_values(network, issue).get(name, _real_argument(name, issue))
+    if isinstance(hint, str):
+        return _call_values(network, issue).get(name, _real_argument(name, issue))
+    return _call_values(network, issue).get(name, _real_argument(name, issue))
+
+
+_UNSHARED = object()
+
+
 def _reachable_args(
     method: object, network: str = "x.network", issue: object = None,
 ) -> tuple[list[object], dict[str, object]]:
-    """Present arguments, so a guard on None does not hide a later send.
+    """Present arguments of the port's own types, so a new method cannot be missed.
 
-    The values are the same kinds a real call passes. One permit covers the
+    The values are built from the port's annotations. One permit covers the
     context and the account. A type named ``_Arg`` is not among them.
     ``issue`` is the check factory. This module does not construct a permit.
     """
     shared = _call_values(network, issue)
+    hints = _parameter_hints(method)
     args: list[object] = []
     kwargs: dict[str, object] = {}
     for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
         if p.name == "self":
             continue
-        value = shared.get(p.name, _real_argument(p.name, issue))
+        hint = hints.get(p.name)
+        current = shared.get(p.name, _UNSHARED)
+        if hint is None or (current is not _UNSHARED and _result_matches(current, hint)):
+            value = current if current is not _UNSHARED else _real_argument(p.name, issue)
+        else:
+            value = _sample(hint, p.name, issue, network)
         if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
             args.append(value)
         elif p.kind is p.KEYWORD_ONLY:
@@ -560,6 +721,135 @@ def _outside_adapter(cls: type) -> bool:
     An outside module does not get that exception. A wired method has to answer.
     """
     return not cls.__module__.startswith("kazmax.modules.")
+
+
+class _RepeatedHeader(dict):
+    """A mapping that presents one header twice."""
+
+    def __init__(self) -> None:
+        super().__init__({"x-signature": "one"})
+
+    def items(self):  # type: ignore[override]
+        yield ("x-signature", "one")
+        yield ("x-signature", "two")
+
+    def __iter__(self):  # type: ignore[override]
+        yield "x-signature"
+        yield "x-signature"
+
+
+def _hostile_bodies() -> tuple[tuple[str, bytes], ...]:
+    """Bodies a webhook must survive. Each label is the case the check names."""
+    deep = (b"[" * 64) + (b"]" * 64)
+    huge = b'{"n": ' + (b"9" * 8000) + b"}"
+    return (
+        ("empty", b""),
+        ("not utf-8", b"\xff"),
+        ("wrong shape", b"[]"),
+        ("wrong shape", b'"nope"'),
+        ("wrong shape", b"1"),
+        ("wrong shape", b"null"),
+        ("wrong shape", b'{"a": []}'),
+        ("deep nesting", deep),
+        ("nul", b"\x00{}"),
+        ("lone surrogate", b'{"name": "\\ud800"}'),
+        ("oversized number", huge),
+    )
+
+
+def _call_parts(
+    method: object, values: dict[str, object], issue: object = None,
+) -> tuple[list[object], dict[str, object]]:
+    args: list[object] = []
+    kwargs: dict[str, object] = {}
+    for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
+        if p.name == "self":
+            continue
+        value = values[p.name] if p.name in values else _real_argument(p.name, issue)
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            args.append(value)
+        elif p.kind is p.KEYWORD_ONLY:
+            kwargs[p.name] = value
+    return args, kwargs
+
+
+def _call_method(loop: asyncio.AbstractEventLoop, method: object, values: dict[str, object],
+                 issue: object = None) -> object:
+    args, kwargs = _call_parts(method, values, issue)
+    result = method(*args, **kwargs)  # type: ignore[operator]
+    if inspect.isawaitable(result):
+        result = loop.run_until_complete(result)
+    return result
+
+
+def hostile_webhook_problems(
+    loop: asyncio.AbstractEventLoop,
+    verify: object,
+    receive: object,
+    where: str,
+    signed: Mapping[str, str] | None = None,
+    issue: object = None,
+) -> list[str]:
+    """Hostile bodies. Verification is false and does not raise.
+
+    An unsigned body is not parsed. After a signature that still verifies,
+    a malformed body is a typed refusal or an empty read, never an arbitrary
+    exception.
+    """
+    from kazmax.kernel.errors import KazmaXError
+
+    out: list[str] = []
+    cases: list[tuple[str, object, bytes]] = [
+        (label, {}, body) for label, body in _hostile_bodies()
+    ]
+    cases.append(("missing header", {}, b"{}"))
+    cases.append(("repeated header", _RepeatedHeader(), b"{}"))
+    for label, headers, body in cases:
+        try:
+            result = _call_method(loop, verify, {"headers": headers, "body": body, "query": {}}, issue)
+        except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
+            out.append(note(
+                "webhook_raised",
+                f"{where}.verify_webhook: a webhook check raised {type(exc).__name__} on {label}",
+            ))
+            continue
+        if result is not False:
+            out.append(
+                f"{where}.verify_webhook: accepted a hostile webhook ({label})"
+            )
+    if not signed or receive is None:
+        return out
+    for label, _headers, body in cases:
+        try:
+            accepted = _call_method(
+                loop, verify, {"headers": dict(signed), "body": body, "query": {}}, issue,
+            )
+        except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
+            out.append(note(
+                "webhook_raised",
+                f"{where}.verify_webhook: a webhook check raised {type(exc).__name__} on {label}",
+            ))
+            continue
+        if accepted is not True:
+            continue
+        try:
+            parsed = _call_method(
+                loop, receive, {"headers": dict(signed), "body": body, "query": {}}, issue,
+            )
+        except KazmaXError:
+            continue
+        except Exception as exc:  # noqa: BLE001 - a typed refusal, not an arbitrary exception
+            out.append(note(
+                "webhook_arbitrary",
+                f"{where}.receive: a signed malformed body raised {type(exc).__name__}, "
+                "an arbitrary exception",
+            ))
+        else:
+            if parsed not in ((), None):
+                out.append(
+                    f"{where}.receive: parsed a malformed signed body ({label})"
+                )
+    return out
 
 
 def _webhook_problems(
@@ -619,6 +909,39 @@ def _webhook_problems(
         if result is True:
             out.append(f"{where}.verify_webhook: accepted a webhook that was not signed")
     return out
+
+
+def _intake_mode(cls: type) -> str | None:
+    """``kinds.INTAKE`` when the module declares polling, stream, or webhook."""
+    package = cls.__module__.split(".adapters.", 1)[0]
+    try:
+        kinds = importlib.import_module(package + ".kinds")
+    except ImportError:
+        return None
+    intake = getattr(kinds, "INTAKE", None)
+    if intake in {"polling", "stream", "webhook"}:
+        return str(intake)
+    return None
+
+
+def _can_accept_webhook(method: object) -> bool:
+    """True when ``verify_webhook`` can return true. A constant false cannot.
+
+    A body that cannot be read is treated as able to accept. The check fails
+    closed. A polling module is not excused by skipping the signed fixture.
+    """
+    try:
+        source = textwrap.dedent(inspect.getsource(method))
+        tree = ast.parse(source)
+    except (OSError, TypeError, SyntaxError):
+        return True
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Return) or node.value is None:
+            continue
+        value = node.value
+        if not (isinstance(value, ast.Constant) and value.value is False):
+            return True
+    return False
 
 
 def _signed_fixture(cls: type) -> dict[str, object] | None:
@@ -941,6 +1264,7 @@ def stub_problems(
     """
     out = []
     loop = asyncio.new_event_loop()
+    registries = _check_registries()
     try:
         for cls in adapters:
             opt = options.get(getattr(cls, "option_id", ""))
@@ -950,10 +1274,18 @@ def stub_problems(
             where = f"{cls.__module__}:{cls.__qualname__}"
             http = _RecordingHttp()
             try:
-                inst = cls(_adapter_config(cls, http))
+                inst = cls(_adapter_config(cls, http), registries=registries)
             except TypeError:
                 try:
-                    inst = cls()
+                    inst = cls(_adapter_config(cls, http))
+                except TypeError:
+                    try:
+                        inst = cls()
+                    except Exception as exc:  # noqa: BLE001 - reported as a problem
+                        out.append(
+                            f"{where}: does not build with no arguments ({type(exc).__name__})"
+                        )
+                        continue
                 except Exception as exc:  # noqa: BLE001 - reported as a problem
                     out.append(f"{where}: does not build with no arguments ({type(exc).__name__})")
                     continue
@@ -1000,7 +1332,29 @@ def stub_problems(
                         out.extend(_pure_result_problems(cls, name, result))
                         if name == "verify_webhook":
                             out.extend(_webhook_problems(loop, method, where, issue))
-                            if wired:
+                            parser = getattr(inst, "receive", None)
+                            if parser is None:
+                                parser = getattr(inst, "parse_webhook", None)
+                            signed_headers = None
+                            if _intake_mode(cls) not in {"polling", "stream"} and wired:
+                                fixture = _signed_fixture(cls)
+                                headers = fixture.get("headers") if fixture else None
+                                if isinstance(headers, dict):
+                                    signed_headers = {
+                                        str(key): str(value) for key, value in headers.items()
+                                    }
+                            out.extend(hostile_webhook_problems(
+                                loop, method, parser, where, signed=signed_headers, issue=issue,
+                            ))
+                            intake = _intake_mode(cls)
+                            if intake in {"polling", "stream"}:
+                                if _can_accept_webhook(method):
+                                    out.append(note(
+                                        "accepts_webhook",
+                                        f"{where}.verify_webhook: intake is {intake}, "
+                                        "and a webhook was accepted",
+                                    ))
+                            elif wired:
                                 out.extend(_signed_webhook_problems(loop, method, where, cls))
                     elif not wired:
                         out.append(note(

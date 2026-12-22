@@ -55,6 +55,7 @@ Worked examples, recorded in [docs/08-modules.md](08-modules.md):
 
 Your module records its own floors the same way, in `kinds.py`, with the
 page and the date in the notes. A staff channel declares no floors (section 5).
+A staff channel declares no network id, no interaction kind and no floor.
 
 ## 3. Start from the template
 
@@ -691,7 +692,16 @@ be refused. `external_id`, when set, must come back from `receive` or
 `parse_webhook`. The channel starter shows the shape in
 [templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
 Built-in wired verifiers are proved the same way. Telegram's fixture is
-`kazmax.modules.channels.telegram.fixtures`.
+`kazmax.modules.channels.telegram.fixtures`. The check asks for
+`SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream
+module is not asked. If its `verify_webhook` can return true, the check
+refuses it: that module still accepts a webhook. The check also feeds
+`verify_webhook` an empty body, bytes that are not UTF-8, JSON of the
+wrong shape, deep nesting, a NUL, a lone surrogate, an oversized number,
+and a missing or repeated header. Verification answers false and does not
+raise. A body that is not signed is not parsed. After a valid signature,
+a malformed body is a typed refusal or an empty read, not an arbitrary
+exception.
 
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is
@@ -1125,10 +1135,11 @@ if __name__ == "guide_example":
     demo_setting_limit()
 ```
 
-The module check calls a wired method with no database. A wired method that
-reads a setting gets a stand-in reader from the adapter's `for_check` class
-method, which returns `{"settings": reader}`; without it the refusal fails the
-check.
+The module check calls a wired method with no database. It puts a stand-in
+reader in `config["settings"]`. The reader answers each declared `default`,
+and the check calls the wired methods again with the strictest value of
+each bounded setting (its `minimum`, or its `maximum` when it has no
+minimum). `for_check` may still supply other keys, such as a simulator.
 
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the
@@ -1258,9 +1269,11 @@ The command prints each step it finished, in English and Arabic: the
 module loaded, migrations applied on `kazmax-module-check`, row security
 checked as a non-superuser, the deletion behaviour proved (a network
 module only), and profiles validated. It does not print a step it
-skipped. If Docker or the image is not available, it exits non-zero and
-prints the problem in both languages. It does not print `No problems`
-for that run.
+skipped. If Docker is stopped, it prints one sentence in English and
+Arabic and does not report the module as faulty, and it does not print
+`No problems`. If the image is missing, it exits non-zero and prints
+that problem in both languages. It does not print `No problems` for
+that run.
 
 When every step that applies has finished and nothing was refused, the
 last line is `No problems. لا مشكلات.`
