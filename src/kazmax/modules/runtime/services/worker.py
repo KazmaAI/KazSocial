@@ -309,23 +309,26 @@ class RuntimeWorker:
 
     async def _serve(self, key: str, organisation: _Organisation, now: datetime) -> int:
         """One organisation's unit. Every call to it is inside this method's guard."""
-        if not organisation.units:
-            for account in await self._host.due_accounts(organisation.ctx):
-                blocked_until = self._blocked.get((key, str(account)))
-                if blocked_until is None or blocked_until <= now:
-                    organisation.units.append(account)
+        # Every due account joins the back of the queue each time, so one that
+        # is woken again and again cannot keep another's work waiting.
+        queued = {str(unit) for unit in organisation.units}
+        for account in await self._host.due_accounts(organisation.ctx):
+            blocked_until = self._blocked.get((key, str(account)))
+            if str(account) not in queued and (blocked_until is None or blocked_until <= now):
+                organisation.units.append(account)
         unit = organisation.units.popleft() if organisation.units else None
         try:
             done, retry_at = await self._run_unit(organisation.ctx, unit)
         except KillSwitchEngaged as exc:
-            organisation.units.appendleft(unit)
+            # To the back: the switch may be for this account alone.
+            self._requeue(organisation, unit)
             organisation.retry_at = now + timedelta(seconds=_STOPPED_RETRY_S)
             logger.warning(
                 "The worker keeps its work while the switch is engaged: %s", exc.scope,
             )
             return 0
         except Exception as exc:
-            organisation.units.appendleft(unit)
+            self._requeue(organisation, unit)
             organisation.failures += 1
             organisation.retry_at = now + timedelta(
                 seconds=self._failure_delay(organisation.failures),
@@ -338,6 +341,11 @@ class RuntimeWorker:
         if retry_at is None:
             organisation.failures = 0
         return done
+
+    def _requeue(self, organisation: _Organisation, unit) -> None:
+        """A unit that did not run goes to the back, once: a wake may have queued it."""
+        if unit not in organisation.units:
+            organisation.units.append(unit)
 
     def _failure_delay(self, failures: int) -> float:
         """An increasing wait for repeated failures: 5, 10, 20, ... up to five minutes."""

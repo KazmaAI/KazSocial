@@ -549,3 +549,38 @@ def test_a_real_send_cut_off_by_the_deadline_is_not_repeated(ready, monkeypatch)
                 await world.sender._conn.close()
 
     run(scenario())
+
+
+# -- 6: one account does not starve another ----------------------------------------
+
+
+@pytest.mark.parametrize("failing", [False, True])
+def test_a_woken_or_failing_account_does_not_starve_another(failing) -> None:
+    """Steady wakes on A: 188 units for A, none for B, which had due work."""
+
+    async def scenario() -> None:
+        ctx = _ctx()
+        now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+        ran: list[str] = []
+
+        class _Two(_WorkHost):
+            async def due_accounts(self, ctx):
+                return ("B",)
+
+            async def drain(self, ctx, account, *, lease_s: float = 60.0) -> int:
+                ran.append(account)
+                if account == "A":
+                    worker.wake(ctx, "A")
+                    if failing:
+                        raise RuntimeError("made-up failure")
+                return 1
+
+        worker = RuntimeWorker(_Two(), _NoFlows(), clock=lambda: now)
+        worker.wake(ctx, "A")
+        for _ in range(20):
+            await worker.pass_once()
+            now += timedelta(seconds=600)
+        counts = Counter(ran)
+        assert counts["B"] >= 8 and counts["A"] >= 8, counts
+
+    asyncio.run(scenario())
