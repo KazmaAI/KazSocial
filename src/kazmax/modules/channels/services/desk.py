@@ -160,6 +160,15 @@ def is_link_request(message) -> bool:
     return link_code(message) is not None
 
 
+def _require_text(version) -> None:
+    """A draft erased with its source has no text: no request and no card for it."""
+    if not str(version.text).strip():
+        raise PolicyRefused(
+            "The source of this draft was erased. مُحي مصدر هذه المسودة.",
+            policy_id="approval.source_erased",
+        )
+
+
 class ApprovalDesk:
     """Links a member with a one-time code, sends a card, and accepts it."""
 
@@ -235,6 +244,7 @@ class ApprovalDesk:
         Nothing here names an action of its own.
         """
         await self._require_open(ctx)
+        _require_text(version)
         if self._effects is None:
             raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
         await self._require_clear(ctx, self._effects, interaction)
@@ -254,6 +264,7 @@ class ApprovalDesk:
         """
         if self._effects is None:
             raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
+        _require_text(version)
         effects = self._effects
         delivered = []
         for link in await self._links(ctx):

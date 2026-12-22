@@ -1,0 +1,240 @@
+"""A person's words do not outlive the person, the content, the expiry or an opt-out.
+
+The review's failure: a private message was answered by a draft that quoted
+it, and after the person was deleted the draft and the approval card kept the
+quote. The first test holds the declared decision for every text column in
+tests/text_columns.toml; the others run the erasure against a waiting reply.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.ids import new_id
+from kazmax.kernel.loader import find_builtin
+from kazmax.kernel.registry import table_owners
+from kazmax.modules.conversations.ports import DraftVersion
+
+import test_runtime_repair as repair
+from test_runtime_repair import ready, run  # noqa: F401  (ready is the fixture)
+
+TABLE = Path(__file__).with_name("text_columns.toml")
+_TEXT_TYPES = ("text", "ARRAY", "jsonb", "json", "bytea", "character varying", "character",
+               "USER-DEFINED")
+_QUOTE = "You wrote: my made-up secret. Here is the answer."
+
+
+def _declared() -> tuple[dict, set[str]]:
+    data = tomllib.loads(TABLE.read_text(encoding="utf-8"))
+    other = {
+        f"{table}.{item.split('=')[0]}"
+        for table, items in data["other"].items() for item in items.split()
+    }
+    return data["words"], other
+
+
+def test_every_words_column_names_all_four_clearings() -> None:
+    words, other = _declared()
+    assert not set(words) & other
+    for column, rules in words.items():
+        assert set(rules) == {"content", "person", "expiry", "opt_out"}, column
+        for rule in rules.values():
+            assert rule.split(":")[0] in {"cleared", "removed", "kept", "gap"}, column
+
+
+def test_every_text_column_has_a_declared_decision(ready: SimpleNamespace) -> None:
+    run(_columns(ready))
+
+
+async def _columns(ready: SimpleNamespace) -> None:
+    types = ", ".join(f"'{name}'" for name in _TEXT_TYPES)
+    found = await ready.migrator.fetch_text(
+        "select string_agg(c.table_name || '.' || c.column_name, ' ') "
+        "from information_schema.columns c join information_schema.tables t "
+        "on t.table_schema = c.table_schema and t.table_name = c.table_name "
+        "and t.table_type = 'BASE TABLE' "
+        f"where c.table_schema = 'public' and c.data_type in ({types})"
+    )
+    owned = set(table_owners(find_builtin()))
+    columns = {name for name in found.split() if name.split(".")[0] in owned}
+    words, other = _declared()
+    declared = set(words) | other
+    assert sorted(columns - declared) == [], "a new text column needs a decision"
+    assert sorted(declared - columns) == [], "a declared column no longer exists"
+
+
+# -- the waiting reply -------------------------------------------------------
+
+
+async def _case(ready, *, private: bool = False):
+    """A reply waiting for approval, with a delivered card that quotes the person."""
+    world = await repair._resume_org(ready, hold=False)
+    case = await repair._waiting_reply(ready, world, "erase", _QUOTE)
+    if private:
+        await ready.migrator.execute(
+            "update conv_interactions set visibility = 'private', "
+            "text = 'my made-up secret', text_expires_at = now() + interval '1 day' "
+            f"where id = '{case['interaction']}'"
+        )
+    await ready.migrator.execute(
+        "insert into channel_messages (id, tenant_id, connection_id, direction, "
+        "external_chat_id, member_id, kind, body, approval_request_id) values "
+        f"('{new_id()}', '{repair._RESUME_TENANT}', '{world.connection}', 'outbound', 'chat', "
+        f"'{world.member}', 'card', '{_QUOTE}', '{case['request']}')"
+    )
+    return world, case
+
+
+async def _state(ready, case) -> dict[str, str]:
+    value = ready.migrator.fetch_text
+    return {
+        "draft": await value(
+            f"select text from conv_draft_versions where draft_id = '{case['draft']}'"),
+        "card": await value(
+            "select coalesce(body, '') from channel_messages "
+            f"where approval_request_id = '{case['request']}'"),
+        "state": await value(f"select state from conv_drafts where id = '{case['draft']}'"),
+        "request": await repair._request_state(ready, case["request"]),
+        "digest": await value(
+            f"select subject_digest from approval_requests where id = '{case['request']}'"),
+    }
+
+
+async def _tombstone(ready, subject: str, external: str) -> None:
+    account = await ready.migrator.fetch_text(
+        "select id::text from conv_accounts "
+        f"where tenant_id = '{repair._RESUME_TENANT}' and external_id = 'acct-erase'")
+    await ready.migrator.execute(
+        "insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject, "
+        f"kind, network_at) values ('{new_id()}', '{repair._RESUME_TENANT}', '{account}', "
+        f"'{external}', '{subject}', 'deleted', now())")
+
+
+async def _press_and_run(world, case) -> None:
+    world.channel.press(f"approve:{case['card']}")
+    await world.desk.receive(world.ctx, {}, b"{}")
+    await repair._work(world.ctx, world.host, world.flows)
+
+
+def _assert_erased(state: dict[str, str]) -> None:
+    assert state["draft"] == ""
+    assert state["card"] == ""
+    assert state["state"] == "discarded"
+    assert state["request"] == "cancelled"
+    assert state["digest"], "the digest stays as proof"
+
+
+async def _assert_refused(ready, world, case) -> None:
+    await _press_and_run(world, case)
+    assert world.sender.sent == []
+    # A network deletion removes the run itself; the other causes end it refused.
+    assert await repair._run_state(ready, case["run"]) in ("", "refused")
+    # A later write keeps its row without the words.
+    await world.store.add_version(world.ctx, DraftVersion(
+        id=new_id(), draft_id=case["draft"], number=2, text=_QUOTE, language="en",
+        written_at=datetime.now(timezone.utc), by_agent=True, note=_QUOTE,
+    ))
+    written = await ready.migrator.fetch_text(
+        "select text || note from conv_draft_versions "
+        f"where draft_id = '{case['draft']}' and number = 2")
+    assert written == ""
+
+
+@pytest.mark.parametrize("subject", ["person", "content"])
+def test_a_network_deletion_erases_the_draft_and_the_card(ready, subject: str) -> None:
+    async def body() -> None:
+        world, case = await _case(ready)
+        await _tombstone(ready, subject, "person-erase" if subject == "person" else "post-erase")
+        _assert_erased(await _state(ready, case))
+        await _assert_refused(ready, world, case)
+
+    run(body())
+
+
+def test_removing_the_person_row_erases_the_draft(ready) -> None:
+    async def body() -> None:
+        _world, case = await _case(ready)
+        await ready.migrator.execute(f"delete from conv_people where id = '{case['person']}'")
+        _assert_erased(await _state(ready, case))
+
+    run(body())
+
+
+def test_an_expired_private_text_erases_what_was_made_from_it(ready) -> None:
+    async def body() -> None:
+        world, case = await _case(ready, private=True)
+        # A handled reply already emptied the source. Only its expiry is left.
+        await world.store.release_interaction_text(world.ctx, case["interaction"])
+        assert await world.store.clear_expired_private_text(world.ctx) == 0
+        assert (await _state(ready, case))["draft"] == _QUOTE
+        await ready.migrator.execute(
+            "update conv_interactions set text_expires_at = now() - interval '1 second' "
+            f"where id = '{case['interaction']}'")
+        await world.store.clear_expired_private_text(world.ctx)
+        _assert_erased(await _state(ready, case))
+        await _assert_refused(ready, world, case)
+
+    run(body())
+
+
+def test_an_opt_out_erases_the_private_words_and_what_was_made_from_them(ready) -> None:
+    async def body() -> None:
+        world, case = await _case(ready, private=True)
+        await ready.migrator.execute(
+            f"update conv_people set tags = array['never_reply'] where id = '{case['person']}'")
+        _assert_erased(await _state(ready, case))
+        assert await ready.migrator.fetch_text(
+            f"select text from conv_interactions where id = '{case['interaction']}'") == ""
+        await _assert_refused(ready, world, case)
+
+    run(body())
+
+
+def test_a_legal_hold_keeps_the_text_and_still_refuses_the_send(ready) -> None:
+    async def body() -> None:
+        world, case = await _case(ready, private=True)
+        hold = new_id()
+        await ready.migrator.execute(
+            "insert into legal_holds (id, tenant_id, name, reason, data_classes) values "
+            f"('{hold}', '{repair._RESUME_TENANT}', 'h', 'r', "
+            "array['drafts', 'chat_messages', 'private_messages'])")
+        await ready.migrator.execute(
+            f"update conv_people set tags = array['never_reply'] where id = '{case['person']}'")
+        state = await _state(ready, case)
+        assert state["draft"] == _QUOTE and state["card"] == _QUOTE
+        assert state["state"] == "discarded" and state["request"] == "cancelled"
+        await _press_and_run(world, case)
+        assert world.sender.sent == []
+        # A network's own deletion is not held.
+        await _tombstone(ready, "person", "person-erase")
+        _assert_erased(await _state(ready, case))
+
+    run(body())
+
+
+def test_a_send_that_slips_past_the_checks_is_refused_at_the_publication(ready) -> None:
+    async def body() -> None:
+        world, case = await _case(ready)
+        await ready.migrator.execute(
+            "update conv_drafts set source_erased_at = now(), source_erased_cause = 'expired' "
+            f"where id = '{case['draft']}'")
+        from kazmax.kernel.errors import RefusedBeforeEffect
+        from kazmax.modules.conversations.ports import Publication, PublicationState
+
+        with pytest.raises(RefusedBeforeEffect):
+            await world.store.record_publication(world.ctx, Publication(
+                id=new_id(), account_id=case["account"], action="conversations.reply",
+                state=PublicationState.PENDING, created_at=datetime.now(timezone.utc),
+                draft_id=case["draft"],
+            ))
+        with pytest.raises(PolicyRefused):
+            await world.desk.send_card(
+                world.ctx, None, case["request"], None, SimpleNamespace(text=""))
+
+    run(body())
