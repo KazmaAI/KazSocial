@@ -6,6 +6,10 @@ is bounded: at least one second, at most five minutes.
 
 ``runtime.worker.units`` is how many organisations' units run together. Never
 more than the database pool can serve; the composition lowers it to that.
+
+``runtime.worker.maintenance_s`` is how often each organisation's housekeeping
+runs (clearing expired private text). A failure is retried on its own
+increasing wait and never holds back the organisation's work.
 """
 
 from __future__ import annotations
@@ -43,6 +47,15 @@ SETTINGS: tuple[Setting, ...] = (
         minimum=1,
         maximum=32,
     ),
+    Setting(
+        "runtime.worker.maintenance_s",
+        Bilingual("Worker housekeeping interval", "فترة صيانة العامل"),
+        "How often each organisation's housekeeping runs (clearing expired "
+        "private text). A failure is retried on its own increasing wait and "
+        "never holds back the organisation's work.",
+        minimum=1,
+        maximum=3600,
+    ),
 )
 
 IDLE_SETTING = "runtime.worker.idle_s"
@@ -54,6 +67,11 @@ UNITS_SETTING = "runtime.worker.units"
 UNITS_MIN = 1
 UNITS_MAX = 32
 UNITS_DEFAULT = 4
+
+MAINTENANCE_SETTING = "runtime.worker.maintenance_s"
+MAINTENANCE_MIN_S = 1.0
+MAINTENANCE_MAX_S = 3600.0
+MAINTENANCE_DEFAULT_S = 60.0
 
 
 def idle_seconds(value: object = None) -> float:
@@ -72,3 +90,14 @@ def units_at_once(value: object = None) -> int:
     except (TypeError, ValueError):
         units = UNITS_DEFAULT
     return min(max(units, UNITS_MIN), UNITS_MAX)
+
+
+def maintenance_seconds(value: object = None) -> float:
+    """The housekeeping interval, kept between the declared minimum and maximum."""
+    try:
+        seconds = (
+            MAINTENANCE_DEFAULT_S if value is None else float(value)  # type: ignore[arg-type]
+        )
+    except (TypeError, ValueError):
+        seconds = MAINTENANCE_DEFAULT_S
+    return min(max(seconds, MAINTENANCE_MIN_S), MAINTENANCE_MAX_S)

@@ -3543,6 +3543,50 @@ def test_the_cleanup_job_clears_only_expired_text_without_consent(ready: SimpleN
     run(_job_clears_expired(ready))
 
 
+def test_the_composition_clears_an_expired_private_text(ready: SimpleNamespace) -> None:
+    """Second 16: the real composition, started against Postgres, clears the text."""
+    run(_composition_clears(ready))
+
+
+async def _composition_clears(ready: SimpleNamespace) -> None:
+    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazmax.modules.security.adapters.http import PinnedHttpClient
+
+    ctx, store = await _skip_org(ready, _READ_TENANT, _READ_WORKSPACE, "keep-read")
+    now = datetime.now(timezone.utc)
+    account = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-compose-{uuid4().hex[:6]}",
+        handle="compose", status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    external = f"compose-{uuid4().hex[:8]}"
+    interaction_id = await _private_intake(store, ctx, account, external, "private words", now)
+    await _age_private_text(ready, interaction_id)
+    assert (await _stored_row(ready, ctx, external))["text"] == "private words"
+
+    # The whole runtime from the supported composition. No reply is drafted,
+    # so the model is never asked; the worker's housekeeping is what runs.
+    runtime = build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries,
+        modules=ready.started.modules, secrets=ready.vault,
+        models=SimpleNamespace(), policies=_Rules(), moderation=_Rules(),
+        http=PinnedHttpClient(), allow_private=True,
+    ))
+    await runtime.start()
+    try:
+        deadline = asyncio.get_running_loop().time() + 60
+        while True:
+            row = await _stored_row(ready, ctx, external)
+            if row["text"] == "":
+                break
+            assert asyncio.get_running_loop().time() < deadline, (
+                "the started composition did not clear the expired private text"
+            )
+            await asyncio.sleep(0.1)
+    finally:
+        await runtime.stop()
+
+
 def test_immediate_removal_stores_the_interaction_and_not_the_text(ready: SimpleNamespace) -> None:
     """A cap of 0 days is immediate removal. Intake must not fail by asking for one day."""
     run(_immediate_removal(ready))

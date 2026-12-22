@@ -1039,6 +1039,71 @@ def test_a_unit_stops_at_its_time_budget() -> None:
     run(scenario())
 
 
+def test_a_failing_housekeeping_does_not_hold_back_the_organisations_work(caplog) -> None:
+    """The review: with a failing clean-up, three passes drained 0 units instead of 3."""
+
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        attempts: list[datetime] = []
+
+        async def maintenance(ctx) -> int:
+            del ctx
+            attempts.append(clock.now)
+            raise RuntimeError("the clean-up failed on a private word")
+
+        worker = RuntimeWorker(host, flows, clock=clock, maintenance=maintenance)
+        ctx = _ctx()
+        for number in range(3):
+            worker.wake(ctx, f"work-{number}")
+        for _ in range(3):
+            await worker.pass_once()
+        assert len(host.drained) == 3, "a broken clean-up stopped the organisation's replies"
+        organisation = worker._organisations[str(ctx.tenant_id)]
+        assert organisation.retry_at is None, "the clean-up set the organisation aside"
+        assert organisation.failures == 0
+        assert attempts == [clock.now]
+        clock.advance(5)
+        await worker.pass_once()
+        assert len(attempts) == 2
+        clock.advance(5)
+        await worker.pass_once()
+        assert len(attempts) == 2, "the second wait is not longer than the first"
+        clock.advance(5)
+        await worker.pass_once()
+        assert len(attempts) == 3
+
+    run(scenario())
+    assert "RuntimeError" in caplog.text
+    assert "private word" not in caplog.text, "the log carried the failure's private text"
+
+
+def test_housekeeping_is_not_held_back_by_the_stop_switch() -> None:
+    async def scenario() -> None:
+        clock = _Clock()
+        host, flows = _Host(), _Flows()
+        ran: list[str] = []
+
+        async def maintenance(ctx) -> int:
+            ran.append(str(ctx.tenant_id))
+            return 1
+
+        worker = RuntimeWorker(host, flows, clock=clock, maintenance=maintenance)
+        ctx = _ctx()
+        host.stop_switch = {str(ctx.tenant_id)}
+        worker.wake(ctx, "stopped-1")
+        await worker.pass_once()
+        assert ran == [str(ctx.tenant_id)], "the switch held the housekeeping back"
+        assert host.drained == []
+        organisation = worker._organisations[str(ctx.tenant_id)]
+        assert organisation.retry_at == clock.now + timedelta(seconds=5)
+        clock.advance(60)
+        await worker.pass_once()
+        assert len(ran) == 2
+
+    run(scenario())
+
+
 def test_start_runs_the_private_text_cleanup() -> None:
     """Second 16: the worker, started, clears expired private text; no request path does."""
     from kazmax.modules.conversations.services.private import PrivateTextService

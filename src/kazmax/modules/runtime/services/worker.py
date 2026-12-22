@@ -22,9 +22,12 @@ Contract:
 * ``stop()`` runs no new unit. It waits a bounded time for the current unit,
   then cancels it and gives its claim back.
 
-A unit also runs the maintenance job the worker was given, once per
-organisation (the runtime passes the clearing of expired private text), so no
-request path does that work.
+A pass also runs the maintenance job the worker was given for each
+organisation, on its own interval (``runtime.worker.maintenance_s``), so no
+request path does that work. Housekeeping fails on its own: a failure is
+logged by its type only, retried on its own increasing wait, and it never
+holds back the organisation's work, nor is it held back by that work or by
+the stop switch.
 
 Every organisation is served on its own: a failure in one sets it aside with
 an increasing delay and the pass goes on with the rest.
@@ -76,15 +79,27 @@ class _Organisation:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
+@dataclass
+class _Housekeeping:
+    """One organisation's housekeeping: when it may run again, and its failures."""
+
+    at: datetime | None = None
+    failures: int = 0
+
+
 class RuntimeWorker:
     """The only place stored work is handed on: completions, cards and intake."""
 
     def __init__(
         self, host, flows, *, organisations=(), clock=None, lease_s: float = 60.0,
         tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S, idle_s: float | None = None,
-        max_units: int | None = None, maintenance=None,
+        max_units: int | None = None, maintenance=None, maintenance_s: float | None = None,
     ) -> None:
-        from kazmax.modules.runtime.settings import idle_seconds, units_at_once
+        from kazmax.modules.runtime.settings import (
+            idle_seconds,
+            maintenance_seconds,
+            units_at_once,
+        )
 
         self._host = host
         self._flows = flows
@@ -95,8 +110,11 @@ class RuntimeWorker:
         self._idle_s = idle_seconds(idle_s)
         self._max_units = int(units_at_once(max_units))
         #: Periodic housekeeping of one organisation, such as clearing expired
-        #: private text. It runs in the unit, so a request path never does it.
+        #: private text, and how often it runs. It runs in a pass, never in a
+        #: request path, and its failures stay its own.
         self._maintenance = maintenance
+        self._maintenance_s = maintenance_seconds(maintenance_s)
+        self._housekeeping: dict[str, _Housekeeping] = {}
         self._organisations: dict[str, _Organisation] = {}
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
@@ -157,6 +175,7 @@ class RuntimeWorker:
         """
         await self._discover()
         now = self._clock()
+        await self._run_housekeeping(now)
         ready: list[tuple[str, _Organisation]] = []
         for key in list(self._order):
             organisation = self._organisations.get(key)
@@ -249,12 +268,43 @@ class RuntimeWorker:
         """An increasing wait for repeated failures: 5, 10, 20, ... up to five minutes."""
         return min(_FAILED_RETRY_S * 2.0 ** max(failures - 1, 0), _FAILED_RETRY_MAX_S)
 
+    async def _run_housekeeping(self, now: datetime) -> int:
+        """Run each organisation's housekeeping when its own interval is due.
+
+        It is separate from the organisation's unit: its failure is logged by
+        type only, retried on its own increasing wait, and never changes the
+        organisation's retry or failure count. It runs whatever the unit's
+        state, the stop switch included.
+        """
+        if self._maintenance is None:
+            return 0
+        done = 0
+        for key, organisation in list(self._organisations.items()):
+            state = self._housekeeping.get(key)
+            if state is None:
+                state = _Housekeeping()
+                self._housekeeping[key] = state
+            if state.at is not None and now < state.at:
+                continue
+            # Claim the slot before the call, so a second pass does not overlap it.
+            state.at = now + timedelta(seconds=self._maintenance_s)
+            try:
+                done += int(await self._maintenance(organisation.ctx) or 0)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # housekeeping fails on its own, never the unit's
+                state.failures += 1
+                state.at = now + timedelta(seconds=self._failure_delay(state.failures))
+                logger.warning(
+                    "The worker's housekeeping failed: %s", type(exc).__name__,
+                )
+                continue
+            state.failures = 0
+        return done
+
     async def _run_unit(self, ctx, account_id) -> tuple[int, datetime | None]:
         """One bounded unit. Returns what it ran and when it may run again."""
         done = 0
-        if self._maintenance is not None:
-            # Housekeeping runs in the worker, never in a request path.
-            done += int(await self._maintenance(ctx) or 0)
         resume = getattr(self._flows, "_resume_completed", None)
         if resume is not None:
             done += int(await resume(ctx) or 0)
@@ -275,6 +325,10 @@ class RuntimeWorker:
         soon = now + timedelta(seconds=_MIN_RETRY_S)
         for key, organisation in self._organisations.items():
             candidates = [organisation.retry_at]
+            housekeeping = self._housekeeping.get(key)
+            if housekeeping is not None:
+                # Housekeeping has its own interval, whatever the unit's state.
+                candidates.append(housekeeping.at)
             if organisation.units:
                 # Queued work is ready now: a closed account does not hold it.
                 candidates.append(soon)

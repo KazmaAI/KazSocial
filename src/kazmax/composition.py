@@ -88,6 +88,9 @@ class RuntimeNeeds:
     lease_s: float = 60.0
     #: The worker's bounded idle check (``runtime.worker.idle_s``).
     idle_s: float | None = None
+    #: How often each organisation's housekeeping runs
+    #: (``runtime.worker.maintenance_s``).
+    maintenance_s: float | None = None
     #: How many organisations' units run together (``runtime.worker.units``),
     #: lowered to the database pool's limit.
     max_units: int | None = None
@@ -371,8 +374,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,
         tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
-        max_units=_unit_bound(needs),
-        maintenance=maintenance.clear_expired_private_text,
+        max_units=_unit_bound(needs), maintenance=maintenance.clear_expired_private_text,
+        maintenance_s=needs.maintenance_s,
     )
     holder.append(worker)
     return Runtime(
