@@ -1053,6 +1053,99 @@ def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
     assert any("a wired method raised RuntimeError" in item for item in found), found
 
 
+def test_a_wired_verifier_that_rejects_every_request_is_refused(tmp_path: Path) -> None:
+    """A wired verifier has to accept a signature its own module can show."""
+    package = "kx_webhook_never"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("verify_webhook" in item and "signed" in item for item in found), found
+
+
+def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
+    """The module's fixture is accepted, and a changed body, secret or time is not."""
+    package = "kx_webhook_owned"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "import hashlib\n"
+        "import hmac\n"
+        "import json\n"
+        "from datetime import datetime, timezone\n"
+        "\n"
+        "from kazmax.modules.conversations.ports import (\n"
+        "    NetworkId, ReceivedInteraction, Visibility,\n"
+        ")\n"
+        "\n"
+        "_SECRET = \"harbour-secret\"\n"
+        "_BODY = b'{\"id\": \"made-up-1\", \"text\": \"hello\"}'\n"
+        "_TIME = \"1700000000\"\n"
+        "_MAC = hmac.new(\n"
+        "    _SECRET.encode(), _TIME.encode() + b\".\" + _BODY, hashlib.sha256,\n"
+        ").hexdigest()\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"body\": _BODY,\n"
+        "    \"timestamp\": _TIME,\n"
+        "    \"headers\": {\"x-signature\": _MAC, \"x-timestamp\": _TIME},\n"
+        "    \"external_id\": \"made-up-1\",\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    stamp = str((headers or {}).get(\"x-timestamp\") or \"\")\n"
+        "    try:\n"
+        "        seen = int(stamp)\n"
+        "        now = int(config.get(\"now\") or 0)\n"
+        "    except (TypeError, ValueError):\n"
+        "        return False\n"
+        "    if abs(now - seen) > 300:\n"
+        "        return False\n"
+        "    secret = str(config.get(\"secret\") or \"\")\n"
+        "    mac = hmac.new(\n"
+        "        secret.encode(), stamp.encode() + b\".\" + bytes(body), hashlib.sha256,\n"
+        "    ).hexdigest()\n"
+        "    offered = str((headers or {}).get(\"x-signature\") or \"\")\n"
+        "    if len(mac) != len(offered):\n"
+        "        return False\n"
+        "    return hmac.compare_digest(mac, offered)\n"
+        "\n"
+        "def event(body: bytes) -> ReceivedInteraction:\n"
+        "    payload = json.loads(body.decode())\n"
+        "    return ReceivedInteraction(\n"
+        "        network=NetworkId(\"sample.network\"),\n"
+        "        external_account_id=\"harbour-account\",\n"
+        "        kind=\"sample.private_note\",\n"
+        "        external_id=str(payload[\"id\"]),\n"
+        "        external_user_id=\"person-harbour\",\n"
+        "        occurred_at=datetime.now(timezone.utc),\n"
+        "        visibility=Visibility.PUBLIC,\n"
+        "        text=str(payload.get(\"text\") or \"\"),\n"
+        "    )\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    text = text.replace(
+        "    async def receive(self, headers, body):\n        return ()",
+        "    async def receive(self, headers, body):\n"
+        "        from ..fixtures import event\n"
+        "        return (event(body),)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("verify_webhook" in item for item in found), found
+
+
 def test_a_verifier_that_accepts_any_body_is_refused(tmp_path: Path) -> None:
     _network(tmp_path, "kx_webhook_open")
     adapter = tmp_path / "kx_webhook_open" / "adapters" / "network.py"

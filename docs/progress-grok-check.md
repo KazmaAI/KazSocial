@@ -7,8 +7,7 @@ docs/09-progress.md or docs/08-modules.md.
 
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
-The X contract failure is fixed in the commit that supplies `for_check`.
-Third 25 is next. The settlement table has no new row for that fix.
+The X contract failure is fixed. Third 25 is committed. Third 26 is next.
 
 ## What was built
 
@@ -116,6 +115,7 @@ not regenerated.
 | Third 22 | settled | test_a_plugin_that_claims_another_modules_action_is_refused |
 | Third 23 | settled | test_an_advertised_action_without_a_binding_is_refused, test_a_reply_bound_to_a_person_is_refused, test_a_publish_bound_to_an_external_id_is_refused |
 | Third 24 | settled | test_a_wired_reply_that_raises_for_its_own_action_is_refused, test_a_wired_card_that_returns_nothing_is_refused, test_a_wired_card_without_an_external_id_is_refused |
+| Third 25 | settled | test_a_wired_verifier_that_rejects_every_request_is_refused |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -217,12 +217,28 @@ is not swallowed, and `networks.x` is not exempt.
 `python -m kazmax.testing` passed for `bluesky.network`, `slack.channel` and
 `discord.channel`, and failed for `mastodon.network`. No settlement row.
 
-## Where the next starts
+### Third 25 — a wired verifier accepts the module's own signature
 
-Third 25. A verifier that returns False for every request passes. Require
-a module-owned signed fixture: accept it, reject an altered body, a wrong
-secret and a stale time, and parse the event. The result must be a real
-boolean.
+Commit: the commit that reads `fixtures.SIGNED_WEBHOOK`.
+
+A wired `verify_webhook` on an outside module needs `fixtures.SIGNED_WEBHOOK`:
+the secret, the body, the timestamp and the headers. The check accepts that
+request, refuses an altered body, a wrong secret and a stale time, and reads
+the fixture's external id back from `receive` or `parse_webhook`. The result
+has to be a boolean. A method that is not wired keeps the rejection cases
+only, so a network with no inbound signature still returns false.
+
+Choice: the requirement follows the method being wired, and it applies to an
+outside module. A built-in class can stay wired while `verify_webhook` is the
+closed false answer. Slack, Discord and Bluesky do not mark that method
+wired, so they keep passing without a fixture.
+
+The new test failed first. The check returned no problems.
+`test_conformance.py` and `test_outside_conformance.py` passed. Gates passed
+(gates 37, kernel gates 41, settlement 3, doc paths 5). Bluesky, Slack and
+Discord passed `python -m kazmax.testing`. Mastodon failed it.
+
+## Where the next starts
 
 Third 26. The deletion proof treats any insert error as protection, and
 it skips every column ending in `_ref` and every foreign-key column. No
