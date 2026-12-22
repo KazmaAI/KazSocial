@@ -782,6 +782,56 @@ def test_a_publish_bound_to_an_external_id_is_refused(tmp_path: Path) -> None:
     ), found
 
 
+@pytest.mark.parametrize("role", ["person", "conversation"])
+def test_a_private_send_may_address_the_person_or_the_thread(tmp_path: Path, role: str) -> None:
+    """The guide lets an adapter bind either role: X and Bluesky address a person."""
+    name = f"kx_bind_private_{role}"
+    _network(tmp_path, name)
+    _actions(tmp_path, name, action="conversations.send_private", method="send_private", role=role)
+    module, installed = _load(tmp_path, name, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("does not match role" in item for item in found), found
+
+
+@pytest.mark.parametrize(
+    ("status", "anchor", "refused"),
+    [
+        ("STUB", "kinds:ACTION_KINDS", False),
+        ("WIRED", "kinds:ACTION_KINDS", True),
+        ("STUB", "adapters.network:SampleNetwork", True),
+    ],
+)
+def test_only_an_action_declared_for_later_may_lack_a_binding(
+    tmp_path: Path, status: str, anchor: str, refused: bool,
+) -> None:
+    """A stub anchored at its declaration offers no method yet. The others do."""
+    name = f"kx_later_{status.lower()}_{anchor.split('.')[0].split(':')[0]}"
+    _network(tmp_path, name)
+    kinds = tmp_path / name / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + "\nACTION_KINDS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n"
+        + "PUBLIC_ACTIONS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n"
+        + "ACTION_METHODS = ()\n",
+        encoding="utf-8",
+    )
+    options = tmp_path / name / "options.py"
+    options.write_text(
+        "from kazmax.kernel.options import Status\n"
+        + options.read_text(encoding="utf-8").replace(
+            ")\n",
+            "    Option(\"sample.publish\", \"sample.network\", B(\"Publish\", \"نشر\"),\n"
+            f"           \"py:{name}.{anchor}\", status=Status.{status},\n"
+            "           action=\"sample.publish\"),\n)\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, name, "sample.network")
+    found = network_problems(module, installed)
+    assert any("sample.publish has no binding" in item for item in found) is refused, found
+
+
 def test_a_role_that_does_not_match_the_method_is_refused(tmp_path: Path) -> None:
     """in_reply_to passes the interaction id. publish does not take it."""
     _network(tmp_path, "kx_bind_sig")
