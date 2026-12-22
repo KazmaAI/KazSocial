@@ -193,11 +193,20 @@ from the root and pass the package path (from inside the package, pass
 ```
 
 Publish a wheel from that directory and install the wheel, not the
-checkout, into a clean environment:
+checkout, into a clean environment. `--no-build-isolation` uses the build
+backend already installed, so install it first: `setuptools>=68`, the one
+the starter declares. Build the channel too; its distribution and id differ.
 
 ```text
+.venv\Scripts\python.exe -m pip install "setuptools>=68"
 .venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river
-.venv\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+.venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river-channel
+python -m venv .clean
+.clean\Scripts\python.exe -m pip install -e .
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_channel-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m kazmax.testing river.network
+.clean\Scripts\python.exe -m kazmax.testing riverch.channel
 ```
 
 The wheel must contain `module.toml`, the SQL files and the profile
@@ -471,8 +480,9 @@ from a platform event to a flow run:
    the new cursor in one transaction. A committed cursor never skips
    unfinished work: a model failure releases that row and the rest of the
    batch still runs.
-6. Each pending row runs the matching flows, which draft, ask the governor,
-   and dispatch the action through the effect journal.
+6. Each pending row runs the first matching flow, in the store's priority
+   order. The flow drafts, asks the governor, and dispatches the action
+   through the effect journal.
 
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
@@ -666,8 +676,12 @@ KazmaX then calls `EffectService.perform`. That call checks the stop-all
 switch, journals the intent, runs your action, and records the outcome.
 An unknown outcome is not retried. Your module implements the action.
 Until `reconcile` is wired it raises `NotWired`. When it is wired it
-returns `EffectResult`, and `outcome` may be `unknown`. The action does
-not build a permit. It checks the one KazmaX passed with `Permit.allows`:
+returns `EffectResult`, and `outcome` may be `unknown`. A reconcile answer
+enters the journal only through
+`journal_reconciliation(result, checked_by=...)` in
+`kazmax.modules.effects.ports`: `done` happened, `refused` did not, and
+`unknown` still cannot tell and is never a reason to send again. The action
+does not build a permit. It checks the one KazmaX passed with `Permit.allows`:
 
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:

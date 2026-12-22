@@ -171,11 +171,20 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pytest river-channel
 ```
 
-انشر عجلة من ذلك المجلد وثبّت العجلة، لا نسخة العمل، في بيئة نظيفة:
+انشر عجلة من ذلك المجلد وثبّت العجلة، لا نسخة العمل، في بيئة نظيفة.
+`--no-build-isolation` يستخدم خلفية البناء المثبّتة من قبل، فثبّتها أولا:
+`setuptools>=68`، وهي التي يعلنها القالب. ابن القناة أيضا؛ توزيعها ومعرّفها مختلفان.
 
 ```text
+.venv\Scripts\python.exe -m pip install "setuptools>=68"
 .venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river
-.venv\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+.venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river-channel
+python -m venv .clean
+.clean\Scripts\python.exe -m pip install -e .
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_channel-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m kazmax.testing river.network
+.clean\Scripts\python.exe -m kazmax.testing riverch.channel
 ```
 
 يجب أن تحوي العجلة `module.toml` وملفات SQL وملفات التعريف. ثم شغّل
@@ -431,8 +440,8 @@ if __name__ == "guide_example":
 5. `advance_intake` يخزّن التفاعلات وصف عمل معلّقا لكل منها والمؤشر الجديد
    في معاملة واحدة. المؤشر المثبّت لا يتخطى عملا غير منته: فشل نموذج يحرر
    ذلك الصف ويستمر بقية الدفعة.
-6. كل صف معلّق يشغّل التدفقات المطابقة، وهي تصوغ وتسأل الحاكم وترسل الإجراء
-   عبر دفتر الآثار.
+6. كل صف معلّق يشغّل أول تدفق مطابق، بترتيب الأولوية في المخزن. والتدفق يصوغ
+   ويسأل الحاكم ويرسل الإجراء عبر دفتر الآثار.
 
 وقت التشغيل هو الذي يبني Host؛ وحدتك لا تبنيه. المحوّل الذي يستخدمه وقت
 التشغيل هو ما يرجه السجل لشبكة الحساب.
@@ -616,7 +625,11 @@ KazmaX ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن و
 `EffectService.perform`. ذلك النداء يفحص مفتاح الإيقاف الشامل، ويسجّل
 القصد في الدفتر، ويشغّل إجراءك، ويسجّل النتيجة. النتيجة غير المعروفة لا
 تُعاد. وحدتك تنفّذ الإجراء. حتى يُوصَّل `reconcile` يرفع `NotWired`. عندما
-يُوصَّل يرجع `EffectResult`، ويجوز أن يكون `outcome` هو `unknown`. الإجراء
+يُوصَّل يرجع `EffectResult`، ويجوز أن يكون `outcome` هو `unknown`. جواب
+المصالحة لا يدخل الدفتر إلا عبر
+`journal_reconciliation(result, checked_by=...)` في
+`kazmax.modules.effects.ports`: `done` حدث، و`refused` لم يحدث، و`unknown`
+ما زال لا يستطيع الجزم ولا يكون سببا لإعادة الإرسال أبدا. الإجراء
 لا يبني إذنا. يفحص الإذن الذي مرّره KazmaX بـ `Permit.allows`:
 
 ```python runnable
