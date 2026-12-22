@@ -23,6 +23,8 @@ MANIFEST_FILE: Final = "module.toml"
 #: Layer 0 is the kernel itself; modules live in layers 1 to 7.
 MIN_LAYER: Final = 1
 MAX_LAYER: Final = 7
+#: A network and a channel live here. Layer 7 is the runtime, not a platform.
+PLATFORM_LAYER: Final = 6
 
 MODULE_ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
 _PREFIX = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.")

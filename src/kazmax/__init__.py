@@ -34,6 +34,14 @@ _WINDOW = _say(
     "A request timeout meets a stale delivery, so KazmaX will not serve.",
     "مهلة الطلب تبلغ التسليم البائد، ولن يعمل KazmaX.",
 )
+_LAYER = _say(
+    "A network or a channel is not on its layer, so KazmaX will not serve.",
+    "شبكة أو قناة ليست في طبقتها، ولن يعمل KazmaX.",
+)
+_SHAPE = _say(
+    "A call does not match its port, so KazmaX will not serve.",
+    "استدعاء لا يطابق منفذه، ولن يعمل KazmaX.",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,11 +71,19 @@ async def start(migrations: object, db: object) -> Started:
     from kazmax.modules.storage.services.migrations import MigrationRunner
 
     modules = loader.find_modules()
-    from kazmax.kernel.gates import request_timeout_files, request_window_problems
+    from kazmax.kernel.gates import readiness_problems
+    from kazmax.testing.support import collect_port_methods
 
-    problems = request_window_problems(request_timeout_files(modules))
+    try:
+        problems = readiness_problems(modules, collect_port_methods(modules))
+    except Exception as exc:
+        raise StartRefused(_SHAPE) from exc
     if problems:
-        raise StartRefused(_WINDOW) from ConfigError(problems[0])
+        if any("stale mark" in item for item in problems):
+            raise StartRefused(_WINDOW) from ConfigError(problems[0])
+        if any("wrong port signature" in item for item in problems):
+            raise StartRefused(_SHAPE) from ConfigError(problems[0])
+        raise StartRefused(_LAYER) from ConfigError(problems[0])
     try:
         registries = registries_at_start(modules)
     except ConfigError as exc:

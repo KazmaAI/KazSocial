@@ -8,7 +8,7 @@ docs/09-progress.md or docs/08-modules.md.
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
-committed. Third 37 and Third 38 are committed. Third 39 is next.
+committed. Third 37, Third 38 and Third 39 are committed. Third 40 is next.
 
 ## What was built
 
@@ -121,6 +121,7 @@ not regenerated.
 | Third 27 | settled | test_a_permission_error_is_not_row_security |
 | Third 37 | settled | test_a_declared_action_without_a_binding_is_refused, test_a_table_is_not_a_choice |
 | Third 38 | settled | test_a_table_in_another_schema_is_refused, test_a_view_is_an_unsupported_relation, test_an_unaccounted_relation_is_named |
+| Third 39 | settled | test_a_changed_default_is_a_different_call_shape, test_a_keyword_only_parameter_is_a_different_call_shape, test_a_network_at_layer_7_is_refused, test_the_check_refuses_a_request_that_meets_the_stale_mark |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -328,15 +329,32 @@ for the same reasons as before. Conformance, outside conformance and the
 gates passed. `scripts/gen_catalog.py --check` passed. No option changed.
 No test assertion was loosened.
 
-## Where the next starts
+### Third 39 — startup and the check share one readiness validator
 
-Third 39. `start` and the check do not share one validator. `start`
-checks the request window; the check does not. The signature check
-ignores kinds and changed defaults. A network manifest at layer 7 is
-accepted. One non-mutating readiness validator for both. Compare
-signatures by the calls they accept. Enforce the documented layer.
-Do not edit a forbidden file. If the validator has to live in one, record
-that here and go on.
+Commit: the commit that shares `readiness_problems`.
+
+`kazmax.kernel.gates.readiness_problems` is what `start` and the module
+check both call. It does not migrate or open a connection. It checks the
+request window, the platform layer and, at startup, the call shape of each
+network and channel port method. The check reports a method's shape through
+the same `same_call_shape` comparison. A shape is the parameter's name, its
+kind and its default. A network or a channel on a layer other than 6 is
+refused. Layer 7 stays the runtime.
+
+Choice: the validator lives in `kazmax.kernel.gates`, which both sides may
+import. `composition.py` was not edited. Startup still refuses a stale
+window with the same sentence. A layer problem and a shape problem have
+their own sentences.
+
+The four tests failed first. A changed default and a keyword-only parameter
+were accepted. A network manifest at layer 7 was accepted. An adapter
+`timeout_s` of 60 was accepted by the check.
+
+Bluesky, Slack and Discord passed the module check. Mastodon failed it
+for the same reasons as before. Conformance, outside conformance and the
+gates passed. `scripts/gen_catalog.py --check` passed. No option changed.
+
+## Where the next starts
 
 Third 40. Every problem carries a code with its own English and Arabic
 text at the source, an index of the codes, and a test of each. Stop

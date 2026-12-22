@@ -17,6 +17,7 @@ import dataclasses
 import enum
 import hashlib
 import importlib
+import inspect
 import re
 import sys
 import types
@@ -27,7 +28,7 @@ from typing import Final
 
 from kazmax.kernel import KERNEL_PACKAGES
 from kazmax.kernel.loader import ModuleInfo, dependency_graph, find_loop
-from kazmax.kernel.manifest import ContractStatus
+from kazmax.kernel.manifest import PLATFORM_LAYER, ContractStatus
 from kazmax.kernel.registry import table_owners
 from kazmax.kernel.sql import MIGRATIONS_DIR, migration_files, module_sql, table_bodies
 from kazmax.kernel.versions import KERNEL_VERSION, satisfies
@@ -377,6 +378,59 @@ def request_window_problems(files: Mapping[str, str]) -> list[str]:
     if not guarded:
         out.append("the pinned client does not refuse a request that meets the stale mark")
     return sorted(out)
+
+
+def call_shape(func: object) -> tuple[tuple[object, ...], ...] | None:
+    """The calls *func* accepts: each parameter's name, kind and default."""
+    try:
+        signature = inspect.signature(func)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return tuple((item.name, item.kind, item.default) for item in signature.parameters.values())
+
+
+def same_call_shape(impl: object, original: object) -> bool:
+    """True when *impl* accepts the same calls as *original*."""
+    return call_shape(impl) == call_shape(original)
+
+
+def _platform_kind(module_id: str) -> str:
+    """``network`` or ``channel`` when the id is one of those modules, else ``''``."""
+    if module_id.endswith(".network") or module_id.startswith("networks."):
+        return "network"
+    if module_id.endswith(".channel") or module_id == "channels":
+        return "channel"
+    return ""
+
+
+def platform_layer_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """A network or a channel on a layer other than :data:`PLATFORM_LAYER`."""
+    out = []
+    for module in modules:
+        kind = _platform_kind(module.id)
+        if not kind or module.manifest.layer == PLATFORM_LAYER:
+            continue
+        out.append(
+            f"{module.id}: a {kind} is layer {PLATFORM_LAYER}, not {module.manifest.layer}"
+        )
+    return out
+
+
+def readiness_problems(
+    modules: Sequence[ModuleInfo],
+    port_methods: Sequence[tuple[str, object, object]] = (),
+) -> list[str]:
+    """What startup and the module check both refuse, without changing anything.
+
+    The request window, the platform layer and the call shape of each port
+    method. *port_methods* is ``(label, implementation, port method)``.
+    """
+    out = list(request_window_problems(request_timeout_files(modules)))
+    out.extend(platform_layer_problems(modules))
+    for label, impl, original in port_methods:
+        if not same_call_shape(impl, original):
+            out.append(f"{label} wrong port signature")
+    return sorted(set(out))
 
 
 def _calls_request_guard(tree: ast.AST) -> bool:

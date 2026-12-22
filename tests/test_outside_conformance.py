@@ -1354,6 +1354,64 @@ def test_a_required_argument_where_the_port_has_a_default_is_refused(tmp_path: P
     assert any("wrong port signature" in item for item in found), found
 
 
+def test_a_changed_default_is_a_different_call_shape() -> None:
+    """The same names with a different default accept a different call."""
+    import abc
+
+    from kazmax.testing.support import port_method_problems
+
+    class Port(abc.ABC):
+        @abc.abstractmethod
+        async def send(self, ctx, text="hello"):
+            raise NotImplementedError
+
+    class Adapter(Port):
+        async def send(self, ctx, text="other"):
+            return None
+
+    found = port_method_problems(Adapter, Port)
+    assert any("wrong port signature" in item for item in found), found
+
+
+def test_a_keyword_only_parameter_is_a_different_call_shape() -> None:
+    """A caller that passes the argument by position must still be accepted."""
+    import abc
+
+    from kazmax.testing.support import port_method_problems
+
+    class Port(abc.ABC):
+        @abc.abstractmethod
+        async def send(self, ctx, text):
+            raise NotImplementedError
+
+    class Adapter(Port):
+        async def send(self, ctx, *, text):
+            return None
+
+    found = port_method_problems(Adapter, Port)
+    assert any("wrong port signature" in item for item in found), found
+
+
+def test_a_network_at_layer_7_is_refused(tmp_path: Path) -> None:
+    """A network lives on layer 6. Layer 7 is the runtime."""
+    _network(tmp_path, "kx_conf_layer")
+    toml = tmp_path / "kx_conf_layer" / "module.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("layer = 6", "layer = 7", 1), encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_layer", "sample.network")
+    found = network_problems(module, installed)
+    assert any("layer 6" in item and "sample.network" in item for item in found), found
+
+
+def test_the_check_refuses_a_request_that_meets_the_stale_mark(tmp_path: Path) -> None:
+    """The check uses the same request-window rule as startup."""
+    _network(tmp_path, "kx_conf_window")
+    adapter = tmp_path / "kx_conf_window" / "adapters" / "network.py"
+    adapter.write_text(adapter.read_text(encoding="utf-8") + "\ntimeout_s = 60\n", encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_window", "sample.network")
+    found = network_problems(module, installed)
+    assert any("stale mark" in item for item in found), found
+
+
 def test_every_problem_of_a_broken_module_has_its_own_arabic(tmp_path: Path) -> None:
     """The Arabic diagnostic is a statement and a remedy, never the English line.
 

@@ -97,6 +97,10 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
                or item.startswith(tuple(f"{name}:" for name in _tables(module))))
     out.extend(_not_wired(module, installed))
     out.extend(_structure_problems(module, installed))
+    from kazmax.kernel.gates import readiness_problems
+
+    # Shapes are reported by port_method_problems. Startup passes them in.
+    out.extend(readiness_problems(installed))
     return out
 
 
@@ -201,8 +205,10 @@ def _option_index(installed: Sequence[ModuleInfo]) -> dict:
 
 
 def port_method_problems(cls: type, port: type) -> list[str]:
-    """A missing port method, or one whose parameter names are not the port's."""
+    """A missing port method, or one that does not accept the port's calls."""
     import inspect
+
+    from kazmax.kernel.gates import same_call_shape
 
     out = []
     for name in sorted(getattr(port, "__abstractmethods__", ())):
@@ -216,15 +222,27 @@ def port_method_problems(cls: type, port: type) -> list[str]:
         if not inspect.iscoroutinefunction(impl):
             out.append(f"{cls.__name__}.{name} is not async")
             continue
-        got = list(inspect.signature(impl).parameters.values())
-        want = list(inspect.signature(original).parameters.values())
-        if [p.name for p in got] != [p.name for p in want] or any(
-            mine.default is inspect.Parameter.empty
-            and theirs.default is not inspect.Parameter.empty
-            for mine, theirs in zip(got, want, strict=True)
-        ):
+        if not same_call_shape(impl, original):
             out.append(f"{cls.__name__}.{name} wrong port signature")
     return out
+
+
+def collect_port_methods(modules: Sequence[ModuleInfo]) -> list[tuple[str, object, object]]:
+    """Port methods a network or channel adapter implements, for the readiness check."""
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
+
+    pairs: list[tuple[str, object, object]] = []
+    for module in modules:
+        for port in (NetworkPort, ChannelPort):
+            for cls in adapter_subclasses(module, port):
+                for name in sorted(getattr(port, "__abstractmethods__", ())):
+                    impl = getattr(cls, name, None)
+                    original = getattr(port, name, None)
+                    if impl is None or original is None:
+                        continue
+                    pairs.append((f"{cls.__name__}.{name}", impl, original))
+    return pairs
 
 
 def _own_options(module: ModuleInfo) -> list[object]:
