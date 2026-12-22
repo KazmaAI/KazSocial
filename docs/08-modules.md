@@ -2548,3 +2548,10 @@ renamed the catalogue copy so a lower module does not name a platform.
    records (`conversations` or `governor`) are settled during the move.
 8. **xAI terms.** Not yet read; needed only if Grok through the xAI API is
    offered as a model.
+9. **X: how long a private conversation stays open.** X allows a DM only
+   after the person wrote first. Its pages (introduction, integrate, rate
+   limits, policy and guidelines on docs.x.com, read on 22 December 2026)
+   state no time limit after that message and do not say that there is none.
+   The Automation Rules on help.x.com refuse automated reads: a person must
+   read them. Until this is answered an X account's reply window is
+   `unknown`, and a free-form private send from it is refused.

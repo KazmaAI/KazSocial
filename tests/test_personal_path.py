@@ -368,6 +368,15 @@ async def _refuses(
     person = await _value(
         ready, ctx, "select person_id::text from conv_interactions where external_id = 'ivy1'",
     )
+    # X's pages state neither a reply window nor that there is none, so the
+    # connected account says "unknown" and nothing private is sent from it.
+    with pytest.raises(PolicyRefused) as unknown:
+        await flow.send_private(ctx, account.id, UUID(person), draft_id)
+    assert unknown.value.policy_id == "conversations.floor.reply_window"
+    # This made-up account is then given an answer, so X's own floors are reached.
+    await ready.migrator.execute(
+        f"update conv_accounts set reply_window = 'none' where id = '{account.id}'"
+    )
     with pytest.raises(PolicyRefused) as private:
         await flow.send_private(ctx, account.id, UUID(person), draft_id)
     assert private.value.policy_id == "x.floor.private_after_contact"
