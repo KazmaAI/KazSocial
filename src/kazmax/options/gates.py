@@ -622,7 +622,11 @@ def _webhook_problems(
 
 
 def _signed_fixture(cls: type) -> dict[str, object] | None:
-    """The module's own signed webhook, from ``fixtures.SIGNED_WEBHOOK``."""
+    """The module's own signed webhook, from ``fixtures.SIGNED_WEBHOOK``.
+
+    A timestamp is not required here. The caller asks for one, or for the
+    page that says the platform sends none.
+    """
     package = cls.__module__.split(".adapters.", 1)[0]
     name = package + ".fixtures"
     try:
@@ -637,14 +641,72 @@ def _signed_fixture(cls: type) -> dict[str, object] | None:
     secret = found.get("secret")
     body = found.get("body")
     headers = found.get("headers")
-    timestamp = found.get("timestamp")
     if not isinstance(secret, str) or not secret:
         return None
     if not isinstance(body, (bytes, bytearray)) or not body:
         return None
-    if not isinstance(headers, dict) or not isinstance(timestamp, str) or not timestamp:
+    if not isinstance(headers, dict):
         return None
     return found
+
+
+def _https_page(value: object) -> str:
+    """A page URL, or '' when *value* is not one."""
+    if isinstance(value, str) and value.startswith("https://") and len(value) > len("https://"):
+        return value
+    return ""
+
+
+def _pure_refusal(method: object) -> bool:
+    """True when *method* only deletes names and returns False.
+
+    That is the pure stub. It has no signature to prove. A method that calls
+    anything else is a verifier.
+    """
+    try:
+        source = textwrap.dedent(inspect.getsource(method))
+        tree = ast.parse(source)
+    except (OSError, TypeError, SyntaxError):
+        return False
+    fn = tree.body[0] if tree.body else None
+    if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    body = [
+        node for node in fn.body
+        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    ]
+    if not body:
+        return False
+    for node in body[:-1]:
+        if not isinstance(node, ast.Delete):
+            return False
+    last = body[-1]
+    return (
+        isinstance(last, ast.Return)
+        and isinstance(last.value, ast.Constant)
+        and last.value.value is False
+    )
+
+
+def _other_secret(found: dict[str, object], secret: str) -> str:
+    """A different secret of the same shape. Appending ``x`` breaks hex and base64."""
+    given = found.get("wrong_secret")
+    if isinstance(given, str) and given and given != secret:
+        return given
+    if re.fullmatch(r"[0-9a-fA-F]{2,}", secret):
+        last = secret[-1]
+        return secret[:-1] + ("0" if last.lower() != "0" else "1")
+    import base64
+
+    try:
+        raw = base64.b64decode(secret, validate=True)
+    except (ValueError, TypeError):
+        raw = b""
+    if raw and base64.b64encode(raw).decode("ascii").rstrip("=") == secret.rstrip("="):
+        flipped = bytes([raw[0] ^ 0x01]) + raw[1:]
+        return base64.b64encode(flipped).decode("ascii")
+    last = secret[-1]
+    return secret[:-1] + ("y" if last != "y" else "z")
 
 
 def _invoke(loop: asyncio.AbstractEventLoop, method: object, values: dict[str, object]) -> object:
@@ -676,6 +738,8 @@ def _prepare_webhook(method: object, secret: str, timestamp: str, *, stale: bool
     if not isinstance(config, dict):
         return
     config["secret"] = secret
+    if not timestamp:
+        return
     try:
         moment = int(timestamp)
     except ValueError:
@@ -704,20 +768,33 @@ def _signed_webhook_problems(
 ) -> list[str]:
     """A wired verifier accepts the module's own signature and parses that event.
 
-    The fixture names the secret, the body, the time and the headers. An altered
-    body, a wrong secret and a stale time are false. The result is a boolean.
+    The fixture names the secret, the body and the headers. It names a timestamp,
+    or ``no_timestamp`` as the page that says the platform sends none. Without
+    that page the check does not skip the stale case. ``no_body_binding`` is the
+    page that says the body is not signed. ``wrong_secret`` is another secret of
+    the same shape. A pure ``return False`` on a built-in method is not a verifier.
     """
     found = _signed_fixture(cls)
     if found is None:
+        if not _outside_adapter(cls) and _pure_refusal(method):
+            return []
         return [f"{where}.verify_webhook: no signed webhook fixture"]
     secret = str(found["secret"])
     body = bytes(found["body"])  # type: ignore[arg-type]
     headers = dict(found["headers"])  # type: ignore[arg-type]
-    timestamp = str(found["timestamp"])
+    timestamp = found.get("timestamp")
+    has_time = isinstance(timestamp, str) and bool(timestamp)
+    page = _https_page(found.get("no_timestamp"))
+    if not has_time and not page:
+        return [
+            f"{where}.verify_webhook: names no timestamp and does not say "
+            "the platform sends none"
+        ]
+    when = str(timestamp) if has_time else ""
     out: list[str] = []
 
     def call(body: bytes, secret: str, headers: dict, *, stale: bool = False) -> object:
-        _prepare_webhook(method, secret, timestamp, stale=stale)
+        _prepare_webhook(method, secret, when, stale=stale)
         return _invoke(loop, method, {
             "headers": headers, "body": body, "secret": secret, "query": {},
         })
@@ -734,11 +811,12 @@ def _signed_webhook_problems(
     elif accepted is not True:
         out.append(f"{where}.verify_webhook: rejected its signed webhook")
     try:
-        if call(body + b" ", secret, headers) is not False:
-            out.append(f"{where}.verify_webhook: accepted an altered webhook body")
-        if call(body, secret + "x", headers) is not False:
+        if not _https_page(found.get("no_body_binding")):
+            if call(body + b" ", secret, headers) is not False:
+                out.append(f"{where}.verify_webhook: accepted an altered webhook body")
+        if call(body, _other_secret(found, secret), headers) is not False:
             out.append(f"{where}.verify_webhook: accepted a webhook signed with the wrong secret")
-        if call(body, secret, headers, stale=True) is not False:
+        if has_time and call(body, secret, headers, stale=True) is not False:
             out.append(f"{where}.verify_webhook: accepted a stale webhook")
     except Exception as exc:  # noqa: BLE001 - a refusal is false, not an exception
         out.append(note(
@@ -922,7 +1000,7 @@ def stub_problems(
                         out.extend(_pure_result_problems(cls, name, result))
                         if name == "verify_webhook":
                             out.extend(_webhook_problems(loop, method, where, issue))
-                            if wired and _outside_adapter(cls):
+                            if wired:
                                 out.extend(_signed_webhook_problems(loop, method, where, cls))
                     elif not wired:
                         out.append(note(

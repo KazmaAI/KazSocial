@@ -11,7 +11,9 @@ The X contract failure is fixed. Third 25, Third 26 and Third 27 are
 committed. Third 37 through Third 40 are committed. The review round
 is in progress: a CHECK exempts only a column it forces into `secret://`,
 and a unique column is filled with a value of its own type. A tenant
-move counts as row security only when the policy itself refuses it.
+move counts as row security only when the policy itself refuses it. A
+signed webhook may omit a timestamp when the fixture cites the page that
+says the platform sends none.
 
 ## What was built
 
@@ -432,6 +434,32 @@ runs, so the test raises first, from a before-update trigger, and names
 `test_a_reassignment_refused_by_another_constraint_is_not_row_security`
 failed first: the check reported no problems. It now names the constraint
 and says the refusal was something other than row security.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a signed webhook may send no timestamp
+
+`SIGNED_WEBHOOK` names a `timestamp`, or `no_timestamp` as the `https://`
+page that says the platform sends none. The stale case is skipped only when
+that page is present. A missing timestamp with no page is reported.
+`wrong_secret`, or a derived secret of the same shape, replaces
+`secret + "x"`, which is not hex or base64. `no_body_binding` is the page
+that says the body is not signed. Without it an altered body must be refused.
+The proof runs for every wired verifier, including built-in Telegram.
+A built-in method whose body is only `del` and `return False` (X's
+`verify_webhook`) has no signature to prove. An outside module that wires
+that stub still needs a fixture.
+
+Tests that failed first: `test_a_missing_timestamp_is_not_a_silent_pass`,
+`test_a_platform_that_sends_no_timestamp_skips_the_stale_case`,
+`test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode`,
+`test_a_shared_token_that_ignores_the_body_must_say_so`,
+`test_a_built_in_wired_verifier_is_proved`.
+
+Both guides document `SIGNED_WEBHOOK`. The channel starter shows it in
+`templates/channel/kazmax_desk_channel/fixtures.py`. Telegram's fixture is
+`kazmax.modules.channels.telegram.fixtures`.
 
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.

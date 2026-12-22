@@ -616,6 +616,22 @@ foreign key, or a CHECK of literals. A content column with a format
 constraint (a length or a pattern) is proved with the value ROWS gives.
 When in doubt, the column is a content copy, and a tombstone must clear it.
 
+**The signed webhook.** A wired `verify_webhook` also needs `SIGNED_WEBHOOK`
+in that file. The check accepts the fixture, refuses an altered body, and
+refuses a different well-formed secret (`wrong_secret`, or one it derives
+in the same shape: hex stays hex, base64 stays base64). Give `timestamp`
+when the platform sends one: a stale clock must be refused. A platform that
+sends none, such as Telegram's secret token or GitHub's body HMAC, sets
+`no_timestamp` to the `https://` page that says so. The check skips the
+stale case only then. Omitting the timestamp without that page is a
+problem, not a pass. A shared token that does not sign the body sets
+`no_body_binding` to that kind of page. Without it, an altered body must
+be refused. `external_id`, when set, must come back from `receive` or
+`parse_webhook`. The channel starter shows the shape in
+[templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
+Built-in wired verifiers are proved the same way. Telegram's fixture is
+`kazmax.modules.channels.telegram.fixtures`.
+
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is
 [templates/network/kazmax_place_network/migrations/0001_notes.sql](../templates/network/kazmax_place_network/migrations/0001_notes.sql).

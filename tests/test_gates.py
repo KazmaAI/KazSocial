@@ -156,6 +156,23 @@ def test_every_stub_raises_not_wired_with_its_id(modules) -> None:
     assert gates.stub_problems(gates.adapter_classes(modules), by_id(), _permit_for_check) == []
 
 
+def test_a_built_in_wired_verifier_is_proved(monkeypatch) -> None:
+    """Telegram is wired and built in. The signed-webhook proof still runs."""
+    from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
+
+    seen: list[str] = []
+    original = gates._signed_webhook_problems
+
+    def spy(loop, method, where, cls):
+        seen.append(where)
+        return original(loop, method, where, cls)
+
+    monkeypatch.setattr(gates, "_signed_webhook_problems", spy)
+    found = gates.stub_problems([TelegramChannel], by_id(), _permit_for_check)
+    assert seen, found
+    assert not any("verify_webhook" in item for item in found), found
+
+
 def test_a_pure_method_answers_and_a_send_before_not_wired_is_caught() -> None:
     """A pure method is not asked to raise. An outward call must not send first."""
 

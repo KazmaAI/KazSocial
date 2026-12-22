@@ -1146,6 +1146,169 @@ def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
     assert not any("verify_webhook" in item for item in found), found
 
 
+def test_a_missing_timestamp_is_not_a_silent_pass(tmp_path: Path) -> None:
+    """No timestamp and no page is not a weaker verifier that the check ignores."""
+    package = "kx_webhook_notime"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "_SECRET = 'harbour-secret'\n"
+        "_BODY = b'{\"id\": \"made-up-1\"}'\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"body\": _BODY,\n"
+        "    \"headers\": {\"x-signature\": \"00\"},\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("sends none" in item for item in found), found
+
+
+def test_a_platform_that_sends_no_timestamp_skips_the_stale_case(tmp_path: Path) -> None:
+    """GitHub signs the body and sends no time. The page is the statement."""
+    import hashlib
+    import hmac
+
+    package = "kx_webhook_github"
+    secret = "harbour-secret"
+    body = b'{"id": "made-up-1"}'
+    mac = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "import hashlib\n"
+        "import hmac\n"
+        "\n"
+        f"_SECRET = {secret!r}\n"
+        f"_BODY = {body!r}\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"wrong_secret\": \"harbour-other\",\n"
+        "    \"body\": _BODY,\n"
+        f"    \"headers\": {{\"x-hub-signature-256\": \"sha256={mac}\"}},\n"
+        "    \"no_timestamp\": \"https://docs.github.com/en/webhooks/"
+        "using-webhooks/validating-webhook-deliveries\",\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    key = str(config.get(\"secret\") or \"\").encode()\n"
+        "    if not key:\n"
+        "        return False\n"
+        "    digest = hmac.new(key, bytes(body), hashlib.sha256).hexdigest()\n"
+        "    offered = str((headers or {}).get(\"x-hub-signature-256\") or \"\")\n"
+        "    if not offered.startswith(\"sha256=\"):\n"
+        "        return False\n"
+        "    offered = offered[len(\"sha256=\"):]\n"
+        "    if len(digest) != len(offered):\n"
+        "        return False\n"
+        "    return hmac.compare_digest(digest, offered)\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("verify_webhook" in item for item in found), found
+
+
+def test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode(tmp_path: Path) -> None:
+    """secret + \"x\" is not hex. A verifier that only rejects bad hex still passes.
+
+    The wrong secret has to be hex as well, so the check sees a signature miss.
+    """
+    package = "kx_webhook_hex"
+    secret = "ab" * 16
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        f"_SECRET = {secret!r}\n"
+        "_BODY = b'{\"id\": \"made-up-1\"}'\n"
+        "_TIME = \"1700000000\"\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"body\": _BODY,\n"
+        "    \"timestamp\": _TIME,\n"
+        "    \"headers\": {\"x-signature\": \"00\", \"x-timestamp\": _TIME},\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    secret = str(config.get(\"secret\") or \"\")\n"
+        "    try:\n"
+        "        bytes.fromhex(secret)\n"
+        "    except ValueError:\n"
+        "        return False\n"
+        "    if not isinstance(body, (bytes, bytearray)) or body.endswith(b\" \"):\n"
+        "        return False\n"
+        "    try:\n"
+        "        seen = int(str((headers or {}).get(\"x-timestamp\") or \"\"))\n"
+        "        now = int(config.get(\"now\") or 0)\n"
+        "    except (TypeError, ValueError):\n"
+        "        return False\n"
+        "    return abs(now - seen) <= 300\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("wrong secret" in item for item in found), found
+
+
+def test_a_shared_token_that_ignores_the_body_must_say_so(tmp_path: Path) -> None:
+    """A token compared in a header does not bind the body. Silence is not enough."""
+    package = "kx_webhook_token"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "_SECRET = \"harbour-token\"\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"wrong_secret\": \"harbour-other\",\n"
+        "    \"body\": b'{\"id\": \"made-up-1\"}',\n"
+        "    \"headers\": {\"x-token\": _SECRET},\n"
+        "    \"no_timestamp\": \"https://core.telegram.org/bots/api#setwebhook\",\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    del body\n"
+        "    offered = str((headers or {}).get(\"x-token\") or \"\")\n"
+        "    secret = str(config.get(\"secret\") or \"\")\n"
+        "    return bool(secret) and offered == secret\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("altered" in item for item in found), found
+
+
 def test_a_verifier_that_accepts_any_body_is_refused(tmp_path: Path) -> None:
     _network(tmp_path, "kx_webhook_open")
     adapter = tmp_path / "kx_webhook_open" / "adapters" / "network.py"
