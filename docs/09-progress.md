@@ -92,7 +92,7 @@ resolves the platform account id, keeps stable event ids, advances the cursor
 and runs through `Host.poll`), and the Discord builder's guide items 1 to 14
 and 17 to 22 answered in both guides; the channel contract tables are
 generated from the code by `scripts/gen_guide_contracts.py`.
-2,420 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
+2,445 tests. The catalogue is 2,700 options, 123 wired (`storage.pool.builtin`,
 `governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
@@ -414,7 +414,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,319 pass, including the schema load when
+- **Tests:** 2,445 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -422,7 +422,7 @@ security probe and the deletion proof on the actual relations.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,700 options in the
-  catalogue (117 wired). `profiles.load`, `profiles.validate`,
+  catalogue (123 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
@@ -1262,9 +1262,11 @@ the Discord example's hand-written Ed25519 is gone).
 
 ## Log
 
-- **22 Dec 2026**, step 15 part B, older findings Third 2 and Codex 3: `test_a_private_draft_of_one_account_is_not_a_public_reply_of_another` pairs a private draft of one account with a public interaction of another on one tenant (refused, nothing sent, no answer slot); the starter's one reply route (Third 28) settles Codex 3. Both Settlement lines are settled. 2,433 tests.
+- **22 Dec 2026**, step 15 part B, the whole suite once at the end of this pass: 2,445 tests, all passed on the first run (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`). The catalogue is 2,700 options, 123 wired. Not pushed.
 
-- **22 Dec 2026**, step 15 part B, older findings settled from later evidence, in the guides and the Settlement table: Codex 1 (the supported composition), 11 (the starter's one reply route), 26 (the first matching flow, the platform account id), 27 (the thread and module private rules), 28 (the journal's Reconciliation contract, now in both guides, with `test_the_guides_name_the_journal_reconciliation_contract`), 35 (the build backend before `--no-build-isolation`, the channel wheel, a clean environment); Second 1 (subject flows refused, circuit resolved by use), 2 (the claimed version against a newer one), 3 (the failed-preflight race), 13 (the early completion race), 14 (module private action against the matrix), 15 (the claim token and lease), 17 (effect ownership by kind), 36 (the pure verifier). Each names an existing test that proves the whole finding; none was settled for its age. Tightened test: `test_the_guides_walk_through_intake_and_name_each_private_send_check` now also requires "first matching flow" / «أول تدفق مطابق». 2,432 tests.
+- **22 Dec 2026**, step 15 part B, older findings Third 2 and Codex 3: `test_a_private_draft_of_one_account_is_not_a_public_reply_of_another` pairs a private draft of one account with a public interaction of another on one tenant (refused, nothing sent, no answer slot); the starter's one reply route (Third 28) settles Codex 3. Both Settlement lines are settled. 2,445 tests.
+
+- **22 Dec 2026**, step 15 part B, older findings settled from later evidence, in the guides and the Settlement table: Codex 1 (the supported composition), 11 (the starter's one reply route), 26 (the first matching flow, the platform account id), 27 (the thread and module private rules), 28 (the journal's Reconciliation contract, now in both guides, with `test_the_guides_name_the_journal_reconciliation_contract`), 35 (the build backend before `--no-build-isolation`, the channel wheel, a clean environment); Second 1 (subject flows refused, circuit resolved by use), 2 (the claimed version against a newer one), 3 (the failed-preflight race), 13 (the early completion race), 14 (module private action against the matrix), 15 (the claim token and lease), 17 (effect ownership by kind), 36 (the pure verifier). Each names an existing test that proves the whole finding; none was settled for its age. Tightened test: `test_the_guides_walk_through_intake_and_name_each_private_send_check` now also requires "first matching flow" / «أول تدفق مطابق». 2,444 tests.
 
 - **22 Dec 2026**, step 15 part B, older findings Second 16 and Third 16: the worker's unit now runs the private text cleanup for each organisation (`RuntimeWorker(maintenance=...)`, composed as `PrivateTextService.clear_expired_private_text`; `Runtime.maintenance`), proved through `start()` by `test_start_runs_the_private_text_cleanup` (it timed out before the call was added) and `test_the_worker_runs_the_private_text_cleanup`. A network deletion now cancels stored pending or claimed intake work for the deleted interaction (`conv_intake_work.status = 'cancelled'`, claim cleared, a reason kept; migration `0009_intake_cancelled.sql` and the `IntakeWorkStatus.CANCELLED` member), proved in `test_a_network_deletion_clears_one_copy_and_never_restores_it`. Both Settlement lines are settled.
 
@@ -1274,7 +1276,7 @@ the Discord example's hand-written Ed25519 is gone).
 
 - **22 Dec 2026**, step 15 part B, group 5 item 2 (replay): the port says a replay inside the tolerance window is refused by the receiver that stores the effect (the desk decides a card once; the journal claims one request-and-link key once), not by the verifier, and both guides say the same. Proofs: `examples/slack/tests/test_module.py` and `examples/discord/tests/test_module.py`, `test_a_replayed_signed_request_changes_nothing`: the same signed request verifies twice and parses to the same result, then the real `ApprovalDesk._decide` accepts the card once and the second call writes nothing. Not loosened.
 
-- **22 Dec 2026**, step 15 part B, group 5 item 1 (request signatures): `RequestSignerPort`'s HMAC-SHA256 and Ed25519 verification are wired. A platform's differences are data: `SignatureScheme` declares its header names, signed template, signature/secret encodings, prefix, timestamp unit and whether it is a shared token. `verify_signed_request` answers `False` for every failure (missing, repeated or empty header, bad encoding, empty or unresolved secret, wrong length, stale or future timestamp, changed body) and compares in constant time; `sign_request_headers` signs HMAC. The Ed25519 public key is read through the store like any value. `cryptography==51.0.1` (Apache-2.0 OR BSD-3-Clause) is pinned, imported only inside `kazmax.modules.security.adapters`, and homed there in `SDK_HOMES`. Vectors: RFC 4231 and RFC 8032. Port change: `sign`/`verify` take an optional `scheme` (default `STANDARD_WEBHOOKS`); the port also says a replay inside the window is refused by the receiver that stores the effect, not by the verifier. Options `security.signing.ed25519`, `security.signing.hmac_sha256` and `security.signing.verify` are wired (123 wired). Changed test: `test_wired_options_are_few_and_real` names the two new wired adapters (not loosened). 2,431 tests. Not pushed.
+- **22 Dec 2026**, step 15 part B, group 5 item 1 (request signatures): `RequestSignerPort`'s HMAC-SHA256 and Ed25519 verification are wired. A platform's differences are data: `SignatureScheme` declares its header names, signed template, signature/secret encodings, prefix, timestamp unit and whether it is a shared token. `verify_signed_request` answers `False` for every failure (missing, repeated or empty header, bad encoding, empty or unresolved secret, wrong length, stale or future timestamp, changed body) and compares in constant time; `sign_request_headers` signs HMAC. The Ed25519 public key is read through the store like any value. `cryptography==51.0.1` (Apache-2.0 OR BSD-3-Clause) is pinned, imported only inside `kazmax.modules.security.adapters`, and homed there in `SDK_HOMES`. Vectors: RFC 4231 and RFC 8032. Port change: `sign`/`verify` take an optional `scheme` (default `STANDARD_WEBHOOKS`); the port also says a replay inside the window is refused by the receiver that stores the effect, not by the verifier. Options `security.signing.ed25519`, `security.signing.hmac_sha256` and `security.signing.verify` are wired (123 wired). Changed test: `test_wired_options_are_few_and_real` names the two new wired adapters (not loosened). 2,441 tests. Not pushed.
 
 - **22 Dec 2026**, a test that mixed two clocks: `test_failed_intake_work_retries_with_increasing_delays_then_stays_failed` measured a wait set by the database's clock with the host's clock, and failed when Docker's clock ran more than 5 seconds ahead; `test_an_idle_account_retries_without_a_new_message` then served the row it left behind. It now reads the database's clock; its limits are unchanged.
 - **22 Dec 2026**, the binding check after the merge: the whole suite had 1 failure of 2,427, `test_every_network_module_matches_the_contract`. The new check refused two correct things: `send_private` bound to `person`, which the guide allows, and actions only declared for later. It is narrowed to the finding; every earlier negative test is unchanged.
