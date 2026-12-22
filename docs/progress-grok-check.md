@@ -1,22 +1,13 @@
 # grok-check progress
 
-Claude moves this into docs/09 when merging. This branch does not edit
-docs/09-progress.md or docs/08-modules.md.
+Claude moves the narrative into docs/09 when merging. The settlement table
+in docs/09-progress.md is updated on this branch, as this round required.
 
 ## Where we are
 
-Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
-are committed. The reviewer's binding correction is on HEAD (`488c171`).
-The X contract failure is fixed. Third 25, Third 26 and Third 27 are
-committed. Third 37 through Third 40 are committed. The review round
-is in progress: a CHECK exempts only a column it forces into `secret://`,
-and a unique column is filled with a value of its own type. A tenant
-move counts as row security only when the policy itself refuses it. A
-signed webhook may omit a timestamp when the fixture cites the page that
-says the platform sends none. A platform is a network or a channel by what
-it declares or implements, not by the spelling of its id. Startup does not
-import `kazmax.testing`. A profile may not turn on an outward network
-action that no installed module binds.
+Branch `grok-check`. The review round is committed, `864f20b` through
+`7c44b8c`. 2,488 tests passed. The catalogue is unchanged: 2,700 options,
+123 wired. Mastodon still fails the module check for the same reasons.
 
 ## What was built
 
@@ -556,22 +547,46 @@ starts with `hand-written cryptography` to one bilingual remedy.
 
 ## The whole suite
 
-Two parts, so the files that reset `kazmax-grok-test` did not run beside
-each other.
+One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
+The schema loaded. 2,488 passed in 1438.62s.
 
-`tests/test_schema_postgres.py`, `tests/test_conformance.py` and
-`tests/test_outside_conformance.py` exited 0.
-
-The other files exited 1 the first time. The only failure was
-`tests/test_x_adapters.py::test_adapters_import_only_the_core_and_ports`.
-`XNetwork.for_check` imported the simulator module. That test allows an
-adapter to import the kernel, `kazmax.ports`, and a module's own ports.
-The check client is now a recorder in `network.py`. It returns
-`EffectResult` for a reply and a private message and does not call X.
-Re-ran that test and
-`tests/test_conformance.py::test_every_network_module_matches_the_contract`.
-Both passed.
+The first run, before the expectation fixes, was 2,483 passed and 5 failed.
+`test_adding_bluesky_keeps_the_company_choices_byte_for_byte`,
+`test_a_repeated_restore_keeps_the_organisation_off_and_reports_it`,
+`test_a_profile_off_is_stored_when_the_module_is_added` and
+`test_add_module_reports_the_committed_options` still named `bluesky.reply`,
+`bluesky.publish` and `bluesky.like`, which the profile no longer turns on.
+They now use `bluesky.direct_message`, `bluesky.mention` and
+`bluesky.deletion`, the options the profile does turn on.
+`test_adapter_stub_bodies_only_raise_not_wired` walked the nested recorder
+inside `XNetwork.for_check`. It now looks only at module-level classes.
+The negative control is unchanged. The second run passed.
 
 ## Where the next starts
 
-Nothing in this task is left open. Claude moves this file into docs/09.
+The nine review items are committed. These settlement lines stay partly,
+and each says what is missing:
+
+- Codex 4: an extra floor from a module that owns no network, and a network
+  that declares no floors.
+- Codex 6: `Permit.allows` does not read the decision, and a call that does
+  not complete skips the five bad permits.
+- Codex 20 is settled. Codex 21 and 23 are settled.
+- Codex 24: isolation, journal use, consent and secret handling at the
+  adapter boundary.
+- Codex 31: record annotations.
+- Codex 32: the terms source is a non-empty string, not the platform's page.
+- Codex 37: five guide wording differences. A sentence with no code is
+  Third 40.
+- Second 18: only the check's half. Post-dispatch failures recorded UNKNOWN
+  belong to the other builder.
+- Second 20 and 22 are settled. Second 23 and 25 are settled.
+- Second 26: the intake drive still swallows an unexpected exception after
+  the signature has bound.
+- Second 27: json and bytea are not proved as copies.
+- Second 40 is settled.
+- Third 14: the SQL still has no separate unknown visibility.
+- Third 24, 25, 26, 27, 38 and 39 are settled.
+- Third 37: no test shows a profile that uses a network without turning its
+  network option on, and the terms page is the same gap as Codex 32.
+- Third 40: a plain string with no code is still unclassified.

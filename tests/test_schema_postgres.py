@@ -4696,12 +4696,12 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
     direct = invoke(
         "bluesky.network",
         ("bluesky.network", "governor"),
-        ("bluesky.network", "bluesky.reply", "bluesky.publish"),
+        ("bluesky.network", "bluesky.direct_message", "bluesky.deletion"),
     )
     back = invoke(
         "bluesky.network",
         ("bluesky.network", "governor"),
-        ("bluesky.publish", "bluesky.like"),
+        ("bluesky.deletion", "bluesky.mention"),
     )
     conflict = invoke(
         "governor", ("governor",), (),
@@ -4848,7 +4848,7 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
             select id from profile_options
             where tenant_id = '{_TENANT}' and option_id like 'bluesky.%';
         update profile_options set enabled = false
-            where tenant_id = '{_TENANT}' and option_id = 'bluesky.reply';
+            where tenant_id = '{_TENANT}' and option_id = 'bluesky.direct_message';
     """ + removed[0] + unchanged("choice_before", _TENANT) + f"""
         do $$
         begin
@@ -4903,17 +4903,17 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
                 raise exception 'bluesky not restored';
             end if;
             if (select enabled::text || ':' || coalesce(off_cause, '') from profile_options
-                where tenant_id = '{_TENANT}' and option_id = 'bluesky.reply')
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.direct_message')
                 is distinct from 'false:organisation' then
-                raise exception 'reply was turned back on';
+                raise exception 'direct message was turned back on';
             end if;
             if (select enabled from profile_options
-                where tenant_id = '{_TENANT}' and option_id = 'bluesky.publish') is not true then
-                raise exception 'publish not restored';
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.deletion') is not true then
+                raise exception 'deletion not restored';
             end if;
             if (select enabled from profile_options
-                where tenant_id = '{_TENANT}' and option_id = 'bluesky.like') is not true then
-                raise exception 'like not restored';
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.mention') is not true then
+                raise exception 'mention not restored';
             end if;
             if kazmax_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
                 raise exception 'floor off after return';
@@ -4928,13 +4928,13 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
                 raise exception 'direct sql did not restore the module';
             end if;
             if (select enabled::text || ':' || coalesce(off_cause, '') from profile_options
-                where tenant_id = '{_TENANT}' and option_id = 'bluesky.reply')
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.direct_message')
                 is distinct from 'false:organisation' then
                 raise exception 'direct sql overrode the organisation';
             end if;
             if (select enabled from profile_options
-                where tenant_id = '{_TENANT}' and option_id = 'bluesky.like') is not true then
-                raise exception 'direct sql did not restore like';
+                where tenant_id = '{_TENANT}' and option_id = 'bluesky.mention') is not true then
+                raise exception 'direct sql did not restore mention';
             end if;
             if (select value::text from tenant_settings
                 where tenant_id = '{_TENANT}' and key = 'governor.circuit.default')
@@ -5211,12 +5211,12 @@ def test_an_explicit_off_during_removal_is_not_restored(loaded_schema: None) -> 
 
 
 def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_schema: None) -> None:
-    """Disable bluesky.reply, remove Bluesky, then restore the same addition twice.
+    """Disable bluesky.mention, remove Bluesky, then restore the same addition twice.
 
-    The first restore leaves reply off and turns a removal option back on.
+    The first restore leaves mention off and turns a removal option back on.
     The same statement again does not raise. The Resolved from the call made
     while the module is absent lists the options the database will store as
-    on, so reply is absent and bluesky.publish is present.
+    on, so mention is absent and bluesky.deletion is present.
     """
     import sys
 
@@ -5261,8 +5261,8 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
         "bluesky.network", loaded, modules, registries, tenant, statement.append,
         query=settings_of,
     )
-    assert "bluesky.reply" in statement[0]
-    turned = choice_sql(registries, tenant, "bluesky.reply", False)
+    assert "bluesky.mention" in statement[0]
+    turned = choice_sql(registries, tenant, "bluesky.mention", False)
     removed: list[str] = []
     remove_module("bluesky.network", modules, registries, tenant, removed.append)
     base = find_modules()
@@ -5291,14 +5291,14 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
             begin
                 if (select enabled::text || ':' || coalesce(off_cause, '')
                     from profile_options
-                    where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.mention')
                     is distinct from 'false:organisation' then
                     raise exception 'first restore turned reply on';
                 end if;
                 if (select enabled from profile_options
-                    where tenant_id = '{tenant}' and option_id = 'bluesky.publish')
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.deletion')
                     is not true then
-                    raise exception 'first restore left publish off';
+                    raise exception 'first restore left deletion off';
                 end if;
             end
             $body$;
@@ -5307,14 +5307,14 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
             begin
                 if (select enabled::text || ':' || coalesce(off_cause, '')
                     from profile_options
-                    where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.mention')
                     is distinct from 'false:organisation' then
                     raise exception 'second restore turned reply on';
                 end if;
                 if (select enabled from profile_options
-                    where tenant_id = '{tenant}' and option_id = 'bluesky.publish')
+                    where tenant_id = '{tenant}' and option_id = 'bluesky.deletion')
                     is not true then
-                    raise exception 'second restore left publish off';
+                    raise exception 'second restore left deletion off';
                 end if;
                 if (select enabled from profile_modules
                     where tenant_id = '{tenant}' and module_id = 'bluesky.network')
@@ -5326,20 +5326,20 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
             commit;
         """
         apply_sql(script)
-        assert "bluesky.reply" not in resolved.stored_options
-        assert "bluesky.reply" not in resolved.options_on
-        assert "bluesky.publish" in resolved.stored_options
+        assert "bluesky.mention" not in resolved.stored_options
+        assert "bluesky.mention" not in resolved.options_on
+        assert "bluesky.deletion" in resolved.stored_options
         again: list[str] = []
         repeated = add_module(
             "bluesky.network", loaded, modules, registries, tenant, again.append,
             query=live,
         )
         apply_sql(again[0])
-        assert "bluesky.reply" not in repeated.stored_options
-        assert "bluesky.publish" in repeated.stored_options
+        assert "bluesky.mention" not in repeated.stored_options
+        assert "bluesky.deletion" in repeated.stored_options
         stored = apply_sql(
             "select enabled::text || ':' || coalesce(off_cause, '') from profile_options "
-            f"where tenant_id = '{tenant}' and option_id = 'bluesky.reply'"
+            f"where tenant_id = '{tenant}' and option_id = 'bluesky.mention'"
         ).strip()
         assert stored == "false:organisation"
     finally:
@@ -5895,9 +5895,9 @@ def test_a_content_note_and_a_tombstone_cannot_both_commit_text(
 def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -> None:
     """A profile that disables an option must leave that choice stored.
 
-    Bluesky's reply is moved to options_off. Adding the module stores the
+    Bluesky's mention is moved to options_off. Adding the module stores the
     row disabled, with the same origin apply records. A later addition that
-    names reply does not turn it on.
+    names mention does not turn it on.
     """
     import json
     from dataclasses import replace
@@ -5920,11 +5920,11 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
         loaded["profiles.company"], loaded, modules, registries, tenant, applied.append,
     )
     source = loaded["bluesky.profile"]
-    assert "bluesky.reply" in source.options_on
+    assert "bluesky.mention" in source.options_on
     disabled = replace(
         source,
-        options_on=tuple(item for item in source.options_on if item != "bluesky.reply"),
-        options_off=("bluesky.reply",),
+        options_on=tuple(item for item in source.options_on if item != "bluesky.mention"),
+        options_off=("bluesky.mention",),
     )
     profiles = dict(loaded)
     profiles["bluesky.profile"] = disabled
@@ -5943,13 +5943,13 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
         "bluesky.network", profiles, modules, registries, tenant, first.append,
         query=settings_of, settings={}, profile_id="bluesky.profile",
     )
-    assert "bluesky.reply" not in added.options_on
-    assert "bluesky.publish" in added.options_on
+    assert "bluesky.mention" not in added.options_on
+    assert "bluesky.deletion" in added.options_on
 
     def later(sql: str) -> str:
         if "kazmax_tenant_option_choices_json" in sql:
             return json.dumps([{
-                "option_id": "bluesky.reply", "enabled": False,
+                "option_id": "bluesky.mention", "enabled": False,
                 "off_cause": "organisation", "removed_with": None,
             }])
         return settings_of(sql)
@@ -5959,7 +5959,7 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
         "bluesky.network", loaded, modules, registries, tenant, second.append,
         query=later, settings={}, profile_id="bluesky.profile",
     )
-    assert "bluesky.reply" not in again.options_on
+    assert "bluesky.mention" not in again.options_on
     result = _script(f"""
         insert into tenants (id, slug, name_en, name_ar)
             values ('{tenant}', 'profile-off', 'Off', 'إيقاف');
@@ -5969,7 +5969,7 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
         begin
             if (select enabled::text || ':' || coalesce(off_cause, '')
                 from profile_options
-                where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                where tenant_id = '{tenant}' and option_id = 'bluesky.mention')
                 is distinct from 'false:organisation' then
                 raise exception 'profile off was not stored';
             end if;
@@ -5980,7 +5980,7 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
         begin
             if (select enabled::text || ':' || coalesce(off_cause, '')
                 from profile_options
-                where tenant_id = '{tenant}' and option_id = 'bluesky.reply')
+                where tenant_id = '{tenant}' and option_id = 'bluesky.mention')
                 is distinct from 'false:organisation' then
                 raise exception 'later addition turned the profile off on';
             end if;
@@ -6315,9 +6315,9 @@ def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
     """The return is the state the locked write left, both times.
 
     ``bluesky.fetch_new`` was enabled apart from the profile. Removal turns it
-    off with the module, and the addition turns it back on. ``bluesky.like``
-    has no row, so the addition inserts it. ``bluesky.reply`` is the
-    organisation's own off. ``bluesky.quote`` is unresolved. The first return
+    off with the module, and the addition turns it back on. ``bluesky.mention``
+    has no row, so the addition inserts it. ``bluesky.direct_message`` is the
+    organisation's own off. ``bluesky.quote_in`` is unresolved. The first return
     and the second return name the same enabled options, and the second does
     not drop ``bluesky.fetch_new`` while the database keeps it on.
     """
@@ -6369,7 +6369,7 @@ def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
         query=stored_settings,
     )
     turned_on = choice_sql(registries, tenant, "bluesky.fetch_new", True)
-    turned_off = choice_sql(registries, tenant, "bluesky.reply", False)
+    turned_off = choice_sql(registries, tenant, "bluesky.direct_message", False)
     removed: list[str] = []
     remove_module("bluesky.network", modules, registries, tenant, removed.append)
     base = find_modules()
@@ -6386,9 +6386,9 @@ def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
             f"{applied[0]}\n{prepared[0]}\n{turned_on}\n{turned_off}\n{removed[0]}\n"
             "update profile_options set enabled = false, off_cause = 'unresolved', "
             f"removed_with = 'bluesky.network' where tenant_id = '{tenant}' "
-            "and option_id = 'bluesky.quote';\n"
+            "and option_id = 'bluesky.quote_in';\n"
             f"delete from profile_options where tenant_id = '{tenant}' "
-            "and option_id = 'bluesky.like';\n"
+            "and option_id = 'bluesky.mention';\n"
         )
 
         def run(sql: str) -> str:
@@ -6398,20 +6398,20 @@ def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
             "bluesky.network", loaded, modules, registries, tenant, run, query=live,
         )
         assert "bluesky.fetch_new" in first.stored_options
-        assert "bluesky.like" in first.stored_options
-        assert "bluesky.publish" in first.stored_options
-        assert "bluesky.reply" not in first.stored_options
-        assert "bluesky.quote" in first.unresolved
-        assert "bluesky.quote" not in first.stored_options
+        assert "bluesky.mention" in first.stored_options
+        assert "bluesky.deletion" in first.stored_options
+        assert "bluesky.direct_message" not in first.stored_options
+        assert "bluesky.quote_in" in first.unresolved
+        assert "bluesky.quote_in" not in first.stored_options
         second = add_module(
             "bluesky.network", loaded, modules, registries, tenant, run, query=live,
         )
         assert "bluesky.fetch_new" in second.stored_options
-        assert "bluesky.like" in second.stored_options
-        assert "bluesky.publish" in second.stored_options
-        assert "bluesky.reply" not in second.stored_options
-        assert "bluesky.quote" in second.unresolved
-        assert "bluesky.quote" not in second.stored_options
+        assert "bluesky.mention" in second.stored_options
+        assert "bluesky.deletion" in second.stored_options
+        assert "bluesky.direct_message" not in second.stored_options
+        assert "bluesky.quote_in" in second.unresolved
+        assert "bluesky.quote_in" not in second.stored_options
         kept = apply_sql(
             "select enabled::text from profile_options "
             f"where tenant_id = '{tenant}' and option_id = 'bluesky.fetch_new'"
