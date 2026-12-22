@@ -312,6 +312,8 @@ follow_checked_redirects و client_certificate. `headers` و `body`
 وإيقاف الرسائل. حذف الشبكة هو `conv_network_deletions`. والأسباب الأخرى تضع
 `conv_interactions.source_erased_at` و `conv_drafts.source_erased_at`: استعمل
 مشغّلا على `update of` لذلك العمود.
+ما دام تحفّظ قانوني ساريا، يُرفض حذف صف شخص أو تفاعل. وبعد رفعه، يحدّث تشغيل
+انتهاء المدة التالي `derived_swept_releases`: امحُ مرة أخرى على ذلك العمود أيضا.
 
 حقول `FloorVerdict`: floor_id و allowed و reason.
 

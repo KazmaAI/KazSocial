@@ -27,6 +27,19 @@ that failed before its fix.
   marked. Raising there ended a flow run in a database error.
 - A network's own deletion ignores legal holds. A hold keeps derived text on
   expiry and opt-out, but never permits a send.
+- A staff or job removal of a `conv_people` or `conv_interactions` row is
+  refused in SQL while a hold in force covers any class that would go with it,
+  unless the network already deleted the row (`conversations/0011`). A
+  `deletion_wins` rule for that class lifts the refusal. A removal that goes
+  ahead has its own cause, `removed`.
+- The same applies to clearing a whole organisation: its rows cannot go while
+  a hold is in force, so the hold is released first. Organisation rows do not
+  cascade: every foreign key to `tenants` refuses, as before.
+- The next expiry run after a release clears what the hold kept
+  (`derived_swept_releases`, `conversations/0012`, `privacy/0003`,
+  `channels/0008`, `memory/0003`).
+- Once any hop of an HTTP request has left, no failure is
+  `DeliveryNotStarted`.
 - An opt-out also clears the person's private interaction text.
 - NAT64, 6to4, Teredo and IPv4-compatible addresses are refused whatever they
   embed. An IPv6-only host with DNS64 cannot reach IPv4 servers.
@@ -44,19 +57,24 @@ The `gap:` entries of `tests/text_columns.toml`:
 - `agent_steps` and `tool_calls` of a run with no draft.
 - `x_community_notes.summary` names no author.
 - A chat message linked to no approval request is not traced to a person.
-- The 30-day expiry of the source text itself does not ask for a legal hold
-  (unchanged).
-- A hold released after an expiry: the drafts are cleared by the next job run,
-  the card text is not.
+- Other things that still ignore holds: the 30-day expiry of a private source
+  text, on the job run and on a read (unchanged); the older trigger that
+  empties private text when a person is removed, reached under a hold only
+  when the hold covers none of the classes above (`members`, say); a direct
+  delete of a draft, memory or message row by its own route; and nothing stops
+  a `legal_holds` row itself being deleted.
+- After a release, the clearing waits for the next expiry run.
 
 ## Checked
 
-626 tests passed on the whole tree: the new files, the schema, deletion proof,
-signing, runtime, send path, flows, conversations and gate tests. The
-catalogue is current. `python -m kazmax.testing` passes for `slack.channel`,
-`discord.channel` and `bluesky.network`. `mastodon.network` fails it with
-`no_binding` for `mastodon.send_private`, with and without this branch's
-change. The whole suite and `tests/test_module_template.py` were not run.
+After the review corrections the same test files ran in four parallel parts,
+each with its own database: 95, 209, 67 (3 deletion-proof skips without
+`KAZMAX_TEST_PG_CONTAINER`, which pass with it) and 274 passed. The catalogue
+is current. `python -m kazmax.testing` passed for `slack.channel`,
+`discord.channel` and `bluesky.network` before the corrections.
+`mastodon.network` fails it with `no_binding` for `mastodon.send_private`, with
+and without this branch's change. The whole suite and
+`tests/test_module_template.py` were not run.
 
 ## Next
 

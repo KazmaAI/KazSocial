@@ -79,7 +79,9 @@ does. `kazmax.testing.network` refuses a trigger that listens for
 
 A column that can hold a person's words, or text made from them, is cleared
 on deletion, expiry and opt-out. The network's deletion is the trigger above.
-The other causes mark `conv_interactions.source_erased_at` and
+When a hold is released, the next expiry run updates
+`derived_swept_releases` on `conv_interactions` and `conv_people`: clear again
+on `update of` that column. The other causes mark `conv_interactions.source_erased_at` and
 `conv_drafts.source_erased_at`; a trigger on `update of` that column clears
 the module's copy. Ask `kazmax_legal_hold_keeps` first, except for a network
 deletion. Every text column of a built-in module has its decision in

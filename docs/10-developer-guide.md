@@ -341,6 +341,9 @@ it on deletion, expiry and opt-out. A network deletion is
 `conv_network_deletions`. The other causes set
 `conv_interactions.source_erased_at` and `conv_drafts.source_erased_at`:
 use a trigger on `update of` that column.
+While a legal hold is in force, removing a person or interaction row is
+refused. After a release, the next expiry run updates
+`derived_swept_releases`: clear again on that column too.
 
 `FloorVerdict` fields: floor_id, allowed, reason.
 
