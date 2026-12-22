@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.errors import ConfigError, NotPermitted, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.effects.ports import (
     OPEN_TRANSACTION_EFFECT, EffectId, EffectRecord, EffectStatus, JournalClaim, Reconciliation,
@@ -202,6 +202,32 @@ async def list_unknown(adapter, ctx, *, older_than_s: float = 0.0, limit: int = 
         return [_record(row) for row in rows]
 
     return await _db(adapter).transaction(ctx, work)
+
+
+async def resolve_by_person(
+    adapter, ctx, effect_id, *, happened: bool, note: str,
+) -> EffectRecord:
+    """A member's finding about an unknown send. The database checks and records it."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from kazmax_resolve_by_person(%s, %s, %s, %s, %s, %s)",
+            (ctx.tenant_id, effect_id, ctx.actor.id, happened, note, ctx.trace_id),
+        )
+        return _record(row)
+
+    try:
+        return await _db(adapter).transaction(ctx, work)
+    except Exception as exc:
+        state = getattr(exc, "sqlstate", None)
+        said = getattr(getattr(exc, "diag", None), "message_primary", None) or ""
+        if state == "42501":
+            raise NotPermitted("effect.resolve") from None
+        if state == "P0002":
+            raise ConfigError(said) from None
+        if state == "23514":
+            raise PolicyRefused(said, policy_id="effects.resolve") from None
+        raise
 
 
 async def reconcile(adapter, ctx, effect_id, finding: Reconciliation) -> EffectRecord:

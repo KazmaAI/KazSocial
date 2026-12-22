@@ -17,11 +17,11 @@ from datetime import datetime, timezone
 from typing import Protocol
 from uuid import UUID
 
-from kazmax.kernel.context import Context
+from kazmax.kernel.context import ActorKind, Context
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import (
-    ConfigError, DeliveryNotStarted, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
-    not_wired,
+    ConfigError, DeliveryNotStarted, KillSwitchEngaged, NotPermitted, PolicyRefused,
+    RefusedBeforeEffect, not_wired,
 )
 from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.kernel.permit import Permit
@@ -270,5 +270,15 @@ class EffectService:
     async def resolve_by_person(
         self, ctx: Context, effect_id: EffectId, *, happened: bool, note: str
     ) -> EffectRecord:
-        """A person settles an unknown outcome; the decision is audited."""
-        not_wired("effects.resolve_by_person")
+        """A person settles an unknown outcome; the decision is audited. Never sends.
+
+        The actor is a member who holds ``effect.resolve``. The effect is
+        unknown and the asking about it has ended. The effect, publication, run
+        and approval change together. Of two people at once, one records and
+        the other is refused.
+        """
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise NotPermitted("effect.resolve")
+        return await self._journal.resolve_by_person(
+            ctx, effect_id, happened=happened, note=note,
+        )

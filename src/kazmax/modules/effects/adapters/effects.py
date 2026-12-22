@@ -64,6 +64,13 @@ class PostgresEffectJournal(Adapter, EffectJournalPort):
     async def list_pending(self, ctx: Context, *, limit: int = 100) -> list[EffectRecord]:
         self._not_wired()
 
+    async def resolve_by_person(
+        self, ctx: Context, effect_id: EffectId, *, happened: bool, note: str
+    ) -> EffectRecord:
+        return await journal_sql.resolve_by_person(
+            self, ctx, effect_id, happened=happened, note=note,
+        )
+
     async def reconcile(self, ctx: Context, effect_id: EffectId, finding: Reconciliation) -> EffectRecord:
         return await journal_sql.reconcile(self, ctx, effect_id, finding)
 

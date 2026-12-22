@@ -24,6 +24,7 @@ from typing import NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.errors import not_wired
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.ids import TenantId, WorkspaceId
 from kazmax.kernel.base import Port, tenantless
@@ -250,6 +251,12 @@ class EffectJournalPort(Port):
     @abstractmethod
     async def reconcile(self, ctx: Context, effect_id: EffectId, finding: Reconciliation) -> EffectRecord:
         """Record what a check at the other side found."""
+
+    async def resolve_by_person(
+        self, ctx: Context, effect_id: EffectId, *, happened: bool, note: str
+    ) -> EffectRecord:
+        """Record what the member in *ctx* found about an unknown send, and audit it."""
+        not_wired("effects.resolve_by_person")
 
     @abstractmethod
     async def abandon(self, ctx: Context, effect_id: EffectId, *, reason: str) -> EffectRecord:
