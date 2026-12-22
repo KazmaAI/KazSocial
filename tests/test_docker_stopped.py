@@ -44,7 +44,8 @@ def test_a_stopped_docker_is_one_sentence_and_not_a_module_fault(
         return []
 
     monkeypatch.setattr(checker, "check", fake)
-    assert checker.main([]) == 0
+    # Not a fault of the module, and not a pass either: a build must not go green.
+    assert checker.main([]) == checker.DID_NOT_RUN == 3
     printed = capsys.readouterr().out.strip()
     assert printed == sentence
     assert "No problems" not in printed

@@ -104,6 +104,11 @@ class _StandInSettings:
     def has_bounds(self) -> bool:
         return bool(self._strict)
 
+    @property
+    def strict(self) -> bool:
+        """Whether the strictest bounds are answered now."""
+        return self._strict_on
+
     def use_strictest(self) -> None:
         self._strict_on = True
 
@@ -370,7 +375,10 @@ async def _run_drive(
     """Drive once at the defaults and once at the strictest bounds. Keep new problems."""
 
     async def once() -> None:
-        await _drive(module, registries, registry, adapter, network_id, actions, out)
+        await _drive(
+            module, registries, registry, adapter, network_id, actions, out,
+            strict=getattr(reader, "strict", False),
+        )
 
     before = len(out)
     await _also_strict(reader, once)
@@ -491,10 +499,11 @@ def _load_anchor(anchor: str) -> object:
 async def _drive(
     module: ModuleInfo, registries: object, registry: object, adapter: object,
     network_id: str, actions: list[tuple[str, str, str]], out: list[str],
+    strict: bool = False,
 ) -> None:
     from kazmax.kernel.context import Actor, ActorKind, Context
     from kazmax.kernel.effects import EffectResult, Outcome
-    from kazmax.kernel.errors import NotWired, PolicyRefused
+    from kazmax.kernel.errors import NotWired, PolicyRefused, RefusedBeforeEffect
     from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
     from kazmax.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, ConversationId, Interaction,
@@ -586,6 +595,10 @@ async def _drive(
                 )
             except NotWired as exc:
                 if wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
+            except RefusedBeforeEffect as exc:
+                # At the strictest setting, keeping it may mean refusing the sample text.
+                if wired and not strict:
                     out.append(_wired_failure(module.id, action, method, exc))
             except PolicyRefused as exc:
                 if getattr(exc, "policy_id", "") == "runtime.dispatch":

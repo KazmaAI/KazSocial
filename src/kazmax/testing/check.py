@@ -19,6 +19,8 @@ from kazmax.kernel.loader import ModuleInfo
 from kazmax.modules.security.adapters.isolate import OutsideSocket, guard
 
 _IMAGE = "pgvector/pgvector:pg18"
+#: The exit code when Docker is stopped: the module was not refused, and it was not checked.
+DID_NOT_RUN = 3
 _CONTAINER_PREFIX = "kazmax-module-check-"
 _state = {"container": "", "notice": ""}
 _DOCKER_STOPPED = (
@@ -1202,8 +1204,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if notice:
         print(notice)
     if not found:
-        if not notice:
-            print("No problems. لا مشكلات.")
+        if notice:
+            return DID_NOT_RUN
+        print("No problems. لا مشكلات.")
         return 0
     for item in found:
         _print(item)

@@ -1435,6 +1435,36 @@ def _wire_methods(root: Path, package: str, names: tuple[str, ...]) -> None:
     options.write_text(text, encoding="utf-8")
 
 
+def test_a_reply_refused_by_a_stricter_setting_is_not_a_fault(tmp_path: Path) -> None:
+    """At the strictest setting an adapter that keeps it refuses. At the default it must finish."""
+    from kazmax.testing.binding import network_runtime_problems
+
+    reply = (
+        "        from kazmax.kernel.errors import RefusedBeforeEffect\n"
+        "        limit = await self.config['settings'].value(ctx, 'sample.reply.max_chars')\n"
+        "        if len(content.text) > limit:\n"
+        "            raise RefusedBeforeEffect('Too long. طويل.', reason='reply_too_long')\n"
+    )
+    for package, default in (("kx_strict_ok", 500), ("kx_strict_bad", 1)):
+        _network(tmp_path, package)
+        _wire_methods(tmp_path, package, ("fetch_new", "reply"))
+        _actions(tmp_path, package)
+        _bodies(tmp_path, package, _PORT_FETCH, reply + _PORT_REPLY)
+        (tmp_path / package / "settings.py").write_text(
+            "from types import SimpleNamespace\n"
+            "from kazmax.kernel.i18n import Bilingual\n"
+            f"SETTINGS = (SimpleNamespace(id='sample.reply.max_chars', default={default}, "
+            "title=Bilingual('Limit', 'حد'), "
+            "minimum=1, maximum=500),)\n", encoding="utf-8",
+        )
+        module, installed = _load(tmp_path, package, "sample.network")
+        found = network_runtime_problems(module, installed)
+        if default == 500:
+            assert found == [], found
+        else:
+            assert any("raised RefusedBeforeEffect" in item for item in found), found
+
+
 def test_a_real_port_result_passes_the_binding(tmp_path: Path) -> None:
     _network(tmp_path, "kx_bind_real")
     _wire_methods(tmp_path, "kx_bind_real", ("fetch_new", "reply"))
