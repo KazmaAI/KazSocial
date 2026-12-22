@@ -81,6 +81,115 @@ async def _destroyed_current(ready: SimpleNamespace) -> None:
         await vault.resolve(ctx, SecretRef(ref.id, version=1))
 
 
+class _SlowSession:
+    """A session that holds every match of one statement until both callers have read."""
+
+    def __init__(self, inner, marker: str) -> None:
+        self._inner = inner
+        self._marker = marker
+
+    async def fetch_one(self, sql, params=()):
+        row = await self._inner.fetch_one(sql, params)
+        if self._marker in sql:
+            # The other caller reads the same state before either writes.
+            await self._inner.fetch_value("select pg_sleep(0.5)")
+        return row
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+class _SlowDatabase:
+    """The real database, with one statement slowed after it reads."""
+
+    def __init__(self, inner, marker: str) -> None:
+        self._inner = inner
+        self._marker = marker
+
+    async def transaction(self, ctx, work, **kwargs):
+        return await self._inner.transaction(
+            ctx, lambda session: work(_SlowSession(session, self._marker)), **kwargs,
+        )
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+def test_two_rotations_at_once_give_two_versions(ready: SimpleNamespace) -> None:
+    """The lock and the write are one transaction: no raw database error, versions in order."""
+    run(_rotations(ready))
+
+
+async def _rotations(ready: SimpleNamespace) -> None:
+    import asyncio
+
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazmax.modules.security.ports import SecretValue
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'vault', 'Vault', 'خزنة', 'company') on conflict (id) do nothing"
+    )
+    ctx = _ctx()
+    plain = BuiltinVault({"database": ready.app, "master_key": bytes(range(32))})
+    ref = await plain.put(ctx, "rotation-race", SecretValue("first"), purpose="channel")
+    vault = BuiltinVault({
+        "database": _SlowDatabase(ready.app, "current_version from secret_refs"),
+        "master_key": bytes(range(32)),
+    })
+    barrier = asyncio.Barrier(2)
+
+    async def rotate(value: str):
+        await barrier.wait()
+        return await vault.rotate(ctx, ref, SecretValue(value))
+
+    results = await asyncio.gather(rotate("second"), rotate("third"), return_exceptions=True)
+    assert not [item for item in results if isinstance(item, Exception)], results
+    assert sorted(item.version for item in results) == [2, 3]
+    described = await plain.describe(ctx, ref)
+    assert described.versions == 3
+    assert (await plain.resolve(ctx, ref)).reveal() in ("second", "third")
+
+
+def test_two_first_uses_of_the_master_key_make_one_active_key(ready: SimpleNamespace) -> None:
+    """Two first uses at once give one active key, not a unique violation."""
+    run(_first_uses(ready))
+
+
+async def _first_uses(ready: SimpleNamespace) -> None:
+    import asyncio
+
+    from kazmax.modules.security.adapters.kms_local import LocalMasterKey
+    from kazmax.modules.security.ports import KeyPurpose
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'vault', 'Vault', 'خزنة', 'company') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        f"delete from vault_secrets where tenant_id = '{_TENANT}'; "
+        f"delete from encryption_keys where tenant_id = '{_TENANT}'"
+    )
+    ctx = _ctx()
+    kms = LocalMasterKey({
+        "database": _SlowDatabase(ready.app, "and status = 'active'"),
+        "master_key": bytes(range(32)),
+    })
+    barrier = asyncio.Barrier(2)
+
+    async def first_use():
+        await barrier.wait()
+        return await kms.wrap(ctx, KeyPurpose.VAULT, bytes(range(32)))
+
+    results = await asyncio.gather(first_use(), first_use(), return_exceptions=True)
+    assert not [item for item in results if isinstance(item, Exception)], results
+    assert results[0].key_id == results[1].key_id
+    active = await ready.app.transaction(ctx, lambda session: session.fetch_value(
+        "select count(*) from encryption_keys where status = 'active'",
+    ))
+    assert int(active) == 1
+
+
 def test_a_master_key_file_is_read_as_exactly_its_bytes(tmp_path) -> None:
     """A key that begins or ends with whitespace is kept; only one trailing newline is dropped."""
     from pathlib import Path

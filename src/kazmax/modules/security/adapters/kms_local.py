@@ -104,7 +104,16 @@ class LocalMasterKey(Adapter, KeyManagementPort):
         )
 
     async def _active(self, session, ctx, purpose: KeyPurpose):
-        """The active key row for this purpose, made if there is none."""
+        """The active key row for this purpose, made if there is none.
+
+        One transaction at a time per organisation and purpose: two first uses
+        at once make one key, and two rotations give two versions in order,
+        instead of a unique violation from the database.
+        """
+        await session.fetch_value(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"kazmax-kms:{ctx.tenant_id}:{purpose.value}",),
+        )
         row = await session.fetch_one(
             "select id, version, purpose, status, provider, created_at from encryption_keys "
             "where tenant_id = %s and purpose = %s and status = 'active'",

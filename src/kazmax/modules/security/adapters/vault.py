@@ -120,22 +120,21 @@ class BuiltinVault(Adapter, SecretStorePort):
         return SecretValue(raw.decode())
 
     async def rotate(self, ctx: Context, ref: SecretRef, value: SecretValue) -> SecretRef:
-        current = await self._database().transaction(
-            ctx, lambda session: session.fetch_one(
+        async def work(session):
+            # The lock and the write are one transaction: a second rotation waits
+            # here and reads the version the first one committed.
+            current = await session.fetch_one(
                 "select current_version from secret_refs where tenant_id = %s and id = %s "
                 "and deleted_at is null for update",
                 (ctx.tenant_id, ref.id),
-            ),
-        )
-        if current is None:
-            raise ConfigError("The vault has no such secret. الخزنة لا تحوي هذا السر.")
-        version = int(current["current_version"]) + 1
-        sealed = await self._cipher().seal(
-            ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
-            aad=self._aad(ctx.tenant_id, ref.id, version),
-        )
-
-        async def work(session):
+            )
+            if current is None:
+                raise ConfigError("The vault has no such secret. الخزنة لا تحوي هذا السر.")
+            version = int(current["current_version"]) + 1
+            sealed = await self._cipher().seal(
+                ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
+                aad=self._aad(ctx.tenant_id, ref.id, version),
+            )
             await session.execute(
                 "insert into vault_secrets (id, tenant_id, secret_ref_id, version, algorithm, "
                 "nonce, ciphertext, wrapped_data_key, encryption_key_id) "
