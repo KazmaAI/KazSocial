@@ -595,6 +595,17 @@ Discord passed the module check. Each names its unwired options and still
 reports no problems. Mastodon failed it for the same reasons, and names
 its unwired options first.
 
+### Review round — a bad permit is tried when the call does not finish
+
+The five bad permits run after the covering call, including when that call
+returns something other than done. The incomplete call is still named.
+
+`test_a_bad_permit_is_tried_when_the_call_does_not_complete` failed first
+with only "does not complete". Codex 6 is settled.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
