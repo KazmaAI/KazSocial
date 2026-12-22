@@ -11,8 +11,10 @@ every run.
 A module that stores no text copy has nothing to prove. The proof does not
 require a column named ``body``. It reads the database catalogue, and a text
 column is a copy unless the database itself limits it to a closed set: an
-enum type, a foreign key, or a CHECK of literals. A module's fixtures supply
-values; they never exempt a column.
+enum type, a CHECK of literals, or a CHECK that limits a reference to a form
+such as ``secret://``. A name ending in ``_ref`` is not an exemption, and
+neither is a foreign key. A module's fixtures supply values; they never
+exempt a column.
 """
 
 from __future__ import annotations
@@ -70,19 +72,6 @@ def _type_kinds(run: Callable[[str], str], table: str) -> dict[str, bool]:
     return kinds
 
 
-def _foreign_keys(run: Callable[[str], str], table: str) -> set[str]:
-    """The columns a single-column foreign key constrains."""
-    query = (
-        "select a.attname from pg_constraint c "
-        "join pg_class r on r.oid = c.conrelid "
-        "join pg_namespace n on n.oid = r.relnamespace "
-        "join pg_attribute a on a.attrelid = r.oid and a.attnum = c.conkey[1] "
-        f"where n.nspname = 'public' and r.relname = '{table}' "
-        "and c.contype = 'f' and cardinality(c.conkey) = 1;"
-    )
-    return {line.strip() for line in run(query).splitlines() if line.strip()}
-
-
 def _checks(run: Callable[[str], str], table: str) -> list[str]:
     """The table's CHECK definitions, as the catalogue gives them."""
     query = (
@@ -127,22 +116,33 @@ def _closed_columns(definitions: Sequence[str]) -> set[str]:
     return found
 
 
+def _reference_forms(definitions: Sequence[str], names: set[str]) -> set[str]:
+    """Columns a CHECK limits to a reference form such as ``secret://``."""
+    found: set[str] = set()
+    for definition in definitions:
+        if "secret://" not in definition.lower():
+            continue
+        found |= set(_WORD.findall(_plain(definition))) & names
+    return found
+
+
 def _content_columns(
     run: Callable[[str], str], table: str, columns: list[tuple[str, str]],
 ) -> tuple[str, ...]:
     """Every text copy. ``body`` is first when the table has one.
 
     A text column is not a copy only when the database itself limits it to a
-    closed set: an enum type, a foreign key, or a CHECK of literals. The
-    module's fixtures say nothing about it.
+    closed set: an enum, a CHECK of literals, or a CHECK that limits a
+    reference to a form such as ``secret://``. A name and a foreign key do not.
     """
     enums = _type_kinds(run, table)
-    keys = _foreign_keys(run, table)
-    closed = _closed_columns(_checks(run, table))
+    definitions = _checks(run, table)
+    closed = _closed_columns(definitions)
+    forms = _reference_forms(definitions, {name for name, _udt in columns})
     names = [
         name for name, udt in columns
-        if udt in _TEXT and name not in _NOT_COPY and not name.endswith("_ref")
-        and not enums.get(name) and name not in keys and name not in closed
+        if udt in _TEXT and name not in _NOT_COPY
+        and not enums.get(name) and name not in closed and name not in forms
     ]
     if "body" in names:
         names.remove("body")
@@ -207,6 +207,40 @@ def _one_id(run: Callable[[str], str], table: str, tenant: str) -> str:
         if line:
             return line
     return ""
+
+
+def _unique_columns(run: Callable[[str], str], table: str) -> set[str]:
+    """Columns of a unique index. A copied value is not the tombstone refusing."""
+    query = (
+        "select a.attname from pg_index i "
+        "join pg_class r on r.oid = i.indrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (i.indkey) "
+        f"where n.nspname = 'public' and r.relname = '{table}' "
+        "and i.indisunique and not a.attisdropped;"
+    )
+    return {line.strip() for line in run(query).splitlines() if line.strip().isidentifier()}
+
+
+def _fresh_unique(
+    run: Callable[[str], str], table: str, reserved: Mapping[str, str],
+) -> dict[str, str]:
+    """A new value for each unique column this insert does not already set."""
+    keep = {"tenant_id", "account_id"}
+    found: dict[str, str] = {}
+    for name in sorted(_unique_columns(run, table)):
+        if name in reserved or name in keep:
+            continue
+        found[name] = "u-" + uuid.uuid4().hex
+    return found
+
+
+def _insert_copy(
+    run: Callable[[str], str], table: str, source_id: str, overrides: dict[str, str],
+) -> None:
+    """Insert a copy. Unique columns get a new value unless the caller set one."""
+    full = {**_fresh_unique(run, table, overrides), **overrides}
+    _clone(run, table, source_id, full)
 
 
 def _clone(
@@ -328,7 +362,10 @@ def _prove_table(
     overrides = {"id": control_id, **control}
     if "external_id" in names:
         overrides["external_id"] = control_external
-    _clone(run, table, target_id, overrides)
+    try:
+        _insert_copy(run, table, target_id, overrides)
+    except RuntimeError:
+        return f"{module.id}: an insert failed before a tombstone"
     tombstone_id = str(uuid.uuid4())
     subject = external if "external_id" in names else control_external
     _tombstone(run, tombstone_id, tenant, account, subject)
@@ -337,6 +374,30 @@ def _prove_table(
             return f"{module.id}: an inserted tombstone did not clear the copy in {column}"
     if not _kept(run, table, columns, control_id, control):
         return f"{module.id}: a deletion cleared a row other than the deleted one"
+    # Kind alone, with another account holding the same external id.
+    other_id = str(uuid.uuid4())
+    other_account = str(uuid.uuid4())
+    run(
+        "insert into conv_accounts (id, tenant_id, workspace_id, network, "
+        "external_id, handle, connected_at) "
+        f"select {_sql(other_account)}, tenant_id, workspace_id, network, "
+        f"'other-' || id::text, 'other', now() from conv_accounts "
+        f"where id = {_sql(account)};"
+    )
+    other = {"id": other_id, "account_id": other_account, **probe}
+    if "external_id" in names:
+        other["external_id"] = subject
+    try:
+        _insert_copy(run, table, target_id, other)
+    except RuntimeError:
+        return f"{module.id}: an insert failed before a tombstone"
+    run(
+        "update conv_network_deletions "
+        f"set kind = 'withheld' where id = {_sql(tombstone_id)};"
+    )
+    for column in columns:
+        if _read(run, table, column, other_id) in ("",):
+            return f"{module.id}: a kind-only deletion cleared another account"
     # A person tombstone names the same external id. It must not clear a
     # content row, and an insert while it is active must be refused or clear.
     _tombstone(run, str(uuid.uuid4()), tenant, account, control_external, subject="person")
@@ -360,10 +421,22 @@ def _prove_table(
             _assign(run, table, target_id, [f"{column} = ''"])
             return f"{module.id}: a constraint, not the deletion, refused text in {column}"
     if "external_id" in names:
+        rehearsal = str(uuid.uuid4())
+        try:
+            _insert_copy(run, table, control_id, {
+                "id": rehearsal,
+                "external_id": "reh-" + uuid.uuid4().hex,
+                **probe,
+            })
+        except RuntimeError:
+            return f"{module.id}: an insert failed before a tombstone"
         inserted = str(uuid.uuid4())
         try:
-            _clone(run, table, control_id, {"id": inserted, "external_id": external})
+            _insert_copy(run, table, control_id, {
+                "id": inserted, "external_id": external, **probe,
+            })
         except RuntimeError:
+            # The same shape succeeded before the tombstone. This refusal is the deletion.
             pass
         else:
             for column in columns:

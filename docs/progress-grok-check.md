@@ -7,7 +7,8 @@ docs/09-progress.md or docs/08-modules.md.
 
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
-The X contract failure is fixed. Third 25 is committed. Third 26 is next.
+The X contract failure is fixed. Third 25 and Third 26 are committed.
+Third 27 is next.
 
 ## What was built
 
@@ -116,6 +117,7 @@ not regenerated.
 | Third 23 | settled | test_an_advertised_action_without_a_binding_is_refused, test_a_reply_bound_to_a_person_is_refused, test_a_publish_bound_to_an_external_id_is_refused |
 | Third 24 | settled | test_a_wired_reply_that_raises_for_its_own_action_is_refused, test_a_wired_card_that_returns_nothing_is_refused, test_a_wired_card_without_an_external_id_is_refused |
 | Third 25 | settled | test_a_wired_verifier_that_rejects_every_request_is_refused |
+| Third 26 | settled | test_a_ref_suffix_is_still_a_content_copy, test_a_foreign_key_text_column_is_still_a_content_copy, test_a_duplicate_reference_is_not_counted_as_protection, test_a_kind_only_change_leaves_the_other_account |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -238,15 +240,27 @@ The new test failed first. The check returned no problems.
 (gates 37, kernel gates 41, settlement 3, doc paths 5). Bluesky, Slack and
 Discord passed `python -m kazmax.testing`. Mastodon failed it.
 
-## Where the next starts
+### Third 26 — a name and a foreign key do not exempt a copy
 
-Third 26. The deletion proof treats any insert error as protection, and
-it skips every column ending in `_ref` and every foreign-key column. No
-name is an exemption by itself. Only a closed list, an enum, or a CHECK
-that limits a reference to a form such as `secret://` is. Build an insert
-that succeeds without a tombstone, repeat it under deletion, and classify
-that refusal. Test a kind-only change on its own, with another account
-holding the same external id.
+Commit: the commit that stops treating `_ref` and a foreign key as exemptions.
+
+A text column is a copy unless the catalogue shows an enum, a CHECK of
+literals, or a CHECK that limits a reference to a form such as `secret://`.
+An insert is rehearsed with fresh unique values before any tombstone. The
+same shape is repeated under the tombstone, and only that refusal counts as
+the deletion. A kind-only change is run with another account holding the
+same external id, and that account's text has to stay.
+
+`test_an_enum_or_a_foreign_key_is_not_a_content_copy` was replaced by
+`test_an_enum_is_not_a_content_copy`. The old test treated a foreign key as
+an exemption. That was the hole.
+
+The new tests failed first. Deletion proof tests passed (21).
+`test_conformance.py` and `test_outside_conformance.py` passed. Gates passed.
+Bluesky, Slack and Discord passed the module check, including the deletion
+proof. Mastodon failed the module check.
+
+## Where the next starts
 
 Third 27. The row-security proof never changes a visible row's tenant,
 and the insert probe accepts an error class used for other refusals.

@@ -55,6 +55,7 @@ class _Db:
         refuse_text_under_tombstone: bool = True,
         enums: tuple[str, ...] = (), foreign_keys: tuple[str, ...] = (),
         checks: tuple[str, ...] = (), reject: tuple[str, ...] = (),
+        unique: tuple[str, ...] = (), clear_all_accounts: bool = False,
     ) -> None:
         self.columns = ("id", "tenant_id", "account_id", "external_id", *columns)
         self.content = columns
@@ -70,10 +71,14 @@ class _Db:
         self.foreign_keys = foreign_keys
         self.checks = checks
         self.reject = reject
+        self.unique = unique
+        self.clear_all_accounts = clear_all_accounts
         self.rows = {
             ROW: {
                 "id": ROW, "tenant_id": TENANT, "account_id": ACCOUNT,
-                "external_id": "seed", **{name: "seed" for name in columns},
+                "external_id": "seed",
+                **{name: "seed" for name in columns},
+                **{name: "seed-ref" for name in unique},
             },
         }
         self.tombstones: dict[str, dict[str, str]] = {}
@@ -84,8 +89,10 @@ class _Db:
             kinds = {
                 "id": "uuid", "tenant_id": "uuid", "account_id": "uuid",
                 "external_id": "text", **{name: "text" for name in self.content},
+                **{name: "uuid" for name in self.unique},
             }
-            return "\n".join(f"{name}|{kinds[name]}" for name in self.columns)
+            names = list(self.columns) + [name for name in self.unique if name not in self.columns]
+            return "\n".join(f"{name}|{kinds[name]}" for name in names)
         if "pg_attribute" in text and "pg_type" in text:
             return "\n".join(
                 f"{name}|{'e' if name in self.enums else 'b'}" for name in self.columns
@@ -94,6 +101,8 @@ class _Db:
             return "\n".join(self.checks)
         if "pg_constraint" in text and "contype = 'f'" in text:
             return "\n".join(self.foreign_keys)
+        if "indisunique" in text:
+            return "\n".join(self.unique)
         if text.startswith("select id::text"):
             for row in self.rows.values():
                 if row["tenant_id"] == TENANT:
@@ -101,6 +110,8 @@ class _Db:
             return ""
         if text.startswith("select '|'"):
             return self._read_cell(text)
+        if text.startswith("insert into conv_accounts"):
+            return ""
         if text.startswith("insert into conv_network_deletions"):
             self._insert_tombstone(text)
             return ""
@@ -153,7 +164,8 @@ class _Db:
 
     def _clear(self, external_id: str) -> None:
         for row in self.rows.values():
-            if row["external_id"] != external_id or row["account_id"] != ACCOUNT:
+            same_account = row["account_id"] == ACCOUNT or self.clear_all_accounts
+            if row["external_id"] != external_id or not same_account:
                 continue
             for name in self.clear:
                 row[name] = ""
@@ -172,6 +184,9 @@ class _Db:
         for name, value in made.items():
             if name in self.content and value in self.reject:
                 raise RuntimeError("check constraint rejects the value")
+        for name in self.unique:
+            if any(other.get(name) == made.get(name) for other in self.rows.values()):
+                raise RuntimeError("duplicate key value")
         active = [
             item for item in self.tombstones.values()
             if not item["lifted_at"] and item["external_id"] == made["external_id"]
@@ -317,13 +332,54 @@ def test_a_closed_list_column_is_not_a_content_copy(tmp_path: Path) -> None:
     assert prove_deletion(db.run, module, TENANT, ACCOUNT) == []
 
 
-def test_an_enum_or_a_foreign_key_is_not_a_content_copy(tmp_path: Path) -> None:
-    db = _Db(
-        ("body", "state", "kind_id"), clear=("body",),
-        enums=("state",), foreign_keys=("kind_id",),
-    )
-    module = _module(tmp_path, ("body", "state", "kind_id"))
+def test_an_enum_is_not_a_content_copy(tmp_path: Path) -> None:
+    """An enum is a closed list. A foreign key is not an exemption by itself."""
+    db = _Db(("body", "state"), clear=("body",), enums=("state",))
+    module = _module(tmp_path, ("body", "state"))
     assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_a_foreign_key_text_column_is_still_a_content_copy(tmp_path: Path) -> None:
+    db = _Db(("body", "kind_id"), clear=("body",), foreign_keys=("kind_id",))
+    module = _module(tmp_path, ("body", "kind_id"))
+    tables = content_tables(db.run, module)
+    assert tables == [("sample_notes", ("body", "kind_id"))], tables
+
+
+def test_a_ref_suffix_is_still_a_content_copy(tmp_path: Path) -> None:
+    """A column named message_ref is text. The name does not exempt it."""
+    db = _Db(("body", "message_ref"), clear=("body",))
+    module = _module(tmp_path, ("body", "message_ref"))
+    tables = content_tables(db.run, module)
+    assert tables == [("sample_notes", ("body", "message_ref"))], tables
+    found = prove_deletion(db.run, module, TENANT, ACCOUNT)
+    assert any("message_ref" in item for item in found), found
+
+
+def test_a_secret_uri_check_is_not_a_content_copy(tmp_path: Path) -> None:
+    """A CHECK that limits a reference to secret:// is an exemption."""
+    db = _Db(
+        ("body", "signing_secret_ref"), clear=("body",),
+        checks=("CHECK (signing_secret_ref like 'secret://%')",),
+    )
+    module = _module(tmp_path, ("body", "signing_secret_ref"))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_a_duplicate_reference_is_not_counted_as_protection(tmp_path: Path) -> None:
+    """An insert that fails for a unique reference is not the tombstone refusing it."""
+    db = _Db(("body",), unique=("message_ref",), insert_while_tombstoned="keep")
+    module = _module(tmp_path, ("body",))
+    found = prove_deletion(db.run, module, TENANT, ACCOUNT)
+    assert any("insert" in item for item in found), found
+
+
+def test_a_kind_only_change_leaves_the_other_account(tmp_path: Path) -> None:
+    """Kind changes alone. Another account with the same external id keeps its text."""
+    db = _Db(("body",), clear_all_accounts=True)
+    module = _module(tmp_path, ("body",))
+    found = prove_deletion(db.run, module, TENANT, ACCOUNT)
+    assert any("another account" in item for item in found), found
 
 
 def test_a_declared_value_does_not_exempt_a_content_column(tmp_path: Path) -> None:
