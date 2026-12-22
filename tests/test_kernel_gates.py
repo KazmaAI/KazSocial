@@ -635,3 +635,49 @@ def test_a_record_sees_a_column_and_a_check_added_later() -> None:
     assert "note text" in bodies["sample"]
     assert "attempts integer not null default 0" in bodies["sample"]
     assert "('a', 'b')" in bodies["sample"]
+
+
+def _layer_module(folder: Path, module_id: str, layer: int, source: str, kinds: str = "") -> object:
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import ModuleInfo
+    from kazmax.kernel.manifest import ModuleManifest
+
+    folder.mkdir(parents=True)
+    (folder / "adapters").mkdir()
+    (folder / "adapters" / "client.py").write_text(source, encoding="utf-8")
+    if kinds:
+        (folder / "kinds.py").write_text(kinds, encoding="utf-8")
+    manifest = ModuleManifest(
+        id=module_id, version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=layer, kernel="0.1.0",
+    )
+    return ModuleInfo(manifest, "sample_mod", folder, builtin=False)
+
+
+def test_a_platform_is_its_port_or_its_declaration_not_its_id(tmp_path: Path) -> None:
+    """``bluesky`` and ``acme.social`` on layer 7 are platforms. The id's spelling is not.
+
+    A module named ``bluesky.network`` that declares nothing and implements no
+    port is not a platform, on any layer.
+    """
+    bluesky = _layer_module(
+        tmp_path / "bluesky", "bluesky", 7, "class Client(NetworkPort):\n    pass\n",
+    )
+    social = _layer_module(
+        tmp_path / "social", "acme.social", 7, "class Client(Adapter, ChannelPort):\n    pass\n",
+    )
+    named = _layer_module(tmp_path / "named", "bluesky.network", 7, "VALUE = 1\n")
+    declared = _layer_module(
+        tmp_path / "declared", "harbour", 7, "VALUE = 1\n",
+        kinds="NETWORKS = ()\n",
+    )
+    on_layer = _layer_module(
+        tmp_path / "ready", "place.network", 6, "class Client(NetworkPort):\n    pass\n",
+    )
+    found = gates.platform_layer_problems([bluesky, social, named, declared, on_layer])
+    text = "\n".join(str(item) for item in found)
+    assert "bluesky:" in text and "network" in text
+    assert "acme.social:" in text and "channel" in text
+    assert "harbour:" in text and "network" in text
+    assert "bluesky.network" not in text
+    assert "place.network" not in text

@@ -404,26 +404,78 @@ def same_call_shape(impl: object, original: object) -> bool:
     return call_shape(impl) == call_shape(original)
 
 
-def _platform_kind(module_id: str) -> str:
-    """``network`` or ``channel`` when the id is one of those modules, else ``''``."""
-    if module_id.endswith(".network") or module_id.startswith("networks."):
-        return "network"
-    if module_id.endswith(".channel") or module_id == "channels":
-        return "channel"
+_PORT_BASES = {"NetworkPort": "network", "ChannelPort": "channel"}
+_DECLARED_PLATFORMS = {
+    "NETWORKS": "network",
+    "CHANNELS": "channel",
+    "CHANNEL_CAPABILITIES": "channel",
+}
+
+
+def _base_name(node: ast.expr) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
     return ""
 
 
+def _platform_kinds(module: ModuleInfo) -> set[str]:
+    """Network or channel, from a declaration or a port adapter. The id is not consulted.
+
+    The module that defines ``NetworkPort`` or ``ChannelPort`` is the port's
+    home. An adapter in that same tree is not a second platform.
+    """
+    declared: set[str] = set()
+    adapted: set[str] = set()
+    defines: set[str] = set()
+    root = module.path
+    if not root.is_dir():
+        return set()
+    for path in root.rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        for node in tree.body:
+            names: list[str] = []
+            if isinstance(node, ast.Assign):
+                names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                names = [node.target.id]
+            for name in names:
+                kind = _DECLARED_PLATFORMS.get(name)
+                if kind:
+                    declared.add(kind)
+            if isinstance(node, ast.ClassDef):
+                own = _PORT_BASES.get(node.name)
+                if own:
+                    defines.add(own)
+                for base in node.bases:
+                    kind = _PORT_BASES.get(_base_name(base))
+                    if kind:
+                        adapted.add(kind)
+    return declared | {kind for kind in adapted if kind not in defines}
+
+
 def platform_layer_problems(modules: Sequence[ModuleInfo]) -> list[str]:
-    """A network or a channel on a layer other than :data:`PLATFORM_LAYER`."""
+    """A network or a channel on a layer other than :data:`PLATFORM_LAYER`.
+
+    A platform is a module that declares ``NETWORKS`` or ``CHANNELS`` (or
+    ``CHANNEL_CAPABILITIES``), or whose adapter subclasses ``NetworkPort`` or
+    ``ChannelPort``. The spelling of the module id does not decide it.
+    """
     out = []
     for module in modules:
-        kind = _platform_kind(module.id)
-        if not kind or module.manifest.layer == PLATFORM_LAYER:
+        if module.manifest.layer == PLATFORM_LAYER:
             continue
-        out.append(note(
-            "platform_layer",
-            f"{module.id}: a {kind} is layer {PLATFORM_LAYER}, not {module.manifest.layer}",
-        ))
+        for kind in sorted(_platform_kinds(module)):
+            out.append(note(
+                "platform_layer",
+                f"{module.id}: a {kind} is layer {PLATFORM_LAYER}, not {module.manifest.layer}",
+            ))
     return out
 
 

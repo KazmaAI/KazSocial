@@ -13,7 +13,8 @@ is in progress: a CHECK exempts only a column it forces into `secret://`,
 and a unique column is filled with a value of its own type. A tenant
 move counts as row security only when the policy itself refuses it. A
 signed webhook may omit a timestamp when the fixture cites the page that
-says the platform sends none.
+says the platform sends none. A platform is a network or a channel by what
+it declares or implements, not by the spelling of its id.
 
 ## What was built
 
@@ -460,6 +461,22 @@ Tests that failed first: `test_a_missing_timestamp_is_not_a_silent_pass`,
 Both guides document `SIGNED_WEBHOOK`. The channel starter shows it in
 `templates/channel/kazmax_desk_channel/fixtures.py`. Telegram's fixture is
 `kazmax.modules.channels.telegram.fixtures`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a platform is what it declares or implements
+
+The layer check used the module id: `bluesky` and `acme.social` on layer 7
+passed, and an id ending in `.network` failed even when the module was not
+a platform. A platform declares `NETWORKS`, `CHANNELS` or
+`CHANNEL_CAPABILITIES`, or an adapter subclasses `NetworkPort` or
+`ChannelPort`. The module that defines the port is its home: conversations
+defines `NetworkPort` and keeps its simulator without becoming a network.
+The id is not read.
+
+`test_a_platform_is_its_port_or_its_declaration_not_its_id` failed first.
+It reported `bluesky.network` and said nothing about `bluesky`.
 
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
