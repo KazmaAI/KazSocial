@@ -188,23 +188,18 @@ _SENDS = frozenset({
 })
 
 
-def stored_setting(ctx: object, key: str) -> str:
+def stored_setting(stored: Mapping[str, object], key: str) -> str:
     """Text stored for one setting. A missing read is empty.
 
-    The guide says a floor refuses when the stored value is empty, and that
-    a missing read is the same refusal. It does not name the attribute.
-    This reads ``ctx.settings``, a mapping of id to text.
+    *stored* is what the adapter read for this organisation, id to value.
     """
-    settings = getattr(ctx, "settings", None)
-    if not isinstance(settings, Mapping):
-        return ""
-    value = settings.get(key, "")
+    value = stored.get(key, "")
     if not isinstance(value, str):
         return ""
     return value
 
 
-def floor_rows(ctx: object, proposed: object) -> tuple[tuple[str, bool, object], ...]:
+def floor_rows(stored: Mapping[str, object], proposed: object) -> tuple[tuple[str, bool, object], ...]:
     """One verdict row per floor. A missing proposal refuses every floor."""
     from kazmax.kernel.i18n import Bilingual as B
 
@@ -216,8 +211,8 @@ def floor_rows(ctx: object, proposed: object) -> tuple[tuple[str, bool, object],
     action = str(getattr(proposed, "action", "") or "")
     interaction = str(getattr(proposed, "interaction_id", "") or "")
     text = str(getattr(proposed, "text", "") or "")
-    bot = stored_setting(ctx, "mastodon.account.bot")
-    rules = stored_setting(ctx, "mastodon.server.rules_ack")
+    bot = stored_setting(stored, "mastodon.account.bot")
+    rules = stored_setting(stored, "mastodon.server.rules_ack")
     rows: list[tuple[str, bool, object]] = []
     for item in FLOORS:
         allowed, reason = _one(item.id, action, interaction, text, bot, rules)
@@ -225,9 +220,9 @@ def floor_rows(ctx: object, proposed: object) -> tuple[tuple[str, bool, object],
     return tuple(rows)
 
 
-def floors_allow(ctx: object, proposed: object) -> bool:
+def floors_allow(stored: Mapping[str, object], proposed: object) -> bool:
     """True only when every floor allows the proposal."""
-    return all(allowed for _floor_id, allowed, _reason in floor_rows(ctx, proposed))
+    return all(allowed for _floor_id, allowed, _reason in floor_rows(stored, proposed))
 
 
 def _one(

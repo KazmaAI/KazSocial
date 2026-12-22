@@ -227,3 +227,53 @@ def demo_reason() -> None:
 
 if __name__ == "guide_example":
     demo_reason()
+
+
+def demo_setting_limit() -> None:
+    """Read the organisation's limit through the port, and refuse past it.
+
+    ``build_runtime`` puts the reader in ``config["settings"]``. This block
+    stands in for it: one organisation stored 20, and 500 is the default.
+    """
+    import asyncio
+    from uuid import uuid4
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.errors import RefusedBeforeEffect
+    from kazmax.kernel.ids import TenantId
+
+    def organisation() -> Context:
+        return Context(
+            tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()),
+            trace_id="limit",
+        )
+
+    stricter, other = organisation(), organisation()
+
+    class Stored:
+        """The runtime passes the real reader instead."""
+
+        async def value(self, ctx, setting_id):
+            assert setting_id == "place.reply.max_chars"
+            return 20 if ctx.tenant_id == stricter.tenant_id else 500
+
+    settings = Stored()
+
+    async def reply(ctx, text: str) -> str:
+        limit = await settings.value(ctx, "place.reply.max_chars")
+        if len(text) > limit:
+            raise RefusedBeforeEffect("Too long. أطول من الحد.", reason="reply_too_long")
+        return "send it"
+
+    assert asyncio.run(settings.value(stricter, "place.reply.max_chars")) == 20
+    assert asyncio.run(reply(other, "x" * 21)) == "send it"  # nothing stored: 500
+    try:
+        asyncio.run(reply(stricter, "x" * 21))
+    except RefusedBeforeEffect as exc:
+        assert exc.reason == "reply_too_long"
+    else:
+        raise AssertionError("past the organisation's limit")
+
+
+if __name__ == "guide_example":
+    demo_setting_limit()

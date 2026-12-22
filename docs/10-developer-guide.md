@@ -1013,13 +1013,85 @@ if __name__ == "guide_example":
     demo_results()
 ```
 
-**Where a floor reads a stored setting.** It does not read one from
-`Context`: a context carries the tenant, the workspace, the actor, the
-locale, the trace and the permissions, and no settings. `check` is pure and
-reads no database. The organisation's text reaches the adapter through its
-config mapping, the same mapping that holds `http`, which the caller of
-`build_registry` fills. A missing key is a refusal, the same as an empty
-value.
+**Where a floor or a method reads a stored setting.** Not from `Context`: a
+context carries the tenant, the workspace, the actor, the locale, the trace
+and the permissions, and no settings. With a database, `build_runtime` (and
+`build_registry`) puts a `SettingReader` in each adapter's
+`config["settings"]`, scoped to that adapter's module:
+
+`async def value(self, ctx: Context, setting_id: str) -> SettingValue`
+
+It answers what applies to the organisation in `ctx`: the stored value, or the
+declaration's `default` when nothing is stored, or `None` when it declares no
+default. Every call reads storage, so a change is seen by the next call. It
+raises `SettingRefused` (a `RefusedBeforeEffect`) for an id that is not
+declared or that your module may not read, for a stored value outside the
+declared bounds or type, and for a read that failed. Do not catch it and use a
+default. No reader in the config means nothing was read: refuse. Your module
+reads its own settings, and one another module declares with `shared=True` when
+your manifest requires that module. A value with no declared type and no bound
+is a token, `[A-Za-z0-9_.]+`, so it holds no spaces. `check` may await this
+reader, the one read it makes; it still calls no outside service.
+
+A limit the organisation may lower is a setting with the platform's number as
+its `maximum` and its `default`. The starter declares `place.reply.max_chars`
+and enforces it before it sends:
+
+```python runnable
+def demo_setting_limit() -> None:
+    """Read the organisation's limit through the port, and refuse past it.
+
+    ``build_runtime`` puts the reader in ``config["settings"]``. This block
+    stands in for it: one organisation stored 20, and 500 is the default.
+    """
+    import asyncio
+    from uuid import uuid4
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.errors import RefusedBeforeEffect
+    from kazmax.kernel.ids import TenantId
+
+    def organisation() -> Context:
+        return Context(
+            tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()),
+            trace_id="limit",
+        )
+
+    stricter, other = organisation(), organisation()
+
+    class Stored:
+        """The runtime passes the real reader instead."""
+
+        async def value(self, ctx, setting_id):
+            assert setting_id == "place.reply.max_chars"
+            return 20 if ctx.tenant_id == stricter.tenant_id else 500
+
+    settings = Stored()
+
+    async def reply(ctx, text: str) -> str:
+        limit = await settings.value(ctx, "place.reply.max_chars")
+        if len(text) > limit:
+            raise RefusedBeforeEffect("Too long. أطول من الحد.", reason="reply_too_long")
+        return "send it"
+
+    assert asyncio.run(settings.value(stricter, "place.reply.max_chars")) == 20
+    assert asyncio.run(reply(other, "x" * 21)) == "send it"  # nothing stored: 500
+    try:
+        asyncio.run(reply(stricter, "x" * 21))
+    except RefusedBeforeEffect as exc:
+        assert exc.reason == "reply_too_long"
+    else:
+        raise AssertionError("past the organisation's limit")
+
+
+if __name__ == "guide_example":
+    demo_setting_limit()
+```
+
+The module check calls a wired method with no database. A wired method that
+reads a setting gets a stand-in reader from the adapter's `for_check` class
+method, which returns `{"settings": reader}`; without it the refusal fails the
+check.
 
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the

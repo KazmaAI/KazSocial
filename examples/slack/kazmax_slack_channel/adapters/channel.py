@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
+from kazmax.kernel.errors import RefusedBeforeEffect
 from kazmax.modules.channels.ports import ChannelPort
 from kazmax_slack_channel.checks import slack_signature_ok, text_within_limit
 
@@ -13,6 +14,20 @@ class SlackChannel(Adapter, ChannelPort):
     """Staff channel. A stub method raises NotWired. send_card posts to base_url."""
 
     option_id = "slack.channel"
+
+    @classmethod
+    def for_check(cls) -> dict[str, object]:
+        """The module check has no database. This reader answers the declared defaults."""
+        from kazmax_slack_channel.settings import SETTINGS
+
+        declared = {item.id: item.default for item in SETTINGS}
+
+        class _Declared:
+            async def value(self, ctx: object, setting_id: str) -> object:
+                del ctx
+                return declared[setting_id]
+
+        return {"settings": _Declared()}
 
     async def verify_webhook(self, headers, body, secret):
         """Slack's v0 signature. An empty secret or a bad signature is false.
@@ -156,6 +171,13 @@ class SlackChannel(Adapter, ChannelPort):
         shown = f"{title}\n{text}".strip()
         if not shown or not text_within_limit(shown):
             self._not_wired()
+        settings = self.config.get("settings")
+        if settings is None or len(shown) > await settings.value(ctx, "slack.message.max_chars"):
+            raise RefusedBeforeEffect(
+                "The card is longer than your organisation allows, or that limit is not "
+                "available. البطاقة أطول مما تسمح به جهتك، أو أن الحد غير متاح.",
+                reason="card_too_long",
+            )
         import json
 
         from kazmax.modules.channels.ports import SentMessage

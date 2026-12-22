@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
+from kazmax.kernel.errors import RefusedBeforeEffect
 from kazmax.modules.conversations.ports import (
     FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,
 )
@@ -110,8 +111,25 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
         self._not_wired()
 
     async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):
-        del ctx, permit, account_id, in_reply_to_external_id, content
+        del permit, account_id, in_reply_to_external_id
+        await self.within_reply_limit(ctx, content)
         self._not_wired()
+
+    async def within_reply_limit(self, ctx, content) -> None:
+        """Refuse a reply longer than this organisation allows, before anything is sent.
+
+        ``config["settings"]`` answers for the organisation in ``ctx``. Without
+        it nothing is sent: an unknown limit is not no limit.
+        """
+        settings = self.config.get("settings")
+        if settings is None:
+            self._not_wired()
+        limit = await settings.value(ctx, "place.reply.max_chars")
+        if len(getattr(content, "text", "")) > limit:
+            raise RefusedBeforeEffect(
+                "The reply is longer than your organisation allows. الرد أطول مما تسمح به جهتك.",
+                reason="reply_too_long",
+            )
 
     async def send_private(self, ctx, permit, account_id, conversation_external_id, content):
         del ctx, permit, account_id, conversation_external_id, content

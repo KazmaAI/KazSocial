@@ -5,6 +5,10 @@ option and each channel option is constructed with the same configuration:
 the database, the vault, the HTTP client and the clock, when the caller
 supplied them. A stub is constructed too. Calling an outward method on it
 still raises NotWired.
+
+One key differs between adapters: with a database, ``config["settings"]`` is a
+``SettingReader`` scoped to the adapter's own module. It replaces any value the
+caller gave under that key, so no adapter is handed another module's reader.
 """
 
 from __future__ import annotations
@@ -70,6 +74,7 @@ class AdapterRegistry:
 def build_registry(modules, registries, config: Mapping[str, object] | None = None) -> AdapterRegistry:
     """Construct every installed network adapter and channel adapter."""
     given = dict(config or {})
+    reader = _reader(registries) if given.get("database") is not None else None
     by_id = {module.id: module for module in modules}
     networks: dict[str, object] = {}
     channels: dict[str, object] = {}
@@ -83,7 +88,13 @@ def build_registry(modules, registries, config: Mapping[str, object] | None = No
             continue
         if inspect.isabstract(cls):
             continue
-        instance = _construct(cls, given, registries)
+        own = dict(given)
+        if reader is not None:
+            own["settings"] = reader(
+                {"database": given["database"], "modules": tuple(modules), "module_id": entry.module},
+                registries=registries,
+            )
+        instance = _construct(cls, own, registries)
         if issubclass(cls, NetworkPort):
             networks[entry.id] = instance
         else:
@@ -99,12 +110,23 @@ def build_registry(modules, registries, config: Mapping[str, object] | None = No
     return AdapterRegistry(networks, channels, methods, intake)
 
 
+def _reader(registries):
+    """The class behind ``profiles.settings.read``; None when profiles is not installed.
+
+    Loaded from its option, as every adapter here is, so this module does not
+    import another module's adapter.
+    """
+    for entry in registries.entries:
+        if entry.kind is RegistryKind.OPTIONS and entry.id == "profiles.settings.read":
+            return _load(entry.value.anchor)
+    return None
+
+
 def _construct(cls, config: Mapping[str, object], registries: object):
-    own = dict(config)
     try:
-        return cls(own, registries=registries)
+        return cls(dict(config), registries=registries)
     except TypeError:
-        return cls(own)
+        return cls(dict(config))
 
 
 def _load(anchor: str):

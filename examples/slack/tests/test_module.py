@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
 from kazmax.kernel.errors import NotWired
+from kazmax.kernel.loader import find_modules
+from kazmax.kernel.registry import registries_at_start
+from kazmax.modules.profiles.adapters.settings import OrganisationSettings
 from kazmax_slack_channel.adapters.channel import SlackChannel
 from kazmax_slack_channel.checks import (
     another_post_allowed,
@@ -46,6 +52,36 @@ class _Response:
     def __init__(self, body: bytes) -> None:
         self.status = 200
         self.body = body
+
+
+class _Stored:
+    """Stands in for the database: one organisation's stored settings."""
+
+    def __init__(self, values: dict[str, object]) -> None:
+        self.values = values
+
+    async def transaction(self, ctx: object, work: object) -> object:
+        del ctx
+        values = self.values
+
+        class _Session:
+            async def fetch_value(self, sql: str, args: tuple) -> object:
+                del sql
+                return json.dumps(values[args[1]]) if args[1] in values else None
+
+        return await work(_Session())  # type: ignore[operator]
+
+
+def _settings(values: dict[str, object] | None = None) -> object:
+    """The real reader over a stand-in database, as the runtime would scope it."""
+    modules = find_modules()
+    return OrganisationSettings(
+        {"database": _Stored({} if values is None else values), "modules": modules, "module_id": "slack.channel"},
+        registries=registries_at_start(modules),
+    )
+
+
+_ORGANISATION = SimpleNamespace(tenant_id=uuid4())
 
 
 def test_an_empty_secret_is_refused() -> None:
@@ -133,9 +169,10 @@ def test_send_card_posts_to_the_simulator() -> None:
     fake = _FakeHttp()
     adapter = SlackChannel({
         "http": fake, "base_url": "http://127.0.0.1:9", "allow_private": True,
+        "settings": _settings(),
     })
     card = _Card("Approve the reply", "approve the made-up draft")
-    sent = asyncio.run(adapter.send_card(object(), object(), "chat", card))
+    sent = asyncio.run(adapter.send_card(_ORGANISATION, object(), "chat", card))
     assert sent.external_id == "1"
     assert len(fake.calls) == 1
     assert getattr(fake.calls[0], "url") == "http://127.0.0.1:9/card"
