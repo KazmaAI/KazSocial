@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 22 Dec 2026, on branch `grok-check`.
-2,488 tests, all passed. The catalogue is 2,700 options, 123 wired.
+2,501 tests, all passed. The catalogue is 2,700 options, 123 wired.
 The review round is in `docs/progress-grok-check.md`, and the settlement
 table names the tests.
 
@@ -1277,6 +1277,13 @@ the Discord example's hand-written Ed25519 is gone).
 
 ## Log
 
+- **22 Dec 2026**, `grok-check` review round, commits `c62cc0a` through the suite
+  record. A network with no floors is refused. A record names its table in
+  two backticks. The five guide sentences agree. SQL visibility is public,
+  private, or unknown. A sentence the check writes carries a code. Second 26
+  stays partly: the intake drive belongs to the other builder. Codex 24 is
+  debt. The whole suite is 2,501 passed in 1606.34s with
+  `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test` (the schema loaded). Not pushed.
 - **22 Dec 2026**, `grok-check` review round, commits `864f20b` through `7c44b8c`.
   The settlement table names a test only where it covers the finding. The
   whole suite is 2,488 tests, all passed, with

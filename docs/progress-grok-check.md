@@ -722,45 +722,26 @@ Discord passed the module check. Mastodon failed it for the same reasons.
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
-The schema loaded. 2,488 passed in 1438.62s.
+The schema loaded. 2,501 passed in 1606.34s.
 
-The first run, before the expectation fixes, was 2,483 passed and 5 failed.
-`test_adding_bluesky_keeps_the_company_choices_byte_for_byte`,
-`test_a_repeated_restore_keeps_the_organisation_off_and_reports_it`,
-`test_a_profile_off_is_stored_when_the_module_is_added` and
-`test_add_module_reports_the_committed_options` still named `bluesky.reply`,
-`bluesky.publish` and `bluesky.like`, which the profile no longer turns on.
-They now use `bluesky.direct_message`, `bluesky.mention` and
-`bluesky.deletion`, the options the profile does turn on.
-`test_adapter_stub_bodies_only_raise_not_wired` walked the nested recorder
-inside `XNetwork.for_check`. It now looks only at module-level classes.
-The negative control is unchanged. The second run passed.
+The first run was 6 failed. A network profile's terms notice was not an
+https page with a date. The installer test still expected a private action
+to be absent from the rule payload. An outside action was not installed
+before the governor read its visibility, and the company profile then
+required approval for that public action. Those tests now match the rules.
+The second run passed.
+
+Bluesky, Slack and Discord passed `python -m kazmax.testing`. Mastodon
+failed it for the same nine codes.
 
 ## Where the next starts
 
-The nine review items are committed. These settlement lines stay partly,
-and each says what is missing:
+This round is committed. The settlement table is the list. Still open here:
 
-- Codex 4: an extra floor from a module that owns no network, and a network
-  that declares no floors.
-- Codex 6: `Permit.allows` does not read the decision, and a call that does
-  not complete skips the five bad permits.
-- Codex 20 is settled. Codex 21 and 23 are settled.
-- Codex 24: isolation, journal use, consent and secret handling at the
-  adapter boundary.
-- Codex 31: record annotations.
-- Codex 32: the terms source is a non-empty string, not the platform's page.
-- Codex 37: five guide wording differences. A sentence with no code is
-  Third 40.
-- Second 18: only the check's half. Post-dispatch failures recorded UNKNOWN
-  belong to the other builder.
-- Second 20 and 22 are settled. Second 23 and 25 are settled.
-- Second 26: the intake drive still swallows an unexpected exception after
-  the signature has bound.
-- Second 27: json and bytea are not proved as copies.
-- Second 40 is settled.
-- Third 14: the SQL still has no separate unknown visibility.
-- Third 24, 25, 26, 27, 38 and 39 are settled.
-- Third 37: no test shows a profile that uses a network without turning its
-  network option on, and the terms page is the same gap as Codex 32.
-- Third 40: a plain string with no code is still unclassified.
+- Codex 24 is debt. Process-wide isolation is not built.
+- Second 18 stays partly. Post-dispatch failures recorded UNKNOWN belong
+  to the other builder.
+- Second 26 stays partly. The intake drive in conversations and runtime
+  still swallows an unexpected exception after the signature has bound.
+  This copy does not change those modules.
+- The other partly lines in the table were outside this round's list.
