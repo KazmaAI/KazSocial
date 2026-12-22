@@ -202,17 +202,25 @@ class ApprovalDesk:
         issued = await self._store.issue_code(ctx, member_id, connection.kind, connection.id)
         return issued.code
 
-    async def receive(self, ctx: Context, headers, body: bytes) -> None:
-        """A verified webhook links a code or decides a card. A bad secret changes nothing."""
+    async def handshake(self, headers, query, body):
+        """The platform's challenge answer from this connection's adapter, or None."""
+        connection = self._connection()
+        return await self._adapter(connection).handshake(headers, query, body)
+
+    async def receive(self, ctx: Context, headers, body: bytes) -> bool:
+        """A verified webhook links a code or decides a card.
+
+        True when the webhook verified, False when it was refused (a closed
+        channel or a bad signature). A bad secret changes nothing, and a
+        failed read raises.
+        """
         if not await self._open(ctx):
-            return
+            return False
         connection = self._connection()
         channel = self._adapter(connection)
         secret = await self._webhook_secret(ctx, connection, channel)
-        if not secret:
-            return
         if not await channel.verify_webhook(headers, body, secret):
-            return
+            return False
         for message in await channel.parse_webhook(headers, body):
             if message.kind is MessageKind.BUTTON_PRESS:
                 await self._press(ctx, connection, message)
@@ -224,6 +232,7 @@ class ApprovalDesk:
                     await self._link(ctx, connection, message)
         if self._wake is not None:
             self._wake(ctx)
+        return True
 
     async def open_request(
         self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,

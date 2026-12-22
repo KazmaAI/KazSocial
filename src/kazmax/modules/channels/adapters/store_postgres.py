@@ -6,14 +6,16 @@ import hashlib
 import hmac
 import json
 import secrets
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from kazmax.kernel.context import Context
+from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, TenantId, new_id
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Adapter
+from kazmax.modules.storage.ports import RouteKind
 from kazmax.modules.channels.ports import (
     ChannelConnection,
     ChannelConnectionId,
@@ -112,60 +114,116 @@ class PostgresChannelStore(Adapter, ChannelStore):
             )
         return database
 
+    @staticmethod
+    def _webhook_key(connection: ChannelConnection) -> str:
+        """The key the caller gave, in its field or its settings. "" when none."""
+        given = connection.webhook_key or connection.settings.get("webhook_key") or ""
+        if given and not isinstance(given, str):
+            raise ConfigError(
+                "A webhook key is text. مفتاح خطاف الويب نص.",
+            )
+        return given
+
+    @staticmethod
+    def _digest(key: str) -> bytes:
+        return hashlib.sha256(key.encode()).digest()
+
+    def _routes(self):
+        routes = self.config.get("routes")
+        if routes is None:
+            raise ConfigError(
+                "The channel store needs the tenant routes that bind a webhook key. "
+                "متجر القنوات يحتاج توجيه الجهات لربط مفتاح خطاف الويب.",
+            )
+        return routes
+
     async def create_connection(self, ctx: Context, connection: ChannelConnection) -> ChannelConnection:
         token, hook, extra = self._ref_ids(connection)
+        key = self._webhook_key(connection) or secrets.token_urlsafe(32)
+        digest = self._digest(key)
+        settings = {k: v for k, v in connection.settings.items() if k != "webhook_key"}
+        routes = self._routes()
 
         async def work(session):
             await session.execute(
                 "insert into channel_connections "
                 "(id, tenant_id, workspace_id, kind, adapter, name, bot_token_ref_id, "
                 "signing_secret_ref_id, app_id, status, settings, mention_gated, "
-                "groups_allowed, linked_only, default_locale, extra_secret_refs) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "groups_allowed, linked_only, default_locale, extra_secret_refs, "
+                "webhook_path_hash) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     connection.id, ctx.tenant_id, connection.workspace_id, connection.kind,
                     connection.adapter, connection.name, token, hook,
                     connection.bot_identity or None,
                     "active" if connection.enabled else "disabled",
-                    json.dumps(dict(connection.settings)), connection.mention_gated,
+                    json.dumps(dict(settings)), connection.mention_gated,
                     connection.groups_allowed, connection.linked_only,
-                    str(connection.default_locale), json.dumps(extra),
+                    str(connection.default_locale), json.dumps(extra), digest,
                 ),
             )
+            await routes.add(ctx, RouteKind.CHANNEL_WEBHOOK, digest.hex())
             return await self._one(session, ctx, connection.id)
 
-        return await self._database().transaction(ctx, work)
+        saved = await self._database().transaction(ctx, work)
+        return replace(saved, webhook_key=key)
 
     async def update_connection(self, ctx: Context, connection: ChannelConnection) -> ChannelConnection:
         token, hook, extra = self._ref_ids(connection)
+        settings = {k: v for k, v in connection.settings.items() if k != "webhook_key"}
+        given = self._webhook_key(connection)
 
         async def work(session):
+            old = await session.fetch_one(
+                "select webhook_path_hash from channel_connections "
+                "where tenant_id = %s and id = %s",
+                (ctx.tenant_id, connection.id),
+            )
+            digest = None if old is None else old["webhook_path_hash"]
+            if given:
+                wanted = self._digest(given)
+                if wanted != digest:
+                    routes = self._routes()
+                    if digest is not None:
+                        await routes.remove(ctx, RouteKind.CHANNEL_WEBHOOK, bytes(digest).hex())
+                    await routes.add(ctx, RouteKind.CHANNEL_WEBHOOK, wanted.hex())
+                    digest = wanted
             await session.execute(
                 "update channel_connections set workspace_id = %s, adapter = %s, name = %s, "
                 "bot_token_ref_id = %s, signing_secret_ref_id = %s, app_id = %s, "
                 "status = %s, settings = %s, mention_gated = %s, groups_allowed = %s, "
-                "linked_only = %s, default_locale = %s, extra_secret_refs = %s "
-                "where tenant_id = %s and id = %s",
+                "linked_only = %s, default_locale = %s, extra_secret_refs = %s, "
+                "webhook_path_hash = %s where tenant_id = %s and id = %s",
                 (
                     connection.workspace_id, connection.adapter, connection.name,
                     token, hook, connection.bot_identity or None,
                     "active" if connection.enabled else "disabled",
-                    json.dumps(dict(connection.settings)), connection.mention_gated,
+                    json.dumps(dict(settings)), connection.mention_gated,
                     connection.groups_allowed, connection.linked_only,
-                    str(connection.default_locale), json.dumps(extra),
+                    str(connection.default_locale), json.dumps(extra), digest,
                     ctx.tenant_id, connection.id,
                 ),
             )
             return await self._one(session, ctx, connection.id)
 
-        return await self._database().transaction(ctx, work)
+        saved = await self._database().transaction(ctx, work)
+        return replace(saved, webhook_key=given)
 
     async def delete_connection(self, ctx: Context, connection_id: ChannelConnectionId) -> None:
         async def work(session):
+            digest = await session.fetch_value(
+                "select webhook_path_hash from channel_connections "
+                "where tenant_id = %s and id = %s",
+                (ctx.tenant_id, connection_id),
+            )
             await session.execute(
                 "delete from channel_connections where tenant_id = %s and id = %s",
                 (ctx.tenant_id, connection_id),
             )
+            if digest is not None:
+                await self._routes().remove(
+                    ctx, RouteKind.CHANNEL_WEBHOOK, bytes(digest).hex(),
+                )
 
         await self._database().transaction(ctx, work)
 
@@ -196,14 +254,49 @@ class PostgresChannelStore(Adapter, ChannelStore):
         return await self._database().transaction(ctx, work)
 
     async def route(self, webhook_key: str) -> tuple[TenantId, ChannelConnection] | None:
-        """The organisation and connection for a webhook key. Not wired: see the debt.
+        """The organisation and connection for a webhook key, or None.
 
-        ``channel_connections`` forces row security, so a tenantless lookup
-        cannot read it as the application role. A webhook key routes through
-        ``TenantRoutesPort`` (a global table) first, and the connection is then
-        read bound to that organisation (docs/09-progress.md).
+        The key's digest is resolved through ``TenantRoutesPort`` (a global
+        table), and the connection is then read bound to that organisation. A
+        disabled connection, an organisation that is not active, or a channel
+        module or option that is off routes nothing.
         """
-        self._not_wired()
+        if not isinstance(webhook_key, str) or not webhook_key:
+            return None
+        digest = self._digest(webhook_key)
+        tenant_id = await self._routes().resolve(RouteKind.CHANNEL_WEBHOOK, digest.hex())
+        if tenant_id is None:
+            return None
+        ctx = Context(
+            tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()),
+            trace_id="channel-route",
+        )
+
+        async def work(session):
+            status = await session.fetch_value(
+                "select status from tenants where id = %s", (tenant_id,),
+            )
+            if status != "active":
+                return None
+            row = await session.fetch_one(
+                f"select {CONNECTION_COLUMNS} from channel_connections "
+                "where tenant_id = %s and webhook_path_hash = %s and status = 'active'",
+                (tenant_id, digest),
+            )
+            if row is None:
+                return None
+            connection = connection_from_row(row)
+            from kazmax.modules.profiles.ports import module_of, operation_open_in
+
+            module_id = module_of(self.config.get("registries"), connection.adapter)
+            if module_id is None:
+                return None
+            if not await operation_open_in(session, ctx, module_id, connection.adapter):
+                return None
+            return connection
+
+        connection = await self._database().transaction(ctx, work)
+        return None if connection is None else (tenant_id, connection)
 
     async def record_message(
         self, ctx: Context, connection_id: ChannelConnectionId, message: IncomingMessage

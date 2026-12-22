@@ -101,6 +101,12 @@ def test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store() -> N
         kind="channel.telegram", name="desk", adapter="channel.telegram",
         secret_refs={"webhook_secret": "not-a-reference"},
     )
-    _run(other.receive(ctx, {}, b"{}"))
+    # A reference that is not one is a named refusal, not a silent drop.
+    import pytest
+
+    from kazmax.kernel.errors import ConfigError
+
+    with pytest.raises(ConfigError):
+        _run(other.receive(ctx, {}, b"{}"))
     assert vault.resolved == [_REF]
     assert channel.seen == ["hook-secret"]

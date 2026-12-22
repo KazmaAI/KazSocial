@@ -52,8 +52,14 @@ from datetime import datetime
 
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.modules.agent.services.drafting import DraftingService
+from kazmax.modules.channels.adapters.store_postgres import (
+    PostgresChannelLinks,
+    PostgresChannelOutbox,
+    PostgresChannelStore,
+)
 from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazmax.modules.channels.services.desk import ApprovalDesk
+from kazmax.modules.channels.services.service import ChannelService
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.services.private import PrivateTextService
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
@@ -72,6 +78,7 @@ from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +149,10 @@ class DeskDirectory:
     def seed(self, connection: ChannelConnection) -> ApprovalDesk:
         """A connection the caller supplied, before storage has it."""
         return self._bind(connection, owner=None)
+
+    async def for_connection(self, ctx, connection: ChannelConnection) -> ApprovalDesk:
+        """The desk of one routed connection (its store already read it for this organisation)."""
+        return self._bind(connection, owner=str(ctx.tenant_id))
 
     def set_cards_changed(self, callback) -> None:
         """Every desk, now and later, tells the flow loop that reviewers changed."""
@@ -286,6 +297,10 @@ class Runtime:
     worker: RuntimeWorker
     directory: DeskDirectory
     maintenance: object
+    #: The one channel service: webhooks in, by their routed connection.
+    channels: object
+    #: Chat connections, read and written the one way.
+    connections: object
     started: bool = False
 
     @property
@@ -378,6 +393,15 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     )
     for connection in needs.connections:
         directory.seed(connection)
+    tenant_routes = PostgresTenantRoutes(config)
+    channel_store = PostgresChannelStore({
+        "database": needs.database, "routes": tenant_routes,
+        "registries": needs.registries,
+    })
+    channel_service = ChannelService(
+        channel_store, PostgresChannelLinks(config), PostgresChannelOutbox(config),
+        {}, desks=directory,
+    )
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
         directory, registry, modules=needs.modules,
@@ -397,7 +421,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         database=needs.database, registry=registry, store=store, journal=journal,
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
         flow=flow, host=host, worker=worker, directory=directory,
-        maintenance=maintenance,
+        maintenance=maintenance, channels=channel_service, connections=channel_store,
     )
 
 

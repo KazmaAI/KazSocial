@@ -20,6 +20,92 @@ def _ctx():
     )
 
 
+def _store(ready: SimpleNamespace):
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelStore
+    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+
+    return PostgresChannelStore({
+        "database": ready.app,
+        "routes": PostgresTenantRoutes({"database": ready.app}),
+        "registries": ready.started.registries,
+    })
+
+
+def test_a_connection_routes_by_its_webhook_digest_and_leaves_with_it(
+    ready: SimpleNamespace,
+) -> None:
+    """Only the digest is stored, a closed module or connection does not route, and delete removes it."""
+    run(_routed(ready))
+
+
+async def _routed(ready: SimpleNamespace) -> None:
+    import hashlib
+
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+    from kazmax.modules.storage.ports import RouteKind
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'channel-store', 'Store', 'متجر', 'company') on conflict (id) do nothing"
+    )
+    hook = new_id()
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{hook}', '{_TENANT}', 'route-hook', 'channel')"
+    )
+    ctx = _ctx()
+    store = _store(ready)
+    saved = await store.create_connection(ctx, ChannelConnection(
+        id=ChannelConnectionId(new_id()), kind="channel.telegram", name="routed",
+        adapter="channel.telegram", secret_refs={"webhook_secret": f"secret://{hook}"},
+    ))
+    key = saved.webhook_key
+    assert key, "no webhook key was made"
+    assert saved.settings.get("webhook_key") is None
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    routes = PostgresTenantRoutes({"database": ready.app})
+    assert await routes.resolve(RouteKind.CHANNEL_WEBHOOK, digest) == ctx.tenant_id
+    stored = await ready.migrator.fetch_text(
+        "select coalesce(string_agg(key, ' '), '') from tenant_routes "
+        f"where tenant_id = '{_TENANT}'"
+    )
+    assert key not in stored and digest in stored, "the raw key was stored"
+    # The channel module is not on yet: the key resolves, but nothing routes.
+    assert await store.route(key) is None
+    profiles = load_registered(ready.started.modules)
+    sqls: list[str] = []
+    apply_profile(
+        profiles["profiles.personal"], profiles, ready.started.modules,
+        ready.started.registries, _TENANT, sqls.append,
+    )
+    await ready.migrator.execute(sqls[0])
+    routed = await store.route(key)
+    assert routed is not None and routed[0] == ctx.tenant_id
+    assert routed[1].id == saved.id and routed[1].adapter == "channel.telegram"
+    assert await store.route("not-the-key") is None
+    await store.update_connection(ctx, ChannelConnection(
+        id=saved.id, kind=saved.kind, name=saved.name, adapter=saved.adapter,
+        secret_refs={"webhook_secret": f"secret://{hook}"}, enabled=False,
+    ))
+    assert await store.route(key) is None, "a disabled connection routed"
+    await ready.migrator.execute(f"update tenants set status = 'suspended' where id = '{_TENANT}'")
+    try:
+        await ready.migrator.execute(
+            "update channel_connections set status = 'active' where id = '%s'" % saved.id
+        )
+        assert await store.route(key) is None, "an inactive organisation routed"
+    finally:
+        await ready.migrator.execute(f"update tenants set status = 'active' where id = '{_TENANT}'")
+        await ready.migrator.execute(
+            "update channel_connections set status = 'disabled' where id = '%s'" % saved.id
+        )
+    await store.delete_connection(ctx, saved.id)
+    assert await routes.resolve(RouteKind.CHANNEL_WEBHOOK, digest) is None
+
+
 def test_a_connection_is_saved_routed_and_logged(ready: SimpleNamespace) -> None:
     run(_connection(ready))
 
@@ -32,7 +118,6 @@ def test_every_declared_connection_field_is_kept(ready: SimpleNamespace) -> None
 async def _fields(ready: SimpleNamespace) -> None:
     from kazmax.kernel.i18n import Locale
     from kazmax.kernel.ids import new_id
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelStore
     from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
 
     await ready.migrator.execute(
@@ -46,7 +131,7 @@ async def _fields(ready: SimpleNamespace) -> None:
             f"('{ref}', '{_TENANT}', '{name}', 'channel')"
         )
     ctx = _ctx()
-    store = PostgresChannelStore({"database": ready.app})
+    store = _store(ready)
     connection = ChannelConnection(
         id=ChannelConnectionId(new_id()), kind="channel.telegram", name="kept-fields",
         adapter="channel.telegram.alt", bot_identity="bot-2",
@@ -94,7 +179,6 @@ async def _connection(ready: SimpleNamespace) -> None:
     from datetime import datetime, timezone
 
     from kazmax.kernel.ids import new_id
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelStore
     from kazmax.modules.channels.ports import (
         ChannelConnection, ChannelConnectionId, ChatType, IncomingMessage, MessageKind,
     )
@@ -110,7 +194,7 @@ async def _connection(ready: SimpleNamespace) -> None:
             f"('{ref}', '{_TENANT}', '{name}', 'channel')"
         )
     ctx = _ctx()
-    store = PostgresChannelStore({"database": ready.app})
+    store = _store(ready)
     connection = ChannelConnection(
         id=ChannelConnectionId(new_id()), kind="channel.telegram", name="main",
         adapter="channel.telegram", bot_identity="bot-1",
