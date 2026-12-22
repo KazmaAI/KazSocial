@@ -694,7 +694,13 @@ Built-in wired verifiers are proved the same way. Telegram's fixture is
 `kazmax.modules.channels.telegram.fixtures`. The check asks for
 `SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream
 module is not asked. If its `verify_webhook` can return true, the check
-refuses it: that module still accepts a webhook.
+refuses it: that module still accepts a webhook. The check also feeds
+`verify_webhook` an empty body, bytes that are not UTF-8, JSON of the
+wrong shape, deep nesting, a NUL, a lone surrogate, an oversized number,
+and a missing or repeated header. Verification answers false and does not
+raise. A body that is not signed is not parsed. After a valid signature,
+a malformed body is a typed refusal or an empty read, not an arbitrary
+exception.
 
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is

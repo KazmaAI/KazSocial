@@ -552,6 +552,11 @@ CODES: dict[str, Code] = {
         'Turn that action\'s option on in the profile that binds it.',
         'شغّل خيار ذلك الإجراء في الملف الذي يربطه.',
     ),
+    'webhook_arbitrary': Code(
+        'جسم موقّع تالف رفع استثناء غير مقصود.',
+        'After a valid signature, raise a typed refusal or return an empty read.',
+        'بعد توقيع صحيح، ارفع رفضا مصنفا أو أرجع قراءة فارغة.',
+    ),
     'accepts_webhook': Code(
         'وحدة بلا ويب هوك قبلت ويب هوك.',
         'Keep verify_webhook returning false. A polling or stream module does not accept a webhook.',

@@ -15,7 +15,7 @@ import pkgutil
 import re
 import sys
 import textwrap
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import ModuleType
 
@@ -709,6 +709,135 @@ def _outside_adapter(cls: type) -> bool:
     return not cls.__module__.startswith("kazmax.modules.")
 
 
+class _RepeatedHeader(dict):
+    """A mapping that presents one header twice."""
+
+    def __init__(self) -> None:
+        super().__init__({"x-signature": "one"})
+
+    def items(self):  # type: ignore[override]
+        yield ("x-signature", "one")
+        yield ("x-signature", "two")
+
+    def __iter__(self):  # type: ignore[override]
+        yield "x-signature"
+        yield "x-signature"
+
+
+def _hostile_bodies() -> tuple[tuple[str, bytes], ...]:
+    """Bodies a webhook must survive. Each label is the case the check names."""
+    deep = (b"[" * 64) + (b"]" * 64)
+    huge = b'{"n": ' + (b"9" * 8000) + b"}"
+    return (
+        ("empty", b""),
+        ("not utf-8", b"\xff"),
+        ("wrong shape", b"[]"),
+        ("wrong shape", b'"nope"'),
+        ("wrong shape", b"1"),
+        ("wrong shape", b"null"),
+        ("wrong shape", b'{"a": []}'),
+        ("deep nesting", deep),
+        ("nul", b"\x00{}"),
+        ("lone surrogate", b'{"name": "\\ud800"}'),
+        ("oversized number", huge),
+    )
+
+
+def _call_parts(
+    method: object, values: dict[str, object], issue: object = None,
+) -> tuple[list[object], dict[str, object]]:
+    args: list[object] = []
+    kwargs: dict[str, object] = {}
+    for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
+        if p.name == "self":
+            continue
+        value = values[p.name] if p.name in values else _real_argument(p.name, issue)
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            args.append(value)
+        elif p.kind is p.KEYWORD_ONLY:
+            kwargs[p.name] = value
+    return args, kwargs
+
+
+def _call_method(loop: asyncio.AbstractEventLoop, method: object, values: dict[str, object],
+                 issue: object = None) -> object:
+    args, kwargs = _call_parts(method, values, issue)
+    result = method(*args, **kwargs)  # type: ignore[operator]
+    if inspect.isawaitable(result):
+        result = loop.run_until_complete(result)
+    return result
+
+
+def hostile_webhook_problems(
+    loop: asyncio.AbstractEventLoop,
+    verify: object,
+    receive: object,
+    where: str,
+    signed: Mapping[str, str] | None = None,
+    issue: object = None,
+) -> list[str]:
+    """Hostile bodies. Verification is false and does not raise.
+
+    An unsigned body is not parsed. After a signature that still verifies,
+    a malformed body is a typed refusal or an empty read, never an arbitrary
+    exception.
+    """
+    from kazmax.kernel.errors import KazmaXError
+
+    out: list[str] = []
+    cases: list[tuple[str, object, bytes]] = [
+        (label, {}, body) for label, body in _hostile_bodies()
+    ]
+    cases.append(("missing header", {}, b"{}"))
+    cases.append(("repeated header", _RepeatedHeader(), b"{}"))
+    for label, headers, body in cases:
+        try:
+            result = _call_method(loop, verify, {"headers": headers, "body": body, "query": {}}, issue)
+        except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
+            out.append(note(
+                "webhook_raised",
+                f"{where}.verify_webhook: a webhook check raised {type(exc).__name__} on {label}",
+            ))
+            continue
+        if result is not False:
+            out.append(
+                f"{where}.verify_webhook: accepted a hostile webhook ({label})"
+            )
+    if not signed or receive is None:
+        return out
+    for label, _headers, body in cases:
+        try:
+            accepted = _call_method(
+                loop, verify, {"headers": dict(signed), "body": body, "query": {}}, issue,
+            )
+        except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
+            out.append(note(
+                "webhook_raised",
+                f"{where}.verify_webhook: a webhook check raised {type(exc).__name__} on {label}",
+            ))
+            continue
+        if accepted is not True:
+            continue
+        try:
+            parsed = _call_method(
+                loop, receive, {"headers": dict(signed), "body": body, "query": {}}, issue,
+            )
+        except KazmaXError:
+            continue
+        except Exception as exc:  # noqa: BLE001 - a typed refusal, not an arbitrary exception
+            out.append(note(
+                "webhook_arbitrary",
+                f"{where}.receive: a signed malformed body raised {type(exc).__name__}, "
+                "an arbitrary exception",
+            ))
+        else:
+            if parsed not in ((), None):
+                out.append(
+                    f"{where}.receive: parsed a malformed signed body ({label})"
+                )
+    return out
+
+
 def _webhook_problems(
     loop: asyncio.AbstractEventLoop, method: object, where: str, issue: object = None,
 ) -> list[str]:
@@ -1180,6 +1309,20 @@ def stub_problems(
                         out.extend(_pure_result_problems(cls, name, result))
                         if name == "verify_webhook":
                             out.extend(_webhook_problems(loop, method, where, issue))
+                            parser = getattr(inst, "receive", None)
+                            if parser is None:
+                                parser = getattr(inst, "parse_webhook", None)
+                            signed_headers = None
+                            if _intake_mode(cls) not in {"polling", "stream"} and wired:
+                                fixture = _signed_fixture(cls)
+                                headers = fixture.get("headers") if fixture else None
+                                if isinstance(headers, dict):
+                                    signed_headers = {
+                                        str(key): str(value) for key, value in headers.items()
+                                    }
+                            out.extend(hostile_webhook_problems(
+                                loop, method, parser, where, signed=signed_headers, issue=issue,
+                            ))
                             intake = _intake_mode(cls)
                             if intake in {"polling", "stream"}:
                                 if _can_accept_webhook(method):
