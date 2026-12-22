@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime, timedelta, timezone
 
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql, table_bodies
@@ -382,16 +383,71 @@ def _unique_columns(run: Callable[[str], str], table: str) -> set[str]:
     return {line.strip() for line in run(query).splitlines() if line.strip().isidentifier()}
 
 
+def _udt(run: Callable[[str], str], table: str) -> dict[str, str]:
+    return {name: udt for name, udt in _columns(run, table)}
+
+
+def _foreign_columns(run: Callable[[str], str], table: str) -> set[str]:
+    """Columns a foreign key owns. A new value has to exist on the other side."""
+    if not table.isidentifier():
+        return set()
+    query = (
+        "select a.attname from pg_constraint c "
+        "join pg_class r on r.oid = c.conrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (c.conkey) "
+        f"where n.nspname = 'public' and r.relname = '{table}' and c.contype = 'f' "
+        "and not a.attisdropped;"
+    )
+    try:
+        out = run(query)
+    except (AssertionError, RuntimeError, OSError):
+        return set()
+    return {line.strip() for line in out.splitlines() if line.strip().isidentifier()}
+
+
+def _typed_token(udt: str) -> str:
+    """A new literal of *udt*. Quoted later, so an integer is digits.
+
+    A date or a timestamp varies. A second row with the same value would
+    fail a unique index on that column, and the proof would blame the tombstone.
+    """
+    nonce = uuid.uuid4().int
+    if udt == "uuid":
+        return str(uuid.UUID(int=nonce))
+    if udt == "int2":
+        return str(1 + (nonce % 32000))
+    if udt in {"int4", "int8"}:
+        return str(1 + (nonce % 1_000_000_000))
+    if udt == "date":
+        return (date(1990, 1, 1) + timedelta(days=nonce % 20000)).isoformat()
+    if udt in {"timestamptz", "timestamp"}:
+        stamp = datetime(2020, 1, 1, tzinfo=timezone.utc) + timedelta(
+            seconds=nonce % 150_000_000, microseconds=(nonce // 8) % 1_000_000,
+        )
+        return stamp.strftime("%Y-%m-%d %H:%M:%S.%f+00")
+    if udt == "bool":
+        return "false"
+    return "u-" + uuid.uuid4().hex
+
+
 def _fresh_unique(
     run: Callable[[str], str], table: str, reserved: Mapping[str, str],
 ) -> dict[str, str]:
-    """A new value for each unique column this insert does not already set."""
+    """A new value for each unique column this insert does not already set.
+
+    The value matches the column's type. A foreign key keeps the copied value:
+    a new key would have to exist on the other side. A module fixture in
+    *reserved* wins over a generated value.
+    """
     keep = {"tenant_id", "account_id"}
+    types = _udt(run, table)
+    foreign = _foreign_columns(run, table)
     found: dict[str, str] = {}
     for name in sorted(_unique_columns(run, table)):
-        if name in reserved or name in keep:
+        if name in reserved or name in keep or name in foreign:
             continue
-        found[name] = "u-" + uuid.uuid4().hex
+        found[name] = _typed_token(types.get(name, "text"))
     return found
 
 

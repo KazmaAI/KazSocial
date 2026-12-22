@@ -678,13 +678,31 @@ def _unique_names(table: str) -> set[str]:
     return {line.strip() for line in found.splitlines() if line.strip().isidentifier()}
 
 
+def _probe_value(udt: str) -> object:
+    """A new value of *udt* for a second probe row."""
+    from kazmax.testing.deletion import _typed_token
+
+    token = _typed_token(udt)
+    if udt == "uuid":
+        return uuid.UUID(token)
+    if udt in {"int2", "int4", "int8"}:
+        return int(token)
+    if udt == "bool":
+        return False
+    return token
+
+
 def _probe_row(table: str, fixtures: dict[str, object] | None) -> dict[str, object]:
-    """Fixture values, plus a new value for each unique column the fixture does not set."""
+    """Fixture values, plus a typed value for each unique column the fixture does not set."""
+    from kazmax.testing.deletion import _foreign_columns
+
     row = dict(fixtures or {})
+    types = {name: udt for name, _nullable, _default, udt in _columns(table)}
+    foreign = _foreign_columns(lambda sql: _psql(_DATABASE, sql), table)
     for name in sorted(_unique_names(table)):
-        if name in row or name in {"tenant_id", "account_id", "id"}:
+        if name in row or name in {"tenant_id", "account_id", "id"} or name in foreign:
             continue
-        row[name] = "probe-" + uuid.uuid4().hex
+        row[name] = _probe_value(types.get(name, "text"))
     return row
 
 

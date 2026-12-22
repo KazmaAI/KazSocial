@@ -9,7 +9,8 @@ Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
 committed. Third 37 through Third 40 are committed. The review round
-is in progress: a CHECK exempts only a column it forces into `secret://`.
+is in progress: a CHECK exempts only a column it forces into `secret://`,
+and a unique column is filled with a value of its own type.
 
 ## What was built
 
@@ -394,6 +395,30 @@ Tests that failed first: `test_a_check_does_not_exempt_a_column_it_does_not_forc
 
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a unique column gets a value of its own type
+
+A copied unique column used to be `u-<hex>` or `probe-<hex>`, including when
+the column is a uuid, an integer, a date or a timestamp. The insert then
+failed, and the proof called that failure tombstone protection. The value is
+now one of the column's own type, and a second row does not reuse a date or
+a timestamp. A foreign key keeps the value the source row already points at.
+A column the module names in `ROWS` keeps that value: the deletion proof uses
+it as the probe word when a check constrains the form.
+
+`test_a_typed_unique_key_inserts_before_the_tombstone` failed first. The
+copy put `u-<hex>` in `interaction_id` (`invalid input syntax for type uuid`).
+The table has a uuid, an integer, a timestamptz, a date, and the composite
+unique indexes `(seq, happened)` and `(parent_id, seq)`. `parent_id`
+references `tenants`. `state` accepts only `alpha-<digits>` or empty, and
+`ROWS` supplies `alpha-1`. The proof returns no problem.
+`test_the_starter_deletion_passes_on_postgres` runs the same proof on the
+network starter's `place_notes`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons
+(`creates_a_permit`, `not_fetchresult`, `returned_instead_of_raising_notwired`,
+`webhook_raised`, `no_binding`).
 
 ## The whole suite
 

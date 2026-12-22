@@ -394,6 +394,181 @@ def test_an_unanchored_secret_pattern_is_still_a_content_copy(tmp_path: Path) ->
     assert content_tables(db.run, module) == [("sample_notes", ("body",))]
 
 
+_TYPED_NOTES = """
+create table kx_typed_notes (
+    id uuid primary key,
+    tenant_id uuid not null references tenants (id),
+    account_id uuid not null,
+    external_id text not null,
+    body text not null default '',
+    state text not null default '',
+    interaction_id uuid not null,
+    seq integer not null,
+    happened timestamptz not null,
+    noted date not null,
+    parent_id uuid not null references tenants (id),
+    unique (interaction_id),
+    unique (noted),
+    unique (seq, happened),
+    unique (parent_id, seq),
+    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id),
+    constraint kx_typed_state check (state = '' or state ~ '^alpha-[0-9]+$')
+);
+
+create function kx_typed_content_lock(
+    p_tenant uuid, p_account uuid, p_subject text, p_external text)
+    returns void language plpgsql as $$
+begin
+    perform pg_advisory_xact_lock(hashtextextended(
+        'kx-typed|' || p_tenant::text || '|' || p_account::text || '|'
+        || p_subject || '|' || p_external, 0));
+end;
+$$;
+
+create function kx_typed_on_network_deletion()
+    returns trigger language plpgsql as $$
+begin
+    if NEW.lifted_at is not null then
+        return NEW;
+    end if;
+    if NEW.subject is distinct from 'content' then
+        return NEW;
+    end if;
+    perform kx_typed_content_lock(
+        NEW.tenant_id, NEW.account_id, NEW.subject, NEW.external_id);
+    update kx_typed_notes
+        set body = '', state = ''
+        where tenant_id = NEW.tenant_id
+          and account_id = NEW.account_id
+          and external_id = NEW.external_id;
+    return NEW;
+end;
+$$;
+
+create trigger kx_typed_network_deletions
+    after insert or update of kind, lifted_at on conv_network_deletions
+    for each row execute function kx_typed_on_network_deletion();
+
+create function kx_typed_refuse_tombstone_text()
+    returns trigger language plpgsql as $$
+begin
+    if NEW.body <> '' or NEW.state <> '' then
+        perform kx_typed_content_lock(
+            NEW.tenant_id, NEW.account_id, 'content', NEW.external_id);
+    end if;
+    if (NEW.body <> '' or NEW.state <> '') and exists (
+        select 1 from conv_network_deletions d
+        where d.tenant_id = NEW.tenant_id
+          and d.account_id = NEW.account_id
+          and d.external_id = NEW.external_id
+          and d.lifted_at is null
+          and d.subject = 'content'
+    ) then
+        raise exception 'active tombstone refuses text';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger kx_typed_notes_no_tombstone_text
+    before insert or update on kx_typed_notes
+    for each row execute function kx_typed_refuse_tombstone_text();
+"""
+
+
+def _runtime_error(apply_sql):
+    def run(sql: str) -> str:
+        try:
+            return apply_sql(sql)
+        except AssertionError as exc:
+            raise RuntimeError(str(exc)) from exc
+
+    return run
+
+
+def test_a_typed_unique_key_inserts_before_the_tombstone(tmp_path: Path) -> None:
+    """A unique uuid, integer, date and timestamptz are values of those types.
+
+    A hex string in any of them fails the copy. A foreign key keeps the row
+    it already points at. ROWS supplies the only word the state check accepts.
+    The proof used to call the failed copy tombstone protection.
+    """
+    from kazmax.modules.storage.services.migrations import schema_sql
+    from test_schema_postgres import apply_sql, fresh_schema
+
+    fresh_schema()
+    apply_sql(schema_sql())
+    apply_sql(_TYPED_NOTES)
+    tenant = "00000000-0000-7000-8000-0000000000c1"
+    account = "00000000-0000-7000-8000-0000000000c4"
+    workspace = "00000000-0000-7000-8000-0000000000c3"
+    apply_sql(
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{tenant}', 'typed', 'Typed', 'نوع');\n"
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'main', 'Main', 'رئيسي');\n"
+        "insert into conv_accounts (id, tenant_id, workspace_id, network, "
+        "external_id, handle, connected_at) values "
+        f"('{account}', '{tenant}', '{workspace}', 'kx.typed', 'ext', 'typed', now());\n"
+        "insert into kx_typed_notes (id, tenant_id, account_id, external_id, body, "
+        "state, interaction_id, seq, happened, noted, parent_id) values ("
+        "'00000000-0000-7000-8000-0000000000d1', "
+        f"'{tenant}', '{account}', 'seed', 'note', 'alpha-1', "
+        "'00000000-0000-7000-8000-0000000000d2', 1, now(), '2020-06-01', "
+        f"'{tenant}');\n"
+    )
+    folder = tmp_path / "typed"
+    (folder / "migrations").mkdir(parents=True)
+    (folder / "migrations" / "0001_notes.sql").write_text(
+        "create table kx_typed_notes (\n    id uuid primary key,\n    body text\n);\n",
+        encoding="utf-8",
+    )
+    manifest = ModuleManifest(
+        id="sample.network", version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=6, kernel="0.1.0",
+    )
+    module = ModuleInfo(manifest, "sample_network", folder, builtin=False)
+    found = prove_deletion(
+        _runtime_error(apply_sql), module, tenant, account,
+        tables=("kx_typed_notes",),
+        rows={"kx_typed_notes": {"state": "alpha-1"}},
+    )
+    assert found == [], found
+
+
+def test_the_starter_deletion_passes_on_postgres() -> None:
+    """The network starter's notes clear under the same proof."""
+    from kazmax.modules.storage.services.migrations import schema_sql
+    from test_schema_postgres import apply_sql, fresh_schema
+
+    fresh_schema()
+    apply_sql(schema_sql())
+    root = Path("templates/network/kazmax_place_network")
+    apply_sql((root / "migrations" / "0001_notes.sql").read_text(encoding="utf-8"))
+    tenant = "00000000-0000-7000-8000-0000000000c1"
+    account = "00000000-0000-7000-8000-0000000000c4"
+    workspace = "00000000-0000-7000-8000-0000000000c3"
+    apply_sql(
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{tenant}', 'place', 'Place', 'مكان');\n"
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'main', 'Main', 'رئيسي');\n"
+        "insert into conv_accounts (id, tenant_id, workspace_id, network, "
+        "external_id, handle, connected_at) values "
+        f"('{account}', '{tenant}', '{workspace}', 'place.network', 'ext', 'place', now());\n"
+        "insert into place_notes (id, tenant_id, account_id, external_id, body) values ("
+        "'00000000-0000-7000-8000-0000000000d1', "
+        f"'{tenant}', '{account}', 'seed', 'note');\n"
+    )
+    manifest = ModuleManifest(
+        id="place.network", version="0.0.0", title=Bilingual("Place", "مكان"),
+        layer=6, kernel="0.1.0",
+    )
+    module = ModuleInfo(manifest, "kazmax_place_network", root, builtin=False)
+    found = prove_deletion(_runtime_error(apply_sql), module, tenant, account)
+    assert found == [], found
+
+
 def test_postgres_exempts_only_the_column_a_check_forces(tmp_path: Path) -> None:
     """The check database, not the text of the CHECK, decides the exemption."""
     from kazmax.testing.deletion import _probe_forms
