@@ -43,11 +43,19 @@ class LocalMasterKey(Adapter, KeyManagementPort):
                 "المفتاح الرئيسي المحلي يحتاج ملفا خارج مجلد البيانات.",
             )
         try:
-            key = Path(str(named)).read_bytes().strip()
+            raw = Path(str(named)).read_bytes()
         except OSError as exc:
             raise ConfigError(
                 "The local master key file could not be read. تعذّرت قراءة ملف المفتاح الرئيسي.",
             ) from exc
+        # The key is exactly its bytes. Only one trailing line ending of a
+        # longer file is dropped; a whitespace byte inside the 32 is part of it.
+        key = raw
+        if len(raw) > _KEY_BYTES:
+            if raw.endswith(b"\r\n"):
+                key = raw[:-2]
+            elif raw.endswith(b"\n"):
+                key = raw[:-1]
         if len(key) != _KEY_BYTES:
             raise ConfigError(
                 "The local master key must be 32 bytes. يجب أن يكون المفتاح الرئيسي 32 بايت.",
