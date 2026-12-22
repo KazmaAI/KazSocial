@@ -403,11 +403,21 @@ def _config_keys(cls: type) -> set[str]:
 
 
 def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
-    """A recording client, plus every safe dependency this module reads."""
+    """A recording client, plus every safe dependency this module reads.
+
+    ``for_check`` on the class supplies the rest, such as the module's own
+    simulator. A key this function already set stays.
+    """
     config: dict[str, object] = {"http": http}
     for key in _config_keys(cls):
         if key in _SAFE_CONFIG:
             config[key] = _SAFE_CONFIG[key]
+    supply = getattr(cls, "for_check", None)
+    if callable(supply):
+        found = supply()
+        if isinstance(found, dict):
+            for key, value in found.items():
+                config.setdefault(key, value)
     return config
 
 

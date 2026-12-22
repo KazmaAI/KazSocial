@@ -65,6 +65,32 @@ def _config() -> dict[str, object]:
     }
 
 
+def _config_for(modules: Sequence[ModuleInfo]) -> dict[str, object]:
+    """The recording client, plus what each module supplies for its wired methods.
+
+    An adapter offers ``for_check``. The check keeps its own client and fills
+    only the keys the module adds, such as its simulator. The same dict is
+    what ``build_registry`` passes to every adapter.
+    """
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
+    from kazmax.testing.support import adapter_subclasses
+
+    config = _config()
+    for module in modules:
+        for port in (NetworkPort, ChannelPort):
+            for cls in adapter_subclasses(module, port):
+                supply = getattr(cls, "for_check", None)
+                if not callable(supply):
+                    continue
+                found = supply()
+                if not isinstance(found, dict):
+                    continue
+                for key, value in found.items():
+                    config.setdefault(key, value)
+    return config
+
+
 class _Database:
     """Says the module and its option are on. No real database."""
 
@@ -162,7 +188,7 @@ def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object] | str:
     modules = tuple(installed)
     try:
         registries = build_registries(modules)
-        registry = build_registry(modules, registries, _config())
+        registry = build_registry(modules, registries, _config_for(modules))
     except ConfigError as exc:
         return str(exc)
     return registries, registry

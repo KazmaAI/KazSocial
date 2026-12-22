@@ -46,6 +46,13 @@ class XNetwork(Adapter, NetworkPort):
 
     option_id = "x.network"
 
+    @classmethod
+    def for_check(cls) -> dict[str, object]:
+        """The simulator the check passes as ``api``. It stays in the process and does not call X."""
+        from kazmax.modules.networks.x.adapters.simulator import FakeX
+
+        return {"api": FakeX({})}
+
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
         remaining = None
         if self.config.get("database") is not None:

@@ -6,7 +6,9 @@ docs/09-progress.md or docs/08-modules.md.
 ## Where we are
 
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
-are committed. Third 25 is next.
+are committed. The reviewer's binding correction is on HEAD (`488c171`).
+The X contract failure is fixed in the commit that supplies `for_check`.
+Third 25 is next. The settlement table has no new row for that fix.
 
 ## What was built
 
@@ -194,6 +196,26 @@ Affected tests run: 203 passed
 check step 12 24, intelligence contracts 9, module template 39). The schema
 loaded. `scripts/gen_catalog.py --check` passed. No option was added. No test
 assertion was loosened.
+
+### The check supplies what a wired method reads
+
+Commit: the commit that adds `XNetwork.for_check`.
+
+`test_every_network_module_matches_the_contract` was red on HEAD. The drive
+reported `networks.x: conversations.reply reply a wired method raised KeyError`,
+and the same for `send_private`, twice each. `reply` and `send_private` read
+`config["api"]`. The check built the adapter with the recording client only.
+
+An adapter may define `for_check`. The check keeps the recording client and
+fills only the keys the module adds. `XNetwork.for_check` returns the
+in-process `FakeX` as `api`. It does not call X and it stores no X content.
+The same merge is used when the stub probe builds the adapter. The KeyError
+is not swallowed, and `networks.x` is not exempt.
+
+`test_conformance.py` and `test_outside_conformance.py` passed. Gates passed
+(gates 37, kernel gates 41, settlement 3, doc paths 5).
+`python -m kazmax.testing` passed for `bluesky.network`, `slack.channel` and
+`discord.channel`, and failed for `mastodon.network`. No settlement row.
 
 ## Where the next starts
 
