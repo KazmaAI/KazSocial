@@ -569,6 +569,63 @@ def test_the_starter_deletion_passes_on_postgres() -> None:
     assert found == [], found
 
 
+def _form_columns(table: str, columns: list[tuple[str, str]]) -> tuple[set[str] | None, tuple[str, ...]]:
+    from kazmax.testing.deletion import _content_columns, _probe_forms
+    from test_schema_postgres import apply_sql
+
+    names = {name for name, udt in columns if udt == "text"}
+    probed = _probe_forms(apply_sql, table, names)
+    copies = _content_columns(apply_sql, table, columns)
+    return probed, copies
+
+
+def test_a_conditional_check_does_not_exempt_one_row(tmp_path: Path) -> None:
+    """A check that forces the form only on some rows exempts nothing.
+
+    The private row refuses plain text. The public row stores a person's
+    words. Either order, a length limit that refuses the probe text, and a
+    NOT VALID constraint all leave the column a copy.
+    """
+    from test_schema_postgres import apply_sql
+
+    columns = [("id", "int4"), ("kind", "text"), ("token", "text"), ("note", "text")]
+    private = "(1, 'private', 'secret://a', 'x')"
+    public = "(2, 'public', 'a person wrote this', 'y')"
+    create = (
+        "drop table if exists kx_cond_notes;\n"
+        "create table kx_cond_notes (\n"
+        "    id int primary key,\n"
+        "    kind text,\n"
+        "    token text,\n"
+        "    note text,\n"
+        "    constraint kx_cond check (kind = 'public' or token like 'secret://%'),\n"
+        "    constraint kx_note_len check (char_length(note) <> 10 and char_length(note) <> 18)\n"
+        ");\n"
+    )
+    try:
+        for first, second in ((private, public), (public, private)):
+            apply_sql(
+                create
+                + "insert into kx_cond_notes (id, kind, token, note) values "
+                + first + ", " + second + ";\n"
+            )
+            probed, copies = _form_columns("kx_cond_notes", columns)
+            assert probed == set(), probed
+            assert "token" in copies and "note" in copies, copies
+        apply_sql("drop table if exists kx_open_notes;")
+        apply_sql(
+            "create table kx_open_notes (id int primary key, token text);\n"
+            "insert into kx_open_notes (id, token) values (1, 'a person wrote this');\n"
+            "alter table kx_open_notes add constraint kx_open_form "
+            "check (token like 'secret://%') not valid;\n"
+        )
+        probed, copies = _form_columns("kx_open_notes", [("id", "int4"), ("token", "text")])
+        assert probed == set(), probed
+        assert "token" in copies, copies
+    finally:
+        apply_sql("drop table if exists kx_cond_notes; drop table if exists kx_open_notes;")
+
+
 def test_postgres_exempts_only_the_column_a_check_forces(tmp_path: Path) -> None:
     """The check database, not the text of the CHECK, decides the exemption."""
     from kazmax.testing.deletion import _probe_forms

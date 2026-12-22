@@ -545,6 +545,23 @@ no problem. No honest file was refused, so no rule was narrowed.
 `test_hand_written_cryptography_is_refused`. The check maps a line that
 starts with `hand-written cryptography` to one bilingual remedy.
 
+### Review round — a conditional check does not exempt a column
+
+`_probe_forms` used to update one row. A private row made `token` look
+forced when a public row stored ordinary words. A column is exempt only
+when a validated check's text forces it on every row and Postgres refuses
+plain text under that constraint's name, on every row. A length limit, a
+NOT VALID check, and a check that lets one row through leave the column a
+copy. The definition and the probe both have to say yes. Third 26, Codex
+20 and Second 27 stay partly: this hole is closed, and each still has
+another missing half.
+
+`test_a_conditional_check_does_not_exempt_one_row` failed first: the probe
+returned `{'token'}`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

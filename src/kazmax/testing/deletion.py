@@ -204,65 +204,115 @@ def _reference_forms(definitions: Sequence[str], names: set[str]) -> set[str]:
     return found
 
 
-def _probe_forms(run: Callable[[str], str], table: str, names: set[str]) -> set[str] | None:
-    """Ask Postgres which columns a check forces into ``secret://``.
+def _named_checks(
+    run: Callable[[str], str], table: str,
+) -> list[tuple[str, str, bool]] | None:
+    """``(name, definition, validated)`` for each CHECK, or None when unread."""
+    query = (
+        "select c.conname || '|' || c.convalidated::text || '|' || "
+        "pg_get_constraintdef(c.oid) from pg_constraint c "
+        "join pg_class r on r.oid = c.conrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        f"where n.nspname = 'public' and r.relname = '{table}' and c.contype = 'c';"
+    )
+    try:
+        out = run(query)
+    except (AssertionError, RuntimeError, OSError):
+        return None
+    found: list[tuple[str, str, bool]] = []
+    for line in out.splitlines():
+        line = line.strip()
+        if line.count("|") < 2:
+            if line:
+                return None
+            continue
+        name, validated, definition = line.split("|", 2)
+        flag = validated.strip().lower()
+        found.append((name.strip(), definition.strip(), flag in {"t", "true"}))
+    return found
 
-    None when this runner cannot run the probe. A rolled-back update tries
-    plain text, the form, and the form not at the start. Only a check
-    violation of that column's own constraint exempts it.
+
+def _forcing_names(checks: Sequence[tuple[str, str, bool]], column: str) -> tuple[str, ...]:
+    """Validated checks whose text forces *column* into ``secret://`` on every row."""
+    names = []
+    for name, definition, validated in checks:
+        if not validated or not name.isidentifier():
+            continue
+        if column in _reference_forms((definition,), {column}):
+            names.append(name)
+    return tuple(names)
+
+
+def _probe_forms(run: Callable[[str], str], table: str, names: set[str]) -> set[str] | None:
+    """Columns a validated check forces into ``secret://``, proved on every row.
+
+    None when this runner cannot ask Postgres. A column is exempt only when
+    its definition forces the form for every row and an update of every row
+    to plain text is refused by that constraint's own name. A length limit,
+    a NOT VALID check, and a check that lets one row through do not exempt.
     """
     if not table.isidentifier() or not names:
         return set()
-    listed = ", ".join(f"'{name}'" for name in sorted(names) if name.isidentifier())
+    checks = _named_checks(run, table)
+    if checks is None:
+        return None
+    listed = [name for name in sorted(names) if name.isidentifier()]
     if not listed:
         return set()
+    # An unforced column passes an empty array. array[null] is not empty.
+    parts = []
+    for column in listed:
+        forcing = _forcing_names(checks, column)
+        listed_names = ", ".join(f"'{item}'" for item in forcing)
+        array = f"array[{listed_names}]::text[]" if forcing else "array[]::text[]"
+        parts.append(f"('{column}', {array})")
+    pairs = ", ".join(parts)
     script = (
         "select name || '|' || result from ("
-        "select name, pg_temp.kx_form_result('" + table + "', name) as result "
-        "from unnest(array[" + listed + "]) as name"
+        "select pair.name, pg_temp.kx_form_result('" + table + "', pair.name, pair.forcing) "
+        "as result from (values " + pairs + ") as pair(name, forcing)"
         ") probe;"
     )
     prepare = (
-        "create or replace function pg_temp.kx_form_result(tbl text, col text) "
+        "create or replace function pg_temp.kx_form_result("
+        "tbl text, col text, forcing text[]) "
         "returns text language plpgsql as $kx$ "
-        "declare plain text; formed text; shifted text; "
+        "declare rec record; cname text; saw boolean := false; "
         "begin "
-        "if (select count(*) from pg_temp.kx_form_ready(tbl)) = 0 then "
-        "  return 'skip'; "
-        "end if; "
-        "begin "
-        "  execute format('update %I set %I = %L where ctid = "
-        "(select ctid from %I limit 1)', tbl, col, 'plain note', tbl); "
-        "  raise exception 'accepted'; "
-        "exception "
-        "  when check_violation then null; "
-        "  when others then "
-        "    if SQLERRM = 'accepted' then return 'copy'; end if; "
+        "if forcing is null or cardinality(forcing) = 0 then return 'copy'; end if; "
+        "for rec in execute format('select ctid from %I', tbl) loop "
+        "  saw := true; "
+        "  begin "
+        "    execute format('update %I set %I = %L where ctid = $1', tbl, col, 'plain note') "
+        "      using rec.ctid; "
         "    return 'copy'; "
-        "end; "
+        "  exception "
+        "    when check_violation then "
+        "      get stacked diagnostics cname = constraint_name; "
+        "      if not (cname = any(forcing)) then return 'copy'; end if; "
+        "    when others then return 'copy'; "
+        "  end; "
+        "end loop; "
+        "if not saw then return 'skip'; end if; "
+        "for rec in execute format('select ctid from %I', tbl) loop "
+        "  begin "
+        "    execute format('update %I set %I = %L where ctid = $1', tbl, col, "
+        "'xsecret://vault/one') using rec.ctid; "
+        "    return 'copy'; "
+        "  exception "
+        "    when check_violation then "
+        "      get stacked diagnostics cname = constraint_name; "
+        "      if not (cname = any(forcing)) then return 'copy'; end if; "
+        "    when others then return 'copy'; "
+        "  end; "
+        "end loop; "
         "begin "
         "  execute format('update %I set %I = %L where ctid = "
         "(select ctid from %I limit 1)', tbl, col, 'secret://vault/one', tbl); "
-        "  raise exception 'accepted'; "
-        "exception "
-        "  when others then "
-        "    if SQLERRM <> 'accepted' then return 'copy'; end if; "
+        "exception when others then return 'copy'; "
         "end; "
-        "begin "
-        "  execute format('update %I set %I = %L where ctid = "
-        "(select ctid from %I limit 1)', tbl, col, 'xsecret://vault/one', tbl); "
-        "  raise exception 'accepted'; "
-        "exception "
-        "  when check_violation then return 'exempt'; "
-        "  when others then "
-        "    if SQLERRM = 'accepted' then return 'copy'; end if; "
-        "    return 'copy'; "
-        "end; "
-        "return 'copy'; "
+        "return 'exempt'; "
         "end $kx$; "
-        "create or replace function pg_temp.kx_form_ready(tbl text) "
-        "returns setof int language plpgsql as $kx$ "
-        "begin return query execute format('select 1 from %I limit 1', tbl); end $kx$; "
     )
     try:
         out = run(prepare + script)
@@ -297,9 +347,15 @@ def _content_columns(
     definitions = _checks(run, table)
     closed = _closed_columns(definitions)
     text_names = {name for name, udt in columns if udt in _TEXT}
-    forms = _probe_forms(run, table, text_names)
-    if forms is None:
-        forms = _reference_forms(definitions, text_names)
+    parsed = _reference_forms(definitions, text_names)
+    probed = _probe_forms(run, table, text_names)
+    # The probe replaces nothing. Either answer of "no", or a probe that
+    # cannot name the constraint, leaves the column a copy. A runner that
+    # cannot ask Postgres at all keeps the definition.
+    if probed is None:
+        forms = parsed
+    else:
+        forms = parsed & probed
     names = [
         name for name, udt in columns
         if udt in _TEXT and name not in _NOT_COPY
