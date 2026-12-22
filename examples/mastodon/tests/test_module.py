@@ -7,6 +7,7 @@ for HttpClientPort. The other tests call MastodonSimulator.handle in process.
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -14,13 +15,41 @@ import pytest
 
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.ids import TenantId
+from kazmax.kernel.loader import find_modules
 from kazmax.kernel.permit import Permit
+from kazmax.kernel.registry import registries_at_start
+from kazmax.modules.profiles.adapters.settings import OrganisationSettings
 from kazmax_mastodon_network.adapters.network import MastodonNetwork
 from kazmax_mastodon_network.checks import empty_secret_refused
 from kazmax_mastodon_network.simulator import MastodonSimulator, SimResponse
 
 _TOKEN = "made-up-token"
 _SECRET = "secret://00000000-0000-7000-8000-0000000000aa"
+
+
+class _Stored:
+    """Stands in for the database. What the organisation stored is ``ctx.settings``."""
+
+    async def transaction(self, ctx: object, work: object) -> object:
+        class _Session:
+            async def fetch_value(self, sql: str, args: tuple) -> object:
+                del sql
+                value = ctx.settings.get(args[1])  # type: ignore[attr-defined]
+                if value is None:
+                    return None
+                # The rate is stored as a number, the floors' records as text.
+                return json.dumps(int(value) if args[1].endswith("max_per_5_min") else value)
+
+        return await work(_Session())  # type: ignore[operator]
+
+
+def _settings() -> object:
+    """The real reader over the stand-in, scoped as the runtime scopes it."""
+    modules = find_modules()
+    return OrganisationSettings(
+        {"database": _Stored(), "modules": modules, "module_id": "mastodon.network"},
+        registries=registries_at_start(modules),
+    )
 
 
 class _Content:
@@ -58,7 +87,7 @@ class _Clock:
         self.tenant_id = tenant
         self.settings = {
             "mastodon.account.bot": "true",
-            "mastodon.server.rules_ack": "read 18 December 2026",
+            "mastodon.server.rules_ack": "read_18_December_2026",
         }
 
 
@@ -82,6 +111,7 @@ def _wire(
     client = http if http is not None else _Http(simulator)
     adapter = MastodonNetwork({
         "http": client,
+        "settings": _settings(),
         "secrets": _Store(token),
         "token_ref": _SECRET,
         "base_url": base,

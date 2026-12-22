@@ -48,8 +48,8 @@ calling it raises `NotWired`.
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
-| profiles | 16 | 6 | 10 |
-| **all** | **2700** | **123** | **2577** |
+| profiles | 17 | 7 | 10 |
+| **all** | **2701** | **124** | **2577** |
 
 ## core
 
@@ -2929,6 +2929,7 @@ calling it raises `NotWired`.
 | `profiles.load` | Load a profile | تحميل ملف تعريف | wired | `py:kazmax.modules.profiles.services.profiles:load_profile` |
 | `profiles.remove_module` | Remove a module from an organisation | إزالة وحدة من جهة | wired | `py:kazmax.modules.profiles.services.profiles:remove_module` |
 | `profiles.rules.install` | Install the rules at start | تثبيت القواعد عند البدء | wired | `py:kazmax.modules.profiles.services.profiles:install_rules_at_start` |
+| `profiles.settings.read` | Read an organisation's setting | قراءة إعداد الجهة | wired | `py:kazmax.modules.profiles.adapters.settings:OrganisationSettings` |
 | `profiles.table.profile_installs` | Table: profile installs | جدول: تطبيقات الملفات | stub | `table:profile_installs` |
 | `profiles.table.profile_locks` | Table: locked options | جدول: الخيارات المقفلة | stub | `table:profile_locks` |
 | `profiles.table.profile_module_catalog` | Table: module catalogue | جدول: فهرس الوحدات | stub | `table:profile_module_catalog` |

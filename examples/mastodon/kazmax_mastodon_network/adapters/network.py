@@ -8,7 +8,7 @@ from urllib.parse import quote, urlencode, urlparse
 from uuid import uuid4
 
 from kazmax.kernel.base import Adapter
-from kazmax.kernel.errors import not_wired
+from kazmax.kernel.errors import RefusedBeforeEffect, not_wired
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.modules.conversations.ports import (
     FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,
@@ -53,6 +53,7 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
         super().__init__(given)
         self._given = given
         self._stamps: list[float] = []
+        self._by_tenant: dict[object, list[float]] = {}
 
     async def verify_webhook(self, headers, body):
         """Polling has no shared-secret webhook. An empty secret is false.
@@ -107,9 +108,10 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
         """One FloorVerdict per floor. allowed false refuses."""
         from kazmax_mastodon_network.checks import floor_rows
 
+        stored = await self._recorded(ctx)
         return tuple(
             FloorVerdict(floor_id, allowed, reason)
-            for floor_id, allowed, reason in floor_rows(ctx, proposed)
+            for floor_id, allowed, reason in floor_rows(stored, proposed)
         )
 
     async def conversation(self, ctx, account_id, external_id):
@@ -184,31 +186,46 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
             return ""
         return value.rstrip("/")
 
-    def _cap(self, ctx: object) -> int:
-        from kazmax_mastodon_network.checks import stored_setting
+    async def _recorded(self, ctx: object) -> dict[str, object]:
+        """What this organisation recorded for the floors. No reader, nothing recorded.
 
-        raw = stored_setting(ctx, "mastodon.rate.max_per_5_min")
-        if raw:
-            if not raw.isdigit():
-                return 0
-            number = int(raw)
-            if number < 1 or number > RATE_MAX:
-                return 0
-            return number
-        return RATE_MAX
+        A read that fails raises, so the governor denies.
+        """
+        settings = self._given.get("settings")
+        if settings is None:
+            return {}
+        return {
+            key: await settings.value(ctx, key)  # type: ignore[attr-defined]
+            for key in ("mastodon.account.bot", "mastodon.server.rules_ack")
+        }
 
-    def _take_rate(self, ctx: object) -> bool:
+    async def _cap(self, ctx: object) -> int:
+        """This organisation's requests per five minutes. Zero refuses."""
+        settings = self._given.get("settings")
+        if settings is None:
+            return 0
+        try:
+            number = await settings.value(ctx, "mastodon.rate.max_per_5_min")  # type: ignore[attr-defined]
+        except RefusedBeforeEffect:
+            return 0
+        return max(number, 0)
+
+    async def _take_rate(self, ctx: object) -> bool:
+        """Count one request against the organisation's limit and this server's."""
         import time
 
-        cap = self._cap(ctx)
+        cap = await self._cap(ctx)
         now = time.monotonic()
-        stamps = [stamp for stamp in self._stamps if now - stamp < RATE_WINDOW_S]
-        if len(stamps) >= cap:
-            self._stamps = stamps
-            return False
-        stamps.append(now)
-        self._stamps = stamps
-        return True
+        tenant = getattr(ctx, "tenant_id", None)
+        own = [stamp for stamp in self._by_tenant.get(tenant, []) if now - stamp < RATE_WINDOW_S]
+        shared = [stamp for stamp in self._stamps if now - stamp < RATE_WINDOW_S]
+        allowed = len(own) < cap and len(shared) < RATE_MAX
+        if allowed:
+            own.append(now)
+            shared.append(now)
+        self._by_tenant[tenant] = own
+        self._stamps = shared
+        return allowed
 
     async def _token(self, ctx: object) -> str:
         uri = self._given.get("token_ref", "")
@@ -235,7 +252,7 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
     ) -> tuple[int, bytes]:
         from kazmax.modules.security.ports import OutboundRequest
 
-        if not _loopback(url) or token == "" or not self._take_rate(ctx):
+        if not _loopback(url) or token == "" or not await self._take_rate(ctx):
             return -1, b""
         headers = {"authorization": "Bearer " + token}
         if extra:
@@ -294,7 +311,11 @@ async def _fetch(adapter: MastodonNetwork, ctx, account_id, cursor) -> MastodonP
     base = adapter._base()
     if not _loopback(base):
         return _page("refused")
-    if not floors_allow(ctx, _proposal("mastodon.fetch", "", "")):
+    try:
+        stored = await adapter._recorded(ctx)
+    except RefusedBeforeEffect:
+        return _page("refused")
+    if not floors_allow(stored, _proposal("mastodon.fetch", "", "")):
         return _page("refused")
     token = await adapter._token(ctx)
     if token == "":
@@ -325,7 +346,11 @@ async def _send(
         return _refused("The permit does not cover this call.", "التصريح لا يغطي هذا النداء.")
     text = _text(content)
     target = "" if reply_to is None else str(reply_to)
-    if not floors_allow(ctx, _proposal(action, target, text)):
+    try:
+        stored = await adapter._recorded(ctx)
+    except RefusedBeforeEffect:
+        return _refused("The settings could not be read.", "تعذّرت قراءة الإعدادات.")
+    if not floors_allow(stored, _proposal(action, target, text)):
         return _refused("A floor refused.", "قاعدة رفضت.")
     if not text.strip():
         return _refused("The status text is empty.", "نص المنشور فارغ.")

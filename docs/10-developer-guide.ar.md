@@ -899,11 +899,92 @@ if __name__ == "guide_example":
     demo_results()
 ```
 
-**من أين تقرأ القاعدة إعدادا مخزّنا.** لا تقرأه من `Context`: السياق يحمل
-الجهة والمساحة والفاعل واللغة والأثر والأذونات، ولا إعدادات. `check` نقية
-ولا تقرأ قاعدة بيانات. نص الجهة يصل إلى المحوّل عبر خريطة إعداده، الخريطة
-نفسها التي تحمل `http`، ويملأها منادي `build_registry`. المفتاح الناقص رفض،
-مثل القيمة الفارغة.
+**من أين تقرأ القاعدة أو الطريقة إعدادا مخزّنا.** لا من `Context`: السياق
+يحمل الجهة والمساحة والفاعل واللغة والأثر والأذونات، ولا إعدادات. مع قاعدة
+بيانات، يضع `build_runtime` (و `build_registry`) قارئا `SettingReader` في
+`config["settings"]` لكل محوّل، محصورا في وحدة ذلك المحوّل:
+
+`async def value(self, ctx: Context, setting_id: str) -> SettingValue`
+
+يجيب بما ينطبق على الجهة التي في `ctx`: القيمة المخزّنة، أو `default` المعلن
+عندما لا يُخزَّن شيء، أو `None` عندما لا يُعلن أصل. كل نداء يقرأ التخزين،
+فالتغيير يراه النداء التالي. يرفع `SettingRefused` (وهو `RefusedBeforeEffect`)
+لمعرّف غير معلن أو لا يحق لوحدتك قراءته، ولقيمة مخزّنة خارج الحدود أو النوع
+المعلن، ولقراءة فشلت. لا تمسكه لتستعمل قيمة أصلية. غياب القارئ من الإعداد
+يعني أن شيئا لم يُقرأ: ارفض. تقرأ وحدتك إعداداتها، وإعدادا تعلنه وحدة أخرى
+بقيمة `shared=True` عندما يتطلب بيان وحدتك تلك الوحدة. القيمة التي لا نوع
+معلن لها ولا حد هي رمز `[A-Za-z0-9_.]+`، فلا تحمل مسافات. يجوز لـ `check` أن
+تنتظر هذا القارئ، وهي قراءتها الوحيدة؛ ولا تنادي خدمة خارجية.
+
+الحد الذي يجوز للجهة خفضه إعداد يكون رقم المنصة فيه هو `maximum` و `default`.
+البادئة تعلن `place.reply.max_chars` وتنفّذه قبل أن ترسل:
+
+```python runnable
+def demo_setting_limit() -> None:
+    """Read the organisation's limit through the port, and refuse past it.
+
+    ``build_runtime`` puts the reader in ``config["settings"]``. This block
+    builds one over a stand-in database that stored 20 for one organisation.
+    """
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.errors import RefusedBeforeEffect
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.ids import TenantId
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazmax.modules.profiles.adapters.settings import OrganisationSettings
+
+    def organisation() -> Context:
+        return Context(
+            tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()),
+            trace_id="limit",
+        )
+
+    stricter, other = organisation(), organisation()
+
+    class Stored:
+        """The runtime passes the real database instead."""
+
+        async def transaction(self, ctx, work):
+            class Session:
+                async def fetch_value(self, sql, args):
+                    del sql
+                    return "20" if args[0] == stricter.tenant_id else None
+
+            return await work(Session())
+
+    declared = SimpleNamespace(
+        title=Bilingual("Longest reply", "أطول رد"), minimum=1, maximum=500, default=500,
+    )
+    registries = Registries((
+        Registered(RegistryKind.SETTINGS, "place.reply.max_chars", "place.network", declared),
+    ))
+    settings = OrganisationSettings(
+        {"database": Stored(), "module_id": "place.network"}, registries=registries,
+    )
+
+    async def reply(ctx, text: str) -> str:
+        limit = await settings.value(ctx, "place.reply.max_chars")
+        if len(text) > limit:
+            raise RefusedBeforeEffect("Too long. أطول من الحد.", reason="reply_too_long")
+        return "send it"
+
+    assert asyncio.run(settings.value(stricter, "place.reply.max_chars")) == 20
+    assert asyncio.run(reply(other, "x" * 21)) == "send it"  # nothing stored: 500
+    try:
+        asyncio.run(reply(stricter, "x" * 21))
+    except RefusedBeforeEffect as exc:
+        assert exc.reason == "reply_too_long"
+    else:
+        raise AssertionError("past the organisation's limit")
+
+
+if __name__ == "guide_example":
+    demo_setting_limit()
+```
 
 **مرجع رمز الوصول.** الحساب المتصل لا يحمل رمزا؛ الشبكة تحفظ الرموز في
 الخزنة. جدول وحدتك الخاص، بمفتاح الحساب، يحمل مرجع `secret://<uuid>`.

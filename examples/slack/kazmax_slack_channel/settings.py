@@ -22,6 +22,8 @@ class Setting:
     maximum: int | None = None
     minimum: int | None = None
     floor: str = ""
+    #: What applies while the organisation has stored nothing.
+    default: int | None = None
 
 
 SETTINGS = (
@@ -42,5 +44,6 @@ SETTINGS = (
         "4000 is the stricter reading of that recommendation. "
         "A profile cannot set more. No minimum is declared.",
         maximum=4000,
+        default=4000,
     ),
 )

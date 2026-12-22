@@ -16,6 +16,8 @@ What the caller supplies:
 * ``registries`` and ``modules``: the registries and the installed modules,
   from ``registries_at_start(loader.find_modules())``.
 * ``secrets``: the secret store the adapters resolve vault references with.
+  Each adapter also gets ``config["settings"]``, which reads its organisation's
+  applied settings (``SettingReader``), scoped to the adapter's module.
 * ``models``: the chat model the drafting service asks.
 * ``policies`` and ``moderation``: the organisation's rule and moderation
   stores. The built-in Postgres stores are the defaults: they read what a

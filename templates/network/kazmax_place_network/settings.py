@@ -19,6 +19,8 @@ class Setting:
     floor: str = ""
     value_type: str = ""
     choices: tuple[str, ...] = ()
+    #: What applies while the organisation has stored nothing.
+    default: int | None = None
 
 
 # Add a numeric Setting only when the platform's own documentation states a
@@ -32,5 +34,15 @@ SETTINGS: tuple[Setting, ...] = (
         Bilingual("Monitored contact address", "عنوان التواصل المراقب"),
         "Plain text the organisation types. No maximum. Validated as an email.",
         value_type="email",
+    ),
+    # The made-up platform states 500. Replace it with your platform's number.
+    # An organisation may store a lower one. The adapter enforces what it stored.
+    Setting(
+        "place.reply.max_chars",
+        Bilingual("Longest reply", "أطول رد"),
+        "Characters in one reply. At most 500, this made-up platform's number.",
+        maximum=500,
+        minimum=1,
+        default=500,
     ),
 )

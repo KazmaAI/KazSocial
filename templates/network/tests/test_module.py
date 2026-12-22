@@ -317,3 +317,42 @@ def test_the_profile_runs_one_reply_route() -> None:
     )
     assert result.outcome is Outcome.DONE
     assert sim.posts == ["made-up-post: hello"]
+
+
+def test_the_starter_enforces_the_organisations_reply_limit() -> None:
+    """One organisation stored 20. Its longer reply is refused before the send."""
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from kazmax.kernel.errors import RefusedBeforeEffect
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazmax.modules.profiles.adapters.settings import OrganisationSettings
+    from kazmax_place_network.settings import SETTINGS
+
+    stricter, other = SimpleNamespace(tenant_id=uuid4()), SimpleNamespace(tenant_id=uuid4())
+
+    class Stored:
+        async def transaction(self, ctx, work):
+            class Session:
+                async def fetch_value(self, sql, args):
+                    del sql
+                    return "20" if args[0] == stricter.tenant_id else None
+
+            return await work(Session())
+
+    registries = Registries(tuple(
+        Registered(RegistryKind.SETTINGS, item.id, "place.network", item) for item in SETTINGS
+    ))
+    settings = OrganisationSettings(
+        {"database": Stored(), "module_id": "place.network"}, registries=registries,
+    )
+    content = SimpleNamespace(text="x" * 21)
+    adapter = PlaceNetwork({"settings": settings})
+    with pytest.raises(RefusedBeforeEffect) as caught:
+        asyncio.run(adapter.reply(stricter, None, "account", "post", content))
+    assert caught.value.reason == "reply_too_long"
+    with pytest.raises(NotWired):  # within 500: it reaches the stub
+        asyncio.run(adapter.reply(other, None, "account", "post", content))
+    with pytest.raises(NotWired):  # no reader: nothing is sent
+        asyncio.run(PlaceNetwork().reply(other, None, "account", "post", content))

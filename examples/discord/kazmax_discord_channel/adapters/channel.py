@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
+from kazmax.kernel.errors import RefusedBeforeEffect
 from kazmax.modules.channels.ports import ChannelPort, SentMessage
 from kazmax.modules.security.ports import verify_signed_request
 from kazmax_discord_channel.checks import (
@@ -69,6 +70,7 @@ class DiscordChannel(Adapter, ChannelPort):
         footer = f"\ndraft {draft_id} · version {version}"
         if len(text) + len(footer) > MESSAGE_TEXT_MAX:
             raise ValueError("the card is longer than Discord allows")
+        await self._within_organisation_limits(ctx, text + footer, buttons)
         components = [{
             "type": 1,
             "components": [
@@ -186,6 +188,27 @@ class DiscordChannel(Adapter, ChannelPort):
             raise ValueError("not a vault reference")
         value = await store.resolve(ctx, ref)
         return value.reveal()
+
+    async def _within_organisation_limits(self, ctx, shown: str, buttons: tuple) -> None:
+        """The organisation's own lower limits, before anything is sent."""
+        settings = self.config.get("settings")
+        if settings is None:
+            over = True
+        else:
+            longest = await settings.value(ctx, "discord.message.max_length")
+            custom = await settings.value(ctx, "discord.custom_id.max_length")
+            label = await settings.value(ctx, "discord.button.label.max_length")
+            over = len(shown) > longest or any(
+                len(str(getattr(button, "payload", ""))) > custom
+                or len(str(getattr(button, "label", ""))) > label
+                for button in buttons
+            )
+        if over:
+            raise RefusedBeforeEffect(
+                "The card is past your organisation's limits, or they are not available. "
+                "البطاقة تتجاوز حدود جهتك، أو أن الحدود غير متاحة.",
+                reason="card_too_long",
+            )
 
     async def send_message(self, ctx, connection, chat_id, message):
         del ctx, connection, chat_id, message

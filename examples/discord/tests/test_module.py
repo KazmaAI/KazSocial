@@ -6,11 +6,16 @@ import asyncio
 import json
 import shutil
 import subprocess
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from kazmax.kernel.errors import NotWired
+from kazmax.kernel.loader import find_modules
+from kazmax.kernel.registry import registries_at_start
+from kazmax.modules.profiles.adapters.settings import OrganisationSettings
 from kazmax_discord_channel.adapters.channel import DiscordChannel
 from kazmax_discord_channel.checks import empty_secret_refused, parse_custom_id
 from kazmax_discord_channel.links import LinkCodes, hash_code
@@ -55,6 +60,36 @@ def _card(version: str = "1", draft: str = "draft-1") -> object:
             Button("Reject", f"kazmax:{draft}:{version}:reject"),
         ),
     )
+
+
+class _Stored:
+    """Stands in for the database: one organisation's stored settings."""
+
+    def __init__(self, values: dict[str, object]) -> None:
+        self.values = values
+
+    async def transaction(self, ctx: object, work: object) -> object:
+        del ctx
+        values = self.values
+
+        class _Session:
+            async def fetch_value(self, sql: str, args: tuple) -> object:
+                del sql
+                return json.dumps(values[args[1]]) if args[1] in values else None
+
+        return await work(_Session())  # type: ignore[operator]
+
+
+def _settings(values: dict[str, object] | None = None) -> object:
+    """The real reader over a stand-in database, as the runtime would scope it."""
+    modules = find_modules()
+    return OrganisationSettings(
+        {"database": _Stored({} if values is None else values), "modules": modules, "module_id": "discord.channel"},
+        registries=registries_at_start(modules),
+    )
+
+
+_ORGANISATION = SimpleNamespace(tenant_id=uuid4())
 
 
 def test_an_empty_secret_is_refused() -> None:
@@ -139,8 +174,8 @@ def test_a_stub_method_raises_not_wired() -> None:
 def test_send_card_posts_once_and_records_the_bound_card() -> None:
     sim = DiscordChannelSimulator()
     http = SimulatorHttp(sim)
-    adapter = DiscordChannel({"http": http, "simulator": sim})
-    sent = asyncio.run(adapter.send_card(None, object(), "chat-1", _card()))
+    adapter = DiscordChannel({"http": http, "simulator": sim, "settings": _settings()})
+    sent = asyncio.run(adapter.send_card(_ORGANISATION, object(), "chat-1", _card()))
     assert sent.chat_id == "made-up-chat"
     assert sent.external_id
     assert len(http.calls) == 1
@@ -170,9 +205,10 @@ def test_a_token_is_resolved_from_the_vault_and_only_used_in_the_header() -> Non
         "http": http,
         "simulator": sim,
         "secrets": store,
+        "settings": _settings(),
         "token_ref": "secret://00000000-0000-7000-8000-0000000000aa",
     })
-    asyncio.run(adapter.send_card(None, object(), "chat-1", _card()))
+    asyncio.run(adapter.send_card(_ORGANISATION, object(), "chat-1", _card()))
     request = http.calls[0]
     assert request.headers["Authorization"] == "Bot made-up-token"
     assert "made-up-token" not in request.url
@@ -183,7 +219,9 @@ def test_a_card_that_is_not_bound_is_refused() -> None:
     from kazmax.modules.channels.ports import Button, OutgoingCard
 
     sim = DiscordChannelSimulator()
-    adapter = DiscordChannel({"http": SimulatorHttp(sim), "simulator": sim})
+    adapter = DiscordChannel({
+        "http": SimulatorHttp(sim), "simulator": sim, "settings": _settings(),
+    })
     unbound = OutgoingCard(title="Approve", body="text", buttons=(Button("Approve", "approve"),))
     with pytest.raises(NotWired):
         asyncio.run(adapter.send_card(None, object(), "chat-1", unbound))
@@ -255,10 +293,12 @@ def test_the_registry_walkthrough_sends_a_card() -> None:
     from kazmax.modules.runtime.services.registry import AdapterRegistry
 
     sim = DiscordChannelSimulator()
-    adapter = DiscordChannel({"http": SimulatorHttp(sim), "simulator": sim})
+    adapter = DiscordChannel({
+        "http": SimulatorHttp(sim), "simulator": sim, "settings": _settings(),
+    })
     registry = AdapterRegistry({}, {"discord.channel": adapter}, {}, {})
     sent = asyncio.run(
-        registry.channel("discord.channel").send_card(None, object(), "chat-1", _card())
+        registry.channel("discord.channel").send_card(_ORGANISATION, object(), "chat-1", _card())
     )
     assert sent.chat_id == "made-up-chat"
     assert sim.cards[0]["version"] == "1"
@@ -294,11 +334,13 @@ def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
     assert "governor.circuit.default" not in written[0]
 
     sim = DiscordChannelSimulator()
-    adapter = DiscordChannel({"http": SimulatorHttp(sim), "simulator": sim})
+    adapter = DiscordChannel({
+        "http": SimulatorHttp(sim), "simulator": sim, "settings": _settings(),
+    })
     registry = AdapterRegistry({}, {"discord.channel": adapter}, {}, {})
     card = _card()
     sent = asyncio.run(
-        registry.channel("discord.channel").send_card(None, object(), "chat-1", card)
+        registry.channel("discord.channel").send_card(_ORGANISATION, object(), "chat-1", card)
     )
     assert sent.external_id
     decision = sim.click(0, "Reject", "made-up-user-2")

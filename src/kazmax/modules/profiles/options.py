@@ -37,6 +37,12 @@ OPTIONS: tuple[Option, ...] = (
         requires=("storage.migrations.runner",),
     ),
     Option(
+        _M + ".settings.read", _M,
+        B("Read an organisation's setting", "قراءة إعداد الجهة"),
+        "py:kazmax.modules.profiles.adapters.settings:OrganisationSettings",
+        status=Status.WIRED,
+    ),
+    Option(
         _M + ".table.profile_installs", _M,
         B("Table: profile installs", "جدول: تطبيقات الملفات"),
         "table:profile_installs",

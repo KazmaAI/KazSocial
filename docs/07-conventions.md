@@ -93,6 +93,22 @@ refuses the write as well.
 A profile file is `profiles.<id>.toml` in the module that ships it.
 See [src/kazmax/modules/profiles/profiles/profiles.personal.toml](../src/kazmax/modules/profiles/profiles/profiles.personal.toml).
 
+## Settings
+
+A setting is declared in `settings.py`: an id under the module's prefix, a
+title in English and Arabic, and, where they apply, `minimum`, `maximum`,
+`value_type`, `choices`, `default` and `shared`. A limit comes from the
+platform's page. It is not invented.
+
+Code reads an organisation's applied value through `SettingReader`
+([src/kazmax/modules/profiles/ports.py](../src/kazmax/modules/profiles/ports.py)),
+never from `tenant_settings`. An adapter finds its own in `config["settings"]`.
+A module reads its own settings. It reads another module's only when that
+declaration says `shared=True` and the reader's module requires the owner.
+Share a setting only when reading it cannot loosen anything or expose a
+person. A failed read, a value outside its declaration and a missing reader
+refuse. `NetworkPort.check` may await the reader.
+
 ## Adapters and third-party packages
 
 Only an adapter imports a package outside the standard library, and only

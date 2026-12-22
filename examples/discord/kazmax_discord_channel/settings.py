@@ -22,6 +22,8 @@ class Setting:
     maximum: int | None = None
     minimum: int | None = None
     floor: str = ""
+    #: What applies while the organisation has stored nothing.
+    default: int | None = None
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -31,6 +33,7 @@ SETTINGS: tuple[Setting, ...] = (
         notes="Discord: a message's content is at most 2000 characters. "
         "https://discord.com/developers/docs/resources/message (read 19 December 2026)",
         maximum=2000,
+        default=2000,
     ),
     Setting(
         "discord.custom_id.max_length",
@@ -38,6 +41,7 @@ SETTINGS: tuple[Setting, ...] = (
         notes="Discord: custom_id is 1-100 characters. "
         "https://discord.com/developers/docs/components/reference (read 19 December 2026)",
         maximum=100,
+        default=100,
         minimum=1,
     ),
     Setting(
@@ -46,5 +50,6 @@ SETTINGS: tuple[Setting, ...] = (
         notes="Discord: a button label is at most 80 characters. "
         "https://discord.com/developers/docs/components/reference (read 19 December 2026)",
         maximum=80,
+        default=80,
     ),
 )

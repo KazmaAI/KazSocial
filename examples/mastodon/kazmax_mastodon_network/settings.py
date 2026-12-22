@@ -23,6 +23,8 @@ class Setting:
     floor: str = ""
     value_type: str = ""
     choices: tuple[str, ...] = ()
+    #: What applies while the organisation has stored nothing.
+    default: int | None = None
 
 
 # A numeric setting exists only where the platform states the number.
@@ -42,6 +44,7 @@ SETTINGS: tuple[Setting, ...] = (
         "per IP. A server may be lower. The profile cannot set a higher number. "
         "https://docs.joinmastodon.org/api/rate-limits/ Read 18 December 2026.",
         maximum=RATE_MAX,
+        default=RATE_MAX,
     ),
     Setting(
         "mastodon.account.bot",

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
+from kazmax.kernel.errors import RefusedBeforeEffect
 from kazmax.modules.channels.ports import ChannelPort
 from kazmax_slack_channel.checks import slack_signature_ok, text_within_limit
 
@@ -151,6 +152,13 @@ class SlackChannel(Adapter, ChannelPort):
         shown = f"{title}\n{text}".strip()
         if not shown or not text_within_limit(shown):
             self._not_wired()
+        settings = self.config.get("settings")
+        if settings is None or len(shown) > await settings.value(ctx, "slack.message.max_chars"):
+            raise RefusedBeforeEffect(
+                "The card is longer than your organisation allows, or that limit is not "
+                "available. البطاقة أطول مما تسمح به جهتك، أو أن الحد غير متاح.",
+                reason="card_too_long",
+            )
         import json
 
         from kazmax.modules.channels.ports import SentMessage

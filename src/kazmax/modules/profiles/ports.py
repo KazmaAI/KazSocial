@@ -7,11 +7,14 @@ after that, and it can change them. A floor is not one of those rows.
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from kazmax.kernel.errors import KazmaXError
+from kazmax.kernel.base import Port
+from kazmax.kernel.context import Context
+from kazmax.kernel.errors import KazmaXError, RefusedBeforeEffect
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.registry import RegistryKind
 
@@ -57,6 +60,41 @@ class ProfileRefused(KazmaXError):
     def __init__(self, problem: ProfileProblem) -> None:
         super().__init__(f"{problem.message.en} {problem.message.ar}")
         self.problem = problem
+
+
+#: What a setting can hold. None: nothing is stored and no default is declared.
+SettingValue = bool | int | str | None
+
+
+class SettingRefused(RefusedBeforeEffect):
+    """A setting could not be answered, so nothing is allowed on the strength of it.
+
+    ``reason`` is ``setting_unknown``, ``setting_other_module``,
+    ``setting_outside_bounds`` or ``setting_unreadable``.
+    """
+
+    def __init__(self, problem: Bilingual, *, reason: str) -> None:
+        super().__init__(f"{problem.en} {problem.ar}", reason=reason)
+
+
+class SettingReader(Port):
+    """An organisation's applied settings, as one module may read them.
+
+    An adapter finds it in ``config["settings"]``; a service is given one.
+    """
+
+    @abstractmethod
+    async def value(self, ctx: Context, setting_id: str) -> SettingValue:
+        """What applies to ``ctx``'s organisation for ``setting_id``.
+
+        The stored value, or the declared default when none is stored (None
+        when the setting declares no default). Every call reads storage.
+
+        Raises :class:`SettingRefused` for an id that is not declared or that
+        this module may not read, for a value outside the declared bounds or
+        type, and for a read that failed. It never answers a default in place
+        of a value it could not read.
+        """
 
 
 @dataclass(frozen=True, slots=True)

@@ -21,6 +21,9 @@ class Setting:
     maximum: int | None = None
     minimum: int | None = None
     floor: str = ""
+    default: int | None = None
+    #: A module that requires this one may read it. It can only shorten.
+    shared: bool = False
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -29,5 +32,7 @@ SETTINGS: tuple[Setting, ...] = (
         Bilingual("Days private text is kept", "أيام الاحتفاظ بالنص الخاص"),
         "At most 30 days. A profile may set fewer. It cannot set more.",
         maximum=30,
+        default=30,
+        shared=True,
     ),
 )
