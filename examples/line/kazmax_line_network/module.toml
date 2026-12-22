@@ -1,0 +1,9 @@
+id = "line.network"
+version = "0.1.0"
+title_en = "LINE"
+title_ar = "لاين"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "conversations", "security"]
+prefixes = ["line."]
+table_prefixes = ["line_"]

@@ -1,0 +1,24 @@
+id = "line.profile"
+version = "1"
+title_en = "Line"
+title_ar = "لاين"
+
+modules = ["line.network", "governor", "flows", "agent", "channels", "models"]
+
+options_on = [
+    "line.network",
+    "line.webhook.verify",
+    "line.webhook.receive",
+    "line.send",
+    "conversations.approval.send_private",
+    "model.provider.ollama",
+]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.circuit.default" = "closed"
+
+[[notices]]
+en = "Tell people their messages are stored before you keep them more than 24 hours (LINE User Data Policy 3.2.3)."
+ar = "أخبر الأشخاص بأن رسائلهم تُخزن قبل حفظها أكثر من 24 ساعة (سياسة بيانات مستخدمي لاين 3.2.3)."
+source = "https://terms2.line.me/LINE_Developers_user_data_policy?lang=en"
