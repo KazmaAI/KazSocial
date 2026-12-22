@@ -224,7 +224,7 @@ def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]
 
     built = _built(installed)
     if isinstance(built, str):
-        return [f"{module.id}: {built}"]
+        return [coded("registry_refused", f"{module.id}: {built}")]
     registries, registry = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
@@ -237,11 +237,15 @@ def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]
         try:
             adapter = registry.channel(entry.id)  # type: ignore[attr-defined]
         except Exception as exc:  # ConfigError, and a loader error
-            out.append(f"{module.id}: no adapter is reachable for {entry.id} ({exc})")
+            out.append(coded(
+                "no_adapter_is_reachable",
+                f"{module.id}: no adapter is reachable for {entry.id} ({exc})",
+            ))
             continue
         option_id = getattr(adapter, "option_id", "")
         if option_id != entry.id:
-            out.append(f"{module.id}: adapter option {option_id} is not {entry.id}")
+            out.append(coded("adapter_option",
+            f"{module.id}: adapter option {option_id} is not {entry.id}"))
     return out
 
 
@@ -260,7 +264,7 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
 
     built = _built(installed)
     if isinstance(built, str):
-        return [f"{module.id}: {built}"]
+        return [coded("registry_refused", f"{module.id}: {built}")]
     registries, registry = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
@@ -269,11 +273,15 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
         try:
             adapter = registry.network(entry.id)  # type: ignore[attr-defined]
         except ConfigError as exc:
-            out.append(f"{module.id}: no adapter is reachable for {entry.id} ({exc})")
+            out.append(coded(
+                "no_adapter_is_reachable",
+                f"{module.id}: no adapter is reachable for {entry.id} ({exc})",
+            ))
             continue
         option_id = getattr(adapter, "option_id", "")
         if option_id != entry.id:
-            out.append(f"{module.id}: adapter option {option_id} is not {entry.id}")
+            out.append(coded("adapter_option",
+            f"{module.id}: adapter option {option_id} is not {entry.id}"))
         actions = _action_problems(module, registries, adapter, out)
         await _drive(module, registries, registry, adapter, entry.id, actions, out)
     return out
@@ -321,7 +329,7 @@ def _action_problems(
     for item in declared:
         action, method, role = item[0], item[1], item[2]
         if action in seen:
-            out.append(f"{module.id}: {action} is bound twice")
+            out.append(coded("is_bound_twice", f"{module.id}: {action} is bound twice"))
         seen.add(action)
         try:
             registries.get(RegistryKind.ACTION_KINDS, action)  # type: ignore[attr-defined]
@@ -331,12 +339,12 @@ def _action_problems(
             ))
         fn = getattr(adapter, method, None)
         if fn is None:
-            out.append(f"{module.id}: {method} is not on the adapter")
+            out.append(coded("is_not_on_the_adapter", f"{module.id}: {method} is not on the adapter"))
             continue
         params = [p for p in inspect.signature(fn).parameters.values() if p.name != "self"]
         names = tuple(p.name for p in params)
         if not _role_fits(role, names):
-            out.append(f"{module.id}: {method} does not match role {role}")
+            out.append(coded("does_not_match_role", f"{module.id}: {method} does not match role {role}"))
             continue
         ready.append((action, method, role))
     for action in _executable_actions(module, registries):
@@ -419,7 +427,8 @@ async def _drive(
     except Exception:
         caps = None
     if isinstance(caps, NetworkCapabilities) and str(caps.network) != network_id:
-        out.append(f"{module.id}: capabilities names {caps.network}, not {network_id}")
+        out.append(coded("capabilities_names",
+            f"{module.id}: capabilities names {caps.network}, not {network_id}"))
     names = {method for _action, method, _role in actions}
     guard = _Guard(adapter, module.id, out, names)
     guarded = _Registry(registry, {network_id: guard})
@@ -428,7 +437,8 @@ async def _drive(
     mode = guarded.intake(network_id)
     fetch = getattr(adapter, "fetch_new", None)
     if mode != "webhook" and (fetch is None or not _binds(fetch, (ctx, account.id, None))):
-        out.append(f"{module.id}: fetch_new does not accept the intake call")
+        out.append(coded("intake_call",
+            f"{module.id}: fetch_new does not accept the intake call"))
     for variant in (0, 1):
         conversations.variant = variant
         try:
@@ -462,7 +472,7 @@ async def _drive(
             "content": content.text,
         }
         if len(set(fixtures.values())) != len(fixtures):
-            out.append(f"{module.id}: the role fixtures are not distinct")
+            out.append(coded("role_fixtures", f"{module.id}: the role fixtures are not distinct"))
         for action, method, role in actions:
             permit = _permit_for_check(
                 tenant, action, network_id, str(account.id), str(interaction.id),
@@ -473,7 +483,7 @@ async def _drive(
             fn = getattr(adapter, method, None)
             arguments = tuple(object() for _ in _ROLE_NAMES.get(role, ()))
             if fn is None or not arguments or not _binds(fn, arguments):
-                out.append(f"{module.id}: {method} does not match role {role}")
+                out.append(coded("does_not_match_role", f"{module.id}: {method} does not match role {role}"))
                 continue
             try:
                 covered = await perform_network(
@@ -485,7 +495,7 @@ async def _drive(
                     out.append(_wired_failure(module.id, action, method, exc))
             except PolicyRefused as exc:
                 if getattr(exc, "policy_id", "") == "runtime.dispatch":
-                    out.append(f"{module.id}: {method} is not on the adapter")
+                    out.append(coded("is_not_on_the_adapter", f"{module.id}: {method} is not on the adapter"))
                 elif wired:
                     out.append(_wired_failure(module.id, action, method, exc))
             except TypeError as exc:

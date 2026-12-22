@@ -46,28 +46,32 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
     out = shared_problems(module, installed)
     adapters = adapter_subclasses(module, NetworkPort)
     if not adapters:
-        out.append(f"{module.id}: no adapter implements NetworkPort")
+        out.append(note("no_adapter_implements_networkport",
+            f"{module.id}: no adapter implements NetworkPort"))
     for cls in adapters:
         out.extend(with_module(module.id, item) for item in port_method_problems(cls, NetworkPort))
     sql = module_sql(module.path)
     if _COPY_TYPE.search(sql):
         if not has_deletion_handler(module):
-            out.append(f"{module.id}: no on_network_deletion")
+            out.append(note("no_on_network_deletion", f"{module.id}: no on_network_deletion"))
         if not _DELETION_TRIGGER.search(sql):
-            out.append(f"{module.id}: no SQL trigger on conv_network_deletions")
+            out.append(note("no_sql_trigger",
+            f"{module.id}: no SQL trigger on conv_network_deletions"))
         for cols in _UPDATE_OF.findall(sql):
             if not re.search(r"\bkind\b", cols, re.IGNORECASE):
-                out.append(f"{module.id}: deletion trigger does not fire on kind")
+                out.append(note("does_not_fire_on_kind",
+            f"{module.id}: deletion trigger does not fire on kind"))
                 break
     declared, read_problems = declarations(module)
     out.extend(with_module(module.id, item) for item in read_problems)
     if not any(kind is RegistryKind.NETWORKS for kind, _item in declared):
-        out.append(f"{module.id}: no network id")
+        out.append(note("no_network_id", f"{module.id}: no network id"))
     if not any(kind is RegistryKind.FLOORS for kind, _item in declared):
         out.append(note("no_floors", f"{module.id}: no floors"))
     kinds = interaction_kinds(module)
     for kind in sorted(private_kind_inserts(module) - kinds):
-        out.append(f"{module.id}: private kind {kind} is not an interaction kind")
+        out.append(note("is_not_an_interaction_kind",
+            f"{module.id}: private kind {kind} is not an interaction kind"))
     out.extend(_intake_problems(module))
     out.extend(_uuid_problems(module, installed))
     from kazmax.testing.binding import network_runtime_problems
@@ -98,13 +102,16 @@ def _intake_problems(module: ModuleInfo) -> list[str]:
     try:
         kinds = __import__(f"{module.package}.kinds", fromlist=["INTAKE"])
     except Exception:
-        return [f"{module.id}: intake must be polling, stream, or webhook"]
+        return [note("intake_must_be",
+                 f"{module.id}: intake must be polling, stream, or webhook")]
     intake = getattr(kinds, "INTAKE", None)
     if intake not in _INTAKE:
-        return [f"{module.id}: intake must be polling, stream, or webhook"]
+        return [note("intake_must_be",
+                 f"{module.id}: intake must be polling, stream, or webhook")]
     got = _capabilities_intake(module)
     if got != intake:
-        return [f"{module.id}: capabilities intake does not match INTAKE"]
+        return [note("does_not_match_intake",
+                 f"{module.id}: capabilities intake does not match INTAKE")]
     return []
 
 
@@ -147,5 +154,6 @@ def _uuid_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[
         if other.id == module.id:
             continue
         for item in sorted(own & _private_uuids(other)):
-            out.append(f"{module.id}: private kind uuid {item} is already used by {other.id}")
+            out.append(note("private_kind_uuid",
+            f"{module.id}: private kind uuid {item} is already used by {other.id}"))
     return out

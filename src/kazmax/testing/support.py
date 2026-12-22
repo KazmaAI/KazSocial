@@ -54,15 +54,20 @@ def kind_overlap_problems(module: ModuleInfo) -> list[str]:
     flow_actions = ids.get(RegistryKind.FLOW_ACTIONS, set())
     out: list[str] = []
     for item_id in sorted(public - actions):
-        out.append(f"{module.id}: public action {item_id} is not an action kind")
+        out.append(note("is_not_an_action_kind",
+            f"{module.id}: public action {item_id} is not an action kind"))
     for item_id in sorted(private - actions):
-        out.append(f"{module.id}: private action {item_id} is not an action kind")
+        out.append(note("private_action",
+            f"{module.id}: private action {item_id} is not an action kind"))
     for item_id in sorted(public & private):
-        out.append(f"{module.id}: action {item_id} is declared public and private")
+        out.append(note("is_declared_public_and_private",
+            f"{module.id}: action {item_id} is declared public and private"))
     for item_id in sorted((flow_actions & actions) - public - private):
-        out.append(f"{module.id}: flow action {item_id} is not declared public or private")
+        out.append(note("is_not_declared_public_or_private",
+            f"{module.id}: flow action {item_id} is not declared public or private"))
     for item_id in sorted(interactions & actions):
-        out.append(f"{module.id}: interaction kind {item_id} is also an action kind")
+        out.append(note("is_also_an_action_kind",
+            f"{module.id}: interaction kind {item_id} is also an action kind"))
     return out
 
 
@@ -71,9 +76,10 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     out: list[str] = []
     man = module.manifest
     if not man.title.en or not man.title.ar or man.title.en == man.title.ar:
-        out.append(f"{module.id}: the manifest needs an English title and a different Arabic title")
+        out.append(note("different_arabic",
+            f"{module.id}: the manifest needs an English title and a different Arabic title"))
     if not man.prefixes:
-        out.append(f"{module.id}: no id prefix")
+        out.append(note("no_id_prefix", f"{module.id}: no id prefix"))
     out.extend(item for item in registry_problems(installed, {}) if module.id in item)
     try:
         built = build_registries(tuple(installed))

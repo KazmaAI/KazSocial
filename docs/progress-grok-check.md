@@ -689,6 +689,18 @@ answer was "could not be read", and a false answer was allowed.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — a sentence the check writes carries a code
+
+A problem the check constructs has a code, Arabic and a remedy. A free
+sentence stays unclassified. An unexpected exception stays a free sentence.
+Third 40 is settled.
+
+`test_a_problem_the_check_writes_carries_a_code` failed first: the checkers
+still returned plain sentences.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
