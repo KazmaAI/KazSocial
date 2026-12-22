@@ -701,6 +701,16 @@ still returned plain sentences.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — the intake drive stays with the other builder
+
+Second 26 stays partly. The check's half is proved. The missing half is
+the intake drive in conversations and runtime, which swallows an unexpected
+exception after the signature has bound. This copy does not change those
+modules.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
