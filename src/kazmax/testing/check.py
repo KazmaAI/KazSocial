@@ -959,6 +959,32 @@ def _leak_insert(table: str, overrides: dict[str, object] | None = None) -> str:
     return statement.rstrip().rstrip(";")
 
 
+def _unique_names(table: str) -> set[str]:
+    """Unique columns. A second probe row cannot reuse their values."""
+    if not table.isidentifier():
+        return set()
+    found = _psql(
+        _DATABASE,
+        "select a.attname from pg_index i "
+        "join pg_class r on r.oid = i.indrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (i.indkey) "
+        f"where n.nspname = 'public' and r.relname = '{table}' "
+        "and i.indisunique and not a.attisdropped;",
+    )
+    return {line.strip() for line in found.splitlines() if line.strip().isidentifier()}
+
+
+def _probe_row(table: str, fixtures: dict[str, object] | None) -> dict[str, object]:
+    """Fixture values, plus a new value for each unique column the fixture does not set."""
+    row = dict(fixtures or {})
+    for name in sorted(_unique_names(table)):
+        if name in row or name in {"tenant_id", "account_id", "id"}:
+            continue
+        row[name] = "probe-" + uuid.uuid4().hex
+    return row
+
+
 def _security(
     tables: Sequence[str], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
@@ -968,6 +994,22 @@ def _security(
     for table in tables:
         if not table.isidentifier():
             continue
+        flags = _psql(
+            _DATABASE,
+            "select c.relrowsecurity::text || '|' || c.relforcerowsecurity::text "
+            "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+            f"where n.nspname = 'public' and c.relname = '{table}';",
+        ).strip()
+        if flags != "true|true":
+            out.append(_item(
+                f"{table}: row security is not enabled and forced",
+                f"{table}: أمن الصفوف غير مفعّل وغير مفروض",
+                "Enable and force row security. Read it from pg_class, not from the migration text.",
+                "فعّل أمن الصفوف وافرضه. اقرأه من pg_class، لا من نص الترحيل.",
+            ))
+        probe_row = _probe_row(table, fixtures.get(table))
+        owner_insert = _leak_insert(table, probe_row)
+        leak_insert = _leak_insert(table, _probe_row(table, fixtures.get(table)))
         script = f"""grant select, insert, update, delete on table {table} to {_ROLE};
 do $$
 declare leaked int;
@@ -986,22 +1028,46 @@ begin
   if seen <> 1 then
     raise exception 'hidden';
   end if;
+  perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+  begin
+    update {table} set tenant_id = '{_OTHER}' where tenant_id = '{_TENANT}';
+    get diagnostics n = row_count;
+    if n <> 0 then
+      raise exception 'reassigned';
+    end if;
+  exception
+    when others then
+      if SQLERRM = 'reassigned' then
+        raise exception 'reassigned';
+      end if;
+  end;
+  perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+  select count(*) into seen from {table};
   perform set_config('kazmax.tenant_id', '{_OTHER}', true);
-  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';
-  get diagnostics n = row_count;
-  if n <> 0 then
-    raise exception 'leaked-write';
+  select count(*) into leaked from {table};
+  if leaked <> 0 or seen <> 1 then
+    raise exception 'reassigned';
   end if;
   begin
-    {_leak_insert(table, fixtures.get(table))};
+    perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+    {owner_insert};
+    raise exception 'owner-inserted';
+  exception
+    when others then
+      if SQLERRM <> 'owner-inserted' then
+        raise exception 'owner-insert-error: %', SQLERRM;
+      end if;
+  end;
+  begin
+    perform set_config('kazmax.tenant_id', '{_OTHER}', true);
+    {leak_insert};
     raise exception 'wrote';
   exception
     when others then
-      get stacked diagnostics state = returned_sqlstate;
       if SQLERRM = 'wrote' then
         raise exception 'leaked-write';
       end if;
-      if state <> '42501' then
+      if SQLERRM not like '%row-level security%' then
         raise exception 'insert-error: %', SQLERRM;
       end if;
   end;
@@ -1065,6 +1131,20 @@ end $$;
                     f"{table}: المنظمة المالكة لم تستطع حذف صفها",
                     "The same policy must allow the delete when kazmax.tenant_id matches.",
                     "السياسة نفسها يجب أن تسمح بالحذف عندما يطابق kazmax.tenant_id.",
+                ))
+            elif "reassigned" in text:
+                out.append(_item(
+                    f"{table}: a row's tenant was reassigned",
+                    f"{table}: أُعيد تعيين منظمة الصف",
+                    "The write policy must refuse a new tenant_id. Both organisations' views are checked.",
+                    "سياسة الكتابة يجب أن ترفض tenant_id جديدا. يُفحص منظر المنظمتين.",
+                ))
+            elif "owner-insert-error" in text:
+                out.append(_item(
+                    f"{table}: the probe role could not insert for its own tenant",
+                    f"{table}: دور الفحص لم يستطع الإدراج لمنظمته",
+                    "The same role inserts a row whose tenant_id is kazmax.tenant_id.",
+                    "الدور نفسه يدرج صفا يطابق tenant_id فيه kazmax.tenant_id.",
                 ))
             elif "insert-error" in text:
                 out.append(_item(

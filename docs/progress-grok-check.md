@@ -7,8 +7,8 @@ docs/09-progress.md or docs/08-modules.md.
 
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
-The X contract failure is fixed. Third 25 and Third 26 are committed.
-Third 27 is next.
+The X contract failure is fixed. Third 25, Third 26 and Third 27 are
+committed. Third 37 is next.
 
 ## What was built
 
@@ -118,6 +118,7 @@ not regenerated.
 | Third 24 | settled | test_a_wired_reply_that_raises_for_its_own_action_is_refused, test_a_wired_card_that_returns_nothing_is_refused, test_a_wired_card_without_an_external_id_is_refused |
 | Third 25 | settled | test_a_wired_verifier_that_rejects_every_request_is_refused |
 | Third 26 | settled | test_a_ref_suffix_is_still_a_content_copy, test_a_foreign_key_text_column_is_still_a_content_copy, test_a_duplicate_reference_is_not_counted_as_protection, test_a_kind_only_change_leaves_the_other_account |
+| Third 27 | settled | test_a_permission_error_is_not_row_security |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -260,13 +261,23 @@ The new tests failed first. Deletion proof tests passed (21).
 Bluesky, Slack and Discord passed the module check, including the deletion
 proof. Mastodon failed the module check.
 
-## Where the next starts
+### Third 27 — row security is the catalogue and both tenants' views
 
-Third 27. The row-security proof never changes a visible row's tenant,
-and the insert probe accepts an error class used for other refusals.
-Reassign the tenant of an owned row and read both tenants. Insert
-successfully as the probe role into the same tenant. Read enablement and
-forced status from the catalogue.
+Commit: the commit that reassigns a row's tenant and reads `pg_class`.
+
+The probe role inserts a row for its own tenant, with a fresh value for each
+unique column the fixture does not set. A cross-tenant insert counts as the
+policy only when Postgres names row-level security. `42501` from a trigger is
+another refusal. The owner's update that sets `tenant_id` to the other
+organisation is refused, and both organisations' views are read afterwards.
+`relrowsecurity` and `relforcerowsecurity` come from `pg_class`.
+
+The new test failed first: a trigger raising `42501` passed the check.
+
+`test_conformance.py`, `test_outside_conformance.py` and the gates passed.
+Bluesky, Slack and Discord passed the module check. Mastodon failed it.
+
+## Where the next starts
 
 Third 37. Profile success does not prove the network can run. Reject a
 profile that names a reply, a floor and a table without the network

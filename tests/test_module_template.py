@@ -910,6 +910,35 @@ def test_a_refusal_that_is_not_row_security_fails_the_check(tmp_path: Path) -> N
     assert "something other than row security" in checked.stdout
 
 
+def test_a_permission_error_is_not_row_security(tmp_path: Path) -> None:
+    """42501 from a trigger is not the row-security policy.
+
+    The class is also used when a grant is missing. The policy's own refusal
+    names row-level security. A reassignment of the row's tenant has to be
+    refused, and the probe role has to insert a row for its own tenant.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "tern")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    other = "00000000-0000-7000-8000-0000000000c2"
+    sql_path.write_text(
+        sql_path.read_text(encoding="utf-8")
+        + "\ncreate function tern_refuse() returns trigger language plpgsql as $$\n"
+        "begin\n"
+        f"    if current_setting('kazmax.tenant_id', true) = '{other}' then\n"
+        "        raise exception 'not a policy' using errcode = '42501';\n"
+        "    end if;\n"
+        "    return NEW;\n"
+        "end $$;\n"
+        "create trigger tern_refuse before insert on tern_notes\n"
+        "    for each row execute function tern_refuse();\n",
+        encoding="utf-8",
+    )
+    checked = _checked(dest, "tern.network", "kazmax-tern-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "something other than row security" in checked.stdout
+
+
 def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeypatch) -> None:
     """Run the guide's own network and channel commands together.
 
