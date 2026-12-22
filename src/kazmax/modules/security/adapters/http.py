@@ -7,7 +7,7 @@ import ipaddress
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import SplitResult, urljoin, urlsplit
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
@@ -34,7 +34,21 @@ _METADATA = {
     ipaddress.ip_address("169.254.169.254"),
     ipaddress.ip_address("169.254.170.2"),
     ipaddress.ip_address("fd00:ec2::254"),
+    ipaddress.ip_address("fd20:ce::254"),
+    ipaddress.ip_address("168.63.129.16"),
+    ipaddress.ip_address("100.100.100.200"),
+    ipaddress.ip_address("192.0.0.192"),
 }
+#: Ordinary public IPv6 unicast is in this range and outside the tunnels below.
+#: NAT64, IPv4-compatible, site-local and multicast addresses are all outside it.
+_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
+#: Tunnels and relays that carry an IPv4 address of the sender's choosing.
+_TUNNELS = (
+    ipaddress.ip_network("2002::/16"),
+    ipaddress.ip_network("2001::/32"),
+    ipaddress.ip_network("192.88.99.0/24"),
+    ipaddress.ip_network("3fff::/20"),
+)
 #: The request headers another origin may see. Every other one is dropped.
 _PLAIN_HEADERS = frozenset({"accept", "accept-encoding", "accept-language", "user-agent"})
 _PORTS = {"http": 80, "https": 443}
@@ -89,6 +103,10 @@ def _kind(text: str) -> str:
         return "link-local"
     if any(ip in network for network in _PRIVATE):
         return "private"
+    if ip.is_multicast or ip.is_reserved or any(ip in network for network in _TUNNELS):
+        return "reserved"
+    if isinstance(ip, ipaddress.IPv6Address) and ip not in _GLOBAL_UNICAST:
+        return "reserved"
     if ip.is_global:
         return "public"
     return "reserved"
@@ -141,9 +159,19 @@ async def _resolve(host: str) -> tuple[str, ...] | None:
 
     try:
         found = await asyncio.to_thread(lookup)
-    except OSError:
+    except (OSError, ValueError):
         return None
     return tuple(found) if found else None
+
+
+def _split(url: str) -> SplitResult | None:
+    """The parts of *url*, or None when it is malformed, its port included."""
+    try:
+        parsed = urlsplit(url)
+        _ = parsed.port
+    except ValueError:
+        return None
+    return parsed
 
 
 def _origin(url: str) -> tuple[str, str, int | None]:
@@ -152,7 +180,9 @@ def _origin(url: str) -> tuple[str, str, int | None]:
 
 
 async def _verdict(url: str, *, allow_private: bool, local_only: bool) -> AddressVerdict:
-    parsed = urlsplit(url)
+    parsed = _split(url)
+    if parsed is None:
+        return AddressVerdict(False, "unresolved", ())
     if parsed.username or parsed.password or not parsed.hostname:
         return AddressVerdict(False, "unresolved", ())
     if parsed.scheme not in {"http", "https"}:
@@ -197,7 +227,6 @@ async def _exchange(
         # From here on the other side may have the request.
         if event.endswith("send_request_headers.started"):
             left[0] = True
-
 
     class _Pin(httpx.AsyncBaseTransport):
         def __init__(self) -> None:
@@ -308,7 +337,10 @@ class PinnedHttpClient(Adapter, HttpClientPort):
     async def _follow(self, request: OutboundRequest, left: list[bool]) -> OutboundResponse:
         current = request
         for hop in range(_HOPS + 1):
-            parsed = urlsplit(current.url)
+            parsed = _split(current.url)
+            if parsed is None:
+                refusal = DeliveryNotStarted if hop == 0 else DeliveryUnknown
+                raise refusal("The URL is malformed. الرابط غير صحيح.")
             if parsed.scheme == "http" and not current.allow_http:
                 raise DeliveryNotStarted("Plain HTTP is refused. HTTP غير المشفّر مرفوض.")
             verdict = await self.check_address(
@@ -336,8 +368,13 @@ class PinnedHttpClient(Adapter, HttpClientPort):
                     key: value for key, value in headers.items()
                     if not key.lower().startswith("content-")
                 }
-            url = urljoin(current.url, location)
-            crossed = _origin(url) != _origin(current.url)
+            try:
+                url = urljoin(current.url, location)
+                crossed = _origin(url) != _origin(current.url)
+            except ValueError:
+                raise DeliveryUnknown(
+                    "The redirect URL is malformed. رابط التحويل غير صحيح."
+                ) from None
             if crossed:
                 if body is not None:
                     raise DeliveryUnknown(

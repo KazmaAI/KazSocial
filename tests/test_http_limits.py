@@ -209,3 +209,58 @@ def test_no_query_and_no_user_info_is_logged() -> None:
             assert secret not in shown
 
     run(body())
+
+
+@pytest.mark.parametrize("address", [
+    "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "64:ff9b::808:808", "64:ff9b:1::1", "fec0::1",
+    "224.0.0.1", "239.1.2.3", "ff02::1", "ff0e::1", "168.63.129.16", "100.100.100.200",
+    "192.0.0.192", "192.88.99.1", "2002:a9fe:a9fe::1", "2002:7f00:1::", "2002:808:808::",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2", "::ffff:169.254.169.254", "::127.0.0.1",
+    "::808:808", "::ffff:0:808:808", "0.0.0.0", "::", "255.255.255.255", "240.0.0.1",
+    "192.0.2.1", "2001:db8::1", "3fff::1", "5f00::1", "100::1",
+])
+def test_only_ordinary_public_unicast_is_public(address: str) -> None:
+    kind = _kind(address)
+    assert kind != "public", kind
+    assert not _permitted(kind, allow_private=False, local_only=False)
+
+
+@pytest.mark.parametrize("address", ["168.63.129.16", "64:ff9b::a9fe:a9fe", "fec0::1", "224.0.0.1"])
+def test_a_private_allowance_does_not_open_them(address: str) -> None:
+    assert not _permitted(_kind(address), allow_private=True, local_only=False)
+
+
+@pytest.mark.parametrize("address", [
+    "8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "::ffff:8.8.8.8",
+])
+def test_ordinary_addresses_stay_public(address: str) -> None:
+    assert _kind(address) == "public"
+
+
+@pytest.mark.parametrize("url", [
+    "http://[::1/", "http://[zz]/", "http://127.0.0.1:99999/", "http://127.0.0.1:abc/",
+    "http://" + "a" * 70 + ".test/",
+])
+def test_a_malformed_url_is_the_modules_own_refusal(url: str) -> None:
+    async def body() -> None:
+        client = PinnedHttpClient()
+        assert not (await client.check_address(url)).allowed
+        with pytest.raises(DeliveryNotStarted):
+            await client._send(_request(url))
+
+    run(body())
+
+
+def test_a_malformed_redirect_is_the_modules_own_refusal() -> None:
+    async def body() -> None:
+        async def bad(reader, writer):
+            await _head(reader)
+            await _answer(writer, "HTTP/1.1 302 T\r\nlocation: http://[::1/\r\n")
+
+        server, port = await _serve(bad)
+        with pytest.raises(DeliveryUnknown):
+            await PinnedHttpClient()._send(
+                _request(f"http://127.0.0.1:{port}/", follow_checked_redirects=True))
+        server.close()
+
+    run(body())
