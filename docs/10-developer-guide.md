@@ -503,6 +503,15 @@ claim goes back with a retry. An adapter method lets
 was cut off is not repeated: its effect stays `running` or `unknown` in the
 journal, and `reconcile` is how its outcome is learned.
 
+**One bad item does not stop an account.** The store removes NUL from every
+received string. A handle, a name or a language that cannot be kept is
+repaired. An item whose text is longer than 200,000 characters or has a lone
+surrogate, whose identifier is longer than 1,024 bytes or has one, or whose
+time is missing or unreadable, is recorded without its text, its work marked
+`failed`, and the rest of the batch and the cursor go on. A batch that names
+another account or network, an unregistered kind or a visibility that is not
+the port's type is still refused whole.
+
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
 

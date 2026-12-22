@@ -3505,11 +3505,25 @@ async def _intake_is_one_transaction(ready: SimpleNamespace) -> None:
         network=NetworkId("x.network"), external_account_id=account.external_id,
         kind="conversations.mention", external_id=f"one-tx-{tag}",
         external_user_id=f"one-tx-person-{tag}", occurred_at=now,
-        visibility=Visibility.PUBLIC, text="bad\x00text", handle="one-tx",
+        visibility=Visibility.PUBLIC, text="bad text", handle="one-tx",
         conversation_external_id=f"one-tx-thread-{tag}",
     )
-    with pytest.raises(Exception):
-        await Host(_Intake((bad,)), world.store, _NoFlow()).poll(world.ctx, account_id)
+    # The interaction's insert fails, after the person and the thread are written.
+    # A NUL in the text used to do this; intake removes it now.
+    await ready.migrator.execute(
+        f"create function kazmax_test_fail_{tag}() returns trigger language plpgsql as "
+        "$$ begin raise exception 'made-up write failure'; end $$"
+    )
+    await ready.migrator.execute(
+        f"create trigger one_tx_{tag} before insert on conv_interactions for each row "
+        f"when (new.external_id = 'one-tx-{tag}') execute function kazmax_test_fail_{tag}()"
+    )
+    try:
+        with pytest.raises(Exception, match="made-up write failure"):
+            await Host(_Intake((bad,)), world.store, _NoFlow()).poll(world.ctx, account_id)
+    finally:
+        await ready.migrator.execute(f"drop trigger one_tx_{tag} on conv_interactions")
+        await ready.migrator.execute(f"drop function kazmax_test_fail_{tag}()")
     assert await counts() == before
 
 

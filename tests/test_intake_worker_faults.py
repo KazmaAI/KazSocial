@@ -8,6 +8,7 @@ count tasks and units, never elapsed time.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -18,6 +19,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import TenantId, new_id
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazmax.modules.conversations.ports import (
@@ -25,6 +27,8 @@ from kazmax.modules.conversations.ports import (
     ConnectedAccount,
     ConnectedAccountId,
     NetworkId,
+    NetworkPerson,
+    NetworkPersonId,
     ReceivedInteraction,
     Visibility,
 )
@@ -584,3 +588,145 @@ def test_a_woken_or_failing_account_does_not_starve_another(failing) -> None:
         assert counts["B"] >= 8 and counts["A"] >= 8, counts
 
     asyncio.run(scenario())
+
+
+# -- 7: one bad item does not stop its account -------------------------------------
+
+
+def _poll_item(external_id, text="fine", **changes):
+    return _item(external_id, text, private=False, **changes)
+
+
+async def _stored(ready, ctx) -> dict[str, str]:
+    """``external_id -> text|work status`` for one organisation."""
+    found = await ready.migrator.fetch_text(
+        "select coalesce(json_object_agg(i.external_id, i.text || '|' || w.status)::text, '{}') "
+        "from conv_interactions i join conv_intake_work w on w.interaction_id = i.id "
+        f"where i.tenant_id = '{ctx.tenant_id}'"
+    )
+    return json.loads(found)
+
+
+async def _cursor(ready, ctx) -> str:
+    return await ready.migrator.fetch_text(
+        f"select cursor from conv_intake_cursors where tenant_id = '{ctx.tenant_id}'"
+    )
+
+
+@pytest.mark.parametrize("route", ["poll", "webhook"])
+def test_a_nul_is_removed_from_every_received_text(ready, route) -> None:
+    """One NUL character blocked the account's polling for ever."""
+
+    async def scenario() -> None:
+        ctx, store, account = await _org(ready)
+        dirty = _poll_item(
+            "bad\x00-1", "a\x00b", external_user_id="us\x00er", handle="h\x00",
+            display_name="N\x00", language="e\x00n", conversation_external_id="th\x00read",
+            in_reply_to_external_id="par\x00ent",
+        )
+        items = (_poll_item("ok-1"), dirty, _poll_item("ok-2"))
+        if route == "poll":
+            await Host(_Registry(_Poll(items)), store, _Flows()).poll(ctx, account)
+        else:
+            await Host(_Webhook(items), store, _Flows()).webhook(ctx, account, {}, b"{}")
+        assert await _stored(ready, ctx) == {
+            "ok-1": "fine|pending", "bad-1": "ab|pending", "ok-2": "fine|pending",
+        }
+        assert await _cursor(ready, ctx) == ("cursor-1" if route == "poll" else "ok-2")
+
+    run(scenario())
+
+
+_LONG = "x" * 5000 + str(uuid4())
+_BAD_ITEMS = {
+    "text_too_long": dict(text="y" * 200_001),
+    "text_surrogate": dict(text="a\ud800b"),
+    "text_not_text": dict(text=b"bytes"),
+    "id_too_long": dict(external_id=_LONG),
+    "id_surrogate": dict(external_id="id-\udfff"),
+    "id_only_nul": dict(external_id="\x00"),
+    "person_too_long": dict(external_user_id=_LONG),
+    "thread_too_long": dict(conversation_external_id=_LONG),
+    "reply_surrogate": dict(in_reply_to_external_id="\ud800"),
+    "no_time": dict(occurred_at=None),
+    "time_not_a_time": dict(occurred_at="yesterday"),
+    "time_before_the_calendar": dict(
+        occurred_at=datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=14))),
+    ),
+}
+
+#: A value that is only a label is repaired, and the item is handed on as usual.
+_REPAIRED_ITEMS = {
+    "handle_too_long": dict(handle=_LONG),
+    "handle_surrogate": dict(handle="h\ud800"),
+    "name_surrogate": dict(display_name="\udc00"),
+    "language_too_long": dict(language=_LONG),
+    "naive_time": dict(occurred_at=datetime(2026, 12, 22, 10, 0)),
+    "window_not_a_time": dict(conversation_external_id="t", reply_window_ends_at="soon"),
+}
+
+
+def _changed(changes: dict):
+    values = dict(changes)
+    external_id = values.pop("external_id", "odd")
+    return _poll_item(external_id, values.pop("text", "a made-up question"), **values)
+
+
+@pytest.mark.parametrize("name", list(_BAD_ITEMS))
+def test_one_unstorable_item_is_recorded_without_its_text(ready, name) -> None:
+    async def scenario() -> None:
+        ctx, store, account = await _org(ready)
+        items = (_poll_item("ok-1"), _changed(_BAD_ITEMS[name]), _poll_item("ok-2"))
+        host = Host(_Registry(_Poll(items)), store, _Flows())
+        await host.poll(ctx, account)
+        await host.poll(ctx, account)  # the same report again stores nothing more
+        stored = await _stored(ready, ctx)
+        assert stored.pop("ok-1") == stored.pop("ok-2") == "fine|pending"
+        assert list(stored.values()) == ["|failed"], stored
+        assert await _cursor(ready, ctx) == "cursor-1"
+        flows = _Flows()
+        assert await Host(_Registry(_Poll(())), store, flows).drain(ctx, account) == 2
+        assert len(flows.ran) == 2, "something was drafted from the unreadable item"
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("name", list(_REPAIRED_ITEMS))
+def test_a_bad_label_is_repaired_and_the_item_is_handed_on(ready, name) -> None:
+    async def scenario() -> None:
+        ctx, store, account = await _org(ready)
+        items = (_changed(_REPAIRED_ITEMS[name]), _poll_item("ok-1"))
+        await Host(_Registry(_Poll(items)), store, _Flows()).poll(ctx, account)
+        assert await _stored(ready, ctx) == {
+            "odd": "a made-up question|pending", "ok-1": "fine|pending",
+        }
+
+    run(scenario())
+
+
+def test_the_direct_store_writes_clean_a_nul_too(ready) -> None:
+    """A network service that stores a person itself passes the same cleaning."""
+
+    async def scenario() -> None:
+        ctx, store, account = await _org(ready)
+        now = datetime.now(timezone.utc)
+        person = NetworkPerson(
+            id=NetworkPersonId(new_id()), account_id=account, network=NetworkId("x.network"),
+            external_user_id="us\x00er", handle="h\x00", first_seen=now, last_seen=now,
+        )
+        stored = await store.upsert_person(ctx, person)
+        assert (await store.find_person(ctx, account, "us\x00er")).id == stored
+        assert await store.observe_person(ctx, person) == stored
+
+    run(scenario())
+
+
+def test_a_batch_about_another_account_is_still_refused_whole(ready) -> None:
+    async def scenario() -> None:
+        ctx, store, account = await _org(ready)
+        items = (_poll_item("ok-1"), _poll_item("x", external_account_id="acct-\x00other"))
+        with pytest.raises(PolicyRefused):
+            await Host(_Registry(_Poll(items)), store, _Flows()).poll(ctx, account)
+        assert await _stored(ready, ctx) == {}
+
+    run(scenario())

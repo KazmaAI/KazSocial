@@ -6,6 +6,7 @@ A method the path does not call stays on the class and raises NotWired.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -62,6 +63,123 @@ _INTAKE_RETRY_MAX_S = 3600.0
 def _intake_retry_delay(attempts: int) -> float:
     """1, 2, 4, ... seconds for the first, second, third failed attempt, up to an hour."""
     return min(2.0 ** max(attempts - 1, 0), _INTAKE_RETRY_MAX_S)
+
+
+# What the network reports is outside text, and one value Postgres cannot store
+# would fail its whole batch at every fetch, so the account would never move on.
+# NUL is removed from every received string. An item with a value that still
+# cannot be kept is recorded without its text, its work failed, and the rest of
+# the batch and the cursor go on.
+
+#: The longest message kept, in characters.
+_TEXT_MAX = 200_000
+#: The longest identifier or name kept, in UTF-8 bytes: an indexed value has a limit.
+_NAME_MAX_BYTES = 1024
+_EARLIEST = datetime(1900, 1, 1, tzinfo=timezone.utc)
+_LATEST = datetime(9999, 1, 1, tzinfo=timezone.utc)
+
+
+def _clean(value: str) -> str:
+    """*value* without NUL, a lone surrogate replaced."""
+    return value.replace("\x00", "").encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+def _identifier(value: object) -> tuple[str, bool]:
+    """The identifier to store, and whether it is not the one reported.
+
+    One that is too long, has a lone surrogate, is nothing but NUL or is not
+    text is stored as its digest, so the same report is still the same row.
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    if isinstance(value, str):
+        kept = value.replace("\x00", "")
+        try:
+            if len(kept.encode("utf-8")) <= _NAME_MAX_BYTES and (kept or not value):
+                return kept, False
+        except UnicodeEncodeError:
+            pass
+    digest = hashlib.sha256(repr(value).encode("utf-8", "surrogatepass")).hexdigest()
+    return f"unreadable:{digest}", True
+
+
+def _label(value: object) -> str:
+    """A handle or a name: cleaned and cut to length."""
+    if not isinstance(value, str):
+        return ""
+    return _clean(value).encode("utf-8")[:_NAME_MAX_BYTES].decode("utf-8", "ignore")
+
+
+def _language(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    return _clean(value)[:64] or None
+
+
+def _time(value: object) -> datetime | None:
+    """A storable time, one without a zone read as UTC, or None."""
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value if _EARLIEST <= value <= _LATEST else None
+
+
+def _message(value: object) -> tuple[str, bool]:
+    """The text to store, and whether it had to be dropped."""
+    if value is None:
+        return "", False
+    if not isinstance(value, str) or len(value) > _TEXT_MAX:
+        return "", True
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return "", True
+    return value.replace("\x00", ""), False
+
+
+def _clean_person(person: NetworkPerson) -> tuple[NetworkPerson, bool]:
+    external, bad = _identifier(person.external_user_id)
+    now = datetime.now(timezone.utc)
+    followers = person.followers
+    if not isinstance(followers, int) or not 0 <= followers < 2**31:
+        followers = None
+    return replace(
+        person, external_user_id=external, handle=_label(person.handle),
+        display_name=_label(person.display_name), language=_language(person.language),
+        followers=followers, first_seen=_time(person.first_seen) or now,
+        last_seen=_time(person.last_seen) or now,
+    ), bad
+
+
+def _clean_conversation(conversation: Conversation) -> tuple[Conversation, bool]:
+    external, bad = _identifier(conversation.external_id)
+    now = datetime.now(timezone.utc)
+    ends = conversation.reply_window_ends_at
+    return replace(
+        conversation, external_id=external,
+        started_at=_time(conversation.started_at) or now,
+        last_activity_at=_time(conversation.last_activity_at) or now,
+        # A window end that cannot be read is no reported end.
+        reply_window_ends_at=None if ends is None else _time(ends),
+    ), bad
+
+
+def _clean_interaction(item: Interaction) -> tuple[Interaction, bool]:
+    external, bad_id = _identifier(item.external_id)
+    reply_to, bad_reply = item.in_reply_to_external_id, False
+    if reply_to is not None:
+        reply_to, bad_reply = _identifier(reply_to)
+    occurred = _time(item.occurred_at)
+    text, bad_text = _message(item.text)
+    bad = bad_id or bad_reply or bad_text or occurred is None
+    expires = item.text_expires_at
+    return replace(
+        item, external_id=external, in_reply_to_external_id=reply_to,
+        occurred_at=occurred or item.received_at, language=_language(item.language),
+        text="" if bad else text,
+        text_expires_at=None if expires is None else _time(expires),
+    ), bad
 
 
 def _account(row: dict) -> ConnectedAccount:
@@ -201,6 +319,8 @@ async def get_account(adapter, ctx, account_id: ConnectedAccountId) -> Connected
 
 
 async def find_person(adapter, ctx, account_id, external_user_id: str):
+    external_user_id = _identifier(external_user_id)[0]
+
     async def work(session):
         row = await session.fetch_one(
             "select * from conv_people where account_id = %s and external_user_id = %s",
@@ -224,6 +344,8 @@ async def _record_handle(session, ctx, person_id, seen_from) -> None:
 
 
 async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
+    person = _clean_person(person)[0]
+
     async def work(session):
         row = await session.fetch_one(
             "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
@@ -252,6 +374,7 @@ async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
 
 async def _observe_person(session, ctx, person: NetworkPerson) -> NetworkPersonId:
     """Observe one person in the caller's transaction. Shared by the one write and intake."""
+    person = _clean_person(person)[0]
     row = await session.fetch_one(
         "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
         "handle, display_name, language, verified, suspected_bot, followers, tags, "
@@ -627,17 +750,25 @@ async def advance_intake(
                 getattr(adapter, "registries", None), cursor.account_id,
                 account_network, item,
             )
+        cleaned_people = [_clean_person(person) for person in people]
+        cleaned_threads = [_clean_conversation(thread) for thread in conversations]
+        unreadable = {
+            found.id for found, bad in (*cleaned_people, *cleaned_threads) if bad
+        }
         person_ids = {
             person.id: await _observe_person(session, ctx, person)
-            for person in sorted(people, key=lambda item: item.external_user_id)
+            for person, _bad in sorted(cleaned_people, key=lambda pair: pair[0].external_user_id)
         }
         conversation_ids = {
-            conversation.id: await _upsert_conversation(session, ctx, conversation)
-            for conversation in sorted(conversations, key=lambda item: item.external_id)
+            thread.id: await _upsert_conversation(session, ctx, thread)
+            for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id)
         }
         stored: list[InteractionId] = []
         immediate: bool | None = None
         for item in interactions:
+            item, bad = _clean_interaction(item)
+            if item.person_id in unreadable or item.conversation_id in unreadable:
+                item, bad = replace(item, text=""), True
             item = replace(
                 item,
                 person_id=person_ids.get(item.person_id, item.person_id),
@@ -668,12 +799,16 @@ async def advance_intake(
                 raise _missing("interaction")
             found = InteractionId(row["id"])
             stored.append(found)
+            # An unreadable item is on record and nothing is drafted from it.
             await session.execute(
                 "insert into conv_intake_work "
-                "(id, tenant_id, account_id, interaction_id, status, queued_at) "
-                "values (%s, %s, %s, %s, 'pending', clock_timestamp()) "
+                "(id, tenant_id, account_id, interaction_id, status, queued_at, last_error) "
+                "values (%s, %s, %s, %s, %s, clock_timestamp(), %s) "
                 "on conflict (tenant_id, interaction_id) do nothing",
-                (new_id(), ctx.tenant_id, item.account_id, found),
+                (
+                    new_id(), ctx.tenant_id, item.account_id, found,
+                    "failed" if bad else "pending", "unreadable_item" if bad else "",
+                ),
             )
         await session.execute(
             "insert into conv_intake_cursors (id, tenant_id, account_id, stream, cursor, "
@@ -683,7 +818,8 @@ async def advance_intake(
             "cursor = excluded.cursor, last_polled_at = excluded.last_polled_at, "
             "last_error_code = excluded.last_error_code, receive_via = excluded.receive_via",
             (
-                cursor.id, ctx.tenant_id, cursor.account_id, cursor.stream, cursor.cursor,
+                cursor.id, ctx.tenant_id, cursor.account_id, cursor.stream,
+                None if cursor.cursor is None else _clean(str(cursor.cursor)),
                 cursor.last_polled_at, cursor.last_error_code, cursor.receive_via.value,
             ),
         )
