@@ -853,3 +853,20 @@ def test_stop_in_the_middle_of_a_database_drain_gives_every_claim_back(ready, si
             await database.close()
 
     run(scenario())
+
+
+def test_a_person_who_could_not_be_read_keeps_the_message(ready) -> None:
+    """The flows refuse an unreadable person; the drain took that for a lasting refusal."""
+
+    async def scenario() -> None:
+        ctx, store, account = await _org(ready)
+        await Host(_Registry(_Poll((_item("dm-2"),))), store, _Flows()).poll(ctx, account)
+
+        class _Unreadable:
+            async def run(self, ctx, interaction_id):
+                raise PolicyRefused("made up", policy_id="conversations.person.unreadable")
+
+        assert await Host(None, store, _Unreadable()).drain(ctx, account) == 0
+        assert await _work_row(ready, ctx, "dm-2") == "a made-up private question|pending|1"
+
+    run(scenario())

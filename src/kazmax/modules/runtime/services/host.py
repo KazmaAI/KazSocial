@@ -22,6 +22,9 @@ from kazmax.modules.conversations.ports import (
 
 _STREAM = "intake"
 
+#: The refusal the flows give when the person's opt-out could not be read.
+_COULD_NOT_TELL = "conversations.person.unreadable"
+
 #: One unit hands on at most this many items, or works at most this long, then yields.
 UNIT_MAX_ITEMS = 10
 UNIT_BUDGET_S = 5.0
@@ -357,8 +360,13 @@ class Host:
                         skipped.add(interaction_id)
                         continue
                 ran = hand.result()
-            except PolicyRefused:
+            except PolicyRefused as exc:
                 await self._settle(hand)
+                if exc.policy_id == _COULD_NOT_TELL:
+                    # Not a refusal for good: the person could not be read.
+                    await self._give_back(ctx, claim, error=type(exc).__name__)
+                    skipped.add(interaction_id)
+                    continue
                 await self._conversations.release_interaction_text(ctx, interaction_id)
                 await self._conversations.finish_intake_work(ctx, claim)
                 continue
