@@ -85,11 +85,11 @@ def _say(en: str, ar: str) -> Bilingual:
     return Bilingual(en, ar)
 
 
-#: An approved, unexecuted request for this interaction, draft, version, digest, action and account.
+#: An approved, unclaimed request for this interaction, draft, version, digest, action and account.
 _APPROVAL_MATCH = (
     "r.subject_id = %s and r.draft_id = %s and r.draft_version = %s "
     "and r.subject_digest <> '' and r.subject_digest = %s and r.action = %s "
-    "and r.status = 'approved' and r.executed_at is null "
+    "and r.status = 'approved' and r.claimed_at is null "
     "and r.account_id = %s "
     "and (r.policy_id is null or exists (select 1 from approval_policies p "
     "where p.tenant_id = r.tenant_id and p.id = r.policy_id and p.action = %s))"
@@ -212,11 +212,11 @@ class Governor:
             )
 
         async def work(session):
-            executed = await session.fetch_value(
-                "select kazmax_approval_is_executed(%s)",
+            claimed = await session.fetch_value(
+                "select kazmax_approval_is_claimed(%s)",
                 (decision.approval_request_id,),
             )
-            if executed is not True:
+            if claimed is not True:
                 return False
             existing = await session.fetch_value(
                 "select kazmax_effect_status(%s, %s)",
@@ -748,7 +748,7 @@ class Governor:
         return await self._database.transaction(ctx, work)
 
     async def _mark_executed(self, ctx: Context, request_id) -> None:
-        """Record that the approved request was sent. A second permit then fails."""
+        """Record that the approved request's action ran. A refused or unknown send does not."""
 
         async def work(session):
             await session.execute(
@@ -943,7 +943,11 @@ class Governor:
         return None
 
     async def _claim_approval(self, ctx: Context, decision: Decision) -> bool:
-        """Claim this approval for this draft. A second claim, or a different draft, gets nothing."""
+        """Claim this approval for this draft. A second claim, or a different draft, gets nothing.
+
+        The claim is ``claimed_at``, not ``executed_at``: the action has not run
+        yet, and a refused or unknown send must not look done.
+        """
         if (
             decision.approval_request_id is None or decision.interaction_id is None
             or decision.draft_id is None or decision.draft_version is None
@@ -953,7 +957,7 @@ class Governor:
 
         async def work(session):
             row = await session.fetch_one(
-                "update approval_requests r set executed_at = now() "
+                "update approval_requests r set claimed_at = now() "
                 "where r.id = %s and r.tenant_id = %s and "
                 + _APPROVAL_MATCH
                 + " and kazmax_request_permits(r.tenant_id, r.id) returning r.id",

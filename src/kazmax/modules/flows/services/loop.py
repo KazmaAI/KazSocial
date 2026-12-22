@@ -1113,7 +1113,7 @@ class FlowService:
         try:
             result = await self._publish_approved(ctx, interaction_id)
         except PolicyRefused as exc:
-            if exc.policy_id in _APPROVAL_RETRY and not await self._request_executed(
+            if exc.policy_id in _APPROVAL_RETRY and not await self._request_claimed(
                 ctx, request_id,
             ):
                 return False
@@ -1182,7 +1182,7 @@ class FlowService:
         if version is None or content_digest(version.text) != decision.content_digest:
             await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
             return True
-        if not await self._request_executed(ctx, request_id):
+        if not await self._request_claimed(ctx, request_id):
             return True
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         draft = await self._conversations.get_draft(ctx, run.draft_id)
@@ -1322,12 +1322,12 @@ class FlowService:
 
         return await database.transaction(ctx, work)
 
-    async def _request_executed(self, ctx, request_id) -> bool:
+    async def _request_claimed(self, ctx, request_id) -> bool:
         database = flow_sql._db(self._store)
 
         async def work(session):
             return await session.fetch_value(
-                "select kazmax_approval_is_executed(%s)", (request_id,),
+                "select kazmax_approval_is_claimed(%s)", (request_id,),
             )
 
         return await database.transaction(ctx, work) is True

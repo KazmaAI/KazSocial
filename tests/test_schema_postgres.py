@@ -3494,6 +3494,7 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
                 id, tenant_id, request_id, decided_by, decision, channel)
             values ('00000000-0000-7000-8000-0000000004b8', '{_TENANT}', '{request_done}',
                     '{_MEMBER}', 'edit_and_approve', '');
+        update approval_requests set claimed_at = now() where id = '{request_done}';
         update approval_requests set executed_at = now() where id = '{request_done}';
         update conv_drafts set current_version = 3 where id = '{draft}';
         update conv_drafts set current_version = 2 where id = '{draft_done}';
@@ -3735,6 +3736,7 @@ def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> Non
                 raise exception 'edit-refused';
             end if;
         end $$;
+        update approval_requests set claimed_at = now() where id = '{request_exec}';
         update approval_requests set executed_at = now() where id = '{request_exec}';
     """ + _fail(
         f"""insert into approval_decisions (
@@ -5623,6 +5625,64 @@ def test_an_upgrade_from_0007_removal_surfaces_unresolved_options(loaded_schema:
             "end\n"
             "$upgrade$;\n"
         )
+    finally:
+        apply_sql(f"drop schema if exists {schema} cascade;")
+
+
+def test_an_upgrade_keeps_an_old_execution_and_records_it_as_a_claim(
+    loaded_schema: None,
+) -> None:
+    """A row written before the claim/execution split kept its executed_at and gained a claim.
+
+    The old executed_at meant claimed-or-ran, so the upgrade never clears it
+    (an old approval is never sent twice); it copies it into claimed_at.
+    """
+    assert loaded_schema is None
+    schema = "kazmax_upgrade_claim"
+    tenant = "00000000-0000-7000-8000-0000000000f1"
+    workspace = "00000000-0000-7000-8000-0000000000f2"
+    request = "00000000-0000-7000-8000-0000000000f3"
+    subject = "00000000-0000-7000-8000-0000000000f4"
+    files = discover()
+    cut = next(
+        index for index, item in enumerate(files)
+        if item.source == "governor" and item.version == "0013"
+    )
+    body = [
+        f"drop schema if exists {schema} cascade;",
+        f"create schema {schema};",
+        f"set search_path to {schema}, public;",
+    ]
+    for item in files[:cut]:
+        body.append(f"-- kazmax-file: {item.label}")
+        body.append(item.path.read_text(encoding="utf-8"))
+    body.append(
+        f"insert into tenants (id, slug, name_en, name_ar) "
+        f"values ('{tenant}', 'upgrade-claim', 'Upgrade', 'ترقية');"
+        f"insert into workspaces (id, tenant_id, slug, name_en, name_ar) "
+        f"values ('{workspace}', '{tenant}', 'home', 'Home', 'البيت');"
+        "alter table approval_requests disable trigger user;"
+        f"insert into approval_requests (id, tenant_id, workspace_id, subject_type, "
+        f"subject_id, requested_by_kind, status, subject_digest, executed_at) values "
+        f"('{request}', '{tenant}', '{workspace}', 'thread', '{subject}', 'agent', "
+        f"'approved', 'digest', now() - interval '1 hour');"
+        "alter table approval_requests enable trigger user;"
+    )
+    for item in files[cut:]:
+        body.append(f"-- kazmax-file: {item.label}")
+        body.append(item.path.read_text(encoding="utf-8"))
+    body.append(
+        "do $upgrade$\n"
+        "begin\n"
+        "    if (select claimed_at is not null and executed_at is not null "
+        f"from approval_requests where id = '{request}') is not true then\n"
+        "        raise exception 'the upgrade dropped an old execution or its claim';\n"
+        "    end if;\n"
+        "end\n"
+        "$upgrade$;\n"
+    )
+    try:
+        apply_sql("\n".join(body))
     finally:
         apply_sql(f"drop schema if exists {schema} cascade;")
 

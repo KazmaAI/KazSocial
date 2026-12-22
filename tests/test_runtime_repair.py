@@ -451,7 +451,7 @@ async def _different_draft(ready: SimpleNamespace) -> None:
     )
     async def _claimed() -> bool:
         state = await ready.migrator.fetch_text(
-            "select case when executed_at is null then 'open' else 'claimed' end "
+            "select case when claimed_at is null then 'open' else 'claimed' end "
             f"from approval_requests where id = '{request}'"
         )
         return state == "claimed"
@@ -483,7 +483,7 @@ async def _different_draft(ready: SimpleNamespace) -> None:
         await flows.reply_now(ctx, interaction_id, draft_b)
     assert sender.sent == []
     assert await ready.migrator.fetch_text(
-        f"select case when executed_at is null then 'open' else 'claimed' end "
+        f"select case when claimed_at is null then 'open' else 'claimed' end "
         f"from approval_requests where id = '{request}'"
     ) == "open"
     result = await flows.reply_now(ctx, interaction_id, draft_a)
@@ -491,7 +491,7 @@ async def _different_draft(ready: SimpleNamespace) -> None:
     assert sender.claimed_before_send == [True]
     assert result.outcome is Outcome.DONE
     assert await ready.migrator.fetch_text(
-        f"select case when executed_at is null then 'open' else 'claimed' end "
+        f"select case when claimed_at is null then 'open' else 'claimed' end "
         f"from approval_requests where id = '{request}'"
     ) == "claimed"
     with pytest.raises(PolicyRefused):
@@ -2005,6 +2005,12 @@ async def _approval_outcomes(ready: SimpleNamespace) -> None:
     assert done["status"] == "done"
     assert done["slot"] == "1"
     assert done["marked"] == [done["request"]]
+    # executed_at means the action ran; the claim has its own column.
+    for label, stored in (("refused", refused), ("unknown", unknown), ("done", done)):
+        assert stored["claimed"] == "t", f"{label}: the claim was not recorded"
+    assert refused["executed"] == "f", "a refused send was recorded as executed"
+    assert unknown["executed"] == "f", "an unknown send was recorded as executed"
+    assert done["executed"] == "t", "a done send was not recorded as executed"
 
 
 async def _one_approved_send(ready: SimpleNamespace, label: str, outcome: Outcome) -> dict:
@@ -2097,9 +2103,16 @@ async def _one_approved_send(ready: SimpleNamespace, label: str, outcome: Outcom
         "select count(*)::text from flow_answers "
         f"where account_id = '{account_id}' and post_key = '{post_key}'"
     )
+    claimed = await ready.migrator.fetch_text(
+        f"select claimed_at is not null from approval_requests where id = '{request}'"
+    )
+    executed = await ready.migrator.fetch_text(
+        f"select executed_at is not null from approval_requests where id = '{request}'"
+    )
     return {
         "status": status, "run_kept": kept, "slot": slot,
         "marked": list(recorded.calls), "request": request,
+        "claimed": claimed, "executed": executed,
     }
 
 
@@ -2632,11 +2645,11 @@ async def _claim_without_send(ready: SimpleNamespace, world, label: str, text: s
     assert decision.outcome is GovernorOutcome.ALLOW
     await world.governor.permit(world.ctx, decision.id)
     assert await _effect_count(ready, case["interaction"]) == "0"
-    executed = await ready.migrator.fetch_text(
-        "select (executed_at is not null)::text from approval_requests "
+    claimed = await ready.migrator.fetch_text(
+        "select (claimed_at is not null)::text from approval_requests "
         f"where id = '{case['request']}'"
     )
-    assert executed == "true"
+    assert claimed == "true"
     return case
 
 
