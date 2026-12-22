@@ -158,6 +158,21 @@ def test_the_token_reference_reaches_the_vault_through_the_composition_config(
         f"`await store.{SecretStorePort.resolve.__name__}(ctx, ref)`",
         f"`{SecretValue.reveal.__name__}`",
     )
+    # Its own table is read through the database, under this key.
+    database = object()
+    seen.clear()
+    with pytest.raises(Stop):
+        composition.build_runtime(composition.RuntimeNeeds(
+            database=database, registries=object(), modules=(), secrets=store,
+            models=object(), http=http,
+        ))
+    database_key = next(key for key, value in seen.items() if value is database)
+    from kazmax.modules.storage.ports import DatabasePort
+
+    _tied(
+        {"en": "The access token's reference.", "ar": "مرجع رمز الوصول."},
+        f"`{database_key}`", f"`{DatabasePort.__name__}`",
+    )
 
 
 def test_the_connect_methods_may_be_wired_once_their_parameters_are_known(
@@ -285,9 +300,6 @@ def test_the_copy_replaces_whole_sample_tokens_and_keeps_the_hyphenated_header(
     source = ROOT / "templates" / "network"
     starter_text = "\n".join(
         path.read_text(encoding="utf-8") for path in source.rglob("*.py"))
-    # The command replaces "place_" and "place." even inside a longer word.
-    # "Whole tokens" holds because the starter has no such word.
-    assert re.findall(rf"[A-Za-z0-9]{token}[_.]", starter_text) == []
 
     dest = tmp_path / "copy"
     command.fill("network", "river", dest, title_ar="نهر")
@@ -300,9 +312,95 @@ def test_the_copy_replaces_whole_sample_tokens_and_keeps_the_hyphenated_header(
         assert sample in copied, sample
     assert re.search(rf"(?<![A-Za-z0-9_-]){token}(?![A-Za-z0-9_-])", copied) is None
     assert header in copied
+    # Whole tokens only: a longer word holding the sample stays, a class that
+    # holds it at a word boundary is renamed.
+    kept = "replace_all workplace. Placeholder displace_x"
+    assert command._rewrite(kept, "network", "river", "river.", "نهر", str(uuid4())) == kept
+    assert command._rewrite(
+        "SimulatedPlaceNetwork(PlaceNetwork)", "network", "river", "river.", "نهر", str(uuid4()),
+    ) == "SimulatedRiverNetwork(RiverNetwork)"
+    assert "SimulatedRiverNetwork" in copied and "SimulatedPlaceNetwork" not in copied
+    assert command._rewrite("SimulatedDeskChannel replacedesk_x", "channel", "river",
+                            "riverch.", "نهر", str(uuid4())) == "SimulatedRiverChannel replacedesk_x"
     assert command._rewrite(f"https://{token}/api/{token}", "network", "river",
                             "river.", "نهر", str(uuid4())) == "https://river/api/river"
     _tied(
         {"en": "The sample header and the copy command.", "ar": "رأس العينة وأمر النسخ."},
         f"`{title}Port`", f"`{title}`", f"`{token}_`", f"`{token}.`", f"`{token}`", f"`{header}`",
+        "`replace_all`", "`workplace.`",
     )
+
+
+# -- Mastodon 2 and 11 ---------------------------------------------------------
+
+
+def test_the_check_calls_a_stub_with_realistic_arguments(
+    starter, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mastodon 2: not empty arguments, so a guard on None hides nothing."""
+    cls, options = starter
+    seen: list[tuple] = []
+
+    async def fetch_new(self, ctx, account_id, cursor):
+        seen.append((ctx, account_id, cursor))
+        self._not_wired()
+
+    monkeypatch.setattr(cls, "fetch_new", fetch_new)
+    assert stub_problems([cls], options) == []
+    assert seen and all(value not in (None, "") for value in seen[0])
+    for language, word in (("en", "with realistic arguments"), ("ar", "بوسائط واقعية")):
+        assert word in " ".join(_GUIDES[language].read_text(encoding="utf-8").split()), language
+
+
+def test_the_starter_profile_turns_on_every_bound_action_and_an_off_one_is_refused(
+    starter,
+) -> None:
+    """Mastodon 11: the option that gates each bound public action is on."""
+    from types import SimpleNamespace
+
+    from kazmax.kernel.loader import find_builtin, find_plugins
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.conversations.ports import AccountStatus, ProposedAction
+    from kazmax.modules.governor.services.decide import Governor
+    from kazmax.modules.profiles.ports import option_for_action
+    from kazmax.modules.profiles.services.profiles import load_registered
+
+    found = find_plugins([SimpleNamespace(name="place.network", value="kazmax_place_network")])
+    installed = (*find_builtin(), *found)
+    registries = registries_at_start(installed)
+    profile = load_registered(installed)["place.profile"]
+    from kazmax_place_network import kinds
+
+    public = {item.id for item in kinds.PUBLIC_ACTIONS} | {"conversations.reply"}
+    bound = [action for action, _method, _role in kinds.ACTION_METHODS if action in public]
+    assert "conversations.reply" in bound
+    for action in bound:
+        assert option_for_action(registries, action) in profile.options_on, action
+
+    off = option_for_action(registries, "conversations.reply")
+
+    class Session:
+        async def fetch_value(self, sql, args=()):
+            return not (sql.startswith("select kazmax_option_enabled") and args[1] == off)
+
+    class Database:
+        async def transaction(self, ctx, work):
+            return await work(Session())
+
+    class People:
+        async def get_account(self, ctx, account_id):
+            return SimpleNamespace(network="place.network", status=AccountStatus.CONNECTED)
+
+    governor = Governor.__new__(Governor)
+    governor._people = People()
+    governor._registries = registries
+    governor._database = Database()
+    ctx = SimpleNamespace(tenant_id=uuid4())
+    refused = asyncio.run(governor.check_feature(ctx, ProposedAction("conversations.reply", uuid4())))
+    assert refused is not None and refused.reason.en == "The action is switched off."
+    assert asyncio.run(
+        governor.check_feature(ctx, ProposedAction("place.publish", uuid4()))) is None
+    for language in _GUIDES:
+        flat = " ".join(_GUIDES[language].read_text(encoding="utf-8").split())
+        for name in (off, "conversations.approval.send_private"):
+            assert f"`{name}`" in flat, (language, name)

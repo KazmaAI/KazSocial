@@ -164,7 +164,7 @@ if __name__ == "guide_example":
 
 
 def demo_capabilities() -> None:
-    """reply_window false means this network has no reply window."""
+    """reply_window None means not stated; only False means there is no window."""
     from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkId
 
     caps = NetworkCapabilities(
@@ -173,9 +173,9 @@ def demo_capabilities() -> None:
         public_replies=True,
         private_messages=True,
         deletes=True,
-        reply_window=False,
+        reply_window=None,
     )
-    assert caps.reply_window is False
+    assert caps.reply_window is None
     assert caps.public_posts is True
 
 

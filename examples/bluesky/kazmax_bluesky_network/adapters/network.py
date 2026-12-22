@@ -44,7 +44,7 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         return None
 
     async def capabilities(self, ctx, account_id):
-        """What this network allows. No outside call. reply_window is false."""
+        """What this network allows. No outside call. reply_window is not stated."""
         del ctx, account_id
         return NetworkCapabilities(
             network=NetworkId("bluesky.network"),
@@ -52,7 +52,8 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
             public_replies=True,
             private_messages=True,
             deletes=True,
-            reply_window=False,
+            # TERMS.md records no page that states there is no reply window.
+            reply_window=None,
             extras={"intake": INTAKE},
         )
 

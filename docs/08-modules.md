@@ -771,7 +771,7 @@ Shared contract changes, because the conversations shape was X-shaped:
 
 | Change | Why |
 |---|---|
-| `conv_accounts.reply_window` | `unknown`, `none` or `timed`. `unknown` refuses a free-form send. `none` means the network has no window (X). `timed` means a null end is a closed window (WhatsApp), not the absence of one. `ConnectedAccount.reply_window` defaults to `unknown`. |
+| `conv_accounts.reply_window` | `unknown`, `none` or `timed`. `unknown` refuses a free-form send. `none` means no window applies to the account. `timed` means a null end is a closed window (WhatsApp), not the absence of one. `ConnectedAccount.reply_window` defaults to `unknown`. |
 | `conv_threads.reply_window_ends_at` | When a timed window stops a free-form private reply. It is not read on its own. The column is not named for 24 hours. |
 | `conv_message_templates`, `MessageTemplateRecord`, `TemplateStatus` | A template the network approved. `approved` requires `approved_at`. The foreign key is `(tenant_id, account_id, network)`, so the template's network is the account's network. |
 | `kazmax_private_send_allowed(window, template_status, now, window_kind=None)` | Was `(window, template_status, now)`. Always true or false. `approved` allows the send. `none` allows a free-form send. `timed` allows one only while `now` is before the end. Anything else, including null, refuses. It does not check opt-in. |
@@ -2147,7 +2147,7 @@ Still before wiring anything:
     interaction's. A conversation-role send uses that thread. No thread is
     a refusal before the permit, and it writes no journal row. The opt-out,
     `kazmax_private_send_allowed` and `kazmax_template_send_allowed` run
-    before the permit. A network with no reply window and an account that
+    before the permit. A network whose `reply_window` capability is an explicit `False` and an account that
     is not `timed` uses window kind `none`.
     Finding 15 is settled. `conv_intake_work` is inserted with the
     interaction and the cursor. `claim_intake_work` hands one pending row,

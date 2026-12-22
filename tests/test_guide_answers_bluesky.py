@@ -436,6 +436,8 @@ def test_options_on_names_the_module_and_public_actions_and_no_table(starter) ->
     without_module = problems(o for o in profile.options_on if o != starter.module.id)
     assert any(f"must turn '{starter.module.id}' on" in p for p in without_module)
 
-    _guides_say("on", "`options_on`")
+    # The starter's path needs a local model, and its profile turns it on.
+    local = next(o for o in profile.options_on if o.startswith("model.provider."))
+    _guides_say("on", "`options_on`", f"`{local}`")
     _guides_say("journal", "`options_on`")
     _guides_say("answers", "`options_on`", "`send_private`", "`fetch_new`")

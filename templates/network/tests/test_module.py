@@ -43,7 +43,7 @@ def test_floors_check_and_capabilities_answer() -> None:
     assert seen[0].allowed is False
     caps = asyncio.run(adapter.capabilities(None, None))
     assert isinstance(caps, NetworkCapabilities)
-    assert caps.reply_window is False
+    assert caps.reply_window is None
     assert caps.extras["intake"] == "polling"
 
 

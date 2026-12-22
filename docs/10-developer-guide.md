@@ -54,7 +54,7 @@ Worked examples, recorded in [docs/08-modules.md](08-modules.md):
   network requires one, and a path to a person.
 
 Your module records its own floors the same way, in `kinds.py`, with the
-page and the date in the notes.
+page and the date in the notes. A staff channel declares no floors (section 5).
 
 ## 3. Start from the template
 
@@ -69,9 +69,11 @@ python scripts/new_module.py channel river --title-ar نهر --into river-channe
 refuses a title that has no Arabic letter. A network's prefix defaults to
 `river.`. A channel copy's prefix defaults to `riverch.`, so the two do not
 overlap. Every id you register must start with your prefix. The command
-copies the starter and replaces every sample name: `PlacePort`, every
-other `Place` class, `place_` , `place.`, and the bare word `place` in a
-host or a path.
+copies the starter and replaces every sample name where it is a whole
+token: `PlacePort`, every class name that holds `Place` (such as
+`SimulatedPlaceNetwork`), `place_`, `place.`, and the bare word `place` in a
+host or a path. A longer word that only contains it, such as `replace_all`,
+stays.
 
 KazmaX is not published on a package index. Install this checkout into a
 virtual environment, from the repository root. The environment may be one
@@ -218,7 +220,8 @@ The entry point name is the module id. For the network starter that id is
 ### Ids, the manifest, and kinds
 
 The manifest is `module.toml`. `layer` for a network or a staff channel is
-6. `requires` names modules whose `ports` you import. A network starter
+6. Require the modules whose ports you import, and `storage` when a migration
+references `tenants`; `requires` is that list. A network starter
 requires `storage`, `conversations`, and `security`. A channel starter
 requires `storage`, `channels`, and `security`.
 
@@ -322,6 +325,8 @@ lookup_person(ctx, account_id, external_user_id)
 deletions(ctx, account_id, since)
 ```
 
+Their types are in the method block of section 5.
+
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
 allow_http, allow_private, local_only, follow_checked_redirects,
 client_certificate. `headers`, `body`, and the fields after `body` have
@@ -339,10 +344,14 @@ class is in
 edits, deletes, polls, quotes, public_posts, reply_window,
 approved_templates, max_text_length, media_kinds, extras.
 
-`reply_window` on `NetworkCapabilities` is a bool: the network has a reply
-window. The account's own window is separate. `unknown` refuses a
-free-form send. `none` means the network has no window. `timed` means a
-null end is a closed window.
+`reply_window` on `NetworkCapabilities` has three values. `True`: the
+platform has a reply window. `False`: the platform's own page states there is
+none. `None`, the default: not stated. Only an explicit `False` means none;
+with `None` or `True`, an account whose window is `unknown` may not send
+free-form. The account's own window is separate: set
+`ConnectedAccount.reply_window` in `finish_connect`; its default is `unknown`.
+`unknown` refuses a free-form send. `none` means no window applies to the account.
+`timed` means a null end is a closed window.
 
 `reconcile` returns `EffectResult` once it is wired. Fields: outcome,
 effect_id, external_id, detail. `outcome` is `done`, `refused`, or
@@ -356,7 +365,8 @@ characters on each side, as in a Markdown code span. Every field is a column.
 
 The adapter subclasses `Adapter` and the port. It builds with no required
 arguments. A method that would call the platform raises `NotWired` for its
-`option_id`, including when the check calls it with empty arguments.
+`option_id`, including when the check calls it with realistic
+arguments.
 `floors`, `check`, and `capabilities` are pure decisions. They return
 values. The check accepts those values and refuses a wrong shape. It still
 refuses a platform method that returns instead of raising `NotWired`.
@@ -758,8 +768,14 @@ equal to the maximum in `settings.py` is allowed. A greater value is past
 it. A profile cannot turn a floor off.
 
 Floors come from the platform's own pages. Write the page and the date in
-the declaration notes. The X rules in
-[docs/08-modules.md](08-modules.md) show that format. They are not a list
+the declaration notes. A declaration that records its page and date looks like this:
+
+```text
+Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
+            "Stated at https://example.invalid/terms, read 1 January 2027.")
+```
+
+The X rules in [docs/08-modules.md](08-modules.md) are not a list
 to copy onto another network. A recommendation is not a floor unless you
 choose the stricter reading, and you say so in the notes.
 
@@ -775,13 +791,17 @@ password is not a setting. `fetch_new` stays `NotWired` until you have the
 platform's poll call. `delete` is a public action when the audience can see
 the removal. The SQL trigger clears the copy. The Python deletion method
 raises `NotWired` until it is wired. The check proves the SQL. `options_on`
-lists the module id and each public action that is not held. A table option
+lists the module id, each public action that is not held, and the option
+that gates each shared action the module binds. A table option
 and a pure helper stay out.
 
 ### Turning the module on
 
 A profile shipped with the module turns on the module id and each public
-action that is not held. The modules it requires come on because the
+action that is not held. A shared action you bind, such as
+`conversations.reply`, is turned on by the option that gates it
+(`conversations.approval.reply`). Add any option the module's path needs,
+such as a local model: the sample lists `model.provider.ollama`. The modules it requires come on because the
 manifest says so. Floors are not listed under `options_on`. Held ids are
 not listed there either. A table option is not an action; leave it out.
 The sample is
@@ -799,6 +819,11 @@ top-level key. Do not put it under `[settings]`. The organisation
 supplies it at install. The general token pattern stays `[A-Za-z0-9_.]+`.
 An email is checked as an email, in Python and in SQL, and is not accepted
 by widening that pattern.
+
+A notice is a `[[notices]]` table with `en`, `ar` and an optional `source`.
+`source` says where the rule was read: a page address or a document path. A
+profile may carry several notices. A profile that turns a network on needs at
+least one whose `en` and `ar` differ and whose `source` is not empty.
 
 `PROFILES` lives in `profiles.py`, next to `kinds.py`. Each item is a
 `Declaration`: the id, and a title in English and Arabic. The id is the
@@ -977,7 +1002,8 @@ value.
 network keeps tokens in the vault. Your module's own table, keyed by the
 account, holds the `secret://<uuid>` reference. The adapter is built with the
 config mapping: the `SecretStorePort` under the key the composition uses
-(`secrets` in the runtime proof) and the `HttpClientPort` under `http`. Parse
+(`secrets` in the runtime proof) and the `HttpClientPort` under `http`. Your own
+table is read through the `DatabasePort` under the key `database`. Parse
 the reference, `await store.resolve(ctx, ref)`, then call `reveal` on the
 value. Send the string only in the header.
 
@@ -1025,11 +1051,15 @@ if __name__ == "guide_example":
     demo_reason()
 ```
 
-**`options_on` for a wired option that is not a public action.** List the
-module id and each public action that is not held. `send_private` is a
-private action, not a public one, and `fetch_new` is not an action: leave
-both out. A table option and a pure helper stay out too. A staff channel
-lists its channel id and its public actions, and no table option.
+**`options_on` for a wired option that is not a public action.**
+`options_on` turns on what may run. List the module id, each public action
+that is not held, and, for a shared action you bind, the option that gates it
+(`conversations.approval.reply`). An action left out is refused at send time.
+If your module sends privately, also list the option that gates that action
+(`conversations.approval.send_private` for the shared action; `send_private`
+is not a public action). `fetch_new` is not an action: leave it out. A table
+option and a pure helper stay out too. A staff channel lists its channel id
+and its public actions, and no table option.
 
 **`start_connect` and `finish_connect`.** "Until" is a gate, not a ban. Keep
 both `NotWired` before the platform's page is read; once it states the
@@ -1053,7 +1083,9 @@ Before a private send, the runtime checks, and refuses on the first failure:
 - the thread belongs to this account and external id;
 - the person has not opted out and is not restricted;
 - the reply window: a closed or unknown window refuses a free-form send, and
-  only a template approved for this account passes a closed one;
+  only a template approved for this account passes a closed one. A network
+  whose `reply_window` capability is an explicit `False` has no window unless
+  the account is `timed`;
 - the network adapter's `check` still grants.
 
 A missing thread is refused before a permit, and writes no journal row.
@@ -1065,8 +1097,9 @@ check starts there. It does not mean your adapter listens. A test may run a
 listener on 127.0.0.1; the adapter and the simulator do not bind.
 
 **The sample header and the copy command.** The copy replaces whole sample
-tokens: `PlacePort`, every other `Place` class, `place_`, `place.`, and the
-bare word `place` in a host or a path. A hyphenated token such as
+tokens: `PlacePort`, every class name that holds `Place`, `place_`, `place.`, and the
+bare word `place` in a host or a path. A longer word that only contains the
+sample, such as `replace_all` or `workplace.`, stays. A hyphenated token such as
 `x-place-secret` is not a sample name and stays. Rename that header to the
 platform's own header, or remove it when the platform has none. Do not keep
 a sample name the platform does not use.
@@ -1320,7 +1353,8 @@ public network.
 - An approval card is a message with buttons. Sending it still goes
   through `HttpClientPort`. The decision is a row the governor already
   owns. Your adapter does not tally it.
-- Linking a member uses a one-time code. The second redeem fails. The
+- Linking a member uses a one-time code. The second redeem fails, and a new
+  code for a member replaces the earlier one. The
   sample simulator is not the production link store. It shows the rule:
 
 ```python runnable
@@ -1347,13 +1381,12 @@ class DeskChannelSimulator:
         })
 
     def issue_code(self, member: str) -> str:
-        """A fresh code for one member. Another member gets another code."""
+        """A fresh code for one member. It replaces that member's earlier code."""
         import uuid
 
         if not isinstance(member, str) or not member.strip():
             raise ValueError("unknown member")
-        if member in self._codes.values():
-            raise ValueError("code already outstanding")
+        self._codes = {code: held for code, held in self._codes.items() if held != member}
         code = uuid.uuid4().hex
         self._codes[code] = member
         return code
@@ -1412,8 +1445,10 @@ One reading for a staff channel. Section 2's floors are for a network. A
 staff channel declares none. The rows `no floors` and `no network id` are
 network-only. Require `storage`, `channels`, and `security`, as the channel
 starter does, because the migration needs the tenants table. A stub
-`send_card` raises `NotWired` without calling the platform. The card
-records `draft_id`, `version`, and `buttons`. Use the platform's header
+`send_card` raises `NotWired` without calling the platform. An `OutgoingCard`
+carries `buttons` and no draft id or version; the desk stores the draft and
+the version with the card. The sample simulator records `draft_id` and
+`version` beside the buttons, to show which draft a card was for. Use the platform's header
 names. Do not keep a rewritten sample name the platform does not use.
 `verify_webhook` is pure. It returns `False` when the secret, a required
 header or the timestamp is missing or wrong, and a real boolean when it can
@@ -1421,9 +1456,9 @@ verify the request. It never raises `NotWired`. Reserve `NotWired` for an
 outward stub, such as `send_card`. A best practice is not a floor
 unless the notes say you chose the stricter reading. `handshake` echoes a
 challenge the platform defines, and an empty request returns `None`. A
-staff channel does not set `INTAKE`. Keep the sample loopback URL. Do not
-address the platform's host from a stub. Keep the sample timeout when the
-platform states none. Do not invent a rate. A figure stated as a
+staff channel does not set `INTAKE`. A stub sends nothing and names no
+host. `OutboundRequest.timeout_s` defaults to 30.0; keep that default when
+the platform states no timeout. Do not invent a rate. A figure stated as a
 recommendation is a maximum only when the notes say you chose the stricter
 reading. A value equal to that maximum is allowed. Do not declare a number
 the platform did not state. `verify_webhook` receives the resolved secret,
@@ -1439,6 +1474,79 @@ is not that range.
 These tables come from the code: `scripts/gen_guide_contracts.py` writes
 them, and `tests/test_guide_contracts.py` fails when a guide is behind. Both
 guides print the same rows.
+
+**The methods.** Every method of `ChannelPort`, `ChannelLinkStore` and
+`NetworkPort`, with its parameters. Nothing in the product calls
+`ChannelPort.send_message` today: the desk sends cards.
+
+<!-- contract:methods -->
+`ChannelPort`
+
+```text
+verify_webhook(headers: Mapping[str, str], body: bytes, secret: str) -> bool
+handshake(headers: Mapping[str, str], query: Mapping[str, str], body: bytes) -> WebhookReply | None
+parse_webhook(headers: Mapping[str, str], body: bytes) -> tuple[IncomingMessage, ...]
+connect(ctx: Context, connection: ChannelConnection, webhook_url: str) -> ConnectionCheck
+disconnect(ctx: Context, connection: ChannelConnection) -> None
+health(ctx: Context, connection: ChannelConnection) -> ConnectionCheck
+start_receiving(ctx: Context, connection: ChannelConnection) -> None
+stop_receiving(ctx: Context, connection: ChannelConnection) -> None
+register_commands(ctx: Context, connection: ChannelConnection, commands: tuple[CommandSpec, ...]) -> None
+send_message(ctx: Context, connection: ChannelConnection, chat_id: str, message: OutgoingMessage) -> SentMessage
+send_card(ctx: Context, connection: ChannelConnection, chat_id: str, card: OutgoingCard) -> SentMessage
+update_card(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, card: OutgoingCard) -> None
+edit_message(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, message: OutgoingMessage) -> None
+delete_message(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str) -> None
+acknowledge(ctx: Context, connection: ChannelConnection, callback_ref: str, text: str | None = None) -> None
+send_file(ctx: Context, connection: ChannelConnection, chat_id: str, file: OutgoingFile) -> SentMessage
+download_file(ctx: Context, connection: ChannelConnection, file: FileRef, max_bytes: int) -> bytes
+send_typing(ctx: Context, connection: ChannelConnection, chat_id: str) -> None
+react(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, emoji: str) -> None
+start_thread(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, title: str) -> str
+open_direct_chat(ctx: Context, connection: ChannelConnection, chat_user_id: str) -> str
+chat_info(ctx: Context, connection: ChannelConnection, chat_id: str) -> ChatInfo
+user_info(ctx: Context, connection: ChannelConnection, chat_user_id: str) -> ChatUser
+delivery_status(ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str) -> DeliveryReceipt
+leave_chat(ctx: Context, connection: ChannelConnection, chat_id: str) -> None
+```
+
+`ChannelLinkStore`
+
+```text
+issue_code(ctx: Context, member_id: MemberId, kind: str, connection_id: ChannelConnectionId) -> LinkCode
+redeem_code(ctx: Context, connection_id: ChannelConnectionId, code: str, chat_user_id: str, chat_type: ChatType, direct_chat_id: str) -> ChannelLink | None
+take_attempt(ctx: Context, kind: str, chat_user_id: str) -> bool
+member_for(ctx: Context, kind: str, chat_user_id: str) -> MemberId | None
+links_of(ctx: Context, member_id: MemberId) -> tuple[ChannelLink, ...]
+card_recipients(ctx: Context, connection_id: ChannelConnectionId) -> tuple[ChannelLink, ...]
+list_links(ctx: Context, page: PageRequest, kind: str | None = None) -> PageOf[ChannelLink]
+unlink(ctx: Context, link_id: ChannelLinkId) -> None
+set_direct_chat(ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> None
+```
+
+`NetworkPort`
+
+```text
+capabilities(ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities
+floors(ctx: Context) -> tuple[NetworkFloor, ...]
+check(ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]
+start_connect(ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart
+finish_connect(ctx: Context, state: str, code: str) -> ConnectedAccount
+disconnect(ctx: Context, account_id: ConnectedAccountId) -> None
+verify_webhook(headers: Mapping[str, str], body: bytes) -> bool
+accept_challenge(query: Mapping[str, str]) -> str | None
+receive(headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]
+fetch_new(ctx: Context, account_id: ConnectedAccountId, cursor: str | None) -> FetchResult
+conversation(ctx: Context, account_id: ConnectedAccountId, external_id: str) -> tuple[ReceivedInteraction, ...]
+publish(ctx: Context, permit: Permit, account_id: ConnectedAccountId, content: OutgoingContent) -> EffectResult
+reply(ctx: Context, permit: Permit, account_id: ConnectedAccountId, in_reply_to_external_id: str, content: OutgoingContent) -> EffectResult
+send_private(ctx: Context, permit: Permit, account_id: ConnectedAccountId, conversation_external_id: str, content: OutgoingContent) -> EffectResult
+delete(ctx: Context, permit: Permit, account_id: ConnectedAccountId, external_id: str) -> EffectResult
+reconcile(ctx: Context, account_id: ConnectedAccountId, effect_id: EffectId) -> EffectResult
+lookup_person(ctx: Context, account_id: ConnectedAccountId, external_user_id: str) -> PersonProfile | None
+deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tuple[NetworkDeletion, ...]
+```
+<!-- /contract:methods -->
 
 **The connection.** Every `ChannelPort` method takes it. Its `secret_refs`
 are vault references, never secrets; the desk reads `bot_token` and
@@ -1579,7 +1687,8 @@ one-time code; the member types it in a direct chat, and
 implementing `ChannelLinkStore`: `issue_code`, `redeem_code`,
 `take_attempt`, `member_for`, `links_of`, `card_recipients`, `list_links`,
 `unlink` and `set_direct_chat`. A code is spent once: the second redeem
-links nobody.
+links nobody. A code expires after 15 minutes (`CODE_TTL`), and a new code
+replaces that member's earlier one on that connection.
 
 **From a press to the governor.** Your adapter does not call the governor.
 `parse_webhook` turns the press into an `IncomingMessage` whose
@@ -1594,11 +1703,14 @@ sign with a public key, not a secret: it is still the value at that
 reference, it is still not echoed anywhere, and an empty or unproved value is
 `False`.
 
-**Signatures.** Nobody writes cryptography in a module. The security module
-owns `RequestSignerPort` (`security.signing.ed25519`,
-`security.signing.hmac_sha256`); use it when it is wired. Until then a pure
-`verify_webhook` that cannot verify returns `False`; it never raises
-`NotWired`.
+**Signatures.** Nobody writes cryptography in a module. In `verify_webhook`,
+declare the platform's `SignatureScheme` and return
+`verify_signed_request(scheme, secret, headers, body, now=…, tolerance_s=…)`
+from `kazmax.modules.security.ports`; it covers HMAC-SHA256 and Ed25519 and
+answers `False` for every failure. `verify_signed_request` compares in
+constant time; do not compare a signature yourself. `RequestSignerPort`
+(`security.signing.ed25519`, `security.signing.hmac_sha256`) is for code that
+holds a `Context` and a `SecretRef`.
 
 A signature does not refuse a replay. The same signed request inside the
 tolerance window verifies again, because the verifier keeps no state. The
@@ -1701,23 +1813,33 @@ it with `SecretStorePort.resolve`, and `reveal` it only into the
 Authorization header. Store neither the token nor a copy of it in a row.
 
 **INTAKE and a channel webhook.** `INTAKE` is a network's receiving mode
-(`polling`, `webhook`, `stream`). A staff channel does not set it. Its
-webhook arrives on the connection's own route, is routed to the connection,
-and goes to `ApprovalDesk.receive`, which calls `verify_webhook` and then
-`parse_webhook`. The desk does not call `receive`: that is a network's.
+(`polling`, `webhook`, `stream`). A staff channel does not set it. A channel's
+webhook is for `ApprovalDesk.receive`, which calls `verify_webhook` and then
+`parse_webhook`. The desk does not call `receive`: that is a network's. The
+webhook route is not wired yet: `hooks/channels/{webhook_key}` is only
+declared and `ChannelService.receive_webhook` raises `NotWired`, so no
+request from a chat app reaches the desk through KazmaX today.
 
-**A verification ping.** When the app sends one, answer it in `handshake`
-with a `WebhookReply` the app accepts; `parse_webhook` then returns `()` for
-it. `handshake` is pure: an empty request returns `None`.
+**A verification ping.** `handshake` computes the answer: return a
+`WebhookReply` the app accepts, and `parse_webhook` returns `()` for the ping.
+`handshake` is pure: an empty request returns `None`. Nothing calls
+`handshake` yet, because the route is not wired, so a ping is not answered
+today. Write it and test it anyway.
 
-**The endpoint of a send.** The adapter's config names it (`endpoint`). Keep
-the loopback default: the simulator answers only that URL. Do not address
-the platform's host from a stub.
+**The endpoint of a send.** A stub sends nothing and names no host. There is
+no standard `endpoint` key, and the sample simulator answers no URL. When you
+wire a send, read the URL from the adapter's config under a key you choose.
+`build_runtime` passes only `database`, `http`, `secrets` and `allow_private`,
+so put your key in an adapter registry you build and pass as `registry`.
+Tests pass a loopback URL.
 
 **A refused card.** A wired method may still raise `NotWired` when it
-refuses an argument it cannot act on, such as a card with no draft version.
-The check accepts an answer or `NotWired`, not another error. The method's
-own option may still say wired.
+refuses an argument it cannot act on, such as a card with no body. The check
+accepts an answer or `NotWired`, not another error. The method's own option
+may still say wired. At run time the effect journal records a `NotWired`
+raised inside a send as an unknown outcome, which is never retried. A real
+send refused before anything left raises `RefusedBeforeEffect`, which the
+journal records as refused.
 
 **A privacy policy.** A module ships none. The organisation publishes its
 own; the module records the platform's terms and its data duties in
@@ -1819,7 +1941,7 @@ run and sends the reply.
 To add a module to an organisation that has a profile, give `add_module` the
 organisation's own `query` and `write`: in a test, the profile's settings
 text; with a database, its transaction. A wired send uses the connection's
-adapter and the endpoint in that adapter's config; keep the loopback default.
+adapter, with the URL from that adapter's config; tests pass a loopback URL.
 
 ## 6. Publishing, versions, and frozen contracts
 
@@ -1878,10 +2000,12 @@ knowledge, the HTTP API, and the UI.
 1. Read the current terms. Write the page and the date. Mark the floors.
 2. Copy the network starter or the channel starter. Fill in the name and
    the prefix.
-3. Set the manifest id, the prefix, and the table prefix. Require only
-   the modules whose ports you import.
-4. Declare the network id. For a channel, declare no network id. Declare kinds,
-   public actions, floors, and held ids. Titles are English and Arabic.
+3. Set the manifest id, the prefix, and the table prefix. Require the
+   modules whose ports you import, and `storage` when a migration references
+   `tenants`.
+4. For a network, declare the network id, kinds, public actions and floors.
+   A staff channel declares no network id, no interaction kind and no floor.
+   Declare held ids. Titles are English and Arabic.
 5. Add one option per capability. Point each anchor at real code or a
    real table.
 6. Add a setting with a maximum only when the platform states the number. Do not let a profile go past it.

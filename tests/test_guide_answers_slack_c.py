@@ -393,7 +393,8 @@ def test_titles_and_notices_need_arabic_and_notes_do_not(clean, tmp_path: Path) 
     found = profile_problems(module, installed)
     assert any("A notice needs English and Arabic" in item for item in found), found
     _guides_say("staff", en=("Notes and comments may be English. Titles and notices are English and Arabic",),
-                ar=("الملاحظات والتعليقات يجوز أن تكون بالإنجليزية. العناوين والتنبيهات بالإنجليزية والعربية",))
+                ar=("الملاحظات والتعليقات يجوز أن تكون بالإنجليزية. "
+                     "العناوين والتنبيهات بالإنجليزية والعربية",))
 
 
 # -- 34: the kernel range is checked, against the kernel version ---------------
@@ -424,3 +425,103 @@ def test_a_channel_needs_row_security_and_none_of_the_network_rows(clean, broken
     _guides_say("checklist", "`tenant_id`")
     _guides_say("staff", "`conv_private_kinds`", "`on_network_deletion`", "`NETWORKS`")
     _guides_say("checklist", en=("none of those network rows",), ar=("ولا شيء من صفوف الشبكة تلك",))
+
+
+# -- 27 (no send_message), 28, 29, 32 and 36 ----------------------------------
+
+
+def test_nothing_in_the_product_sends_a_message_or_records_an_incoming_one() -> None:
+    """Slack 27 and 28: the facts the guide and the port docstring now state."""
+    source = ROOT / "src" / "kazmax"
+    texts = {path: path.read_text(encoding="utf-8") for path in source.rglob("*.py")}
+    for call in (".send_message(", ".record_message("):
+        callers = [path.name for path, text in texts.items()
+                   if call in text.replace("async def ", "def ")
+                   and "modules/channels" in path.as_posix() and "services" in path.parts]
+        assert callers == [], (call, callers)
+    from kazmax.modules.channels import ports
+
+    assert "every message in and out is kept" not in ports.__doc__
+    _guides_say("staff", "`ChannelPort.send_message`")
+
+
+def test_a_channel_starter_declares_no_number_and_an_undeclared_one_is_refused(
+    clean, tmp_path: Path,
+) -> None:
+    """Slack 29: a number is declared only when stated; the profile cannot invent one."""
+    assert clean[1] == []
+    channel = _Channel(tmp_path, "elm")
+    module, installed = channel.load()
+    import importlib
+
+    assert importlib.import_module(channel.package + ".settings").SETTINGS == ()
+    profile = next((channel.root / "profiles").glob("*.toml"))
+    profile.write_text(
+        profile.read_text(encoding="utf-8").replace(
+            "[[notices]]", f'[settings]\n"{channel.id[:-8]}.message.max" = 200\n\n[[notices]]', 1),
+        encoding="utf-8",
+    )
+    found = profile_problems(module, installed)
+    assert any("Unknown id" in item for item in found), found
+    _guides_say("checklist", en=("only when the platform states the number",),
+                ar=("عندما تذكر المنصة الرقم",))
+
+
+def test_a_notice_is_what_the_guides_say(tmp_path: Path) -> None:
+    """Slack 32: several notices, one of them real terms for a network."""
+    from kazmax.kernel.i18n import Bilingual as B
+    from kazmax.modules.profiles.ports import Notice
+    from kazmax.testing.profiles import _terms_sentences
+
+    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+
+    registries = Registries((
+        Registered(RegistryKind.NETWORKS, "place.network", "place.network", None),
+    ))
+    good = Notice(B("Read the terms.", "اقرأ الشروط."), "docs/terms.md")
+    no_source = Notice(B("Read the terms.", "اقرأ الشروط."), "")
+
+    def refused(*notices) -> bool:
+        return bool(_terms_sentences(notices, {"place.network"}, registries))
+
+    assert refused() and refused(no_source)
+    assert not refused(good) and not refused(no_source, good)
+    assert not _terms_sentences((), set(), registries)  # no network, no rule
+    with pytest.raises(ValueError):
+        B("Read", "Read")  # both languages are required of every notice
+
+    for language in ("en", "ar"):
+        text = (ROOT / "docs" / ("10-developer-guide.md" if language == "en"
+                else "10-developer-guide.ar.md")).read_text(encoding="utf-8")
+        flat = " ".join(text.split())
+        for token in ("`[[notices]]`", "`en`", "`ar`", "`source`"):
+            assert token in flat, (language, token)
+
+
+def test_every_port_method_is_printed_with_its_parameters() -> None:
+    """Slack 36: the block is written from the ports; dropping a method is drift."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "gen_contracts", ROOT / "scripts" / "gen_guide_contracts.py")
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    from kazmax.modules.channels.ports import ChannelLinkStore
+    from kazmax.modules.conversations.ports import NetworkPort
+
+    for port in (ChannelPort, ChannelLinkStore, NetworkPort):
+        names = generator.port_methods(port)
+        assert set(names) == set(port.__abstractmethods__), port.__name__
+        for language, path in generator.GUIDES.items():
+            text = generator._read(path)
+            block = text.split("<!-- contract:methods -->")[1].split("<!-- /contract:methods -->")[0]
+            for name in names:
+                wanted = [p for p in inspect.signature(getattr(port, name)).parameters if p != "self"]
+                line = next(l for l in block.splitlines() if l.startswith(f"{name}(")
+                            and all(f"{p}:" in l for p in wanted))
+                assert line, (language, name)
+            assert f"`{port.__name__}`" in block
+    # A changed block is caught by the drift test's own comparison.
+    path = generator.GUIDES["en"]
+    broken = generator._read(path).replace("leave_chat(", "gone_chat(", 1)
+    assert generator.guide_with_blocks(broken, "en") != broken

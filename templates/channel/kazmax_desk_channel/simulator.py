@@ -26,13 +26,12 @@ class DeskChannelSimulator:
         })
 
     def issue_code(self, member: str) -> str:
-        """A fresh code for one member. Another member gets another code."""
+        """A fresh code for one member. It replaces that member's earlier code."""
         import uuid
 
         if not isinstance(member, str) or not member.strip():
             raise ValueError("unknown member")
-        if member in self._codes.values():
-            raise ValueError("code already outstanding")
+        self._codes = {code: held for code, held in self._codes.items() if held != member}
         code = uuid.uuid4().hex
         self._codes[code] = member
         return code
