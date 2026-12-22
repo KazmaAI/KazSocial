@@ -2911,6 +2911,88 @@ class _DisconnectingPoll:
         return FetchResult(interactions=(self.item,), cursor="gone")
 
 
+def test_a_removal_that_commits_first_wins_over_the_intake_write(
+    ready: SimpleNamespace,
+) -> None:
+    """Two connections: a module removal commits while intake's write waits, and it refuses."""
+    run(_removal_wins_the_intake_write(ready))
+
+
+async def _removal_wins_the_intake_write(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    from kazmax.modules.profiles.services.profiles import load_registered, remove_module
+
+    tenant, workspace = str(new_id()), str(new_id())
+    ctx, store = await _skip_org(ready, tenant, workspace, "removal-race")
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-race-{uuid4().hex[:8]}",
+        handle="race", status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    account = await store.get_account(ctx, account_id)
+    external = f"race-gone-{uuid4().hex[:8]}"
+    received = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.mention", external_id=external,
+        external_user_id=f"user-{uuid4().hex[:8]}", occurred_at=now,
+        visibility=Visibility.PUBLIC, text="after the removal", handle="race",
+    )
+    holder = await psycopg.AsyncConnection.connect(
+        ready.vault._values[_APP_REF], autocommit=False,
+    )
+    task = None
+    committed = False
+    try:
+        await holder.execute(
+            "select set_config('kazmax.tenant_id', %s, true)", (tenant,),
+        )
+        await holder.execute(
+            "select id from conv_accounts where id = %s for update", (account_id,),
+        )
+        host = Host(_Intake((received,)), store, _NoFlow())
+        task = asyncio.create_task(host.poll(ctx, account_id))
+        waited = False
+        for _ in range(200):
+            waiting = await ready.migrator.fetch_text(
+                "select count(*)::text from pg_stat_activity "
+                "where wait_event_type = 'Lock' and query like '%%conv_accounts%%' "
+                "and query like '%%for share%%'"
+            )
+            if waiting not in (None, "", "0"):
+                waited = True
+                break
+            if task.done():
+                break
+            await asyncio.sleep(0.05)
+        assert waited is True, "the intake write never waited on the account row"
+        assert task.done() is False
+        profiles = load_registered(ready.started.modules)
+        sqls: list[str] = []
+        remove_module(
+            "networks.x", ready.started.modules, ready.started.registries, tenant,
+            sqls.append,
+        )
+        for sql in sqls:
+            await holder.execute(sql)
+        await holder.commit()
+        committed = True
+        with pytest.raises(PolicyRefused) as refused:
+            await asyncio.wait_for(task, 10)
+        assert refused.value.policy_id == "runtime.intake"
+    finally:
+        if not committed:
+            await holder.rollback()
+        if task is not None and not task.done():
+            task.cancel()
+        await holder.close()
+    stored = await ready.migrator.fetch_text(
+        f"select count(*)::text from conv_interactions where external_id = '{external}'"
+    )
+    assert stored == "0"
+
+
 def test_a_removal_during_the_fetch_stores_nothing(ready: SimpleNamespace) -> None:
     """The account is read again after the awaited fetch, before anything is stored."""
     run(_removed_during_fetch(ready))
@@ -6689,6 +6771,71 @@ async def _card_after_disable(ready: SimpleNamespace) -> None:
     )
     await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
     assert world.channel.sent == []
+
+
+def test_a_disabled_connection_that_commits_first_wins_over_the_card_write(
+    ready: SimpleNamespace,
+) -> None:
+    """Two connections: the disable commits while the card write waits, and no card is sent."""
+    run(_connection_removal_wins_the_card_write(ready))
+
+
+async def _connection_removal_wins_the_card_write(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    world = await _card_world(ready)
+    case = await _waiting_card_run(
+        ready, world, "card-race", "Card race wording.", cards_sent=False,
+    )
+    waiting = await _waiting_run(world, case.run)
+    holder = await psycopg.AsyncConnection.connect(
+        ready.vault._values[_APP_REF], autocommit=False,
+    )
+    task = None
+    committed = False
+    try:
+        await holder.execute(
+            "select set_config('kazmax.tenant_id', %s, true)", (_RESUME_TENANT,),
+        )
+        await holder.execute(
+            "select id from channel_connections where id = %s for update",
+            (world.connection,),
+        )
+        task = asyncio.create_task(world.flows._drain_card(world.ctx, waiting))
+        waited = False
+        for _ in range(200):
+            waiting_now = await ready.migrator.fetch_text(
+                "select count(*)::text from pg_stat_activity "
+                "where wait_event_type = 'Lock' and query like '%%channel_connections%%' "
+                "and query like '%%for share%%'"
+            )
+            if waiting_now not in (None, "", "0"):
+                waited = True
+                break
+            if task.done():
+                break
+            await asyncio.sleep(0.05)
+        assert waited is True, "the card write never waited on the connection row"
+        assert task.done() is False
+        await holder.execute(
+            "update channel_connections set status = 'disabled' where id = %s",
+            (world.connection,),
+        )
+        await holder.commit()
+        committed = True
+        await asyncio.wait_for(task, 10)
+    finally:
+        if not committed:
+            await holder.rollback()
+        if task is not None and not task.done():
+            task.cancel()
+        await holder.close()
+    assert world.channel.sent == [], "a card was sent after the disable committed"
+    cards = await ready.migrator.fetch_text(
+        "select count(*)::text from channel_approval_cards "
+        f"where tenant_id = '{_RESUME_TENANT}' and channel = '{world.desk.connection.adapter}'"
+    )
+    assert cards == "0"
 
 
 def test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use(

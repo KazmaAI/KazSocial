@@ -245,6 +245,31 @@ def option_for_action(registries: object, action: str) -> str | None:
     return found
 
 
+async def operation_open_in(
+    session: object, ctx: object, module_id: str, *option_ids: str,
+) -> bool:
+    """True when *module_id* is enabled and each option is enabled, in *session*.
+
+    The caller's own transaction reads it, so a removal that commits first is
+    seen by the write it would otherwise race. The query stays in this module,
+    which owns the tables.
+    """
+    module = await session.fetch_value(  # type: ignore[attr-defined]
+        "select enabled from profile_modules where tenant_id = %s and module_id = %s",
+        (ctx.tenant_id, module_id),
+    )
+    if module is not True:
+        return False
+    for option_id in option_ids:
+        enabled = await session.fetch_value(  # type: ignore[attr-defined]
+            "select kazmax_option_enabled(%s, %s)",
+            (ctx.tenant_id, option_id),
+        )
+        if enabled is not True:
+            return False
+    return True
+
+
 async def operation_open(database: object, ctx: object, module_id: str, *option_ids: str) -> bool:
     """True when *module_id* is enabled and each option is enabled.
 
@@ -256,20 +281,7 @@ async def operation_open(database: object, ctx: object, module_id: str, *option_
         return False
 
     async def work(session):
-        module = await session.fetch_value(
-            "select enabled from profile_modules where tenant_id = %s and module_id = %s",
-            (ctx.tenant_id, module_id),
-        )
-        if module is not True:
-            return False
-        for option_id in option_ids:
-            enabled = await session.fetch_value(
-                "select kazmax_option_enabled(%s, %s)",
-                (ctx.tenant_id, option_id),
-            )
-            if enabled is not True:
-                return False
-        return True
+        return await operation_open_in(session, ctx, module_id, *option_ids)
 
     try:
         return bool(await database.transaction(ctx, work))  # type: ignore[attr-defined]

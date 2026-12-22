@@ -10,7 +10,7 @@ import json
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.conversations.kinds import require_stored_action
@@ -597,15 +597,35 @@ async def advance_intake(
     """
 
     async def work(session):
-        account_network = await session.fetch_value(
-            "select network from conv_accounts where id = %s", (cursor.account_id,),
+        account = await session.fetch_one(
+            "select network, status from conv_accounts "
+            "where tenant_id = %s and id = %s for share",
+            (ctx.tenant_id, cursor.account_id),
         )
-        if account_network is None:
+        if account is None:
             raise _missing("account")
+        account_network = str(account["network"])
+        # The same transaction that writes rechecks the account and its module
+        # and option, under the account's lock: a removal that commits first wins.
+        if str(account["status"]) != AccountStatus.CONNECTED.value:
+            raise PolicyRefused(
+                "The account is not connected. الحساب غير متصل.",
+                policy_id="runtime.intake",
+            )
+        from kazmax.modules.profiles.ports import module_of, operation_open_in
+
+        module_id = module_of(getattr(adapter, "registries", None), account_network)
+        if module_id is None or not await operation_open_in(
+            session, ctx, module_id, account_network,
+        ):
+            raise PolicyRefused(
+                "The network's module or option is off. وحدة الشبكة أو خيارها متوقف.",
+                policy_id="runtime.intake",
+            )
         for item in interactions:
             _check_interaction(
                 getattr(adapter, "registries", None), cursor.account_id,
-                str(account_network), item,
+                account_network, item,
             )
         person_ids = {
             person.id: await _observe_person(session, ctx, person)

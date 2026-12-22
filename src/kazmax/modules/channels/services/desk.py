@@ -10,7 +10,9 @@ from uuid import UUID
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
+from kazmax.kernel.errors import (
+    ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
+)
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
 from kazmax.modules.effects.ports import EffectIntent, refusal_is_retryable
@@ -506,6 +508,13 @@ class ApprovalDesk:
 
     async def _insert_card(self, ctx, request_id, link, draft_id, number, card_id) -> None:
         async def work(session):
+            # The same transaction that writes the card rechecks the connection,
+            # its module and its option under the connection's lock: a removal
+            # that commits first wins, and no card is sent.
+            if not await self._open_in(session, ctx):
+                raise RefusedBeforeEffect(
+                    "The channel is switched off. القناة متوقفة.", reason="channel_closed",
+                )
             channel_id = self._connection().adapter
             await session.execute(
                 "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
@@ -519,6 +528,25 @@ class ApprovalDesk:
             )
 
         await self._database.transaction(ctx, work)
+
+    async def _open_in(self, session, ctx: Context) -> bool:
+        """The connection is active and its module and option are on, in this transaction."""
+        from kazmax.modules.profiles.ports import module_of, operation_open_in
+
+        connection = self._connection()
+        if connection.enabled is not True:
+            return False
+        status = await session.fetch_value(
+            "select status from channel_connections where id = %s for share",
+            (connection.id,),
+        )
+        if status != "active":
+            return False
+        option_id = str(connection.adapter)
+        module_id = module_of(self._registries, option_id)
+        if self._registries is None or module_id is None:
+            return False
+        return await operation_open_in(session, ctx, module_id, option_id)
 
     async def _note(self, ctx, link, external_id, text, request_id) -> None:
         connection = self._connection()
