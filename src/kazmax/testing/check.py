@@ -48,435 +48,43 @@ class Explained:
     ar: str
     do_en: str
     do_ar: str
+    code: str = ""
+    fields: tuple[tuple[str, str], ...] = ()
 
 
-def _item(en: str, ar: str, do_en: str, do_ar: str) -> Explained:
-    return Explained(en, ar, do_en, do_ar)
-
-
-# (needle, Arabic statement, what to do in English, what to do in Arabic)
-_REMEDIES: tuple[tuple[str, str, str, str], ...] = (
-    ("different Arabic",
-     "العنوان العربي ناقص أو يطابق الإنجليزي.",
-     "Give the manifest an English title and a different Arabic title.",
-     "امنح البيان عنوانا إنجليزيا وعنوانا عربيا مختلفا."),
-    ("no id prefix",
-     "الوحدة بلا بادئة لمعرّفاتها.",
-     "Set prefixes in module.toml. Every id must start with one of them.",
-     "ضع prefixes في module.toml. كل معرّف يبدأ بإحداها."),
-    ("not under its prefixes",
-     "معرّف خارج بادئات الوحدة.",
-     "Change the id so it starts with a prefix in module.toml.",
-     "غيّر المعرّف ليبدأ ببادئة في module.toml."),
-    ("not dotted lowercase",
-     "المعرّف ليس أحرفا صغيرة بنقاط.",
-     "Use lowercase words separated by dots, such as river.network.",
-     "استخدم كلمات صغيرة تفصلها نقاط، مثل river.network."),
-    ("is declared by",
-     "المعرّف معلن في أكثر من وحدة.",
-     "Keep the id in one module.",
-     "أبق المعرّف في وحدة واحدة."),
-    ("no tuple",
-     "ملف التصريح بلا الصف المطلوب.",
-     "Add the missing tuple in that file.",
-     "أضف الصف الناقص في ذلك الملف."),
-    ("cannot be imported",
-     "تعذّر استيراد ملف من الوحدة.",
-     "Fix the import error named in the English line.",
-     "أصلح خطأ الاستيراد المذكور في السطر الإنجليزي."),
-    ("imports ",
-     "الوحدة تستورد ما لا يجوز لها.",
-     "Import the kernel, your package, or the ports of a module you require.",
-     "استورد النواة أو حزمتك أو منافذ وحدة تذكرها في requires."),
-    ("has no column",
-     "حقل في السجل بلا عمود في الجدول.",
-     "Add the column, or remove the field. The docstring names the table.",
-     "أضف العمود أو احذف الحقل. سطر التوثيق الأول يسمي الجدول."),
-    ("no 'tenant_id uuid not null'",
-     "الجدول بلا tenant_id uuid not null.",
-     "Add tenant_id uuid not null to the table.",
-     "أضف tenant_id uuid not null إلى الجدول."),
-    ("row level security not enabled",
-     "أمن الصفوف غير مفعّل.",
-     "Enable row level security on the table.",
-     "فعّل أمن الصفوف على الجدول."),
-    ("row level security not forced",
-     "أمن الصفوف غير مفروض.",
-     "Force row level security on the table.",
-     "افرض أمن الصفوف على الجدول."),
-    ("no row security policy",
-     "الجدول بلا سياسة أمن صفوف.",
-     "Add one policy that matches kazmax.tenant_id.",
-     "أضف سياسة تطابق kazmax.tenant_id."),
-    ("does not start with",
-     "اسم الجدول لا يبدأ ببادئة الوحدة.",
-     "Rename the table so it starts with a table_prefix.",
-     "أعد تسمية الجدول ليبدأ ببادئة الجداول."),
-    ("missing port method",
-     "المحوّل لا ينفّذ طريقة من المنفذ.",
-     "Add the method with the port's parameter names.",
-     "أضف الطريقة بأسماء معاملات المنفذ."),
-    ("wrong port signature",
-     "أسماء معاملات الطريقة لا تطابق المنفذ.",
-     "Copy the port's parameter names, in the same order.",
-     "انسخ أسماء معاملات المنفذ بالترتيب نفسه."),
-    ("no option_id",
-     "المحوّل بلا option_id.",
-     "Set option_id to an option you declare.",
-     "اجعل option_id خيارا تعلنه."),
-    ("is declared public and private",
-     "الإجراء معلن علنيًا وخاصًا معا.",
-     "Declare an action in PUBLIC_ACTIONS or PRIVATE_ACTIONS, not both.",
-     "أعلن الإجراء في PUBLIC_ACTIONS أو PRIVATE_ACTIONS، لا في الاثنين."),
-    ("is not declared public or private",
-     "إجراء التدفق غير معلن علنيًا ولا خاصًا.",
-     "Declare each flow action in PUBLIC_ACTIONS or PRIVATE_ACTIONS.",
-     "أعلن كل إجراء تدفق في PUBLIC_ACTIONS أو PRIVATE_ACTIONS."),
-    ("private action",
-     "إجراء خاص ليس نوع إجراء.",
-     "PRIVATE_ACTIONS names an action in ACTION_KINDS.",
-     "PRIVATE_ACTIONS يسمي إجراء في ACTION_KINDS."),
-    ("is not declared",
-     "option_id بلا خيار معلن.",
-     "Declare that option in options.py.",
-     "أعلن هذا الخيار في options.py."),
-    ("is anchored to",
-     "رابط الخيار لا يشير إلى هذا الصنف.",
-     "Point the option anchor at py:<module>:<Class>.",
-     "وجّه رابط الخيار إلى py:<module>:<Class>."),
-    ("sent before raising",
-     "أُرسل طلب قبل رفع NotWired.",
-     "Raise NotWired before any request. A stub does not send first.",
-     "ارفع NotWired قبل أي طلب. الطريقة الوهمية لا ترسل أولا."),
-    ("sent from a stub",
-     "طريقة وهمية أرسلت طلبا.",
-     "Raise NotWired, or mark that method's option wired.",
-     "ارفع NotWired، أو اجعل خيار هذه الطريقة موصولا."),
-    ("a pure method raised NotWired",
-     "طريقة خالصة رفعت NotWired.",
-     "A pure method answers from its inputs. Do not raise NotWired.",
-     "الطريقة الخالصة تجيب من مدخلاتها. لا ترفع NotWired."),
-    ("returned instead of raising NotWired",
-     "طريقة وهمية أعادت قيمة بدل NotWired.",
-     "Raise NotWired(option_id) from every stub method.",
-     "ارفع NotWired(option_id) من كل طريقة وهمية."),
-    ("raised NotWired",
-     "NotWired استخدم معرّفا غير option_id.",
-     "Raise NotWired with this class's option_id.",
-     "ارفع NotWired بمعرّف option_id لهذا الصنف."),
-    ("not NotWired",
-     "الطريقة الوهمية رفعت استثناء آخر.",
-     "Raise NotWired, including when the check passes empty arguments.",
-     "ارفع NotWired، حتى عندما يمرر الفحص وسائط فارغة."),
-    ("does not build with no arguments",
-     "المحوّل لا يُبنى بلا وسائط.",
-     "Keep the constructor's arguments optional.",
-     "اجعل وسائط المنشئ اختيارية."),
-    ("no adapter implements NetworkPort",
-     "لا محوّل ينفّذ NetworkPort.",
-     "Add an Adapter in adapters/ that subclasses NetworkPort.",
-     "أضف Adapter في adapters/ يرث NetworkPort."),
-    ("no adapter implements ChannelPort",
-     "لا محوّل ينفّذ ChannelPort.",
-     "Add an Adapter in adapters/ that subclasses ChannelPort.",
-     "أضف Adapter في adapters/ يرث ChannelPort."),
-    ("no on_network_deletion",
-     "لا دالة on_network_deletion.",
-     "Define on_network_deletion in the module.",
-     "عرّف on_network_deletion في الوحدة."),
-    ("no SQL trigger",
-     "لا محفّز SQL على conv_network_deletions.",
-     "Add a trigger on conv_network_deletions in the migration.",
-     "أضف محفّزا على conv_network_deletions في الترحيل."),
-    ("does not fire on kind",
-     "المحفّز لا يعمل عند تغيّر kind.",
-     "Listen for update of kind, lifted_at. Do not listen for lifted_at alone.",
-     "استمع إلى update of kind, lifted_at. لا تكتف بـ lifted_at."),
-    ("no network id",
-     "لا معرّف شبكة.",
-     "Add NETWORKS in kinds.py.",
-     "أضف NETWORKS في kinds.py."),
-    ("no floors",
-     "لا قواعد (floors).",
-     "Add FLOORS in kinds.py. A profile cannot turn a floor off.",
-     "أضف FLOORS في kinds.py. الملف لا يستطيع إيقاف قاعدة."),
-    ("is not an interaction kind",
-     "نوع خاص غير معلن كنوع تفاعل.",
-     "Declare the kind in INTERACTION_KINDS before inserting it.",
-     "أعلن النوع في INTERACTION_KINDS قبل إدراجه."),
-    ("implements NetworkPort",
-     "قناة موظفين تنفّذ NetworkPort.",
-     "Implement ChannelPort. A staff channel is not a public network.",
-     "نفّذ ChannelPort. قناة الموظفين ليست شبكة عامة."),
-    ("handles a network deletion",
-     "قناة موظفين تعالج حذفا على شبكة.",
-     "Remove on_network_deletion. Staff chat has no network deletion.",
-     "احذف on_network_deletion. دردشة الموظفين بلا حذف شبكة."),
-    ("private interaction kind",
-     "قناة موظفين تسجّل نوع تفاعل خاص.",
-     "Do not insert into conv_private_kinds.",
-     "لا تدرج في conv_private_kinds."),
-    ("no ports.py",
-     "الوحدة بلا ports.py.",
-     "Add ports.py. A record's first docstring line names its table.",
-     "أضف ports.py. السطر الأول في توثيق السجل يسمي جدوله."),
-    ("higher layer",
-     "الوحدة تعتمد على طبقة أعلى.",
-     "Require a module in the same layer or a lower one.",
-     "اجعل الاعتماد على وحدة في الطبقة نفسها أو طبقة أدنى."),
-    ("is not an action kind",
-     "الإجراء العلني ليس نوع إجراء.",
-     "Declare that id in ACTION_KINDS as well.",
-     "أعلن هذا المعرّف في ACTION_KINDS أيضا."),
-    ("is also an action kind",
-     "نوع التفاعل هو أيضا نوع إجراء.",
-     "Keep what arrived in INTERACTION_KINDS. Use another id for the action that sends.",
-     "أبق ما وصل في INTERACTION_KINDS. استخدم معرّفا آخر للإجراء الذي يرسل."),
-    ("is not registered",
-     "ملف تعريف غير مسجّل.",
-     "Add a Declaration for that file in profiles.py, or remove the file.",
-     "أضف Declaration لهذا الملف في profiles.py، أو احذف الملف."),
-    ("has no data file",
-     "تسجيل بلا ملف بيانات.",
-     "Add profiles/<id>.toml, or remove the Declaration.",
-     "أضف profiles/<id>.toml، أو احذف Declaration."),
-    ("does not match its file",
-     "التسجيل لا يطابق ملفه.",
-     "Use the same id and the same English and Arabic titles in both places.",
-     "استخدم المعرّف نفسه والعنوانين نفسهما في الموضعين."),
-    ("did not clear the copy",
-     "حذف يغيّر kind فقط لم يمسح النسخة.",
-     "Clear the copy when lifted_at is null. Do not return because the old value is null.",
-     "امسح النسخة عندما يكون lifted_at فارغا. لا ترجع لأن القيمة القديمة فارغة."),
-    ("wrote the copy back",
-     "الرفع أعاد كتابة النسخة.",
-     "When lifted_at is set, return without writing the text back.",
-     "عندما يُضبط lifted_at، ارجع من غير أن تعيد النص."),
-    ("no body column",
-     "لا عمود body لإثبات الحذف.",
-     "Store the copy in a column named body so the check can prove the deletion.",
-     "خزّن النسخة في عمود اسمه body حتى يثبت الفحص الحذف."),
-    ("Docker or the image",
-     "Docker أو الصورة غير متاحة.",
-     "Start Docker and make that image available, then run the check again.",
-     "شغّل Docker ووفّر هذه الصورة، ثم أعد الفحص."),
-    ("stays off",
-     "معرّف موقوف لا يُشغَّل.",
-     "Remove that id from options_on. A held id stays off.",
-     "احذف هذا المعرّف من options_on. المعرّف الموقوف يبقى متوقفا."),
-    ("is not a choice",
-     "القاعدة ليست خيارا.",
-     "Remove that id from options_off. A profile cannot turn a floor off.",
-     "احذف هذا المعرّف من options_off. الملف لا يستطيع إيقاف قاعدة."),
-    ("beyond its floor",
-     "الإعداد يتجاوز حدّه.",
-     "Set the number at or under the maximum in settings.py.",
-     "اجعل الرقم عند الحد في settings.py أو دونه."),
-    ("is not installed",
-     "الوحدة غير مثبّتة.",
-     "Name an installed module id in the profile.",
-     "سمِّ معرّف وحدة مثبّتة في الملف."),
-    ("Unknown id",
-     "معرّف غير معروف.",
-     "Declare the id, or remove it from the profile.",
-     "أعلن المعرّف أو احذفه من الملف."),
-    ("opened a socket to",
-     "فُتح مقبس إلى عنوان غير 127.0.0.1.",
-     "Do not open a socket except to 127.0.0.1 or ::1.",
-     "لا تفتح مقبسا إلا إلى 127.0.0.1 أو ::1."),
-    ("already exists",
-     "الحاوية موجودة من قبل. الفحص لا يحذف حاوية لم ينشئها.",
-     "Leave that container. The check creates a new name and removes only that one.",
-     "اترك تلك الحاوية. الفحص ينشئ اسما جديدا ولا يحذف إلا إياه."),
-    ("did not return an empty tuple",
-     "الطريقة الخالصة لم ترجع صفا فارغا.",
-     "Return an empty tuple from receive and parse when the request is empty.",
-     "أرجع صفا فارغا من receive و parse عندما يكون الطلب فارغا."),
-    ("did not return none",
-     "التحدي أو المصافحة لم ترجع None.",
-     "Return None when the request is not a challenge.",
-     "أرجع None عندما لا يكون الطلب تحديا."),
-    ("accepted text",
-     "شاهد قبر نشط قبل نصا.",
-     "Refuse an insert or update that puts text on a row whose tombstone is active.",
-     "ارفض الإدراج أو التحديث الذي يضع نصا على صف شاهده نشط."),
-    ("other than the deleted",
-     "الحذف مسح صفا غير الصف المحذوف.",
-     "Clear only the row whose external id matches the tombstone.",
-     "امسح فقط الصف الذي يطابق معرّفه الخارجي الشاهد."),
-    ("found no row",
-     "إثبات الحذف لم يجد صفا.",
-     "The proof needs one row in the table that stores the copy.",
-     "الإثبات يحتاج صفا واحدا في الجدول الذي يخزّن النسخة."),
-    ("could not be written before",
-     "تعذّر كتابة نص الفحص قبل الحذف.",
-     "The proof writes one text before the tombstone. A constraint that rejects that word is not protection.",
-     "الإثبات يكتب نصا واحدا قبل الشاهد. قيد يرفض هذه الكلمة ليس حماية."),
-    ("declares a network id",
-     "قناة موظفين تعلن معرّف شبكة.",
-     "Remove NETWORKS. A staff channel declares no network id.",
-     "احذف NETWORKS. قناة الموظفين لا تعلن معرّف شبكة."),
-    ("declares an interaction kind",
-     "قناة موظفين تعلن نوع تفاعل.",
-     "Remove INTERACTION_KINDS. A staff channel declares none.",
-     "احذف INTERACTION_KINDS. قناة الموظفين لا تعلن أنواعا."),
-    ("declares a floor",
-     "قناة موظفين تعلن قاعدة.",
-     "Remove FLOORS. A staff channel declares no floor.",
-     "احذف FLOORS. قناة الموظفين لا تعلن قاعدة."),
-    ("does not match INTAKE",
-     "القدرات لا تطابق INTAKE.",
-     "Set capabilities extras intake to the same word as INTAKE in kinds.py.",
-     "اجعل intake في القدرات الكلمة نفسها التي في INTAKE في kinds.py."),
-    ("needs kernel",
-     "مدى النواة لا يقبل هذه النواة.",
-     "Set kernel in module.toml to a range this kernel satisfies, such as >=0.1,<1.",
-     "اجعل kernel في module.toml مدى تقبله هذه النواة، مثل >=0.1,<1."),
-    ("frozen ports",
-     "بصمة العقد المجمد لا تطابق ports.py.",
-     "Record the fingerprint the check prints, and a decision that is Decided.",
-     "سجّل البصمة التي يطبعها الفحص، وقرار حالته Decided."),
-    ("does not resolve",
-     "رابط الخيار لا يُحل.",
-     "Point the anchor at an object that imports.",
-     "وجّه الرابط إلى كائن يُستورد."),
-    ("is not async",
-     "طريقة المنفذ ليست async.",
-     "Declare the method with async def.",
-     "أعلن الطريقة بـ async def."),
-    ("literal code",
-     "قناة الموظفين تستخدم الرمز الحرفي one-time.",
-     "Issue a fresh code for each member. Do not return the literal one-time.",
-     "أصدر رمزا جديدا لكل عضو. لا ترجع الحرفي one-time."),
-    ("reuses one code",
-     "رمز واحد يُستخدم لعضوين.",
-     "A second member gets another code, and the first member's code still redeems.",
-     "العضو الثاني يأخذ رمزا آخر، ورمز العضو الأول ما زال يُسترد."),
-    ("not bound to a draft",
-     "البطاقة غير مربوطة بإصدار مسودة.",
-     "send_card takes draft_id and version, and a blank version is refused.",
-     "send_card تأخذ draft_id و version، والإصدار الفارغ يُرفض."),
-    ("blank version",
-     "البطاقة قبلت إصدارا فارغا.",
-     "Refuse a blank draft id or a blank version.",
-     "ارفض معرّف مسودة فارغا أو إصدارا فارغا."),
-    ("redeemed twice",
-     "رمزا لمرة واحدة استُرد مرتين.",
-     "The second redeem of the same code fails.",
-     "الاسترداد الثاني للرمز نفسه يفشل."),
-    ("did not return NetworkCapabilities",
-     "القدرات ليست NetworkCapabilities.",
-     "Return NetworkCapabilities from capabilities. Do not call the platform.",
-     "أرجع NetworkCapabilities من capabilities. لا تناد المنصة."),
-    ("did not return a FloorVerdict",
-     "القواعد لا ترجع FloorVerdict.",
-     "Return one FloorVerdict for each id in FLOORS.",
-     "أرجع FloorVerdict واحدا لكل معرّف في FLOORS."),
-    ("is not a declared floor",
-     "حكم لمعرّف غير معلن.",
-     "Return a verdict only for an id in FLOORS.",
-     "أرجع حكما فقط لمعرّف في FLOORS."),
-    ("missing verdict",
-     "قاعدة بلا حكم.",
-     "Return one FloorVerdict for every id in FLOORS.",
-     "أرجع FloorVerdict واحدا لكل معرّف في FLOORS."),
-    ("more than one verdict",
-     "أكثر من حكم لقاعدة واحدة.",
-     "Return each floor id once.",
-     "أرجع كل معرّف قاعدة مرة واحدة."),
-    ("intake must be",
-     "الإدخال ليس polling أو stream أو webhook.",
-     "Set INTAKE in kinds.py to polling, stream, or webhook.",
-     "اجعل INTAKE في kinds.py أحد polling أو stream أو webhook."),
-    ("ACTION_METHODS",
-     "ربط الإجراء لا يقبله وقت التشغيل.",
-     "Each ACTION_METHODS entry is an action, a port method, and a role the runtime calls.",
-     "كل سطر في ACTION_METHODS إجراء وطريقة منفذ ودور يناديه وقت التشغيل."),
-    ("no adapter is reachable",
-     "لا محول يمكن لوقت التشغيل بلوغه.",
-     "The network id and the adapter option id are the same id.",
-     "معرّف الشبكة ومعرّف خيار المحول معرّف واحد."),
-    ("does not complete against its own simulator",
-     "الإجراء لا يكتمل مع محاكيه.",
-     "With a permit that covers the call, the action returns EffectResult(Outcome.DONE).",
-     "بإذن يغطي النداء، يرجع الإجراء EffectResult(Outcome.DONE)."),
-    ("outside packages only in adapters",
-     "الوحدة تستورد حزمة خارجية في غير المحوّلات.",
-     "Import the SDK only inside adapters/, inside the method that needs it.",
-     "استورد SDK داخل adapters/ فقط، داخل الطريقة التي تحتاجه."),
-    ("creates a Permit",
-     "الوحدة تنشئ Permit بنفسها.",
-     "Only the governor issues a permit. Take one as an argument.",
-     "الحاكم وحده يصدر الإذن. خذ الإذن وسيطة."),
-    ("did not return NetworkFloor",
-     "القواعد لا ترجع NetworkFloor.",
-     "floors returns one NetworkFloor per declared id, not a verdict.",
-     "floors ترجع NetworkFloor واحدا لكل معرّف معلن، لا حكما."),
-    ("accepted a permit that does not cover",
-     "الإجراء قبل إذنا لا يغطيه.",
-     "Check permit.allows(tenant, action, network, account, now) before acting.",
-     "افحص permit.allows(tenant, action, network, account, now) قبل التنفيذ."),
-    ("not FetchResult",
-     "النتيجة ليست FetchResult.",
-     "fetch_new returns FetchResult. Do not return a type this module invented.",
-     "fetch_new ترجع FetchResult. لا ترجع نوعا اخترعته هذه الوحدة."),
-    ("not EffectResult",
-     "النتيجة ليست EffectResult.",
-     "An outward action returns EffectResult. Do not return a type this module invented.",
-     "الإجراء الصادر يرجع EffectResult. لا ترجع نوعا اخترعته هذه الوحدة."),
-    ("is bound twice",
-     "الإجراء مربوط مرتين.",
-     "Name each action once in ACTION_METHODS.",
-     "سمّ كل إجراء مرة واحدة في ACTION_METHODS."),
-    ("does not match role",
-     "توقيع الطريقة لا يطابق الدور.",
-     "The role in_reply_to, person or conversation takes the external id. new and external do not.",
-     "دور in_reply_to أو person أو conversation يأخذ المعرّف الخارجي. new و external لا يأخذانه."),
-    ("is not an action kind",
-     "الإجراء ليس نوع إجراء معلنا.",
-     "Bind an action id that the registries declare.",
-     "اربط معرّف إجراء تعلنه السجلات."),
-    ("is not on the adapter",
-     "الطريقة ليست على المحول.",
-     "ACTION_METHODS names a method the adapter defines.",
-     "ACTION_METHODS يسمي طريقة يعرّفها المحول."),
-    ("a wired method raised",
-     "طريقة موصولة لم تعمل.",
-     "A wired method returns its result. NotWired and an unexpected error are failures.",
-     "الطريقة الموصولة ترجع نتيجتها. NotWired والخطأ غير المتوقع فشل."),
-    ("accepted a webhook that was not signed",
-     "التحقق قبل توقيعا غير صحيح.",
-     "verify_webhook is false for a missing signature, a wrong signature, a stale timestamp and a bad body.",
-     "verify_webhook ترجع false لتوقيع مفقود أو خاطئ أو وقت قديم أو جسم تالف."),
-    ("no staff simulator",
-     "لا محاك لقناة الموظفين.",
-     "Ship the in-memory simulator: a card, a code and a redeem.",
-     "أرفق المحاكي في الذاكرة: بطاقة ورمز واسترداد."),
-    ("capabilities names",
-     "القدرات تسمي شبكة أخرى.",
-     "NetworkCapabilities.network is this module's network id.",
-     "NetworkCapabilities.network هو معرّف شبكة هذه الوحدة."),
-    ("private kind uuid",
-     "معرّف نوع خاص مستخدم في وحدة أخرى.",
-     "Use a new uuid. The copy command already generates one.",
-     "استخدم uuid جديدا. أمر النسخ يولّد واحدا."),
-)
+def _item(
+    en: str, ar: str, do_en: str, do_ar: str,
+    code: str = "", fields: tuple[tuple[str, str], ...] = (),
+) -> Explained:
+    return Explained(en, ar, do_en, do_ar, code, fields)
 
 
 def explain(raw: str) -> Explained:
-    """The English problem, an Arabic statement, and what to do in both."""
-    for needle, ar, do_en, do_ar in _REMEDIES:
-        if needle in raw:
-            return _item(raw, ar, do_en, do_ar)
-    return _item(
-        raw,
-        "لا يطابق هذا العقد. راجع السطر الإنجليزي.",
-        "Open the file named in the English line and fix that check.",
-        "افتح الملف المذكور في السطر الإنجليزي وأصلح هذا الفحص.",
-    )
+    """The English problem, its code, and what to do, in both languages.
+
+    A plain string has not named its code. It is unclassified. The Arabic is
+    not chosen by searching the English.
+    """
+    from kazmax.kernel.diagnostics import CODES, Diagnostic
+
+    if isinstance(raw, Diagnostic):
+        pairs = tuple(sorted(raw.fields.items()))
+        return _item(str(raw), raw.ar, raw.do_en, raw.do_ar, raw.code, pairs)
+    if str(raw).startswith("hand-written cryptography"):
+        return _item(
+            str(raw),
+            "تشفير مكتوب باليد. الوحدة تستدعي أداة، ولا تكتبها.",
+            "Call the security module. Do not implement a primitive.",
+            "استدع وحدة الأمن. لا تكتب أداة تشفير.",
+            "hand_written_cryptography",
+        )
+    spec = CODES["unclassified"]
+    return _item(str(raw), spec.ar, spec.do_en, spec.do_ar, "unclassified")
 
 
 def _print(item: Explained) -> None:
+    if item.code:
+        print(f"code: {item.code}")
     print(f"problem: {item.en}")
     print(f"المشكلة: {item.ar}")
     print(f"what to do: {item.do_en}")
@@ -648,6 +256,107 @@ def _wait() -> None:
     raise RuntimeError(f"{last[-300:]} {detail}")
 
 
+# r is an ordinary table, p a partitioned table. The tenant proof reads these.
+_SUPPORTED_KINDS = frozenset({"r", "p"})
+# A view, a materialized view or a foreign table can show rows the proof never reads.
+_ROW_KINDS = _SUPPORTED_KINDS | frozenset({"v", "m", "f"})
+# The only application schema a module may create a relation in.
+_SUPPORTED_SCHEMAS = frozenset({"public"})
+_SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "pg_toast")
+
+
+@dataclass(frozen=True, slots=True)
+class _Relation:
+    """One relation in a non-system schema, named ``schema.name``."""
+
+    schema: str
+    name: str
+    kind: str
+    #: ``relrowsecurity|relforcerowsecurity`` from pg_class, or empty when unread.
+    flags: str = ""
+
+    @property
+    def identity(self) -> str:
+        return f"{self.schema}.{self.name}"
+
+
+def _relation_sql() -> str:
+    """Relations that can hold or show rows, outside Postgres's own schemas."""
+    schemas = ", ".join(f"'{name}'" for name in _SYSTEM_SCHEMAS)
+    kinds = ", ".join(f"'{kind}'" for kind in sorted(_ROW_KINDS))
+    return (
+        "select n.nspname || '|' || c.relname || '|' || c.relkind::text || '|' || "
+        "c.relrowsecurity::text || '|' || c.relforcerowsecurity::text "
+        "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        f"where n.nspname not in ({schemas}) "
+        "and n.nspname not like 'pg_temp_%' "
+        "and n.nspname not like 'pg_toast_temp_%' "
+        f"and c.relkind in ({kinds}) "
+        "order by 1;"
+    )
+
+
+def _relations() -> tuple[_Relation, ...]:
+    """Every application relation, with its schema-qualified name and its flags."""
+    found: list[_Relation] = []
+    for line in _psql(_DATABASE, _relation_sql()).splitlines():
+        parts = line.strip().split("|")
+        if len(parts) != 5 or not parts[0] or not parts[1] or not parts[2]:
+            continue
+        schema, name, kind, enabled, forced = parts
+        found.append(_Relation(schema, name, kind, f"{enabled}|{forced}"))
+    return tuple(found)
+
+
+def _unsupported(rel: _Relation, owner: str) -> Explained | None:
+    """Refuse a schema or a relation kind the tenant proof does not cover."""
+    who = owner or "the database"
+    if rel.schema not in _SUPPORTED_SCHEMAS:
+        return _item(
+            f"{who}: unsupported application schema {rel.identity}",
+            f"{who}: مخطط تطبيق غير مدعوم {rel.identity}",
+            "Create tables in public. The check refuses any other application schema.",
+            "أنشئ الجداول في public. الفحص يرفض أي مخطط تطبيق آخر.",
+            "unsupported_schema",
+        )
+    if rel.kind not in _SUPPORTED_KINDS:
+        return _item(
+            f"{who}: unsupported relation {rel.identity}",
+            f"{who}: علاقة غير مدعومة {rel.identity}",
+            "Use an ordinary or partitioned table. A view or a foreign table is refused.",
+            "استخدم جدولا عاديا أو مجزأ. العرض أو الجدول الأجنبي مرفوض.",
+            "unsupported_relation",
+        )
+    return None
+
+
+def _qualified(name: str) -> str:
+    return name if "." in name else f"public.{name}"
+
+
+def _unaccounted(
+    baseline: set[str], created: Mapping[str, set[str]], now: Sequence[_Relation],
+) -> Explained | None:
+    """A relation no migration diff attributed, and that the proof does not cover."""
+    accounted = set(baseline)
+    for names in created.values():
+        accounted.update(_qualified(name) for name in names)
+    for rel in now:
+        if rel.identity in accounted:
+            continue
+        problem = _unsupported(rel, "")
+        if problem is not None:
+            return problem
+        return _item(
+            f"unaccounted relation {rel.identity}",
+            f"علاقة بلا حساب {rel.identity}",
+            "Every application relation must come from a module migration.",
+            "كل علاقة في مخطط التطبيق يجب أن تأتي من ترحيل وحدة.",
+            "unaccounted_relation",
+        )
+    return None
+
+
 def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
     from kazmax.kernel.errors import ConfigError
 
@@ -655,7 +364,9 @@ def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
         files = ordered_migrations(installed)
     except ConfigError as exc:
         return explain(str(exc))
-    known = set(_catalogue())
+    now = _relations()
+    baseline = {rel.identity for rel in now}
+    known = set(baseline)
     created: dict[str, set[str]] = {}
     for label, path in files:
         try:
@@ -667,21 +378,57 @@ def _apply(installed: Sequence[ModuleInfo]) -> Explained | None:
                 "Fix that migration and run the check again.",
                 "أصلح هذا الترحيل ثم أعد الفحص.",
             )
-        now = set(_catalogue())
+        now = _relations()
         owner = label.rsplit("/", 1)[0] if "/" in label else ""
-        created.setdefault(owner, set()).update(now - known)
-        known = now
+        created.setdefault(owner, set())
+        for rel in now:
+            if rel.identity in known:
+                continue
+            problem = _unsupported(rel, owner)
+            if problem is not None:
+                return problem
+            created[owner].add(rel.name)
+        known = {rel.identity for rel in now}
+    problem = _unaccounted(baseline, created, now)
+    if problem is not None:
+        return problem
     _state["tables"] = created
+    _state["flags"] = {rel.identity: rel.flags for rel in now}
     return None
 
 
-def _catalogue() -> tuple[str, ...]:
-    """Every table in the check database's public schema."""
-    out = _psql(
+def _schema_name(table: str) -> tuple[str, str] | None:
+    """``schema.name`` or a bare name in the supported schema."""
+    if table.count(".") > 1:
+        return None
+    if "." in table:
+        schema, name = table.split(".", 1)
+    else:
+        schema, name = "public", table
+    if not schema.isidentifier() or not name.isidentifier():
+        return None
+    return schema, name
+
+
+def _flags_for(table: str) -> str:
+    """Row-security flags from the inventory, read again when the inventory has none.
+
+    The value is ``relrowsecurity|relforcerowsecurity`` from ``pg_class``.
+    """
+    located = _schema_name(table)
+    if located is None:
+        return ""
+    identity = f"{located[0]}.{located[1]}"
+    stored = _state.get("flags")
+    if isinstance(stored, dict) and identity in stored:
+        return str(stored[identity])
+    schema, name = located
+    return _psql(
         _DATABASE,
-        "select tablename from pg_tables where schemaname = 'public' order by tablename;",
-    )
-    return tuple(line.strip() for line in out.splitlines() if line.strip())
+        "select c.relrowsecurity::text || '|' || c.relforcerowsecurity::text "
+        "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        f"where n.nspname = '{schema}' and c.relname = '{name}';",
+    ).strip()
 
 
 def _created() -> dict[str, set[str]]:
@@ -923,6 +670,50 @@ def _leak_insert(table: str, overrides: dict[str, object] | None = None) -> str:
     return statement.rstrip().rstrip(";")
 
 
+def _unique_names(table: str) -> set[str]:
+    """Unique columns. A second probe row cannot reuse their values."""
+    if not table.isidentifier():
+        return set()
+    found = _psql(
+        _DATABASE,
+        "select a.attname from pg_index i "
+        "join pg_class r on r.oid = i.indrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (i.indkey) "
+        f"where n.nspname = 'public' and r.relname = '{table}' "
+        "and i.indisunique and not a.attisdropped;",
+    )
+    return {line.strip() for line in found.splitlines() if line.strip().isidentifier()}
+
+
+def _probe_value(udt: str) -> object:
+    """A new value of *udt* for a second probe row."""
+    from kazmax.testing.deletion import _typed_token
+
+    token = _typed_token(udt)
+    if udt == "uuid":
+        return uuid.UUID(token)
+    if udt in {"int2", "int4", "int8"}:
+        return int(token)
+    if udt == "bool":
+        return False
+    return token
+
+
+def _probe_row(table: str, fixtures: dict[str, object] | None) -> dict[str, object]:
+    """Fixture values, plus a typed value for each unique column the fixture does not set."""
+    from kazmax.testing.deletion import _foreign_columns
+
+    row = dict(fixtures or {})
+    types = {name: udt for name, _nullable, _default, udt in _columns(table)}
+    foreign = _foreign_columns(lambda sql: _psql(_DATABASE, sql), table)
+    for name in sorted(_unique_names(table)):
+        if name in row or name in {"tenant_id", "account_id", "id"} or name in foreign:
+            continue
+        row[name] = _probe_value(types.get(name, "text"))
+    return row
+
+
 def _security(
     tables: Sequence[str], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
@@ -930,8 +721,26 @@ def _security(
     fixtures = fixtures or {}
     out: list[Explained] = []
     for table in tables:
-        if not table.isidentifier():
+        if _schema_name(table) is None:
+            out.append(_item(
+                f"unaccounted relation {table}",
+                f"علاقة بلا حساب {table}",
+                "Name the relation schema.name, with both parts as ordinary identifiers.",
+                "سمّ العلاقة schema.name، وكل جزء معرّف عادي.",
+                "unaccounted_relation",
+            ))
             continue
+        flags = _flags_for(table)
+        if flags != "true|true":
+            out.append(_item(
+                f"{table}: row security is not enabled and forced",
+                f"{table}: أمن الصفوف غير مفعّل وغير مفروض",
+                "Enable and force row security. Read it from pg_class, not from the migration text.",
+                "فعّل أمن الصفوف وافرضه. اقرأه من pg_class، لا من نص الترحيل.",
+            ))
+        probe_row = _probe_row(table, fixtures.get(table))
+        owner_insert = _leak_insert(table, probe_row)
+        leak_insert = _leak_insert(table, _probe_row(table, fixtures.get(table)))
         script = f"""grant select, insert, update, delete on table {table} to {_ROLE};
 do $$
 declare leaked int;
@@ -950,22 +759,51 @@ begin
   if seen <> 1 then
     raise exception 'hidden';
   end if;
+  perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+  begin
+    update {table} set tenant_id = '{_OTHER}' where tenant_id = '{_TENANT}';
+    get diagnostics n = row_count;
+    if n <> 0 then
+      raise exception 'reassigned';
+    end if;
+  exception
+    when others then
+      if SQLERRM = 'reassigned' then
+        raise exception 'reassigned';
+      end if;
+      -- Only a row-security refusal is protection. Any other error is
+      -- reported, and the message names the constraint.
+      if SQLERRM not like '%row-level security%' then
+        raise exception 'reassign-error: %', SQLERRM;
+      end if;
+  end;
+  perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+  select count(*) into seen from {table};
   perform set_config('kazmax.tenant_id', '{_OTHER}', true);
-  update {table} set tenant_id = tenant_id where tenant_id = '{_TENANT}';
-  get diagnostics n = row_count;
-  if n <> 0 then
-    raise exception 'leaked-write';
+  select count(*) into leaked from {table};
+  if leaked <> 0 or seen <> 1 then
+    raise exception 'reassigned';
   end if;
   begin
-    {_leak_insert(table, fixtures.get(table))};
+    perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+    {owner_insert};
+    raise exception 'owner-inserted';
+  exception
+    when others then
+      if SQLERRM <> 'owner-inserted' then
+        raise exception 'owner-insert-error: %', SQLERRM;
+      end if;
+  end;
+  begin
+    perform set_config('kazmax.tenant_id', '{_OTHER}', true);
+    {leak_insert};
     raise exception 'wrote';
   exception
     when others then
-      get stacked diagnostics state = returned_sqlstate;
       if SQLERRM = 'wrote' then
         raise exception 'leaked-write';
       end if;
-      if state <> '42501' then
+      if SQLERRM not like '%row-level security%' then
         raise exception 'insert-error: %', SQLERRM;
       end if;
   end;
@@ -1029,6 +867,29 @@ end $$;
                     f"{table}: المنظمة المالكة لم تستطع حذف صفها",
                     "The same policy must allow the delete when kazmax.tenant_id matches.",
                     "السياسة نفسها يجب أن تسمح بالحذف عندما يطابق kazmax.tenant_id.",
+                ))
+            elif "reassign-error" in text:
+                out.append(_item(
+                    f"{table}: the tenant reassignment was refused by something "
+                    f"other than row security: {exc}",
+                    f"{table}: رُفض نقل المنظمة لسبب غير أمن الصفوف: {exc}",
+                    "Only the row-security policy may refuse the new tenant. "
+                    "The message names the other constraint.",
+                    "سياسة أمن الصفوف وحدها ترفض المنظمة الجديدة. الرسالة تسمي القيد الآخر.",
+                ))
+            elif "reassigned" in text:
+                out.append(_item(
+                    f"{table}: a row's tenant was reassigned",
+                    f"{table}: أُعيد تعيين منظمة الصف",
+                    "The write policy must refuse a new tenant_id. Both organisations' views are checked.",
+                    "سياسة الكتابة يجب أن ترفض tenant_id جديدا. يُفحص منظر المنظمتين.",
+                ))
+            elif "owner-insert-error" in text:
+                out.append(_item(
+                    f"{table}: the probe role could not insert for its own tenant",
+                    f"{table}: دور الفحص لم يستطع الإدراج لمنظمته",
+                    "The same role inserts a row whose tenant_id is kazmax.tenant_id.",
+                    "الدور نفسه يدرج صفا يطابق tenant_id فيه kazmax.tenant_id.",
                 ))
             elif "insert-error" in text:
                 out.append(_item(

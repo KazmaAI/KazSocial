@@ -1,12 +1,13 @@
 # grok-check progress
 
-Claude moves this into docs/09 when merging. This branch does not edit
-docs/09-progress.md or docs/08-modules.md.
+Claude moves the narrative into docs/09 when merging. The settlement table
+in docs/09-progress.md is updated on this branch, as this round required.
 
 ## Where we are
 
-Branch `grok-check`. Group 3 is done. Group 4: Third 22 and Third 23 are
-committed. Third 24 is next.
+Branch `grok-check`. The review round is committed, `864f20b` through
+`7c44b8c`. 2,488 tests passed. The catalogue is unchanged: 2,700 options,
+123 wired. Mastodon still fails the module check for the same reasons.
 
 ## What was built
 
@@ -113,6 +114,14 @@ not regenerated.
 | Third 36 | settled | test_add_module_reports_the_committed_options |
 | Third 22 | settled | test_a_plugin_that_claims_another_modules_action_is_refused |
 | Third 23 | settled | test_an_advertised_action_without_a_binding_is_refused, test_a_reply_bound_to_a_person_is_refused, test_a_publish_bound_to_an_external_id_is_refused |
+| Third 24 | settled | test_a_wired_reply_that_raises_for_its_own_action_is_refused, test_a_wired_card_that_returns_nothing_is_refused, test_a_wired_card_without_an_external_id_is_refused |
+| Third 25 | settled | test_a_wired_verifier_that_rejects_every_request_is_refused |
+| Third 26 | settled | test_a_ref_suffix_is_still_a_content_copy, test_a_foreign_key_text_column_is_still_a_content_copy, test_a_duplicate_reference_is_not_counted_as_protection, test_a_kind_only_change_leaves_the_other_account |
+| Third 27 | settled | test_a_permission_error_is_not_row_security |
+| Third 37 | settled | test_a_declared_action_without_a_binding_is_refused, test_a_table_is_not_a_choice |
+| Third 38 | settled | test_a_table_in_another_schema_is_refused, test_a_view_is_an_unsupported_relation, test_an_unaccounted_relation_is_named |
+| Third 39 | settled | test_a_changed_default_is_a_different_call_shape, test_a_keyword_only_parameter_is_a_different_call_shape, test_a_network_at_layer_7_is_refused, test_the_check_refuses_a_request_that_meets_the_stale_mark |
+| Third 40 | settled | test_every_code_has_its_own_text, test_a_bare_sentence_is_not_matched, test_a_collision_passes_owner_and_claimant_as_fields, test_a_webhook_failure_is_not_the_option_id_remedy |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -165,47 +174,419 @@ containers, and each passed when run alone. `gen_catalog.py --check` passed.
 No test assertion was loosened. The line-wrap only splits two asserts so
 they fit the 100-character line.
 
+### Third 24 — a wired method has to finish as the port describes
+
+Commit: the commit that records a wired method's own failure.
+
+A method is wired when its own option is wired, and otherwise when the class
+option is. That is the same rule as `stub_problems`. A method that is not
+wired may still raise `NotWired`. A wired method has to complete.
+
+The probe still permits a call as `conversations.reply`. The drive calls the
+module's own action. An unexpected exception there is
+`{module}: {action} {method} a wired method raised {Type}`. It is not also
+reported as a permit the method accepted. A wired return has to be the port's
+declared result. The annotation is taken from the port when the override
+declares none. `send_card` returns `SentMessage` with a non-empty external
+id. `EffectResult.external_id` stays optional: the port says it is present
+only when the other side gave one.
+
+Choice: the type check runs for every wired method, built-in and outside.
+`test_every_stub_raises_not_wired_with_its_id` stayed empty, so no built-in
+wired method returns the wrong type to the probe. No starter failed.
+
+The three new tests failed first. Each check returned no problems.
+
+Affected tests run: 203 passed
+(outside conformance 45, gates 37, kernel gates 41, settlement 3, doc paths 5,
+check step 12 24, intelligence contracts 9, module template 39). The schema
+loaded. `scripts/gen_catalog.py --check` passed. No option was added. No test
+assertion was loosened.
+
+### The check supplies what a wired method reads
+
+Commit: the commit that adds `XNetwork.for_check`.
+
+`test_every_network_module_matches_the_contract` was red on HEAD. The drive
+reported `networks.x: conversations.reply reply a wired method raised KeyError`,
+and the same for `send_private`, twice each. `reply` and `send_private` read
+`config["api"]`. The check built the adapter with the recording client only.
+
+An adapter may define `for_check`. The check keeps the recording client and
+fills only the keys the module adds. `XNetwork.for_check` returns the
+in-process `FakeX` as `api`. It does not call X and it stores no X content.
+The same merge is used when the stub probe builds the adapter. The KeyError
+is not swallowed, and `networks.x` is not exempt.
+
+`test_conformance.py` and `test_outside_conformance.py` passed. Gates passed
+(gates 37, kernel gates 41, settlement 3, doc paths 5).
+`python -m kazmax.testing` passed for `bluesky.network`, `slack.channel` and
+`discord.channel`, and failed for `mastodon.network`. No settlement row.
+
+### Third 25 — a wired verifier accepts the module's own signature
+
+Commit: the commit that reads `fixtures.SIGNED_WEBHOOK`.
+
+A wired `verify_webhook` on an outside module needs `fixtures.SIGNED_WEBHOOK`:
+the secret, the body, the timestamp and the headers. The check accepts that
+request, refuses an altered body, a wrong secret and a stale time, and reads
+the fixture's external id back from `receive` or `parse_webhook`. The result
+has to be a boolean. A method that is not wired keeps the rejection cases
+only, so a network with no inbound signature still returns false.
+
+Choice: the requirement follows the method being wired, and it applies to an
+outside module. A built-in class can stay wired while `verify_webhook` is the
+closed false answer. Slack, Discord and Bluesky do not mark that method
+wired, so they keep passing without a fixture.
+
+The new test failed first. The check returned no problems.
+`test_conformance.py` and `test_outside_conformance.py` passed. Gates passed
+(gates 37, kernel gates 41, settlement 3, doc paths 5). Bluesky, Slack and
+Discord passed `python -m kazmax.testing`. Mastodon failed it.
+
+### Third 26 — a name and a foreign key do not exempt a copy
+
+Commit: the commit that stops treating `_ref` and a foreign key as exemptions.
+
+A text column is a copy unless the catalogue shows an enum, a CHECK of
+literals, or a CHECK that limits a reference to a form such as `secret://`.
+An insert is rehearsed with fresh unique values before any tombstone. The
+same shape is repeated under the tombstone, and only that refusal counts as
+the deletion. A kind-only change is run with another account holding the
+same external id, and that account's text has to stay.
+
+`test_an_enum_or_a_foreign_key_is_not_a_content_copy` was replaced by
+`test_an_enum_is_not_a_content_copy`. The old test treated a foreign key as
+an exemption. That was the hole.
+
+The new tests failed first. Deletion proof tests passed (21).
+`test_conformance.py` and `test_outside_conformance.py` passed. Gates passed.
+Bluesky, Slack and Discord passed the module check, including the deletion
+proof. Mastodon failed the module check.
+
+### Third 27 — row security is the catalogue and both tenants' views
+
+Commit: the commit that reassigns a row's tenant and reads `pg_class`.
+
+The probe role inserts a row for its own tenant, with a fresh value for each
+unique column the fixture does not set. A cross-tenant insert counts as the
+policy only when Postgres names row-level security. `42501` from a trigger is
+another refusal. The owner's update that sets `tenant_id` to the other
+organisation is refused, and both organisations' views are read afterwards.
+`relrowsecurity` and `relforcerowsecurity` come from `pg_class`.
+
+The new test failed first: a trigger raising `42501` passed the check.
+
+`test_conformance.py`, `test_outside_conformance.py` and the gates passed.
+Bluesky, Slack and Discord passed the module check. Mastodon failed it.
+
+### Third 37 — a profile has to be able to run the network
+
+Commit: the commit that refuses a table choice and an unbound approval.
+
+A table option is not a choice, in the same sentence shape as a floor.
+Government no longer lists `privacy.legal_holds` or `privacy.retention.rules`.
+A profile that names a network must turn that network's option on, and it
+must record the platform terms in both languages with a source. An approval
+whose option only points at `ACTION_KINDS`, and whose action has no
+`ACTION_METHODS` row, is refused. That includes a stub. `x.approval.quote`
+is the case.
+
+Choice: Bluesky's own declared actions (`bluesky.mute`, `bluesky.send_private`)
+are also `ACTION_KINDS` stubs without a row of that id. Refusing every such
+option fails `bluesky.network`, which this task requires to pass, and the
+example cannot be edited here. The refusal is limited to approval options.
+`test_the_four_profiles_match_their_declared_sets` dropped the two table ids
+because they are no longer choices. `test_a_network_profile_must_set_the_circuit_and_the_approval`
+now uses `x.network`, `conversations.approval.reply` and a terms notice.
+
+Bluesky, Slack and Discord passed the module check. Mastodon failed it.
+The gates passed. `test_conformance.py` and `test_outside_conformance.py`
+passed on this profile logic.
+
+### Third 38 — the inventory sees every application relation
+
+Commit: the commit that inventories relations outside `public`.
+
+The catalogue reads `pg_class` for every non-system schema. A relation is
+named `schema.name`. Supported kinds are an ordinary table (`r`) and a
+partitioned table (`p`), and only in `public`. A view, a materialized view
+or a foreign table is refused. Any other application schema is refused.
+A supported table that no migration diff recorded is an unaccounted
+relation. Row security still comes from `pg_class.relrowsecurity` and
+`relforcerowsecurity`, now keyed by that schema-qualified name.
+
+Choice: `public` is the only supported schema. Proving tenant isolation in
+a schema the probe is not granted would hide the relation again. Sequences
+are not inventoried: identity columns create them, and refusing them would
+fail modules that already pass.
+
+The two module checks failed first. Each reported no problems. One created
+`pike_app.notes`. The other created the view `public.reed_open`.
+
+Bluesky, Slack and Discord passed the module check. Mastodon failed it
+for the same reasons as before. Conformance, outside conformance and the
+gates passed. `scripts/gen_catalog.py --check` passed. No option changed.
+No test assertion was loosened.
+
+### Third 39 — startup and the check share one readiness validator
+
+Commit: the commit that shares `readiness_problems`.
+
+`kazmax.kernel.gates.readiness_problems` is what `start` and the module
+check both call. It does not migrate or open a connection. It checks the
+request window, the platform layer and, at startup, the call shape of each
+network and channel port method. The check reports a method's shape through
+the same `same_call_shape` comparison. A shape is the parameter's name, its
+kind and its default. A network or a channel on a layer other than 6 is
+refused. Layer 7 stays the runtime.
+
+Choice: the validator lives in `kazmax.kernel.gates`, which both sides may
+import. `composition.py` was not edited. Startup still refuses a stale
+window with the same sentence. A layer problem and a shape problem have
+their own sentences.
+
+The four tests failed first. A changed default and a keyword-only parameter
+were accepted. A network manifest at layer 7 was accepted. An adapter
+`timeout_s` of 60 was accepted by the check.
+
+Bluesky, Slack and Discord passed the module check. Mastodon failed it
+for the same reasons as before. Conformance, outside conformance and the
+gates passed. `scripts/gen_catalog.py --check` passed. No option changed.
+
+### Third 40 — each problem has its own code
+
+Commit: the commit that stops matching English substrings.
+
+`kazmax.kernel.diagnostics.CODES` is the index. `note` writes the English
+at the place that found the problem and takes the Arabic and the remedy
+from the code. `explain` no longer searches the English. A sentence with
+no code is `unclassified`. `owner` and `claimant` are fields on the
+collision diagnostic. The check reads those fields. It does not parse them
+out of the sentence.
+
+`test_a_known_problem_has_arabic_and_a_remedy` and the flow-action and
+simulator Arabic checks now pass a code. They used to pass a bare English
+sentence for `explain` to match.
+
+A webhook that raises `NotWired` is `webhook_raised`. A missing binding is
+`no_binding`. Mastodon still fails, and those two no longer share a generic
+Arabic sentence.
+
+Bluesky, Slack and Discord passed the module check. Conformance, outside
+conformance and the gates passed. `scripts/gen_catalog.py --check` passed.
+No option changed.
+
+### Review round — a secret form exempts only the column it forces
+
+A CHECK exempts a column only when one conjunct is a positive anchored
+`like 'secret://%'` on that column alone. Null is allowed. Negation, OR
+with another predicate, and an unanchored pattern do not. On Postgres the
+proof also tries the three values inside a rolled-back update and trusts
+that result.
+
+Tests that failed first: `test_a_check_does_not_exempt_a_column_it_does_not_force`,
+`test_a_negated_secret_pattern_is_still_a_content_copy`,
+`test_an_unanchored_secret_pattern_is_still_a_content_copy`.
+`test_postgres_exempts_only_the_column_a_check_forces` asks the database.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a unique column gets a value of its own type
+
+A copied unique column used to be `u-<hex>` or `probe-<hex>`, including when
+the column is a uuid, an integer, a date or a timestamp. The insert then
+failed, and the proof called that failure tombstone protection. The value is
+now one of the column's own type, and a second row does not reuse a date or
+a timestamp. A foreign key keeps the value the source row already points at.
+A column the module names in `ROWS` keeps that value: the deletion proof uses
+it as the probe word when a check constrains the form.
+
+`test_a_typed_unique_key_inserts_before_the_tombstone` failed first. The
+copy put `u-<hex>` in `interaction_id` (`invalid input syntax for type uuid`).
+The table has a uuid, an integer, a timestamptz, a date, and the composite
+unique indexes `(seq, happened)` and `(parent_id, seq)`. `parent_id`
+references `tenants`. `state` accepts only `alpha-<digits>` or empty, and
+`ROWS` supplies `alpha-1`. The proof returns no problem.
+`test_the_starter_deletion_passes_on_postgres` runs the same proof on the
+network starter's `place_notes`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons
+(`creates_a_permit`, `not_fetchresult`, `returned_instead_of_raising_notwired`,
+`webhook_raised`, `no_binding`).
+
+### Review round — only a row-security refusal protects a tenant move
+
+The reassignment proof used `when others` and treated every error as the
+policy holding. A select policy refuses a new tenant before a table check
+runs, so the test raises first, from a before-update trigger, and names
+`larch_keep_tenant`. That error is its own problem. A message that contains
+`row-level security` is still the policy.
+
+`test_a_reassignment_refused_by_another_constraint_is_not_row_security`
+failed first: the check reported no problems. It now names the constraint
+and says the refusal was something other than row security.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a signed webhook may send no timestamp
+
+`SIGNED_WEBHOOK` names a `timestamp`, or `no_timestamp` as the `https://`
+page that says the platform sends none. The stale case is skipped only when
+that page is present. A missing timestamp with no page is reported.
+`wrong_secret`, or a derived secret of the same shape, replaces
+`secret + "x"`, which is not hex or base64. `no_body_binding` is the page
+that says the body is not signed. Without it an altered body must be refused.
+The proof runs for every wired verifier, including built-in Telegram.
+A built-in method whose body is only `del` and `return False` (X's
+`verify_webhook`) has no signature to prove. An outside module that wires
+that stub still needs a fixture.
+
+Tests that failed first: `test_a_missing_timestamp_is_not_a_silent_pass`,
+`test_a_platform_that_sends_no_timestamp_skips_the_stale_case`,
+`test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode`,
+`test_a_shared_token_that_ignores_the_body_must_say_so`,
+`test_a_built_in_wired_verifier_is_proved`.
+
+Both guides document `SIGNED_WEBHOOK`. The channel starter shows it in
+`templates/channel/kazmax_desk_channel/fixtures.py`. Telegram's fixture is
+`kazmax.modules.channels.telegram.fixtures`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a platform is what it declares or implements
+
+The layer check used the module id: `bluesky` and `acme.social` on layer 7
+passed, and an id ending in `.network` failed even when the module was not
+a platform. A platform declares `NETWORKS`, `CHANNELS` or
+`CHANNEL_CAPABILITIES`, or an adapter subclasses `NetworkPort` or
+`ChannelPort`. The module that defines the port is its home: conversations
+defines `NetworkPort` and keeps its simulator without becoming a network.
+The id is not read.
+
+`test_a_platform_is_its_port_or_its_declaration_not_its_id` failed first.
+It reported `bluesky.network` and said nothing about `bluesky`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — startup does not load the check package
+
+`collect_port_methods` lives in the kernel. `kazmax.start` passes it the
+network and channel ports and does not import `kazmax.testing`. A file
+under `src/kazmax` outside `testing` that imports `kazmax.testing` is a
+problem. Start chooses the refusal from the problem's code
+(`request_window`, `wrong_port_signature`), not from English words. A
+wrong action call is `signature.bind` of the role's arguments. A fetch
+that cannot take the intake arguments is reported the same way.
+
+`test_nothing_outside_testing_imports_it`,
+`test_start_does_not_load_the_testing_package`, and
+`test_start_uses_the_problem_code_not_the_english`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a profile cannot turn on an unbound outward action
+
+One function, `unbound_action_sentences` in the kernel, decides it. The
+profiles service and the module check both call it. An outward network
+action is one a network declares in its public or private actions, or in
+its action kinds. The profile may turn it on only when some installed
+module binds it. A governor approval is an option of a module that declares
+no network and is anchored at `ACTION_KINDS`: the registries must declare
+the action, and a binding is not required. The option id is not read.
+`_action_of` is gone.
+
+Bluesky's profile no longer turns on the ten actions nothing dispatches.
+It turns on the reply and private-message approvals, which the module
+binds. Mastodon's profile does the same for the reply approval. The
+starter already binds `place.publish` and `place.reply`. The guides do
+not list the dropped Bluesky actions.
+
+`test_an_outward_action_needs_a_binding_and_an_approval_does_not` and
+`test_profile_rules_match_the_built_in_validator`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — the government profile keeps retention and legal holds
+
+The table ids `privacy.retention.rules` and `privacy.legal_holds` are not
+choices. The profile turns on the operations those tables served:
+`privacy.retention.set`, `privacy.retention.sweep`,
+`privacy.legal_holds.place`, `privacy.legal_holds.precedence`, and
+`privacy.legal_holds.release`. They are back in `_GOVERNMENT_OPTIONS`.
+Personal, company and corporate never listed those table ids. Their option
+lists are unchanged.
+
+`test_the_four_profiles_match_their_declared_sets` failed first: the
+resolved government set did not contain the five operations.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — hand-written cryptography is refused
+
+`crypto_problems` in the kernel follows the merge note. A file under a
+`tests` directory is out of scope, and so is
+`kazmax.modules.security.adapters`. The rest refuse a three-argument `pow`,
+a constant power whose exponent is 64 or more, an integer wider than 64
+bits, the named hashlib and `hmac.digest` calls, and a function or class
+whose name is a primitive and that both calls `int.from_bytes` and uses
+bit or modular arithmetic. `hashlib.sha256` passed as a value is included,
+so `hmac.new(..., hashlib.sha512)` is refused. The installed modules have
+no problem. No honest file was refused, so no rule was narrowed.
+
+`test_hand_written_cryptography_is_refused`. The check maps a line that
+starts with `hand-written cryptography` to one bilingual remedy.
+
+## The whole suite
+
+One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
+The schema loaded. 2,488 passed in 1438.62s.
+
+The first run, before the expectation fixes, was 2,483 passed and 5 failed.
+`test_adding_bluesky_keeps_the_company_choices_byte_for_byte`,
+`test_a_repeated_restore_keeps_the_organisation_off_and_reports_it`,
+`test_a_profile_off_is_stored_when_the_module_is_added` and
+`test_add_module_reports_the_committed_options` still named `bluesky.reply`,
+`bluesky.publish` and `bluesky.like`, which the profile no longer turns on.
+They now use `bluesky.direct_message`, `bluesky.mention` and
+`bluesky.deletion`, the options the profile does turn on.
+`test_adapter_stub_bodies_only_raise_not_wired` walked the nested recorder
+inside `XNetwork.for_check`. It now looks only at module-level classes.
+The negative control is unchanged. The second run passed.
+
 ## Where the next starts
 
-Third 24. A wired method that raises, and a wired `send_card` that
-returns None, pass because the exercise swallows the error. Require one
-successful call, the port's result type, and simulator-visible behaviour.
-4. Third 25. A verifier that returns False for every request passes. Require
-   a module-owned signed fixture: accept it, reject an altered body, a wrong
-   secret and a stale time, and parse the event. The result must be a real
-   boolean.
-5. Third 26. The deletion proof treats any insert error as protection, and
-   it skips every column ending in `_ref` and every foreign-key column. No
-   name is an exemption by itself. Only a closed list, an enum, or a CHECK
-   that limits a reference to a form such as `secret://` is. Build an insert
-   that succeeds without a tombstone, repeat it under deletion, and classify
-   that refusal. Test a kind-only change on its own, with another account
-   holding the same external id.
-6. Third 27. The row-security proof never changes a visible row's tenant,
-   and the insert probe accepts an error class used for other refusals.
-   Reassign the tenant of an owned row and read both tenants. Insert
-   successfully as the probe role into the same tenant. Read enablement and
-   forced status from the catalogue.
-7. Third 37. Profile success does not prove the network can run. Reject a
-   profile that names a reply, a floor and a table without the network
-   option, and a network plus an approval with no bound action. Exclude
-   floors and tables from ordinary choices. Require the platform-term
-   evidence the guide promises.
-8. Third 38. The migration inventory reads only `public`. Inventory every
-   non-system schema with schema-qualified names. Define the supported
-   relation types and reject an unsupported schema or an unaccounted
-   relation. Read the real row-security flags.
-9. Third 39. `start` and the check do not share one validator. `start`
-   checks the request window; the check does not. The signature check
-   ignores kinds and changed defaults. A network manifest at layer 7 is
-   accepted. One non-mutating readiness validator for both. Compare
-   signatures by the calls they accept. Enforce the documented layer.
-10. Third 40. Every problem carries a code with its own English and Arabic
-    text at the source, an index of the codes, and a test of each. Stop
-    matching English substrings.
+The nine review items are committed. These settlement lines stay partly,
+and each says what is missing:
 
-Files: `src/kazmax/testing`, `src/kazmax/options/gates.py`,
-`src/kazmax/kernel/gates.py`, `tests/test_outside_conformance.py`,
-`tests/test_module_template.py`, `tests/test_check_step12.py`,
-`tests/test_deletion_proof.py`. Do not edit the forbidden list in the
-task. A change that belongs in one of those files is recorded here instead.
+- Codex 4: an extra floor from a module that owns no network, and a network
+  that declares no floors.
+- Codex 6: `Permit.allows` does not read the decision, and a call that does
+  not complete skips the five bad permits.
+- Codex 20 is settled. Codex 21 and 23 are settled.
+- Codex 24: isolation, journal use, consent and secret handling at the
+  adapter boundary.
+- Codex 31: record annotations.
+- Codex 32: the terms source is a non-empty string, not the platform's page.
+- Codex 37: five guide wording differences. A sentence with no code is
+  Third 40.
+- Second 18: only the check's half. Post-dispatch failures recorded UNKNOWN
+  belong to the other builder.
+- Second 20 and 22 are settled. Second 23 and 25 are settled.
+- Second 26: the intake drive still swallows an unexpected exception after
+  the signature has bound.
+- Second 27: json and bytea are not proved as copies.
+- Second 40 is settled.
+- Third 14: the SQL still has no separate unknown visibility.
+- Third 24, 25, 26, 27, 38 and 39 are settled.
+- Third 37: no test shows a profile that uses a network without turning its
+  network option on, and the terms page is the same gap as Codex 32.
+- Third 40: a plain string with no code is still unclassified.

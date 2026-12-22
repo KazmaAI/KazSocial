@@ -15,16 +15,8 @@ options_on = [
     "bluesky.reply_in",
     "bluesky.quote_in",
     "bluesky.direct_message",
-    "bluesky.publish",
-    "bluesky.reply",
-    "bluesky.quote",
-    "bluesky.repost",
-    "bluesky.like",
-    "bluesky.follow",
-    "bluesky.block",
-    "bluesky.mute",
-    "bluesky.send_private",
-    "bluesky.delete",
+    "conversations.approval.reply",
+    "conversations.approval.send_private",
 ]
 
 [settings]

@@ -12,6 +12,7 @@ import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from kazmax.kernel.diagnostics import note, with_module
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
@@ -96,6 +97,56 @@ def read_profile(path: Path) -> Profile | str:
     )
 
 
+def _table_sentences(option_ids: Sequence[str], registries: Registries) -> list[str]:
+    tables = {
+        entry.id for entry in registries.entries
+        if entry.kind is RegistryKind.OPTIONS
+        and str(getattr(entry.value, "anchor", "")).startswith("table:")
+    }
+    return [f"A table is not a choice: '{option_id}'." for option_id in option_ids if option_id in tables]
+
+
+def _network_option_sentences(
+    present: set[str], option_ids: Sequence[str], registries: Registries,
+) -> list[str]:
+    on = set(option_ids)
+    found = []
+    for entry in registries.entries:
+        if entry.kind is not RegistryKind.NETWORKS or entry.module not in present:
+            continue
+        if entry.id in on:
+            continue
+        found.append(f"A profile that uses a network must turn '{entry.id}' on.")
+    return found
+
+
+def _unbound_sentences(
+    option_ids: Sequence[str], modules: Sequence[ModuleInfo], registries: Registries,
+) -> list[str]:
+    from kazmax.kernel.registry import unbound_action_sentences
+
+    return unbound_action_sentences(option_ids, modules, registries)
+
+
+def _terms_sentences(
+    notices: Sequence[object], present: set[str], registries: Registries,
+) -> list[str]:
+    uses = any(
+        entry.kind is RegistryKind.NETWORKS and entry.module in present
+        for entry in registries.entries
+    )
+    if not uses:
+        return []
+    for notice in notices:
+        text = getattr(notice, "text", None)
+        source = str(getattr(notice, "source", "") or "")
+        en = str(getattr(text, "en", "") or "")
+        ar = str(getattr(text, "ar", "") or "")
+        if en and ar and en != ar and source:
+            return []
+    return ["A profile that turns a network on must record the platform terms."]
+
+
 def examine_profile(
     profile: Profile,
     profiles: Mapping[str, Profile],
@@ -165,8 +216,13 @@ def examine_profile(
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
             found.append(f"Option '{key}' needs module '{owner}'.")
+    notices = [notice for item in chain for notice in item.notices]
     found.extend(_network_governor(named, on, settings))
+    found.extend(_table_sentences([*on, *off], registries))
     found.extend(_network_action(named, on, registries))
+    found.extend(_network_option_sentences(present, on, registries))
+    found.extend(_unbound_sentences(on, tuple(modules), registries))
+    found.extend(_terms_sentences(notices, present, registries))
     if not named and not on:
         found.append("A profile that turns nothing on is refused.")
     return found
@@ -401,7 +457,7 @@ def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> lis
     if problems:
         return problems
     if not declared and not files:
-        return [f"{module.id}: no profile"]
+        return [note("no_profile", f"{module.id}: no profile")]
     try:
         registries = build_registries(tuple(installed))
     except ConfigError as exc:
@@ -416,5 +472,5 @@ def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> lis
         if profile is None:
             continue
         for item in examine_profile(profile, loaded, installed, registries):
-            out.append(f"{module.id}: {item}")
+            out.append(with_module(module.id, item))
     return out

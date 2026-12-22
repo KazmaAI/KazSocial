@@ -12,9 +12,8 @@ modules = ["mastodon.network", "governor"]
 # mastodon.publish is held, so it is not here.
 options_on = [
     "mastodon.network",
-    "mastodon.reply",
-    "mastodon.send_private",
     "mastodon.fetch",
+    "conversations.approval.reply",
 ]
 
 # The organisation supplies the address. The profile does not invent one.

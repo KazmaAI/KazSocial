@@ -40,6 +40,11 @@ def test_the_kernel_imports_only_the_kernel(sources) -> None:
     assert gates.kernel_import_problems(sources) == []
 
 
+def test_nothing_outside_testing_imports_it() -> None:
+    """Production code does not import kazmax.testing. The check package stays a check."""
+    assert gates.testing_import_problems(SRC) == []
+
+
 def test_kernel_import_checker_catches_module_imports() -> None:
     found = gates.kernel_import_problems({
         "kazmax.kernel.sample": ("from kazmax.modules.memory.ports import Fact\n", False),
@@ -635,3 +640,166 @@ def test_a_record_sees_a_column_and_a_check_added_later() -> None:
     assert "note text" in bodies["sample"]
     assert "attempts integer not null default 0" in bodies["sample"]
     assert "('a', 'b')" in bodies["sample"]
+
+
+def _layer_module(folder: Path, module_id: str, layer: int, source: str, kinds: str = "") -> object:
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import ModuleInfo
+    from kazmax.kernel.manifest import ModuleManifest
+
+    folder.mkdir(parents=True)
+    (folder / "adapters").mkdir()
+    (folder / "adapters" / "client.py").write_text(source, encoding="utf-8")
+    if kinds:
+        (folder / "kinds.py").write_text(kinds, encoding="utf-8")
+    manifest = ModuleManifest(
+        id=module_id, version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=layer, kernel="0.1.0",
+    )
+    return ModuleInfo(manifest, "sample_mod", folder, builtin=False)
+
+
+def test_a_platform_is_its_port_or_its_declaration_not_its_id(tmp_path: Path) -> None:
+    """``bluesky`` and ``acme.social`` on layer 7 are platforms. The id's spelling is not.
+
+    A module named ``bluesky.network`` that declares nothing and implements no
+    port is not a platform, on any layer.
+    """
+    bluesky = _layer_module(
+        tmp_path / "bluesky", "bluesky", 7, "class Client(NetworkPort):\n    pass\n",
+    )
+    social = _layer_module(
+        tmp_path / "social", "acme.social", 7, "class Client(Adapter, ChannelPort):\n    pass\n",
+    )
+    named = _layer_module(tmp_path / "named", "bluesky.network", 7, "VALUE = 1\n")
+    declared = _layer_module(
+        tmp_path / "declared", "harbour", 7, "VALUE = 1\n",
+        kinds="NETWORKS = ()\n",
+    )
+    on_layer = _layer_module(
+        tmp_path / "ready", "place.network", 6, "class Client(NetworkPort):\n    pass\n",
+    )
+    found = gates.platform_layer_problems([bluesky, social, named, declared, on_layer])
+    text = "\n".join(str(item) for item in found)
+    assert "bluesky:" in text and "network" in text
+    assert "acme.social:" in text and "channel" in text
+    assert "harbour:" in text and "network" in text
+    assert "bluesky.network" not in text
+    assert "place.network" not in text
+
+
+def test_an_outward_action_needs_a_binding_and_an_approval_does_not(tmp_path: Path) -> None:
+    """sample.publish is outward even without the word approval. A governor gate is not."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import ModuleInfo
+    from kazmax.kernel.manifest import ModuleManifest
+    from kazmax.kernel.options import Option
+    from kazmax.kernel.registry import (
+        Declaration, Registered, Registries, RegistryKind, unbound_action_sentences,
+    )
+
+    title = Bilingual("Act", "فعل")
+    publish = Option(
+        "sample.publish", "sample", title, "py:sample.kinds:PUBLIC_ACTIONS",
+        action="sample.publish",
+    )
+    gate = Option(
+        "desk.gate", "conversations", title, "py:conversations.kinds:ACTION_KINDS",
+        action="conversations.publish",
+    )
+    entries = (
+        Registered(RegistryKind.NETWORKS, "sample.network", "sample.network",
+                   Declaration("sample.network", title)),
+        Registered(RegistryKind.OPTIONS, "sample.publish", "sample.network", publish),
+        Registered(RegistryKind.PUBLIC_ACTIONS, "sample.publish", "sample.network",
+                   Declaration("sample.publish", title)),
+        Registered(RegistryKind.ACTION_KINDS, "sample.publish", "sample.network",
+                   Declaration("sample.publish", title)),
+        Registered(RegistryKind.OPTIONS, "desk.gate", "conversations", gate),
+        Registered(RegistryKind.ACTION_KINDS, "conversations.publish", "conversations",
+                   Declaration("conversations.publish", title)),
+    )
+    module = ModuleInfo(
+        ModuleManifest(
+            id="sample.network", version="0.0.0", title=title, layer=6, kernel="0.1.0",
+        ),
+        "missing_pkg", tmp_path, builtin=False,
+    )
+    found = unbound_action_sentences(
+        ["sample.publish", "desk.gate"], [module], Registries(entries),
+    )
+    assert any("sample.publish" in item for item in found), found
+    assert not any("desk.gate" in item for item in found), found
+
+
+def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
+    """Each negative control is refused by the rule the merge note names.
+
+    The positive controls, and the security adapters, are not.
+    """
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import ModuleInfo, find_modules
+    from kazmax.kernel.manifest import ModuleManifest
+    from kazmax.testing.check import explain
+
+    order = (
+        "7237005577332262213973186563042994240857116359379907606001950938285454250989"
+    )
+    files = {
+        "mac.py": (
+            "import hmac\nimport hashlib\n"
+            "def mac(key, body):\n"
+            "    return hmac.new(key, body, hashlib.sha512).digest()\n"
+        ),
+        "named.py": 'import hashlib\ndigest = hashlib.new("sha512", b"message").digest()\n',
+        "mod.py": "shared = pow(base, secret, modulus)\n",
+        "field.py": "FIELD = 2 ** 255 - 19\n",
+        "order.py": f"ORDER = {order}\n",
+        "ed25519.py": (
+            "def verify(public, message, signature):\n"
+            "    n = int.from_bytes(signature, 'little')\n"
+            "    return (point * n) % FIELD\n"
+        ),
+        "ok.py": (
+            "import hashlib, hmac, secrets, base64\n"
+            "def digest(text, key, raw, expected, given):\n"
+            "    hashlib.sha256(text.encode()).hexdigest()\n"
+            "    hmac.compare_digest(expected, given)\n"
+            "    hmac.new(key, raw, hashlib.sha256)\n"
+            "    secrets.token_hex(16)\n"
+            "    base64.b64encode(raw)\n"
+            "    pow(2, 10)\n"
+            "    int.from_bytes(raw, 'big')\n"
+        ),
+    }
+    folder = tmp_path / "sample_crypto"
+    folder.mkdir()
+    for name, source in files.items():
+        (folder / name).write_text(source, encoding="utf-8")
+    title = Bilingual("Crypto", "تشفير")
+    module = ModuleInfo(
+        ModuleManifest(id="sample.crypto", version="0.0.0", title=title, layer=4, kernel="0.1.0"),
+        "sample_crypto", folder, builtin=False,
+    )
+    found = gates.crypto_problems([module])
+    text = "\n".join(found)
+    assert "sample_crypto.mac:" in text and "hashlib.sha512" in text
+    assert "sample_crypto.named:" in text and "hashlib.new" in text
+    assert "sample_crypto.mod:" in text and "pow with a modulus" in text
+    assert "sample_crypto.field:" in text and "power 255" in text
+    assert "sample_crypto.order:" in text and "wider than 64 bits" in text
+    assert "sample_crypto.ed25519:" in text and "verify implements a primitive" in text
+    assert "sample_crypto.ok:" not in text
+    home = tmp_path / "adapters"
+    home.mkdir()
+    (home / "signing.py").write_text("shared = pow(base, secret, modulus)\n", encoding="utf-8")
+    adapters = ModuleInfo(
+        ModuleManifest(id="security.adapters", version="0.0.0", title=title, layer=1, kernel="0.1.0"),
+        "kazmax.modules.security.adapters", home, builtin=False,
+    )
+    assert gates.crypto_problems([adapters]) == []
+    assert gates.crypto_problems(find_modules()) == []
+    explained = explain(found[0])
+    assert explained.code == "hand_written_cryptography"
+    assert explained.ar
+    assert explained.do_en and explained.do_ar

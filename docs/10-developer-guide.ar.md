@@ -574,6 +574,20 @@ if __name__ == "guide_example":
 عليه قيد شكل (طول أو نمط) يُثبت بالقيمة التي يعطيها ROWS. وعند الشك فالعمود
 نسخة محتوى، ويجب أن يمسحه الشاهد.
 
+**الويب هوك الموقّع.** `verify_webhook` الموصولة تحتاج أيضا `SIGNED_WEBHOOK`
+في الملف نفسه. يقبل الفحص المثال، ويرفض جسما مغيّرا، ويرفض سرا آخر سليم
+الشكل (`wrong_secret`، أو سرا يشتقه بالشكل نفسه: الست عشري يبقى ستا عشريا،
+و base64 تبقى base64). ضع `timestamp` عندما ترسله المنصة: الساعة القديمة
+يجب أن تُرفض. والمنصة التي لا ترسل وقتا، مثل رمز تيليجرام السري أو HMAC
+جسم GitHub، تضع `no_timestamp` على صفحة `https://` التي تقول ذلك. يتخطى
+الفحص حالة القدم عندئذ فقط. حذف الوقت بلا تلك الصفحة مشكلة، لا نجاح.
+والرمز المشترك الذي لا يوقّع الجسم يضع `no_body_binding` على صفحة من هذا
+النوع. ومن دونها يجب رفض الجسم المغيّر. `external_id`، إن وُجد، يجب أن
+يرجع من `receive` أو `parse_webhook`. يعرض قالب القناة الشكل في
+[templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
+المتحققات الموصولة المدمجة تُثبت بالطريقة نفسها. مثال تيليجرام في
+`kazmax.modules.channels.telegram.fixtures`.
+
 جدول المنظمة فيه `tenant_id uuid not null`، وأمن الصفوف مفعّل ومفروض،
 وسياسة واحدة على الإعداد kazmax.tenant_id. العينة هي
 [templates/network/kazmax_place_network/migrations/0001_notes.sql](../templates/network/kazmax_place_network/migrations/0001_notes.sql).

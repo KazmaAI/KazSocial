@@ -113,6 +113,10 @@ class ConfigError(KazmaXError):
 
     code = "config_error"
 
+    def __init__(self, safe_message: str, problems: tuple[object, ...] = ()) -> None:
+        super().__init__(safe_message)
+        self.problems = problems
+
 class DeliveryNotStarted(ConfigError):
     """The request was not sent: the transport failed before any byte left.
 

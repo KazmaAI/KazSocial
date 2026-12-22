@@ -928,6 +928,122 @@ def test_a_wired_method_that_raises_not_wired_is_refused(tmp_path: Path) -> None
     assert any("a wired method raised NotWired" in item for item in found), found
 
 
+def test_a_wired_reply_that_raises_for_its_own_action_is_refused(tmp_path: Path) -> None:
+    """The probe calls reply as conversations.reply. The module's own action still has to finish.
+
+    A method that is not wired may raise NotWired. This reply is wired, and it
+    raises only when the permit names sample.reply.
+    """
+    package = "kx_wired_action"
+    _network(tmp_path, package)
+    _actions(tmp_path, package, action="sample.reply")
+    kinds = tmp_path / package / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + '\nACTION_KINDS = (Declaration("sample.reply", B("Reply", "رد")),)\n'
+        + 'PUBLIC_ACTIONS = (Declaration("sample.reply", B("Reply", "رد")),)\n',
+        encoding="utf-8",
+    )
+    options = tmp_path / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    text = text.replace(
+        ")\n",
+        "    Option(\"sample.reply\", \"sample.network\", B(\"Reply\", \"رد\"),\n"
+        f"           \"py:{package}.adapters.network:SampleNetwork.reply\",\n"
+        "           status=Status.WIRED, action=\"sample.reply\"),\n)\n",
+        1,
+    )
+    options.write_text(text, encoding="utf-8")
+    reply = (
+        "        from uuid import uuid4\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        if getattr(permit, \"action\", \"\") == \"sample.reply\":\n"
+        "            raise RuntimeError(\"broke\")\n"
+        "        return EffectResult(Outcome.DONE, uuid4())\n"
+    )
+    # fetch_new stays unwired, so NotWired is still a complete answer for it.
+    _bodies(tmp_path, package, "        not_wired(self.option_id)\n", reply)
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any(
+        "sample.reply" in item and "reply" in item and "RuntimeError" in item
+        for item in found
+    ), found
+
+
+def test_a_wired_card_that_returns_nothing_is_refused(tmp_path: Path) -> None:
+    """A wired send_card has to return the port's sent message, with an external id."""
+    package = "kx_wired_card"
+    _channel(tmp_path, package)
+    options = tmp_path / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    text = text.replace(
+        ")\n",
+        "    Option(\"sample.send_card\", \"sample.channel\", B(\"Card\", \"بطاقة\"),\n"
+        f"           \"py:{package}.adapters.channel:SampleChannel.send_card\",\n"
+        "           status=Status.WIRED),\n)\n",
+        1,
+    )
+    options.write_text(text, encoding="utf-8")
+    adapter = tmp_path / package / "adapters" / "channel.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace(
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        not_wired(self.option_id)",
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        return None",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.channel")
+    found = channel_problems(module, installed)
+    assert any("send_card" in item and "SentMessage" in item for item in found), found
+
+
+def test_a_wired_card_without_an_external_id_is_refused(tmp_path: Path) -> None:
+    """A sent card the caller can see carries a non-empty external id."""
+    package = "kx_wired_card_id"
+    _channel(tmp_path, package)
+    options = tmp_path / package / "options.py"
+    text = options.read_text(encoding="utf-8")
+    text = text.replace(
+        "from kazmax.kernel.options import Option\n",
+        "from kazmax.kernel.options import Option, Status\n",
+    )
+    text = text.replace(
+        ")\n",
+        "    Option(\"sample.send_card\", \"sample.channel\", B(\"Card\", \"بطاقة\"),\n"
+        f"           \"py:{package}.adapters.channel:SampleChannel.send_card\",\n"
+        "           status=Status.WIRED),\n)\n",
+        1,
+    )
+    options.write_text(text, encoding="utf-8")
+    adapter = tmp_path / package / "adapters" / "channel.py"
+    adapter.write_text(
+        adapter.read_text(encoding="utf-8").replace(
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        not_wired(self.option_id)",
+            "    async def send_card(self, ctx, connection, chat_id, card):\n"
+            "        from kazmax.modules.channels.ports import SentMessage\n"
+            "        return SentMessage(external_id=\"\", chat_id=\"harbour-chat\")",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.channel")
+    found = channel_problems(module, installed)
+    assert any("send_card" in item and "external id" in item for item in found), found
+
+
 def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
     _network(tmp_path, "kx_wired_err")
     _wire_methods(tmp_path, "kx_wired_err", ("fetch_new",))
@@ -935,6 +1051,262 @@ def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
     module, installed = _load(tmp_path, "kx_wired_err", "sample.network")
     found = network_problems(module, installed)
     assert any("a wired method raised RuntimeError" in item for item in found), found
+
+
+def test_a_wired_verifier_that_rejects_every_request_is_refused(tmp_path: Path) -> None:
+    """A wired verifier has to accept a signature its own module can show."""
+    package = "kx_webhook_never"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("verify_webhook" in item and "signed" in item for item in found), found
+
+
+def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
+    """The module's fixture is accepted, and a changed body, secret or time is not."""
+    package = "kx_webhook_owned"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "import hashlib\n"
+        "import hmac\n"
+        "import json\n"
+        "from datetime import datetime, timezone\n"
+        "\n"
+        "from kazmax.modules.conversations.ports import (\n"
+        "    NetworkId, ReceivedInteraction, Visibility,\n"
+        ")\n"
+        "\n"
+        "_SECRET = \"harbour-secret\"\n"
+        "_BODY = b'{\"id\": \"made-up-1\", \"text\": \"hello\"}'\n"
+        "_TIME = \"1700000000\"\n"
+        "_MAC = hmac.new(\n"
+        "    _SECRET.encode(), _TIME.encode() + b\".\" + _BODY, hashlib.sha256,\n"
+        ").hexdigest()\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"body\": _BODY,\n"
+        "    \"timestamp\": _TIME,\n"
+        "    \"headers\": {\"x-signature\": _MAC, \"x-timestamp\": _TIME},\n"
+        "    \"external_id\": \"made-up-1\",\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    stamp = str((headers or {}).get(\"x-timestamp\") or \"\")\n"
+        "    try:\n"
+        "        seen = int(stamp)\n"
+        "        now = int(config.get(\"now\") or 0)\n"
+        "    except (TypeError, ValueError):\n"
+        "        return False\n"
+        "    if abs(now - seen) > 300:\n"
+        "        return False\n"
+        "    secret = str(config.get(\"secret\") or \"\")\n"
+        "    mac = hmac.new(\n"
+        "        secret.encode(), stamp.encode() + b\".\" + bytes(body), hashlib.sha256,\n"
+        "    ).hexdigest()\n"
+        "    offered = str((headers or {}).get(\"x-signature\") or \"\")\n"
+        "    if len(mac) != len(offered):\n"
+        "        return False\n"
+        "    return hmac.compare_digest(mac, offered)\n"
+        "\n"
+        "def event(body: bytes) -> ReceivedInteraction:\n"
+        "    payload = json.loads(body.decode())\n"
+        "    return ReceivedInteraction(\n"
+        "        network=NetworkId(\"sample.network\"),\n"
+        "        external_account_id=\"harbour-account\",\n"
+        "        kind=\"sample.private_note\",\n"
+        "        external_id=str(payload[\"id\"]),\n"
+        "        external_user_id=\"person-harbour\",\n"
+        "        occurred_at=datetime.now(timezone.utc),\n"
+        "        visibility=Visibility.PUBLIC,\n"
+        "        text=str(payload.get(\"text\") or \"\"),\n"
+        "    )\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    text = text.replace(
+        "    async def receive(self, headers, body):\n        return ()",
+        "    async def receive(self, headers, body):\n"
+        "        from ..fixtures import event\n"
+        "        return (event(body),)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("verify_webhook" in item for item in found), found
+
+
+def test_a_missing_timestamp_is_not_a_silent_pass(tmp_path: Path) -> None:
+    """No timestamp and no page is not a weaker verifier that the check ignores."""
+    package = "kx_webhook_notime"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "_SECRET = 'harbour-secret'\n"
+        "_BODY = b'{\"id\": \"made-up-1\"}'\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"body\": _BODY,\n"
+        "    \"headers\": {\"x-signature\": \"00\"},\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("sends none" in item for item in found), found
+
+
+def test_a_platform_that_sends_no_timestamp_skips_the_stale_case(tmp_path: Path) -> None:
+    """GitHub signs the body and sends no time. The page is the statement."""
+    import hashlib
+    import hmac
+
+    package = "kx_webhook_github"
+    secret = "harbour-secret"
+    body = b'{"id": "made-up-1"}'
+    mac = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "import hashlib\n"
+        "import hmac\n"
+        "\n"
+        f"_SECRET = {secret!r}\n"
+        f"_BODY = {body!r}\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"wrong_secret\": \"harbour-other\",\n"
+        "    \"body\": _BODY,\n"
+        f"    \"headers\": {{\"x-hub-signature-256\": \"sha256={mac}\"}},\n"
+        "    \"no_timestamp\": \"https://docs.github.com/en/webhooks/"
+        "using-webhooks/validating-webhook-deliveries\",\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    key = str(config.get(\"secret\") or \"\").encode()\n"
+        "    if not key:\n"
+        "        return False\n"
+        "    digest = hmac.new(key, bytes(body), hashlib.sha256).hexdigest()\n"
+        "    offered = str((headers or {}).get(\"x-hub-signature-256\") or \"\")\n"
+        "    if not offered.startswith(\"sha256=\"):\n"
+        "        return False\n"
+        "    offered = offered[len(\"sha256=\"):]\n"
+        "    if len(digest) != len(offered):\n"
+        "        return False\n"
+        "    return hmac.compare_digest(digest, offered)\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("verify_webhook" in item for item in found), found
+
+
+def test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode(tmp_path: Path) -> None:
+    """secret + \"x\" is not hex. A verifier that only rejects bad hex still passes.
+
+    The wrong secret has to be hex as well, so the check sees a signature miss.
+    """
+    package = "kx_webhook_hex"
+    secret = "ab" * 16
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        f"_SECRET = {secret!r}\n"
+        "_BODY = b'{\"id\": \"made-up-1\"}'\n"
+        "_TIME = \"1700000000\"\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"body\": _BODY,\n"
+        "    \"timestamp\": _TIME,\n"
+        "    \"headers\": {\"x-signature\": \"00\", \"x-timestamp\": _TIME},\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    secret = str(config.get(\"secret\") or \"\")\n"
+        "    try:\n"
+        "        bytes.fromhex(secret)\n"
+        "    except ValueError:\n"
+        "        return False\n"
+        "    if not isinstance(body, (bytes, bytearray)) or body.endswith(b\" \"):\n"
+        "        return False\n"
+        "    try:\n"
+        "        seen = int(str((headers or {}).get(\"x-timestamp\") or \"\"))\n"
+        "        now = int(config.get(\"now\") or 0)\n"
+        "    except (TypeError, ValueError):\n"
+        "        return False\n"
+        "    return abs(now - seen) <= 300\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("wrong secret" in item for item in found), found
+
+
+def test_a_shared_token_that_ignores_the_body_must_say_so(tmp_path: Path) -> None:
+    """A token compared in a header does not bind the body. Silence is not enough."""
+    package = "kx_webhook_token"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("verify_webhook",))
+    (tmp_path / package / "fixtures.py").write_text(
+        "_SECRET = \"harbour-token\"\n"
+        "SIGNED_WEBHOOK = {\n"
+        "    \"secret\": _SECRET,\n"
+        "    \"wrong_secret\": \"harbour-other\",\n"
+        "    \"body\": b'{\"id\": \"made-up-1\"}',\n"
+        "    \"headers\": {\"x-token\": _SECRET},\n"
+        "    \"no_timestamp\": \"https://core.telegram.org/bots/api#setwebhook\",\n"
+        "}\n"
+        "\n"
+        "def accept(config, headers, body) -> bool:\n"
+        "    del body\n"
+        "    offered = str((headers or {}).get(\"x-token\") or \"\")\n"
+        "    secret = str(config.get(\"secret\") or \"\")\n"
+        "    return bool(secret) and offered == secret\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        from ..fixtures import accept\n"
+        "        return accept(self.config, headers, body)",
+        1,
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("altered" in item for item in found), found
 
 
 def test_a_verifier_that_accepts_any_body_is_refused(tmp_path: Path) -> None:
@@ -1093,7 +1465,11 @@ def test_an_action_that_never_completes_is_refused(
     found = network_problems(module, installed)
     assert any("does not complete against its own simulator" in item for item in found), found
     assert not any("accepted a permit" in item for item in found), found
-    item = explain(f"sample.network: reply does not complete against its own simulator ({outcome})")
+    from kazmax.kernel.diagnostics import note
+
+    text = f"sample.network: reply does not complete against its own simulator ({outcome})"
+    item = explain(note("does_not_complete_against_its_own_simulator", text))
+    assert item.code == "does_not_complete_against_its_own_simulator"
     assert item.ar != "لا يطابق هذا العقد. راجع السطر الإنجليزي."
     assert item.do_ar
 
@@ -1143,6 +1519,64 @@ def test_a_required_argument_where_the_port_has_a_default_is_refused(tmp_path: P
     module, installed = _load(tmp_path, "kx_conf_default", "sample.channel")
     found = channel_problems(module, installed)
     assert any("wrong port signature" in item for item in found), found
+
+
+def test_a_changed_default_is_a_different_call_shape() -> None:
+    """The same names with a different default accept a different call."""
+    import abc
+
+    from kazmax.testing.support import port_method_problems
+
+    class Port(abc.ABC):
+        @abc.abstractmethod
+        async def send(self, ctx, text="hello"):
+            raise NotImplementedError
+
+    class Adapter(Port):
+        async def send(self, ctx, text="other"):
+            return None
+
+    found = port_method_problems(Adapter, Port)
+    assert any("wrong port signature" in item for item in found), found
+
+
+def test_a_keyword_only_parameter_is_a_different_call_shape() -> None:
+    """A caller that passes the argument by position must still be accepted."""
+    import abc
+
+    from kazmax.testing.support import port_method_problems
+
+    class Port(abc.ABC):
+        @abc.abstractmethod
+        async def send(self, ctx, text):
+            raise NotImplementedError
+
+    class Adapter(Port):
+        async def send(self, ctx, *, text):
+            return None
+
+    found = port_method_problems(Adapter, Port)
+    assert any("wrong port signature" in item for item in found), found
+
+
+def test_a_network_at_layer_7_is_refused(tmp_path: Path) -> None:
+    """A network lives on layer 6. Layer 7 is the runtime."""
+    _network(tmp_path, "kx_conf_layer")
+    toml = tmp_path / "kx_conf_layer" / "module.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("layer = 6", "layer = 7", 1), encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_layer", "sample.network")
+    found = network_problems(module, installed)
+    assert any("layer 6" in item and "sample.network" in item for item in found), found
+
+
+def test_the_check_refuses_a_request_that_meets_the_stale_mark(tmp_path: Path) -> None:
+    """The check uses the same request-window rule as startup."""
+    _network(tmp_path, "kx_conf_window")
+    adapter = tmp_path / "kx_conf_window" / "adapters" / "network.py"
+    adapter.write_text(adapter.read_text(encoding="utf-8") + "\ntimeout_s = 60\n", encoding="utf-8")
+    module, installed = _load(tmp_path, "kx_conf_window", "sample.network")
+    found = network_problems(module, installed)
+    assert any("stale mark" in item for item in found), found
 
 
 def test_every_problem_of_a_broken_module_has_its_own_arabic(tmp_path: Path) -> None:

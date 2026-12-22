@@ -29,11 +29,17 @@ def test_the_check_uses_the_same_migration_order() -> None:
 
 
 def test_a_known_problem_has_arabic_and_a_remedy() -> None:
-    item = explain("river.network: no floors")
+    """The code carries the Arabic. A bare English sentence is not matched."""
+    from kazmax.kernel.diagnostics import note
+
+    item = explain(note("no_floors", "river.network: no floors"))
+    assert item.code == "no_floors"
     assert "no floors" in item.en
     assert "قواعد" in item.ar
     assert item.do_en
     assert item.do_ar
+    bare = explain("river.network: no floors")
+    assert bare.code == "unclassified"
 
 
 def _filled(dest: Path, kind: str) -> None:
@@ -385,7 +391,13 @@ PUBLIC_ACTIONS = ("""
     assert any(
         "brook.like" in item and "is not declared public or private" in item for item in found
     ), found
-    item = explain("brook.network: flow action brook.like is not declared public or private")
+    from kazmax.kernel.diagnostics import note
+
+    item = explain(note(
+        "is_not_declared_public_or_private",
+        "brook.network: flow action brook.like is not declared public or private",
+    ))
+    assert item.code == "is_not_declared_public_or_private"
     assert "علني" in item.ar and "خاص" in item.ar
     assert item.do_ar
 
@@ -612,7 +624,7 @@ def test_a_network_profile_that_enables_no_action_is_refused() -> None:
     from kazmax.kernel.i18n import Bilingual as B
     from kazmax.kernel.loader import find_modules
     from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.ports import Notice, Profile
     from kazmax.modules.profiles.services.profiles import examine
     from kazmax.testing.profiles import examine_profile
 
@@ -633,7 +645,16 @@ def test_a_network_profile_that_enables_no_action_is_refused() -> None:
     assert examine_profile(idle, {}, modules, registries) == [
         item.message.en for item in real
     ]
-    _real, resolved = examine(one(("x.approval.quote",)), {}, modules, registries)
+    _real, resolved = examine(
+        one(("x.network", "conversations.approval.reply")), {}, modules, registries,
+    )
+    assert resolved is None
+    bound = Profile(
+        "profiles.trial", B("Trial", "تجربة"), "1", "",
+        ("networks.x",), ("x.network", "conversations.approval.reply"), (), settings,
+        (Notice(B("X terms were read.", "قُرئت شروط إكس."), "docs/08-modules.md"),), (),
+    )
+    _real, resolved = examine(bound, {}, modules, registries)
     assert resolved is not None
 
 
@@ -944,6 +965,64 @@ def test_a_refusal_that_is_not_row_security_fails_the_check(tmp_path: Path) -> N
     assert "something other than row security" in checked.stdout
 
 
+def test_a_reassignment_refused_by_another_constraint_is_not_row_security(tmp_path: Path) -> None:
+    """A constraint on the tenant move is not the row-security policy.
+
+    The select policy would also refuse a new tenant, and it does so before a
+    table check runs. A before-update trigger names ``larch_keep_tenant``.
+    That error used to be swallowed, and the proof then said the policy held.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "larch")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    extra = (
+        "\ncreate function larch_keep_tenant() returns trigger language plpgsql as $$\n"
+        "begin\n"
+        "    if NEW.tenant_id is distinct from OLD.tenant_id then\n"
+        "        raise exception 'violates check constraint \"larch_keep_tenant\"';\n"
+        "    end if;\n"
+        "    return NEW;\n"
+        "end $$;\n"
+        "create trigger larch_keep_tenant before update of tenant_id on larch_notes\n"
+        "    for each row execute function larch_keep_tenant();\n"
+    )
+    sql_path.write_text(text + extra, encoding="utf-8", newline="\n")
+    checked = _checked(dest, "larch.network", "kazmax-larch-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "something other than row security" in checked.stdout
+    assert "larch_keep_tenant" in checked.stdout
+
+
+def test_a_permission_error_is_not_row_security(tmp_path: Path) -> None:
+    """42501 from a trigger is not the row-security policy.
+
+    The class is also used when a grant is missing. The policy's own refusal
+    names row-level security. A reassignment of the row's tenant has to be
+    refused, and the probe role has to insert a row for its own tenant.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "tern")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    other = "00000000-0000-7000-8000-0000000000c2"
+    sql_path.write_text(
+        sql_path.read_text(encoding="utf-8")
+        + "\ncreate function tern_refuse() returns trigger language plpgsql as $$\n"
+        "begin\n"
+        f"    if current_setting('kazmax.tenant_id', true) = '{other}' then\n"
+        "        raise exception 'not a policy' using errcode = '42501';\n"
+        "    end if;\n"
+        "    return NEW;\n"
+        "end $$;\n"
+        "create trigger tern_refuse before insert on tern_notes\n"
+        "    for each row execute function tern_refuse();\n",
+        encoding="utf-8",
+    )
+    checked = _checked(dest, "tern.network", "kazmax-tern-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "something other than row security" in checked.stdout
+
+
 def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeypatch) -> None:
     """Run the guide's own network and channel commands together.
 
@@ -1070,6 +1149,67 @@ def test_a_table_the_check_did_not_see_fails_it(tmp_path: Path) -> None:
     checked = _checked(dest, "moss.network", "kazmax-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "moss_more" in checked.stdout
+
+
+def test_a_table_in_another_schema_is_refused(tmp_path: Path) -> None:
+    """A table outside public is part of the inventory.
+
+    The review's failure: the catalogue read only public, so the checker
+    never established ownership or tenant isolation for the other schema.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "pike")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    sql_path.write_text(
+        sql_path.read_text(encoding="utf-8")
+        + "\ncreate schema pike_app;\n"
+        "create table pike_app.notes (\n"
+        "    id uuid primary key,\n"
+        "    tenant_id uuid not null\n"
+        ");\n"
+        "alter table pike_app.notes enable row level security;\n"
+        "alter table pike_app.notes force row level security;\n",
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "pike.network", "kazmax-pike-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "pike_app.notes" in checked.stdout
+    assert "unsupported application schema" in checked.stdout
+
+
+def test_a_view_is_an_unsupported_relation(tmp_path: Path) -> None:
+    """A view can show tenant rows. The supported kinds are tables only."""
+    dest = tmp_path / "network"
+    _copy(dest, "network", "reed")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    sql_path.write_text(
+        sql_path.read_text(encoding="utf-8")
+        + "\ncreate view reed_open as select tenant_id from reed_notes;\n",
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "reed.network", "kazmax-reed-network")
+    assert checked.returncode != 0, checked.stdout
+    assert "public.reed_open" in checked.stdout
+    assert "unsupported relation" in checked.stdout
+
+
+def test_an_unaccounted_relation_is_named() -> None:
+    """A supported table that no migration diff recorded is refused by name."""
+    from kazmax.testing.check import _Relation, _unaccounted, _unsupported
+
+    side = _Relation("public", "side", "r", "true|true")
+    found = _unaccounted(set(), {}, (side,))
+    assert found is not None and "unaccounted relation public.side" in found.en
+    held = _unaccounted(set(), {"dune.network": {"side"}}, (side,))
+    assert held is None
+    other = _Relation("pike_app", "notes", "r", "true|true")
+    refused = _unsupported(other, "pike.network")
+    assert refused is not None
+    assert "unsupported application schema pike_app.notes" in refused.en
+    view = _Relation("public", "reed_open", "v", "false|false")
+    refused_view = _unsupported(view, "reed.network")
+    assert refused_view is not None
+    assert "unsupported relation public.reed_open" in refused_view.en
 
 
 def test_an_accepted_arabic_title_is_not_rewritten(tmp_path: Path) -> None:

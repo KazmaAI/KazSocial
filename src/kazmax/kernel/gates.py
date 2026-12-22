@@ -17,6 +17,7 @@ import dataclasses
 import enum
 import hashlib
 import importlib
+import inspect
 import re
 import sys
 import types
@@ -27,7 +28,8 @@ from typing import Final
 
 from kazmax.kernel import KERNEL_PACKAGES
 from kazmax.kernel.loader import ModuleInfo, dependency_graph, find_loop
-from kazmax.kernel.manifest import ContractStatus
+from kazmax.kernel.diagnostics import note
+from kazmax.kernel.manifest import PLATFORM_LAYER, ContractStatus
 from kazmax.kernel.registry import table_owners
 from kazmax.kernel.sql import MIGRATIONS_DIR, migration_files, module_sql, table_bodies
 from kazmax.kernel.versions import KERNEL_VERSION, satisfies
@@ -134,6 +136,111 @@ def module_files(module: ModuleInfo, modules: Sequence[ModuleInfo]) -> list[tupl
             parts.pop()
         out.append((".".join([module.package, *parts]), path, path.name == "__init__.py"))
     return out
+
+
+_CRYPTO_HASHES = frozenset({
+    "sha512", "sha384", "sha3_256", "sha3_512", "blake2b", "blake2s", "new",
+    "pbkdf2_hmac", "scrypt",
+})
+_CRYPTO_NAME = (
+    "sign", "verify", "ed25519", "curve", "cipher", "encrypt", "decrypt",
+    "hmac", "mac", "nonce",
+)
+_CRYPTO_BITS = (ast.Mod, ast.LShift, ast.RShift, ast.BitAnd, ast.BitXor)
+_SECURITY_ADAPTERS = "kazmax.modules.security.adapters"
+
+
+def _crypto_int(node: ast.AST) -> int | None:
+    if isinstance(node, ast.Constant) and type(node.value) is int:
+        return node.value
+    return None
+
+
+def _crypto_call(node: ast.Call) -> tuple[str, str]:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id, ""
+    if isinstance(func, ast.Attribute):
+        base = func.value
+        if isinstance(base, ast.Name):
+            return base.id, func.attr
+    return "", ""
+
+
+def _crypto_primitive(node: ast.AST) -> bool:
+    """A function or class that both reads a key-sized int and does bit arithmetic."""
+    name = getattr(node, "name", "")
+    if not any(token in name.lower() for token in _CRYPTO_NAME):
+        return False
+    reads = False
+    bits = False
+    for child in ast.walk(node):
+        if isinstance(child, ast.BinOp) and type(child.op) in _CRYPTO_BITS:
+            bits = True
+        if not isinstance(child, ast.Call):
+            continue
+        func = child.func
+        if (
+            isinstance(func, ast.Attribute) and func.attr == "from_bytes"
+            and isinstance(func.value, ast.Name) and func.value.id == "int"
+        ):
+            reads = True
+    return reads and bits
+
+
+def _crypto_in_tree(tree: ast.AST, where: str) -> list[str]:
+    found: list[str] = []
+
+    def add(line: int, detail: str) -> None:
+        found.append(f"hand-written cryptography: {where}:{line} {detail}")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            base, attr = _crypto_call(node)
+            if (base, attr) in {("pow", ""), ("builtins", "pow")} and len(node.args) == 3:
+                add(node.lineno, "pow with a modulus")
+            elif base == "hmac" and attr == "digest":
+                add(node.lineno, "hmac.digest")
+        elif isinstance(node, ast.Attribute):
+            owner = node.value
+            if isinstance(owner, ast.Name) and owner.id == "hashlib" and node.attr in _CRYPTO_HASHES:
+                add(node.lineno, f"hashlib.{node.attr}")
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            base = _crypto_int(node.left)
+            exponent = _crypto_int(node.right)
+            if base is not None and exponent is not None and exponent >= 64:
+                add(node.lineno, f"power {exponent}")
+        elif isinstance(node, ast.Constant) and type(node.value) is int:
+            if node.value.bit_length() > 64:
+                add(node.lineno, "integer wider than 64 bits")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if _crypto_primitive(node):
+                add(node.lineno, f"{node.name} implements a primitive")
+    return found
+
+
+def crypto_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """Hand-written cryptography in a module's own files.
+
+    Tests may carry a published vector. The security adapters are the one
+    home of the ``cryptography`` package. Every other file calls a primitive;
+    it does not implement one.
+    """
+    out: list[str] = []
+    for module in modules:
+        for modname, path, _is_package in module_files(module, modules):
+            if not modname.startswith(module.package):
+                continue
+            if modname == _SECURITY_ADAPTERS or modname.startswith(_SECURITY_ADAPTERS + "."):
+                continue
+            if "tests" in path.parts:
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except (OSError, SyntaxError):
+                continue
+            out.extend(_crypto_in_tree(tree, modname))
+    return sorted(out)
 
 
 # -- rule 1: the kernel imports nothing from any module -------------------------
@@ -247,7 +354,10 @@ def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                 if root in allowed:
                     continue
                 if not in_adapters:
-                    out.append(f"{modname}:{line} imports {name}: outside packages only in adapters")
+                    out.append(note(
+                        "outside_packages_only_in_adapters",
+                        f"{modname}:{line} imports {name}: outside packages only in adapters",
+                    ))
                 elif eager:
                     out.append(f"{modname}:{line} imports {name} at import time")
                 elif root in homes and module.id not in homes[root]:
@@ -373,10 +483,188 @@ def request_window_problems(files: Mapping[str, str]) -> list[str]:
             guarded = True
         for line, value in _timeout_numbers(tree):
             if value >= IN_FLIGHT_S:
-                out.append(f"{name}:{line} timeout {value:g} meets the stale mark {IN_FLIGHT_S}")
+                out.append(note(
+                    "request_window",
+                    f"{name}:{line} timeout {value:g} meets the stale mark {IN_FLIGHT_S}",
+                ))
     if not guarded:
-        out.append("the pinned client does not refuse a request that meets the stale mark")
+        out.append(note(
+            "request_window",
+            "the pinned client does not refuse a request that meets the stale mark",
+        ))
     return sorted(out)
+
+
+def call_shape(func: object) -> tuple[tuple[object, ...], ...] | None:
+    """The calls *func* accepts: each parameter's name, kind and default."""
+    try:
+        signature = inspect.signature(func)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return tuple((item.name, item.kind, item.default) for item in signature.parameters.values())
+
+
+def same_call_shape(impl: object, original: object) -> bool:
+    """True when *impl* accepts the same calls as *original*."""
+    return call_shape(impl) == call_shape(original)
+
+
+_PORT_BASES = {"NetworkPort": "network", "ChannelPort": "channel"}
+_DECLARED_PLATFORMS = {
+    "NETWORKS": "network",
+    "CHANNELS": "channel",
+    "CHANNEL_CAPABILITIES": "channel",
+}
+
+
+def _base_name(node: ast.expr) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
+
+
+def _platform_kinds(module: ModuleInfo) -> set[str]:
+    """Network or channel, from a declaration or a port adapter. The id is not consulted.
+
+    The module that defines ``NetworkPort`` or ``ChannelPort`` is the port's
+    home. An adapter in that same tree is not a second platform.
+    """
+    declared: set[str] = set()
+    adapted: set[str] = set()
+    defines: set[str] = set()
+    root = module.path
+    if not root.is_dir():
+        return set()
+    for path in root.rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        for node in tree.body:
+            names: list[str] = []
+            if isinstance(node, ast.Assign):
+                names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                names = [node.target.id]
+            for name in names:
+                kind = _DECLARED_PLATFORMS.get(name)
+                if kind:
+                    declared.add(kind)
+            if isinstance(node, ast.ClassDef):
+                own = _PORT_BASES.get(node.name)
+                if own:
+                    defines.add(own)
+                for base in node.bases:
+                    kind = _PORT_BASES.get(_base_name(base))
+                    if kind:
+                        adapted.add(kind)
+    return declared | {kind for kind in adapted if kind not in defines}
+
+
+def platform_layer_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """A network or a channel on a layer other than :data:`PLATFORM_LAYER`.
+
+    A platform is a module that declares ``NETWORKS`` or ``CHANNELS`` (or
+    ``CHANNEL_CAPABILITIES``), or whose adapter subclasses ``NetworkPort`` or
+    ``ChannelPort``. The spelling of the module id does not decide it.
+    """
+    out = []
+    for module in modules:
+        if module.manifest.layer == PLATFORM_LAYER:
+            continue
+        for kind in sorted(_platform_kinds(module)):
+            out.append(note(
+                "platform_layer",
+                f"{module.id}: a {kind} is layer {PLATFORM_LAYER}, not {module.manifest.layer}",
+            ))
+    return out
+
+
+def module_adapters(module: ModuleInfo) -> list[type]:
+    """Adapter classes defined in *module*. The kernel does not import a platform."""
+    from kazmax.kernel.base import Adapter
+
+    found: list[type] = []
+    if not module.path.is_dir():
+        return found
+    for path in sorted(module.path.rglob("*.py")):
+        if path.name == "__init__.py" or "__pycache__" in path.parts:
+            continue
+        relative = path.relative_to(module.path).with_suffix("")
+        mod = importlib.import_module(module.package + "." + ".".join(relative.parts))
+        for obj in vars(mod).values():
+            if inspect.isclass(obj) and issubclass(obj, Adapter) and obj.__module__ == mod.__name__:
+                found.append(obj)
+    return found
+
+
+def collect_port_methods(
+    modules: Sequence[ModuleInfo], ports: Sequence[type],
+) -> list[tuple[str, object, object]]:
+    """``(label, implementation, port method)`` for adapters of *ports*.
+
+    Startup and the module check both pass this to :func:`readiness_problems`.
+    """
+    pairs: list[tuple[str, object, object]] = []
+    for module in modules:
+        classes = module_adapters(module)
+        for port in ports:
+            for cls in classes:
+                if not issubclass(cls, port):
+                    continue
+                for name in sorted(getattr(port, "__abstractmethods__", ())):
+                    impl = getattr(cls, name, None)
+                    original = getattr(port, name, None)
+                    if impl is None or original is None:
+                        continue
+                    pairs.append((f"{cls.__name__}.{name}", impl, original))
+    return pairs
+
+
+def testing_import_problems(root: Path) -> list[str]:
+    """Python under *root* outside ``kazmax/testing`` that imports ``kazmax.testing``."""
+    out: list[str] = []
+    base = root / "kazmax"
+    if not base.is_dir():
+        return out
+    for path in sorted(base.rglob("*.py")):
+        if "testing" in path.relative_to(base).parts:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            modules: list[str] = []
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                modules = [node.module]
+            for name in modules:
+                if name == "kazmax.testing" or name.startswith("kazmax.testing."):
+                    out.append(f"{path.relative_to(root)} imports {name}")
+    return sorted(out)
+
+
+def readiness_problems(
+    modules: Sequence[ModuleInfo],
+    port_methods: Sequence[tuple[str, object, object]] = (),
+) -> list[str]:
+    """What startup and the module check both refuse, without changing anything.
+
+    The request window, the platform layer and the call shape of each port
+    method. *port_methods* is ``(label, implementation, port method)``.
+    """
+    out = list(request_window_problems(request_timeout_files(modules)))
+    out.extend(platform_layer_problems(modules))
+    for label, impl, original in port_methods:
+        if not same_call_shape(impl, original):
+            out.append(note("wrong_port_signature", f"{label} wrong port signature"))
+    return sorted(set(out))
 
 
 def _calls_request_guard(tree: ast.AST) -> bool:
@@ -1089,11 +1377,12 @@ def _permit_construction_problems(modname: str, tree: ast.AST, *, allow: bool) -
         return []
     constructors = _constructor_names(tree)
     out = [
-        f"{modname}:{node.lineno} {_CREATE}"
+        note("creates_a_permit", f"{modname}:{node.lineno} {_CREATE}")
         for node in ast.walk(tree) if _is_construct_call(node, constructors)
     ]
     out.extend(
-        f"{modname}:{node.lineno} {_CREATE}" for node in _helper_construct_calls(tree, constructors)
+        note("creates_a_permit", f"{modname}:{node.lineno} {_CREATE}")
+        for node in _helper_construct_calls(tree, constructors)
     )
     return out
 

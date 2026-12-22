@@ -46,6 +46,27 @@ class XNetwork(Adapter, NetworkPort):
 
     option_id = "x.network"
 
+    @classmethod
+    def for_check(cls) -> dict[str, object]:
+        """A recording client for the check. It stays in the process and does not call X."""
+
+        class _Recorded:
+            async def reply_to_post(
+                self, ctx: Context, account_id: object, post: object, request: object,
+                *, effect_id: EffectId,
+            ) -> EffectResult:
+                del ctx, account_id, post, request
+                return EffectResult(Outcome.DONE, effect_id, external_id="sim-reply")
+
+            async def send_dm(
+                self, ctx: Context, account_id: object, person: object, message: object,
+                *, effect_id: EffectId,
+            ) -> EffectResult:
+                del ctx, account_id, person, message
+                return EffectResult(Outcome.DONE, effect_id, external_id="sim-dm")
+
+        return {"api": _Recorded()}
+
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
         remaining = None
         if self.config.get("database") is not None:

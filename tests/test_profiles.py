@@ -10,7 +10,7 @@ import pytest
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.loader import find_modules
 from kazmax.kernel.registry import registries_at_start
-from kazmax.modules.profiles.ports import Profile, ProfileRefused
+from kazmax.modules.profiles.ports import Notice, Profile, ProfileRefused
 from kazmax.modules.profiles.services.profiles import (
     apply_profile,
     examine,
@@ -224,8 +224,10 @@ _CORPORATE_OPTIONS = tuple(sorted((
 )))
 _GOVERNMENT_OPTIONS = tuple(sorted((
     *_CORPORATE_OPTIONS,
-    "governor.circuits", "privacy.legal_holds", "privacy.residency.enforce",
-    "privacy.retention.rules",
+    "governor.circuits", "privacy.residency.enforce",
+    "privacy.retention.set", "privacy.retention.sweep",
+    "privacy.legal_holds.place", "privacy.legal_holds.precedence",
+    "privacy.legal_holds.release",
 )))
 _OFF = (
     "networks.instagram", "networks.whatsapp", "networks.messenger",
@@ -444,6 +446,42 @@ def test_a_broken_extends_chain_is_refused() -> None:
     assert "profiles.absent" in found[0].message.ar
 
 
+def test_a_declared_action_without_a_binding_is_refused() -> None:
+    """A stub that only names ACTION_KINDS is not a running action."""
+    found, resolved = examine(
+        _profile(
+            modules=("networks.x",),
+            options_on=("x.network", "x.approval.quote"),
+            settings=(
+                ("governor.circuit.default", "closed"),
+                ("governor.public_approval", "required"),
+            ),
+            notices=(Notice(B("X terms were read.", "قُرئت شروط إكس."), "docs/08-modules.md"),),
+        ),
+        {}, _MODULES, _REGISTRIES,
+    )
+    assert resolved is None
+    assert "unbound_action" in _codes(_profile(
+        modules=("networks.x",),
+        options_on=("x.network", "x.approval.quote"),
+        settings=(
+            ("governor.circuit.default", "closed"),
+            ("governor.public_approval", "required"),
+        ),
+        notices=(Notice(B("X terms were read.", "قُرئت شروط إكس."), "docs/08-modules.md"),),
+    ))
+    assert any(item.code == "unbound_action" for item in found)
+
+
+def test_a_table_is_not_a_choice() -> None:
+    found, resolved = examine(
+        _profile(modules=("privacy",), options_on=("privacy.legal_holds",)),
+        {}, _MODULES, _REGISTRIES,
+    )
+    assert resolved is None
+    assert any(item.code == "table_off" for item in found), found
+
+
 def test_a_profile_that_turns_nothing_on_is_refused() -> None:
     found, resolved = examine(_profile(), {}, _MODULES, _REGISTRIES)
     assert resolved is None
@@ -462,14 +500,18 @@ def test_a_network_profile_must_set_the_circuit_and_the_approval() -> None:
     found, resolved = examine(
         _profile(
             modules=("networks.x",),
-            options_on=("x.approval.quote",),
+            options_on=("x.network", "conversations.approval.reply"),
             settings=(
                 ("governor.circuit.default", "closed"),
                 ("governor.public_approval", "required"),
             ),
+            notices=(Notice(
+                B("X terms were read.", "قُرئت شروط إكس."),
+                "docs/08-modules.md",
+            ),),
         ),
         {}, _MODULES, _REGISTRIES)
-    assert found == ()
+    assert found == (), [item.code for item in found]
     assert resolved is not None
     found, resolved = examine(
         _profile(
@@ -481,7 +523,7 @@ def test_a_network_profile_must_set_the_circuit_and_the_approval() -> None:
         ),
         {}, _MODULES, _REGISTRIES)
     assert resolved is None
-    assert [item.code for item in found] == ["network_action"]
+    assert "network_action" in [item.code for item in found]
 
 
 def test_an_email_is_a_declared_type_and_the_token_pattern_stays() -> None:

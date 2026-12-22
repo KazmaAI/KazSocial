@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import importlib
 import inspect
 import re
 from collections.abc import Sequence
 
+from kazmax.kernel.diagnostics import note, with_module
 from kazmax.kernel.gates import (
     import_problems, module_files, permit_problems, record_problems, sdk_problems, table_problems,
 )
@@ -79,12 +79,17 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
         built = build_registries(tuple(installed))
     except ConfigError as exc:
         built = None
-        out.extend(_acceptance_for(module.id, str(exc)))
+        out.extend(_acceptance_for(module.id, exc))
     if built is not None:
         out.extend(
             item for item in action_option_problems(built)
             if _action_option_involves(item, module.id)
         )
+    from kazmax.kernel.gates import crypto_problems
+
+    out.extend(
+        item for item in crypto_problems([module]) if module.package in item
+    )
     out.extend(kind_overlap_problems(module))
     out.extend(item for item in import_problems(installed) if item.startswith(module.package))
     out.extend(item for item in sdk_problems(installed) if item.startswith(module.package))
@@ -97,37 +102,34 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
                or item.startswith(tuple(f"{name}:" for name in _tables(module))))
     out.extend(_not_wired(module, installed))
     out.extend(_structure_problems(module, installed))
+    from kazmax.kernel.gates import readiness_problems
+
+    # Shapes are reported by port_method_problems. Startup passes them in.
+    out.extend(readiness_problems(installed))
     return out
 
 
-def _field_values(problem: str, name: str) -> list[str]:
-    """The comma-separated ids after ``name=`` in one diagnostic."""
-    marker = name + "="
-    start = problem.find(marker)
-    if start < 0:
+def _field_list(problem: str, name: str) -> list[str]:
+    """Ids passed on the diagnostic, not parsed out of its English."""
+    fields = getattr(problem, "fields", None)
+    if not isinstance(fields, dict):
         return []
-    token = problem[start + len(marker):].split(" ", 1)[0]
-    return [item for item in token.split(",") if item]
+    return [item for item in str(fields.get(name, "")).split(",") if item]
 
 
 def _action_option_involves(problem: str, module_id: str) -> bool:
     """True when *module_id* owns the action or claims it."""
     return (
         problem.startswith(f"{module_id}:")
-        or module_id in _field_values(problem, "owner")
-        or module_id in _field_values(problem, "claimant")
+        or module_id in _field_list(problem, "owner")
+        or module_id in _field_list(problem, "claimant")
     )
 
 
-def _acceptance_for(module_id: str, message: str) -> list[str]:
-    """Action-option lines from a refused registry build that name *module_id*."""
-    prefix = "The modules' declarations have problems: "
-    if message.startswith(prefix):
-        message = message[len(prefix):]
-    return [
-        part for part in message.split("; ")
-        if " owner=" in part and _action_option_involves(part, module_id)
-    ]
+def _acceptance_for(module_id: str, exc: BaseException) -> list[str]:
+    """Action-option problems from a refused registry build that name *module_id*."""
+    found = getattr(exc, "problems", ())
+    return [item for item in found if _action_option_involves(item, module_id)]
 
 
 def interaction_kinds(module: ModuleInfo) -> set[str]:
@@ -167,16 +169,9 @@ def _tables(module: ModuleInfo) -> set[str]:
 
 
 def _adapters(module: ModuleInfo) -> list[type[Adapter]]:
-    found: list[type[Adapter]] = []
-    for path in sorted(module.path.rglob("*.py")):
-        if path.name == "__init__.py":
-            continue
-        relative = path.relative_to(module.path).with_suffix("")
-        mod = importlib.import_module(module.package + "." + ".".join(relative.parts))
-        for obj in vars(mod).values():
-            if inspect.isclass(obj) and issubclass(obj, Adapter) and obj.__module__ == mod.__name__:
-                found.append(obj)
-    return found
+    from kazmax.kernel.gates import module_adapters
+
+    return module_adapters(module)
 
 
 def _option_index(installed: Sequence[ModuleInfo]) -> dict:
@@ -201,30 +196,37 @@ def _option_index(installed: Sequence[ModuleInfo]) -> dict:
 
 
 def port_method_problems(cls: type, port: type) -> list[str]:
-    """A missing port method, or one whose parameter names are not the port's."""
+    """A missing port method, or one that does not accept the port's calls."""
     import inspect
+
+    from kazmax.kernel.gates import same_call_shape
 
     out = []
     for name in sorted(getattr(port, "__abstractmethods__", ())):
         if name in getattr(cls, "__abstractmethods__", ()):
-            out.append(f"{cls.__name__} missing port method {name}")
+            out.append(note("missing_port_method", f"{cls.__name__} missing port method {name}"))
             continue
         impl = getattr(cls, name, None)
         original = getattr(port, name, None)
         if impl is None or original is None:
             continue
         if not inspect.iscoroutinefunction(impl):
-            out.append(f"{cls.__name__}.{name} is not async")
+            out.append(note("is_not_async", f"{cls.__name__}.{name} is not async"))
             continue
-        got = list(inspect.signature(impl).parameters.values())
-        want = list(inspect.signature(original).parameters.values())
-        if [p.name for p in got] != [p.name for p in want] or any(
-            mine.default is inspect.Parameter.empty
-            and theirs.default is not inspect.Parameter.empty
-            for mine, theirs in zip(got, want, strict=True)
-        ):
-            out.append(f"{cls.__name__}.{name} wrong port signature")
+        if not same_call_shape(impl, original):
+            out.append(note(
+                "wrong_port_signature", f"{cls.__name__}.{name} wrong port signature",
+            ))
     return out
+
+
+def collect_port_methods(modules: Sequence[ModuleInfo]) -> list[tuple[str, object, object]]:
+    """Port methods a network or channel adapter implements, for the readiness check."""
+    from kazmax.kernel.gates import collect_port_methods as collect
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
+
+    return collect(modules, (NetworkPort, ChannelPort))
 
 
 def _own_options(module: ModuleInfo) -> list[object]:
@@ -262,7 +264,7 @@ def _structure_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> 
     found = anchor_problems(by_id.values(), tables=schema_tables(tuple(installed)))
     for item in found:
         if item.split(":", 1)[0] in own_ids:
-            out.append(f"{module.id}: {item}")
+            out.append(with_module(module.id, item))
     return out
 
 
@@ -271,4 +273,4 @@ def _not_wired(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]
     options = _option_index(installed)
     out = adapter_registration_problems(classes, options)
     out.extend(stub_problems(classes, options, _permit_for_check))
-    return [f"{module.id}: {item}" for item in out]
+    return [with_module(module.id, item) for item in out]

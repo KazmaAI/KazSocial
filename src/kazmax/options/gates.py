@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 
+from kazmax.kernel.diagnostics import note
 from kazmax.kernel.base import is_pure
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.loader import find_builtin
@@ -348,7 +349,10 @@ def _pure_result_problems(cls: type, name: str, value: object) -> list[str]:
             if not isinstance(value, tuple) or any(
                 not isinstance(item, NetworkFloor) for item in value
             ):
-                return [f"{where}: did not return NetworkFloor per floor"]
+                return [note(
+                    "did_not_return_networkfloor",
+                    f"{where}: did not return NetworkFloor per floor",
+                )]
             declared = _floor_ids(cls)
             got = [item.id for item in value]
             if set(got) != declared or len(got) != len(set(got)):
@@ -403,11 +407,21 @@ def _config_keys(cls: type) -> set[str]:
 
 
 def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
-    """A recording client, plus every safe dependency this module reads."""
+    """A recording client, plus every safe dependency this module reads.
+
+    ``for_check`` on the class supplies the rest, such as the module's own
+    simulator. A key this function already set stays.
+    """
     config: dict[str, object] = {"http": http}
     for key in _config_keys(cls):
         if key in _SAFE_CONFIG:
             config[key] = _SAFE_CONFIG[key]
+    supply = getattr(cls, "for_check", None)
+    if callable(supply):
+        found = supply()
+        if isinstance(found, dict):
+            for key, value in found.items():
+                config.setdefault(key, value)
     return config
 
 
@@ -597,11 +611,317 @@ def _webhook_problems(
             if inspect.isawaitable(result):
                 result = loop.run_until_complete(result)
         except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
-            out.append(f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}")
+            out.append(note(
+                "webhook_raised",
+                f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
+            ))
             continue
         if result is True:
             out.append(f"{where}.verify_webhook: accepted a webhook that was not signed")
     return out
+
+
+def _signed_fixture(cls: type) -> dict[str, object] | None:
+    """The module's own signed webhook, from ``fixtures.SIGNED_WEBHOOK``.
+
+    A timestamp is not required here. The caller asks for one, or for the
+    page that says the platform sends none.
+    """
+    package = cls.__module__.split(".adapters.", 1)[0]
+    name = package + ".fixtures"
+    try:
+        source = importlib.import_module(name)
+    except ImportError as exc:
+        if isinstance(exc, ModuleNotFoundError) and exc.name == name:
+            return None
+        return None
+    found = getattr(source, "SIGNED_WEBHOOK", None)
+    if not isinstance(found, dict):
+        return None
+    secret = found.get("secret")
+    body = found.get("body")
+    headers = found.get("headers")
+    if not isinstance(secret, str) or not secret:
+        return None
+    if not isinstance(body, (bytes, bytearray)) or not body:
+        return None
+    if not isinstance(headers, dict):
+        return None
+    return found
+
+
+def _https_page(value: object) -> str:
+    """A page URL, or '' when *value* is not one."""
+    if isinstance(value, str) and value.startswith("https://") and len(value) > len("https://"):
+        return value
+    return ""
+
+
+def _pure_refusal(method: object) -> bool:
+    """True when *method* only deletes names and returns False.
+
+    That is the pure stub. It has no signature to prove. A method that calls
+    anything else is a verifier.
+    """
+    try:
+        source = textwrap.dedent(inspect.getsource(method))
+        tree = ast.parse(source)
+    except (OSError, TypeError, SyntaxError):
+        return False
+    fn = tree.body[0] if tree.body else None
+    if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    body = [
+        node for node in fn.body
+        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    ]
+    if not body:
+        return False
+    for node in body[:-1]:
+        if not isinstance(node, ast.Delete):
+            return False
+    last = body[-1]
+    return (
+        isinstance(last, ast.Return)
+        and isinstance(last.value, ast.Constant)
+        and last.value.value is False
+    )
+
+
+def _other_secret(found: dict[str, object], secret: str) -> str:
+    """A different secret of the same shape. Appending ``x`` breaks hex and base64."""
+    given = found.get("wrong_secret")
+    if isinstance(given, str) and given and given != secret:
+        return given
+    if re.fullmatch(r"[0-9a-fA-F]{2,}", secret):
+        last = secret[-1]
+        return secret[:-1] + ("0" if last.lower() != "0" else "1")
+    import base64
+
+    try:
+        raw = base64.b64decode(secret, validate=True)
+    except (ValueError, TypeError):
+        raw = b""
+    if raw and base64.b64encode(raw).decode("ascii").rstrip("=") == secret.rstrip("="):
+        flipped = bytes([raw[0] ^ 0x01]) + raw[1:]
+        return base64.b64encode(flipped).decode("ascii")
+    last = secret[-1]
+    return secret[:-1] + ("y" if last != "y" else "z")
+
+
+def _invoke(loop: asyncio.AbstractEventLoop, method: object, values: dict[str, object]) -> object:
+    """Call *method* with the values it declares. A missing name is omitted when it has a default."""
+    args: list[object] = []
+    kwargs: dict[str, object] = {}
+    for p in inspect.signature(method).parameters.values():  # type: ignore[arg-type]
+        if p.name == "self":
+            continue
+        if p.name not in values:
+            if p.default is inspect.Parameter.empty:
+                args.append(None)
+            continue
+        value = values[p.name]
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            args.append(value)
+        elif p.kind is p.KEYWORD_ONLY:
+            kwargs[p.name] = value
+    result = method(*args, **kwargs)  # type: ignore[operator]
+    if inspect.isawaitable(result):
+        result = loop.run_until_complete(result)
+    return result
+
+
+def _prepare_webhook(method: object, secret: str, timestamp: str, *, stale: bool) -> None:
+    """Put the fixture's secret and clock on the adapter. The clock is the fixture's, or far from it."""
+    inst = getattr(method, "__self__", None)
+    config = getattr(inst, "config", None)
+    if not isinstance(config, dict):
+        return
+    config["secret"] = secret
+    if not timestamp:
+        return
+    try:
+        moment = int(timestamp)
+    except ValueError:
+        moment = 0
+    config["now"] = moment + 10_000 if stale else moment
+
+
+def _parsed_ids(
+    loop: asyncio.AbstractEventLoop, method: object, headers: dict, body: bytes,
+) -> list[str] | None:
+    """External ids from ``receive`` or ``parse_webhook``. None when the adapter has neither."""
+    inst = getattr(method, "__self__", None)
+    parse = getattr(inst, "receive", None)
+    if parse is None:
+        parse = getattr(inst, "parse_webhook", None)
+    if not callable(parse):
+        return None
+    result = _invoke(loop, parse, {"headers": headers, "body": body, "query": {}})
+    if not isinstance(result, tuple):
+        return []
+    return [str(getattr(item, "external_id", "")) for item in result]
+
+
+def _signed_webhook_problems(
+    loop: asyncio.AbstractEventLoop, method: object, where: str, cls: type,
+) -> list[str]:
+    """A wired verifier accepts the module's own signature and parses that event.
+
+    The fixture names the secret, the body and the headers. It names a timestamp,
+    or ``no_timestamp`` as the page that says the platform sends none. Without
+    that page the check does not skip the stale case. ``no_body_binding`` is the
+    page that says the body is not signed. ``wrong_secret`` is another secret of
+    the same shape. A pure ``return False`` on a built-in method is not a verifier.
+    """
+    found = _signed_fixture(cls)
+    if found is None:
+        if not _outside_adapter(cls) and _pure_refusal(method):
+            return []
+        return [f"{where}.verify_webhook: no signed webhook fixture"]
+    secret = str(found["secret"])
+    body = bytes(found["body"])  # type: ignore[arg-type]
+    headers = dict(found["headers"])  # type: ignore[arg-type]
+    timestamp = found.get("timestamp")
+    has_time = isinstance(timestamp, str) and bool(timestamp)
+    page = _https_page(found.get("no_timestamp"))
+    if not has_time and not page:
+        return [
+            f"{where}.verify_webhook: names no timestamp and does not say "
+            "the platform sends none"
+        ]
+    when = str(timestamp) if has_time else ""
+    out: list[str] = []
+
+    def call(body: bytes, secret: str, headers: dict, *, stale: bool = False) -> object:
+        _prepare_webhook(method, secret, when, stale=stale)
+        return _invoke(loop, method, {
+            "headers": headers, "body": body, "secret": secret, "query": {},
+        })
+
+    try:
+        accepted = call(body, secret, headers)
+    except Exception as exc:  # noqa: BLE001 - a verifier answers, it does not raise
+        return [note(
+            "webhook_raised",
+            f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
+        )]
+    if type(accepted) is not bool:
+        out.append(f"{where}.verify_webhook: did not return a boolean")
+    elif accepted is not True:
+        out.append(f"{where}.verify_webhook: rejected its signed webhook")
+    try:
+        if not _https_page(found.get("no_body_binding")):
+            if call(body + b" ", secret, headers) is not False:
+                out.append(f"{where}.verify_webhook: accepted an altered webhook body")
+        if call(body, _other_secret(found, secret), headers) is not False:
+            out.append(f"{where}.verify_webhook: accepted a webhook signed with the wrong secret")
+        if has_time and call(body, secret, headers, stale=True) is not False:
+            out.append(f"{where}.verify_webhook: accepted a stale webhook")
+    except Exception as exc:  # noqa: BLE001 - a refusal is false, not an exception
+        out.append(note(
+            "webhook_raised",
+            f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
+        ))
+    expected = found.get("external_id")
+    if isinstance(expected, str) and expected:
+        parsed = _parsed_ids(loop, method, headers, body)
+        if parsed is None or expected not in parsed:
+            out.append(f"{where}.verify_webhook: did not parse the signed event")
+    return out
+
+
+def _annotated_return(cls: type, name: str) -> object:
+    """The port's declared return, walking past an override that declares none."""
+    import typing
+
+    for base in cls.__mro__:
+        func = base.__dict__.get(name)
+        if isinstance(func, (staticmethod, classmethod)):
+            func = func.__func__
+        if not callable(func):
+            continue
+        notes = getattr(func, "__annotations__", {})
+        if "return" not in notes:
+            continue
+        try:
+            return typing.get_type_hints(func).get("return", inspect.Signature.empty)
+        except Exception:  # noqa: BLE001 - an unresolved note is still a name
+            raw = notes["return"]
+            if raw is None or raw == "None":
+                return type(None)
+            return raw if isinstance(raw, (type, str)) else inspect.Signature.empty
+    return inspect.Signature.empty
+
+
+def _result_label(expected: object) -> str:
+    """A short name for a return annotation."""
+    import types
+    import typing
+
+    if expected is type(None):
+        return "None"
+    name = getattr(expected, "__name__", None)
+    if isinstance(name, str) and name:
+        return name
+    origin = typing.get_origin(expected)
+    if origin is typing.Union or origin is types.UnionType:
+        return " | ".join(_result_label(item) for item in typing.get_args(expected))
+    if isinstance(expected, str) and expected:
+        return expected
+    return "the port result"
+
+
+def _result_matches(result: object, expected: object) -> bool:
+    """Whether *result* is the port's declared return type."""
+    import types
+    import typing
+
+    if expected is type(None) or expected is None:
+        return result is None
+    if isinstance(expected, str):
+        head = expected.split("[", 1)[0].split("|", 1)[0].strip()
+        return type(result).__name__ == head
+    origin = typing.get_origin(expected)
+    if origin is typing.Union or origin is types.UnionType:
+        return any(_result_matches(result, item) for item in typing.get_args(expected))
+    if isinstance(origin, type):
+        return isinstance(result, origin)
+    if isinstance(expected, type):
+        return isinstance(result, expected)
+    return result is not None
+
+
+def _expects_sent_message(expected: object) -> bool:
+    """True when the port says the result is a sent message."""
+    import types
+    import typing
+
+    if expected == "SentMessage" or getattr(expected, "__name__", "") == "SentMessage":
+        return True
+    origin = typing.get_origin(expected)
+    if origin is typing.Union or origin is types.UnionType:
+        return any(_expects_sent_message(item) for item in typing.get_args(expected))
+    return False
+
+
+def _wired_result_problems(where: str, name: str, cls: type, result: object) -> list[str]:
+    """A wired method returns the port's type. A sent message has an external id."""
+    expected = _annotated_return(cls, name)
+    if expected is inspect.Signature.empty:
+        if result is None:
+            return [f"{where}.{name}: a wired method returned nothing"]
+        return []
+    if not _result_matches(result, expected):
+        got = "nothing" if result is None else type(result).__name__
+        label = _result_label(expected)
+        return [f"{where}.{name}: a wired method returned {got}, not {label}"]
+    if not _expects_sent_message(expected):
+        return []
+    external = getattr(result, "external_id", None)
+    if isinstance(external, str) and external.strip():
+        return []
+    return [f"{where}.{name}: a wired method returned SentMessage without an external id"]
 
 
 def stub_problems(
@@ -614,8 +934,10 @@ def stub_problems(
     recording HTTP client and the safe config keys its module reads, and with
     present arguments, so a send is reachable. A stub raises ``NotWired`` for
     its option id and does not call HTTP first. A method whose own option is
-    wired, or whose class option is wired, may return. A request recorded
-    before ``NotWired`` is a problem either way.
+    wired, or whose class option is wired, returns the port's result type.
+    A sent message carries a non-empty external id. A request recorded
+    before ``NotWired`` is a problem either way. A method that is not wired
+    may still raise ``NotWired``.
     """
     out = []
     loop = asyncio.new_event_loop()
@@ -678,8 +1000,15 @@ def stub_problems(
                         out.extend(_pure_result_problems(cls, name, result))
                         if name == "verify_webhook":
                             out.extend(_webhook_problems(loop, method, where, issue))
+                            if wired:
+                                out.extend(_signed_webhook_problems(loop, method, where, cls))
                     elif not wired:
-                        out.append(f"{where}.{name}: returned instead of raising NotWired")
+                        out.append(note(
+                            "returned_instead_of_raising_notwired",
+                            f"{where}.{name}: returned instead of raising NotWired",
+                        ))
+                    else:
+                        out.extend(_wired_result_problems(where, name, cls, result))
     finally:
         loop.close()
     return out
@@ -834,7 +1163,10 @@ def outside_package_problems(sources: dict[str, tuple[str, bool]],
                 continue
             home = homes.get(root)
             if not in_adapters:
-                out.append(f"{modname}:{line} imports {name}: outside packages only in adapters")
+                out.append(note(
+                    "outside_packages_only_in_adapters",
+                    f"{modname}:{line} imports {name}: outside packages only in adapters",
+                ))
             elif home and not (modname == home or modname.startswith(home + ".")):
                 out.append(f"{modname}:{line} imports {name}: only {home} may use it")
     return out

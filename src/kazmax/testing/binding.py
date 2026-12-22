@@ -2,9 +2,8 @@
 
 The arguments are the port's own types, with realistic values. A module cannot
 recognise the check by a stand-in type. A result that is not the port's result
-is a problem. ``NotWired`` from a stub is not, and neither is an exception
-from inside a wired method: that method still has to work, which is a separate
-check.
+is a problem. ``NotWired`` from a method that is not wired is not. A wired
+method has to finish: an exception names the action and the method.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ import inspect
 from collections.abc import Sequence
 from datetime import datetime, timezone
 
+from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
@@ -28,6 +28,15 @@ _ROLE_NAMES = {
     "new": ("ctx", "permit", "account_id", "content"),
     "external": ("ctx", "permit", "account_id", "external_id"),
 }
+
+
+def _binds(fn: object, arguments: tuple[object, ...]) -> bool:
+    """Whether *arguments* match *fn*. The decision is the signature, not an error's text."""
+    try:
+        inspect.signature(fn).bind(*arguments)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _role_fits(role: str, names: tuple[str, ...]) -> bool:
@@ -64,6 +73,32 @@ def _config() -> dict[str, object]:
         "now": 1_700_000_000,
         "timeout_s": 10.0,
     }
+
+
+def _config_for(modules: Sequence[ModuleInfo]) -> dict[str, object]:
+    """The recording client, plus what each module supplies for its wired methods.
+
+    An adapter offers ``for_check``. The check keeps its own client and fills
+    only the keys the module adds, such as its simulator. The same dict is
+    what ``build_registry`` passes to every adapter.
+    """
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
+    from kazmax.testing.support import adapter_subclasses
+
+    config = _config()
+    for module in modules:
+        for port in (NetworkPort, ChannelPort):
+            for cls in adapter_subclasses(module, port):
+                supply = getattr(cls, "for_check", None)
+                if not callable(supply):
+                    continue
+                found = supply()
+                if not isinstance(found, dict):
+                    continue
+                for key, value in found.items():
+                    config.setdefault(key, value)
+    return config
 
 
 class _Database:
@@ -103,7 +138,8 @@ class _Guard:
 
                 if not (isinstance(result, EffectResult) and result.outcome is Outcome.REFUSED):
                     self._note(
-                        f"{name} accepted a permit that does not cover the call ({self.refusing})"
+                        f"{name} accepted a permit that does not cover the call ({self.refusing})",
+                        "accepted_a_permit_that_does_not_cover",
                     )
             self._check(name, result)
             return result
@@ -116,22 +152,34 @@ class _Guard:
 
         if name == "fetch_new":
             if not isinstance(result, FetchResult):
-                self._note(f"{name} returned {type(result).__name__}, not FetchResult")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not FetchResult",
+                    "not_fetchresult",
+                )
             elif any(not isinstance(item, ReceivedInteraction) for item in result.interactions):
-                self._note(f"{name} returned {type(result).__name__}, not FetchResult")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not FetchResult",
+                    "not_fetchresult",
+                )
             return
         if name in {"receive", "conversation"}:
             if not isinstance(result, tuple) or any(
                 not isinstance(item, ReceivedInteraction) for item in result
             ):
-                self._note(f"{name} returned {type(result).__name__}, not the port result")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not the port result",
+                    "a_wired_method_returned",
+                )
             return
         if name in self._actions:
             if not isinstance(result, EffectResult):
-                self._note(f"{name} returned {type(result).__name__}, not EffectResult")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not EffectResult",
+                    "not_effectresult",
+                )
 
-    def _note(self, text: str) -> None:
-        item = f"{self._module_id}: {text}"
+    def _note(self, text: str, code: str) -> None:
+        item = coded(code, f"{self._module_id}: {text}")
         if item not in self._sink:
             self._sink.append(item)
 
@@ -163,7 +211,7 @@ def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object] | str:
     modules = tuple(installed)
     try:
         registries = build_registries(modules)
-        registry = build_registry(modules, registries, _config())
+        registry = build_registry(modules, registries, _config_for(modules))
     except ConfigError as exc:
         return str(exc)
     return registries, registry
@@ -278,7 +326,9 @@ def _action_problems(
         try:
             registries.get(RegistryKind.ACTION_KINDS, action)  # type: ignore[attr-defined]
         except KeyError:
-            out.append(f"{module.id}: {action} is not an action kind")
+            out.append(coded(
+                "is_not_an_action_kind_2", f"{module.id}: {action} is not an action kind",
+            ))
         fn = getattr(adapter, method, None)
         if fn is None:
             out.append(f"{module.id}: {method} is not on the adapter")
@@ -291,8 +341,31 @@ def _action_problems(
         ready.append((action, method, role))
     for action in _executable_actions(module, registries):
         if action not in seen:
-            out.append(f"{module.id}: {action} has no binding")
+            out.append(coded("no_binding", f"{module.id}: {action} has no binding"))
     return ready
+
+
+def _method_is_wired(adapter: object, name: str, registries: object) -> bool:
+    """True when this method's option is wired, or the class option is."""
+    from kazmax.kernel.options import Option, Status
+    from kazmax.kernel.registry import RegistryKind
+    from kazmax.options.gates import _method_wired
+
+    options: dict[str, Option] = {}
+    for entry in getattr(registries, "entries", ()):
+        kind = getattr(entry, "kind", None)
+        value = getattr(entry, "value", None)
+        if kind is RegistryKind.OPTIONS and isinstance(value, Option):
+            options[entry.id] = value
+    cls = type(adapter)
+    opt = options.get(getattr(cls, "option_id", ""))
+    class_wired = opt is not None and opt.status is Status.WIRED
+    return _method_wired(cls, name, options, class_wired)
+
+
+def _wired_failure(module_id: str, action: str, method: str, exc: BaseException) -> str:
+    """One line naming the action, the method and the exception."""
+    return f"{module_id}: {action} {method} a wired method raised {type(exc).__name__}"
 
 
 def _load_anchor(anchor: str) -> object:
@@ -353,6 +426,9 @@ async def _drive(
     conversations = _Conversations(account, registries)
     host = Host(guarded, conversations, _Flows())
     mode = guarded.intake(network_id)
+    fetch = getattr(adapter, "fetch_new", None)
+    if mode != "webhook" and (fetch is None or not _binds(fetch, (ctx, account.id, None))):
+        out.append(f"{module.id}: fetch_new does not accept the intake call")
     for variant in (0, 1):
         conversations.variant = variant
         try:
@@ -366,11 +442,9 @@ async def _drive(
                 await host.poll(ctx, account.id)
         except NotWired:
             pass
-        except AttributeError:
-            if not any("fetch_new returned" in item for item in out):
-                out.append(f"{module.id}: fetch_new returned its own type, not FetchResult")
         except Exception:
-            # stub_problems reports a wired method that raises. The drive must not abort.
+            # An unwired fetch may raise NotWired, which is handled above.
+            # The drive still runs the module's own actions.
             pass
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
@@ -394,22 +468,32 @@ async def _drive(
                 tenant, action, network_id, str(account.id), str(interaction.id),
                 content_digest(content.text),
             )
+            wired = _method_is_wired(adapter, method, registries)
             covered = None
+            fn = getattr(adapter, method, None)
+            arguments = tuple(object() for _ in _ROLE_NAMES.get(role, ()))
+            if fn is None or not arguments or not _binds(fn, arguments):
+                out.append(f"{module.id}: {method} does not match role {role}")
+                continue
             try:
                 covered = await perform_network(
                     guard, method, role, ctx, permit, interaction, interaction.person_id,
                     content, conversations,
                 )
-            except NotWired:
-                pass
+            except NotWired as exc:
+                if wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
             except PolicyRefused as exc:
                 if getattr(exc, "policy_id", "") == "runtime.dispatch":
                     out.append(f"{module.id}: {method} is not on the adapter")
+                elif wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
             except TypeError as exc:
-                if "positional" in str(exc) or "argument" in str(exc):
-                    out.append(f"{module.id}: {method} does not match role {role}")
-            except Exception:
-                pass
+                if wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
+            except Exception as exc:
+                if wired:
+                    out.append(_wired_failure(module.id, action, method, exc))
             if isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE:
                 out.append(
                     f"{module.id}: {method} does not complete against its own simulator "

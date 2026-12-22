@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from kazmax.kernel.diagnostics import note
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo, find_modules
@@ -113,6 +114,57 @@ class Registries:
             if entry.kind is kind and entry.id == entry_id:
                 return entry
         raise KeyError(f"{kind.value} id {entry_id!r}")
+
+
+def unbound_action_sentences(
+    option_ids: Sequence[str], modules: Sequence[ModuleInfo], registries: Registries,
+) -> list[str]:
+    """An outward network action the profile turns on, and no module binds.
+
+    A governor approval is an option of a module that declares no network,
+    anchored at ``ACTION_KINDS``. The registries must declare that action.
+    A binding is not required. The option id's spelling is not read.
+    """
+    bound: set[str] = set()
+    for module in modules:
+        try:
+            kinds = importlib.import_module(f"{module.package}.kinds")
+        except ImportError:
+            continue
+        for item in getattr(kinds, "ACTION_METHODS", ()) or ():
+            if isinstance(item, tuple) and item:
+                bound.add(str(item[0]))
+    networks = {
+        entry.module for entry in registries.entries if entry.kind is RegistryKind.NETWORKS
+    }
+    offered = {
+        entry.id for entry in registries.entries
+        if entry.kind in (RegistryKind.PUBLIC_ACTIONS, RegistryKind.PRIVATE_ACTIONS)
+    }
+    declared = {
+        entry.id for entry in registries.entries if entry.kind is RegistryKind.ACTION_KINDS
+    }
+    found: list[str] = []
+    for option_id in option_ids:
+        try:
+            option = registries.get(RegistryKind.OPTIONS, option_id)
+        except KeyError:
+            continue
+        action = str(getattr(option.value, "action", "") or "")
+        if not action:
+            continue
+        anchor = str(getattr(option.value, "anchor", ""))
+        if option.module not in networks and "ACTION_KINDS" in anchor:
+            if action not in declared:
+                found.append(f"An action has no binding: '{option_id}'.")
+            continue
+        outward = (
+            action in offered or option_id in offered
+            or (option.module in networks and (action in declared or option_id in declared))
+        )
+        if outward and action not in bound:
+            found.append(f"An action has no binding: '{option_id}'.")
+    return found
 
 
 def _single_kind_files() -> frozenset[str]:
@@ -215,10 +267,14 @@ def action_option_problems(registries: object) -> list[str]:
         elif len(found) > 1 or found[0][1] != owner:
             claimants = ",".join(sorted({item[1] for item in found}))
             names = ",".join(sorted(item[0] for item in found))
-            out.append(
+            out.append(note(
+                "action_claimed",
                 f"{owner}: action kind {action} owner={owner} "
-                f"claimant={claimants} options={names}"
-            )
+                f"claimant={claimants} options={names}",
+                owner=owner,
+                claimant=claimants,
+                options=names,
+            ))
     for action, found in sorted(claims.items()):
         if action not in kinds:
             for option_id, module_id in found:
@@ -255,7 +311,10 @@ def build_registries(modules: Sequence[ModuleInfo],
     """Every declaration of *modules*; ``ConfigError`` when any of them has a problem."""
     problems = registry_problems(modules, legacy_ids or {})
     if problems:
-        raise ConfigError("The modules' declarations have problems: " + "; ".join(problems))
+        raise ConfigError(
+            "The modules' declarations have problems: " + "; ".join(problems),
+            tuple(problems),
+        )
     entries = []
     for module in modules:
         items, _ = declarations(module)
@@ -265,7 +324,8 @@ def build_registries(modules: Sequence[ModuleInfo],
     acceptance = action_visibility_problems(built) + action_option_problems(built)
     if acceptance:
         raise ConfigError(
-            "The modules' declarations have problems: " + "; ".join(acceptance)
+            "The modules' declarations have problems: " + "; ".join(acceptance),
+            tuple(acceptance),
         )
     return built
 

@@ -140,10 +140,14 @@ def test_every_adapter_option_is_anchored_to_its_class() -> None:
 
 
 def _impure_stubs(source: str, wired: set[str] | None = None) -> list[str]:
-    """Methods of Adapter subclasses whose body is anything but ``self._not_wired()``."""
+    """Methods of a module-level class whose body is anything but ``self._not_wired()``.
+
+    A class nested in a method, such as the check's recording client, is not an
+    adapter stub.
+    """
     out = []
     wired = wired or set()
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.parse(source).body:
         if not isinstance(node, ast.ClassDef):
             continue
         option_id = ""

@@ -55,6 +55,7 @@ class _Db:
         refuse_text_under_tombstone: bool = True,
         enums: tuple[str, ...] = (), foreign_keys: tuple[str, ...] = (),
         checks: tuple[str, ...] = (), reject: tuple[str, ...] = (),
+        unique: tuple[str, ...] = (), clear_all_accounts: bool = False,
     ) -> None:
         self.columns = ("id", "tenant_id", "account_id", "external_id", *columns)
         self.content = columns
@@ -70,10 +71,14 @@ class _Db:
         self.foreign_keys = foreign_keys
         self.checks = checks
         self.reject = reject
+        self.unique = unique
+        self.clear_all_accounts = clear_all_accounts
         self.rows = {
             ROW: {
                 "id": ROW, "tenant_id": TENANT, "account_id": ACCOUNT,
-                "external_id": "seed", **{name: "seed" for name in columns},
+                "external_id": "seed",
+                **{name: "seed" for name in columns},
+                **{name: "seed-ref" for name in unique},
             },
         }
         self.tombstones: dict[str, dict[str, str]] = {}
@@ -84,8 +89,10 @@ class _Db:
             kinds = {
                 "id": "uuid", "tenant_id": "uuid", "account_id": "uuid",
                 "external_id": "text", **{name: "text" for name in self.content},
+                **{name: "uuid" for name in self.unique},
             }
-            return "\n".join(f"{name}|{kinds[name]}" for name in self.columns)
+            names = list(self.columns) + [name for name in self.unique if name not in self.columns]
+            return "\n".join(f"{name}|{kinds[name]}" for name in names)
         if "pg_attribute" in text and "pg_type" in text:
             return "\n".join(
                 f"{name}|{'e' if name in self.enums else 'b'}" for name in self.columns
@@ -94,6 +101,8 @@ class _Db:
             return "\n".join(self.checks)
         if "pg_constraint" in text and "contype = 'f'" in text:
             return "\n".join(self.foreign_keys)
+        if "indisunique" in text:
+            return "\n".join(self.unique)
         if text.startswith("select id::text"):
             for row in self.rows.values():
                 if row["tenant_id"] == TENANT:
@@ -101,6 +110,8 @@ class _Db:
             return ""
         if text.startswith("select '|'"):
             return self._read_cell(text)
+        if text.startswith("insert into conv_accounts"):
+            return ""
         if text.startswith("insert into conv_network_deletions"):
             self._insert_tombstone(text)
             return ""
@@ -153,7 +164,8 @@ class _Db:
 
     def _clear(self, external_id: str) -> None:
         for row in self.rows.values():
-            if row["external_id"] != external_id or row["account_id"] != ACCOUNT:
+            same_account = row["account_id"] == ACCOUNT or self.clear_all_accounts
+            if row["external_id"] != external_id or not same_account:
                 continue
             for name in self.clear:
                 row[name] = ""
@@ -172,6 +184,9 @@ class _Db:
         for name, value in made.items():
             if name in self.content and value in self.reject:
                 raise RuntimeError("check constraint rejects the value")
+        for name in self.unique:
+            if any(other.get(name) == made.get(name) for other in self.rows.values()):
+                raise RuntimeError("duplicate key value")
         active = [
             item for item in self.tombstones.values()
             if not item["lifted_at"] and item["external_id"] == made["external_id"]
@@ -317,13 +332,290 @@ def test_a_closed_list_column_is_not_a_content_copy(tmp_path: Path) -> None:
     assert prove_deletion(db.run, module, TENANT, ACCOUNT) == []
 
 
-def test_an_enum_or_a_foreign_key_is_not_a_content_copy(tmp_path: Path) -> None:
-    db = _Db(
-        ("body", "state", "kind_id"), clear=("body",),
-        enums=("state",), foreign_keys=("kind_id",),
-    )
-    module = _module(tmp_path, ("body", "state", "kind_id"))
+def test_an_enum_is_not_a_content_copy(tmp_path: Path) -> None:
+    """An enum is a closed list. A foreign key is not an exemption by itself."""
+    db = _Db(("body", "state"), clear=("body",), enums=("state",))
+    module = _module(tmp_path, ("body", "state"))
     assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_a_foreign_key_text_column_is_still_a_content_copy(tmp_path: Path) -> None:
+    db = _Db(("body", "kind_id"), clear=("body",), foreign_keys=("kind_id",))
+    module = _module(tmp_path, ("body", "kind_id"))
+    tables = content_tables(db.run, module)
+    assert tables == [("sample_notes", ("body", "kind_id"))], tables
+
+
+def test_a_ref_suffix_is_still_a_content_copy(tmp_path: Path) -> None:
+    """A column named message_ref is text. The name does not exempt it."""
+    db = _Db(("body", "message_ref"), clear=("body",))
+    module = _module(tmp_path, ("body", "message_ref"))
+    tables = content_tables(db.run, module)
+    assert tables == [("sample_notes", ("body", "message_ref"))], tables
+    found = prove_deletion(db.run, module, TENANT, ACCOUNT)
+    assert any("message_ref" in item for item in found), found
+
+
+def test_a_secret_uri_check_is_not_a_content_copy(tmp_path: Path) -> None:
+    """A CHECK that limits a reference to secret:// is an exemption."""
+    db = _Db(
+        ("body", "signing_secret_ref"), clear=("body",),
+        checks=("CHECK (signing_secret_ref like 'secret://%')",),
+    )
+    module = _module(tmp_path, ("body", "signing_secret_ref"))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_a_check_does_not_exempt_a_column_it_does_not_force(tmp_path: Path) -> None:
+    """A conjunct on another column does not exempt body.
+
+    ``CHECK (body is not null and ref like 'secret://%')`` names body and
+    still stores ordinary text there. Only ref is forced into the form.
+    """
+    db = _Db(
+        ("body", "ref"), clear=("body",),
+        checks=("CHECK (body is not null and ref like 'secret://%')",),
+    )
+    module = _module(tmp_path, ("body", "ref"))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_a_negated_secret_pattern_is_still_a_content_copy(tmp_path: Path) -> None:
+    """``not like 'secret://%'`` stores ordinary text. It is not an exemption."""
+    db = _Db(("body",), clear=("body",), checks=("CHECK (body not like 'secret://%')",))
+    module = _module(tmp_path, ("body",))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+def test_an_unanchored_secret_pattern_is_still_a_content_copy(tmp_path: Path) -> None:
+    """A pattern that matches secret:// anywhere does not force the form."""
+    db = _Db(("body",), clear=("body",), checks=("CHECK (body like '%secret://%')",))
+    module = _module(tmp_path, ("body",))
+    assert content_tables(db.run, module) == [("sample_notes", ("body",))]
+
+
+_TYPED_NOTES = """
+create table kx_typed_notes (
+    id uuid primary key,
+    tenant_id uuid not null references tenants (id),
+    account_id uuid not null,
+    external_id text not null,
+    body text not null default '',
+    state text not null default '',
+    interaction_id uuid not null,
+    seq integer not null,
+    happened timestamptz not null,
+    noted date not null,
+    parent_id uuid not null references tenants (id),
+    unique (interaction_id),
+    unique (noted),
+    unique (seq, happened),
+    unique (parent_id, seq),
+    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id),
+    constraint kx_typed_state check (state = '' or state ~ '^alpha-[0-9]+$')
+);
+
+create function kx_typed_content_lock(
+    p_tenant uuid, p_account uuid, p_subject text, p_external text)
+    returns void language plpgsql as $$
+begin
+    perform pg_advisory_xact_lock(hashtextextended(
+        'kx-typed|' || p_tenant::text || '|' || p_account::text || '|'
+        || p_subject || '|' || p_external, 0));
+end;
+$$;
+
+create function kx_typed_on_network_deletion()
+    returns trigger language plpgsql as $$
+begin
+    if NEW.lifted_at is not null then
+        return NEW;
+    end if;
+    if NEW.subject is distinct from 'content' then
+        return NEW;
+    end if;
+    perform kx_typed_content_lock(
+        NEW.tenant_id, NEW.account_id, NEW.subject, NEW.external_id);
+    update kx_typed_notes
+        set body = '', state = ''
+        where tenant_id = NEW.tenant_id
+          and account_id = NEW.account_id
+          and external_id = NEW.external_id;
+    return NEW;
+end;
+$$;
+
+create trigger kx_typed_network_deletions
+    after insert or update of kind, lifted_at on conv_network_deletions
+    for each row execute function kx_typed_on_network_deletion();
+
+create function kx_typed_refuse_tombstone_text()
+    returns trigger language plpgsql as $$
+begin
+    if NEW.body <> '' or NEW.state <> '' then
+        perform kx_typed_content_lock(
+            NEW.tenant_id, NEW.account_id, 'content', NEW.external_id);
+    end if;
+    if (NEW.body <> '' or NEW.state <> '') and exists (
+        select 1 from conv_network_deletions d
+        where d.tenant_id = NEW.tenant_id
+          and d.account_id = NEW.account_id
+          and d.external_id = NEW.external_id
+          and d.lifted_at is null
+          and d.subject = 'content'
+    ) then
+        raise exception 'active tombstone refuses text';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger kx_typed_notes_no_tombstone_text
+    before insert or update on kx_typed_notes
+    for each row execute function kx_typed_refuse_tombstone_text();
+"""
+
+
+def _runtime_error(apply_sql):
+    def run(sql: str) -> str:
+        try:
+            return apply_sql(sql)
+        except AssertionError as exc:
+            raise RuntimeError(str(exc)) from exc
+
+    return run
+
+
+def test_a_typed_unique_key_inserts_before_the_tombstone(tmp_path: Path) -> None:
+    """A unique uuid, integer, date and timestamptz are values of those types.
+
+    A hex string in any of them fails the copy. A foreign key keeps the row
+    it already points at. ROWS supplies the only word the state check accepts.
+    The proof used to call the failed copy tombstone protection.
+    """
+    from kazmax.modules.storage.services.migrations import schema_sql
+    from test_schema_postgres import apply_sql, fresh_schema
+
+    fresh_schema()
+    apply_sql(schema_sql())
+    apply_sql(_TYPED_NOTES)
+    tenant = "00000000-0000-7000-8000-0000000000c1"
+    account = "00000000-0000-7000-8000-0000000000c4"
+    workspace = "00000000-0000-7000-8000-0000000000c3"
+    apply_sql(
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{tenant}', 'typed', 'Typed', 'نوع');\n"
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'main', 'Main', 'رئيسي');\n"
+        "insert into conv_accounts (id, tenant_id, workspace_id, network, "
+        "external_id, handle, connected_at) values "
+        f"('{account}', '{tenant}', '{workspace}', 'kx.typed', 'ext', 'typed', now());\n"
+        "insert into kx_typed_notes (id, tenant_id, account_id, external_id, body, "
+        "state, interaction_id, seq, happened, noted, parent_id) values ("
+        "'00000000-0000-7000-8000-0000000000d1', "
+        f"'{tenant}', '{account}', 'seed', 'note', 'alpha-1', "
+        "'00000000-0000-7000-8000-0000000000d2', 1, now(), '2020-06-01', "
+        f"'{tenant}');\n"
+    )
+    folder = tmp_path / "typed"
+    (folder / "migrations").mkdir(parents=True)
+    (folder / "migrations" / "0001_notes.sql").write_text(
+        "create table kx_typed_notes (\n    id uuid primary key,\n    body text\n);\n",
+        encoding="utf-8",
+    )
+    manifest = ModuleManifest(
+        id="sample.network", version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=6, kernel="0.1.0",
+    )
+    module = ModuleInfo(manifest, "sample_network", folder, builtin=False)
+    found = prove_deletion(
+        _runtime_error(apply_sql), module, tenant, account,
+        tables=("kx_typed_notes",),
+        rows={"kx_typed_notes": {"state": "alpha-1"}},
+    )
+    assert found == [], found
+
+
+def test_the_starter_deletion_passes_on_postgres() -> None:
+    """The network starter's notes clear under the same proof."""
+    from kazmax.modules.storage.services.migrations import schema_sql
+    from test_schema_postgres import apply_sql, fresh_schema
+
+    fresh_schema()
+    apply_sql(schema_sql())
+    root = Path("templates/network/kazmax_place_network")
+    apply_sql((root / "migrations" / "0001_notes.sql").read_text(encoding="utf-8"))
+    tenant = "00000000-0000-7000-8000-0000000000c1"
+    account = "00000000-0000-7000-8000-0000000000c4"
+    workspace = "00000000-0000-7000-8000-0000000000c3"
+    apply_sql(
+        "insert into tenants (id, slug, name_en, name_ar) values "
+        f"('{tenant}', 'place', 'Place', 'مكان');\n"
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'main', 'Main', 'رئيسي');\n"
+        "insert into conv_accounts (id, tenant_id, workspace_id, network, "
+        "external_id, handle, connected_at) values "
+        f"('{account}', '{tenant}', '{workspace}', 'place.network', 'ext', 'place', now());\n"
+        "insert into place_notes (id, tenant_id, account_id, external_id, body) values ("
+        "'00000000-0000-7000-8000-0000000000d1', "
+        f"'{tenant}', '{account}', 'seed', 'note');\n"
+    )
+    manifest = ModuleManifest(
+        id="place.network", version="0.0.0", title=Bilingual("Place", "مكان"),
+        layer=6, kernel="0.1.0",
+    )
+    module = ModuleInfo(manifest, "kazmax_place_network", root, builtin=False)
+    found = prove_deletion(_runtime_error(apply_sql), module, tenant, account)
+    assert found == [], found
+
+
+def test_postgres_exempts_only_the_column_a_check_forces(tmp_path: Path) -> None:
+    """The check database, not the text of the CHECK, decides the exemption."""
+    from kazmax.testing.deletion import _probe_forms
+    from test_schema_postgres import apply_sql
+
+    apply_sql("drop table if exists kx_form_notes;")
+    apply_sql(
+        "create table kx_form_notes (\n"
+        "    id uuid primary key,\n"
+        "    tenant_id uuid not null,\n"
+        "    body text not null,\n"
+        "    ref text,\n"
+        "    negated text,\n"
+        "    loose text,\n"
+        "    constraint kx_pair check (body is not null and ref like 'secret://%'),\n"
+        "    constraint kx_neg check (negated not like 'secret://%'),\n"
+        "    constraint kx_loose check (loose like '%secret://%')\n"
+        ");\n"
+        "insert into kx_form_notes (id, tenant_id, body, ref, negated, loose) values (\n"
+        "    '00000000-0000-7000-8000-0000000000d1',\n"
+        "    '00000000-0000-7000-8000-0000000000c1',\n"
+        "    'note', 'secret://vault/one', 'plain', 'secret://x'\n"
+        ");\n"
+    )
+    try:
+        probed = _probe_forms(
+            apply_sql, "kx_form_notes", {"body", "ref", "negated", "loose"},
+        )
+    finally:
+        apply_sql("drop table if exists kx_form_notes;")
+    assert probed == {"ref"}, probed
+
+
+def test_a_duplicate_reference_is_not_counted_as_protection(tmp_path: Path) -> None:
+    """An insert that fails for a unique reference is not the tombstone refusing it."""
+    db = _Db(("body",), unique=("message_ref",), insert_while_tombstoned="keep")
+    module = _module(tmp_path, ("body",))
+    found = prove_deletion(db.run, module, TENANT, ACCOUNT)
+    assert any("insert" in item for item in found), found
+
+
+def test_a_kind_only_change_leaves_the_other_account(tmp_path: Path) -> None:
+    """Kind changes alone. Another account with the same external id keeps its text."""
+    db = _Db(("body",), clear_all_accounts=True)
+    module = _module(tmp_path, ("body",))
+    found = prove_deletion(db.run, module, TENANT, ACCOUNT)
+    assert any("another account" in item for item in found), found
 
 
 def test_a_declared_value_does_not_exempt_a_content_column(tmp_path: Path) -> None:
