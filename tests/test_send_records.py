@@ -1,0 +1,207 @@
+"""What is stored about a send must stay true when a step after it fails.
+
+Each test reproduces one failure a reviewer showed with real Postgres. The
+platform here is a fake that remembers what reached it, so ``reconcile`` can
+answer from that memory, and every process death is a ``BaseException`` that
+no handler in the send path catches.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.ids import new_id
+from kazmax.modules.conversations.ports import DraftVersion
+
+import test_runtime_repair as repair
+from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
+
+
+class _Died(BaseException):
+    """The process stops here. Nothing in the send path catches it."""
+
+
+async def _world(ready):
+    world = await repair._resume_org(ready, hold=False)
+    sender = world.sender
+    sender.delivered = set()
+    sender.answer = "truth"
+    sender.asks = 0
+    plain = sender.reply
+
+    async def reply(ctx, permit, account_id, in_reply_to, content):
+        before = getattr(sender, "before_send", None)
+        if before is not None:
+            await before()
+        result = await plain(ctx, permit, account_id, in_reply_to, content)
+        sender.delivered.add(content.extras["effect_id"])
+        after = getattr(sender, "after_send", None)
+        if after is not None:
+            await after()
+        return result
+
+    async def reconcile(ctx, account_id, effect_id):
+        del ctx, account_id
+        sender.asks += 1
+        if sender.answer == "cannot":
+            return EffectResult(Outcome.UNKNOWN, effect_id)
+        found = effect_id in sender.delivered
+        return EffectResult(
+            Outcome.DONE if found else Outcome.REFUSED, effect_id,
+            external_id="resumed" if found else None,
+        )
+
+    sender.reply = reply
+    sender.reconcile = reconcile
+    return world
+
+
+async def _require_role(ready, world) -> str:
+    """A role the policy requires, held by the reviewer."""
+    role = str(new_id())
+    tenant = repair._RESUME_TENANT
+    await ready.migrator.execute(
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{tenant}', 'must-{role[-8:]}', 'Required', 'مطلوب')"
+    )
+    await ready.migrator.execute(
+        "insert into member_roles (id, tenant_id, member_id, role_id, scope_kind) values "
+        f"('{new_id()}', '{tenant}', '{world.member}', '{role}', 'tenant')"
+    )
+    await ready.migrator.execute(
+        f"update approval_policies set required_role_ids = array['{role}']::uuid[] "
+        f"where tenant_id = '{tenant}'"
+    )
+    world.required_role = role
+    return role
+
+
+async def _approved(ready, world, label: str) -> dict:
+    """A waiting reply whose approval a person has just pressed."""
+    case = await repair._waiting_reply(ready, world, label, f"Approved wording {label}.")
+    world.channel.press(f"approve:{case['card']}")
+    await world.desk.receive(world.ctx, {}, b"{}")
+    return case
+
+
+async def _value(ready, sql: str) -> str:
+    return str(await ready.migrator.fetch_text(sql))
+
+
+async def _story(ready, case) -> dict:
+    """What approval, run, effect and publication each say."""
+    effect = (
+        "from effect_journal where idempotency_key = "
+        f"'conversations.reply:{case['interaction']}:1'"
+    )
+    return {
+        "executed": await _value(
+            ready,
+            "select (executed_at is not null)::text from approval_requests "
+            f"where id = '{case['request']}'",
+        ),
+        "claimed": await _value(
+            ready,
+            "select (claimed_at is not null)::text from approval_requests "
+            f"where id = '{case['request']}'",
+        ),
+        "run": await repair._run_state(ready, case["run"]),
+        "effect": await _value(ready, f"select coalesce(max(status), '') {effect}"),
+        "publication": await _value(
+            ready,
+            "select coalesce(max(state), '') from conv_publications "
+            f"where draft_id = '{case['draft']}'",
+        ),
+    }
+
+
+_SENT = {
+    "executed": "true", "claimed": "true", "run": "done", "effect": "done",
+    "publication": "published",
+}
+
+
+async def _new_version(ready, world, case) -> None:
+    await world.store.add_version(world.ctx, DraftVersion(
+        id=new_id(), draft_id=case["draft"], number=2, text="Newer wording.", language="en",
+        written_at=datetime.now(timezone.utc), by_agent=True,
+    ))
+
+
+async def _lose_role(ready, world, case) -> None:
+    del case
+    await ready.migrator.execute(
+        f"delete from member_roles where role_id = '{world.required_role}'"
+    )
+
+
+@pytest.mark.parametrize("change", [_new_version, _lose_role], ids=["new_version", "lost_role"])
+def test_a_change_during_the_send_does_not_stop_the_record(ready, change) -> None:
+    """The message left. Whether it would still be allowed does not decide the record."""
+
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _require_role(ready, world)
+        case = await _approved(ready, world, change.__name__.strip("_"))
+
+        async def during():
+            await change(ready, world, case)
+
+        world.sender.before_send = during
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == [f"Approved wording {change.__name__.strip('_')}."]
+        assert await _story(ready, case) == _SENT
+        assert await repair._completion(ready, case["request"], "approved") == "dispatched"
+
+    run(scenario())
+
+
+def test_a_failed_record_is_not_a_failed_send(ready) -> None:
+    async def scenario() -> None:
+        world = await _world(ready)
+        case = await _approved(ready, world, "unrecorded")
+
+        async def broken(ctx, request_id):
+            raise RuntimeError("the database went away")
+
+        world.desk._executed = broken
+        released = []
+        release = world.store.release_interaction_text
+
+        async def noted(ctx, interaction_id):
+            released.append(interaction_id)
+            await release(ctx, interaction_id)
+
+        world.store.release_interaction_text = noted
+        await world.flows._resume_completed(world.ctx)
+        story = await _story(ready, case)
+        assert (story["run"], story["effect"], story["publication"]) == (
+            "done", "done", "published",
+        )
+        assert await repair._completion(ready, case["request"], "approved") == "dispatched"
+        assert released == [case["interaction"]]
+
+    run(scenario())
+
+
+def test_an_execution_is_not_recorded_without_a_done_effect(ready) -> None:
+    """The guard no longer asks whether it still permits; it asks whether it happened."""
+
+    async def scenario() -> None:
+        world = await _world(ready)
+        case = await _approved(ready, world, "nothing-sent")
+        await ready.migrator.execute(
+            f"update approval_requests set claimed_at = now() where id = '{case['request']}'"
+        )
+        with pytest.raises(Exception, match="for an effect that was done"):
+            await ready.migrator.execute(
+                "update approval_requests set executed_at = now() "
+                f"where id = '{case['request']}'"
+            )
+
+    run(scenario())

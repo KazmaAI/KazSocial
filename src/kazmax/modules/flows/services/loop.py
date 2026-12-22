@@ -726,7 +726,7 @@ class FlowService:
                 and decision.approval_request_id is not None
                 and self._approvals is not None
             ):
-                await self._approvals.mark_sent(ctx, decision.approval_request_id)
+                await self._record_execution(ctx, decision.approval_request_id)
             return run.id, result
         await self._store.finish_waiting(ctx, waiting.id, decision.id, status)
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
@@ -739,7 +739,7 @@ class FlowService:
             and self._approvals is not None
             and decision.approval_request_id is not None
         ):
-            await self._approvals.mark_sent(ctx, decision.approval_request_id)
+            await self._record_execution(ctx, decision.approval_request_id)
         if status is not FlowRunStatus.UNKNOWN:
             await self._release_inbound(ctx, record.interaction.id)
         return waiting.id, result
@@ -1282,7 +1282,7 @@ class FlowService:
             status is FlowRunStatus.DONE and self._approvals is not None
             and decision.approval_request_id is not None
         ):
-            await self._approvals.mark_sent(ctx, decision.approval_request_id)
+            await self._record_execution(ctx, decision.approval_request_id)
         if status is not FlowRunStatus.UNKNOWN and run.interaction_id is not None:
             await self._release_inbound(ctx, run.interaction_id)
 
@@ -1309,8 +1309,19 @@ class FlowService:
                     ctx, run.account_id, post_key, waiting_run_id=run.id,
                 )
         elif status is FlowRunStatus.DONE and self._approvals is not None:
-            await self._approvals.mark_sent(ctx, request_id)
+            await self._record_execution(ctx, request_id)
         return True
+
+    async def _record_execution(self, ctx, request_id) -> None:
+        """Note that the approved send happened. A fault here is not a failed send.
+
+        The message already left, so the run, the publication and the private
+        text are settled whatever this write does.
+        """
+        try:
+            await self._approvals.mark_sent(ctx, request_id)
+        except Exception as exc:
+            logger.warning("An execution was not recorded: %s", type(exc).__name__)
 
     async def _effect_status(self, ctx, key: str):
         database = flow_sql._db(self._store)
