@@ -282,7 +282,12 @@ async def operation_open(database: object, ctx: object, module_id: str, *option_
 
     A missing row is closed. ``kept_floors`` does not keep the module
     operational: floors still answer through ``kazmax_option_enabled``, and
-    this check does not. A read error is closed.
+    this check does not.
+
+    False means closed: the rows were read and they do not open it. A read
+    error raises, because "could not tell" is not "closed": a caller that took
+    it for closed would discard work that was never handled. A caller that is
+    about to send treats the raise as a refusal to send.
     """
     if database is None or not module_id:
         return False
@@ -290,7 +295,4 @@ async def operation_open(database: object, ctx: object, module_id: str, *option_
     async def work(session):
         return await operation_open_in(session, ctx, module_id, *option_ids)
 
-    try:
-        return bool(await database.transaction(ctx, work))  # type: ignore[attr-defined]
-    except Exception:
-        return False
+    return bool(await database.transaction(ctx, work))  # type: ignore[attr-defined]
