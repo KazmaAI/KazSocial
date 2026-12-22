@@ -497,3 +497,170 @@ def test_an_approval_is_not_executed_by_another_drafts_send(ready) -> None:
         assert (await _story(ready, case))["executed"] == "false"
 
     run(scenario())
+
+
+# -- every place a worker can die ---------------------------------------------
+
+
+def _restart(ready, world, database=None):
+    """A new process: a new flow service, host and worker over the same storage."""
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
+    from kazmax.modules.effects.services.service import EffectService
+    from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
+    from kazmax.modules.flows.services.loop import FlowService
+    from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+    from kazmax.modules.runtime.services.worker import RuntimeWorker
+
+    database = ready.app if database is None else database
+    config = {"database": database}
+    switches = PostgresKillSwitch(config)
+    effects = EffectService(PostgresEffectJournal(config), switches, None)
+    desk = ApprovalDesk(
+        database, world.channel, world.governor._open_request, world.governor._mark_executed,
+        registries=ready.started.registries, effects=effects,
+    )
+    desk.connection = world.desk.connection
+    flows = FlowService(
+        PostgresFlowStore(config), world.store, ready.started.registries, world.governor,
+        effects, world.sender, approvals=desk, modules=ready.started.modules,
+    )
+    host = repair.Host(repair._Registry(world.sender), world.store, flows, effects)
+    return RuntimeWorker(host, flows, organisations=(world.ctx,))
+
+
+async def _clocks_run_out(ready, case) -> None:
+    """Every lease and wait is over: the completion, the effect and the next ask."""
+    await ready.migrator.execute(
+        "update domain_events set next_attempt_at = null "
+        f"where aggregate_id = '{case['request']}' and status = 'pending'"
+    )
+    await ready.migrator.execute(
+        "update effect_journal set created_at = now() - interval '5 minutes' "
+        f"where idempotency_key = 'conversations.reply:{case['interaction']}:1' "
+        "and status in ('pending', 'running')"
+    )
+    await ready.migrator.execute(
+        "update flow_reconciliations set next_at = now() "
+        f"where tenant_id = '{repair._RESUME_TENANT}'"
+    )
+
+
+def _die_at(world, point: str) -> None:
+    """Make the first process die at *point*. Only this world's objects are changed."""
+
+    async def die(*args, **kwargs):
+        raise _Died
+
+    if point == "after_claim":
+        world.flows._effects.perform = die
+    elif point == "after_journal_row":
+        world.flows._conversations = _DiesAtPublication(world.store)
+    elif point == "during_send_not_arrived":
+        world.sender.before_send = die
+    elif point == "during_send_arrived":
+        world.sender.after_send = die
+    elif point == "after_send_before_record":
+        world.flows._effects._journal.finish = die
+    elif point == "after_journal_before_run":
+        world.flows._store.finish_waiting = die
+    else:
+        record = world.desk._executed
+
+        async def record_then_die(ctx, request_id):
+            await record(ctx, request_id)
+            raise _Died
+
+        world.desk._executed = record_then_die
+
+
+class _DiesAtPublication:
+    def __init__(self, store) -> None:
+        self._store = store
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
+
+    async def record_publication(self, ctx, publication):
+        raise _Died
+
+
+_ABSENT = {
+    "executed": "false", "claimed": "true", "run": "refused", "effect": "reconciled_absent",
+    "publication": "failed",
+}
+#: Sends that reach the platform, and the story each crash point must end with.
+_CRASHES = {
+    "after_claim": (1, _SENT),
+    "after_journal_row": (0, {**_ABSENT, "publication": ""}),
+    "during_send_not_arrived": (0, _ABSENT),
+    "during_send_arrived": (1, {**_SENT, "effect": "reconciled_done"}),
+    "after_send_before_record": (1, {**_SENT, "effect": "reconciled_done"}),
+    "after_journal_before_run": (1, _SENT),
+    "after_record": (1, _SENT),
+}
+
+
+@pytest.mark.parametrize("point", list(_CRASHES))
+def test_a_worker_that_dies_is_recovered_with_at_most_one_send(ready, point) -> None:
+    sends, story = _CRASHES[point]
+
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        case = await _approved(ready, world, point)
+        _die_at(world, point)
+        with pytest.raises(_Died):
+            await world.flows._resume_completed(world.ctx)
+        world.sender.before_send = world.sender.after_send = None
+        for _ in range(3):
+            await _clocks_run_out(ready, case)
+            await _restart(ready, world).pass_once()
+        assert len(world.sender.delivered) == sends
+        assert len(world.sender.sent) <= 1
+        assert await _story(ready, case) == story
+        assert await repair._completion(ready, case["request"], "approved") == "dispatched"
+        slot = await repair._slot_count(ready, case)
+        assert slot == ("0" if story["run"] == "refused" else "1")
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("point", [None, "during_send_arrived", "during_send_not_arrived"])
+def test_two_workers_at_once_send_at_most_once_and_tell_once(ready, point) -> None:
+    from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        case = await _approved(ready, world, f"two-{point}")
+        if point is not None:
+            _die_at(world, point)
+            with pytest.raises(_Died):
+                await world.flows._resume_completed(world.ctx)
+            world.sender.before_send = world.sender.after_send = None
+
+        async def slow() -> None:
+            await asyncio.sleep(0.3)
+
+        world.sender.before_send = slow
+        databases = [
+            PostgresDatabase({"dsn_ref": repair._APP_REF, "secrets": ready.vault})
+            for _ in range(2)
+        ]
+        for _ in range(3):
+            if point is not None:
+                await _clocks_run_out(ready, case)
+            await asyncio.gather(*(
+                _restart(ready, world, database).pass_once() for database in databases
+            ))
+        arrived = point != "during_send_not_arrived"
+        assert len(world.sender.delivered) == int(arrived)
+        assert len(world.sender.sent) == int(arrived)
+        expected = _SENT if point is None else _CRASHES[point][1]
+        assert await _story(ready, case) == expected
+        told = await _told(ready, case, "flows.run_refused")
+        assert len(told) == int(not arrived)
+        assert world.sender.asks <= 1
+
+    run(scenario())
