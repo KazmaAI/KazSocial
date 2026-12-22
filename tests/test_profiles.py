@@ -521,7 +521,8 @@ def test_the_installer_copies_registries_and_an_outside_module(
     public = sql.split("::jsonb")[3]
     catalog = sql.split("::jsonb")[5]
     assert "x.bookmark" not in public
-    assert "conversations.send_private" not in public
+    assert '"action_id":"conversations.send_private","module_id":"conversations","visibility":"private"' in public
+    assert '"action_id":"conversations.send_private","module_id":"conversations","visibility":"public"' not in public
     assert "governor.role_grant" not in public
     assert '"entry_id":"approvals.governor.role_grant"' in catalog
     assert '"entry_id":"privacy.residency.region"' in catalog
@@ -625,8 +626,8 @@ def test_a_network_profile_must_set_the_circuit_and_the_approval() -> None:
                 ("governor.public_approval", "required"),
             ),
             notices=(Notice(
-                B("X terms were read.", "قُرئت شروط إكس."),
-                "docs/08-modules.md",
+                B("Read on 16 December 2026.", "قُرئ في 16 ديسمبر 2026."),
+                "https://docs.x.com/developer-guidelines",
             ),),
         ),
         {}, _MODULES, _REGISTRIES)
