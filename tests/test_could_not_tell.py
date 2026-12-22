@@ -561,7 +561,6 @@ decide.check_feature<loop._outward_open|profile_modules
 flow_sql.claim_delivery<loop.slot|flow_runs
 flow_sql.claim_delivery<loop.slot|kazmax_claim_delivery
 flow_sql.get_flow<loop.run|flows
-flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 flow_sql.list_flows<loop.match|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
@@ -639,6 +638,7 @@ store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
 loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
+flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _PRIVATE_DESK = frozenset("""
 """.split())
@@ -761,7 +761,6 @@ flow_sql.claim_delivery<loop.slot|flow_runs
 flow_sql.claim_delivery<loop.slot|kazmax_claim_delivery
 flow_sql.finish_waiting<loop._execute_route|flow_runs
 flow_sql.get_flow<loop._waiting_flow|flows
-flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
 flow_sql.runs_for_interaction<loop._publish_approved|flow_runs
@@ -825,6 +824,7 @@ store_sql.advance_intake<host._keep|kazmax_profile_read_lock
 store_sql.advance_intake<host._keep|profile_modules
 store_sql.get_account<host.poll|conv_accounts
 store_sql.intake_cursor<host.poll|conv_intake_cursors
+flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _APPROVED_DESK = frozenset("""
 """.split())
