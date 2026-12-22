@@ -202,7 +202,8 @@ _FLOORS = (
     "x.floor.automated_label", "x.floor.engaged_first", "x.floor.no_impersonation",
     "x.floor.no_sensitive_event", "x.floor.no_uninvited_mention", "x.floor.one_reply",
     "x.floor.post_quota", "x.floor.private_after_contact", "x.floor.show_before_send",
-    "x.floor.user_initiated_follow", "x.floor.user_initiated_like",
+    "x.floor.user_initiated_follow", "x.floor.user_initiated_hide",
+    "x.floor.user_initiated_like",
     "x.floor.user_initiated_list",
 )
 _PERSONAL_OPTIONS = tuple(sorted((

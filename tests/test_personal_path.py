@@ -368,18 +368,41 @@ async def _refuses(
     person = await _value(
         ready, ctx, "select person_id::text from conv_interactions where external_id = 'ivy1'",
     )
-    # X's pages state neither a reply window nor that there is none, so the
-    # connected account says "unknown" and nothing private is sent from it.
-    with pytest.raises(PolicyRefused) as unknown:
-        await flow.send_private(ctx, account.id, UUID(person), draft_id)
-    assert unknown.value.policy_id == "conversations.floor.reply_window"
-    # This made-up account is then given an answer, so X's own floors are reached.
-    await ready.migrator.execute(
-        f"update conv_accounts set reply_window = 'none' where id = '{account.id}'"
-    )
     with pytest.raises(PolicyRefused) as private:
         await flow.send_private(ctx, account.id, UUID(person), draft_id)
     assert private.value.policy_id == "x.floor.private_after_contact"
+
+    # An earlier private message is no permission for a later one: the message
+    # being answered must itself be private. Each one is answered once.
+    wrote = await api.sim_inject_dm(ctx, account_id, "nora", "a private question")
+    assert await messages_polled(messages, ctx, account_id) == 1
+    wrote_id = await _interaction_id(ready, ctx, str(wrote.id))
+    nora = UUID(await _value(
+        ready, ctx, "select person_id::text from conv_interactions where external_id = %s",
+        (str(wrote.id),),
+    ))
+    later = await api.sim_inject_mention(ctx, account_id, "nora", "a public note @madeup")
+    await mentions.poll(ctx, account_id)
+    later_id = await _interaction_id(ready, ctx, str(later.id))
+    assert await _value(
+        ready, ctx, "select person_id::text from conv_interactions where external_id = %s",
+        (str(later.id),),
+    ) == str(nora)
+    follow_up = await _draft(
+        ready, ctx, account.id, later_id, "one more thing", action="conversations.send_private",
+    )
+    with pytest.raises(PolicyRefused) as ended:
+        await flow.send_private(ctx, account.id, nora, follow_up)
+    assert ended.value.policy_id == "x.floor.private_after_contact"
+    answer = await _draft(
+        ready, ctx, account.id, wrote_id, "a private answer", action="conversations.send_private",
+    )
+    assert (await flow.send_private(ctx, account.id, nora, answer)).outcome is Outcome.DONE
+    again = await _draft(
+        ready, ctx, account.id, wrote_id, "a second answer", action="conversations.send_private",
+    )
+    with pytest.raises(PolicyRefused):
+        await flow.send_private(ctx, account.id, nora, again)
 
     injected = []
     for word, handle in (("stop", "jade"), ("إيقاف", "kira")):
