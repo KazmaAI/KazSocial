@@ -191,8 +191,8 @@ class Host:
         from kazmax.modules.effects.ports import EffectStatus
 
         open_states = (EffectStatus.PENDING, EffectStatus.RUNNING, EffectStatus.UNKNOWN)
-        settled = 0
-        for row in await lease(ctx):
+        async def ask(row) -> bool:
+            """One leased send. True when it is settled."""
             effect_id, account_id = row["effect_id"], row["account_id"]
             try:
                 account = await self._conversations.get_account(ctx, account_id)
@@ -206,14 +206,18 @@ class Host:
                         logger.warning("A send could not be reconciled: %s", type(exc).__name__)
                 stored = await self._effects.get(ctx, effect_id)
                 if stored is None or stored.status not in open_states:
-                    settled += 1
-                elif row["attempts"] >= RECONCILE_ATTEMPTS:
+                    return True
+                if row["attempts"] >= RECONCILE_ATTEMPTS:
                     await self._flows._give_up_reconciling(
                         ctx, effect_id, account.id, str(account.network),
                     )
             except Exception as exc:  # one send never stops the rest
                 logger.warning("A reconciliation failed: %s", type(exc).__name__)
-        return settled
+            return False
+
+        # At once: each attempt is counted already, so a platform that does not
+        # answer one send must not keep the others from being asked.
+        return sum(await asyncio.gather(*(ask(row) for row in await lease(ctx))))
 
     async def _operational(self, ctx, account) -> bool:
         """The account is connected and its network module and option are on.

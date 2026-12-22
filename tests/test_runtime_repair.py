@@ -246,7 +246,11 @@ async def _work(ctx, host, flows) -> int:
     """One real worker pass for this organisation, as the runtime runs it."""
     from kazmax.modules.runtime.services.worker import RuntimeWorker
 
-    return await RuntimeWorker(host, flows, organisations=(ctx,)).pass_once()
+    worker = RuntimeWorker(host, flows, organisations=(ctx,))
+    done = await worker.pass_once()
+    # Unsettled sends are asked about beside the units; see them answered too.
+    await worker.reconciled()
+    return done
 
 
 class _Registry:

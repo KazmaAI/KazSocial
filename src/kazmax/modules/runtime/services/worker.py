@@ -71,6 +71,9 @@ _STOP_TIMEOUT_S = 30.0
 #: The longest one housekeeping run may take. It matches the database's statement
 #: timeout, so a place is freed even when a locked table holds the run.
 _HOUSEKEEPING_TIMEOUT_S = 30.0
+#: The longest one organisation's asking about unsettled sends may take, all its
+#: asks together. They run at once, each with its own shorter limit.
+_RECONCILE_RUN_TIMEOUT_S = 60.0
 
 #: The actor of the worker's own organisation walk. It is system work under a tenant.
 _SYSTEM_ACTOR = UUID("00000000-0000-0000-0000-0000000000ff")
@@ -96,7 +99,7 @@ class _Organisation:
 
 @dataclass
 class _Housekeeping:
-    """One organisation's housekeeping: when it may run again, and its failures."""
+    """One organisation's work beside its units: when it may run again, its failures."""
 
     at: datetime | None = None
     failures: int = 0
@@ -109,7 +112,7 @@ class RuntimeWorker:
         self, host, flows, *, organisations=(), clock=None, lease_s: float = 60.0,
         tenants=None, stop_timeout_s: float = _STOP_TIMEOUT_S, idle_s: float | None = None,
         max_units: int | None = None, maintenance=None, maintenance_s: float | None = None,
-        maintenance_timeout_s: float | None = None,
+        maintenance_timeout_s: float | None = None, reconcile_timeout_s: float | None = None,
     ) -> None:
         from kazmax.modules.runtime.settings import (
             idle_seconds,
@@ -142,6 +145,16 @@ class RuntimeWorker:
         #: can always take one. A one-place pool must take turns, bounded by the
         #: run's time limit.
         self._housekeeping_places = asyncio.Semaphore(max(1, self._max_units - 1))
+        #: Asking a platform about unsettled sends runs beside the units too, on
+        #: its own places, so one that does not answer holds nothing else.
+        self._reconcile_timeout_s = (
+            _RECONCILE_RUN_TIMEOUT_S
+            if reconcile_timeout_s is None or reconcile_timeout_s <= 0
+            else float(reconcile_timeout_s)
+        )
+        self._reconciling: dict[str, _Housekeeping] = {}
+        self._reconcile_tasks: dict[str, asyncio.Task] = {}
+        self._reconcile_places = asyncio.Semaphore(max(2, self._max_units))
         self._organisations: dict[str, _Organisation] = {}
         self._order: deque[str] = deque()
         self._blocked: dict[tuple[str, str], datetime] = {}
@@ -220,6 +233,7 @@ class RuntimeWorker:
                 continue
             del self._organisations[key]
             self._housekeeping.pop(key, None)
+            self._reconciling.pop(key, None)
             for pair in [pair for pair in self._blocked if pair[0] == key]:
                 del self._blocked[pair]
         self._order = deque(key for key in self._order if key in self._organisations)
@@ -240,6 +254,7 @@ class RuntimeWorker:
         # Started beside the units, never awaited here: a slow clean-up holds
         # neither this pass, nor the next, nor a wake, nor another organisation.
         self._start_housekeeping(now)
+        self._start_reconciling(now)
         ready: list[tuple[str, _Organisation]] = []
         for key in list(self._order):
             organisation = self._organisations.get(key)
@@ -381,7 +396,9 @@ class RuntimeWorker:
             task = asyncio.create_task(self._housekeep(organisation.ctx, state))
             self._housekeeping_tasks[key] = task
             task.add_done_callback(
-                lambda finished, key=key: self._housekeeping_done(key, finished),
+                lambda finished, key=key: self._beside_done(
+                    self._housekeeping_tasks, key, finished,
+                ),
             )
 
     async def _housekeep(self, ctx, state: _Housekeeping) -> None:
@@ -403,12 +420,60 @@ class RuntimeWorker:
             # Its due time changed: let the loop look again instead of sleeping.
             self._wakeup.set()
 
-    def _housekeeping_done(self, key: str, task: asyncio.Task) -> None:
+    def _beside_done(self, tasks: dict, key: str, task: asyncio.Task) -> None:
         """Forget a finished run, and read its outcome so nothing is left unretrieved."""
-        if self._housekeeping_tasks.get(key) is task:
-            del self._housekeeping_tasks[key]
+        if tasks.get(key) is task:
+            del tasks[key]
         if not task.cancelled():
             task.exception()
+
+    def _start_reconciling(self, now: datetime) -> None:
+        """Start asking about each organisation's unsettled sends, beside the units.
+
+        One run at a time for an organisation. It only asks and records, never
+        sends, so it runs whatever the unit's state. Its failure, a run past its
+        time limit included, waits on its own increasing delay.
+        """
+        reconcile = getattr(self._host, "reconcile_due", None)
+        if reconcile is None or self._stopping:
+            return
+        for key, organisation in list(self._organisations.items()):
+            running = self._reconcile_tasks.get(key)
+            if running is not None and not running.done():
+                continue
+            state = self._reconciling.setdefault(key, _Housekeeping())
+            if state.at is not None and now < state.at:
+                continue
+            state.at = None
+            task = asyncio.create_task(self._reconcile(reconcile, organisation.ctx, state))
+            self._reconcile_tasks[key] = task
+            task.add_done_callback(
+                lambda finished, key=key: self._beside_done(self._reconcile_tasks, key, finished),
+            )
+
+    async def _reconcile(self, reconcile, ctx, state: _Housekeeping) -> None:
+        """One bounded run of asking: a place, a time limit, its own failure."""
+        try:
+            async with self._reconcile_places:
+                settled = await asyncio.wait_for(reconcile(ctx), self._reconcile_timeout_s)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # a timeout included
+            state.failures += 1
+            state.at = self._clock() + timedelta(seconds=self._failure_delay(state.failures))
+            logger.warning("The worker's reconciliation failed: %s", type(exc).__name__)
+        else:
+            state.failures = 0
+            if settled:
+                # A run or a slot may be free now.
+                self._wakeup.set()
+
+    @tenantless
+    async def reconciled(self) -> None:
+        """Wait for the asking that runs now. A pass does not wait for it."""
+        running = [task for task in self._reconcile_tasks.values() if not task.done()]
+        if running:
+            await asyncio.wait(running)
 
     async def _run_unit(self, ctx, account_id) -> tuple[int, datetime | None]:
         """One bounded unit. Returns what it ran and when it may run again."""
@@ -419,9 +484,6 @@ class RuntimeWorker:
             done += int(await asyncio.wait_for(
                 resume(ctx), getattr(self._host, "item_deadline_s", None) or ITEM_DEADLINE_S,
             ) or 0)
-        reconcile = getattr(self._host, "reconcile_due", None)
-        if reconcile is not None:
-            done += int(await reconcile(ctx) or 0)
         if account_id is None:
             return done, None
         if not await self._host.account_open(ctx, account_id):
@@ -443,6 +505,9 @@ class RuntimeWorker:
             if housekeeping is not None:
                 # Housekeeping has its own interval, whatever the unit's state.
                 candidates.append(housekeeping.at)
+            asking = self._reconciling.get(key)
+            if asking is not None:
+                candidates.append(asking.at)
             if organisation.units:
                 # Queued work is ready now: a closed account does not hold it.
                 candidates.append(soon)
@@ -496,8 +561,9 @@ class RuntimeWorker:
         self._stopping = True
         self._wakeup.set()
         task, self._task = self._task, None
-        # Housekeeping first: its places go back to the unit that is finishing.
-        await self._stop_housekeeping()
+        # The work beside the units first: what it holds goes back to them.
+        await self._stop_beside(self._housekeeping_tasks, "housekeeping")
+        await self._stop_beside(self._reconcile_tasks, "reconciliation")
         if task is None or task.done():
             return
         try:
@@ -506,9 +572,9 @@ class RuntimeWorker:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    async def _stop_housekeeping(self) -> None:
-        """Cancel every running clean-up and wait for it, within the stop bound."""
-        tasks = [task for task in self._housekeeping_tasks.values() if not task.done()]
+    async def _stop_beside(self, running: dict, what: str) -> None:
+        """Cancel every run beside the units and wait for it, within the stop bound."""
+        tasks = [task for task in running.values() if not task.done()]
         for task in tasks:
             task.cancel()
         if tasks:
@@ -517,10 +583,10 @@ class RuntimeWorker:
                     asyncio.gather(*tasks, return_exceptions=True), self._stop_timeout_s,
                 )
             except TimeoutError:
-                logger.warning("The worker's housekeeping did not stop in time")
-        for key, task in list(self._housekeeping_tasks.items()):
+                logger.warning("The worker's %s did not stop in time", what)
+        for key, task in list(running.items()):
             if task.done():
-                del self._housekeeping_tasks[key]
+                del running[key]
 
     async def _run(self) -> None:
         while not self._stopping:

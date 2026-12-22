@@ -502,6 +502,12 @@ def test_an_approval_is_not_executed_by_another_drafts_send(ready) -> None:
 # -- every place a worker can die ---------------------------------------------
 
 
+async def _pass(worker) -> None:
+    """One pass, and the asking it started beside the units."""
+    await worker.pass_once()
+    await worker.reconciled()
+
+
 def _restart(ready, world, database=None):
     """A new process: a new flow service, host and worker over the same storage."""
     from kazmax.modules.channels.services.desk import ApprovalDesk
@@ -615,7 +621,7 @@ def test_a_worker_that_dies_is_recovered_with_at_most_one_send(ready, point) -> 
         world.sender.before_send = world.sender.after_send = None
         for _ in range(3):
             await _clocks_run_out(ready, case)
-            await _restart(ready, world).pass_once()
+            await _pass(_restart(ready, world))
         assert len(world.sender.delivered) == sends
         assert len(world.sender.sent) <= 1
         assert await _story(ready, case) == story
@@ -652,7 +658,7 @@ def test_two_workers_at_once_send_at_most_once_and_tell_once(ready, point) -> No
             if point is not None:
                 await _clocks_run_out(ready, case)
             await asyncio.gather(*(
-                _restart(ready, world, database).pass_once() for database in databases
+                _pass(_restart(ready, world, database)) for database in databases
             ))
         arrived = point != "during_send_not_arrived"
         assert len(world.sender.delivered) == int(arrived)

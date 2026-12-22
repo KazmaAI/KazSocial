@@ -349,9 +349,11 @@ class _World:
                 await self.runtime.host.poll(self.ctx, self.account.id)
             except Exception:  # noqa: BLE001 - a poll that could not tell is polled again
                 pass
-            await RuntimeWorker(
+            worker = RuntimeWorker(
                 self.runtime.host, self.runtime.flow, organisations=(self.ctx,),
-            ).pass_once()
+            )
+            await worker.pass_once()
+            await worker.reconciled()
         finally:
             self.reads.watching = False
 
