@@ -520,9 +520,13 @@ def test_the_installer_copies_registries_and_an_outside_module(
     assert '"action_id":"conversations.reply","module_id":"conversations"' in sql
     public = sql.split("::jsonb")[3]
     catalog = sql.split("::jsonb")[5]
+    private_row = (
+        '"action_id":"conversations.send_private",'
+        '"module_id":"conversations","visibility":"private"'
+    )
     assert "x.bookmark" not in public
-    assert '"action_id":"conversations.send_private","module_id":"conversations","visibility":"private"' in public
-    assert '"action_id":"conversations.send_private","module_id":"conversations","visibility":"public"' not in public
+    assert private_row in public
+    assert private_row.replace('"private"', '"public"') not in public
     assert "governor.role_grant" not in public
     assert '"entry_id":"approvals.governor.role_grant"' in catalog
     assert '"entry_id":"privacy.residency.region"' in catalog
