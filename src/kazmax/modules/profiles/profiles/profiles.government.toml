@@ -15,6 +15,11 @@ modules = [
 options_on = [
     "privacy.residency.enforce",
     "governor.circuits",
+    "privacy.retention.set",
+    "privacy.retention.sweep",
+    "privacy.legal_holds.place",
+    "privacy.legal_holds.precedence",
+    "privacy.legal_holds.release",
 ]
 
 # The installer must name the region. Enforcing residency without one means nothing.

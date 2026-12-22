@@ -225,6 +225,9 @@ _CORPORATE_OPTIONS = tuple(sorted((
 _GOVERNMENT_OPTIONS = tuple(sorted((
     *_CORPORATE_OPTIONS,
     "governor.circuits", "privacy.residency.enforce",
+    "privacy.retention.set", "privacy.retention.sweep",
+    "privacy.legal_holds.place", "privacy.legal_holds.precedence",
+    "privacy.legal_holds.release",
 )))
 _OFF = (
     "networks.instagram", "networks.whatsapp", "networks.messenger",

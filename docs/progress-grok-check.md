@@ -520,6 +520,25 @@ not list the dropped Bluesky actions.
 `test_an_outward_action_needs_a_binding_and_an_approval_does_not` and
 `test_profile_rules_match_the_built_in_validator`.
 
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — the government profile keeps retention and legal holds
+
+The table ids `privacy.retention.rules` and `privacy.legal_holds` are not
+choices. The profile turns on the operations those tables served:
+`privacy.retention.set`, `privacy.retention.sweep`,
+`privacy.legal_holds.place`, `privacy.legal_holds.precedence`, and
+`privacy.legal_holds.release`. They are back in `_GOVERNMENT_OPTIONS`.
+Personal, company and corporate never listed those table ids. Their option
+lists are unchanged.
+
+`test_the_four_profiles_match_their_declared_sets` failed first: the
+resolved government set did not contain the five operations.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 Two parts, so the files that reset `kazmax-grok-test` did not run beside
