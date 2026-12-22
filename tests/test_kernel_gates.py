@@ -766,11 +766,19 @@ def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
             "    hashlib.sha256(text.encode()).hexdigest()\n"
             "    hmac.compare_digest(expected, given)\n"
             "    hmac.new(key, raw, hashlib.sha256)\n"
+            "    hmac.new(key, raw, 'sha256')\n"
             "    secrets.token_hex(16)\n"
             "    base64.b64encode(raw)\n"
             "    pow(2, 10)\n"
+            "    small = (1 << 10) - 1\n"
             "    int.from_bytes(raw, 'big')\n"
+            "    return small\n"
         ),
+        "alias.py": "import hashlib as h\nh.sha512(b'message')\n",
+        "imported.py": "from hashlib import sha512\nsha512(b'message')\n",
+        "digest_import.py": "from hmac import digest\ndigest(b'key', b'message', 'sha256')\n",
+        "named_mac.py": "import hmac\nhmac.new(b'key', b'message', 'sha512')\n",
+        "shift.py": "FIELD = (1 << 255) - 19\n",
     }
     folder = tmp_path / "sample_crypto"
     folder.mkdir()
@@ -789,7 +797,26 @@ def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
     assert "sample_crypto.field:" in text and "power 255" in text
     assert "sample_crypto.order:" in text and "wider than 64 bits" in text
     assert "sample_crypto.ed25519:" in text and "verify implements a primitive" in text
+    assert "sample_crypto.alias:" in text and "hashlib.sha512" in text
+    assert "sample_crypto.imported:" in text and "hashlib.sha512" in text
+    assert "sample_crypto.digest_import:" in text and "hmac.digest" in text
+    assert "sample_crypto.named_mac:" in text and "sha512" in text
+    assert "sample_crypto.shift:" in text and "shift 255" in text
     assert "sample_crypto.ok:" not in text
+    hidden = tmp_path / "tests" / "sample_hidden"
+    hidden.mkdir(parents=True)
+    (hidden / "mod.py").write_text("shared = pow(base, secret, modulus)\n", encoding="utf-8")
+    (hidden / "tests").mkdir()
+    (hidden / "tests" / "vector.py").write_text(
+        "shared = pow(base, secret, modulus)\n", encoding="utf-8",
+    )
+    parked = ModuleInfo(
+        ModuleManifest(id="sample.hidden", version="0.0.0", title=title, layer=4, kernel="0.1.0"),
+        "sample_hidden", hidden, builtin=False,
+    )
+    hidden_found = "\n".join(gates.crypto_problems([parked]))
+    assert "sample_hidden.mod:" in hidden_found, hidden_found
+    assert "sample_hidden.tests" not in hidden_found
     home = tmp_path / "adapters"
     home.mkdir()
     (home / "signing.py").write_text("shared = pow(base, secret, modulus)\n", encoding="utf-8")

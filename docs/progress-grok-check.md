@@ -562,6 +562,23 @@ returned `{'token'}`.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — imported cryptography and a constant shift
+
+`crypto_problems` resolves imports and aliases, so `from hashlib import
+sha512`, `import hashlib as h` and `from hmac import digest` are the same
+as the dotted calls. `hmac.new` with the digest `"sha512"` is refused.
+SHA-256, including the string `"sha256"`, stays allowed. A constant `<<`
+of 64 or more is the same field size as `2 ** n`. A directory named
+`tests` exempts a file only when it is under the module. The request
+window's adapter scan uses the path relative to the root it was given.
+The merge note in docs/09 says the same. No installed file was refused.
+
+`test_hand_written_cryptography_is_refused` failed first on
+`sample_crypto.alias`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

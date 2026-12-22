@@ -1209,9 +1209,10 @@ installed module. It returns English lines that start with
 for that prefix, with an English and an Arabic hint.
 
 **Scope.** Every Python file `module_files` returns, except a file under a
-directory named `tests` (a test may carry a published vector), and except
-`kazmax.modules.security.adapters` and what is below it (the one SDK home for
-`cryptography`; `SDK_HOMES`).
+directory named `tests` relative to that module (a test may carry a published
+vector). A folder named `tests` above the checkout does not exempt the
+module. Also except `kazmax.modules.security.adapters` and what is below it
+(the one SDK home for `cryptography`; `SDK_HOMES`).
 
 **The rule.** A module calls a cryptographic primitive; it never implements
 one. In scope, each of these is refused:
@@ -1219,14 +1220,18 @@ one. In scope, each of these is refused:
 1. A call to `pow` (plain or `builtins.pow`) with exactly three arguments
    (modular exponentiation).
 2. A `BinOp` `Pow` whose base and exponent are both integer constants and
-   whose exponent is 64 or more (a field or curve size written as `2 ** n`).
+   whose exponent is 64 or more (a field or curve size written as `2 ** n`),
+   and a constant `<<` of 64 or more (`(1 << 255) - 19` is the same constant).
 3. An integer constant of more than 64 bits (a curve, field or order
    constant). A bytes constant is not refused: a made-up key or test data is
    ordinary bytes.
-4. A call to any of `hashlib.sha512`, `hashlib.sha384`, `hashlib.sha3_256`,
+4. A use of any of `hashlib.sha512`, `hashlib.sha384`, `hashlib.sha3_256`,
    `hashlib.sha3_512`, `hashlib.blake2b`, `hashlib.blake2s`, `hashlib.new`,
-   `hashlib.pbkdf2_hmac`, `hashlib.scrypt`, `hmac.digest` (a hash or KDF used
-   to build a primitive).
+   `hashlib.pbkdf2_hmac`, `hashlib.scrypt`, `hmac.digest`, including an
+   imported name or an alias (`from hashlib import sha512`,
+   `import hashlib as h`, `from hmac import digest`). `hmac.new` whose digest
+   is one of those hashes, including the string `"sha512"`, is the same
+   refusal. `hmac.new` with SHA-256 stays allowed.
 5. A file that has a function or class whose name contains one of
    `sign`, `verify`, `ed25519`, `curve`, `cipher`, `encrypt`, `decrypt`,
    `hmac`, `mac`, `nonce`, and that also has both an `int.from_bytes` call
@@ -1249,13 +1254,19 @@ one small file added to a sample module in `tests/test_kernel_gates.py`:
 | `digest = hashlib.new("sha512", message).digest()` | 4 |
 | `shared = pow(base, secret, modulus)` | 1 |
 | `FIELD = 2 ** 255 - 19` | 2 |
+| `FIELD = (1 << 255) - 19` | 2 |
+| `import hashlib as h; h.sha512(b"message")` | 4 |
+| `from hashlib import sha512` | 4 |
+| `from hmac import digest` | 4 |
+| `hmac.new(b"key", b"message", "sha512")` | 4 |
 | `ORDER = 7237005577332262213973186563042994240857116359379907606001950938285454250989` | 3 |
 | a restored `examples/discord/kazmax_discord_channel/ed25519.py` (it had `verify`, `int.from_bytes` and `%`) | 5 |
 | `def verify(public, message, signature): n = int.from_bytes(signature, "little"); return (point * n) % FIELD` | 5 |
 
 **Positive controls.** Each must pass: `hashlib.sha256(text.encode()).hexdigest()`,
 `hmac.compare_digest(expected, given)`, `hmac.new(key, body, hashlib.sha256)`,
-`secrets.token_hex(16)`, `base64.b64encode(raw)`, `pow(2, 10)`,
+`hmac.new(key, body, "sha256")`, `secrets.token_hex(16)`,
+`base64.b64encode(raw)`, `pow(2, 10)`, `(1 << 10) - 1`,
 `int.from_bytes(raw, "big")`, and the security module's own
 `adapters/signing.py`.
 

@@ -156,15 +156,43 @@ def _crypto_int(node: ast.AST) -> int | None:
     return None
 
 
-def _crypto_call(node: ast.Call) -> tuple[str, str]:
-    func = node.func
-    if isinstance(func, ast.Name):
-        return func.id, ""
-    if isinstance(func, ast.Attribute):
-        base = func.value
-        if isinstance(base, ast.Name):
-            return base.id, func.attr
+def _crypto_bindings(tree: ast.AST) -> dict[str, tuple[str, str]]:
+    """Local name to ``(module, attribute)``. An alias is the same name."""
+    found: dict[str, tuple[str, str]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root = alias.name.split(".", 1)[0]
+                found[alias.asname or root] = (root, "")
+        elif isinstance(node, ast.ImportFrom) and node.module and node.names:
+            module = node.module
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                found[alias.asname or alias.name] = (module, alias.name)
+    return found
+
+
+def _crypto_target(node: ast.AST, bindings: Mapping[str, tuple[str, str]]) -> tuple[str, str]:
+    """``(module, attribute)`` after imports and aliases. Attribute may be empty."""
+    if isinstance(node, ast.Name):
+        return bindings.get(node.id, (node.id, ""))
+    if isinstance(node, ast.Attribute):
+        base, attr = _crypto_target(node.value, bindings)
+        if attr:
+            return base, attr
+        return base, node.attr
     return "", ""
+
+
+def _crypto_digest(node: ast.AST, bindings: Mapping[str, tuple[str, str]]) -> str:
+    """The hash name passed to ``hmac.new``, or ''."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    _base, attr = _crypto_target(node, bindings)
+    if _crypto_target(node, bindings)[0] == "hashlib":
+        return attr
+    return ""
 
 
 def _crypto_primitive(node: ast.AST) -> bool:
@@ -190,26 +218,44 @@ def _crypto_primitive(node: ast.AST) -> bool:
 
 def _crypto_in_tree(tree: ast.AST, where: str) -> list[str]:
     found: list[str] = []
+    bindings = _crypto_bindings(tree)
 
     def add(line: int, detail: str) -> None:
         found.append(f"hand-written cryptography: {where}:{line} {detail}")
 
+    def forbidden_hash(node: ast.AST) -> str:
+        base, attr = _crypto_target(node, bindings)
+        if base == "hashlib" and attr in _CRYPTO_HASHES:
+            return attr
+        return ""
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
-            base, attr = _crypto_call(node)
+            base, attr = _crypto_target(node.func, bindings)
             if (base, attr) in {("pow", ""), ("builtins", "pow")} and len(node.args) == 3:
                 add(node.lineno, "pow with a modulus")
             elif base == "hmac" and attr == "digest":
                 add(node.lineno, "hmac.digest")
-        elif isinstance(node, ast.Attribute):
-            owner = node.value
-            if isinstance(owner, ast.Name) and owner.id == "hashlib" and node.attr in _CRYPTO_HASHES:
-                add(node.lineno, f"hashlib.{node.attr}")
+            elif base == "hmac" and attr == "new" and len(node.args) >= 3:
+                digest = _crypto_digest(node.args[2], bindings)
+                if digest in _CRYPTO_HASHES:
+                    add(node.lineno, f"hmac.new {digest}")
+            named = forbidden_hash(node.func)
+            if named:
+                add(node.lineno, f"hashlib.{named}")
+        elif isinstance(node, (ast.Attribute, ast.Name)):
+            named = forbidden_hash(node)
+            if named:
+                add(node.lineno, f"hashlib.{named}")
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
-            base = _crypto_int(node.left)
+            base_int = _crypto_int(node.left)
             exponent = _crypto_int(node.right)
-            if base is not None and exponent is not None and exponent >= 64:
+            if base_int is not None and exponent is not None and exponent >= 64:
                 add(node.lineno, f"power {exponent}")
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.LShift):
+            amount = _crypto_int(node.right)
+            if amount is not None and amount >= 64:
+                add(node.lineno, f"shift {amount}")
         elif isinstance(node, ast.Constant) and type(node.value) is int:
             if node.value.bit_length() > 64:
                 add(node.lineno, "integer wider than 64 bits")
@@ -233,7 +279,8 @@ def crypto_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                 continue
             if modname == _SECURITY_ADAPTERS or modname.startswith(_SECURITY_ADAPTERS + "."):
                 continue
-            if "tests" in path.parts:
+            relative = path.relative_to(module.path)
+            if "tests" in relative.parts:
                 continue
             try:
                 tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -461,7 +508,8 @@ def timeout_files_under(roots: Sequence[Path]) -> dict[str, str]:
         for path in sorted(root.rglob("*.py")):
             if any(part == "__pycache__" or "egg-info" in part for part in path.parts):
                 continue
-            if "adapters" in path.parts or path.name == "http_call.py":
+            relative = path.relative_to(root)
+            if "adapters" in relative.parts or path.name == "http_call.py":
                 files[path.as_posix()] = path.read_text(encoding="utf-8")
     return files
 
