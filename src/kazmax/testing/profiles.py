@@ -12,6 +12,7 @@ import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from kazmax.kernel.diagnostics import note, with_module
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
@@ -483,7 +484,7 @@ def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> lis
     if problems:
         return problems
     if not declared and not files:
-        return [f"{module.id}: no profile"]
+        return [note("no_profile", f"{module.id}: no profile")]
     try:
         registries = build_registries(tuple(installed))
     except ConfigError as exc:
@@ -498,5 +499,5 @@ def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> lis
         if profile is None:
             continue
         for item in examine_profile(profile, loaded, installed, registries):
-            out.append(f"{module.id}: {item}")
+            out.append(with_module(module.id, item))
     return out

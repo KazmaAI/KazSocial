@@ -13,6 +13,7 @@ import inspect
 from collections.abc import Sequence
 from datetime import datetime, timezone
 
+from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
@@ -128,7 +129,8 @@ class _Guard:
 
                 if not (isinstance(result, EffectResult) and result.outcome is Outcome.REFUSED):
                     self._note(
-                        f"{name} accepted a permit that does not cover the call ({self.refusing})"
+                        f"{name} accepted a permit that does not cover the call ({self.refusing})",
+                        "accepted_a_permit_that_does_not_cover",
                     )
             self._check(name, result)
             return result
@@ -141,22 +143,34 @@ class _Guard:
 
         if name == "fetch_new":
             if not isinstance(result, FetchResult):
-                self._note(f"{name} returned {type(result).__name__}, not FetchResult")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not FetchResult",
+                    "not_fetchresult",
+                )
             elif any(not isinstance(item, ReceivedInteraction) for item in result.interactions):
-                self._note(f"{name} returned {type(result).__name__}, not FetchResult")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not FetchResult",
+                    "not_fetchresult",
+                )
             return
         if name in {"receive", "conversation"}:
             if not isinstance(result, tuple) or any(
                 not isinstance(item, ReceivedInteraction) for item in result
             ):
-                self._note(f"{name} returned {type(result).__name__}, not the port result")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not the port result",
+                    "a_wired_method_returned",
+                )
             return
         if name in self._actions:
             if not isinstance(result, EffectResult):
-                self._note(f"{name} returned {type(result).__name__}, not EffectResult")
+                self._note(
+                    f"{name} returned {type(result).__name__}, not EffectResult",
+                    "not_effectresult",
+                )
 
-    def _note(self, text: str) -> None:
-        item = f"{self._module_id}: {text}"
+    def _note(self, text: str, code: str) -> None:
+        item = coded(code, f"{self._module_id}: {text}")
         if item not in self._sink:
             self._sink.append(item)
 
@@ -303,7 +317,9 @@ def _action_problems(
         try:
             registries.get(RegistryKind.ACTION_KINDS, action)  # type: ignore[attr-defined]
         except KeyError:
-            out.append(f"{module.id}: {action} is not an action kind")
+            out.append(coded(
+                "is_not_an_action_kind_2", f"{module.id}: {action} is not an action kind",
+            ))
         fn = getattr(adapter, method, None)
         if fn is None:
             out.append(f"{module.id}: {method} is not on the adapter")
@@ -316,7 +332,7 @@ def _action_problems(
         ready.append((action, method, role))
     for action in _executable_actions(module, registries):
         if action not in seen:
-            out.append(f"{module.id}: {action} has no binding")
+            out.append(coded("no_binding", f"{module.id}: {action} has no binding"))
     return ready
 
 
@@ -416,7 +432,10 @@ async def _drive(
             pass
         except AttributeError:
             if not any("fetch_new returned" in item for item in out):
-                out.append(f"{module.id}: fetch_new returned its own type, not FetchResult")
+                out.append(coded(
+                    "not_fetchresult",
+                    f"{module.id}: fetch_new returned its own type, not FetchResult",
+                ))
         except Exception:
             # An unwired fetch may raise NotWired, which is handled above.
             # The drive still runs the module's own actions.

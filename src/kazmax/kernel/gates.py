@@ -28,6 +28,7 @@ from typing import Final
 
 from kazmax.kernel import KERNEL_PACKAGES
 from kazmax.kernel.loader import ModuleInfo, dependency_graph, find_loop
+from kazmax.kernel.diagnostics import note
 from kazmax.kernel.manifest import PLATFORM_LAYER, ContractStatus
 from kazmax.kernel.registry import table_owners
 from kazmax.kernel.sql import MIGRATIONS_DIR, migration_files, module_sql, table_bodies
@@ -248,7 +249,10 @@ def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                 if root in allowed:
                     continue
                 if not in_adapters:
-                    out.append(f"{modname}:{line} imports {name}: outside packages only in adapters")
+                    out.append(note(
+                        "outside_packages_only_in_adapters",
+                        f"{modname}:{line} imports {name}: outside packages only in adapters",
+                    ))
                 elif eager:
                     out.append(f"{modname}:{line} imports {name} at import time")
                 elif root in homes and module.id not in homes[root]:
@@ -374,9 +378,15 @@ def request_window_problems(files: Mapping[str, str]) -> list[str]:
             guarded = True
         for line, value in _timeout_numbers(tree):
             if value >= IN_FLIGHT_S:
-                out.append(f"{name}:{line} timeout {value:g} meets the stale mark {IN_FLIGHT_S}")
+                out.append(note(
+                    "request_window",
+                    f"{name}:{line} timeout {value:g} meets the stale mark {IN_FLIGHT_S}",
+                ))
     if not guarded:
-        out.append("the pinned client does not refuse a request that meets the stale mark")
+        out.append(note(
+            "request_window",
+            "the pinned client does not refuse a request that meets the stale mark",
+        ))
     return sorted(out)
 
 
@@ -410,9 +420,10 @@ def platform_layer_problems(modules: Sequence[ModuleInfo]) -> list[str]:
         kind = _platform_kind(module.id)
         if not kind or module.manifest.layer == PLATFORM_LAYER:
             continue
-        out.append(
-            f"{module.id}: a {kind} is layer {PLATFORM_LAYER}, not {module.manifest.layer}"
-        )
+        out.append(note(
+            "platform_layer",
+            f"{module.id}: a {kind} is layer {PLATFORM_LAYER}, not {module.manifest.layer}",
+        ))
     return out
 
 
@@ -1143,11 +1154,12 @@ def _permit_construction_problems(modname: str, tree: ast.AST, *, allow: bool) -
         return []
     constructors = _constructor_names(tree)
     out = [
-        f"{modname}:{node.lineno} {_CREATE}"
+        note("creates_a_permit", f"{modname}:{node.lineno} {_CREATE}")
         for node in ast.walk(tree) if _is_construct_call(node, constructors)
     ]
     out.extend(
-        f"{modname}:{node.lineno} {_CREATE}" for node in _helper_construct_calls(tree, constructors)
+        note("creates_a_permit", f"{modname}:{node.lineno} {_CREATE}")
+        for node in _helper_construct_calls(tree, constructors)
     )
     return out
 

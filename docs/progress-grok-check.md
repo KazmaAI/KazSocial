@@ -8,7 +8,7 @@ docs/09-progress.md or docs/08-modules.md.
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
-committed. Third 37, Third 38 and Third 39 are committed. Third 40 is next.
+committed. Third 37 through Third 40 are committed. The whole suite is next.
 
 ## What was built
 
@@ -122,6 +122,7 @@ not regenerated.
 | Third 37 | settled | test_a_declared_action_without_a_binding_is_refused, test_a_table_is_not_a_choice |
 | Third 38 | settled | test_a_table_in_another_schema_is_refused, test_a_view_is_an_unsupported_relation, test_an_unaccounted_relation_is_named |
 | Third 39 | settled | test_a_changed_default_is_a_different_call_shape, test_a_keyword_only_parameter_is_a_different_call_shape, test_a_network_at_layer_7_is_refused, test_the_check_refuses_a_request_that_meets_the_stale_mark |
+| Third 40 | settled | test_every_code_has_its_own_text, test_a_bare_sentence_is_not_matched, test_a_collision_passes_owner_and_claimant_as_fields, test_a_webhook_failure_is_not_the_option_id_remedy |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -354,15 +355,30 @@ Bluesky, Slack and Discord passed the module check. Mastodon failed it
 for the same reasons as before. Conformance, outside conformance and the
 gates passed. `scripts/gen_catalog.py --check` passed. No option changed.
 
+### Third 40 — each problem has its own code
+
+Commit: the commit that stops matching English substrings.
+
+`kazmax.kernel.diagnostics.CODES` is the index. `note` writes the English
+at the place that found the problem and takes the Arabic and the remedy
+from the code. `explain` no longer searches the English. A sentence with
+no code is `unclassified`. `owner` and `claimant` are fields on the
+collision diagnostic. The check reads those fields. It does not parse them
+out of the sentence.
+
+`test_a_known_problem_has_arabic_and_a_remedy` and the flow-action and
+simulator Arabic checks now pass a code. They used to pass a bare English
+sentence for `explain` to match.
+
+A webhook that raises `NotWired` is `webhook_raised`. A missing binding is
+`no_binding`. Mastodon still fails, and those two no longer share a generic
+Arabic sentence.
+
+Bluesky, Slack and Discord passed the module check. Conformance, outside
+conformance and the gates passed. `scripts/gen_catalog.py --check` passed.
+No option changed.
+
 ## Where the next starts
 
-Third 40. Every problem carries a code with its own English and Arabic
-text at the source, an index of the codes, and a test of each. Stop
-matching English substrings, including the `owner=` and `claimant=` fields
-parsed out of text in `testing/support.py`: pass those as fields.
-
-Files: `src/kazmax/testing`, `src/kazmax/options/gates.py`,
-`src/kazmax/kernel/gates.py`, `tests/test_outside_conformance.py`,
-`tests/test_module_template.py`, `tests/test_check_step12.py`,
-`tests/test_deletion_proof.py`. Do not edit the forbidden list in the
-task. A change that belongs in one of those files is recorded here instead.
+The findings through Third 40 are committed. Run the whole suite once, in
+parts that do not share a database, and record the result here.

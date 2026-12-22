@@ -29,11 +29,17 @@ def test_the_check_uses_the_same_migration_order() -> None:
 
 
 def test_a_known_problem_has_arabic_and_a_remedy() -> None:
-    item = explain("river.network: no floors")
+    """The code carries the Arabic. A bare English sentence is not matched."""
+    from kazmax.kernel.diagnostics import note
+
+    item = explain(note("no_floors", "river.network: no floors"))
+    assert item.code == "no_floors"
     assert "no floors" in item.en
     assert "قواعد" in item.ar
     assert item.do_en
     assert item.do_ar
+    bare = explain("river.network: no floors")
+    assert bare.code == "unclassified"
 
 
 def _filled(dest: Path, kind: str) -> None:
@@ -351,7 +357,13 @@ PUBLIC_ACTIONS = ("""
     assert any(
         "brook.like" in item and "is not declared public or private" in item for item in found
     ), found
-    item = explain("brook.network: flow action brook.like is not declared public or private")
+    from kazmax.kernel.diagnostics import note
+
+    item = explain(note(
+        "is_not_declared_public_or_private",
+        "brook.network: flow action brook.like is not declared public or private",
+    ))
+    assert item.code == "is_not_declared_public_or_private"
     assert "علني" in item.ar and "خاص" in item.ar
     assert item.do_ar
 

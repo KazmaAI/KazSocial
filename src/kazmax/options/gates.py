@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 
+from kazmax.kernel.diagnostics import note
 from kazmax.kernel.base import is_pure
 from kazmax.kernel.errors import NotWired
 from kazmax.kernel.loader import find_builtin
@@ -348,7 +349,10 @@ def _pure_result_problems(cls: type, name: str, value: object) -> list[str]:
             if not isinstance(value, tuple) or any(
                 not isinstance(item, NetworkFloor) for item in value
             ):
-                return [f"{where}: did not return NetworkFloor per floor"]
+                return [note(
+                    "did_not_return_networkfloor",
+                    f"{where}: did not return NetworkFloor per floor",
+                )]
             declared = _floor_ids(cls)
             got = [item.id for item in value]
             if set(got) != declared or len(got) != len(set(got)):
@@ -607,7 +611,10 @@ def _webhook_problems(
             if inspect.isawaitable(result):
                 result = loop.run_until_complete(result)
         except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
-            out.append(f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}")
+            out.append(note(
+                "webhook_raised",
+                f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
+            ))
             continue
         if result is True:
             out.append(f"{where}.verify_webhook: accepted a webhook that was not signed")
@@ -718,7 +725,10 @@ def _signed_webhook_problems(
     try:
         accepted = call(body, secret, headers)
     except Exception as exc:  # noqa: BLE001 - a verifier answers, it does not raise
-        return [f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}"]
+        return [note(
+            "webhook_raised",
+            f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
+        )]
     if type(accepted) is not bool:
         out.append(f"{where}.verify_webhook: did not return a boolean")
     elif accepted is not True:
@@ -731,7 +741,10 @@ def _signed_webhook_problems(
         if call(body, secret, headers, stale=True) is not False:
             out.append(f"{where}.verify_webhook: accepted a stale webhook")
     except Exception as exc:  # noqa: BLE001 - a refusal is false, not an exception
-        out.append(f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}")
+        out.append(note(
+            "webhook_raised",
+            f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
+        ))
     expected = found.get("external_id")
     if isinstance(expected, str) and expected:
         parsed = _parsed_ids(loop, method, headers, body)
@@ -912,7 +925,10 @@ def stub_problems(
                             if wired and _outside_adapter(cls):
                                 out.extend(_signed_webhook_problems(loop, method, where, cls))
                     elif not wired:
-                        out.append(f"{where}.{name}: returned instead of raising NotWired")
+                        out.append(note(
+                            "returned_instead_of_raising_notwired",
+                            f"{where}.{name}: returned instead of raising NotWired",
+                        ))
                     else:
                         out.extend(_wired_result_problems(where, name, cls, result))
     finally:
@@ -1068,7 +1084,10 @@ def outside_package_problems(sources: dict[str, tuple[str, bool]],
                 continue
             home = homes.get(root)
             if not in_adapters:
-                out.append(f"{modname}:{line} imports {name}: outside packages only in adapters")
+                out.append(note(
+                    "outside_packages_only_in_adapters",
+                    f"{modname}:{line} imports {name}: outside packages only in adapters",
+                ))
             elif home and not (modname == home or modname.startswith(home + ".")):
                 out.append(f"{modname}:{line} imports {name}: only {home} may use it")
     return out

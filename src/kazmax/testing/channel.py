@@ -10,6 +10,7 @@ from collections.abc import Sequence
 
 import inspect
 
+from kazmax.kernel.diagnostics import with_module
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.registry import RegistryKind, declarations
 from kazmax.modules.channels.ports import ChannelPort
@@ -39,7 +40,7 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
     if not adapters:
         out.append(f"{module.id}: no adapter implements ChannelPort")
     for cls in adapters:
-        out.extend(f"{module.id}: {item}" for item in port_method_problems(cls, ChannelPort))
+        out.extend(with_module(module.id, item) for item in port_method_problems(cls, ChannelPort))
     if adapter_subclasses(module, NetworkPort):
         out.append(f"{module.id}: a staff channel implements NetworkPort")
     if has_deletion_handler(module):

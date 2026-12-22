@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from kazmax.kernel.diagnostics import note, with_module
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql
 from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkPort
@@ -46,7 +47,7 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
     if not adapters:
         out.append(f"{module.id}: no adapter implements NetworkPort")
     for cls in adapters:
-        out.extend(f"{module.id}: {item}" for item in port_method_problems(cls, NetworkPort))
+        out.extend(with_module(module.id, item) for item in port_method_problems(cls, NetworkPort))
     if not has_deletion_handler(module):
         out.append(f"{module.id}: no on_network_deletion")
     sql = module_sql(module.path)
@@ -57,11 +58,11 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
             out.append(f"{module.id}: deletion trigger does not fire on kind")
             break
     declared, read_problems = declarations(module)
-    out.extend(f"{module.id}: {item}" for item in read_problems)
+    out.extend(with_module(module.id, item) for item in read_problems)
     if not any(kind is RegistryKind.NETWORKS for kind, _item in declared):
         out.append(f"{module.id}: no network id")
     if not any(kind is RegistryKind.FLOORS for kind, _item in declared):
-        out.append(f"{module.id}: no floors")
+        out.append(note("no_floors", f"{module.id}: no floors"))
     kinds = interaction_kinds(module)
     for kind in sorted(private_kind_inserts(module) - kinds):
         out.append(f"{module.id}: private kind {kind} is not an interaction kind")

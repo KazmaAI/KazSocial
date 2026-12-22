@@ -1302,7 +1302,11 @@ def test_an_action_that_never_completes_is_refused(
     found = network_problems(module, installed)
     assert any("does not complete against its own simulator" in item for item in found), found
     assert not any("accepted a permit" in item for item in found), found
-    item = explain(f"sample.network: reply does not complete against its own simulator ({outcome})")
+    from kazmax.kernel.diagnostics import note
+
+    text = f"sample.network: reply does not complete against its own simulator ({outcome})"
+    item = explain(note("does_not_complete_against_its_own_simulator", text))
+    assert item.code == "does_not_complete_against_its_own_simulator"
     assert item.ar != "لا يطابق هذا العقد. راجع السطر الإنجليزي."
     assert item.do_ar
 

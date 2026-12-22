@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from kazmax.kernel.diagnostics import note
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo, find_modules
@@ -215,10 +216,14 @@ def action_option_problems(registries: object) -> list[str]:
         elif len(found) > 1 or found[0][1] != owner:
             claimants = ",".join(sorted({item[1] for item in found}))
             names = ",".join(sorted(item[0] for item in found))
-            out.append(
+            out.append(note(
+                "action_claimed",
                 f"{owner}: action kind {action} owner={owner} "
-                f"claimant={claimants} options={names}"
-            )
+                f"claimant={claimants} options={names}",
+                owner=owner,
+                claimant=claimants,
+                options=names,
+            ))
     for action, found in sorted(claims.items()):
         if action not in kinds:
             for option_id, module_id in found:
@@ -255,7 +260,10 @@ def build_registries(modules: Sequence[ModuleInfo],
     """Every declaration of *modules*; ``ConfigError`` when any of them has a problem."""
     problems = registry_problems(modules, legacy_ids or {})
     if problems:
-        raise ConfigError("The modules' declarations have problems: " + "; ".join(problems))
+        raise ConfigError(
+            "The modules' declarations have problems: " + "; ".join(problems),
+            tuple(problems),
+        )
     entries = []
     for module in modules:
         items, _ = declarations(module)
@@ -265,7 +273,8 @@ def build_registries(modules: Sequence[ModuleInfo],
     acceptance = action_visibility_problems(built) + action_option_problems(built)
     if acceptance:
         raise ConfigError(
-            "The modules' declarations have problems: " + "; ".join(acceptance)
+            "The modules' declarations have problems: " + "; ".join(acceptance),
+            tuple(acceptance),
         )
     return built
 

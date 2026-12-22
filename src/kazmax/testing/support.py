@@ -7,6 +7,7 @@ import inspect
 import re
 from collections.abc import Sequence
 
+from kazmax.kernel.diagnostics import note, with_module
 from kazmax.kernel.gates import (
     import_problems, module_files, permit_problems, record_problems, sdk_problems, table_problems,
 )
@@ -79,7 +80,7 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
         built = build_registries(tuple(installed))
     except ConfigError as exc:
         built = None
-        out.extend(_acceptance_for(module.id, str(exc)))
+        out.extend(_acceptance_for(module.id, exc))
     if built is not None:
         out.extend(
             item for item in action_option_problems(built)
@@ -104,34 +105,27 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     return out
 
 
-def _field_values(problem: str, name: str) -> list[str]:
-    """The comma-separated ids after ``name=`` in one diagnostic."""
-    marker = name + "="
-    start = problem.find(marker)
-    if start < 0:
+def _field_list(problem: str, name: str) -> list[str]:
+    """Ids passed on the diagnostic, not parsed out of its English."""
+    fields = getattr(problem, "fields", None)
+    if not isinstance(fields, dict):
         return []
-    token = problem[start + len(marker):].split(" ", 1)[0]
-    return [item for item in token.split(",") if item]
+    return [item for item in str(fields.get(name, "")).split(",") if item]
 
 
 def _action_option_involves(problem: str, module_id: str) -> bool:
     """True when *module_id* owns the action or claims it."""
     return (
         problem.startswith(f"{module_id}:")
-        or module_id in _field_values(problem, "owner")
-        or module_id in _field_values(problem, "claimant")
+        or module_id in _field_list(problem, "owner")
+        or module_id in _field_list(problem, "claimant")
     )
 
 
-def _acceptance_for(module_id: str, message: str) -> list[str]:
-    """Action-option lines from a refused registry build that name *module_id*."""
-    prefix = "The modules' declarations have problems: "
-    if message.startswith(prefix):
-        message = message[len(prefix):]
-    return [
-        part for part in message.split("; ")
-        if " owner=" in part and _action_option_involves(part, module_id)
-    ]
+def _acceptance_for(module_id: str, exc: BaseException) -> list[str]:
+    """Action-option problems from a refused registry build that name *module_id*."""
+    found = getattr(exc, "problems", ())
+    return [item for item in found if _action_option_involves(item, module_id)]
 
 
 def interaction_kinds(module: ModuleInfo) -> set[str]:
@@ -213,17 +207,19 @@ def port_method_problems(cls: type, port: type) -> list[str]:
     out = []
     for name in sorted(getattr(port, "__abstractmethods__", ())):
         if name in getattr(cls, "__abstractmethods__", ()):
-            out.append(f"{cls.__name__} missing port method {name}")
+            out.append(note("missing_port_method", f"{cls.__name__} missing port method {name}"))
             continue
         impl = getattr(cls, name, None)
         original = getattr(port, name, None)
         if impl is None or original is None:
             continue
         if not inspect.iscoroutinefunction(impl):
-            out.append(f"{cls.__name__}.{name} is not async")
+            out.append(note("is_not_async", f"{cls.__name__}.{name} is not async"))
             continue
         if not same_call_shape(impl, original):
-            out.append(f"{cls.__name__}.{name} wrong port signature")
+            out.append(note(
+                "wrong_port_signature", f"{cls.__name__}.{name} wrong port signature",
+            ))
     return out
 
 
@@ -280,7 +276,7 @@ def _structure_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> 
     found = anchor_problems(by_id.values(), tables=schema_tables(tuple(installed)))
     for item in found:
         if item.split(":", 1)[0] in own_ids:
-            out.append(f"{module.id}: {item}")
+            out.append(with_module(module.id, item))
     return out
 
 
@@ -289,4 +285,4 @@ def _not_wired(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]
     options = _option_index(installed)
     out = adapter_registration_problems(classes, options)
     out.extend(stub_problems(classes, options, _permit_for_check))
-    return [f"{module.id}: {item}" for item in out]
+    return [with_module(module.id, item) for item in out]
