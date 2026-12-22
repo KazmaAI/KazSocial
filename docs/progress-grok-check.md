@@ -1,0 +1,211 @@
+# grok-check progress
+
+Claude moves this into docs/09 when merging. This branch does not edit
+docs/09-progress.md or docs/08-modules.md.
+
+## Where we are
+
+Branch `grok-check`. Group 3 is done. Group 4: Third 22 and Third 23 are
+committed. Third 24 is next.
+
+## What was built
+
+### Third 20 — an extra module needs its own profile and inputs
+
+Commit: `f15c2f6ed32b60148869610793aaf2573bed28a4`.
+
+SQL computes the permitted closure from the selected profile and the
+catalogue. `profile_module_catalog` gains kind `member`: the modules a
+profile names. `kazmax_profile_member_closure` adds what those modules
+require. A module in the call that this closure does not explain is an
+independent addition. It must ship exactly one profile, and every input of
+that profile must already be stored or be in this call's settings. A module
+with no profile, or with more than one, is refused. The root profile's own
+input check is unchanged.
+
+Choice: an independent module is accepted when its single profile's inputs
+are satisfied. The alternative, refusing every module outside the root
+closure, would reject a real second module that does bring its inputs.
+Dependencies of an accepted module are part of its closure, so they are not
+asked for a profile of their own.
+
+The catalogue now records member rows (`_catalog_rows`). No option was
+added. `scripts/gen_catalog.py --check` passed. docs/05 was not regenerated.
+
+Test: `test_an_extra_module_without_its_inputs_is_refused`. It failed before
+the fix: adding i18n together with Mastodon, whose dependencies and governor
+settings were present and whose contact address was not, stored Mastodon.
+The same call with `ops@example.com` stores Mastodon. That second half is a
+regression guard; it would also have passed before the fix.
+
+Affected tests run: 226 passed
+(schema 92, profiles 28, platform schema 17, gates 37, kernel gates 41,
+settlement 3, doc paths 5, storage migrations 3). The schema loaded.
+No test was edited to make it pass. No gate was loosened.
+
+### Third 21 — an enable rechecks the dependency closure under the lock
+
+Commit: `f790014a947967755a7df859a2b4af7a96781caa`.
+
+`kazmax_guard_enabled_closure` is a deferred constraint trigger on
+`profile_modules`. At the end of the transaction it re-reads the row and
+walks the whole requirement closure. A module that is on while something it
+requires is off raises, and the transaction rolls back. Direct choice, add,
+remove and apply all write `profile_modules`, so they all meet it. The
+profile lock is an advisory transaction lock, so it is still held when the
+trigger runs.
+
+Choice: a deferred constraint trigger, not a before-row check. One statement
+can enable a module and its dependency together. A row trigger would see the
+dependency still off and refuse a valid call. The trigger reads the row
+again, so a module that ends the transaction off is not checked.
+
+Test: `test_a_deliberate_enable_cannot_skip_its_dependency`. It failed before
+the fix. Two connections. The remover holds the profile lock, turns storage
+off, and commits only when `pg_locks` shows the enable waiting on that lock.
+The enable then commits. Before the fix the result was `security:true` and
+`storage:false`. The synchronisation is the lock grant and the waiting lock,
+not a sleep. A 30 second statement timeout only stops a lost session.
+
+Affected tests run: 227 passed
+(schema 93, profiles 28, platform schema 17, gates 37, kernel gates 41,
+settlement 3, doc paths 5, storage migrations 3). The schema loaded.
+No test was edited to make it pass. No gate was loosened.
+
+### Third 36 — add_module returns the committed effective state
+
+Commit: the commit that adds `0017_committed_state.sql`.
+
+`kazmax_add_module` returns jsonb read after its writes, in the same locked
+transaction: each module it touched, and each option of those modules with
+enabled, off_cause and removed_with. When `write` returns that text,
+`add_module` uses it and drops the proposal. An option already on stays in
+the result. A removal this call turns back on is on. A row this call inserts
+is on. An organisation off stays off. An unresolved option stays off and is
+named. When `write` does not run the statement, the same rules are applied
+to the origins just read, including an option the profile does not name
+that is already on.
+
+Choice: the service prefers the SQL payload. The pre-write calculation is
+only the fallback for a caller that collects the statement and runs it
+later. The new test runs the statement and therefore checks the payload.
+
+Test: `test_add_module_reports_the_committed_options`. It failed before the
+fix. The second addition omitted `bluesky.fetch_new` from `stored_options`
+while the database kept it enabled. The same return names `bluesky.like`
+(inserted by this call), `bluesky.publish` (restored, then already on),
+leaves `bluesky.reply` out (organisation off) and names `bluesky.quote`
+as unresolved.
+
+Affected tests run: 228 passed
+(schema 94, profiles 28, platform schema 17, gates 37, kernel gates 41,
+settlement 3, doc paths 5, storage migrations 3). The schema loaded.
+No test was edited to make it pass. No gate was loosened.
+`scripts/gen_catalog.py --check` passed. No option changed. docs/05 was
+not regenerated.
+
+## Settlement
+
+| Item | State | Test |
+|---|---|---|
+| Third 20 | settled | test_an_extra_module_without_its_inputs_is_refused |
+| Third 21 | settled | test_a_deliberate_enable_cannot_skip_its_dependency |
+| Third 36 | settled | test_add_module_reports_the_committed_options |
+| Third 22 | settled | test_a_plugin_that_claims_another_modules_action_is_refused |
+| Third 23 | settled | test_an_advertised_action_without_a_binding_is_refused, test_a_reply_bound_to_a_person_is_refused, test_a_publish_bound_to_an_external_id_is_refused |
+
+### Third 22 — a plugin cannot claim another module's action
+
+Commit: the commit that changes `action_option_problems`.
+
+A collision now reads `owner=<module> claimant=<modules> options=<ids>`.
+The claimant list is every module that declared an option for the action,
+sorted. The network check keeps the line when this module is the owner or a
+claimant. `build_registries` refuses the same lines, and that is what
+`registries_at_start` uses, so start refuses the collision too.
+
+Choice: one line that names every claimant, rather than a second copy of the
+line for each module. The check matches the `owner=` and `claimant=` fields,
+so a line that starts with `conversations:` is still kept for `sample.network`.
+
+The new test failed before the fix: the network check returned no problems.
+It adds `sample.reply` with `action="conversations.reply"`.
+
+Tests whose text changed, and why:
+- `tests/test_action_kinds.py`: the two collision sentences now carry
+  `owner=` and `claimant=`. The old sentence listed option ids, or only the
+  owner's prefix, so the claimant's check dropped it.
+- `tests/test_kernel_registry.py`: the outside sample's `outside.publish`
+  kind now has the option that owns it. Startup refuses a kind with no option.
+
+Affected tests run: 184 passed
+(outside conformance 39, action kinds 9, kernel registry 11, kernel gates 41,
+gates 37, settlement 3, doc paths 5, module template 39).
+`scripts/gen_catalog.py --check` passed. No option was added.
+
+### Third 23 — a binding must cover the action and match the role's arguments
+
+Commit: the commit that changes `_ROLE_NAMES` in `testing/binding.py`.
+
+Every action kind the module declares needs a row in `ACTION_METHODS`. A
+role matches the method only when the parameter names are the ones that role
+passes. `person` and `in_reply_to` both take five arguments; `person` passes
+a person id and `reply` names a post id, so that binding is refused.
+`external` and `new` both take four; `publish` names `content`, so binding
+it to `external` is refused. The drive's account, post, person, conversation
+and content values are five different strings.
+
+The three new tests failed first. Each check returned no problems.
+
+Affected tests: the gate run after the line wrap was 88 passed (gates 37,
+kernel gates 41, settlement 3, doc paths 5, and the two wrapped binding
+tests). Outside conformance passed in the run before that wrap. Two
+module-template checks failed while another pytest was using the same
+containers, and each passed when run alone. `gen_catalog.py --check` passed.
+No test assertion was loosened. The line-wrap only splits two asserts so
+they fit the 100-character line.
+
+## Where the next starts
+
+Third 24. A wired method that raises, and a wired `send_card` that
+returns None, pass because the exercise swallows the error. Require one
+successful call, the port's result type, and simulator-visible behaviour.
+4. Third 25. A verifier that returns False for every request passes. Require
+   a module-owned signed fixture: accept it, reject an altered body, a wrong
+   secret and a stale time, and parse the event. The result must be a real
+   boolean.
+5. Third 26. The deletion proof treats any insert error as protection, and
+   it skips every column ending in `_ref` and every foreign-key column. No
+   name is an exemption by itself. Only a closed list, an enum, or a CHECK
+   that limits a reference to a form such as `secret://` is. Build an insert
+   that succeeds without a tombstone, repeat it under deletion, and classify
+   that refusal. Test a kind-only change on its own, with another account
+   holding the same external id.
+6. Third 27. The row-security proof never changes a visible row's tenant,
+   and the insert probe accepts an error class used for other refusals.
+   Reassign the tenant of an owned row and read both tenants. Insert
+   successfully as the probe role into the same tenant. Read enablement and
+   forced status from the catalogue.
+7. Third 37. Profile success does not prove the network can run. Reject a
+   profile that names a reply, a floor and a table without the network
+   option, and a network plus an approval with no bound action. Exclude
+   floors and tables from ordinary choices. Require the platform-term
+   evidence the guide promises.
+8. Third 38. The migration inventory reads only `public`. Inventory every
+   non-system schema with schema-qualified names. Define the supported
+   relation types and reject an unsupported schema or an unaccounted
+   relation. Read the real row-security flags.
+9. Third 39. `start` and the check do not share one validator. `start`
+   checks the request window; the check does not. The signature check
+   ignores kinds and changed defaults. A network manifest at layer 7 is
+   accepted. One non-mutating readiness validator for both. Compare
+   signatures by the calls they accept. Enforce the documented layer.
+10. Third 40. Every problem carries a code with its own English and Arabic
+    text at the source, an index of the codes, and a test of each. Stop
+    matching English substrings.
+
+Files: `src/kazmax/testing`, `src/kazmax/options/gates.py`,
+`src/kazmax/kernel/gates.py`, `tests/test_outside_conformance.py`,
+`tests/test_module_template.py`, `tests/test_check_step12.py`,
+`tests/test_deletion_proof.py`. Do not edit the forbidden list in the
+task. A change that belongs in one of those files is recorded here instead.

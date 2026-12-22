@@ -6077,3 +6077,339 @@ def test_the_held_option_install_read_and_start_as_an_ordinary_role(
         "install-a=false;install-b=false;read-a=refused;read-b=false;"
         "start-a=refused;start-b=allowed"
     )
+
+
+def _module_closure(roots: list[str], modules: tuple) -> list[str]:
+    """The named modules plus every module they require, including indirect ones."""
+    by_id = {module.id: module for module in modules}
+    enabled: set[str] = set()
+    waiting = list(roots)
+    while waiting:
+        module_id = waiting.pop()
+        if module_id in enabled:
+            continue
+        enabled.add(module_id)
+        module = by_id.get(module_id)
+        if module is not None:
+            waiting.extend(module.manifest.requires)
+    return sorted(enabled)
+
+
+def test_an_extra_module_without_its_inputs_is_refused(loaded_schema: None) -> None:
+    """An addition that names one module must not enable another that lacks its inputs.
+
+    The root is i18n, which ships no profile and no required input. The same
+    call also names Mastodon. Mastodon's dependencies are in the list, and the
+    governor settings a network needs are supplied. Mastodon's own contact
+    address is not. The call is refused and Mastodon is not stored.
+    """
+    import sys
+
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import find_builtin, find_modules, find_plugins
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import (
+        _installed_json, _sql_list, apply_profile, install_rules,
+    )
+
+    assert loaded_schema is None
+    root = Path(__file__).resolve().parents[1] / "examples" / "mastodon"
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+    class _Entry:
+        name = "mastodon.network"
+        value = "kazmax_mastodon_network"
+
+    extra = find_plugins((_Entry(),))
+    builtin = find_builtin()
+    seen = {module.id for module in builtin}
+    modules = tuple(sorted(
+        (*builtin, *(item for item in extra if item.id not in seen)),
+        key=lambda item: item.id,
+    ))
+    registries = registries_at_start(modules)
+    tenant = "00000000-0000-7000-8000-0000000000e7"
+    tiny = Profile(
+        "profiles.onlyi18n", Bilingual("Only", "فقط"), "1", modules=("i18n",),
+    )
+    applied: list[str] = []
+    apply_profile(tiny, {}, modules, registries, tenant, applied.append)
+    present = _installed_json(modules)
+    named = _sql_list(_module_closure(["i18n", "mastodon.network"], modules))
+    settings = (
+        '\'{"governor.circuit.default": "closed", '
+        '"governor.public_approval": "required"}\'::jsonb'
+    )
+    supplied = (
+        '\'{"governor.circuit.default": "closed", '
+        '"governor.public_approval": "required", '
+        '"mastodon.contact.email": "ops@example.com"}\'::jsonb'
+    )
+    base = find_modules()
+    original = install_rules(registries_at_start(base), base)
+    try:
+        apply_sql(install_rules(registries, modules))
+        apply_sql(f"""
+            begin;
+            insert into tenants (id, slug, name_en, name_ar)
+                values ('{tenant}', 'extra-input', 'Extra', 'إضافية');
+            {applied[0]}
+            do $body$
+            begin
+                begin
+                    perform kazmax_add_module(
+                        '{tenant}', 'i18n', {named},
+                        array[]::text[], array[]::text[], {settings},
+                        array[]::text[], {present}, null);
+                    raise exception 'addition enabled an extra module without its inputs';
+                exception
+                    when others then
+                        if sqlerrm like 'addition enabled%'
+                           or sqlerrm not like '%mastodon.contact.email%' then
+                            raise;
+                        end if;
+                end;
+                if exists (
+                    select 1 from profile_modules
+                    where tenant_id = '{tenant}' and module_id = 'mastodon.network'
+                ) then
+                    raise exception 'extra module was stored without its input';
+                end if;
+                if (select enabled from profile_modules
+                    where tenant_id = '{tenant}' and module_id = 'i18n')
+                    is not true then
+                    raise exception 'the root module was not left on';
+                end if;
+                perform kazmax_add_module(
+                    '{tenant}', 'i18n', {named},
+                    array[]::text[], array[]::text[], {supplied},
+                    array[]::text[], {present}, null);
+                if (select enabled from profile_modules
+                    where tenant_id = '{tenant}' and module_id = 'mastodon.network')
+                    is not true then
+                    raise exception 'an extra module with its input was not stored';
+                end if;
+            end
+            $body$;
+            rollback;
+        """)
+    finally:
+        apply_sql(original)
+
+
+def _run_sql(sql: str) -> tuple[int, str, str]:
+    """One psql session. The return code is non-zero when the script is refused."""
+    command = _runner()
+    assert command is not None
+    proc = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True, timeout=45)
+    return (
+        proc.returncode,
+        proc.stdout.decode("utf-8", "replace"),
+        proc.stderr.decode("utf-8", "replace"),
+    )
+
+
+def _lock_halves(tenant: str) -> str:
+    """SQL expressions for the advisory-lock identity ``kazmax_profile_lock`` uses."""
+    return (
+        f"hashtextextended('kazmax-profile-{tenant}', 0)",
+        f"((hashtextextended('kazmax-profile-{tenant}', 0) >> 32) & 4294967295)::oid",
+        f"(hashtextextended('kazmax-profile-{tenant}', 0) & 4294967295)::oid",
+    )
+
+
+def test_a_deliberate_enable_cannot_skip_its_dependency(loaded_schema: None) -> None:
+    """Enabling security after storage was removed must not leave security on.
+
+    The enable is prepared while storage is on. A second connection takes the
+    profile lock, turns storage off, and commits only once the enable is
+    waiting on that lock. The enable then runs. Security must stay off.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.services.profiles import apply_profile, module_choice_sql
+
+    assert loaded_schema is None
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    tenant = "00000000-0000-7000-8000-0000000000e9"
+    tiny = Profile(
+        "profiles.storageonly", Bilingual("Storage", "تخزين"), "1",
+        modules=("i18n", "storage"),
+    )
+    applied: list[str] = []
+    apply_profile(tiny, {}, modules, registries, tenant, applied.append)
+    enable = module_choice_sql(modules, {"i18n", "storage"}, tenant, "security", True)
+    disable = module_choice_sql(modules, set(), tenant, "storage", False)
+    _key, high, low = _lock_halves(tenant)
+    apply_sql(
+        "insert into tenants (id, slug, name_en, name_ar) "
+        f"values ('{tenant}', 'enable-race', 'Enable', 'تشغيل');\n"
+        f"{applied[0]}\n"
+        "insert into profile_modules (id, tenant_id, module_id, enabled, kept_floors) "
+        f"values (gen_random_uuid(), '{tenant}', 'security', false, false);\n"
+        "create or replace function kazmax_test_wait_for_profile_waiter(p_tenant uuid) "
+        "returns void language plpgsql as $$ "
+        "declare key bigint := hashtextextended('kazmax-profile-' || p_tenant::text, 0); "
+        "declare high oid := ((key >> 32) & 4294967295)::oid; "
+        "declare low oid := (key & 4294967295)::oid; "
+        "begin loop exit when exists ("
+        "select 1 from pg_locks where locktype = 'advisory' and not granted "
+        "and classid = high and objid = low and objsubid = 1); end loop; end $$;"
+    )
+    remover = (
+        "begin;\n"
+        "set local statement_timeout = '30s';\n"
+        f"{disable}\n"
+        f"select kazmax_test_wait_for_profile_waiter('{tenant}');\n"
+        "commit;\n"
+    )
+    enabler = (
+        "begin;\n"
+        "set local statement_timeout = '30s';\n"
+        f"{enable}\n"
+        "commit;\n"
+    )
+    wait_held = (
+        "set statement_timeout = '30s';\n"
+        "do $body$ declare high oid := " + high + "; declare low oid := " + low + "; begin "
+        "loop exit when exists (select 1 from pg_locks where locktype = 'advisory' "
+        "and granted and classid = high and objid = low and objsubid = 1); end loop; "
+        "end $body$;\n"
+    )
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            removing = pool.submit(_run_sql, remover)
+            apply_sql(wait_held)
+            enabling = pool.submit(_run_sql, enabler)
+            remove_code, remove_out, remove_err = removing.result(timeout=45)
+            enable_code, enable_out, enable_err = enabling.result(timeout=45)
+        state = apply_sql(
+            "select module_id || ':' || enabled::text from profile_modules "
+            f"where tenant_id = '{tenant}' and module_id in ('security', 'storage') "
+            "order by module_id"
+        )
+        assert remove_code == 0, (remove_err, remove_out)
+        assert enable_code != 0, (enable_out, enable_err, state)
+        assert "security:false" in state and "storage:false" in state, (
+            state, enable_err, remove_err,
+        )
+        assert "security:true" not in state
+    finally:
+        apply_sql("drop function if exists kazmax_test_wait_for_profile_waiter(uuid);")
+
+
+def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
+    """The return is the state the locked write left, both times.
+
+    ``bluesky.fetch_new`` was enabled apart from the profile. Removal turns it
+    off with the module, and the addition turns it back on. ``bluesky.like``
+    has no row, so the addition inserts it. ``bluesky.reply`` is the
+    organisation's own off. ``bluesky.quote`` is unresolved. The first return
+    and the second return name the same enabled options, and the second does
+    not drop ``bluesky.fetch_new`` while the database keeps it on.
+    """
+    import sys
+
+    from kazmax.kernel.loader import find_builtin, find_modules, find_plugins
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import (
+        add_module, apply_profile, choice_sql, examine, install_rules,
+        load_registered, remove_module,
+    )
+
+    assert loaded_schema is None
+    root = Path(__file__).resolve().parents[1] / "examples" / "bluesky"
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+    class _Entry:
+        name = "bluesky.network"
+        value = "kazmax_bluesky_network"
+
+    extra = find_plugins((_Entry(),))
+    builtin = find_builtin()
+    seen = {module.id for module in builtin}
+    modules = tuple(sorted(
+        (*builtin, *(item for item in extra if item.id not in seen)),
+        key=lambda item: item.id,
+    ))
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    found, company = examine(loaded["profiles.company"], loaded, modules, registries)
+    assert found == () and company is not None
+    tenant = "00000000-0000-7000-8000-0000000000ea"
+    applied: list[str] = []
+    apply_profile(
+        loaded["profiles.company"], loaded, modules, registries, tenant, applied.append,
+    )
+
+    def stored_settings(sql: str) -> str:
+        if "kazmax_tenant_option_choices_json" in sql:
+            return "[]"
+        return json.dumps([
+            {"key": key, "value": value} for key, value in company.settings
+        ])
+
+    prepared: list[str] = []
+    add_module(
+        "bluesky.network", loaded, modules, registries, tenant, prepared.append,
+        query=stored_settings,
+    )
+    turned_on = choice_sql(registries, tenant, "bluesky.fetch_new", True)
+    turned_off = choice_sql(registries, tenant, "bluesky.reply", False)
+    removed: list[str] = []
+    remove_module("bluesky.network", modules, registries, tenant, removed.append)
+    base = find_modules()
+    original = install_rules(registries_at_start(base), base)
+
+    def live(sql: str) -> str:
+        return apply_sql(sql).strip()
+
+    try:
+        apply_sql(install_rules(registries, modules))
+        apply_sql(
+            "insert into tenants (id, slug, name_en, name_ar) "
+            f"values ('{tenant}', 'committed-options', 'Committed', 'مثبت');\n"
+            f"{applied[0]}\n{prepared[0]}\n{turned_on}\n{turned_off}\n{removed[0]}\n"
+            "update profile_options set enabled = false, off_cause = 'unresolved', "
+            f"removed_with = 'bluesky.network' where tenant_id = '{tenant}' "
+            "and option_id = 'bluesky.quote';\n"
+            f"delete from profile_options where tenant_id = '{tenant}' "
+            "and option_id = 'bluesky.like';\n"
+        )
+
+        def run(sql: str) -> str:
+            return apply_sql(sql).strip()
+
+        first = add_module(
+            "bluesky.network", loaded, modules, registries, tenant, run, query=live,
+        )
+        assert "bluesky.fetch_new" in first.stored_options
+        assert "bluesky.like" in first.stored_options
+        assert "bluesky.publish" in first.stored_options
+        assert "bluesky.reply" not in first.stored_options
+        assert "bluesky.quote" in first.unresolved
+        assert "bluesky.quote" not in first.stored_options
+        second = add_module(
+            "bluesky.network", loaded, modules, registries, tenant, run, query=live,
+        )
+        assert "bluesky.fetch_new" in second.stored_options
+        assert "bluesky.like" in second.stored_options
+        assert "bluesky.publish" in second.stored_options
+        assert "bluesky.reply" not in second.stored_options
+        assert "bluesky.quote" in second.unresolved
+        assert "bluesky.quote" not in second.stored_options
+        kept = apply_sql(
+            "select enabled::text from profile_options "
+            f"where tenant_id = '{tenant}' and option_id = 'bluesky.fetch_new'"
+        ).strip()
+        assert kept == "true"
+    finally:
+        apply_sql(original)

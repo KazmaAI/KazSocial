@@ -77,8 +77,11 @@ def test_a_duplicate_action_option_fails_the_gate_and_denies() -> None:
         RegistryKind.OPTIONS, "demo.approval.b", "demo", _option("demo.approval.b", "demo.reply"),
     )
     registries = _registries(kind, first, second)
+    # The sentence names the owner module and every claimant module. The old
+    # sentence listed option ids only, so a check of the claimant dropped it.
     assert action_option_problems(registries) == [
-        "demo: action kind demo.reply is claimed by demo.approval.a, demo.approval.b",
+        "demo: action kind demo.reply owner=demo claimant=demo "
+        "options=demo.approval.a,demo.approval.b",
     ]
     assert option_for_action(registries, "demo.reply") is None
 
@@ -101,7 +104,8 @@ def test_an_option_in_another_module_fails_the_gate() -> None:
         _option("other.approval.reply", "demo.reply"),
     )
     assert action_option_problems(_registries(kind, foreign)) == [
-        "demo: action kind demo.reply is claimed by other",
+        "demo: action kind demo.reply owner=demo claimant=other "
+        "options=other.approval.reply",
     ]
 
 

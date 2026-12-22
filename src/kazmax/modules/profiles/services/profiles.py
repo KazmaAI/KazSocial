@@ -890,8 +890,14 @@ def _unreadable_choices() -> ProfileProblem:
 def _effective_options(
     resolved: Resolved,
     origins: Mapping[str, tuple[bool, str | None, str | None]],
+    owned: Collection[str],
 ) -> Resolved:
-    """Drop organisation and unresolved offs. Keep removal offs this addition turns on."""
+    """The state the write leaves, from the rows read before it.
+
+    Organisation and unresolved offs stay off. A removal off of a module in
+    this addition comes back on. An option of those modules that is already
+    on stays in the result, including one the profile itself does not name.
+    """
     stay_off = {
         option_id
         for option_id, (enabled, cause, _removed) in origins.items()
@@ -903,13 +909,22 @@ def _effective_options(
         for option_id, (enabled, cause, removed) in origins.items()
         if not enabled and cause == "removal" and removed in modules
     }
+    already_on = {
+        option_id
+        for option_id, (enabled, _cause, _removed) in origins.items()
+        if enabled and option_id in owned
+    }
     unresolved = tuple(sorted(
         option_id
         for option_id, (enabled, cause, removed) in origins.items()
         if not enabled and cause == "unresolved" and removed in modules
     ))
-    stored = tuple(sorted((set(resolved.stored_options) - stay_off) | restored))
-    turned_on = tuple(sorted((set(resolved.options_on) - stay_off) | restored))
+    stored = tuple(sorted(
+        (set(resolved.stored_options) - stay_off) | restored | already_on
+    ))
+    turned_on = tuple(sorted(
+        (set(resolved.options_on) - stay_off) | restored | already_on
+    ))
     return replace(
         resolved, stored_options=stored, options_on=turned_on, unresolved=unresolved,
     )
@@ -921,7 +936,7 @@ def add_module(
     modules: Sequence[ModuleInfo],
     registries: Registries,
     tenant_id: str,
-    write: Callable[[str], None],
+    write: Callable[[str], object],
     *,
     query: Callable[[str], str],
     profile_id: str | None = None,
@@ -945,8 +960,11 @@ def add_module(
     turned off comes back, with the options that removal turned off. An
     option the organisation turned off stays off. An option an upgrade could
     not classify stays off, and ``unresolved`` on the return names it. A
-    deliberate choice turns that one option on. The returned options are
-    the ones that call leaves on.
+    deliberate choice turns that one option on. When *write* returns the
+    text of ``kazmax_add_module``, that text is the committed state and it
+    replaces the proposal: options already on, options this call turns on,
+    options restored from a removal, options the organisation turned off,
+    and unresolved options.
 
     The checks are ``examine`` and ``setting_refusal``. A refusal writes nothing.
     The database reads the settings again and is the authority.
@@ -1015,12 +1033,80 @@ def add_module(
         raise ProfileRefused(_for_addition(refused.problem)) from refused
     written = tuple((key, value) for key, value in resolved.settings if key not in filled)
     resolved = replace(resolved, settings=written)
-    resolved = _effective_options(resolved, origins)
-    write(_addition_sql(
+    present = set(resolved.modules)
+    owned = {
+        entry.id for entry in registries.entries
+        if entry.kind is RegistryKind.OPTIONS and entry.module in present
+    }
+    resolved = _effective_options(resolved, origins, owned)
+    reported = write(_addition_sql(
         resolved, module_id, tenant_id, modules, inputs,
         None if source is None else source.id,
     ))
+    committed = _parse_committed(reported)
+    if committed is not None:
+        resolved = _with_committed(resolved, committed, registries)
     return resolved
+
+
+def _parse_committed(reported: object) -> dict[str, object] | None:
+    """The jsonb ``kazmax_add_module`` returns, or None when *write* did not run it."""
+    if not isinstance(reported, str):
+        return None
+    start = reported.find("{")
+    if start < 0:
+        return None
+    try:
+        parsed = json.loads(reported[start:])
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    modules = parsed.get("modules")
+    options = parsed.get("options")
+    if not isinstance(modules, list) or not isinstance(options, list):
+        return None
+    return parsed
+
+
+def _with_committed(
+    resolved: Resolved, payload: dict[str, object], registries: Registries,
+) -> Resolved:
+    """Replace the proposal with the rows the locked write left."""
+    modules = tuple(sorted(
+        item["module_id"]
+        for item in payload["modules"]  # type: ignore[union-attr]
+        if isinstance(item, dict) and item.get("enabled") is True
+        and isinstance(item.get("module_id"), str)
+    ))
+    enabled: list[str] = []
+    unresolved: list[str] = []
+    organisation_off: list[str] = []
+    for item in payload["options"]:  # type: ignore[union-attr]
+        if not isinstance(item, dict) or not isinstance(item.get("option_id"), str):
+            continue
+        option_id = item["option_id"]
+        if item.get("enabled") is True:
+            enabled.append(option_id)
+            continue
+        if item.get("off_cause") == "unresolved":
+            unresolved.append(option_id)
+        elif item.get("off_cause") == "organisation":
+            organisation_off.append(option_id)
+    present = set(modules)
+    floors = [
+        entry.id for entry in registries.entries
+        if entry.kind is RegistryKind.FLOORS and entry.module in present
+    ]
+    stored = tuple(sorted(enabled))
+    return replace(
+        resolved,
+        modules=modules,
+        stored_options=stored,
+        options_on=tuple(sorted(set(stored) | set(floors))),
+        options_off=tuple(sorted(organisation_off)),
+        unresolved=tuple(sorted(unresolved)),
+    )
 
 
 def _addition_sql(
@@ -1331,7 +1417,11 @@ def _installed_json(modules: Sequence[ModuleInfo]) -> str:
 def _catalog_rows(
     registries: Registries, modules: Sequence[ModuleInfo],
 ) -> tuple[tuple[str, str, str, str], ...]:
-    """Option, network, profile and required-input rows the database checks."""
+    """Option, network, profile, member and required-input rows the database checks.
+
+    A member row names a module the profile itself lists. The database computes
+    the rest of the closure from ``profile_module_requires``.
+    """
     rows: set[tuple[str, str, str, str]] = set()
     for entry in registries.entries:
         if entry.kind is RegistryKind.OPTIONS:
@@ -1347,9 +1437,11 @@ def _catalog_rows(
             chain = _chain(loaded[profile_id], loaded)
             if isinstance(chain, ProfileProblem):
                 raise ProfileRefused(chain)
-            _named, _options, _settings, _notices, inputs = _merged(chain)
+            named, _options, _settings, _notices, inputs = _merged(chain)
             for key in inputs:
                 rows.add((module.id, "input", key, profile_id))
+            for member in named:
+                rows.add((module.id, "member", member, profile_id))
     return tuple(sorted(rows))
 
 

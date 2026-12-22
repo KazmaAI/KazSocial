@@ -140,7 +140,7 @@ class ProfileLock:
 
 @dataclass(frozen=True, slots=True)
 class ProfileModuleCatalog:
-    """``profile_module_catalog``: an option, input, network or profile of a module.
+    """``profile_module_catalog``: an option, input, network, profile or member of a module.
 
     Not an organisation's row. ``install_rules`` fills it. Addition and removal
     check the caller's lists against it.
