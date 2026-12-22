@@ -1144,7 +1144,7 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
             "Install your package. The entry point name is the module id.",
             "ثبّت حزمتك. اسم المدخل هو معرّف الوحدة.",
         )]
-    from kazmax.testing.profiles import profile_problems
+    from kazmax.testing.profiles import profile_notice_items, profile_problems
 
     selected, compared = modules_under_check(plugins, wanted)
     installed = tuple(find_builtin()) + compared
@@ -1153,6 +1153,9 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
         _done(f"Module loaded: {module.id}.", f"تم تحميل الوحدة: {module.id}.")
         out.extend(_contract(module, installed))
         found = profile_problems(module, installed)
+        notices = profile_notice_items(module, installed)
+        for item in notices:
+            _print(explain(item))
         if found:
             out.extend(explain(item) for item in found)
         else:

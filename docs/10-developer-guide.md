@@ -776,7 +776,11 @@ platform's poll call. `delete` is a public action when the audience can see
 the removal. The SQL trigger clears the copy. The Python deletion method
 raises `NotWired` until it is wired. The check proves the SQL. `options_on`
 lists the module id and each public action that is not held. A table option
-and a pure helper stay out.
+and a pure helper stay out. An option that is still a stub may be listed.
+Applying the profile, examining it before the write, and the module check
+each name that option in English and Arabic. The code is `option_not_wired`.
+The notice is not a refusal. The capability is not in force until the option
+is wired.
 
 ### Turning the module on
 

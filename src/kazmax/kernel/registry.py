@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from kazmax.kernel.diagnostics import note
+from kazmax.kernel.diagnostics import Diagnostic, note
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo, find_modules
@@ -207,6 +207,36 @@ def _prefix_overlaps(modules: Sequence[ModuleInfo]) -> list[str]:
                 first, second = sorted([(ma, pa), (mb, pb)])
                 out.append(f"prefixes overlap: {first[1]} ({first[0]}) and {second[1]} ({second[0]})")
     return sorted(set(out))
+
+
+def unwired_option_notices(
+    option_ids: Sequence[str], registries: Registries,
+) -> list[Diagnostic]:
+    """Options the profile turns on that do not run yet.
+
+    A notice, not a refusal. The option id is in both languages. The code is
+    ``option_not_wired``.
+    """
+    from kazmax.kernel.options import Status
+
+    found: list[Diagnostic] = []
+    for option_id in option_ids:
+        try:
+            option = registries.get(RegistryKind.OPTIONS, option_id)
+        except KeyError:
+            continue
+        status = getattr(option.value, "status", Status.STUB)
+        if status is Status.WIRED or str(status) == Status.WIRED.value:
+            continue
+        en = f"'{option_id}' is not wired yet. Turning it on does not put it in force."
+        ar = f"'{option_id}' غير موصول بعد. تشغيله لا يجعله نافذا."
+        found.append(Diagnostic(
+            en, "option_not_wired", ar,
+            "Leave it on only when the profile means to. Do not treat it as running.",
+            "اتركه مضاء فقط إن قصده الملف. لا تعامله على أنه يعمل.",
+            {"option_id": option_id},
+        ))
+    return found
 
 
 def registry_problems(modules: Sequence[ModuleInfo],

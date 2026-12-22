@@ -637,6 +637,11 @@ CODES: dict[str, Code] = {
         'Open the file named in the English line and fix that check.',
         'افتح الملف المذكور في السطر الإنجليزي وأصلح هذا الفحص.',
     ),
+    'option_not_wired': Code(
+        'الخيار غير موصول بعد. تشغيله لا يجعله نافذا.',
+        'Leave it on only when the profile means to. Do not treat it as running.',
+        'اتركه مضاء فقط إن قصده الملف. لا تعامله على أنه يعمل.',
+    ),
     'request_window': Code(
         'مهلة الطلب تبلغ التسليم البائد.',
         'Keep every request shorter than the stale-delivery mark.',

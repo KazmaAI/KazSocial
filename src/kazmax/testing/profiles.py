@@ -147,22 +147,19 @@ def _terms_sentences(
     return ["A profile that turns a network on must record the platform terms."]
 
 
-def examine_profile(
+def _verdict(
     profile: Profile,
     profiles: Mapping[str, Profile],
     modules: Sequence[ModuleInfo],
     registries: Registries,
-) -> list[str]:
-    """English reasons *profile* is refused. Empty when it can be applied.
-
-    The sentences match the built-in validator. A test fails when they drift.
-    """
+) -> tuple[list[str], list[str]]:
+    """The refusal sentences, and the options the profile turns on."""
     chain, broken = _chain(profile, profiles)
     if broken:
-        return [broken]
+        return [broken], []
     for item in chain:
         if not _SAFE.fullmatch(item.version or ""):
-            return [f"Profile '{item.id}' has no usable version."]
+            return [f"Profile '{item.id}' has no usable version."], []
     named, options, settings, inputs = _merged(chain)
     by_id = {module.id: module for module in modules}
     enabled, missing = _closure(named, by_id)
@@ -225,7 +222,36 @@ def examine_profile(
     found.extend(_terms_sentences(notices, present, registries))
     if not named and not on:
         found.append("A profile that turns nothing on is refused.")
+    return found, on
+
+
+def examine_profile(
+    profile: Profile,
+    profiles: Mapping[str, Profile],
+    modules: Sequence[ModuleInfo],
+    registries: Registries,
+) -> list[str]:
+    """English reasons *profile* is refused. Empty when it can be applied.
+
+    The sentences match the built-in validator. A test fails when they drift.
+    """
+    found, _on = _verdict(profile, profiles, modules, registries)
     return found
+
+
+def profile_notices(
+    profile: Profile,
+    profiles: Mapping[str, Profile],
+    modules: Sequence[ModuleInfo],
+    registries: Registries,
+) -> list[object]:
+    """Stubs the profile turns on. Empty when the profile is refused."""
+    from kazmax.kernel.registry import unwired_option_notices
+
+    found, on = _verdict(profile, profiles, modules, registries)
+    if found:
+        return []
+    return list(unwired_option_notices(on, registries))
 
 
 def _declared_type(registries: Registries, key: str) -> str:
@@ -442,8 +468,10 @@ def _load_all(modules: Sequence[ModuleInfo]) -> tuple[dict[str, Profile], list[s
     return loaded, problems
 
 
-def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
-    """File and registration problems, then the same refusals as the built-in validator."""
+def _profile_report(
+    module: ModuleInfo, installed: Sequence[ModuleInfo],
+) -> tuple[list[str], list[object]]:
+    """Refusals, then notices for stubs the profile turns on."""
     declared, problems = _declared(module)
     folder = module.path / "profiles"
     files = sorted(folder.glob("*.toml")) if folder.is_dir() else []
@@ -455,22 +483,36 @@ def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> lis
         if path.name not in expected:
             problems.append(f"{module.id}: profile file '{path.name}' is not registered")
     if problems:
-        return problems
+        return problems, []
     if not declared and not files:
-        return [note("no_profile", f"{module.id}: no profile")]
+        return [note("no_profile", f"{module.id}: no profile")], []
     try:
         registries = build_registries(tuple(installed))
     except ConfigError as exc:
-        return [f"{module.id}: profiles could not be checked: {exc}"]
+        return [f"{module.id}: profiles could not be checked: {exc}"], []
     loaded, load_problems = _load_all(installed)
     own = [item for item in load_problems if item.startswith(f"{module.id}:")]
     if own:
-        return own
+        return own, []
     out: list[str] = []
+    notices: list[object] = []
     for profile_id, _title in declared:
         profile = loaded.get(profile_id)
         if profile is None:
             continue
         for item in examine_profile(profile, loaded, installed, registries):
             out.append(with_module(module.id, item))
-    return out
+        notices.extend(profile_notices(profile, loaded, installed, registries))
+    return out, notices
+
+
+def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
+    """File and registration problems, then the same refusals as the built-in validator."""
+    problems, _notices = _profile_report(module, installed)
+    return problems
+
+
+def profile_notice_items(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[object]:
+    """Stubs named when the module's profiles are checked. Not refusals."""
+    _problems, notices = _profile_report(module, installed)
+    return notices

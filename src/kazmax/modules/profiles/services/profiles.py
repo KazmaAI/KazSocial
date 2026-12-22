@@ -617,10 +617,20 @@ def examine(
         stored_on,
         tuple(off),
         tuple(sorted(settings.items())),
-        tuple(notices),
+        tuple(notices) + _unwired_notices(on, registries),
         tuple(inputs),
     )
     return (), resolved
+
+
+def _unwired_notices(option_ids: Sequence[str], registries: Registries) -> tuple[Notice, ...]:
+    """A stub the profile turns on is named. It is not a refusal."""
+    from kazmax.kernel.registry import unwired_option_notices
+
+    return tuple(
+        Notice(Bilingual(str(item), item.ar), "", item.code)
+        for item in unwired_option_notices(option_ids, registries)
+    )
 
 
 def problems(

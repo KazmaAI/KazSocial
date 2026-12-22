@@ -579,6 +579,22 @@ The merge note in docs/09 says the same. No installed file was refused.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — a stub the profile turns on is a notice
+
+Nothing already said this. `examine` and `apply_profile` add a notice,
+code `option_not_wired`, in English and Arabic, for every option the
+profile turns on that is still a stub. The module check prints the same
+notice and does not refuse the profile. Every built-in profile goes
+through that path. Both guides say the capability is not in force.
+
+`test_an_unwired_option_is_a_notice_not_a_refusal` failed first: `Notice`
+had no code.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Each names its unwired options and still
+reports no problems. Mastodon failed it for the same reasons, and names
+its unwired options first.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

@@ -239,6 +239,69 @@ _HELD = (
 )
 
 
+_UNWIRED_GOVERNMENT = (
+    "privacy.retention.set",
+    "privacy.retention.sweep",
+    "privacy.legal_holds.place",
+    "privacy.legal_holds.precedence",
+    "privacy.legal_holds.release",
+)
+
+
+def test_an_unwired_option_is_a_notice_not_a_refusal() -> None:
+    """Retention and legal holds are named, and the profile is still applied.
+
+    The five operations are stubs. A notice in both languages, with its own
+    code, says turning one on does not put it in force. It is not a refusal.
+    """
+    loaded = load_registered(_MODULES)
+    profile = loaded["profiles.government"]
+    found, resolved = examine(profile, loaded, _MODULES, _REGISTRIES)
+    assert found == ()
+    assert resolved is not None
+    named = [notice for notice in resolved.notices if notice.code == "option_not_wired"]
+    english = " ".join(notice.text.en for notice in named)
+    arabic = " ".join(notice.text.ar for notice in named)
+    for option_id in _UNWIRED_GOVERNMENT:
+        assert option_id in english, english
+        assert option_id in arabic, arabic
+    written: list[str] = []
+    applied = apply_profile(
+        profile, loaded, _MODULES, _REGISTRIES,
+        "00000000-0000-7000-8000-0000000000aa", written.append,
+        supplied={"privacy.residency.region": "home"},
+    )
+    shown = " ".join(
+        notice.text.en for notice in applied.notices if notice.code == "option_not_wired"
+    )
+    for option_id in _UNWIRED_GOVERNMENT:
+        assert option_id in shown
+    from kazmax.kernel.options import Status
+    from kazmax.kernel.registry import RegistryKind
+    from kazmax.testing.profiles import profile_notices
+
+    for profile_id in (
+        "profiles.personal", "profiles.company", "profiles.corporate", "profiles.government",
+    ):
+        item = loaded[profile_id]
+        problems, resolved_item = examine(item, loaded, _MODULES, _REGISTRIES)
+        assert problems == (), profile_id
+        assert resolved_item is not None
+        english = " ".join(
+            notice.text.en for notice in resolved_item.notices
+            if notice.code == "option_not_wired"
+        )
+        checked = " ".join(str(row) for row in profile_notices(
+            item, loaded, _MODULES, _REGISTRIES,
+        ))
+        for option_id in resolved_item.stored_options:
+            entry = _REGISTRIES.get(RegistryKind.OPTIONS, option_id)
+            if entry.value.status is Status.WIRED:
+                continue
+            assert option_id in english, (profile_id, option_id)
+            assert option_id in checked, (profile_id, option_id)
+
+
 def test_the_four_profiles_match_their_declared_sets() -> None:
     """Each shipped profile resolves to the set named here, and to no other.
 
@@ -264,7 +327,8 @@ def test_the_four_profiles_match_their_declared_sets() -> None:
         assert settings["conversations.private_text.max_days"] == 30
         assert settings["governor.public_approval"] == approval
         assert settings.get("governor.circuit.default", "") == circuit
-        assert len(resolved.notices) == notices
+        authored = [notice for notice in resolved.notices if not notice.code]
+        assert len(authored) == notices
         if profile_id == "profiles.government":
             assert resolved.inputs == ("privacy.residency.region",)
         else:
