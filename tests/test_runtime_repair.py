@@ -7765,6 +7765,52 @@ async def _matrix_refusal(ready: SimpleNamespace, route: str, violation: str) ->
         assert slot == "0", (route, violation, slot)
 
 
+def test_a_private_draft_of_one_account_is_not_a_public_reply_of_another(
+    ready: SimpleNamespace,
+) -> None:
+    """Third 2: the pair the matrix cells cannot make. A private draft of A, a public
+    interaction of B, on the same tenant. Nothing is sent and no slot is claimed."""
+    run(_cross_account_draft(ready))
+
+
+async def _cross_account_draft(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.errors import PolicyRefused
+    from kazmax.kernel.ids import WorkspaceId, new_id
+    from kazmax.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, ConversationId, IntakeCursor,
+        IntakeReceive, Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId,
+        ReplyWindow, Visibility,
+    )
+
+    world = await _matrix_world(ready, private=True, label="cross-account")
+    now = datetime.now(timezone.utc)
+    other_account = await world.store.save_account(world.ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(world.ctx.workspace_id),
+        network=NetworkId("x.network"), external_id="acct-other", handle="other",
+        status=AccountStatus.CONNECTED, connected_at=now, reply_window=ReplyWindow.NONE,
+    ))
+    other_person = await world.store.upsert_person(world.ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=other_account, network=NetworkId("x.network"),
+        external_user_id="person-other", handle="other", first_seen=now, last_seen=now,
+    ))
+    other_interaction = Interaction(
+        id=InteractionId(new_id()), account_id=other_account, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id="post-other", visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=other_person, text="public hello",
+        language="en",
+    )
+    await world.store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=other_account, stream="mentions",
+        receive_via=IntakeReceive.POLLING, cursor="cross", last_polled_at=now,
+    ), (other_interaction,))
+    with pytest.raises(PolicyRefused):
+        await world.flows.reply_now(world.ctx, other_interaction.id, world.draft_id)
+    assert world.sender.sent == []
+    assert await ready.migrator.fetch_text(
+        f"select count(*) from flow_answers where account_id = '{world.account_id}'"
+    ) == "0"
+
+
 @pytest.mark.parametrize("route", sorted(_ROUTES))
 def test_an_allowed_route_sends_once(ready: SimpleNamespace, route: str) -> None:
     run(_matrix_allowed(ready, route))
@@ -7958,7 +8004,10 @@ async def _bounded_retries(ready: SimpleNamespace) -> None:
         )
         claim = await store.claim_intake_work(ctx, account, ())
         assert claim is not None, attempt
-        before = datetime.now(timezone.utc)
+        # The store sets the wait by the database's clock, so that clock measures it.
+        before = await ready.app.transaction(
+            ctx, lambda session: session.fetch_value("select clock_timestamp()"),
+        )
         status = await store.release_intake_work(ctx, claim, error=f"boom-{attempt}")
         row = await ready.app.transaction(ctx, lambda session: session.fetch_one(
             "select status, attempts, next_attempt_at, last_error from conv_intake_work "

@@ -1065,6 +1065,7 @@ SDK_HOMES: dict[str, str] = {
     "botbuilder": "kazmax.modules.channels.teams.adapters",  # Microsoft Bot Framework SDK
     "psycopg": "kazmax.modules.storage.adapters",  # Postgres driver, only behind the storage adapters
     "httpx": "kazmax.modules.security.adapters",  # pinned HTTP client, only behind HttpClientPort
+    "cryptography": "kazmax.modules.security.adapters",  # signatures and ciphers, never hand-written
 }
 
 

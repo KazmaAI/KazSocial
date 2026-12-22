@@ -15,6 +15,7 @@ dependencies = [
     "psycopg==3.3.10",  # LGPL-3.0-only
     "psycopg-binary==3.3.10",  # LGPL-3.0-only; bundled libpq for the same driver
     "httpx==0.29.0",  # BSD-3-Clause
+    "cryptography==51.0.1",  # Apache-2.0 OR BSD-3-Clause; Ed25519 and ciphers, never hand-written
 ]
 
 [project.optional-dependencies]

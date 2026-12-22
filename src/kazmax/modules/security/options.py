@@ -249,15 +249,19 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "security.signing.ed25519", _M, B("Ed25519 signatures", "توقيعات Ed25519"),
         "py:kazmax.modules.security.adapters.signing:Ed25519Signer",
+        status=Status.WIRED,
+        notes="Verifies with the public key read through the store; signing needs a private key.",
     ),
     Option(
         "security.signing.hmac_sha256", _M, B("HMAC-SHA256 signatures", "توقيعات HMAC-SHA256"),
         "py:kazmax.modules.security.adapters.signing:HmacSha256Signer",
+        status=Status.WIRED,
     ),
     Option(
         "security.signing.verify", _M,
         B("Verifying signed requests", "التحقق من الطلبات الموقّعة"),
         "py:kazmax.modules.security.ports:RequestSignerPort.verify",
+        status=Status.WIRED,
     ),
     Option(
         "security.ssrf.address_check", _M,

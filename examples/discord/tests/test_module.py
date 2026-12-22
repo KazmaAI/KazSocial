@@ -8,22 +8,22 @@ import shutil
 import subprocess
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from kazmax.kernel.errors import NotWired
 from kazmax_discord_channel.adapters.channel import DiscordChannel
 from kazmax_discord_channel.checks import empty_secret_refused, parse_custom_id
-from kazmax_discord_channel.ed25519 import sign, verify
 from kazmax_discord_channel.links import LinkCodes, hash_code
 from kazmax_discord_channel.simulator import DiscordChannelSimulator
 
 _SEED = bytes(range(32))
 _TIMESTAMP = "1700000000"
-_PUBLIC_KEY, _ = sign(_SEED, b"")
-_PUBLIC_HEX = _PUBLIC_KEY.hex()
+_PRIVATE = Ed25519PrivateKey.from_private_bytes(_SEED)
+_PUBLIC_HEX = _PRIVATE.public_key().public_bytes_raw().hex()
 
 
 def _signed(body: bytes, timestamp: str = _TIMESTAMP) -> tuple[dict[str, str], bytes, str]:
-    _, signature = sign(_SEED, timestamp.encode("utf-8") + body)
+    signature = _PRIVATE.sign(timestamp.encode("utf-8") + body)
     headers = {
         "X-Signature-Ed25519": signature.hex(),
         "X-Signature-Timestamp": timestamp,
@@ -73,7 +73,7 @@ def test_a_missing_header_is_refused() -> None:
 
 
 def test_bad_hex_and_wrong_lengths_are_refused() -> None:
-    adapter = DiscordChannel()
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
     headers, body, _ = _signed(b"{}")
     assert asyncio.run(adapter.verify_webhook(headers, body, "zz")) is False
     assert asyncio.run(adapter.verify_webhook(headers, body, "00")) is False
@@ -81,7 +81,7 @@ def test_bad_hex_and_wrong_lengths_are_refused() -> None:
 
 
 def test_a_real_signature_is_accepted_and_a_tampered_body_is_not() -> None:
-    adapter = DiscordChannel()
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
     headers, body, key = _signed(b'{"type": 1}')
     assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
     assert asyncio.run(adapter.verify_webhook(headers, body + b" ", key)) is False
@@ -91,7 +91,7 @@ def test_a_real_signature_is_accepted_and_a_tampered_body_is_not() -> None:
 
 
 def test_a_body_that_is_not_text_is_refused() -> None:
-    adapter = DiscordChannel()
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
     headers, _, key = _signed(b"{}")
     assert asyncio.run(adapter.verify_webhook(headers, "\xff".encode("latin-1"), key)) is False
     assert asyncio.run(adapter.verify_webhook(headers, None, key)) is False
@@ -121,10 +121,12 @@ def test_openssl_agrees_with_the_signature_check(tmp_path: object) -> None:
          "-in", str(message), "-out", str(signature)],
         check=True, capture_output=True,
     )
+    from kazmax.modules.security.adapters.signing import verify_ed25519
+
     raw = message.read_bytes()
     der = public.read_bytes()
-    assert verify(der[-32:], raw, signature.read_bytes()) is True
-    assert verify(der[-32:], raw + b"x", signature.read_bytes()) is False
+    assert verify_ed25519(der[-32:], signature.read_bytes(), raw) is True
+    assert verify_ed25519(der[-32:], signature.read_bytes(), raw + b"x") is False
 
 
 def test_a_stub_method_raises_not_wired() -> None:
@@ -302,3 +304,76 @@ def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
     decision = sim.click(0, "Reject", "made-up-user-2")
     assert decision["decision"] == "reject"
     assert decision["version"] == "1"
+
+
+class _CardDb:
+    """The two rows the desk's decision reads, and the one update it may write."""
+
+    def __init__(self) -> None:
+        self.status = "pending"
+        self.updates: list[str] = []
+
+    async def transaction(self, ctx: object, work: object) -> object:
+        del ctx
+        return await work(_CardSession(self))  # type: ignore[operator]
+
+
+class _CardSession:
+    def __init__(self, db: _CardDb) -> None:
+        self.db = db
+
+    async def fetch_one(self, sql: str, args: object) -> object:
+        del args
+        if "from channel_links" in sql:
+            return {"id": "link-1", "member_id": "member-1"}
+        if "from channel_approval_cards" in sql:
+            return {
+                "link_id": "link-1", "member_id": "member-1", "status": self.db.status,
+                "expires_at": None, "channel": "discord.channel",
+            }
+        return None
+
+    async def execute(self, sql: str, args: object) -> None:
+        self.db.updates.append(sql)
+        if sql.startswith("update channel_approval_cards set status = %s"):
+            self.db.status = args[0]  # type: ignore[index]
+
+
+def test_a_replayed_signed_request_changes_nothing() -> None:
+    """The signature verifies a replay; the desk decides one card once."""
+    import uuid
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId
+    from kazmax.modules.channels.ports import ChannelConnection
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    body = json.dumps({
+        "id": "made-up-interaction-1",
+        "type": 3,
+        "channel_id": "made-up-chat",
+        "member": {"user": {"id": "made-up-user-1"}},
+        "data": {"component_type": 2, "custom_id": "kazmax:draft-1:1:approve"},
+    }).encode("utf-8")
+    headers, body, key = _signed(body)
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
+    assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
+    assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
+    first = asyncio.run(adapter.parse_webhook(headers, body))
+    second = asyncio.run(adapter.parse_webhook(headers, body))
+    read = lambda found: [(d.draft_id, d.draft_version, d.decision) for d in found]
+    assert read(first) == read(second) and len(first) == 1
+
+    db = _CardDb()
+    desk = ApprovalDesk(db, adapter, None, None)  # type: ignore[arg-type]
+    connection = ChannelConnection(
+        id=uuid.uuid4(), kind="discord.channel", name="desk", adapter="discord.channel",
+    )
+    ctx = Context(
+        tenant_id=TenantId(uuid.uuid4()), actor=Actor(ActorKind.SYSTEM, uuid.uuid4()),
+        trace_id="replay",
+    )
+    asyncio.run(desk._decide(ctx, connection, "made-up-user-1", "approve", "card-1"))
+    asyncio.run(desk._decide(ctx, connection, "made-up-user-1", "approve", "card-1"))
+    assert db.status == "accepted"
+    assert len(db.updates) == 1

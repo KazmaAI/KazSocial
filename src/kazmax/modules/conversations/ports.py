@@ -171,6 +171,8 @@ class IntakeWorkStatus(StrEnum):
     CLAIMED = "claimed"
     DONE = "done"
     FAILED = "failed"
+    #: The content was deleted on its network before the work ran.
+    CANCELLED = "cancelled"
 
 
 class DeletionKind(StrEnum):

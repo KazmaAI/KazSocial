@@ -50,6 +50,7 @@ from kazmax.modules.agent.services.drafting import DraftingService
 from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazmax.modules.channels.services.desk import ApprovalDesk
 from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazmax.modules.conversations.services.private import PrivateTextService
 from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
 from kazmax.modules.effects.services.service import EffectService
 from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
@@ -276,6 +277,7 @@ class Runtime:
     host: object
     worker: RuntimeWorker
     directory: DeskDirectory
+    maintenance: object
     started: bool = False
 
     @property
@@ -365,16 +367,19 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     host = Host(
         registry, store, flow, effects, clock=needs.clock, wake=wake,
     )
+    maintenance = PrivateTextService(store)
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,
         tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
         max_units=_unit_bound(needs),
+        maintenance=maintenance.clear_expired_private_text,
     )
     holder.append(worker)
     return Runtime(
         database=needs.database, registry=registry, store=store, journal=journal,
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
         flow=flow, host=host, worker=worker, directory=directory,
+        maintenance=maintenance,
     )
 
 

@@ -7,16 +7,14 @@ from collections.abc import Mapping
 
 from kazmax.kernel.base import Adapter
 from kazmax.modules.channels.ports import ChannelPort, SentMessage
+from kazmax.modules.security.ports import verify_signed_request
 from kazmax_discord_channel.checks import (
+    DISCORD_SCHEME,
     MESSAGE_TEXT_MAX,
-    SIGNATURE_HEADER,
-    TIMESTAMP_HEADER,
     card_binding,
-    empty_secret_refused,
     header,
     parse_custom_id,
 )
-from kazmax_discord_channel.ed25519 import verify as verify_ed25519
 from kazmax_discord_channel.http_call import post_json
 from kazmax_discord_channel.ports import DiscordDecision
 
@@ -38,40 +36,21 @@ class DiscordChannel(Adapter, ChannelPort):
     option_id = "discord.channel"
 
     async def verify_webhook(self, headers, body, secret):
-        """Discord's Ed25519 signature over the timestamp and the body.
+        """Discord's Ed25519 signature over the timestamp and the raw body.
 
-        ``secret`` is the resolved application public key as hex. An empty or
-        blank secret is refused, and so is a ``secret://`` reference: it is not
-        the secret. A missing header is not an empty secret.
+        ``secret`` is the resolved application public key as hex. It is not a
+        secret, but it is read through the store like any value. Every failure
+        is false: an empty or blank key, a ``secret://`` reference, a missing,
+        repeated or blank header, a bad encoding, a wrong length, a timestamp
+        outside the window, or a changed body. The security module's helper
+        does the check in constant time.
         """
-        if not isinstance(secret, str) or secret.startswith("secret://"):
-            return False
-        if empty_secret_refused(secret):
-            return False
-        if not isinstance(headers, Mapping):
-            return False
-        signature = header(headers, SIGNATURE_HEADER)
-        timestamp = header(headers, TIMESTAMP_HEADER)
-        if not signature or not timestamp:
-            return False
-        if isinstance(body, bytes):
-            try:
-                text = body.decode("utf-8")
-            except UnicodeDecodeError:
-                return False
-        elif isinstance(body, str):
-            text = body
-        else:
-            return False
-        try:
-            key = bytes.fromhex(secret.strip())
-            signature_bytes = bytes.fromhex(signature)
-        except ValueError:
-            return False
-        if len(key) != 32 or len(signature_bytes) != 64:
-            return False
-        message = timestamp.encode("utf-8") + text.encode("utf-8")
-        return verify_ed25519(key, message, signature_bytes)
+        import time
+
+        now = float(self.config.get("now", time.time()))
+        return verify_signed_request(
+            DISCORD_SCHEME, secret, headers, body, now=now, tolerance_s=300,
+        )
 
     async def send_card(self, ctx, connection, chat_id, card):
         """Send one approval card, bound to the draft version it shows."""

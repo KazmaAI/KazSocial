@@ -171,7 +171,18 @@ def test_the_guides_walk_through_intake_and_name_each_private_send_check() -> No
     for word in ("fetch_new", "observe_person", "advance_intake", "Host.poll"):
         assert word in en, word
         assert word in ar, word
+    assert "first matching flow" in en
+    assert "أول تدفق مطابق" in ar
     for word in ("opted out", "reply window", "template"):
         assert word in en, word
     for word in ("لم ينسحب", "نافذة الرد", "قالب"):
         assert word in ar, word
+
+
+def test_the_guides_name_the_journal_reconciliation_contract() -> None:
+    """Codex 28: both guides say how a reconcile answer enters the journal."""
+    for name in ("10-developer-guide.md", "10-developer-guide.ar.md"):
+        text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+        assert "journal_reconciliation" in text, name
+        assert "kazmax.modules.effects.ports" in text, name
+        assert "unknown" in text, name

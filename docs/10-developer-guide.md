@@ -193,11 +193,20 @@ from the root and pass the package path (from inside the package, pass
 ```
 
 Publish a wheel from that directory and install the wheel, not the
-checkout, into a clean environment:
+checkout, into a clean environment. `--no-build-isolation` uses the build
+backend already installed, so install it first: `setuptools>=68`, the one
+the starter declares. Build the channel too; its distribution and id differ.
 
 ```text
+.venv\Scripts\python.exe -m pip install "setuptools>=68"
 .venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river
-.venv\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+.venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river-channel
+python -m venv .clean
+.clean\Scripts\python.exe -m pip install -e .
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_channel-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m kazmax.testing river.network
+.clean\Scripts\python.exe -m kazmax.testing riverch.channel
 ```
 
 The wheel must contain `module.toml`, the SQL files and the profile
@@ -471,8 +480,9 @@ from a platform event to a flow run:
    the new cursor in one transaction. A committed cursor never skips
    unfinished work: a model failure releases that row and the rest of the
    batch still runs.
-6. Each pending row runs the matching flows, which draft, ask the governor,
-   and dispatch the action through the effect journal.
+6. Each pending row runs the first matching flow, in the store's priority
+   order. The flow drafts, asks the governor, and dispatches the action
+   through the effect journal.
 
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
@@ -666,8 +676,12 @@ KazmaX then calls `EffectService.perform`. That call checks the stop-all
 switch, journals the intent, runs your action, and records the outcome.
 An unknown outcome is not retried. Your module implements the action.
 Until `reconcile` is wired it raises `NotWired`. When it is wired it
-returns `EffectResult`, and `outcome` may be `unknown`. The action does
-not build a permit. It checks the one KazmaX passed with `Permit.allows`:
+returns `EffectResult`, and `outcome` may be `unknown`. A reconcile answer
+enters the journal only through
+`journal_reconciliation(result, checked_by=...)` in
+`kazmax.modules.effects.ports`: `done` happened, `refused` did not, and
+`unknown` still cannot tell and is never a reason to send again. The action
+does not build a permit. It checks the one KazmaX passed with `Permit.allows`:
 
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
@@ -1569,6 +1583,91 @@ owns `RequestSignerPort` (`security.signing.ed25519`,
 `security.signing.hmac_sha256`); use it when it is wired. Until then a pure
 `verify_webhook` that cannot verify returns `False`; it never raises
 `NotWired`.
+
+A signature does not refuse a replay. The same signed request inside the
+tolerance window verifies again, because the verifier keeps no state. The
+receiver that stores the effect refuses it: the approval desk decides a card
+once (its row leaves `pending`), and the effect journal claims one
+request-and-link key once. Store the effect under its platform id, and let
+that store refuse the second.
+
+One runnable example per algorithm, from the channel starter: HMAC-SHA256 with
+RFC 4231's vector, Ed25519 with RFC 8032's. The scheme is data: only these
+fields change between platforms.
+
+```python runnable
+def demo_hmac() -> None:
+    """RFC 4231, case 2: HMAC-SHA256("Jefe", "what do ya want for nothing?")."""
+    from kazmax.modules.security.ports import (
+        SignatureEncoding,
+        SignatureScheme,
+        verify_signed_request,
+    )
+
+    scheme = SignatureScheme(
+        signature_header="x-signature",
+        timestamp_header=None,
+        message_id_header=None,
+        signed="{body}",
+        signature_encoding=SignatureEncoding.HEX,
+        signature_prefix="",
+        secret_encoding=SignatureEncoding.TEXT,
+        secret_prefix="",
+    )
+    headers = {
+        "x-signature": "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+    }
+    body = b"what do ya want for nothing?"
+    assert verify_signed_request(
+        scheme, "Jefe", headers, body, now=0, tolerance_s=0,
+    ) is True
+    assert verify_signed_request(
+        scheme, "Jefe", headers, body + b" ", now=0, tolerance_s=0,
+    ) is False
+
+
+if __name__ == "guide_example":
+    demo_hmac()
+```
+
+```python runnable
+def demo_ed25519() -> None:
+    """RFC 8032, section 7.1, test 1: the public key, the empty message, the signature."""
+    from kazmax.modules.security.ports import (
+        SignatureAlgorithm,
+        SignatureEncoding,
+        SignatureScheme,
+        verify_signed_request,
+    )
+
+    scheme = SignatureScheme(
+        algorithm=SignatureAlgorithm.ED25519,
+        signature_header="x-signature",
+        timestamp_header=None,
+        message_id_header=None,
+        signed="{body}",
+        signature_encoding=SignatureEncoding.HEX,
+        signature_prefix="",
+        secret_encoding=SignatureEncoding.HEX,
+        secret_prefix="",
+    )
+    public_key = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    signature = (
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+        "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+    )
+    headers = {"x-signature": signature}
+    assert verify_signed_request(
+        scheme, public_key, headers, b"", now=0, tolerance_s=0,
+    ) is True
+    assert verify_signed_request(
+        scheme, public_key, headers, b"x", now=0, tolerance_s=0,
+    ) is False
+
+
+if __name__ == "guide_example":
+    demo_ed25519()
+```
 
 **The bot token.** A channel connection holds no token. Its
 `secret_refs["bot_token"]` is the `secret://<uuid>` vault reference. Resolve

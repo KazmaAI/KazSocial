@@ -1037,3 +1037,38 @@ def test_a_unit_stops_at_its_time_budget() -> None:
         assert handed == 2
 
     run(scenario())
+
+
+def test_start_runs_the_private_text_cleanup() -> None:
+    """Second 16: the worker, started, clears expired private text; no request path does."""
+    from kazmax.modules.conversations.services.private import PrivateTextService
+
+    async def scenario() -> None:
+        class _Store:
+            def __init__(self) -> None:
+                self.cleared = 0
+
+            async def clear_expired_private_text(self, ctx) -> int:
+                del ctx
+                self.cleared += 1
+                return 1
+
+        store = _Store()
+        service = PrivateTextService(store)  # type: ignore[arg-type]
+        ran = asyncio.Event()
+
+        async def maintenance(ctx) -> int:
+            count = await service.clear_expired_private_text(ctx)
+            ran.set()
+            return count
+
+        worker = RuntimeWorker(_Host(), _Flows(), clock=_Clock(), maintenance=maintenance)
+        worker.wake(_ctx(), "account-1")
+        worker.start()
+        try:
+            await asyncio.wait_for(ran.wait(), 5)
+        finally:
+            await worker.stop()
+        assert store.cleared >= 1
+
+    run(scenario())

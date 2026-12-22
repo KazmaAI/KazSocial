@@ -92,7 +92,7 @@ resolves the platform account id, keeps stable event ids, advances the cursor
 and runs through `Host.poll`), and the Discord builder's guide items 1 to 14
 and 17 to 22 answered in both guides; the channel contract tables are
 generated from the code by `scripts/gen_guide_contracts.py`.
-2,420 tests. The catalogue is 2,700 options, 120 wired (`storage.pool.builtin`,
+2,445 tests. The catalogue is 2,700 options, 123 wired (`storage.pool.builtin`,
 `governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
 is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
 path runs completion work), 34 (claim token, lease, bounded retries), the
@@ -414,7 +414,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,319 pass, including the schema load when
+- **Tests:** 2,445 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -422,7 +422,7 @@ security probe and the deletion proof on the actual relations.*
   `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
 - **Modules:** 34, in `src/kazmax/modules/`, with 2,700 options in the
-  catalogue (117 wired). `profiles.load`, `profiles.validate`,
+  catalogue (123 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
   gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
@@ -740,9 +740,9 @@ reads this table: every item appears once, and every test it names exists.
 
 | Item | State | What the test proves, or what is missing | Test |
 |---|---|---|---|
-| Codex 1 | partly | Start builds a registry with a database dependency, not the Host and the working services; the proof composes them by hand. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
+| Codex 1 | settled | `kazmax.composition.build_runtime` builds the whole runtime (stores, governor, effects, drafting, flow loop, Host, worker, desks) from the installed modules and a documented `RuntimeNeeds`; start/stop run it. | test_one_function_builds_the_runtime_and_stop_leaves_nothing_open, test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 2 | settled | The gate requires a real NetworkFloor for every declared floor, and check returns one FloorVerdict per floor. | test_floors_returns_network_floors_not_verdicts, test_floors_check_and_capabilities_answer |
-| Codex 3 | partly | The starter declares no flow action and no shared reply binding; the guide omits the requirements to make the path reachable. | test_an_outside_modules_own_action_runs_through_the_flow |
+| Codex 3 | settled | The starter declares its reply as an action kind and a flow action, binds it and the shared reply action, and the unmodified profile delivers through the simulator. | test_the_profile_runs_one_reply_route, test_an_outside_modules_own_action_runs_through_the_flow |
 | Codex 4 | partly | The governor accepts extra floor verdicts from non-network modules, and the checker rejects an empty declaration that the governor accepts. | test_floor_gap_names_a_missing_unknown_or_duplicate_verdict, test_a_network_with_no_floors_is_refused |
 | Codex 5 | settled | Both starters raise before any HTTP, and the starter test requires an empty request history. | test_publish_refuses_a_permit_that_does_not_cover_the_call |
 | Codex 6 | partly | The starter check uses Permit.allows, and the binding check skips invalid-permit cases when the covered call does not complete. | test_only_the_governor_makes_permits, test_an_action_that_accepts_a_non_covering_permit_fails_the_check |
@@ -750,7 +750,7 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 8 | settled | The desk's default link store is PostgresChannelLinks, and the SQL it writes lands in channel_links. | test_the_desk_links_through_the_postgres_store |
 | Codex 9 | settled | A channel package declares its capabilities in its own kinds.py, the desk reads them for the connection's adapter, and the central map is only the built-in fallback. | test_a_channel_declares_its_own_capabilities |
 | Codex 10 | settled | The starter demo applies the Government profile with load_registered, apply_profile, the organisation id, the writer and supplied; both guides quote it and the fence test runs it. | test_guide_examples_run_and_come_from_the_templates |
-| Codex 11 | partly | The third review judged it not settled: the default reply path still cannot dispatch; the starter binds only place.reply, which is not a flow action. | test_the_starter_profile_can_run_the_path_alone |
+| Codex 11 | settled | The starter declares its reply as an action kind and a flow action, binds it and the shared reply action, its unmodified profile validates, and the bound simulated reply delivers. | test_the_profile_runs_one_reply_route, test_the_starter_profile_can_run_the_path_alone |
 | Codex 12 | partly | Routing is in, but the vault and the connection store keep production operations unwired, and the proof supplies its own. | test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 13 | settled | Neither starter runs a demo at import. | test_each_template_installs_and_checks_clean |
 | Codex 14 | settled | The gate rejects NotWired from a pure method. | test_a_pure_method_answers_and_a_send_before_not_wired_is_caught |
@@ -765,21 +765,21 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 23 | partly | The update probe assigns tenant_id to itself and never moves a visible row; the insert probe accepts any 42501. | test_a_refusal_that_is_not_row_security_fails_the_check, test_a_delete_the_owner_cannot_make_fails_the_check |
 | Codex 24 | partly | Process-wide isolation, journal use, consent and secret handling are not established at the adapter boundary; the debt remains. | test_an_outside_import_and_a_made_permit_fail_the_check |
 | Codex 25 | settled | The container name is unique to the run and only that run's container is removed. | test_an_existing_container_name_is_not_removed |
-| Codex 26 | partly | The guide omits the actual composition, says matching flows run while the loop takes the first, and gives an incompatible account id. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
-| Codex 27 | partly | Automatic drafting lost the conversation id, and module private actions avoided several checks. | test_the_guides_walk_through_intake_and_name_each_private_send_check |
-| Codex 28 | partly | Both guides omit the journal's Reconciliation contract. | test_reconciliation_maps_done_refused_and_unknown |
+| Codex 26 | settled | The guide has the supported composition, says the first matching flow runs in the store's order, and its intake walkthrough resolves the platform account id and runs through `Host.poll`. | test_the_guides_walk_through_intake_and_name_each_private_send_check, test_the_composition_example_in_both_guides_runs |
+| Codex 27 | settled | Automatic drafts carry the interaction's conversation id, and a module's own private action runs the same private rules as the shared one (the matrix proves every violation sends nothing for it). | test_intake_keeps_one_thread_per_account_and_the_send_uses_it, test_a_matrix_cell_sends_nothing, test_the_guides_walk_through_intake_and_name_each_private_send_check |
+| Codex 28 | settled | Both guides say a reconcile answer enters the journal only through `journal_reconciliation`: done happened, refused did not, unknown cannot tell and is never a reason to send again. | test_reconciliation_maps_done_refused_and_unknown, test_the_guides_name_the_journal_reconciliation_contract |
 | Codex 29 | settled | capabilities advertises only what is declared and bound; private messages and deletion are false until their action ids exist. The guide maps shared and platform action ids. | test_an_advertised_capability_has_a_declared_action |
 | Codex 30 | settled | An adapter that implements both ports is checked as a channel, and a channel declares no network id, kind or floor. | test_a_channel_that_also_implements_network_port_is_refused |
 | Codex 31 | partly | A network at layer 7 passed the check; parameter kinds, changed defaults and missing record annotations stay incompletely checked. | test_a_required_argument_where_the_port_has_a_default_is_refused |
 | Codex 32 | partly | A clean result came with the network option absent and with an action the adapter cannot dispatch; platform-term provenance is unproved. | test_a_network_profile_that_enables_no_action_is_refused |
 | Codex 33 | settled | Broken names, prefixes and quoted titles are refused; the developer's Arabic title is no longer rewritten. | test_an_accepted_arabic_title_is_not_rewritten |
 | Codex 34 | settled | acknowledge takes an optional text, and the simulator issues and spends fresh codes. | test_a_literal_staff_code_is_refused |
-| Codex 35 | partly | The guide's commands reuse the environment and omit the build prerequisites its --no-build-isolation invocation needs. | test_a_published_wheel_installs_from_a_local_path |
+| Codex 35 | settled | The guide names `setuptools>=68` before `--no-build-isolation`, builds the network and the channel, and installs both wheels into a clean environment with the check commands. | test_a_published_wheel_installs_from_a_local_path |
 | Codex 36 | settled | Held ids, the outside package, consent, the header and the tombstone columns each have one reading, and the guides do not prescribe what the check refuses. | test_the_guides_do_not_instruct_what_the_check_refuses |
 | Codex 37 | partly | The check still misclassifies or falls back for ordinary problems; a missing profile reproduced the Arabic fallback. | test_every_problem_of_a_broken_module_has_its_own_arabic |
-| Second 1 | partly | The claim that every condition is evaluated is false: a nonempty subject is always rejected and a circuit is matched by existence only. | test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply, test_a_modules_own_action_runs_private_only_when_it_says_so |
-| Second 2 | partly | Recovery now rebuilds from the claimed decision, but no test yet forces a version 1 permit against version 2 text. | test_an_approval_of_one_draft_does_not_send_another |
-| Second 3 | partly | Release is now conditional on ownership and journal state, but no race test yet pits a failed preflight against a live claim. | test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
+| Second 1 | settled | A subject-scoped flow is refused at create and update (and never matches), and a circuit scope matches only the circuit the governor resolves for that use. | test_update_refuses_a_subject_flow_as_create_does, test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use, test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply, test_a_modules_own_action_runs_private_only_when_it_says_so |
+| Second 2 | settled | Recovery uses the claimed decision's own version: version 1 approved, version 2 written after, nothing is sent, and the effect of the claimed version is settled. | test_recovery_settles_the_effect_of_the_claimed_version, test_an_approval_of_one_draft_does_not_send_another |
+| Second 3 | settled | A failed preflight on one connection cannot release another worker's live claim (the race runs on two connections). | test_a_failed_preflight_does_not_release_another_workers_claim, test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
 | Second 4 | partly | A removal during an awaited fetch, webhook or card operation can still leave work proceeding against the old state. | test_a_removed_network_does_not_take_in_or_draft, test_a_disconnected_account_is_not_polled, test_a_disabled_connection_does_not_issue_or_verify, test_a_reply_option_that_is_off_does_not_send |
 | Second 5 | settled | Only a real FloorVerdict with allowed is True grants. | test_the_string_false_does_not_grant, test_only_a_real_true_verdict_grants |
 | Second 6 | settled | Intake observes a person and never writes tags, a restriction, a group or an opt-out. | test_intake_keeps_an_opt_out_and_does_not_process_it |
@@ -789,11 +789,11 @@ reads this table: every item appears once, and every test it names exists.
 | Second 10 | settled | The desk sends a draft only to a member who may decide it. | test_the_desk_does_not_disclose_a_draft_to_unrelated_staff |
 | Second 11 | settled | A press decides only the card on the link that issued it, and the channel does not change. | test_a_press_on_another_link_does_not_decide_the_card |
 | Second 12 | partly | The governor sets executed_at while claiming, before sending, and the cited test observes a callback rather than the persisted state. | test_a_refused_or_unknown_approval_is_not_recorded_as_done |
-| Second 13 | partly | The waiting run is now stored before the card, but no test yet answers a card early or races two workers on it. | test_an_approval_resumes_the_waiting_flow, test_two_approval_resumes_send_once |
-| Second 14 | partly | Automatic drafts now carry the thread and every private action shares the rules, but no test yet covers a module's own private action against each rule. | test_a_private_send_addresses_only_the_author, test_intake_keeps_one_thread_per_account_and_the_send_uses_it, test_a_closed_reply_window_needs_this_accounts_approved_template |
-| Second 15 | partly | Retry still depends on later intake, and claim and completion carry no worker ownership token. | test_a_committed_cursor_cannot_skip_unfinished_work, test_two_workers_claim_each_unfinished_interaction_once |
-| Second 16 | partly | No runtime schedules the cleanup job; the cited tests call it directly. | test_a_read_clears_private_text_after_its_expiry, test_the_cleanup_job_clears_only_expired_text_without_consent, test_immediate_removal_stores_the_interaction_and_not_the_text, test_the_expiry_is_the_organisations_cap, test_handling_and_refusal_release_private_text, test_two_reads_of_one_expired_row_clear_it_once |
-| Second 17 | partly | The journal now refuses a live reconciliation, but the Host still does not establish the effect's network ownership by kind. | test_another_account_cannot_reconcile_this_effect, test_another_network_or_effect_is_not_recorded, test_a_completed_effect_is_not_reconciled_again, test_two_reconciliations_leave_one_consistent_record |
+| Second 13 | settled | A completion that arrives before its waiting run is named stays pending with a bounded retry, and two workers resuming one approval send once (both on two connections). | test_an_approval_that_completes_before_the_run_names_it_sends_once, test_an_approval_resumes_the_waiting_flow, test_two_approval_resumes_send_once |
+| Second 14 | settled | A module's own private action runs the same route as the shared one, and the matrix proves every private violation sends nothing for it. | test_an_outside_modules_own_action_runs_through_the_flow, test_a_matrix_cell_sends_nothing, test_a_private_send_addresses_only_the_author, test_intake_keeps_one_thread_per_account_and_the_send_uses_it, test_a_closed_reply_window_needs_this_accounts_approved_template |
+| Second 15 | settled | The worker retries pending work on its own clock, and a claim carries a token and a lease: an expired holder can neither finish nor renew over the new holder. | test_an_expired_claim_cannot_finish_over_the_new_holder, test_a_committed_cursor_cannot_skip_unfinished_work, test_two_workers_claim_each_unfinished_interaction_once |
+| Second 16 | settled | The worker's unit runs the private text cleanup for each organisation, so it runs when the runtime is started and no request path does it. | test_start_runs_the_private_text_cleanup, test_the_worker_runs_the_private_text_cleanup, test_a_read_clears_private_text_after_its_expiry, test_the_cleanup_job_clears_only_expired_text_without_consent |
+| Second 17 | settled | The Host reads the stored effect, requires the account and network it names, and proves the effect's kind belongs to that network's adapter: a channel card is not reconciled through a network. A live or finished effect is not reconciled. | test_a_channel_card_is_not_reconciled_through_a_network, test_a_live_delivery_is_not_reconciled_from_under_its_worker, test_another_account_cannot_reconcile_this_effect, test_another_network_or_effect_is_not_recorded, test_a_completed_effect_is_not_reconciled_again, test_two_reconciliations_leave_one_consistent_record |
 | Second 18 | partly | The check establishes no method callability or wired status; post-dispatch failures are now recorded UNKNOWN. | test_a_missing_binding_is_a_refusal_not_an_unknown_effect |
 | Second 19 | settled | add_module accepts only a profile the module ships and resolves the same inheritance chain. | test_another_modules_profile_cannot_skip_required_inputs |
 | Second 20 | partly | SQL accepts additional installed modules in the caller's list without resolving their own inputs. | test_sql_does_not_trust_the_caller_module_lists |
@@ -812,13 +812,13 @@ reads this table: every item appears once, and every test it names exists.
 | Second 33 | settled | Handle history comes from the stored person row, and a tombstoned person records nothing. | test_a_deleted_person_does_not_regain_handle_history |
 | Second 34 | settled | The desk reads its own connection's links, counts only linking requests in a window, and clears it on a verified link. | test_a_reviewer_beyond_the_first_page_still_gets_a_card, test_ordinary_text_does_not_use_up_linking_attempts, test_an_attempt_window_resets_and_a_verified_link_clears_it |
 | Second 35 | settled | The card is localised and a text decision passes the same check as a button. | test_a_card_is_localised_and_falls_back_to_text_decisions, test_a_text_decision_decides_like_a_button_press |
-| Second 36 | partly | The staff section still instructs a verifier to raise NotWired after required headers are present. | test_the_guides_do_not_instruct_what_the_check_refuses |
+| Second 36 | settled | Both guides say a pure verifier answers `False` and never raises `NotWired`, and reserve it for an outward stub. | test_the_guides_do_not_instruct_what_the_check_refuses |
 | Second 37 | settled | The documented pair runs together, the intake matrix is stated, and the fallback no longer stands for a problem the check can name. | test_every_problem_of_a_broken_module_has_its_own_arabic |
 | Second 38 | partly | The examples never install, apply the profile and deliver through the Host; the fence test runs definitions only. | test_guide_examples_run_and_come_from_the_templates |
 | Second 39 | settled | The decided numbers are packaged with a version, so the check needs no checkout. | test_the_packaged_decisions_match_the_document |
 | Second 40 | partly | The migration inventory reads only public tables, so another schema stays invisible. | test_every_migration_applies_in_discover_order |
 | Third 1 | settled | Recovery rebuilds from the claimed decision's own version, looks the effect up by it, settles the run from it, and records an end state for a superseded or inconsistent claim. The permit is bound to that exact record, and the matrix proves a newer version and changed text send nothing. | test_recovery_settles_the_effect_of_the_claimed_version, test_a_matrix_cell_sends_nothing |
-| Third 2 | partly | Every route builds one record that refuses a draft not bound to the account, interaction, action and conversation, and the matrix's wrong-draft and wrong-account cells send nothing. Missing: one test that pairs a private draft of one account with a public interaction of another. | test_a_matrix_cell_sends_nothing |
+| Third 2 | settled | Every route builds one record that refuses a draft not bound to the account, interaction, action and conversation, and the matrix's wrong-draft and wrong-account cells send nothing. A private draft of one account paired with a public interaction of another is refused, with no send and no slot. | test_a_matrix_cell_sends_nothing, test_a_private_draft_of_one_account_is_not_a_public_reply_of_another |
 | Third 3 | settled | The governor takes the flow's approval mode and named policy. The waiting send loads its own flow's policy, and only the exact request it names may release it. The matrix proves approved and recovered under another policy, or with no matching approval, send nothing and claim nothing. | test_a_flow_that_requires_approval_is_never_allowed_alone, test_a_flow_that_names_a_policy_is_not_satisfied_by_another, test_a_waiting_send_uses_the_policy_of_its_own_request, test_a_matrix_cell_sends_nothing |
 | Third 4 | settled | Visibility, use, method, role and template are resolved once. A module's own private action runs the same route, and the matrix proves every violation sends nothing for it. | test_an_outside_modules_own_action_runs_through_the_flow, test_a_matrix_cell_sends_nothing |
 | Third 5 | settled | The whole route for a refused connection, a timeout after sending, a broken response, an oversized response and an unexpected exception: the stored outcome, the slot, and a second attempt that does not send. The same five, plus a reset and a redirect to a refused address, go through the real pinned client to a local server. | test_a_transport_failure_records_an_honest_outcome, test_a_real_transport_failure_records_an_honest_outcome |
@@ -832,7 +832,7 @@ reads this table: every item appears once, and every test it names exists.
 | Third 13 | settled | Intake carries the platform's reply-window expiry from the received interaction to the stored thread; the same stored window allows an open send and refuses an expired one. | test_the_host_stores_the_platforms_reply_window |
 | Third 14 | partly | Registry construction, the governor and the resolver refuse an action with no single visibility; the SQL still has no separate unknown state. | test_registry_construction_refuses_a_doubled_or_missing_visibility, test_the_governor_refuses_an_action_with_no_visibility, test_an_action_needs_exactly_one_visibility |
 | Third 15 | settled | A desk refuses a different connection instead of swapping it, and a verified webhook's messages are handled on the connection captured at verification. | test_a_desk_is_bound_to_one_connection |
-| Third 16 | partly | The record refuses an interaction deleted on its network, the final gate re-reads it, intake skips one, and the matrix's deleted cell sends nothing on every route. Missing: cancelling pending work when a deletion arrives. | test_a_matrix_cell_sends_nothing |
+| Third 16 | settled | The record refuses an interaction deleted on its network, the final gate re-reads it, intake skips one, the matrix's deleted cell sends nothing on every route, and a deletion cancels the stored pending or claimed work for it (status `cancelled`, claim cleared) so the worker cannot draft against it. | test_a_matrix_cell_sends_nothing, test_a_network_deletion_clears_one_copy_and_never_restores_it |
 | Third 17 | partly | The account is read again after an awaited fetch or webhook before anything is stored, and the connection and option are checked before each card send. Missing: the recheck is not in the same transaction as the write, and the pending-work drain has no generation. | test_a_removal_during_the_fetch_stores_nothing, test_a_card_is_not_sent_after_the_connection_is_disabled |
 | Third 18 | settled | A webhook that fails its signature check does not resume approved work, and no request path runs completion work at all: poll, webhook and the desk's receive only store and wake, and the worker runs completions, cards and pending intake. The worker wakes for each of those stores and walks every organisation from storage at start. | test_a_bad_webhook_does_not_resume_waiting_work, test_a_request_path_only_stores_and_wakes, test_a_pass_serves_every_organisation_once, test_a_due_card_wakes_the_worker_after_a_quiet_period, test_start_walks_every_organisation_from_storage |
 | Third 19 | settled | Reconciliation refuses an effect whose kind the account's network does not declare, before any adapter is asked. | test_a_channel_card_is_not_reconciled_through_a_network |
@@ -1192,8 +1192,93 @@ Two things to know about the tools:
 - Pass `--basetemp` to pytest, pointing at a scratch folder, when the default
   temporary folder is locked.
 
+## For the merge
+
+### The gate that refuses home-made cryptography (Grok's files)
+
+This is the exact rule for `crypto_problems(modules)` in
+`kazmax/kernel/gates.py`, called from `shared_problems`
+(`kazmax/testing/support.py`) for the module's own files
+(`item.startswith(module.package)`) and from the kernel gate test over every
+installed module. It returns English lines that start with
+`hand-written cryptography`; `kazmax/testing/check.py` gets one bilingual row
+for that prefix, with an English and an Arabic hint.
+
+**Scope.** Every Python file `module_files` returns, except a file under a
+directory named `tests` (a test may carry a published vector), and except
+`kazmax.modules.security.adapters` and what is below it (the one SDK home for
+`cryptography`; `SDK_HOMES`).
+
+**The rule.** A module calls a cryptographic primitive; it never implements
+one. In scope, each of these is refused:
+
+1. A call to `pow` (plain or `builtins.pow`) with exactly three arguments
+   (modular exponentiation).
+2. A `BinOp` `Pow` whose base and exponent are both integer constants and
+   whose exponent is 64 or more (a field or curve size written as `2 ** n`).
+3. An integer constant of more than 64 bits (a curve, field or order
+   constant). A bytes constant is not refused: a made-up key or test data is
+   ordinary bytes.
+4. A call to any of `hashlib.sha512`, `hashlib.sha384`, `hashlib.sha3_256`,
+   `hashlib.sha3_512`, `hashlib.blake2b`, `hashlib.blake2s`, `hashlib.new`,
+   `hashlib.pbkdf2_hmac`, `hashlib.scrypt`, `hmac.digest` (a hash or KDF used
+   to build a primitive).
+5. A file that has a function or class whose name contains one of
+   `sign`, `verify`, `ed25519`, `curve`, `cipher`, `encrypt`, `decrypt`,
+   `hmac`, `mac`, `nonce`, and that also has both an `int.from_bytes` call
+   and one of `%`, `<<`, `>>`, `&`, `^` (bit or modular arithmetic on a
+   key-sized number: a primitive written by hand).
+
+**Allowed everywhere** (not cryptography written by hand): `hashlib.sha256`
+(a content digest, a checksum), `hmac.compare_digest` (a constant-time
+compare), `hmac.new` with SHA-256 (the standard library's MAC), `secrets`
+(randomness for a one-time code), `base64` (an encoding), and `int.to_bytes`
+/ `int.from_bytes` for ids. The security module's `adapters/` may use
+`cryptography` for everything.
+
+**Negative controls.** Each must be refused by the check it names; each is
+one small file added to a sample module in `tests/test_kernel_gates.py`:
+
+| Control | Refused by |
+|---|---|
+| `def mac(key, body): return hmac.new(key, body, hashlib.sha512).digest()` | 4 |
+| `digest = hashlib.new("sha512", message).digest()` | 4 |
+| `shared = pow(base, secret, modulus)` | 1 |
+| `FIELD = 2 ** 255 - 19` | 2 |
+| `ORDER = 7237005577332262213973186563042994240857116359379907606001950938285454250989` | 3 |
+| a restored `examples/discord/kazmax_discord_channel/ed25519.py` (it had `verify`, `int.from_bytes` and `%`) | 5 |
+| `def verify(public, message, signature): n = int.from_bytes(signature, "little"); return (point * n) % FIELD` | 5 |
+
+**Positive controls.** Each must pass: `hashlib.sha256(text.encode()).hexdigest()`,
+`hmac.compare_digest(expected, given)`, `hmac.new(key, body, hashlib.sha256)`,
+`secrets.token_hex(16)`, `base64.b64encode(raw)`, `pow(2, 10)`,
+`int.from_bytes(raw, "big")`, and the security module's own
+`adapters/signing.py`.
+
+**Test that the gate itself works.** The negative controls must fail the
+check, the positive ones must not, and the gate must be run over the installed
+modules with no problem (after this work: no module implements a primitive;
+the Discord example's hand-written Ed25519 is gone).
+
 ## Log
 
+- **22 Dec 2026**, step 15 part B, the whole suite once at the end of this pass: 2,445 tests, all passed on the first run (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`). The catalogue is 2,700 options, 123 wired. Not pushed.
+
+- **22 Dec 2026**, step 15 part B, older findings Third 2 and Codex 3: `test_a_private_draft_of_one_account_is_not_a_public_reply_of_another` pairs a private draft of one account with a public interaction of another on one tenant (refused, nothing sent, no answer slot); the starter's one reply route (Third 28) settles Codex 3. Both Settlement lines are settled. 2,445 tests.
+
+- **22 Dec 2026**, step 15 part B, older findings settled from later evidence, in the guides and the Settlement table: Codex 1 (the supported composition), 11 (the starter's one reply route), 26 (the first matching flow, the platform account id), 27 (the thread and module private rules), 28 (the journal's Reconciliation contract, now in both guides, with `test_the_guides_name_the_journal_reconciliation_contract`), 35 (the build backend before `--no-build-isolation`, the channel wheel, a clean environment); Second 1 (subject flows refused, circuit resolved by use), 2 (the claimed version against a newer one), 3 (the failed-preflight race), 13 (the early completion race), 14 (module private action against the matrix), 15 (the claim token and lease), 17 (effect ownership by kind), 36 (the pure verifier). Each names an existing test that proves the whole finding; none was settled for its age. Tightened test: `test_the_guides_walk_through_intake_and_name_each_private_send_check` now also requires "first matching flow" / «أول تدفق مطابق». 2,444 tests.
+
+- **22 Dec 2026**, step 15 part B, older findings Second 16 and Third 16: the worker's unit now runs the private text cleanup for each organisation (`RuntimeWorker(maintenance=...)`, composed as `PrivateTextService.clear_expired_private_text`; `Runtime.maintenance`), proved through `start()` by `test_start_runs_the_private_text_cleanup` (it timed out before the call was added) and `test_the_worker_runs_the_private_text_cleanup`. A network deletion now cancels stored pending or claimed intake work for the deleted interaction (`conv_intake_work.status = 'cancelled'`, claim cleared, a reason kept; migration `0009_intake_cancelled.sql` and the `IntakeWorkStatus.CANCELLED` member), proved in `test_a_network_deletion_clears_one_copy_and_never_restores_it`. Both Settlement lines are settled.
+
+- **22 Dec 2026**, step 15 part B, group 5 item 5: both guides carry one runnable example per algorithm, the same code in English and Arabic, drawn from the channel starter (`templates/channel/kazmax_desk_channel/checks.py`, `demo_hmac` and `demo_ed25519`): HMAC-SHA256 with RFC 4231's vector and Ed25519 with RFC 8032's. `tests/test_doc_paths.py` executes each fence and proves it is starter text.
+
+- **22 Dec 2026**, step 15 part B, group 5 item 3: the Slack, Discord and Telegram inbound verification now calls the security module's `verify_signed_request` with each platform's declared `SignatureScheme` (data in `checks.py` / the Telegram adapter, not code). `examples/discord/kazmax_discord_channel/ed25519.py` is deleted; the Discord test signs with `cryptography` and checks one OpenSSL signature through `verify_ed25519`. Every existing negative test stays; the Discord positive tests now name `now` (a timestamp window is enforced, where the platform states none and the stricter 300 s is chosen). Telegram's shared token is modelled as a shared-token scheme. The examples pass `python -m kazmax.testing slack.channel` and `discord.channel` with no problems.
+
+- **22 Dec 2026**, step 15 part B, group 5 item 2 (replay): the port says a replay inside the tolerance window is refused by the receiver that stores the effect (the desk decides a card once; the journal claims one request-and-link key once), not by the verifier, and both guides say the same. Proofs: `examples/slack/tests/test_module.py` and `examples/discord/tests/test_module.py`, `test_a_replayed_signed_request_changes_nothing`: the same signed request verifies twice and parses to the same result, then the real `ApprovalDesk._decide` accepts the card once and the second call writes nothing. Not loosened.
+
+- **22 Dec 2026**, step 15 part B, group 5 item 1 (request signatures): `RequestSignerPort`'s HMAC-SHA256 and Ed25519 verification are wired. A platform's differences are data: `SignatureScheme` declares its header names, signed template, signature/secret encodings, prefix, timestamp unit and whether it is a shared token. `verify_signed_request` answers `False` for every failure (missing, repeated or empty header, bad encoding, empty or unresolved secret, wrong length, stale or future timestamp, changed body) and compares in constant time; `sign_request_headers` signs HMAC. The Ed25519 public key is read through the store like any value. `cryptography==51.0.1` (Apache-2.0 OR BSD-3-Clause) is pinned, imported only inside `kazmax.modules.security.adapters`, and homed there in `SDK_HOMES`. Vectors: RFC 4231 and RFC 8032. Port change: `sign`/`verify` take an optional `scheme` (default `STANDARD_WEBHOOKS`); the port also says a replay inside the window is refused by the receiver that stores the effect, not by the verifier. Options `security.signing.ed25519`, `security.signing.hmac_sha256` and `security.signing.verify` are wired (123 wired). Changed test: `test_wired_options_are_few_and_real` names the two new wired adapters (not loosened). 2,441 tests. Not pushed.
+
+- **22 Dec 2026**, a test that mixed two clocks: `test_failed_intake_work_retries_with_increasing_delays_then_stays_failed` measured a wait set by the database's clock with the host's clock, and failed when Docker's clock ran more than 5 seconds ahead; `test_an_idle_account_retries_without_a_new_message` then served the row it left behind. It now reads the database's clock; its limits are unchanged.
 - **22 Dec 2026**, the binding check after the merge: the whole suite had 1 failure of 2,427, `test_every_network_module_matches_the_contract`. The new check refused two correct things: `send_private` bound to `person`, which the guide allows, and actions only declared for later. It is narrowed to the finding; every earlier negative test is unchanged.
 - **22 Dec 2026**, merge of `grok-check`: Third 20, 21, 36 (profiles) and Third 22, 23 (the module check). The record of that branch, with its choices and where it goes on (Third 24), is `docs/progress-grok-check.md` until the branch is finished.
 - **22 Dec 2026**, step 15 part B, the whole suite. 2,420 tests, all passed (the Postgres schema test ran: `KAZMAX_TEST_PG_CONTAINER` was set). The first full run had two failures. `tests/test_demo.py::test_the_demo_command_prints_the_personal_path` failed once while it started its Docker container, then passed alone and in the last run. `tests/test_platform_catalogues.py::test_wired_options_are_few_and_real` failed because its expected list did not name `governor.store.postgres` and `moderation.store.postgres`, wired by K3 and recorded in this file; the list now names them (the test was not loosened, the expectation was stale). Not pushed.

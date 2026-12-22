@@ -189,3 +189,75 @@ def test_replay_rate_and_vault_rules() -> None:
     assert is_vault_reference("secret://slack/signing") is True
     assert is_vault_reference("not-a-real-secret") is False
     assert is_vault_reference("") is False
+
+
+class _CardDb:
+    """The two rows the desk's decision reads, and the one update it may write."""
+
+    def __init__(self) -> None:
+        self.status = "pending"
+        self.updates: list[str] = []
+
+    async def transaction(self, ctx: object, work: object) -> object:
+        del ctx
+        return await work(_CardSession(self))  # type: ignore[operator]
+
+
+class _CardSession:
+    def __init__(self, db: _CardDb) -> None:
+        self.db = db
+
+    async def fetch_one(self, sql: str, args: object) -> object:
+        del args
+        if "from channel_links" in sql:
+            return {"id": "link-1", "member_id": "member-1"}
+        if "from channel_approval_cards" in sql:
+            return {
+                "link_id": "link-1", "member_id": "member-1", "status": self.db.status,
+                "expires_at": None, "channel": "slack.channel",
+            }
+        return None
+
+    async def execute(self, sql: str, args: object) -> None:
+        self.db.updates.append(sql)
+        if sql.startswith("update channel_approval_cards set status = %s"):
+            self.db.status = args[0]  # type: ignore[index]
+
+
+def test_a_replayed_signed_request_changes_nothing() -> None:
+    """The signature verifies a replay; the desk decides one card once."""
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId
+    from kazmax.modules.channels.ports import ChannelConnection
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazmax_slack_channel.checks import slack_signature
+    import uuid
+
+    secret = "not-a-real-secret"
+    body = b'{"type":"button","value":"approve:card-1","user":"U1","channel":"C1","ts":"1"}'
+    headers = {
+        "X-Slack-Signature": slack_signature(secret, "1000", body),
+        "X-Slack-Request-Timestamp": "1000",
+    }
+    adapter = SlackChannel({"now": 1000})
+    assert asyncio.run(adapter.verify_webhook(headers, body, secret)) is True
+    assert asyncio.run(adapter.verify_webhook(headers, body, secret)) is True
+    first = asyncio.run(adapter.parse_webhook(headers, body))
+    second = asyncio.run(adapter.parse_webhook(headers, body))
+    read = lambda found: [(m.kind, m.sender_id, m.external_id, m.button_payload) for m in found]
+    assert read(first) == read(second) and len(first) == 1
+    assert first[0].button_payload == "approve:card-1"
+
+    db = _CardDb()
+    desk = ApprovalDesk(db, adapter, None, None)  # type: ignore[arg-type]
+    connection = ChannelConnection(
+        id=uuid.uuid4(), kind="slack.channel", name="desk", adapter="slack.channel",
+    )
+    ctx = Context(
+        tenant_id=TenantId(uuid.uuid4()), actor=Actor(ActorKind.SYSTEM, uuid.uuid4()),
+        trace_id="replay",
+    )
+    asyncio.run(desk._decide(ctx, connection, "U1", "approve", "card-1"))
+    asyncio.run(desk._decide(ctx, connection, "U1", "approve", "card-1"))
+    assert db.status == "accepted"
+    assert len(db.updates) == 1
