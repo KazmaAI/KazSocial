@@ -416,7 +416,7 @@ security probe and the deletion proof on the actual relations.*
   gates. Nothing is wired. Wiring starts at step 9 (the first working path).
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. The last pass repaired the review of cdd8994 to b89d60f: housekeeping runs beside the units (bounded, timed, cancellable); the profile read in the writing transaction holds a removal out; the drain rechecks the account at the hand (Third 17); the claim is recorded apart from the execution (Second 12); an outside module runs from its wheel through the guide's runtime (Second 38); and the vault, connection store and tenant routes are inventoried (Codex 12, partly: see "Codex 12: what is not wired"). One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,445 pass, including the schema load when
+- **Tests:** 2,463 pass, including the schema load when
   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
   name must contain `test` (the container database is `kazmax_test`). Without
   a database that test skips. The start path uses psycopg against a
@@ -1295,6 +1295,8 @@ composition calls `add` for a webhook key yet; that is the debt that keeps
 the webhook route from being tenant-bound end to end.
 
 ## Log
+
+- **22 Dec 2026**, step 15 part B, the whole suite once at the end: 2,463 tests, all passed, none skipped (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`, exit 0). The catalogue is 2,700 options, 127 wired. Not pushed.
 
 - **22 Dec 2026**, step 15 part B, Codex 12 (the vault and connection store inventory): `BuiltinVault` stores a secret sealed with AES-256-GCM under a data key that `LocalMasterKey` wraps, and resolves it by reference (`tests/test_vault_postgres.py`: the stored ciphertext is not the value, another master key cannot open it, a rotation keeps the old version readable until it is destroyed, and a deleted secret does not resolve). `PostgresChannelStore` saves, reads, lists, updates, deletes and logs connections (`tests/test_channel_store_postgres.py`). Every operation still unwired in the vault, connection store, outbox and tenant routes is listed with its reason in "Codex 12: what is not wired"; tenant routes have none. The options `secrets.vault.builtin`, `secrets.kms.local`, `secrets.envelope.aes_gcm` and `channel.store.postgres` are now WIRED, and `test_wired_options_are_few_and_real` names them (it failed first without them). The catalogue is regenerated.
 
