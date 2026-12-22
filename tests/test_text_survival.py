@@ -306,3 +306,91 @@ def test_a_hold_on_an_unrelated_class_refuses_nothing(ready) -> None:
         _assert_erased(await _state(ready, case))
 
     run(body())
+
+
+@pytest.mark.parametrize("drafts", [True, False], ids=["drafts-held", "drafts-not-held"])
+def test_the_run_after_a_release_clears_everything_the_hold_kept(ready, drafts: bool) -> None:
+    async def body() -> None:
+        world, case = await _case(ready, private=True)
+        value = ready.migrator.fetch_text
+        tenant = repair._RESUME_TENANT
+        agent_run, step = new_id(), new_id()
+        await ready.migrator.execute(
+            "insert into draft_comments (id, tenant_id, request_id, author_member_id, body) "
+            f"values ('{new_id()}', '{tenant}', '{case['request']}', '{world.member}', "
+            f"'{_QUOTE}')")
+        await ready.migrator.execute(
+            "insert into agent_runs (id, tenant_id, trigger, draft_id) values "
+            f"('{agent_run}', '{tenant}', 'test', '{case['draft']}')")
+        await ready.migrator.execute(
+            "insert into agent_steps (id, tenant_id, run_id, seq, kind, summary) values "
+            f"('{step}', '{tenant}', '{agent_run}', 1, 'note', '{_QUOTE}')")
+        await ready.migrator.execute(
+            "insert into memory_episodes (id, tenant_id, account_id, person_id, kind, "
+            "source_kind, source_id, occurred_at, body, speaker_kind, provenance) values "
+            f"('{new_id()}', '{tenant}', '{case['account']}', '{case['person']}', 'dm_in', "
+            "'interaction', 'post-erase', now(), 'my made-up secret', 'the_person', "
+            "'private_message')")
+        await ready.migrator.execute(
+            "insert into escalations (id, tenant_id, trigger, reason, person_id, "
+            f"interaction_id) values ('{new_id()}', '{tenant}', 'complaint', '{_QUOTE}', "
+            f"'{case['person']}', '{case['interaction']}')")
+
+        async def left() -> tuple[str, ...]:
+            state = await _state(ready, case)
+            return (
+                state["draft"], state["card"],
+                await value(f"select body from draft_comments where request_id = "
+                            f"'{case['request']}'"),
+                await value(f"select coalesce(summary, '') from agent_steps where id = '{step}'"),
+                await value("select count(*) from memory_episodes "
+                            f"where person_id = '{case['person']}'"),
+                await value(f"select reason from escalations where interaction_id = "
+                            f"'{case['interaction']}'"),
+            )
+
+        kept = (_QUOTE if drafts else "", _QUOTE, _QUOTE, _QUOTE, "1", _QUOTE)
+        gone = ("", "", "", "", "0", "")
+        classes = "'chat_messages', 'approvals', 'agent_traces', 'audience_memory'"
+        if drafts:
+            classes = f"'drafts', {classes}"
+        first = await _hold(ready, classes)
+        second = await _hold(ready, classes)
+        await ready.migrator.execute(
+            "update conv_interactions set text_expires_at = now() - interval '1 second' "
+            f"where id = '{case['interaction']}'")
+        await world.store.clear_expired_private_text(world.ctx)
+        assert await left() == kept
+        await _release(ready, first)
+        await world.store.clear_expired_private_text(world.ctx)
+        assert await left() == kept, "the second hold is still in force"
+        await _release(ready, second)
+        await world.store.clear_expired_private_text(world.ctx)
+        assert await left() == gone
+
+    run(body())
+
+
+def test_the_run_after_a_release_clears_what_an_opt_out_left(ready) -> None:
+    async def body() -> None:
+        world, case = await _case(ready, private=True)
+        value = ready.migrator.fetch_text
+        await ready.migrator.execute(
+            "insert into memory_episodes (id, tenant_id, account_id, person_id, kind, "
+            "source_kind, occurred_at, body, speaker_kind, provenance) values "
+            f"('{new_id()}', '{repair._RESUME_TENANT}', '{case['account']}', "
+            f"'{case['person']}', 'dm_out', 'interaction', now(), 'our made-up answer', "
+            "'the_organisation', 'private_message')")
+        hold = await _hold(
+            ready, "'drafts', 'chat_messages', 'private_messages', 'audience_memory'")
+        await ready.migrator.execute(
+            f"update conv_people set tags = array['never_reply'] where id = '{case['person']}'")
+        await _release(ready, hold)
+        await world.store.clear_expired_private_text(world.ctx)
+        _assert_erased(await _state(ready, case))
+        assert await value(
+            f"select text from conv_interactions where id = '{case['interaction']}'") == ""
+        assert await value(
+            f"select count(*) from memory_episodes where person_id = '{case['person']}'") == "0"
+
+    run(body())
