@@ -23,6 +23,9 @@ from kazmax.modules.conversations.ports import (
 
 _STREAM = "intake"
 
+#: The refusal the flows give when the person's opt-out could not be read.
+_COULD_NOT_TELL = "conversations.person.unreadable"
+
 #: One unit hands on at most this many items, or works at most this long, then yields.
 UNIT_MAX_ITEMS = 10
 UNIT_BUDGET_S = 5.0
@@ -32,19 +35,32 @@ RECONCILE_ATTEMPTS = 8
 #: The longest one question to a platform may take.
 RECONCILE_TIMEOUT_S = 30.0
 
+#: The longest one item may run before its claim goes back with a retry. It is
+#: longer than a real send takes: a model call, then a network call whose own
+#: timeout is far shorter. A caller may set it, up to the maximum.
+ITEM_DEADLINE_S = 300.0
+ITEM_DEADLINE_MAX_S = 3600.0
+
 logger = logging.getLogger(__name__)
 
 
 class Host:
     """Routes an account to its network adapter and stores what that adapter reports."""
 
-    def __init__(self, registry, conversations, flows, effects=None, clock=None, wake=None) -> None:
+    def __init__(
+        self, registry, conversations, flows, effects=None, clock=None, wake=None,
+        item_deadline_s: float | None = None,
+    ) -> None:
         self._registry = registry
         self._conversations = conversations
         self._flows = flows
         self._effects = effects
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._wake = wake
+        self.item_deadline_s = (
+            ITEM_DEADLINE_S if item_deadline_s is None or not item_deadline_s > 0
+            else min(float(item_deadline_s), ITEM_DEADLINE_MAX_S)
+        )
 
     async def poll(self, ctx, account_id) -> int:
         """Read new interactions for one account. How many were handed to flows.
@@ -72,7 +88,11 @@ class Host:
         )
 
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
-        """Verify a webhook, parse it, and store it. A bad signature stores nothing."""
+        """Verify a webhook, parse it, and store it. A bad signature stores nothing.
+
+        When it cannot tell, such as a database fault, it raises: the route
+        answers with a retryable error, so the platform delivers it again.
+        """
         account = await self._conversations.get_account(ctx, account_id)
         mode = self._guard(str(account.network))
         if mode != "webhook":
@@ -345,6 +365,11 @@ class Host:
         increasing retry, and the stop switch keeps it without counting an
         attempt. At most *max_items* items are handled, or *budget_s* of work,
         then the unit yields so one organisation cannot hold the pass.
+
+        An item that runs past ``item_deadline_s`` is cancelled and its claim
+        goes back with a retry. Cancelling sends nothing again: an effect that
+        had started stays running or unknown in the journal, under the same
+        key, so the next attempt asks about it and does not repeat it.
         """
         handed = 0
         handled = 0
@@ -364,15 +389,30 @@ class Host:
             hand = asyncio.create_task(self._hand(ctx, interaction_id))
             renewal = asyncio.create_task(self._renew(ctx, claim, lease_s, lost))
             try:
-                await asyncio.wait({hand, renewal}, return_when=asyncio.FIRST_COMPLETED)
+                await asyncio.wait(
+                    {hand, renewal}, timeout=self.item_deadline_s,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
                 if not hand.done():
-                    # The lease is another worker's now: stop before another step.
+                    # The lease is another worker's now, or the deadline passed:
+                    # stop before another step.
+                    late = not renewal.done()
                     await self._settle(hand)
+                    if not late:
+                        skipped.add(interaction_id)
+                        continue
+                    if hand.cancelled():
+                        await self._give_back(ctx, claim, error="TimeoutError")
+                        skipped.add(interaction_id)
+                        continue
+                ran = hand.result()
+            except PolicyRefused as exc:
+                await self._settle(hand)
+                if exc.policy_id == _COULD_NOT_TELL:
+                    # Not a refusal for good: the person could not be read.
+                    await self._give_back(ctx, claim, error=type(exc).__name__)
                     skipped.add(interaction_id)
                     continue
-                ran = hand.result()
-            except PolicyRefused:
-                await self._settle(hand)
                 await self._conversations.release_interaction_text(ctx, interaction_id)
                 await self._conversations.finish_intake_work(ctx, claim)
                 continue

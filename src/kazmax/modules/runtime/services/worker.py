@@ -51,6 +51,7 @@ from kazmax.kernel.base import tenantless
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import KillSwitchEngaged
 from kazmax.kernel.ids import TenantId
+from kazmax.modules.runtime.services.host import ITEM_DEADLINE_S
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,12 @@ class _Organisation:
     failures: int = 0
     #: One unit of this organisation at a time.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    #: Its task, running or waiting for a place. Never a second one beside it.
+    task: asyncio.Task | None = None
+
+    @property
+    def queued(self) -> bool:
+        return self.task is not None and not self.task.done()
 
 
 @dataclass
@@ -146,6 +153,10 @@ class RuntimeWorker:
         self._task: asyncio.Task | None = None
         self._stopping = False
         self._next_due: datetime | None = None
+        #: A failed read of the organisations waits, and the known ones stay.
+        self._discovery_at: datetime | None = None
+        self._discovery_failures = 0
+        self._discovering = False
         self._first_pass = True
         for ctx in organisations:
             self._organisation(ctx)
@@ -183,13 +194,29 @@ class RuntimeWorker:
         it. One whose unit still runs is kept until that unit is done, so a
         late wake cannot open a second unit for the same organisation.
         """
-        if self._tenants is None:
+        if self._tenants is None or self._discovering:
             return
-        named = {str(tenant_id) for tenant_id in await self._tenants()}
+        if self._discovery_at is not None and self._clock() < self._discovery_at:
+            return
+        self._discovering = True
+        try:
+            named = {str(tenant_id) for tenant_id in await self._tenants()}
+        except Exception as exc:  # the known organisations are still served
+            self._discovery_failures += 1
+            self._discovery_at = self._clock() + timedelta(
+                seconds=self._failure_delay(self._discovery_failures),
+            )
+            logger.warning(
+                "The worker could not read the organisations: %s", type(exc).__name__,
+            )
+            return
+        finally:
+            self._discovering = False
+        self._discovery_at, self._discovery_failures = None, 0
         for key in named:
             self._organisation(self._system_context(key))
         for key in [key for key in self._organisations if key not in named]:
-            if self._organisations[key].lock.locked():
+            if self._organisations[key].queued:
                 continue
             del self._organisations[key]
             self._housekeeping.pop(key, None)
@@ -218,8 +245,8 @@ class RuntimeWorker:
             organisation = self._organisations.get(key)
             if organisation is None:
                 continue
-            if organisation.lock.locked():
-                # Its unit still runs: another pass serves it when it is free.
+            if organisation.queued:
+                # Its unit runs or waits for a place: it is never queued twice.
                 continue
             if organisation.retry_at is not None and organisation.retry_at > now:
                 continue
@@ -228,17 +255,22 @@ class RuntimeWorker:
             ready.append((key, organisation))
         if ready:
             bound = self._places
-            tasks = [
-                asyncio.create_task(self._guarded(key, organisation, now, bound))
-                for key, organisation in ready
-            ]
+            tasks = []
+            for key, organisation in ready:
+                organisation.task = asyncio.create_task(
+                    self._guarded(key, organisation, now, bound),
+                )
+                tasks.append(organisation.task)
             try:
                 done = sum(await asyncio.gather(*tasks))
             except asyncio.CancelledError:
                 # Stop covers every unit: cancel them all and wait until each
                 # has given its claim back.
                 for task in tasks:
-                    task.cancel()
+                    # Once each. The gather cancelled them already, and a second
+                    # cancel would interrupt the unit giving its claim back.
+                    if not task.cancelling():
+                        task.cancel()
                 while not all(task.done() for task in tasks):
                     await asyncio.gather(
                         *(task for task in tasks if not task.done()), return_exceptions=True,
@@ -246,13 +278,22 @@ class RuntimeWorker:
                 raise
         else:
             done = 0
-        self._next_due = await self._earliest_due()
+        # Storage is walked once, by the pass that finishes last: not by every
+        # pass while units are still queued, and not while stopping.
+        if not self._stopping and not any(
+            organisation.queued for organisation in self._organisations.values()
+        ):
+            self._next_due = await self._earliest_due()
         return done
 
     async def _guarded(self, key: str, organisation: _Organisation, now: datetime,
                        bound: asyncio.Semaphore) -> int:
         """One organisation's unit, under the pass bound and its own lock."""
         async with bound, organisation.lock:
+            # It may have waited long for its place: look again.
+            retry_at = organisation.retry_at
+            if self._stopping or (retry_at is not None and retry_at > self._clock()):
+                return 0
             try:
                 done = await self._serve(key, organisation, now)
                 if done:
@@ -271,23 +312,26 @@ class RuntimeWorker:
 
     async def _serve(self, key: str, organisation: _Organisation, now: datetime) -> int:
         """One organisation's unit. Every call to it is inside this method's guard."""
-        if not organisation.units:
-            for account in await self._host.due_accounts(organisation.ctx):
-                blocked_until = self._blocked.get((key, str(account)))
-                if blocked_until is None or blocked_until <= now:
-                    organisation.units.append(account)
+        # Every due account joins the back of the queue each time, so one that
+        # is woken again and again cannot keep another's work waiting.
+        queued = {str(unit) for unit in organisation.units}
+        for account in await self._host.due_accounts(organisation.ctx):
+            blocked_until = self._blocked.get((key, str(account)))
+            if str(account) not in queued and (blocked_until is None or blocked_until <= now):
+                organisation.units.append(account)
         unit = organisation.units.popleft() if organisation.units else None
         try:
             done, retry_at = await self._run_unit(organisation.ctx, unit)
         except KillSwitchEngaged as exc:
-            organisation.units.appendleft(unit)
+            # To the back: the switch may be for this account alone.
+            self._requeue(organisation, unit)
             organisation.retry_at = now + timedelta(seconds=_STOPPED_RETRY_S)
             logger.warning(
                 "The worker keeps its work while the switch is engaged: %s", exc.scope,
             )
             return 0
         except Exception as exc:
-            organisation.units.appendleft(unit)
+            self._requeue(organisation, unit)
             organisation.failures += 1
             organisation.retry_at = now + timedelta(
                 seconds=self._failure_delay(organisation.failures),
@@ -300,6 +344,11 @@ class RuntimeWorker:
         if retry_at is None:
             organisation.failures = 0
         return done
+
+    def _requeue(self, organisation: _Organisation, unit) -> None:
+        """A unit that did not run goes to the back, once: a wake may have queued it."""
+        if unit not in organisation.units:
+            organisation.units.append(unit)
 
     def _failure_delay(self, failures: int) -> float:
         """An increasing wait for repeated failures: 5, 10, 20, ... up to five minutes."""
@@ -366,7 +415,10 @@ class RuntimeWorker:
         done = 0
         resume = getattr(self._flows, "_resume_completed", None)
         if resume is not None:
-            done += int(await resume(ctx) or 0)
+            # It sends too, so it has the deadline one intake item has.
+            done += int(await asyncio.wait_for(
+                resume(ctx), getattr(self._host, "item_deadline_s", None) or ITEM_DEADLINE_S,
+            ) or 0)
         reconcile = getattr(self._host, "reconcile_due", None)
         if reconcile is not None:
             done += int(await reconcile(ctx) or 0)
@@ -418,6 +470,10 @@ class RuntimeWorker:
                     moment = soon
                 if earliest is None or moment < earliest:
                     earliest = moment
+        if self._discovery_at is not None:
+            moment = max(self._discovery_at, soon)
+            if earliest is None or moment < earliest:
+                earliest = moment
         return earliest
 
     @tenantless
@@ -500,6 +556,13 @@ class RuntimeWorker:
         try:
             running.add(asyncio.create_task(self.pass_once()))
             while True:
+                for task in running:
+                    if task.done() and not task.cancelled() and task.exception() is not None:
+                        # Read it, say its type only, and wait before looking again.
+                        logger.warning(
+                            "The worker's pass failed: %s", type(task.exception()).__name__,
+                        )
+                        self._next_due = self._clock() + timedelta(seconds=_FAILED_RETRY_S)
                 running = {task for task in running if not task.done()}
                 if self._stopping:
                     if not running:
