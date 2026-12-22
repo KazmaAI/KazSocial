@@ -426,6 +426,116 @@ def _is_action(registries: Registries, option_id: str) -> bool:
     return bool(getattr(option.value, "action", ""))
 
 
+def _table_ids(registries: Registries) -> set[str]:
+    """Options whose anchor is a table. A table is not a choice."""
+    found: set[str] = set()
+    for entry in registries.entries:
+        anchor = str(getattr(entry.value, "anchor", ""))
+        if entry.kind is RegistryKind.OPTIONS and anchor.startswith("table:"):
+            found.add(entry.id)
+    return found
+
+
+def _table(entry_id: str) -> ProfileProblem:
+    return _problem("table_off", _say(
+        f"A table is not a choice: '{entry_id}'.",
+        f"الجدول ليس خيارا: '{entry_id}'."))
+
+
+def _bindings(modules: Sequence[ModuleInfo]) -> set[str]:
+    """Action ids some module's ACTION_METHODS actually dispatches."""
+    import importlib
+
+    found: set[str] = set()
+    for module in modules:
+        try:
+            kinds = importlib.import_module(f"{module.package}.kinds")
+        except ImportError:
+            continue
+        for item in getattr(kinds, "ACTION_METHODS", ()) or ():
+            if isinstance(item, tuple) and item:
+                found.add(str(item[0]))
+    return found
+
+
+def _action_of(registries: Registries, option_id: str) -> str:
+    try:
+        option = registries.get(RegistryKind.OPTIONS, option_id)
+    except KeyError:
+        return ""
+    return str(getattr(option.value, "action", "") or "")
+
+
+def table_choice_problems(option_ids: Sequence[str], registries: Registries) -> tuple[ProfileProblem, ...]:
+    """Floors are already refused. A table option is the same kind of choice."""
+    tables = _table_ids(registries)
+    return tuple(_table(option_id) for option_id in option_ids if option_id in tables)
+
+
+def network_option_problems(
+    present: set[str], option_ids: Sequence[str], registries: Registries,
+) -> tuple[ProfileProblem, ...]:
+    """A network the profile uses is on only when its network option is on."""
+    on = set(option_ids)
+    found: list[ProfileProblem] = []
+    for entry in registries.entries:
+        if entry.kind is not RegistryKind.NETWORKS or entry.module not in present:
+            continue
+        if entry.id in on:
+            continue
+        found.append(_problem("network_option", _say(
+            f"A profile that uses a network must turn '{entry.id}' on.",
+            f"ملف تعريف يستخدم شبكة يجب أن يشغّل '{entry.id}'.")))
+    return tuple(found)
+
+
+def unbound_action_problems(
+    option_ids: Sequence[str], modules: Sequence[ModuleInfo], registries: Registries,
+) -> tuple[ProfileProblem, ...]:
+    """An action the profile turns on must have a binding, including a declared stub."""
+    bound = _bindings(modules)
+    found: list[ProfileProblem] = []
+    for option_id in option_ids:
+        try:
+            option = registries.get(RegistryKind.OPTIONS, option_id)
+        except KeyError:
+            continue
+        anchor = str(getattr(option.value, "anchor", ""))
+        # A public-action declaration is the network's own list. An approval
+        # declared only on ACTION_KINDS still has to be bound, stub or not.
+        if ":ACTION_KINDS" not in anchor or ".approval." not in option_id:
+            continue
+        action = str(getattr(option.value, "action", "") or "")
+        if not action or action in bound:
+            continue
+        found.append(_problem("unbound_action", _say(
+            f"An action has no binding: '{option_id}'.",
+            f"إجراء بلا ربط: '{option_id}'.")))
+    return tuple(found)
+
+
+def platform_terms_problems(
+    notices: Sequence[Notice], present: set[str], registries: Registries,
+) -> tuple[ProfileProblem, ...]:
+    """A network profile records the platform terms in both languages, with a source."""
+    uses = any(
+        entry.kind is RegistryKind.NETWORKS and entry.module in present
+        for entry in registries.entries
+    )
+    if not uses:
+        return ()
+    for notice in notices:
+        text = getattr(notice, "text", None)
+        source = str(getattr(notice, "source", "") or "")
+        en = str(getattr(text, "en", "") or "")
+        ar = str(getattr(text, "ar", "") or "")
+        if en and ar and en != ar and source:
+            return ()
+    return (_problem("platform_terms", _say(
+        "A profile that turns a network on must record the platform terms.",
+        "ملف تعريف يشغّل شبكة يجب أن يسجّل شروط المنصة.")),)
+
+
 def network_action_problems(
     module_ids: Sequence[str],
     option_ids: Sequence[str],
@@ -519,10 +629,14 @@ def examine(
         if owner is not None and owner not in present:
             found.append(_needs(key, owner))
     found.extend(network_governor_problems(named, on, settings))
+    found.extend(table_choice_problems([*on, *off], registries))
     # An addition restores what a removal turned off, so its option list alone
     # does not describe what it enables. A profile that is applied does.
     if not addition:
         found.extend(network_action_problems(named, on, registries))
+        found.extend(network_option_problems(present, on, registries))
+        found.extend(unbound_action_problems(on, tuple(modules), registries))
+        found.extend(platform_terms_problems(notices, present, registries))
     empty = empty_profile_problem(named, on)
     if empty is not None:
         found.append(empty)

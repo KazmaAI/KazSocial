@@ -578,7 +578,7 @@ def test_a_network_profile_that_enables_no_action_is_refused() -> None:
     from kazmax.kernel.i18n import Bilingual as B
     from kazmax.kernel.loader import find_modules
     from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
+    from kazmax.modules.profiles.ports import Notice, Profile
     from kazmax.modules.profiles.services.profiles import examine
     from kazmax.testing.profiles import examine_profile
 
@@ -599,7 +599,16 @@ def test_a_network_profile_that_enables_no_action_is_refused() -> None:
     assert examine_profile(idle, {}, modules, registries) == [
         item.message.en for item in real
     ]
-    _real, resolved = examine(one(("x.approval.quote",)), {}, modules, registries)
+    _real, resolved = examine(
+        one(("x.network", "conversations.approval.reply")), {}, modules, registries,
+    )
+    assert resolved is None
+    bound = Profile(
+        "profiles.trial", B("Trial", "تجربة"), "1", "",
+        ("networks.x",), ("x.network", "conversations.approval.reply"), (), settings,
+        (Notice(B("X terms were read.", "قُرئت شروط إكس."), "docs/08-modules.md"),), (),
+    )
+    _real, resolved = examine(bound, {}, modules, registries)
     assert resolved is not None
 
 

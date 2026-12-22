@@ -96,6 +96,83 @@ def read_profile(path: Path) -> Profile | str:
     )
 
 
+def _table_sentences(option_ids: Sequence[str], registries: Registries) -> list[str]:
+    tables = {
+        entry.id for entry in registries.entries
+        if entry.kind is RegistryKind.OPTIONS
+        and str(getattr(entry.value, "anchor", "")).startswith("table:")
+    }
+    return [f"A table is not a choice: '{option_id}'." for option_id in option_ids if option_id in tables]
+
+
+def _bindings(modules: Sequence[ModuleInfo]) -> set[str]:
+    import importlib
+
+    found: set[str] = set()
+    for module in modules:
+        try:
+            kinds = importlib.import_module(f"{module.package}.kinds")
+        except ImportError:
+            continue
+        for item in getattr(kinds, "ACTION_METHODS", ()) or ():
+            if isinstance(item, tuple) and item:
+                found.add(str(item[0]))
+    return found
+
+
+def _network_option_sentences(
+    present: set[str], option_ids: Sequence[str], registries: Registries,
+) -> list[str]:
+    on = set(option_ids)
+    found = []
+    for entry in registries.entries:
+        if entry.kind is not RegistryKind.NETWORKS or entry.module not in present:
+            continue
+        if entry.id in on:
+            continue
+        found.append(f"A profile that uses a network must turn '{entry.id}' on.")
+    return found
+
+
+def _unbound_sentences(
+    option_ids: Sequence[str], modules: Sequence[ModuleInfo], registries: Registries,
+) -> list[str]:
+    bound = _bindings(modules)
+    found = []
+    for option_id in option_ids:
+        try:
+            option = registries.get(RegistryKind.OPTIONS, option_id)
+        except KeyError:
+            continue
+        anchor = str(getattr(option.value, "anchor", ""))
+        if ":ACTION_KINDS" not in anchor or ".approval." not in option_id:
+            continue
+        action = str(getattr(option.value, "action", "") or "")
+        if not action or action in bound:
+            continue
+        found.append(f"An action has no binding: '{option_id}'.")
+    return found
+
+
+def _terms_sentences(
+    notices: Sequence[object], present: set[str], registries: Registries,
+) -> list[str]:
+    uses = any(
+        entry.kind is RegistryKind.NETWORKS and entry.module in present
+        for entry in registries.entries
+    )
+    if not uses:
+        return []
+    for notice in notices:
+        text = getattr(notice, "text", None)
+        source = str(getattr(notice, "source", "") or "")
+        en = str(getattr(text, "en", "") or "")
+        ar = str(getattr(text, "ar", "") or "")
+        if en and ar and en != ar and source:
+            return []
+    return ["A profile that turns a network on must record the platform terms."]
+
+
 def examine_profile(
     profile: Profile,
     profiles: Mapping[str, Profile],
@@ -165,8 +242,13 @@ def examine_profile(
         owner = _owner(registries, key)
         if owner is not None and owner not in present:
             found.append(f"Option '{key}' needs module '{owner}'.")
+    notices = [notice for item in chain for notice in item.notices]
     found.extend(_network_governor(named, on, settings))
+    found.extend(_table_sentences([*on, *off], registries))
     found.extend(_network_action(named, on, registries))
+    found.extend(_network_option_sentences(present, on, registries))
+    found.extend(_unbound_sentences(on, tuple(modules), registries))
+    found.extend(_terms_sentences(notices, present, registries))
     if not named and not on:
         found.append("A profile that turns nothing on is refused.")
     return found

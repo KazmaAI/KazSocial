@@ -13,8 +13,6 @@ modules = [
 ]
 
 options_on = [
-    "privacy.retention.rules",
-    "privacy.legal_holds",
     "privacy.residency.enforce",
     "governor.circuits",
 ]

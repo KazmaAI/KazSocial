@@ -8,7 +8,7 @@ docs/09-progress.md or docs/08-modules.md.
 Branch `grok-check`. Group 3 is done. Group 4: Third 22, Third 23 and Third 24
 are committed. The reviewer's binding correction is on HEAD (`488c171`).
 The X contract failure is fixed. Third 25, Third 26 and Third 27 are
-committed. Third 37 is next.
+committed. Third 37 is committed. Third 38 is next.
 
 ## What was built
 
@@ -119,6 +119,7 @@ not regenerated.
 | Third 25 | settled | test_a_wired_verifier_that_rejects_every_request_is_refused |
 | Third 26 | settled | test_a_ref_suffix_is_still_a_content_copy, test_a_foreign_key_text_column_is_still_a_content_copy, test_a_duplicate_reference_is_not_counted_as_protection, test_a_kind_only_change_leaves_the_other_account |
 | Third 27 | settled | test_a_permission_error_is_not_row_security |
+| Third 37 | settled | test_a_declared_action_without_a_binding_is_refused, test_a_table_is_not_a_choice |
 
 ### Third 22 — a plugin cannot claim another module's action
 
@@ -277,13 +278,31 @@ The new test failed first: a trigger raising `42501` passed the check.
 `test_conformance.py`, `test_outside_conformance.py` and the gates passed.
 Bluesky, Slack and Discord passed the module check. Mastodon failed it.
 
-## Where the next starts
+### Third 37 — a profile has to be able to run the network
 
-Third 37. Profile success does not prove the network can run. Reject a
-profile that names a reply, a floor and a table without the network
-option, and a network plus an approval with no bound action. Exclude
-floors and tables from ordinary choices. Require the platform-term
-evidence the guide promises.
+Commit: the commit that refuses a table choice and an unbound approval.
+
+A table option is not a choice, in the same sentence shape as a floor.
+Government no longer lists `privacy.legal_holds` or `privacy.retention.rules`.
+A profile that names a network must turn that network's option on, and it
+must record the platform terms in both languages with a source. An approval
+whose option only points at `ACTION_KINDS`, and whose action has no
+`ACTION_METHODS` row, is refused. That includes a stub. `x.approval.quote`
+is the case.
+
+Choice: Bluesky's own declared actions (`bluesky.mute`, `bluesky.send_private`)
+are also `ACTION_KINDS` stubs without a row of that id. Refusing every such
+option fails `bluesky.network`, which this task requires to pass, and the
+example cannot be edited here. The refusal is limited to approval options.
+`test_the_four_profiles_match_their_declared_sets` dropped the two table ids
+because they are no longer choices. `test_a_network_profile_must_set_the_circuit_and_the_approval`
+now uses `x.network`, `conversations.approval.reply` and a terms notice.
+
+Bluesky, Slack and Discord passed the module check. Mastodon failed it.
+The gates passed. `test_conformance.py` and `test_outside_conformance.py`
+passed on this profile logic.
+
+## Where the next starts
 
 Third 38. The migration inventory reads only `public`. Inventory every
 non-system schema with schema-qualified names. Define the supported
