@@ -18,8 +18,9 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import KillSwitchEngaged
 from kazmax.kernel.ids import TenantId
+from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.conversations.ports import (
-    IntakeClaim, IntakeWorkStatus, InteractionId,
+    AccountStatus, IntakeClaim, IntakeWorkStatus, InteractionId, NetworkId,
 )
 from kazmax.modules.effects.ports import (
     EffectId, EffectIntent, EffectRecord, EffectStatus, JournalClaim,
@@ -446,7 +447,38 @@ def test_stop_cancels_and_gives_back_a_unit_that_does_not_finish() -> None:
     run(scenario())
 
 
-class _Leased:
+class _OpenSession:
+    """The profile reads ``Host.account_open`` makes; this organisation has all open."""
+
+    async def fetch_value(self, sql, args):
+        del args
+        if "profile_modules" in sql or "kazmax_option_enabled" in sql:
+            return True
+        return None
+
+
+class _OpenDatabase:
+    async def transaction(self, ctx, work):
+        del ctx
+        return await work(_OpenSession())
+
+
+class _OpenProfile:
+    """What ``account_open`` reads of the real store: a connected account, an open profile."""
+
+    config = {"database": _OpenDatabase()}
+    registries = SimpleNamespace(entries=(
+        SimpleNamespace(kind=RegistryKind.OPTIONS, id="x.network", module="networks.x"),
+    ))
+
+    async def get_account(self, ctx, account_id):
+        del ctx
+        return SimpleNamespace(
+            id=account_id, status=AccountStatus.CONNECTED, network=NetworkId("x.network"),
+        )
+
+
+class _Leased(_OpenProfile):
     """One claimed intake row. The test moves the lease clock by hand."""
 
     def __init__(self, order: list[str] | None = None) -> None:
@@ -500,7 +532,9 @@ class _Leased:
         pass
 
     async def get_interaction(self, ctx, interaction_id):
-        return SimpleNamespace(id=interaction_id, deleted_on_network_at=None, person_id=None)
+        return SimpleNamespace(
+            id=interaction_id, deleted_on_network_at=None, person_id=None, account_id="acct",
+        )
 
 
 class _SlowDraft:
@@ -970,7 +1004,7 @@ def test_next_work_is_the_earliest_of_every_store() -> None:
     run(scenario())
 
 
-class _Backlog:
+class _Backlog(_OpenProfile):
     """Many claimable items, then none. Each claim can cost the test clock."""
 
     def __init__(self, count: int) -> None:
@@ -1000,7 +1034,9 @@ class _Backlog:
         pass
 
     async def get_interaction(self, ctx, interaction_id):
-        return SimpleNamespace(id=interaction_id, deleted_on_network_at=None, person_id=None)
+        return SimpleNamespace(
+            id=interaction_id, deleted_on_network_at=None, person_id=None, account_id="acct",
+        )
 
 
 class _CountingFlows:

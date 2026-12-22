@@ -3182,6 +3182,102 @@ async def _removal_waits_for_the_intake_profile_read(
         assert stored == "1", "the intake refused although it read the module before the removal"
 
 
+class _PausingStore:
+    """The real store, held at its first interaction read until the test releases it."""
+
+    def __init__(self, inner, reached: asyncio.Event, release: asyncio.Event) -> None:
+        self._inner = inner
+        self._reached = reached
+        self._release = release
+        self._paused = False
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    async def get_interaction(self, ctx, interaction_id):
+        if not self._paused:
+            self._paused = True
+            self._reached.set()
+            await self._release.wait()
+        return await self._inner.get_interaction(ctx, interaction_id)
+
+
+def test_a_removal_after_the_units_account_check_wins_over_the_drain(
+    ready: SimpleNamespace,
+) -> None:
+    """Two connections: the removal commits while the drain holds the claimed item."""
+    run(_removal_wins_the_drain(ready))
+
+
+async def _removal_wins_the_drain(ready: SimpleNamespace) -> None:
+    import psycopg
+
+    from kazmax.modules.profiles.services.profiles import load_registered, remove_module
+    from kazmax.modules.runtime.services.worker import RuntimeWorker
+
+    tenant, workspace = str(new_id()), str(new_id())
+    ctx, store = await _skip_org(
+        ready, tenant, workspace, "drain-race-" + tenant.replace("-", "")[:12],
+    )
+    now = datetime.now(timezone.utc)
+    account_id = await store.save_account(ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+        network=NetworkId("x.network"), external_id=f"acct-drain-{uuid4().hex[:8]}",
+        handle="drain", status=AccountStatus.CONNECTED, connected_at=now,
+    ))
+    account = await store.get_account(ctx, account_id)
+    received = ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.mention", external_id=f"drain-race-{uuid4().hex[:8]}",
+        external_user_id=f"user-{uuid4().hex[:8]}", occurred_at=now,
+        visibility=Visibility.PUBLIC, text="queued before the removal", handle="drain",
+    )
+    await Host(_Intake((received,)), store, _NoFlow()).poll(ctx, account_id)
+
+    reached, release = asyncio.Event(), asyncio.Event()
+    pausing = _PausingStore(store, reached, release)
+
+    class _Flows:
+        def __init__(self) -> None:
+            self.ran: list = []
+
+        async def _runs_for_interaction(self, ctx, interaction_id):
+            del ctx, interaction_id
+            return ()
+
+        async def run(self, ctx, interaction_id):
+            del ctx
+            self.ran.append(interaction_id)
+
+    flows = _Flows()
+    worker = RuntimeWorker(Host(SimpleNamespace(), pausing, flows), flows)
+    worker.wake(ctx, account_id)
+    pass_task = asyncio.create_task(worker.pass_once())
+    remover = await psycopg.AsyncConnection.connect(
+        ready.vault._values[_APP_REF], autocommit=False,
+    )
+    try:
+        await asyncio.wait_for(reached.wait(), 10)
+        await remover.execute("select set_config('kazmax.tenant_id', %s, true)", (tenant,))
+        sqls: list[str] = []
+        remove_module(
+            "networks.x", ready.started.modules, ready.started.registries, tenant,
+            sqls.append,
+        )
+        for sql in sqls:
+            await remover.execute(sql)
+        await remover.commit()
+        release.set()
+        await asyncio.wait_for(pass_task, 20)
+    finally:
+        release.set()
+        if not pass_task.done():
+            pass_task.cancel()
+            await asyncio.gather(pass_task, return_exceptions=True)
+        await remover.close()
+    assert flows.ran == [], "the drain handed work to a flow after the module was removed"
+
+
 def test_a_removal_during_the_fetch_stores_nothing(ready: SimpleNamespace) -> None:
     """The account is read again after the awaited fetch, before anything is stored."""
     run(_removed_during_fetch(ready))
