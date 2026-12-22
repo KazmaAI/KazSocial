@@ -24,6 +24,72 @@ def test_a_connection_is_saved_routed_and_logged(ready: SimpleNamespace) -> None
     run(_connection(ready))
 
 
+def test_every_declared_connection_field_is_kept(ready: SimpleNamespace) -> None:
+    """Adapter, settings, routing flags, locale and every secret reference read back as saved."""
+    run(_fields(ready))
+
+
+async def _fields(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.i18n import Locale
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelStore
+    from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{_TENANT}', 'channel-store', 'Store', 'متجر', 'company') on conflict (id) do nothing"
+    )
+    token, hook, other = new_id(), new_id(), new_id()
+    for ref, name in ((token, "token2"), (hook, "hook2"), (other, "app2")):
+        await ready.migrator.execute(
+            "insert into secret_refs (id, tenant_id, name, purpose) values "
+            f"('{ref}', '{_TENANT}', '{name}', 'channel')"
+        )
+    ctx = _ctx()
+    store = PostgresChannelStore({"database": ready.app})
+    connection = ChannelConnection(
+        id=ChannelConnectionId(new_id()), kind="channel.telegram", name="kept-fields",
+        adapter="channel.telegram.alt", bot_identity="bot-2",
+        settings={"base_url": "http://127.0.0.1:1", "team": "desk"},
+        secret_refs={
+            "bot_token": f"secret://{token}", "webhook_secret": f"secret://{hook}",
+            "app_secret": f"secret://{other}",
+        },
+        mention_gated=False, groups_allowed=True, linked_only=True,
+        default_locale=Locale.AR,
+    )
+    saved = await store.create_connection(ctx, connection)
+    for item in (saved, await store.get_connection(ctx, connection.id)):
+        assert item.adapter == "channel.telegram.alt", "the adapter read back as the kind"
+        assert dict(item.settings) == {"base_url": "http://127.0.0.1:1", "team": "desk"}
+        assert item.mention_gated is False
+        assert item.groups_allowed is True
+        assert item.linked_only is True
+        assert item.default_locale is Locale.AR
+        assert dict(item.secret_refs) == {
+            "bot_token": f"secret://{token}", "webhook_secret": f"secret://{hook}",
+            "app_secret": f"secret://{other}",
+        }
+    updated = await store.update_connection(ctx, ChannelConnection(
+        id=connection.id, kind=connection.kind, name="kept-fields-2",
+        adapter="channel.telegram.alt", settings={"team": "floor"},
+        secret_refs={"webhook_secret": f"secret://{hook}"},
+        mention_gated=True, groups_allowed=False, linked_only=True,
+    ))
+    assert updated.name == "kept-fields-2"
+    assert dict(updated.settings) == {"team": "floor"}
+    assert updated.mention_gated is True and updated.groups_allowed is False
+    # An older row that names none of them reads back at the safe defaults.
+    bare = new_id()
+    await ready.migrator.execute(
+        "insert into channel_connections (id, tenant_id, kind, name, adapter) values "
+        f"('{bare}', '{_TENANT}', 'channel.telegram', 'bare-fields', 'channel.telegram')"
+    )
+    old = await store.get_connection(ctx, ChannelConnectionId(bare))
+    assert old.mention_gated is True and old.linked_only is True
+    assert old.groups_allowed is False and old.default_locale is Locale.EN
+
+
 async def _connection(ready: SimpleNamespace) -> None:
     from datetime import datetime, timezone
 

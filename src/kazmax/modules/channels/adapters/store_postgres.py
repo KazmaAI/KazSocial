@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import secrets
 from datetime import datetime, timedelta, timezone
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.errors import ConfigError
+from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, TenantId, new_id
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Adapter
@@ -33,40 +35,74 @@ from kazmax.modules.channels.ports import (
 )
 
 
+#: The columns of channel_connections that make a ChannelConnection.
+CONNECTION_COLUMNS = (
+    "id, tenant_id, workspace_id, kind, adapter, name, bot_token_ref_id, "
+    "signing_secret_ref_id, app_id, status, webhook_path_hash, settings, "
+    "mention_gated, groups_allowed, linked_only, default_locale, extra_secret_refs"
+)
+
+#: Secret names with their own column. Every other name is kept in extra_secret_refs.
+_OWN_REFS = ("bot_token", "webhook_secret")
+
+
+def connection_from_row(row) -> ChannelConnection:
+    """One stored connection, read the one way every caller reads it."""
+    refs = {}
+    if row["bot_token_ref_id"]:
+        refs["bot_token"] = f"secret://{row['bot_token_ref_id']}"
+    if row["signing_secret_ref_id"]:
+        refs["webhook_secret"] = f"secret://{row['signing_secret_ref_id']}"
+    for name, uri in dict(row["extra_secret_refs"] or {}).items():
+        refs[str(name)] = str(uri)
+    return ChannelConnection(
+        id=ChannelConnectionId(row["id"]), kind=str(row["kind"]),
+        name=str(row["name"]), adapter=str(row["adapter"] or row["kind"]),
+        workspace_id=row["workspace_id"], bot_identity=str(row["app_id"] or ""),
+        settings=dict(row["settings"] or {}), secret_refs=refs,
+        mention_gated=bool(row["mention_gated"]),
+        groups_allowed=bool(row["groups_allowed"]),
+        linked_only=bool(row["linked_only"]),
+        enabled=str(row["status"]) == "active",
+        default_locale=Locale(str(row["default_locale"] or "en")),
+    )
+
+
 class PostgresChannelStore(Adapter, ChannelStore):
     """Chat-app connections and the message log, in channel_connections and channel_messages.
 
     A secret reference is a ``secret://<uuid>``: only the reference is stored,
-    never the secret.
+    never the secret. Every declared field is stored: the adapter option id,
+    the settings, the routing flags, the locale and every named reference.
     """
 
     option_id = "channel.store.postgres"
 
-    _COLUMNS = (
-        "id, tenant_id, workspace_id, kind, name, bot_token_ref_id, "
-        "signing_secret_ref_id, app_id, status, webhook_path_hash"
-    )
+    _COLUMNS = CONNECTION_COLUMNS
 
     @staticmethod
-    def _ref_id(connection: ChannelConnection, name: str):
+    def _ref_ids(connection: ChannelConnection) -> tuple[object, object, dict[str, str]]:
+        """The two own references' ids and every other reference, each checked to be one."""
         from kazmax.modules.security.ports import parse_secret_uri
 
-        uri = connection.secret_refs.get(name)
-        return None if not uri else parse_secret_uri(uri).id
+        own: dict[str, object] = {}
+        extra: dict[str, str] = {}
+        for name, uri in connection.secret_refs.items():
+            if not isinstance(uri, str) or not uri:
+                raise ConfigError(
+                    "A secret reference must be a secret:// uri. "
+                    "مرجع السر يجب أن يكون عنوان secret://.",
+                )
+            parsed = parse_secret_uri(uri)
+            if name in _OWN_REFS:
+                own[name] = parsed.id
+            else:
+                extra[str(name)] = uri
+        return own.get("bot_token"), own.get("webhook_secret"), extra
 
     @classmethod
     def _connection(cls, row) -> ChannelConnection:
-        refs = {}
-        if row["bot_token_ref_id"]:
-            refs["bot_token"] = f"secret://{row['bot_token_ref_id']}"
-        if row["signing_secret_ref_id"]:
-            refs["webhook_secret"] = f"secret://{row['signing_secret_ref_id']}"
-        return ChannelConnection(
-            id=ChannelConnectionId(row["id"]), kind=str(row["kind"]),
-            name=str(row["name"]), adapter=str(row["kind"]),
-            workspace_id=row["workspace_id"], bot_identity=str(row["app_id"] or ""),
-            secret_refs=refs, enabled=str(row["status"]) == "active",
-        )
+        return connection_from_row(row)
 
     def _database(self):
         database = self.config.get("database")
@@ -77,17 +113,23 @@ class PostgresChannelStore(Adapter, ChannelStore):
         return database
 
     async def create_connection(self, ctx: Context, connection: ChannelConnection) -> ChannelConnection:
+        token, hook, extra = self._ref_ids(connection)
+
         async def work(session):
             await session.execute(
                 "insert into channel_connections "
-                "(id, tenant_id, workspace_id, kind, name, bot_token_ref_id, "
-                "signing_secret_ref_id, app_id, status) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "(id, tenant_id, workspace_id, kind, adapter, name, bot_token_ref_id, "
+                "signing_secret_ref_id, app_id, status, settings, mention_gated, "
+                "groups_allowed, linked_only, default_locale, extra_secret_refs) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     connection.id, ctx.tenant_id, connection.workspace_id, connection.kind,
-                    connection.name, self._ref_id(connection, "bot_token"),
-                    self._ref_id(connection, "webhook_secret"), connection.bot_identity or None,
+                    connection.adapter, connection.name, token, hook,
+                    connection.bot_identity or None,
                     "active" if connection.enabled else "disabled",
+                    json.dumps(dict(connection.settings)), connection.mention_gated,
+                    connection.groups_allowed, connection.linked_only,
+                    str(connection.default_locale), json.dumps(extra),
                 ),
             )
             return await self._one(session, ctx, connection.id)
@@ -95,17 +137,22 @@ class PostgresChannelStore(Adapter, ChannelStore):
         return await self._database().transaction(ctx, work)
 
     async def update_connection(self, ctx: Context, connection: ChannelConnection) -> ChannelConnection:
+        token, hook, extra = self._ref_ids(connection)
+
         async def work(session):
             await session.execute(
-                "update channel_connections set workspace_id = %s, name = %s, "
+                "update channel_connections set workspace_id = %s, adapter = %s, name = %s, "
                 "bot_token_ref_id = %s, signing_secret_ref_id = %s, app_id = %s, "
-                "status = %s where tenant_id = %s and id = %s",
+                "status = %s, settings = %s, mention_gated = %s, groups_allowed = %s, "
+                "linked_only = %s, default_locale = %s, extra_secret_refs = %s "
+                "where tenant_id = %s and id = %s",
                 (
-                    connection.workspace_id, connection.name,
-                    self._ref_id(connection, "bot_token"),
-                    self._ref_id(connection, "webhook_secret"),
-                    connection.bot_identity or None,
+                    connection.workspace_id, connection.adapter, connection.name,
+                    token, hook, connection.bot_identity or None,
                     "active" if connection.enabled else "disabled",
+                    json.dumps(dict(connection.settings)), connection.mention_gated,
+                    connection.groups_allowed, connection.linked_only,
+                    str(connection.default_locale), json.dumps(extra),
                     ctx.tenant_id, connection.id,
                 ),
             )

@@ -168,14 +168,18 @@ class DeskDirectory:
 
     async def _stored(self, ctx) -> tuple[ApprovalDesk, ...]:
         """This organisation's active connections, read now."""
+        from kazmax.modules.channels.adapters.store_postgres import (
+            CONNECTION_COLUMNS,
+            connection_from_row,
+        )
+
         transaction = getattr(self._database, "transaction", None)
         if transaction is None:
             return tuple(self._desks.values())
 
         async def work(session):
             return await session.fetch_all(
-                "select id, kind, name, workspace_id, status, bot_token_ref_id, "
-                "signing_secret_ref_id from channel_connections "
+                f"select {CONNECTION_COLUMNS} from channel_connections "
                 "where tenant_id = %s and status = 'active' order by created_at, id",
                 (ctx.tenant_id,),
             )
@@ -185,16 +189,7 @@ class DeskDirectory:
         found = []
         seen = set()
         for row in rows:
-            refs = {}
-            if row["bot_token_ref_id"]:
-                refs["bot_token"] = f"secret://{row['bot_token_ref_id']}"
-            if row["signing_secret_ref_id"]:
-                refs["webhook_secret"] = f"secret://{row['signing_secret_ref_id']}"
-            connection = ChannelConnection(
-                id=ChannelConnectionId(row["id"]), kind=str(row["kind"]),
-                name=str(row["name"]), adapter=str(row["kind"]),
-                workspace_id=row["workspace_id"], secret_refs=refs, enabled=True,
-            )
+            connection = connection_from_row(row)
             found.append(self._bind(connection, owner))
             seen.add(str(row["id"]))
         for key, held in list(self._owners.items()):
