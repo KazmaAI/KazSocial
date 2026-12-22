@@ -26,6 +26,26 @@ from kazmax.modules.channels.ports import (
     SentMessage,
     WebhookReply,
 )
+from kazmax.modules.security.ports import (
+    SignatureEncoding,
+    SignatureScheme,
+    verify_signed_request,
+)
+
+#: Telegram's webhook check is a shared token, not a signature: the secret
+#: itself in one header, no timestamp, nothing signed (setWebhook's
+#: ``secret_token``, core.telegram.org/bots/api, read 17 Dec 2026).
+WEBHOOK_SCHEME = SignatureScheme(
+    shared_token=True,
+    signature_header="X-Telegram-Bot-Api-Secret-Token",
+    timestamp_header=None,
+    message_id_header=None,
+    signed="",
+    signature_encoding=SignatureEncoding.TEXT,
+    signature_prefix="",
+    secret_encoding=SignatureEncoding.TEXT,
+    secret_prefix="",
+)
 
 
 class TelegramChannel(Adapter, ChannelPort):
@@ -43,20 +63,15 @@ class TelegramChannel(Adapter, ChannelPort):
     option_id = "channel.telegram"
 
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes, secret: str) -> bool:
-        import hmac
+        """Telegram's webhook secret token, compared in constant time.
 
-        del body
-        # An empty secret must not compare equal to a missing header.
-        if not secret or not secret.strip():
-            return False
-        found = ""
-        for key, value in headers.items():
-            if key.lower() == "x-telegram-bot-api-secret-token":
-                found = value
-                break
-        if not found or len(found) != len(secret):
-            return False
-        return hmac.compare_digest(found, secret)
+        Telegram sends the secret itself in ``X-Telegram-Bot-Api-Secret-Token``
+        (setWebhook's ``secret_token``); it signs nothing. The scheme is data:
+        a shared token, one header, no timestamp. Every failure is false.
+        """
+        return verify_signed_request(
+            WEBHOOK_SCHEME, secret, headers, body, now=0.0, tolerance_s=0,
+        )
 
     async def handshake(
         self, headers: Mapping[str, str], query: Mapping[str, str], body: bytes

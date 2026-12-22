@@ -8,22 +8,22 @@ import shutil
 import subprocess
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from kazmax.kernel.errors import NotWired
 from kazmax_discord_channel.adapters.channel import DiscordChannel
 from kazmax_discord_channel.checks import empty_secret_refused, parse_custom_id
-from kazmax_discord_channel.ed25519 import sign, verify
 from kazmax_discord_channel.links import LinkCodes, hash_code
 from kazmax_discord_channel.simulator import DiscordChannelSimulator
 
 _SEED = bytes(range(32))
 _TIMESTAMP = "1700000000"
-_PUBLIC_KEY, _ = sign(_SEED, b"")
-_PUBLIC_HEX = _PUBLIC_KEY.hex()
+_PRIVATE = Ed25519PrivateKey.from_private_bytes(_SEED)
+_PUBLIC_HEX = _PRIVATE.public_key().public_bytes_raw().hex()
 
 
 def _signed(body: bytes, timestamp: str = _TIMESTAMP) -> tuple[dict[str, str], bytes, str]:
-    _, signature = sign(_SEED, timestamp.encode("utf-8") + body)
+    signature = _PRIVATE.sign(timestamp.encode("utf-8") + body)
     headers = {
         "X-Signature-Ed25519": signature.hex(),
         "X-Signature-Timestamp": timestamp,
@@ -73,7 +73,7 @@ def test_a_missing_header_is_refused() -> None:
 
 
 def test_bad_hex_and_wrong_lengths_are_refused() -> None:
-    adapter = DiscordChannel()
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
     headers, body, _ = _signed(b"{}")
     assert asyncio.run(adapter.verify_webhook(headers, body, "zz")) is False
     assert asyncio.run(adapter.verify_webhook(headers, body, "00")) is False
@@ -81,7 +81,7 @@ def test_bad_hex_and_wrong_lengths_are_refused() -> None:
 
 
 def test_a_real_signature_is_accepted_and_a_tampered_body_is_not() -> None:
-    adapter = DiscordChannel()
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
     headers, body, key = _signed(b'{"type": 1}')
     assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
     assert asyncio.run(adapter.verify_webhook(headers, body + b" ", key)) is False
@@ -91,7 +91,7 @@ def test_a_real_signature_is_accepted_and_a_tampered_body_is_not() -> None:
 
 
 def test_a_body_that_is_not_text_is_refused() -> None:
-    adapter = DiscordChannel()
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
     headers, _, key = _signed(b"{}")
     assert asyncio.run(adapter.verify_webhook(headers, "\xff".encode("latin-1"), key)) is False
     assert asyncio.run(adapter.verify_webhook(headers, None, key)) is False
@@ -121,10 +121,12 @@ def test_openssl_agrees_with_the_signature_check(tmp_path: object) -> None:
          "-in", str(message), "-out", str(signature)],
         check=True, capture_output=True,
     )
+    from kazmax.modules.security.adapters.signing import verify_ed25519
+
     raw = message.read_bytes()
     der = public.read_bytes()
-    assert verify(der[-32:], raw, signature.read_bytes()) is True
-    assert verify(der[-32:], raw + b"x", signature.read_bytes()) is False
+    assert verify_ed25519(der[-32:], signature.read_bytes(), raw) is True
+    assert verify_ed25519(der[-32:], signature.read_bytes(), raw + b"x") is False
 
 
 def test_a_stub_method_raises_not_wired() -> None:

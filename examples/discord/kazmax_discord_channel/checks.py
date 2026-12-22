@@ -8,8 +8,29 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from kazmax.modules.security.ports import (
+    SignatureAlgorithm,
+    SignatureEncoding,
+    SignatureScheme,
+)
+
 SIGNATURE_HEADER = "x-signature-ed25519"
 TIMESTAMP_HEADER = "x-signature-timestamp"
+
+#: Discord signs the timestamp followed by the raw body with Ed25519, hex, and
+#: sends the timestamp in its own header. The key is the application's public
+#: key, also hex (Receiving and Responding).
+DISCORD_SCHEME = SignatureScheme(
+    algorithm=SignatureAlgorithm.ED25519,
+    signature_header=SIGNATURE_HEADER,
+    timestamp_header=TIMESTAMP_HEADER,
+    message_id_header=None,
+    signed="{timestamp}{body}",
+    signature_encoding=SignatureEncoding.HEX,
+    signature_prefix="",
+    secret_encoding=SignatureEncoding.HEX,
+    secret_prefix="",
+)
 
 #: Discord custom ids are 1-100 characters (Component Reference).
 CUSTOM_ID_MAX = 100

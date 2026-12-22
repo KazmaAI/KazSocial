@@ -9,10 +9,29 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from kazmax.modules.security.ports import (
+    SignatureEncoding,
+    SignatureScheme,
+    verify_signed_request,
+)
+
 SIGNATURE_HEADER = "X-Slack-Signature"
 TIMESTAMP_HEADER = "X-Slack-Request-Timestamp"
 _FIVE_MINUTES = 300
 _VAULT_PREFIX = "secret://"
+
+#: Slack signs ``v0:{timestamp}:{body}`` with HMAC-SHA256, hex, in a ``v0=``
+#: header, and sends the timestamp in its own header (verifying-requests page).
+SLACK_SCHEME = SignatureScheme(
+    signature_header=SIGNATURE_HEADER,
+    timestamp_header=TIMESTAMP_HEADER,
+    message_id_header=None,
+    signed="v0:{timestamp}:{body}",
+    signature_encoding=SignatureEncoding.HEX,
+    signature_prefix="v0=",
+    secret_encoding=SignatureEncoding.TEXT,
+    secret_prefix="",
+)
 
 
 def empty_secret_refused(secret: str) -> bool:
@@ -66,30 +85,16 @@ def slack_signature(secret: str, timestamp: str, body: bytes) -> str:
 
 
 def slack_signature_ok(headers: Mapping[str, str], body: bytes, secret: str, now: int) -> bool:
-    """True only for a current signature. The compare is constant time.
+    """True only for a current signature, through the security module's helper.
 
-    An empty secret, a missing header, a bad signature and a timestamp
-    outside five minutes are false. This function stores nothing, so a
-    second presentation of the same bytes is the caller's replay check.
+    An empty secret, a missing, repeated or blank header, a bad signature and
+    a timestamp outside five minutes are false. The helper compares in
+    constant time and stores nothing: a second presentation of the same bytes
+    also verifies, and the desk that decides the card refuses the replay.
     """
-    import hmac
-
-    if not isinstance(secret, str) or empty_secret_refused(secret):
-        return False
-    if not isinstance(body, (bytes, bytearray)) or not isinstance(headers, Mapping):
-        return False
-    signature = header_text(headers, SIGNATURE_HEADER)
-    timestamp = header_text(headers, TIMESTAMP_HEADER)
-    if signature is None or timestamp is None:
-        return False
-    if empty_secret_refused(signature) or empty_secret_refused(timestamp):
-        return False
-    if not timestamp_within_window(timestamp, now):
-        return False
-    expected = slack_signature(secret, timestamp, bytes(body))
-    if len(expected) != len(signature):
-        return False
-    return hmac.compare_digest(expected, signature)
+    return verify_signed_request(
+        SLACK_SCHEME, secret, headers, body, now=now, tolerance_s=_FIVE_MINUTES,
+    )
 
 
 def timestamp_within_window(timestamp: str, now: int) -> bool:
