@@ -5,6 +5,7 @@
 -- reached and a person must look. Nothing here ever sends.
 
 create table flow_reconciliations (
+    id uuid primary key default gen_random_uuid(),
     tenant_id uuid not null references tenants (id),
     effect_id uuid not null,
     account_id uuid not null,
@@ -12,9 +13,9 @@ create table flow_reconciliations (
     next_at timestamptz not null default now(),
     ended_at timestamptz,
     created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    primary key (tenant_id, effect_id)
+    updated_at timestamptz not null default now()
 );
+create unique index flow_reconciliations_effect_idx on flow_reconciliations (tenant_id, effect_id);
 create trigger flow_reconciliations_touch before update on flow_reconciliations
     for each row execute function kazmax_touch_updated_at();
 alter table flow_reconciliations enable row level security;

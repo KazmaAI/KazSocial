@@ -42,14 +42,14 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | conversations | 67 | 6 | 61 |
 | evals | 41 | 0 | 41 |
-| flows | 20 | 6 | 14 |
+| flows | 21 | 6 | 15 |
 | governor | 161 | 15 | 146 |
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 16 | 6 | 10 |
-| **all** | **2700** | **123** | **2577** |
+| **all** | **2701** | **123** | **2578** |
 
 ## core
 
@@ -2087,6 +2087,7 @@ calling it raises `NotWired`.
 | `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | wired | `py:kazmax.modules.flows.adapters.postgres:PostgresFlowStore` |
 | `flows.table.answers` | Table: answer slots | جدول: خانات الإجابة | stub | `table:flow_answers` |
 | `flows.table.flows` | Table: flows | جدول: التدفقات | stub | `table:flows` |
+| `flows.table.reconciliations` | Table: questions about unsettled sends | جدول: السؤال عن الإرسال غير المحسوم | stub | `table:flow_reconciliations` |
 | `flows.table.runs` | Table: flow runs | جدول: تشغيل التدفقات | stub | `table:flow_runs` |
 | `flows.translate_draft` | Translate a draft between English and Arabic | ترجمة مسودة بين العربية والإنجليزية | stub | `py:kazmax.modules.flows.services.loop:FlowService.translate_draft` |
 | `flows.update` | Update a flow | تحديث تدفق | stub | `py:kazmax.modules.flows.services.loop:FlowService.update` |

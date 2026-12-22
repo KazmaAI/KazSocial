@@ -16,7 +16,8 @@ reviewer showed with real Postgres. All five reproduced; each has a test in
 | (this one) | Every crash point, and two workers at once. |
 
 New migrations: conversations 0010, effects 0006 and 0007, events 0006,
-flows 0006 (table `flow_reconciliations`), governor 0014 and 0015.
+flows 0006 (table `flow_reconciliations`, in the table register, the catalogue
+and the list of tables with no API), governor 0014 and 0015.
 
 ## Choices
 
