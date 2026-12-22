@@ -881,7 +881,9 @@ by widening that pattern.
 A notice is a `[[notices]]` table with `en`, `ar` and an optional `source`.
 `source` says where the rule was read: a page address or a document path. A
 profile may carry several notices. A profile that turns a network on needs at
-least one whose `en` and `ar` differ and whose `source` is not empty.
+least one whose `en` and `ar` differ, each with the date the terms were
+read, and whose `source` is the platform's `https://` page. A document path
+is not enough for that one.
 
 `PROFILES` lives in `profiles.py`, next to `kinds.py`. Each item is a
 `Declaration`: the id, and a title in English and Arabic. The id is the
@@ -2134,8 +2136,8 @@ knowledge, the HTTP API, and the UI.
    modules whose ports you import, and `storage` when a migration references
    `tenants`.
 4. For a network, declare the network id, kinds, public actions and floors.
-   For a channel, declare no network id. It has no interaction kind and no
-   floor either.
+   For a channel, declare no network id. A staff channel declares no network id,
+   no interaction kind and no floor.
    Declare held ids. Titles are English and Arabic.
 5. Add one option per capability. Point each anchor at real code or a
    real table.
