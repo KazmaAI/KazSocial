@@ -4270,6 +4270,47 @@ def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: N
     assert result == "ok"
 
 
+def test_sql_visibility_is_public_private_or_unknown(loaded_schema: None) -> None:
+    """A missing action is unknown. It is not the same answer as a private action."""
+    assert loaded_schema is None
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+
+    modules = find_modules()
+    registries = registries_at_start(modules)
+    loaded = load_registered(modules)
+    written: list[str] = []
+    apply_profile(
+        loaded["profiles.personal"], loaded, modules, registries, _TENANT, written.append,
+        supplied=None)
+    result = _script(_FIXTURE + written[0] + """
+        do $$
+        begin
+            if kazmax_action_visibility('conversations.reply') is distinct from 'public' then
+                raise exception 'reply-visibility';
+            end if;
+            if kazmax_action_is_public('conversations.reply') is not true then
+                raise exception 'reply-public';
+            end if;
+            if kazmax_action_visibility('conversations.send_private') is distinct from 'private' then
+                raise exception 'private-visibility';
+            end if;
+            if kazmax_action_is_public('conversations.send_private') is not false then
+                raise exception 'private-public';
+            end if;
+            if kazmax_action_visibility('governor.role_grant') is distinct from 'unknown' then
+                raise exception 'unknown-visibility';
+            end if;
+            if kazmax_action_is_public('governor.role_grant') is not false then
+                raise exception 'unknown-public';
+            end if;
+        end $$;
+        select 'ok';
+    """)
+    assert result == "ok"
+
+
 def test_an_email_is_checked_in_sql_by_its_type(loaded_schema: None) -> None:
     """Email accepts a hyphen and @. A token does not. A boolean rejects text."""
     assert loaded_schema is None

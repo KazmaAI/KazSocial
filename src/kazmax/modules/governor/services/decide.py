@@ -565,7 +565,8 @@ class Governor:
     ) -> Decision | None:
         """Step 8: approval, from the action's one visibility and the flow's own mode.
 
-        An action with no single visibility is refused. A flow that requires
+        An action with no single visibility is refused. SQL answers public,
+        private, or unknown, and unknown is refused. A flow that requires
         approval, or names a policy, is never allowed without a matching
         approved request, for a public and a private action alike.
         """
@@ -596,20 +597,26 @@ class Governor:
                 ctx, proposed, None, Outcome.ASK, CheckStep.APPROVAL,
                 _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."), (),
             )
-        if visibility == "private":
-            return None
         try:
-            public = await self._flag(ctx, "select kazmax_action_is_public(%s)", (proposed.action,))
+            stored = await self._value(
+                ctx, "select kazmax_action_visibility(%s)", (proposed.action,),
+            )
         except _NoDatabase:
             return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
         except Exception:
-            public = None
-        if public is None:
+            stored = None
+        if stored not in ("public", "private"):
             return self._deny(
                 ctx, proposed, None, CheckStep.APPROVAL,
-                "The action's visibility could not be read.", "تعذّر قراءة ظهور الإجراء.",
+                "The action's visibility is unknown.", "ظهور الإجراء غير معروف.",
             )
-        if public is False:
+        if stored != visibility:
+            return self._deny(
+                ctx, proposed, None, CheckStep.APPROVAL,
+                "The stored visibility does not match the registry.",
+                "الظهور المخزّن لا يطابق السجل.",
+            )
+        if stored == "private":
             return None
         try:
             setting = await self._setting(ctx, "governor.public_approval")

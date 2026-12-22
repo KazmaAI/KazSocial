@@ -1477,7 +1477,14 @@ def install_rules(registries: Registries, modules: Sequence[ModuleInfo]) -> str:
         for entry in registries.entries
         if entry.kind is RegistryKind.PUBLIC_ACTIONS
     ]
-    return _rules_sql(locks, edges, bounds, public, modules, _catalog_rows(registries, modules))
+    private = [
+        (entry.id, entry.module)
+        for entry in registries.entries
+        if entry.kind is RegistryKind.PRIVATE_ACTIONS
+    ]
+    return _rules_sql(
+        locks, edges, bounds, public, private, modules, _catalog_rows(registries, modules),
+    )
 
 
 def _json_text(value: str) -> str:
@@ -1544,11 +1551,27 @@ def _catalog_json(rows: Sequence[tuple[str, str, str, str]]) -> str:
     return _json_array(items)
 
 
+def _action_items(pairs: Sequence[tuple[str, str]], visibility: str) -> list[str]:
+    seen: set[str] = set()
+    items = []
+    for action_id, module_id in sorted(pairs):
+        if action_id in seen:
+            continue
+        seen.add(action_id)
+        items.append(
+            "{" + _json_text("action_id") + ":" + _json_text(action_id)
+            + "," + _json_text("module_id") + ":" + _json_text(module_id)
+            + "," + _json_text("visibility") + ":" + _json_text(visibility) + "}"
+        )
+    return items
+
+
 def _rules_sql(
     locks: Sequence[tuple[str, str, str]],
     edges: Sequence[tuple[str, str]],
     bounds: Sequence[tuple[str, int | None, int | None, str, tuple[str, ...]]],
     public: Sequence[tuple[str, str]],
+    private: Sequence[tuple[str, str]],
     modules: Sequence[ModuleInfo],
     catalog: Sequence[tuple[str, str, str, str]],
 ) -> str:
@@ -1576,16 +1599,7 @@ def _rules_sql(
             + "," + _json_text("value_type") + ":" + _json_text(value_type)
             + "," + _json_text("choices") + ":" + listed + "}"
         )
-    seen_public: set[str] = set()
-    public_items = []
-    for action_id, module_id in sorted(public):
-        if action_id in seen_public:
-            continue
-        seen_public.add(action_id)
-        public_items.append(
-            "{" + _json_text("action_id") + ":" + _json_text(action_id)
-            + "," + _json_text("module_id") + ":" + _json_text(module_id) + "}"
-        )
+    public_items = _action_items(public, "public") + _action_items(private, "private")
     return (
         "select kazmax_install_rules("
         + _json_array(lock_items) + ", "

@@ -676,6 +676,19 @@ network id. Codex 37 is settled. A sentence with no code remains Third 40.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — SQL visibility has an unknown answer
+
+`kazmax_action_visibility` answers public, private, or unknown. A missing
+row is unknown. The governor refuses unknown, and it refuses a stored
+answer that does not match the registry. Third 14 is settled.
+
+`test_an_unknown_sql_visibility_is_refused` failed first: a missing SQL
+answer was "could not be read", and a false answer was allowed.
+`test_sql_visibility_is_public_private_or_unknown` passed on Postgres.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
