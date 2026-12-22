@@ -292,8 +292,13 @@ async def record_card_fault(
 _SETTLED = frozenset({"done", "refused", "failed", "unknown"})
 
 
-async def finish_waiting(adapter, ctx, run_id, decision_id, status: FlowRunStatus) -> None:
-    """Record the delivery outcome. A waiting run is the only row that changes."""
+async def finish_waiting(
+    adapter, ctx, run_id, decision_id, status: FlowRunStatus, *, reason=None,
+) -> None:
+    """Record the delivery outcome. A waiting run is the only row that changes.
+
+    *reason*, English and Arabic, is told to staff in the same transaction.
+    """
     if status.value not in _SETTLED:
         raise ConfigError(
             "A waiting run settles to done, refused, failed or unknown. "
@@ -308,6 +313,8 @@ async def finish_waiting(adapter, ctx, run_id, decision_id, status: FlowRunStatu
         )
         if updated is None:
             raise ConfigError("The waiting run was not settled. لم يُغلق تشغيل الانتظار.")
+        if reason is not None:
+            await tell_staff(session, ctx, "flows.run_refused", reason, run_id=run_id)
 
     await _db(adapter).transaction(ctx, work)
 
@@ -428,6 +435,10 @@ def _effect(row: dict) -> EffectRecord:
 NOT_DELIVERED = (
     "The message was not delivered. The approval is not used again.",
     "لم تُسلَّم الرسالة. لا يُستعمل الاعتماد مرة أخرى.",
+)
+WITHDRAWN = (
+    "The approval no longer permits this send. Nothing was sent.",
+    "لم يعد الاعتماد يصرّح بهذا الإرسال. لم يُرسل شيء.",
 )
 PERSON_MUST_LOOK = (
     "It is unknown whether the message was sent. A person must look.",

@@ -198,7 +198,8 @@ class Governor:
         """A permit for an approval this governor already claimed, when no effect exists.
 
         The claim stays. A journal row means the send was started, and this
-        refuses. A request that was not claimed refuses too.
+        refuses. A request that was not claimed refuses too. So does one that
+        no longer permits: nothing has been sent, so it is asked again.
         """
         decision = await self._decisions.get(ctx, decision_id)
         if decision.outcome is not Outcome.ALLOW or decision.approval_request_id is None:
@@ -228,6 +229,11 @@ class Governor:
             raise PolicyRefused(
                 "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
                 policy_id="governor.permit",
+            )
+        if not await self._request_permits(ctx, decision.approval_request_id):
+            raise PolicyRefused(
+                "The approval no longer permits this send. لم يعد الاعتماد يصرّح بهذا الإرسال.",
+                policy_id="approval.withdrawn",
             )
         return await self._issue_permit(ctx, decision)
 

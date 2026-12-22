@@ -376,3 +376,35 @@ def test_an_execution_lost_after_the_run_was_settled_is_recorded_later(ready) ->
         assert len(world.sender.sent) == 1
 
     run(scenario())
+
+
+@pytest.mark.parametrize("change", [_lose_role, _new_version], ids=["lost_role", "new_version"])
+def test_recovery_after_a_claim_sends_nothing_the_approval_no_longer_permits(
+    ready, change,
+) -> None:
+    """Claimed, nothing journalled, and the permission gone before the send."""
+
+    async def scenario() -> None:
+        world = await _world(ready)
+        await _with_effects(ready, world)
+        await _require_role(ready, world)
+        case = await _approved(ready, world, f"withdrawn-{change.__name__.strip('_')}")
+        perform = world.flows._effects.perform
+
+        async def die(*args, **kwargs):
+            raise _Died
+
+        world.flows._effects.perform = die
+        with pytest.raises(_Died):
+            await world.flows._resume_completed(world.ctx)
+        world.flows._effects.perform = perform
+        await change(ready, world, case)
+        await _passes(ready, world, case, 3)
+        assert world.sender.sent == []
+        story = await _story(ready, case)
+        assert (story["claimed"], story["executed"], story["effect"]) == ("true", "false", "")
+        assert story["run"] == "refused"
+        told = await _told(ready, case, "flows.run_refused")
+        assert len(told) == 1 and "no longer permits" in told[0] and "لم يعد" in told[0]
+
+    run(scenario())

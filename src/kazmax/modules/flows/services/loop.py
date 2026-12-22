@@ -618,7 +618,10 @@ class FlowService:
         except PolicyRefused as exc:
             if waiting is None or exc.policy_id in _KEEP_WAITING:
                 raise
-            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+            await self._end_waiting(
+                ctx, waiting, FlowRunStatus.REFUSED,
+                reason=flow_sql.WITHDRAWN if exc.policy_id == "approval.withdrawn" else None,
+            )
             raise
 
     async def _execute_route(
@@ -1223,8 +1226,11 @@ class FlowService:
                 flow_action=str(run.action_id), person_id=run.person_id,
                 expected=(decision.draft_version, decision.content_digest),
             )
-        except PolicyRefused:
-            await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
+        except PolicyRefused as exc:
+            await self._end_waiting(
+                ctx, run, FlowRunStatus.REFUSED,
+                reason=flow_sql.WITHDRAWN if exc.policy_id == "approval.superseded" else None,
+            )
             return True
         try:
             await self._execute(ctx, record, waiting=run, claimed_decision=decision)
@@ -1234,7 +1240,7 @@ class FlowService:
             return True
         return True
 
-    async def _end_waiting(self, ctx, run, status: FlowRunStatus) -> None:
+    async def _end_waiting(self, ctx, run, status: FlowRunStatus, *, reason=None) -> None:
         """Record the end of a waiting run that will not send, and release its slot.
 
         A run whose send was journalled is not ended against that journal: a
@@ -1253,7 +1259,12 @@ class FlowService:
             elif state == "unknown":
                 status = FlowRunStatus.UNKNOWN
         try:
-            await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
+            if reason is not None and status is FlowRunStatus.REFUSED:
+                await flow_sql.finish_waiting(
+                    self._store, ctx, run.id, run.decision_id, status, reason=reason,
+                )
+            else:
+                await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
         except ConfigError:
             return
         if run.answer_id is None or run.account_id is None:
