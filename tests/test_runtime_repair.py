@@ -3882,6 +3882,17 @@ async def _cursor_does_not_skip(ready: SimpleNamespace) -> None:
         f"where tenant_id = '{_SKIP_TENANT}' and account_id = '{account}'"
     )
     assert cursor == "past-10"
+    # The first delay is one second. Nine hands on a busy computer can take longer,
+    # so the test reads the stored delay, then holds the row's time still.
+    delayed = await ready.migrator.fetch_text(
+        "select (next_attempt_at > updated_at)::text from conv_intake_work "
+        f"where tenant_id = '{_SKIP_TENANT}' and status = 'pending'"
+    )
+    assert delayed == "true", "a failed row carries no retry delay"
+    await ready.migrator.execute(
+        "update conv_intake_work set next_attempt_at = now() + interval '1 hour' "
+        f"where tenant_id = '{_SKIP_TENANT}' and status = 'pending'"
+    )
     await host.poll(ctx, account)
     assert await _work(ctx, host, flows) == 0, "a failed row waits for its retry delay"
     await ready.migrator.execute(
