@@ -115,7 +115,7 @@ def _network(root: Path, package: str, **breakage: object) -> None:
             not_wired("sample.deletion")
         NETWORKS = (Declaration("sample.network", B("Sample", "عينة")),)
         INTERACTION_KINDS = (Declaration("sample.private_note", B("A note", "ملاحظة")),)
-        INTAKE = "polling"
+        INTAKE = "{'webhook' if breakage.get('webhook') else 'polling'}"
         {floors}
     """), encoding="utf-8")
     forbidden = "import kazmax.modules.networks.x.ports\n" if breakage.get("imports") else ""
@@ -1139,7 +1139,7 @@ def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
 def test_a_wired_verifier_that_rejects_every_request_is_refused(tmp_path: Path) -> None:
     """A wired verifier has to accept a signature its own module can show."""
     package = "kx_webhook_never"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     module, installed = _load(tmp_path, package, "sample.network")
     found = network_problems(module, installed)
@@ -1149,7 +1149,7 @@ def test_a_wired_verifier_that_rejects_every_request_is_refused(tmp_path: Path) 
 def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
     """The module's fixture is accepted, and a changed body, secret or time is not."""
     package = "kx_webhook_owned"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "import hashlib\n"
@@ -1232,7 +1232,7 @@ def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
 def test_a_missing_timestamp_is_not_a_silent_pass(tmp_path: Path) -> None:
     """No timestamp and no page is not a weaker verifier that the check ignores."""
     package = "kx_webhook_notime"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "_SECRET = 'harbour-secret'\n"
@@ -1258,7 +1258,7 @@ def test_a_platform_that_sends_no_timestamp_skips_the_stale_case(tmp_path: Path)
     secret = "harbour-secret"
     body = b'{"id": "made-up-1"}'
     mac = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "import hashlib\n"
@@ -1311,7 +1311,7 @@ def test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode(tmp_path: Path
     """
     package = "kx_webhook_hex"
     secret = "ab" * 16
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         f"_SECRET = {secret!r}\n"
@@ -1358,7 +1358,7 @@ def test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode(tmp_path: Path
 def test_a_shared_token_that_ignores_the_body_must_say_so(tmp_path: Path) -> None:
     """A token compared in a header does not bind the body. Silence is not enough."""
     package = "kx_webhook_token"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "_SECRET = \"harbour-token\"\n"

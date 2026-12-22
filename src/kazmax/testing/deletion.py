@@ -648,7 +648,7 @@ def _prove_table(
         if _read(run, table, column, target_id) != "":
             return note(
                 "did_not_clear_the_copy",
-                f"{module.id}: an inserted tombstone did not clear {table}.{column} "
+                f"{module.id}: an inserted tombstone did not clear the copy in {table}.{column} "
                 "when the content is deleted or the person is erased",
             )
     if not _kept(run, table, columns, control_id, control):
@@ -698,7 +698,7 @@ def _prove_table(
             if _read(run, table, column, target_id) == probe[column]:
                 return note(
                     "did_not_clear_the_copy",
-                    f"{module.id}: a kind-only deletion did not clear {table}.{column} "
+                    f"{module.id}: a kind-only deletion did not clear the copy in {table}.{column} "
                     "when the content is deleted or the person is erased",
                 )
             return note(
@@ -762,7 +762,7 @@ def _prove_table(
         if _read(run, table, column, target_id) != "":
             return note(
                 "did_not_clear_the_copy",
-                f"{module.id}: a kind-only deletion did not clear {table}.{column} "
+                f"{module.id}: a kind-only deletion did not clear the copy in {table}.{column} "
                 "when the content is deleted or the person is erased",
             )
     if not _kept(run, table, columns, control_id, control):

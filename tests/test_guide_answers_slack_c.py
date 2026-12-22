@@ -478,7 +478,10 @@ def test_a_notice_is_what_the_guides_say(tmp_path: Path) -> None:
     registries = Registries((
         Registered(RegistryKind.NETWORKS, "place.network", "place.network", None),
     ))
-    good = Notice(B("Read the terms.", "اقرأ الشروط."), "docs/terms.md")
+    good = Notice(
+        B("Read the terms on 17 December 2026.", "اقرأ الشروط في 17 ديسمبر 2026."),
+        "https://example.com/terms",
+    )
     no_source = Notice(B("Read the terms.", "اقرأ الشروط."), "")
 
     def refused(*notices) -> bool:

@@ -55,6 +55,7 @@ Worked examples, recorded in [docs/08-modules.md](08-modules.md):
 
 Your module records its own floors the same way, in `kinds.py`, with the
 page and the date in the notes. A staff channel declares no floors (section 5).
+A staff channel declares no network id, no interaction kind and no floor.
 
 ## 3. Start from the template
 
