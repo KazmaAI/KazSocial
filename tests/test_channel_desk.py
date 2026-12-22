@@ -79,3 +79,42 @@ def test_a_failed_reviewer_read_raises() -> None:
     desk = ApprovalDesk(_Down(), None, None, None)
     with pytest.raises(RuntimeError, match="down"):
         run(desk._may_review(_ctx(), uuid4(), uuid4()))
+
+
+def test_an_unrouted_webhook_is_refused() -> None:
+    from kazmax.modules.channels.services.service import ChannelService
+
+    class _NoRoute:
+        async def route(self, key):
+            return None
+
+    reply = run(ChannelService(_NoRoute(), None, None, {}).receive_webhook("k", {}, {}, b"{}"))
+    assert reply.status == 401
+
+
+def test_a_failed_route_raises() -> None:
+    from kazmax.modules.channels.services.service import ChannelService
+
+    class _DownRoute:
+        async def route(self, key):
+            raise RuntimeError("the database is down")
+
+    with pytest.raises(RuntimeError, match="down"):
+        run(ChannelService(_DownRoute(), None, None, {}).receive_webhook("k", {}, {}, b"{}"))
+
+
+def test_a_failed_desk_read_raises() -> None:
+    from kazmax.modules.channels.services.service import ChannelService
+
+    class _Store:
+        async def route(self, key):
+            return (TenantId(UUID(_TENANT)), _connection())
+
+    class _Desks:
+        async def for_connection(self, ctx, connection):
+            raise RuntimeError("the desk read failed")
+
+    with pytest.raises(RuntimeError, match="desk read"):
+        run(ChannelService(_Store(), None, None, {}, desks=_Desks()).receive_webhook(
+            "k", {}, {}, b"{}",
+        ))

@@ -106,7 +106,7 @@ async def _routed(ready: SimpleNamespace) -> None:
     assert await routes.resolve(RouteKind.CHANNEL_WEBHOOK, digest) is None
 
 
-def test_a_connection_is_saved_routed_and_logged(ready: SimpleNamespace) -> None:
+def test_a_connection_is_saved_read_and_logged(ready: SimpleNamespace) -> None:
     run(_connection(ready))
 
 
