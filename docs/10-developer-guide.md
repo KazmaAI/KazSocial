@@ -1132,10 +1132,11 @@ if __name__ == "guide_example":
     demo_setting_limit()
 ```
 
-The module check calls a wired method with no database. A wired method that
-reads a setting gets a stand-in reader from the adapter's `for_check` class
-method, which returns `{"settings": reader}`; without it the refusal fails the
-check.
+The module check calls a wired method with no database. It puts a stand-in
+reader in `config["settings"]`. The reader answers each declared `default`,
+and the check calls the wired methods again with the strictest value of
+each bounded setting (its `minimum`, or its `maximum` when it has no
+minimum). `for_check` may still supply other keys, such as a simulator.
 
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the

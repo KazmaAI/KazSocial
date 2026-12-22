@@ -75,7 +75,80 @@ def _config() -> dict[str, object]:
     }
 
 
-def _config_for(modules: Sequence[ModuleInfo]) -> dict[str, object]:
+class _StandInSettings:
+    """The reader ``build_runtime`` would pass. Defaults, then each strictest bound."""
+
+    def __init__(self, modules: Sequence[ModuleInfo]) -> None:
+        self._default: dict[str, object] = {}
+        self._strict: dict[str, object] = {}
+        self._strict_on = False
+        for module in modules:
+            self._read_module(module)
+
+    def _read_module(self, module: ModuleInfo) -> None:
+        import importlib
+
+        try:
+            source = importlib.import_module(f"{module.package}.settings")
+        except ImportError:
+            return
+        for item in getattr(source, "SETTINGS", ()) or ():
+            setting_id = getattr(item, "id", None)
+            if not isinstance(setting_id, str):
+                continue
+            self._default[setting_id] = getattr(item, "default", None)
+            strict = _strict_bound(item)
+            if strict is not _NO_BOUND:
+                self._strict[setting_id] = strict
+
+    def has_bounds(self) -> bool:
+        return bool(self._strict)
+
+    def use_strictest(self) -> None:
+        self._strict_on = True
+
+    async def value(self, ctx: object, setting_id: str) -> object:
+        del ctx
+        if self._strict_on and setting_id in self._strict:
+            return self._strict[setting_id]
+        if setting_id in self._default:
+            return self._default[setting_id]
+        from kazmax.kernel.i18n import Bilingual
+        from kazmax.modules.profiles.ports import SettingRefused
+
+        raise SettingRefused(
+            Bilingual("That setting is not declared.", "هذا الإعداد غير معلن."),
+            reason="setting_unknown",
+        )
+
+
+def _strict_bound(item: object) -> object:
+    """The strictest declared number, or ``_NO_BOUND`` when the setting has none."""
+    minimum = getattr(item, "minimum", None)
+    maximum = getattr(item, "maximum", None)
+    if type(minimum) is int:
+        return minimum
+    if type(maximum) is int:
+        return maximum
+    return _NO_BOUND
+
+
+_NO_BOUND = object()
+
+
+async def _also_strict(reader: object, drive: object) -> None:
+    """Run *drive* at the defaults, then again at the strictest bounded values."""
+    await drive()  # type: ignore[operator]
+    if not getattr(reader, "has_bounds", lambda: False)():
+        return
+    use = getattr(reader, "use_strictest", None)
+    if not callable(use):
+        return
+    use()
+    await drive()  # type: ignore[operator]
+
+
+def _config_for(modules: Sequence[ModuleInfo], reader: object | None = None) -> dict[str, object]:
     """The recording client, plus what each module supplies for its wired methods.
 
     An adapter offers ``for_check``. The check keeps its own client and fills
@@ -98,6 +171,8 @@ def _config_for(modules: Sequence[ModuleInfo]) -> dict[str, object]:
                     continue
                 for key, value in found.items():
                     config.setdefault(key, value)
+    if "settings" not in config:
+        config["settings"] = reader if reader is not None else _StandInSettings(modules)
     return config
 
 
@@ -203,18 +278,19 @@ class _Registry:
         return self._inner.intake(network_id)  # type: ignore[attr-defined]
 
 
-def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object] | str:
+def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object, object] | str:
     from kazmax.kernel.errors import ConfigError
     from kazmax.kernel.registry import build_registries
     from kazmax.modules.runtime.services.registry import build_registry
 
     modules = tuple(installed)
+    reader = _StandInSettings(modules)
     try:
         registries = build_registries(modules)
-        registry = build_registry(modules, registries, _config_for(modules))
+        registry = build_registry(modules, registries, _config_for(modules, reader))
     except ConfigError as exc:
         return str(exc)
-    return registries, registry
+    return registries, registry, reader
 
 
 def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
@@ -225,7 +301,7 @@ def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]
     built = _built(installed)
     if isinstance(built, str):
         return [coded("registry_refused", f"{module.id}: {built}")]
-    registries, registry = built
+    registries, registry, _reader = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
         if entry.kind is not RegistryKind.OPTIONS or entry.module != module.id:
@@ -265,7 +341,7 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
     built = _built(installed)
     if isinstance(built, str):
         return [coded("registry_refused", f"{module.id}: {built}")]
-    registries, registry = built
+    registries, registry, reader = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
         if entry.kind is not RegistryKind.NETWORKS or entry.module != module.id:
@@ -283,8 +359,26 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
             out.append(coded("adapter_option",
             f"{module.id}: adapter option {option_id} is not {entry.id}"))
         actions = _action_problems(module, registries, adapter, out)
-        await _drive(module, registries, registry, adapter, entry.id, actions, out)
+        await _run_drive(reader, module, registries, registry, adapter, entry.id, actions, out)
     return out
+
+
+async def _run_drive(
+    reader: object, module: ModuleInfo, registries: object, registry: object,
+    adapter: object, network_id: str, actions: list[tuple[str, str, str]], out: list[str],
+) -> None:
+    """Drive once at the defaults and once at the strictest bounds. Keep new problems."""
+
+    async def once() -> None:
+        await _drive(module, registries, registry, adapter, network_id, actions, out)
+
+    before = len(out)
+    await _also_strict(reader, once)
+    added = out[before:]
+    del out[before:]
+    for item in added:
+        if item not in out:
+            out.append(item)
 
 
 def _executable_actions(module: ModuleInfo, registries: object) -> set[str]:
