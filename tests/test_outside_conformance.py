@@ -1044,6 +1044,43 @@ def test_a_wired_card_without_an_external_id_is_refused(tmp_path: Path) -> None:
     assert any("send_card" in item and "external id" in item for item in found), found
 
 
+def test_a_network_with_no_copy_needs_no_deletion_handler(tmp_path: Path) -> None:
+    """No text, json or bytea means there is nothing for a deletion handler to clear.
+
+    A table that still has a text column is refused without the handler.
+    """
+    package = "kx_no_copy"
+    _network(tmp_path, package)
+    sql_path = tmp_path / package / "migrations" / "0001_sample.sql"
+    sql = sql_path.read_text(encoding="utf-8")
+    sql = sql.replace("body text not null default '',\n", "seq integer not null default 0,\n")
+    sql = sql.split("create function kazmax_sample_on_network_deletion")[0]
+    sql_path.write_text(sql, encoding="utf-8")
+    kinds = tmp_path / package / "kinds.py"
+    kinds_text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(
+        kinds_text.split("async def on_network_deletion")[0]
+        + "NETWORKS" + kinds_text.split("NETWORKS", 1)[1],
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("on_network_deletion" in item or "conv_network_deletions" in item for item in found), found
+
+    package = "kx_has_copy"
+    _network(tmp_path, package)
+    kinds = tmp_path / package / "kinds.py"
+    kinds_text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(
+        kinds_text.split("async def on_network_deletion")[0]
+        + "NETWORKS" + kinds_text.split("NETWORKS", 1)[1],
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("no on_network_deletion" in item for item in found), found
+
+
 def test_a_bad_permit_is_tried_when_the_call_does_not_complete(tmp_path: Path) -> None:
     """The five bad permits run even when the covering call does not finish.
 

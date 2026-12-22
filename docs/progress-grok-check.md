@@ -616,6 +616,18 @@ settled. Third 26 names the conditional-check proof as well.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — no copy means no deletion handler
+
+A network whose SQL has no text, varchar, json, jsonb or bytea column is
+not asked for `on_network_deletion` or the deletion trigger. A text column
+still is. Codex 20 is settled.
+
+`test_a_network_with_no_copy_needs_no_deletion_handler` failed first with
+"no on_network_deletion".
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

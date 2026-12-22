@@ -25,6 +25,7 @@ _DELETION_TRIGGER = re.compile(
 # "update of lifted_at" does not fire when a before trigger clears lifted_at
 # and the statement only sets kind. Kind must be in the column list, or the
 # trigger must fire for every column.
+_COPY_TYPE = re.compile(r"\b(?:text|varchar|jsonb?|bytea)\b", re.IGNORECASE)
 _UPDATE_OF = re.compile(
     r"\bupdate\s+of\s+(?P<cols>.*?)\bon\s+conv_network_deletions\b",
     re.IGNORECASE | re.DOTALL,
@@ -48,15 +49,16 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
         out.append(f"{module.id}: no adapter implements NetworkPort")
     for cls in adapters:
         out.extend(with_module(module.id, item) for item in port_method_problems(cls, NetworkPort))
-    if not has_deletion_handler(module):
-        out.append(f"{module.id}: no on_network_deletion")
     sql = module_sql(module.path)
-    if not _DELETION_TRIGGER.search(sql):
-        out.append(f"{module.id}: no SQL trigger on conv_network_deletions")
-    for cols in _UPDATE_OF.findall(sql):
-        if not re.search(r"\bkind\b", cols, re.IGNORECASE):
-            out.append(f"{module.id}: deletion trigger does not fire on kind")
-            break
+    if _COPY_TYPE.search(sql):
+        if not has_deletion_handler(module):
+            out.append(f"{module.id}: no on_network_deletion")
+        if not _DELETION_TRIGGER.search(sql):
+            out.append(f"{module.id}: no SQL trigger on conv_network_deletions")
+        for cols in _UPDATE_OF.findall(sql):
+            if not re.search(r"\bkind\b", cols, re.IGNORECASE):
+                out.append(f"{module.id}: deletion trigger does not fire on kind")
+                break
     declared, read_problems = declarations(module)
     out.extend(with_module(module.id, item) for item in read_problems)
     if not any(kind is RegistryKind.NETWORKS for kind, _item in declared):
