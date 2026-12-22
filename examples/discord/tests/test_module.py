@@ -302,3 +302,76 @@ def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
     decision = sim.click(0, "Reject", "made-up-user-2")
     assert decision["decision"] == "reject"
     assert decision["version"] == "1"
+
+
+class _CardDb:
+    """The two rows the desk's decision reads, and the one update it may write."""
+
+    def __init__(self) -> None:
+        self.status = "pending"
+        self.updates: list[str] = []
+
+    async def transaction(self, ctx: object, work: object) -> object:
+        del ctx
+        return await work(_CardSession(self))  # type: ignore[operator]
+
+
+class _CardSession:
+    def __init__(self, db: _CardDb) -> None:
+        self.db = db
+
+    async def fetch_one(self, sql: str, args: object) -> object:
+        del args
+        if "from channel_links" in sql:
+            return {"id": "link-1", "member_id": "member-1"}
+        if "from channel_approval_cards" in sql:
+            return {
+                "link_id": "link-1", "member_id": "member-1", "status": self.db.status,
+                "expires_at": None, "channel": "discord.channel",
+            }
+        return None
+
+    async def execute(self, sql: str, args: object) -> None:
+        self.db.updates.append(sql)
+        if sql.startswith("update channel_approval_cards set status = %s"):
+            self.db.status = args[0]  # type: ignore[index]
+
+
+def test_a_replayed_signed_request_changes_nothing() -> None:
+    """The signature verifies a replay; the desk decides one card once."""
+    import uuid
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId
+    from kazmax.modules.channels.ports import ChannelConnection
+    from kazmax.modules.channels.services.desk import ApprovalDesk
+
+    body = json.dumps({
+        "id": "made-up-interaction-1",
+        "type": 3,
+        "channel_id": "made-up-chat",
+        "member": {"user": {"id": "made-up-user-1"}},
+        "data": {"component_type": 2, "custom_id": "kazmax:draft-1:1:approve"},
+    }).encode("utf-8")
+    headers, body, key = _signed(body)
+    adapter = DiscordChannel({"now": int(_TIMESTAMP)})
+    assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
+    assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
+    first = asyncio.run(adapter.parse_webhook(headers, body))
+    second = asyncio.run(adapter.parse_webhook(headers, body))
+    read = lambda found: [(d.draft_id, d.draft_version, d.decision) for d in found]
+    assert read(first) == read(second) and len(first) == 1
+
+    db = _CardDb()
+    desk = ApprovalDesk(db, adapter, None, None)  # type: ignore[arg-type]
+    connection = ChannelConnection(
+        id=uuid.uuid4(), kind="discord.channel", name="desk", adapter="discord.channel",
+    )
+    ctx = Context(
+        tenant_id=TenantId(uuid.uuid4()), actor=Actor(ActorKind.SYSTEM, uuid.uuid4()),
+        trace_id="replay",
+    )
+    asyncio.run(desk._decide(ctx, connection, "made-up-user-1", "approve", "card-1"))
+    asyncio.run(desk._decide(ctx, connection, "made-up-user-1", "approve", "card-1"))
+    assert db.status == "accepted"
+    assert len(db.updates) == 1

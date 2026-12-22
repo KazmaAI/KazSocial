@@ -1570,6 +1570,13 @@ owns `RequestSignerPort` (`security.signing.ed25519`,
 `verify_webhook` that cannot verify returns `False`; it never raises
 `NotWired`.
 
+A signature does not refuse a replay. The same signed request inside the
+tolerance window verifies again, because the verifier keeps no state. The
+receiver that stores the effect refuses it: the approval desk decides a card
+once (its row leaves `pending`), and the effect journal claims one
+request-and-link key once. Store the effect under its platform id, and let
+that store refuse the second.
+
 **The bot token.** A channel connection holds no token. Its
 `secret_refs["bot_token"]` is the `secret://<uuid>` vault reference. Resolve
 it with `SecretStorePort.resolve`, and `reveal` it only into the
