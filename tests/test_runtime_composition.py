@@ -113,6 +113,32 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
     run(scenario())
 
 
+def test_the_declared_master_key_path_builds_the_vault(tmp_path, monkeypatch) -> None:
+    """The install's master key file reaches the vault and the adapters it builds."""
+    from kazmax.modules.runtime.services.registry import build_registry
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+
+    seen: dict = {}
+    real = build_registry
+
+    def capture(modules, registries, config):
+        seen.update(config)
+        return real(modules, registries, config)
+
+    monkeypatch.setattr("kazmax.composition.build_registry", capture)
+    path = tmp_path / "master.key"
+    path.write_bytes(bytes(range(32)))
+    build_runtime(RuntimeNeeds(
+        database=_EmptyDatabase(), registries=_Registries(), modules=(),
+        models=object(), policies=object(), moderation=object(),
+        master_key_path=str(path),
+    ))
+    vault = seen["secrets"]
+    assert isinstance(vault, BuiltinVault)
+    assert vault.config["master_key_path"] == str(path)
+    assert seen["master_key_path"] == str(path)
+
+
 def test_the_worker_runs_the_private_text_cleanup() -> None:
     """Second 16: the composition hands the real service to the worker's unit."""
     from kazmax.modules.conversations.services.private import PrivateTextService

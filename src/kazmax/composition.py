@@ -16,6 +16,11 @@ What the caller supplies:
 * ``registries`` and ``modules``: the registries and the installed modules,
   from ``registries_at_start(loader.find_modules())``.
 * ``secrets``: the secret store the adapters resolve vault references with.
+  When it is omitted, the built-in vault over ``database`` is built, reading
+  the declared local master key file at ``master_key_path``.
+* ``master_key_path``: the install's master key file
+  (``settings.secrets.master_key_path``); it also reaches every adapter built
+  from the modules.
 * ``models``: the chat model the drafting service asks.
 * ``policies`` and ``moderation``: the organisation's rule and moderation
   stores. The built-in Postgres stores are the defaults: they read what a
@@ -76,8 +81,13 @@ class RuntimeNeeds:
     database: object
     registries: object
     modules: Sequence[object]
-    secrets: object
     models: object
+    #: The secret store. The built-in vault over ``database`` and
+    #: ``master_key_path`` is built when it is omitted.
+    secrets: object | None = None
+    #: The declared local master key file (``settings.secrets.master_key_path``):
+    #: it reaches the built vault and every adapter built from the modules.
+    master_key_path: str | None = None
     policies: object | None = None
     moderation: object | None = None
     http: object | None = None
@@ -328,14 +338,24 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     ``start``/``stop`` run it.
     """
     config = {"database": needs.database}
+    secrets = needs.secrets
+    if secrets is None:
+        from kazmax.modules.security.adapters.vault import BuiltinVault
+
+        secrets = BuiltinVault({
+            "database": needs.database, "master_key_path": needs.master_key_path,
+        })
     registry = needs.registry
     if registry is None:
-        registry = build_registry(needs.modules, needs.registries, {
+        adapter_config: dict[str, object] = {
             "database": needs.database,
             "http": needs.http if needs.http is not None else PinnedHttpClient(),
-            "secrets": needs.secrets,
+            "secrets": secrets,
             "allow_private": needs.allow_private,
-        })
+        }
+        if needs.master_key_path is not None:
+            adapter_config["master_key_path"] = needs.master_key_path
+        registry = build_registry(needs.modules, needs.registries, adapter_config)
     store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
