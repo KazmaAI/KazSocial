@@ -106,21 +106,6 @@ def _table_sentences(option_ids: Sequence[str], registries: Registries) -> list[
     return [f"A table is not a choice: '{option_id}'." for option_id in option_ids if option_id in tables]
 
 
-def _bindings(modules: Sequence[ModuleInfo]) -> set[str]:
-    import importlib
-
-    found: set[str] = set()
-    for module in modules:
-        try:
-            kinds = importlib.import_module(f"{module.package}.kinds")
-        except ImportError:
-            continue
-        for item in getattr(kinds, "ACTION_METHODS", ()) or ():
-            if isinstance(item, tuple) and item:
-                found.add(str(item[0]))
-    return found
-
-
 def _network_option_sentences(
     present: set[str], option_ids: Sequence[str], registries: Registries,
 ) -> list[str]:
@@ -138,21 +123,9 @@ def _network_option_sentences(
 def _unbound_sentences(
     option_ids: Sequence[str], modules: Sequence[ModuleInfo], registries: Registries,
 ) -> list[str]:
-    bound = _bindings(modules)
-    found = []
-    for option_id in option_ids:
-        try:
-            option = registries.get(RegistryKind.OPTIONS, option_id)
-        except KeyError:
-            continue
-        anchor = str(getattr(option.value, "anchor", ""))
-        if ":ACTION_KINDS" not in anchor or ".approval." not in option_id:
-            continue
-        action = str(getattr(option.value, "action", "") or "")
-        if not action or action in bound:
-            continue
-        found.append(f"An action has no binding: '{option_id}'.")
-    return found
+    from kazmax.kernel.registry import unbound_action_sentences
+
+    return unbound_action_sentences(option_ids, modules, registries)
 
 
 def _terms_sentences(

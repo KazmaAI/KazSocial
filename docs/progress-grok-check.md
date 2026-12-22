@@ -15,7 +15,8 @@ move counts as row security only when the policy itself refuses it. A
 signed webhook may omit a timestamp when the fixture cites the page that
 says the platform sends none. A platform is a network or a channel by what
 it declares or implements, not by the spelling of its id. Startup does not
-import `kazmax.testing`.
+import `kazmax.testing`. A profile may not turn on an outward network
+action that no installed module binds.
 
 ## What was built
 
@@ -498,6 +499,26 @@ that cannot take the intake arguments is reported the same way.
 
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a profile cannot turn on an unbound outward action
+
+One function, `unbound_action_sentences` in the kernel, decides it. The
+profiles service and the module check both call it. An outward network
+action is one a network declares in its public or private actions, or in
+its action kinds. The profile may turn it on only when some installed
+module binds it. A governor approval is an option of a module that declares
+no network and is anchored at `ACTION_KINDS`: the registries must declare
+the action, and a binding is not required. The option id is not read.
+`_action_of` is gone.
+
+Bluesky's profile no longer turns on the ten actions nothing dispatches.
+It turns on the reply and private-message approvals, which the module
+binds. Mastodon's profile does the same for the reply approval. The
+starter already binds `place.publish` and `place.reply`. The guides do
+not list the dropped Bluesky actions.
+
+`test_an_outward_action_needs_a_binding_and_an_approval_does_not` and
+`test_profile_rules_match_the_built_in_validator`.
 
 ## The whole suite
 

@@ -442,30 +442,6 @@ def _table(entry_id: str) -> ProfileProblem:
         f"الجدول ليس خيارا: '{entry_id}'."))
 
 
-def _bindings(modules: Sequence[ModuleInfo]) -> set[str]:
-    """Action ids some module's ACTION_METHODS actually dispatches."""
-    import importlib
-
-    found: set[str] = set()
-    for module in modules:
-        try:
-            kinds = importlib.import_module(f"{module.package}.kinds")
-        except ImportError:
-            continue
-        for item in getattr(kinds, "ACTION_METHODS", ()) or ():
-            if isinstance(item, tuple) and item:
-                found.add(str(item[0]))
-    return found
-
-
-def _action_of(registries: Registries, option_id: str) -> str:
-    try:
-        option = registries.get(RegistryKind.OPTIONS, option_id)
-    except KeyError:
-        return ""
-    return str(getattr(option.value, "action", "") or "")
-
-
 def table_choice_problems(option_ids: Sequence[str], registries: Registries) -> tuple[ProfileProblem, ...]:
     """Floors are already refused. A table option is the same kind of choice."""
     tables = _table_ids(registries)
@@ -492,25 +468,14 @@ def network_option_problems(
 def unbound_action_problems(
     option_ids: Sequence[str], modules: Sequence[ModuleInfo], registries: Registries,
 ) -> tuple[ProfileProblem, ...]:
-    """An action the profile turns on must have a binding, including a declared stub."""
-    bound = _bindings(modules)
+    """An outward network action the profile turns on must be bound."""
+    from kazmax.kernel.registry import unbound_action_sentences
+
     found: list[ProfileProblem] = []
-    for option_id in option_ids:
-        try:
-            option = registries.get(RegistryKind.OPTIONS, option_id)
-        except KeyError:
-            continue
-        anchor = str(getattr(option.value, "anchor", ""))
-        # A public-action declaration is the network's own list. An approval
-        # declared only on ACTION_KINDS still has to be bound, stub or not.
-        if ":ACTION_KINDS" not in anchor or ".approval." not in option_id:
-            continue
-        action = str(getattr(option.value, "action", "") or "")
-        if not action or action in bound:
-            continue
+    for sentence in unbound_action_sentences(option_ids, modules, registries):
+        option_id = sentence.split("'")[1]
         found.append(_problem("unbound_action", _say(
-            f"An action has no binding: '{option_id}'.",
-            f"إجراء بلا ربط: '{option_id}'.")))
+            sentence, f"إجراء بلا ربط: '{option_id}'.")))
     return tuple(found)
 
 

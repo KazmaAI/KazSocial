@@ -686,3 +686,47 @@ def test_a_platform_is_its_port_or_its_declaration_not_its_id(tmp_path: Path) ->
     assert "harbour:" in text and "network" in text
     assert "bluesky.network" not in text
     assert "place.network" not in text
+
+
+def test_an_outward_action_needs_a_binding_and_an_approval_does_not(tmp_path: Path) -> None:
+    """sample.publish is outward even without the word approval. A governor gate is not."""
+    from kazmax.kernel.i18n import Bilingual
+    from kazmax.kernel.loader import ModuleInfo
+    from kazmax.kernel.manifest import ModuleManifest
+    from kazmax.kernel.options import Option
+    from kazmax.kernel.registry import (
+        Declaration, Registered, Registries, RegistryKind, unbound_action_sentences,
+    )
+
+    title = Bilingual("Act", "فعل")
+    publish = Option(
+        "sample.publish", "sample", title, "py:sample.kinds:PUBLIC_ACTIONS",
+        action="sample.publish",
+    )
+    gate = Option(
+        "desk.gate", "conversations", title, "py:conversations.kinds:ACTION_KINDS",
+        action="conversations.publish",
+    )
+    entries = (
+        Registered(RegistryKind.NETWORKS, "sample.network", "sample.network",
+                   Declaration("sample.network", title)),
+        Registered(RegistryKind.OPTIONS, "sample.publish", "sample.network", publish),
+        Registered(RegistryKind.PUBLIC_ACTIONS, "sample.publish", "sample.network",
+                   Declaration("sample.publish", title)),
+        Registered(RegistryKind.ACTION_KINDS, "sample.publish", "sample.network",
+                   Declaration("sample.publish", title)),
+        Registered(RegistryKind.OPTIONS, "desk.gate", "conversations", gate),
+        Registered(RegistryKind.ACTION_KINDS, "conversations.publish", "conversations",
+                   Declaration("conversations.publish", title)),
+    )
+    module = ModuleInfo(
+        ModuleManifest(
+            id="sample.network", version="0.0.0", title=title, layer=6, kernel="0.1.0",
+        ),
+        "missing_pkg", tmp_path, builtin=False,
+    )
+    found = unbound_action_sentences(
+        ["sample.publish", "desk.gate"], [module], Registries(entries),
+    )
+    assert any("sample.publish" in item for item in found), found
+    assert not any("desk.gate" in item for item in found), found

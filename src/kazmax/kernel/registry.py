@@ -116,6 +116,57 @@ class Registries:
         raise KeyError(f"{kind.value} id {entry_id!r}")
 
 
+def unbound_action_sentences(
+    option_ids: Sequence[str], modules: Sequence[ModuleInfo], registries: Registries,
+) -> list[str]:
+    """An outward network action the profile turns on, and no module binds.
+
+    A governor approval is an option of a module that declares no network,
+    anchored at ``ACTION_KINDS``. The registries must declare that action.
+    A binding is not required. The option id's spelling is not read.
+    """
+    bound: set[str] = set()
+    for module in modules:
+        try:
+            kinds = importlib.import_module(f"{module.package}.kinds")
+        except ImportError:
+            continue
+        for item in getattr(kinds, "ACTION_METHODS", ()) or ():
+            if isinstance(item, tuple) and item:
+                bound.add(str(item[0]))
+    networks = {
+        entry.module for entry in registries.entries if entry.kind is RegistryKind.NETWORKS
+    }
+    offered = {
+        entry.id for entry in registries.entries
+        if entry.kind in (RegistryKind.PUBLIC_ACTIONS, RegistryKind.PRIVATE_ACTIONS)
+    }
+    declared = {
+        entry.id for entry in registries.entries if entry.kind is RegistryKind.ACTION_KINDS
+    }
+    found: list[str] = []
+    for option_id in option_ids:
+        try:
+            option = registries.get(RegistryKind.OPTIONS, option_id)
+        except KeyError:
+            continue
+        action = str(getattr(option.value, "action", "") or "")
+        if not action:
+            continue
+        anchor = str(getattr(option.value, "anchor", ""))
+        if option.module not in networks and "ACTION_KINDS" in anchor:
+            if action not in declared:
+                found.append(f"An action has no binding: '{option_id}'.")
+            continue
+        outward = (
+            action in offered or option_id in offered
+            or (option.module in networks and (action in declared or option_id in declared))
+        )
+        if outward and action not in bound:
+            found.append(f"An action has no binding: '{option_id}'.")
+    return found
+
+
 def _single_kind_files() -> frozenset[str]:
     counts: dict[str, int] = {}
     for file, _ in SOURCES.values():
