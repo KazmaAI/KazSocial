@@ -146,7 +146,9 @@ async def _fields(ready: SimpleNamespace) -> None:
     saved = await store.create_connection(ctx, connection)
     for item in (saved, await store.get_connection(ctx, connection.id)):
         assert item.adapter == "channel.telegram.alt", "the adapter read back as the kind"
-        assert dict(item.settings) == {"base_url": "http://127.0.0.1:1", "team": "desk"}
+        assert {
+            k: v for k, v in item.settings.items() if k != "webhook_key"
+        } == {"base_url": "http://127.0.0.1:1", "team": "desk"}
         assert item.mention_gated is False
         assert item.groups_allowed is True
         assert item.linked_only is True
@@ -155,6 +157,7 @@ async def _fields(ready: SimpleNamespace) -> None:
             "bot_token": f"secret://{token}", "webhook_secret": f"secret://{hook}",
             "app_secret": f"secret://{other}",
         }
+    assert "webhook_key" not in (await store.get_connection(ctx, connection.id)).settings
     updated = await store.update_connection(ctx, ChannelConnection(
         id=connection.id, kind=connection.kind, name="kept-fields-2",
         adapter="channel.telegram.alt", settings={"team": "floor"},
