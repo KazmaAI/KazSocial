@@ -640,6 +640,19 @@ guides say a person confirms it. Codex 32 and Third 37 are settled.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — a network with no floors is refused
+
+The governor refuses a network that declares no floors, as the module
+check already does. A floor from a module that owns no network may still
+be answered. That is the shared opt-out. Codex 4 is settled.
+
+`test_a_network_that_declares_no_floors_is_refused` failed first: the
+governor returned no decision. A declared floor with a true verdict still
+allows, and a refusal keeps that floor's id.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

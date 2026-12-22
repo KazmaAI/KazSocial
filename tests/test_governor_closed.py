@@ -499,6 +499,14 @@ def _floor_decision(floors, rows, extra=()):
     return _run(governor.check_network_floors(_ctx(), _proposed(uuid4())))
 
 
+def test_a_network_that_declares_no_floors_is_refused() -> None:
+    """The governor and the check agree: a network with no floors does not pass."""
+    decision = _floor_decision((), ())
+    assert decision is not None
+    assert decision.outcome is Outcome.DENY
+    assert "no floors" in decision.reason.en
+
+
 def test_a_missing_floor_verdict_refuses() -> None:
     decision = _floor_decision(("sample.floor.one",), ())
     assert decision is not None and decision.reason.en == "A declared floor has no verdict."
@@ -599,8 +607,16 @@ def test_each_account_is_checked_only_against_its_own_network() -> None:
 
 
 def test_a_complete_floor_answer_allows_and_a_refusal_keeps_its_id() -> None:
-    """An empty declaration allows an empty answer. A shared floor may be answered too."""
-    assert _floor_decision((), ()) is None
+    """A declared floor with a true verdict allows. A shared floor may be answered too.
+
+    An empty declaration is a refusal. ``test_a_network_that_declares_no_floors_is_refused``
+    owns that case.
+    """
+    complete = _floor_decision(
+        ("sample.floor.one",),
+        (FloorVerdict("sample.floor.one", True),),
+    )
+    assert complete is None
     shared = (_FloorEntry(RegistryKind.FLOORS, "conversations.floor.private_opt_out", "conversations"),)
     answered = _floor_decision(
         ("sample.floor.one",),

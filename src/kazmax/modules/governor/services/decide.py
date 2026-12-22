@@ -273,8 +273,8 @@ class Governor:
         """Step 2: the network's own rules, which no organisation setting can loosen.
 
         The verdicts must cover the floors that account's network declares in
-        the registry. A missing id, an unknown id or a duplicate refuses. An
-        empty tuple is an answer only when that network declares no floors.
+        the registry. A missing id, an unknown id or a duplicate refuses. A
+        network that declares no floors is refused, the same as the check.
         A floor declared by a module that owns no network, such as the shared
         opt-out, may be answered as well.
         """
@@ -287,6 +287,11 @@ class Governor:
                 return self._deny(
                     ctx, proposed, None, CheckStep.NETWORK_FLOOR,
                     "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
+                )
+            if not declared:
+                return self._deny(
+                    ctx, proposed, None, CheckStep.NETWORK_FLOOR,
+                    "The network declares no floors.", "الشبكة لا تعلن قواعد.",
                 )
             problem = floor_gap(declared, verdicts, self._registries)
             if problem is not None:
