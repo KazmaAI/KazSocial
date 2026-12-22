@@ -1056,6 +1056,11 @@ if __name__ == "guide_example":
     demo_setting_limit()
 ```
 
+The module check calls a wired method with no database. A wired method that
+reads a setting gets a stand-in reader from the adapter's `for_check` class
+method, which returns `{"settings": reader}`; without it the refusal fails the
+check.
+
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the
 account, holds the `secret://<uuid>` reference. The adapter is built with the

@@ -15,6 +15,20 @@ class SlackChannel(Adapter, ChannelPort):
 
     option_id = "slack.channel"
 
+    @classmethod
+    def for_check(cls) -> dict[str, object]:
+        """The module check has no database. This reader answers the declared defaults."""
+        from kazmax_slack_channel.settings import SETTINGS
+
+        declared = {item.id: item.default for item in SETTINGS}
+
+        class _Declared:
+            async def value(self, ctx: object, setting_id: str) -> object:
+                del ctx
+                return declared[setting_id]
+
+        return {"settings": _Declared()}
+
     async def verify_webhook(self, headers, body, secret):
         """Slack's v0 signature. An empty secret or a bad signature is false.
 

@@ -75,6 +75,13 @@ Not read, and why:
 - Mastodon `checks.stored_setting`, `floor_rows` and `floors_allow` take the
   values the adapter read, not `ctx`.
 
+## The module check
+
+`python -m kazmax.testing` calls a wired method with no database, so it has no
+settings reader, and a method that refuses without one fails the check. The
+adapter supplies a stand-in through `for_check`, as Slack's does. Both guides
+say so.
+
 ## Tests changed
 
 - `examples/slack/tests/test_module.py` and
