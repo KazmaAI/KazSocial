@@ -10,7 +10,17 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 22 Dec 2026, on branch `modules-step-5`.
+*Last updated 23 Dec 2026, on branch `modules-step-5`.
+The review of 7ac0185 to 3ae48c2 is repaired (t15b14). The vault reads the
+master key file as exactly its bytes, resolves only the current version of a
+secret, rotates under one transaction, and keeps a key version a live secret
+still uses. The channel store keeps every declared field of a connection and
+reads a webhook key through `tenant_routes` to its organisation and
+connection; `ChannelService.receive_webhook` is wired, and the Slack example
+proves a signed press approves a draft and one simulated reply is delivered.
+2,480 tests; all pass except the two migration-numbering gate tests
+(`test_conformance`, `test_kernel_gates`), red until the concurrent branch's
+channels migrations 0007 and 0008 merge (see "For the merge").
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
 governor, effects, drafting, flow loop, Host, worker, one desk per chat
@@ -753,7 +763,7 @@ reads this table: every item appears once, and every test it names exists.
 | Codex 9 | settled | A channel package declares its capabilities in its own kinds.py, the desk reads them for the connection's adapter, and the central map is only the built-in fallback. | test_a_channel_declares_its_own_capabilities |
 | Codex 10 | settled | The starter demo applies the Government profile with load_registered, apply_profile, the organisation id, the writer and supplied; both guides quote it and the fence test runs it. | test_guide_examples_run_and_come_from_the_templates |
 | Codex 11 | settled | The starter declares its reply as an action kind and a flow action, binds it and the shared reply action, its unmodified profile validates, and the bound simulated reply delivers. | test_the_profile_runs_one_reply_route, test_the_starter_profile_can_run_the_path_alone |
-| Codex 12 | partly | The built-in vault now stores and resolves a secret sealed in Postgres (envelope encryption through the local master key), and tenant routes are fully wired. The connection store is wired except its route (a tenantless read of a row-secured table) and its history (the log keeps too little to rebuild a message); the channel and events outboxes are not wired. Every remaining operation is listed with its reason in "Codex 12: what is not wired". | test_a_secret_is_sealed_stored_and_resolved, test_a_connection_is_saved_read_and_logged, test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
+| Codex 12 | partly | The built-in vault stores, resolves (the current version only, never an older one after it is destroyed), rotates, describes, lists, destroys and deletes a secret sealed in Postgres with envelope encryption, and a key version is kept while a live secret uses it. Tenant routes are fully wired and resolve only an active organisation. The connection store creates a webhook key's digest in tenant_routes, routes a webhook key to its organisation and connection, removes the route with the connection, and stores and reads back every declared field. Not wired: the connection history (the log keeps no sender id or chat type), the channel and events outboxes, the outside vaults and the column and blind-index ciphers. Every remaining operation is listed with its reason in "Codex 12: what is not wired". | test_a_secret_is_sealed_stored_and_resolved, test_a_connection_is_saved_read_and_logged, test_a_connection_routes_by_its_webhook_digest_and_leaves_with_it, test_a_slack_press_routes_approves_and_replies_once, test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 13 | settled | Neither starter runs a demo at import. | test_each_template_installs_and_checks_clean |
 | Codex 14 | settled | The gate rejects NotWired from a pure method. | test_a_pure_method_answers_and_a_send_before_not_wired_is_caught |
 | Codex 15 | settled | The guide documents Status.WIRED, and a wired method that raises NotWired is refused. | test_a_wired_method_that_raises_not_wired_is_refused |
@@ -1262,6 +1272,17 @@ check, the positive ones must not, and the gate must be run over the installed
 modules with no problem (after this work: no module implements a primitive;
 the Discord example's hand-written Ed25519 is gone).
 
+### Channels migrations 0007 and 0008
+
+Another branch already uses the channels migrations `0007` and `0008`, so this
+branch numbered its own from `0009` (`0009_connection_fields.sql`,
+`0010_connection_adapter.sql`). Until that branch merges, the numbering gate
+(`tests/test_kernel_gates.py::test_module_tables_are_owned_secured_and_linked_downwards`)
+reports the gap: it wants `0001, 0002 and so on` with no hole. The gap is
+chosen over the collision: reusing `0007`/`0008` here would leave two
+migrations with one version, which the runner refuses after the merge. The
+gate goes green when the other branch's two files land beside these.
+
 ### Codex 12: what is not wired
 
 The exact inventory after this pass. An option is wired or a stub (docs/07);
@@ -1281,7 +1302,7 @@ a method still raising `NotWired` is named here as a debt.
 
 | Adapter | Wired | Not wired, and why |
 |---|---|---|
-| `PostgresChannelStore` (`channel.store.postgres`) | create_connection, update_connection, delete_connection, get_connection, list_connections, record_message | route: `channel_connections` forces row security, so a tenantless lookup cannot read it; a webhook key belongs in `tenant_routes` first, and nothing calls `TenantRoutesPort.add` for one yet. history: `channel_messages` keeps no sender id or chat type, so an `IncomingMessage` cannot be rebuilt |
+| `PostgresChannelStore` (`channel.store.postgres`) | create_connection, update_connection, delete_connection, get_connection, list_connections, route, record_message | history: `channel_messages` keeps no sender id or chat type, so an `IncomingMessage` cannot be rebuilt. `route` resolves the key's digest through `TenantRoutesPort` (an active organisation only), reads the connection bound to it, and refuses a disabled connection or a channel module or option that is off |
 | `PostgresChannelOutbox` (`channel.outbox.postgres`) | none | enqueue, claim_due, mark_sent, mark_failed, mark_unknown, record_receipt, get_item, list_items. The finish line sends cards through the desk's journal, not this outbox |
 
 **Outbox** (`events/adapters/postgres.py`): `PostgresOutbox` has none
@@ -1290,11 +1311,22 @@ the finish line writes are stored by SQL triggers in `domain_events`; no
 dispatcher claims them yet, and publishing is not on the reply path.
 
 **Tenant routes** (`storage/adapters/tenant_routes.py`): every operation is
-wired (resolve, add, remove, list_routes, remove_all). Nothing in the
-composition calls `add` for a webhook key yet; that is the debt that keeps
-the webhook route from being tenant-bound end to end.
+wired (resolve, add, remove, list_routes, remove_all). `resolve` names only an
+active organisation. The channel store adds a webhook key's digest when a
+connection is created, replaces it when the key changes, and removes it with
+the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
+
+- **23 Dec 2026**, step 15 part B, the review of 7ac0185 to 3ae48c2 (t15b14), parts 1 and 2. Part 1, each with a test that failed first: the master key file is read as exactly its 32 bytes, one trailing newline of a longer file dropped and any whitespace byte inside kept (`test_a_master_key_file_is_read_as_exactly_its_bytes`); a list prefix is literal text, `%` and `_` included (`test_a_list_prefix_is_not_a_pattern`); `resolve` reads `current_version` and refuses a destroyed current version or a deleted reference instead of falling back to an older one (`test_a_destroyed_current_version_is_not_resolved_from_an_older_one`); `rotate` locks and writes in one transaction, and `_active` serialises first uses and rotations with an advisory lock, so two at once give two versions in order, never a raw unique violation (`test_two_rotations_at_once_give_two_versions`, `test_two_first_uses_of_the_master_key_make_one_active_key`; two connections read before either writes); `retire_version` refuses while an undestroyed secret uses the key (`test_a_key_live_secrets_need_is_not_retired`); the connection store keeps every declared field in migration `0009_connection_fields.sql` - the adapter option id, settings, `mention_gated`, `groups_allowed`, `linked_only`, `default_locale` and every named secret reference - and the composition reads a stored connection through the store's own reader (`test_every_declared_connection_field_is_kept`, `test_the_runtime_reads_a_stored_connection_through_the_store_reader`); the connection test is named for what it proves (`test_a_connection_is_saved_read_and_logged`); the composition passes `master_key_path` to the vault it builds and to the adapters (`test_the_declared_master_key_path_builds_the_vault`). Part 2: `create_connection` makes a webhook key (or takes one), stores only its digest in `tenant_routes` and `webhook_path_hash`, returns the raw key once in settings, and `delete_connection` removes the route; `route` resolves the digest to its organisation (an active one only, `PostgresTenantRoutes.resolve`) and reads the connection bound to it, refusing a disabled connection or a channel module or option that is off; `ChannelService.receive_webhook` routes, answers a handshake as the adapter does, then hands the request to its connection's desk, with one refusal for an unknown key, a bad signature and a stale timestamp, and an error, never a success, for a database fault (`test_a_connection_routes_by_its_webhook_digest_and_leaves_with_it`, `test_an_unrouted_webhook_is_refused`, `test_a_failed_route_raises`, `test_a_failed_desk_read_raises`). The Slack example proves it end to end through the composition: a signed press arrives by the route, approves the draft, and one simulated reply is delivered; a replay changes nothing, organisation A's key never reaches B, a wrong secret is refused with the same answer, and a handshake is echoed (`test_a_slack_press_routes_approves_and_replies_once`). The desk's failed reads raise - the connection status, the webhook secret, the reviewer check - and a missing or malformed secret is a named refusal (`test_a_failed_connection_read_is_not_a_closed_channel`, `test_a_failed_secret_read_raises`, `test_a_missing_secret_refuses_by_name`, `test_a_failed_reviewer_read_raises`). Changed test, for a tightening: `test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store` now expects a named refusal for a malformed reference instead of a silent drop; `test_every_declared_connection_field_is_kept` reads settings without the once-returned key. The channels migrations are `0009` and `0010` (the concurrent branch has `0007` and `0008`); the numbering gate is red until they merge. The catalogue is regenerated.
+
+  What both guides should say, English and Arabic (the guides are not edited here):
+  - A chat connection's webhook key is shown once, and only its digest is stored; the route is removed with the connection. / مفتاح خطاف الويب لاتصال المحادثة يُعرض مرة واحدة، ولا تُحفظ إلا بصمته؛ ويُزال التوجيه مع الاتصال.
+  - A webhook is routed to its organisation before anything else is read. An unknown key, a bad signature and a stale timestamp get the same refusal, and nothing is stored. A database fault is an error, so the chat app sends the message again. / يُوجَّه خطاف الويب إلى جهته قبل قراءة أي شيء آخر. المفتاح المجهول والتوقيع الخاطئ والطابع الزمني القديم تُرفض الرفض نفسه، ولا يُحفظ شيء. وعطل قاعدة البيانات خطأ، فتعيد منصة المحادثة إرسال الرسالة.
+  - A handshake is answered as the chat app's adapter answers it. / يُجاب التحقق من العنوان كما يجيبه محول تطبيق المحادثة.
+  - A failed read is never a closed channel or a missing secret: the desk raises, and the card is tried again. / القراءة الفاشلة ليست قناة مغلقة ولا سرا غائبا: يرفع المكتب الخطأ، وتُعاد البطاقة.
+  - The vault resolves the current version of a secret, never an older one after the current one is destroyed, and a deleted reference does not resolve. / الخزنة تحل الإصدار الحالي للسر، لا إصدارا أقدم بعد تدمير الحالي، والمرجع المحذوف لا يُحل.
+  - The local master key file is exactly 32 bytes; one trailing newline of a longer file is ignored, and any other whitespace byte is part of the key. / ملف المفتاح الرئيسي المحلي 32 بايت بالضبط؛ يُتجاهل سطر جديد واحد في نهاية ملف أطول، وأي محرف بياض آخر جزء من المفتاح.
 
 - **22 Dec 2026**, step 15 part B, the whole suite once at the end: 2,463 tests, all passed, none skipped (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`, exit 0). The catalogue is 2,700 options, 127 wired. Not pushed.
 
