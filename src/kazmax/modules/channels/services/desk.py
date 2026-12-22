@@ -216,6 +216,15 @@ class ApprovalDesk:
         connection = self._connection()
         return await self._adapter(connection).handshake(headers, query, body)
 
+    async def verified(self, ctx: Context, headers, body: bytes) -> bool:
+        """Whether the channel is open and the chat app signed this body. A failed read raises."""
+        if not await self._open(ctx):
+            return False
+        connection = self._connection()
+        channel = self._adapter(connection)
+        secret = await self._webhook_secret(ctx, connection, channel)
+        return await channel.verify_webhook(headers, body, secret) is True
+
     async def receive(self, ctx: Context, headers, body: bytes) -> bool:
         """A verified webhook links a code or decides a card.
 
@@ -223,13 +232,10 @@ class ApprovalDesk:
         channel or a bad signature). A bad secret changes nothing, and a
         failed read raises.
         """
-        if not await self._open(ctx):
+        if not await self.verified(ctx, headers, body):
             return False
         connection = self._connection()
         channel = self._adapter(connection)
-        secret = await self._webhook_secret(ctx, connection, channel)
-        if not await channel.verify_webhook(headers, body, secret):
-            return False
         for message in await channel.parse_webhook(headers, body):
             if message.kind is MessageKind.BUTTON_PRESS:
                 await self._press(ctx, connection, message)

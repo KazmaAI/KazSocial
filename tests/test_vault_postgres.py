@@ -306,3 +306,52 @@ async def _sealed(ready: SimpleNamespace) -> None:
     await vault.delete(ctx, ref)
     with pytest.raises(ConfigError):
         await vault.resolve(ctx, ref)
+
+
+def test_a_key_is_not_retired_while_a_secret_is_being_saved_with_it(ready: SimpleNamespace) -> None:
+    """A retire that runs between the sealing and the insert would lose the secret for good."""
+    run(_retire_during_put(ready))
+
+
+async def _retire_during_put(ready: SimpleNamespace) -> None:
+    import asyncio
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.ids import TenantId
+    from kazmax.modules.security.adapters.cipher import AesGcmEnvelopeCipher
+    from kazmax.modules.security.adapters.kms_local import LocalMasterKey
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazmax.modules.security.ports import KeyPurpose, SecretValue
+
+    tenant = "00000000-0000-7000-8000-00000000e1d1"
+    await ready.migrator.execute(
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'vault-race', 'Vault', 'خزنة', 'company') on conflict (id) do nothing"
+    )
+    ctx = Context(
+        tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="retire-race",
+    )
+    config = {"database": ready.app, "master_key": bytes(range(32))}
+    kms = LocalMasterKey(config)
+    key = await kms.create_key(ctx, KeyPurpose.VAULT)
+    sealed, go_on = asyncio.Event(), asyncio.Event()
+
+    class Slow(AesGcmEnvelopeCipher):
+        async def seal(self, *args, **kwargs):
+            found = await super().seal(*args, **kwargs)
+            sealed.set()
+            await go_on.wait()
+            return found
+
+    vault = BuiltinVault({**config, "cipher": Slow(config)})
+    saving = asyncio.create_task(vault.put(ctx, "race", SecretValue("kept"), purpose="channel"))
+    await sealed.wait()
+    retiring = asyncio.create_task(kms.retire_version(ctx, key.key_id, key.version))
+    await asyncio.sleep(0.3)
+    go_on.set()
+    ref = await saving
+    outcome = (await asyncio.gather(retiring, return_exceptions=True))[0]
+    assert (await vault.resolve(ctx, ref)).reveal() == "kept"
+    assert isinstance(outcome, ConfigError), outcome

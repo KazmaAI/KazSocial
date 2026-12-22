@@ -382,8 +382,15 @@ async def _walk(ready, ctx, other, member, other_member, slack, slack_port, mode
 
     # A handshake is answered as the platform's adapter answers it.
     challenge = json.dumps({"type": "url_verification", "challenge": "abc"}).encode()
-    answer = await runtime.channels.receive_webhook(key, {}, {}, challenge)
+    answer = await runtime.channels.receive_webhook(
+        key, _signed(_SLACK_SECRET, challenge, str(int(time.time()))), {}, challenge,
+    )
     assert answer.status == 200 and answer.body == b"abc"
+    # A challenge in a body is signed like every other body: unsigned, or signed
+    # by another key, it gets the one refusal and no echo.
+    for headers in ({}, _signed("not-the-secret", challenge, str(int(time.time())))):
+        refused = await runtime.channels.receive_webhook(key, headers, {}, challenge)
+        assert refused.status == 401 and b"abc" not in refused.body
 
     # Organisation A's key never reaches organisation B, and B's key does not route.
     other_hook = new_id()

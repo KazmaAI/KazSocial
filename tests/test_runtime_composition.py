@@ -114,7 +114,7 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
 
 
 def test_the_declared_master_key_path_builds_the_vault(tmp_path, monkeypatch) -> None:
-    """The install's master key file reaches the vault and the adapters it builds."""
+    """The install's master key file reaches the vault, and no adapter is told where it is."""
     from kazmax.modules.runtime.services.registry import build_registry
     from kazmax.modules.security.adapters.vault import BuiltinVault
 
@@ -136,7 +136,7 @@ def test_the_declared_master_key_path_builds_the_vault(tmp_path, monkeypatch) ->
     vault = seen["secrets"]
     assert isinstance(vault, BuiltinVault)
     assert vault.config["master_key_path"] == str(path)
-    assert seen["master_key_path"] == str(path)
+    assert "master_key_path" not in seen
 
 
 def test_the_runtime_reads_a_stored_connection_through_the_store_reader() -> None:

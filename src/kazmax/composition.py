@@ -19,8 +19,7 @@ What the caller supplies:
   When it is omitted, the built-in vault over ``database`` is built, reading
   the declared local master key file at ``master_key_path``.
 * ``master_key_path``: the install's master key file
-  (``settings.secrets.master_key_path``); it also reaches every adapter built
-  from the modules.
+  (``settings.secrets.master_key_path``). Only the vault is given it.
   Each adapter also gets ``config["settings"]``, which reads its organisation's
   applied settings (``SettingReader``), scoped to the adapter's module.
 * ``models``: the chat model the drafting service asks.
@@ -95,7 +94,7 @@ class RuntimeNeeds:
     #: ``master_key_path`` is built when it is omitted.
     secrets: object | None = None
     #: The declared local master key file (``settings.secrets.master_key_path``):
-    #: it reaches the built vault and every adapter built from the modules.
+    #: only the built vault is given it.
     master_key_path: str | None = None
     policies: object | None = None
     moderation: object | None = None
@@ -359,15 +358,12 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         })
     registry = needs.registry
     if registry is None:
-        adapter_config: dict[str, object] = {
+        registry = build_registry(needs.modules, needs.registries, {
             "database": needs.database,
             "http": needs.http if needs.http is not None else PinnedHttpClient(),
             "secrets": secrets,
             "allow_private": needs.allow_private,
-        }
-        if needs.master_key_path is not None:
-            adapter_config["master_key_path"] = needs.master_key_path
-        registry = build_registry(needs.modules, needs.registries, adapter_config)
+        })
     store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)

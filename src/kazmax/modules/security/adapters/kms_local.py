@@ -103,6 +103,14 @@ class LocalMasterKey(Adapter, KeyManagementPort):
             provider=str(row["provider"]), created_at=row["created_at"],
         )
 
+    @staticmethod
+    async def _lock(session, ctx, purpose: str) -> None:
+        """One change at a time to this organisation's keys of one purpose, until the commit."""
+        await session.fetch_value(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"kazmax-kms:{ctx.tenant_id}:{purpose}",),
+        )
+
     async def _active(self, session, ctx, purpose: KeyPurpose):
         """The active key row for this purpose, made if there is none.
 
@@ -110,10 +118,7 @@ class LocalMasterKey(Adapter, KeyManagementPort):
         at once make one key, and two rotations give two versions in order,
         instead of a unique violation from the database.
         """
-        await session.fetch_value(
-            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
-            (f"kazmax-kms:{ctx.tenant_id}:{purpose.value}",),
-        )
+        await self._lock(session, ctx, purpose.value)
         row = await session.fetch_one(
             "select id, version, purpose, status, provider, created_at from encryption_keys "
             "where tenant_id = %s and purpose = %s and status = 'active'",
@@ -211,6 +216,13 @@ class LocalMasterKey(Adapter, KeyManagementPort):
 
     async def retire_version(self, ctx: Context, key_id: KeyId, version: int) -> None:
         async def work(session):
+            purpose = await session.fetch_value(
+                "select purpose from encryption_keys where tenant_id = %s and id = %s",
+                (ctx.tenant_id, key_id),
+            )
+            if purpose is not None:
+                # A save under way holds this lock until its row is stored.
+                await self._lock(session, ctx, str(purpose))
             live = await session.fetch_value(
                 "select exists (select 1 from vault_secrets where tenant_id = %s "
                 "and encryption_key_id = %s and destroyed_at is null)",

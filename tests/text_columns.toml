@@ -93,7 +93,7 @@ calendars = "name_en=org name_ar=org country_code=org system=org source=org sour
 campaign_items = "status=org"
 campaigns = "name=org description=org status=code timezone=code"
 channel_approval_cards = "shown_digest=digest channel=code status=code draft_key=digest"
-channel_connections = "kind=org name=org app_id=org external_tenant_ref=org webhook_path_hash=digest status=code last_error_code=error"
+channel_connections = "kind=org name=org app_id=org external_tenant_ref=org webhook_path_hash=digest status=code last_error_code=error adapter=code settings=org default_locale=code extra_secret_refs=id"
 channel_link_attempts = "kind=code chat_user_id=id"
 channel_links = "external_user_id=id external_chat_id=id display_name=member verification_code_hash=digest"
 channel_messages = "direction=code external_chat_id=id external_message_id=id kind=code callback_data=code"

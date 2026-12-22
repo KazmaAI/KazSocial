@@ -1947,16 +1947,22 @@ Authorization header. Store neither the token nor a copy of it in a row.
 **INTAKE and a channel webhook.** `INTAKE` is a network's receiving mode
 (`polling`, `webhook`, `stream`). A staff channel does not set it. A channel's
 webhook is for `ApprovalDesk.receive`, which calls `verify_webhook` and then
-`parse_webhook`. The desk does not call `receive`: that is a network's. The
-webhook route is not wired yet: `hooks/channels/{webhook_key}` is only
-declared and `ChannelService.receive_webhook` raises `NotWired`, so no
-request from a chat app reaches the desk through KazmaX today.
+`parse_webhook`. The desk does not call `receive`: that is a network's.
+`ChannelService.receive_webhook`, on the runtime as `runtime.channels`, takes
+the raw request: the webhook key names one organisation and one connection,
+and that connection's desk handles it. `connections.create_connection` returns
+the key once, in `settings["webhook_key"]`; only its digest is stored. An
+unknown key, a bad signature and a stale timestamp get the same 401, and
+nothing is stored. A database fault raises: answer it with HTTP 503, so the
+chat app sends again. The HTTP address `hooks/channels/{webhook_key}` is
+declared and has no server yet: your own HTTP server calls `receive_webhook`.
 
 **A verification ping.** `handshake` computes the answer: return a
 `WebhookReply` the app accepts, and `parse_webhook` returns `()` for the ping.
-`handshake` is pure: an empty request returns `None`. Nothing calls
-`handshake` yet, because the route is not wired, so a ping is not answered
-today. Write it and test it anyway.
+`handshake` is pure: an empty request returns `None`. `receive_webhook` calls
+it. A request with a body is verified first, a ping included, so an unsigned
+ping gets 401 and no answer. A challenge that is only a query has no body to
+verify, and `handshake` answers it directly.
 
 **The endpoint of a send.** A stub sends nothing and names no host. There is
 no standard `endpoint` key, and the sample simulator answers no URL. When you

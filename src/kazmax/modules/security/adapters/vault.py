@@ -51,12 +51,14 @@ class BuiltinVault(Adapter, SecretStorePort):
 
     async def put(self, ctx: Context, name: str, value: SecretValue, *, purpose: str) -> SecretRef:
         ref_id, version = new_id(), 1
-        sealed = await self._cipher().seal(
-            ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
-            aad=self._aad(ctx.tenant_id, ref_id, version),
-        )
 
         async def work(session):
+            # Sealed in the writing transaction: the key's lock is held until the
+            # row is stored, so the key cannot be retired in between.
+            sealed = await self._cipher().seal(
+                ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
+                aad=self._aad(ctx.tenant_id, ref_id, version),
+            )
             await session.execute(
                 "insert into secret_refs (id, tenant_id, name, purpose, provider, current_version) "
                 "values (%s, %s, %s, %s, 'builtin', %s)",

@@ -177,9 +177,24 @@ class DiscordChannel(Adapter, ChannelPort):
         ),)
 
     async def handshake(self, headers, query, body):
-        """Discord's PING is a POST interaction, not a handshake. Nothing to echo."""
-        del headers, query, body
-        return None
+        """Discord's PING (type 1) is answered with type 1. Any other request is None.
+
+        KazmaX calls this only after it verified the body's signature.
+        """
+        del headers, query
+        if not isinstance(body, (bytes, bytearray)) or not body:
+            return None
+        from kazmax.modules.channels.ports import WebhookReply
+
+        try:
+            data = json.loads(bytes(body).decode("utf-8"))
+        except (ValueError, RecursionError):
+            return None
+        if not isinstance(data, dict) or type(data.get("type")) is not int or data["type"] != 1:
+            return None
+        return WebhookReply(
+            status=200, body=b'{"type":1}', headers={"Content-Type": "application/json"},
+        )
 
     async def _resolve(self, ctx, reference: str) -> str:
         """The value of a vault reference. The value is used, never stored."""

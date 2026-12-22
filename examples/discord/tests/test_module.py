@@ -419,3 +419,14 @@ def test_a_replayed_signed_request_changes_nothing() -> None:
     asyncio.run(desk._decide(ctx, connection, "made-up-user-1", "approve", "card-1"))
     assert db.status == "accepted"
     assert len(db.updates) == 1
+
+
+def test_a_ping_is_answered_and_nothing_else_is() -> None:
+    """Discord accepts the address only when its test message gets a type 1 answer."""
+    channel = DiscordChannel()
+    reply = asyncio.run(channel.handshake({}, {}, b'{"type": 1}'))
+    assert reply is not None and reply.status == 200
+    assert json.loads(reply.body) == {"type": 1}
+    for body in (b"", b"{}", b"[1]", b"\xff", b'{"type": 3}', b'{"type": true}', b"[" * 100000):
+        assert asyncio.run(channel.handshake({}, {}, body)) is None, body[:20]
+    assert asyncio.run(channel.parse_webhook({}, b'{"type": 1}')) == ()

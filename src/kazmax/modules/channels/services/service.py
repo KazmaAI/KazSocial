@@ -78,9 +78,10 @@ class ChannelService:
 
         The key is resolved to its organisation and connection by the store.
         An unknown key, a bad signature and a stale timestamp get the same
-        refusal, and nothing is stored. A handshake's answer is returned as the
-        platform's adapter gives it. A database fault raises, so the platform
-        sends the message again.
+        refusal, and nothing is stored. A challenge with a body is verified like
+        every other body before it is answered; one that is only a query has
+        nothing to sign. A database fault raises, so the platform sends the
+        message again.
         """
         routed = await self.store.route(webhook_key)
         if routed is None:
@@ -95,6 +96,8 @@ class ChannelService:
             trace_id="channel-webhook",
         )
         desk = await self.desks.for_connection(ctx, connection)
+        if body and not await desk.verified(ctx, headers, body):
+            return _REFUSED
         answer = await desk.handshake(headers, query, body)
         if answer is not None:
             return answer
