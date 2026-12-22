@@ -12,7 +12,7 @@ calling it raises `NotWired`.
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
-| tenancy | 139 | 14 | 125 |
+| tenancy | 139 | 15 | 124 |
 | identity | 146 | 0 | 146 |
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
@@ -25,7 +25,7 @@ calling it raises `NotWired`.
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
-| effects | 9 | 3 | 6 |
+| effects | 9 | 4 | 5 |
 | security | 58 | 9 | 49 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
@@ -48,8 +48,8 @@ calling it raises `NotWired`.
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
-| profiles | 17 | 7 | 10 |
-| **all** | **2702** | **128** | **2574** |
+| profiles | 18 | 8 | 10 |
+| **all** | **2703** | **131** | **2572** |
 
 ## core
 
@@ -186,7 +186,7 @@ calling it raises `NotWired`.
 | `tenancy.settings.workspace` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.update_workspace_settings` |
 | `tenancy.store.members` | Members and invitations in Postgres | الأعضاء والدعوات في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresMemberStore` |
 | `tenancy.store.org` | Organisation tree and workspaces in Postgres | الهيكل التنظيمي ومساحات العمل في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresOrgStore` |
-| `tenancy.store.settings` | Settings and preferences in Postgres | الإعدادات والتفضيلات في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresSettingsStore` |
+| `tenancy.store.settings` | Settings and preferences in Postgres | الإعدادات والتفضيلات في Postgres | wired | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresSettingsStore` |
 | `tenancy.table.feature_flags` | Table: feature switches | جدول: مفاتيح الميزات | stub | `table:feature_flags` |
 | `tenancy.table.invitations` | Table: invitations and join requests | جدول: الدعوات وطلبات الانضمام | stub | `table:invitations` |
 | `tenancy.table.member_preferences` | Table: member preferences | جدول: تفضيلات الأعضاء | stub | `table:member_preferences` |
@@ -1165,7 +1165,7 @@ calling it raises `NotWired`.
 | `effects.outbox` | Run recorded actions after commit | تنفيذ الإجراءات المسجّلة بعد الحفظ | stub | `py:kazmax.modules.effects.services.service:EffectService.dispatch_pending` |
 | `effects.perform` | One door for every outward action | باب واحد لكل إجراء خارجي | wired | `py:kazmax.modules.effects.services.service:EffectService.perform` |
 | `effects.reconcile` | Reconcile unknown outcomes | حسم النتائج غير المعروفة | wired | `py:kazmax.modules.effects.services.service:EffectService.reconcile_unknown` |
-| `effects.resolve_by_person` | A person decides an unknown outcome | شخص يحسم نتيجة غير معروفة | stub | `py:kazmax.modules.effects.services.service:EffectService.resolve_by_person` |
+| `effects.resolve_by_person` | A person decides an unknown outcome | شخص يحسم نتيجة غير معروفة | wired | `py:kazmax.modules.effects.services.service:EffectService.resolve_by_person` |
 
 ## security
 
@@ -2930,6 +2930,7 @@ calling it raises `NotWired`.
 | `profiles.load` | Load a profile | تحميل ملف تعريف | wired | `py:kazmax.modules.profiles.services.profiles:load_profile` |
 | `profiles.remove_module` | Remove a module from an organisation | إزالة وحدة من جهة | wired | `py:kazmax.modules.profiles.services.profiles:remove_module` |
 | `profiles.rules.install` | Install the rules at start | تثبيت القواعد عند البدء | wired | `py:kazmax.modules.profiles.services.profiles:install_rules_at_start` |
+| `profiles.settings.change` | Change an organisation's setting | تعديل إعداد الجهة | wired | `py:kazmax.modules.profiles.adapters.settings:OrganisationSettingsChange` |
 | `profiles.settings.read` | Read an organisation's setting | قراءة إعداد الجهة | wired | `py:kazmax.modules.profiles.adapters.settings:OrganisationSettings` |
 | `profiles.table.profile_installs` | Table: profile installs | جدول: تطبيقات الملفات | stub | `table:profile_installs` |
 | `profiles.table.profile_locks` | Table: locked options | جدول: الخيارات المقفلة | stub | `table:profile_locks` |

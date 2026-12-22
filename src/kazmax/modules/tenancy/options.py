@@ -687,6 +687,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Settings and preferences in Postgres', 'الإعدادات والتفضيلات في Postgres'),
         'py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresSettingsStore',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.hosting.single_tenant',

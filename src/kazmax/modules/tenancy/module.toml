@@ -4,7 +4,7 @@ title_en = "Tenancy"
 title_ar = "الجهات ومساحات العمل"
 layer = 2
 kernel = ">=0.1,<1"
-requires = ["storage", "events"]
+requires = ["storage", "events", "audit"]
 # Option ids keep their prefixes: tenancy. and authz. (today's roles and permissions).
 prefixes = ["tenancy.", "authz."]
 table_prefixes = ["org_", "role_", "member_", "tenant_", "workspace_"]

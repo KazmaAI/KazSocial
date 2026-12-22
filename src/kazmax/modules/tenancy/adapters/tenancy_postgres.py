@@ -3,11 +3,13 @@ settings."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
-from kazmax.kernel.context import Context
+from kazmax.kernel.context import ActorKind, Context
+from kazmax.kernel.errors import ConfigError, NotPermitted
 from kazmax.kernel.ids import MemberId, OrgUnitId, TenantId, UserId, WorkspaceId
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.base import Adapter
@@ -258,7 +260,33 @@ class PostgresSettingsStore(Adapter, SettingsStore):
     async def set_setting(
         self, ctx: Context, scope: SettingScope, key: str, value: object, scope_id: UUID | None = None
     ) -> None:
-        self._not_wired()
+        """One organisation setting, by a member who holds ``settings.manage``. Audited.
+
+        The caller has checked that the id is declared and the value fits it:
+        ``profiles.settings.change`` is that caller. A workspace's settings are
+        not wired.
+        """
+        if scope is not SettingScope.TENANT or scope_id is not None:
+            self._not_wired()
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise NotPermitted("settings.manage")
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError("The settings have no database. الإعدادات بلا قاعدة بيانات.")
+        encoded = json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+        async def work(session):
+            await session.execute(
+                "select kazmax_change_tenant_setting(%s, %s, %s, %s::jsonb, %s)",
+                (ctx.tenant_id, ctx.actor.id, key, encoded, ctx.trace_id),
+            )
+
+        try:
+            await database.transaction(ctx, work)
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) == "42501":
+                raise NotPermitted("settings.manage") from None
+            raise
 
     async def reset_setting(
         self, ctx: Context, scope: SettingScope, key: str, scope_id: UUID | None = None

@@ -1061,7 +1061,9 @@ other reason is a refusal that ends the work. A method of yours whose own read
 fails raises too; it never answers no. No reader in the config means nothing was
 read: refuse. Your module
 reads its own settings, and one another module declares with `shared=True` when
-your manifest requires that module. A value with no declared type and no bound
+your manifest requires that module. After the profile is applied, a member who holds
+`settings.manage` changes one of them with `profiles.settings.change`: a value
+outside your declaration, or looser than the profile sets, is refused. A value with no declared type and no bound
 is a token, `[A-Za-z0-9_.]+`, so it holds no spaces. `check` may await this
 reader, the one read it makes; it still calls no outside service.
 

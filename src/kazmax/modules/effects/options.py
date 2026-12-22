@@ -62,5 +62,6 @@ OPTIONS: tuple[Option, ...] = (
         "effects.resolve_by_person", _M,
         B("A person decides an unknown outcome", "شخص يحسم نتيجة غير معروفة"),
         "py:kazmax.modules.effects.services.service:EffectService.resolve_by_person",
+        status=Status.WIRED,
     ),
 )

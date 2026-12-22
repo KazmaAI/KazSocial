@@ -21,12 +21,25 @@ import json
 from collections.abc import Mapping, Sequence
 
 from kazmax.kernel.base import Adapter
-from kazmax.kernel.context import Context
+from kazmax.kernel.context import ActorKind, Context
+from kazmax.kernel.errors import ConfigError, NotPermitted
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.registry import RegistryKind
-from kazmax.modules.profiles.ports import SettingReader, SettingRefused, SettingValue
-from kazmax.modules.profiles.services.profiles import setting_refusal
+from kazmax.modules.profiles.ports import (
+    ProfileProblem,
+    ProfileRefused,
+    SettingChanger,
+    SettingReader,
+    SettingRefused,
+    SettingValue,
+)
+from kazmax.modules.profiles.services.profiles import (
+    change_refusal,
+    load_registered,
+    setting_refusal,
+)
+from kazmax.modules.tenancy.ports import SettingScope
 
 # Tenancy owns the table and offers this function. It runs as the caller, so the
 # organisation's row security applies to what it returns.
@@ -35,6 +48,47 @@ _READ = (
     "from jsonb_array_elements(kazmax_tenant_settings_json(%s)) as item "
     "where item ->> 'key' = %s"
 )
+
+
+class OrganisationSettingsChange(Adapter, SettingChanger):
+    """Change one setting after a profile is applied, through the settings store.
+
+    ``config`` holds ``database``, ``modules`` (the installed modules) and
+    ``store`` (a ``SettingsStore``). ``registries`` are those of the start. The
+    store asks who the member is, writes and audits in one transaction.
+    """
+
+    option_id = "profiles.settings.change"
+
+    async def change(self, ctx: Context, setting_id: str, value: SettingValue) -> None:
+        """See :class:`SettingChanger`."""
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise NotPermitted("settings.manage")
+        database, store = self.config.get("database"), self.config.get("store")
+        if database is None or store is None or self.registries is None:
+            raise ConfigError("Settings cannot be changed here. لا يمكن تعديل الإعدادات هنا.")
+
+        async def work(session):
+            return await session.fetch_value(
+                "select profile_id from profile_installs where tenant_id = %s",
+                (ctx.tenant_id,),
+            )
+
+        installed = await database.transaction(ctx, work)  # type: ignore[attr-defined]
+        if installed is None:
+            raise ProfileRefused(ProfileProblem("no_profile", B(
+                "No profile is applied to this organisation.",
+                "لم يُطبَّق ملف تعريف على هذه الجهة.",
+            )))
+        refusal = change_refusal(
+            str(installed), load_registered(self.config.get("modules") or ()),  # type: ignore[arg-type]
+            self.registries, setting_id, value,  # type: ignore[arg-type]
+        )
+        if refusal is not None:
+            raise ProfileRefused(refusal)
+        await store.set_setting(  # type: ignore[attr-defined]
+            ctx, SettingScope.TENANT, setting_id, value,
+        )
 
 
 class OrganisationSettings(Adapter, SettingReader):

@@ -43,6 +43,12 @@ OPTIONS: tuple[Option, ...] = (
         status=Status.WIRED,
     ),
     Option(
+        _M + ".settings.change", _M,
+        B("Change an organisation's setting", "تعديل إعداد الجهة"),
+        "py:kazmax.modules.profiles.adapters.settings:OrganisationSettingsChange",
+        status=Status.WIRED,
+    ),
+    Option(
         _M + ".table.profile_installs", _M,
         B("Table: profile installs", "جدول: تطبيقات الملفات"),
         "table:profile_installs",

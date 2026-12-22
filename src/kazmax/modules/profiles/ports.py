@@ -97,6 +97,21 @@ class SettingReader(Port):
         """
 
 
+class SettingChanger(Port):
+    """Changes one setting of an organisation after its profile is applied."""
+
+    @abstractmethod
+    async def change(self, ctx: Context, setting_id: str, value: SettingValue) -> None:
+        """Store *value* for the organisation in ``ctx``, or refuse and write nothing.
+
+        The actor is a member who holds ``settings.manage``
+        (:class:`NotPermitted` otherwise). :class:`ProfileRefused` for an id
+        that is not declared, a value outside its type or floor, a value looser
+        than the applied profile sets, and an organisation with no profile. The
+        change is audited with the old and the new value.
+        """
+
+
 @dataclass(frozen=True, slots=True)
 class Resolved:
     """The set a profile applies: modules it names, plus what those require.

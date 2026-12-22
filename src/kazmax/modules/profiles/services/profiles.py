@@ -389,6 +389,58 @@ def setting_refusal(registries: Registries, key: str, value: object) -> ProfileP
     return None
 
 
+#: The settings whose declared choices are listed from the loosest to the strictest.
+_STRICTNESS = {
+    "governor.public_approval": ("none", "required"),
+    "governor.circuit.default": ("open", "allowlist", "closed"),
+}
+
+
+def change_refusal(
+    profile_id: str, profiles: Mapping[str, Profile], registries: Registries,
+    key: str, value: object,
+) -> ProfileProblem | None:
+    """Why one setting may not become *value* under the applied profile. None when it may.
+
+    An id that is not declared, a value outside its type or floor, and a value
+    looser than the profile sets are refused. A setting the profile names may
+    only become stricter than the profile's own value: a number with a maximum
+    may go down, a ranked choice may go up, and anything else stays as it is.
+    """
+    try:
+        entry = registries.get(RegistryKind.SETTINGS, key)
+    except KeyError:
+        return _unknown(key)
+    refusal = setting_refusal(registries, key, value)
+    if refusal is not None:
+        return refusal
+    if isinstance(value, int) and value < 0:
+        # A reader of a whole number takes a negative one as not set, which
+        # would loosen the limit the setting stands for.
+        return _beyond(key)
+    profile = profiles.get(profile_id)
+    chain = _broken(profile_id) if profile is None else _chain(profile, profiles)
+    if isinstance(chain, ProfileProblem):
+        return chain
+    pinned = _merged(chain)[2]
+    if key not in pinned:
+        return None
+    set_by_profile = pinned[key]
+    ranked = _STRICTNESS.get(key)
+    if ranked is not None:
+        kept = set_by_profile in ranked and ranked.index(value) >= ranked.index(set_by_profile)
+    elif isinstance(set_by_profile, int) and not isinstance(set_by_profile, bool):
+        lowers = getattr(entry.value, "maximum", None) is not None
+        kept = value == set_by_profile or (lowers and value <= set_by_profile)
+    else:
+        kept = value == set_by_profile
+    if kept:
+        return None
+    return _problem("profile_limit", _say(
+        f"The profile {profile_id} sets '{key}'. It can be made stricter, not looser.",
+        f"الملف {profile_id} يضبط '{key}'. يجوز تشديده لا تخفيفه."))
+
+
 def _names_network(module_ids: Sequence[str], option_ids: Sequence[str]) -> bool:
     if any(module_id.startswith("networks.") or module_id.endswith(".network") for module_id in module_ids):
         return True
