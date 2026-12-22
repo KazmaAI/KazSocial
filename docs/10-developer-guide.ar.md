@@ -634,7 +634,10 @@ if __name__ == "guide_example":
 يرجع من `receive` أو `parse_webhook`. يعرض قالب القناة الشكل في
 [templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
 المتحققات الموصولة المدمجة تُثبت بالطريقة نفسها. مثال تيليجرام في
-`kazmax.modules.channels.telegram.fixtures`.
+`kazmax.modules.channels.telegram.fixtures`. يطلب الفحص
+`SIGNED_WEBHOOK` فقط عندما يكون `INTAKE` هو `webhook`. وحدة السحب أو
+البث لا تُسأل. وإن استطاعت `verify_webhook` أن ترجع true يرفضها الفحص:
+هذه الوحدة ما زالت تقبل ويب هوك.
 
 جدول المنظمة فيه `tenant_id uuid not null`، وأمن الصفوف مفعّل ومفروض،
 وسياسة واحدة على الإعداد kazmax.tenant_id. العينة هي

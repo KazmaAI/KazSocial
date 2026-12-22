@@ -768,6 +768,39 @@ def _webhook_problems(
     return out
 
 
+def _intake_mode(cls: type) -> str | None:
+    """``kinds.INTAKE`` when the module declares polling, stream, or webhook."""
+    package = cls.__module__.split(".adapters.", 1)[0]
+    try:
+        kinds = importlib.import_module(package + ".kinds")
+    except ImportError:
+        return None
+    intake = getattr(kinds, "INTAKE", None)
+    if intake in {"polling", "stream", "webhook"}:
+        return str(intake)
+    return None
+
+
+def _can_accept_webhook(method: object) -> bool:
+    """True when ``verify_webhook`` can return true. A constant false cannot.
+
+    A body that cannot be read is treated as able to accept. The check fails
+    closed. A polling module is not excused by skipping the signed fixture.
+    """
+    try:
+        source = textwrap.dedent(inspect.getsource(method))
+        tree = ast.parse(source)
+    except (OSError, TypeError, SyntaxError):
+        return True
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Return) or node.value is None:
+            continue
+        value = node.value
+        if not (isinstance(value, ast.Constant) and value.value is False):
+            return True
+    return False
+
+
 def _signed_fixture(cls: type) -> dict[str, object] | None:
     """The module's own signed webhook, from ``fixtures.SIGNED_WEBHOOK``.
 
@@ -1147,7 +1180,15 @@ def stub_problems(
                         out.extend(_pure_result_problems(cls, name, result))
                         if name == "verify_webhook":
                             out.extend(_webhook_problems(loop, method, where, issue))
-                            if wired:
+                            intake = _intake_mode(cls)
+                            if intake in {"polling", "stream"}:
+                                if _can_accept_webhook(method):
+                                    out.append(note(
+                                        "accepts_webhook",
+                                        f"{where}.verify_webhook: intake is {intake}, "
+                                        "and a webhook was accepted",
+                                    ))
+                            elif wired:
                                 out.extend(_signed_webhook_problems(loop, method, where, cls))
                     elif not wired:
                         out.append(note(

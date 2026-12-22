@@ -334,6 +334,39 @@ def test_the_copy_replaces_whole_sample_tokens_and_keeps_the_hyphenated_header(
 # -- Mastodon 2 and 11 ---------------------------------------------------------
 
 
+def test_a_polling_network_is_not_asked_for_a_signed_webhook(
+    starter, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mastodon 5: ask for SIGNED_WEBHOOK only when intake is a webhook.
+
+    A polling verifier that can still answer true is refused, not excused.
+    """
+    cls, options = starter
+    wired = {
+        **options,
+        cls.option_id: replace(options[cls.option_id], status=Status.WIRED),
+    }
+    found = stub_problems([cls], wired)
+    assert not any("no signed webhook fixture" in item for item in found), found
+
+    async def verify_webhook(self, headers, body):
+        del self, body
+        if isinstance(headers, dict) and headers.get("x-place-secret") == "real-secret":
+            return True
+        return False
+
+    monkeypatch.setattr(cls, "verify_webhook", verify_webhook)
+    found = stub_problems([cls], wired)
+    assert not any("no signed webhook fixture" in item for item in found), found
+    assert any("polling" in item and "webhook" in item for item in found), found
+
+    from kazmax_place_network import kinds
+
+    monkeypatch.setattr(kinds, "INTAKE", "webhook")
+    found = stub_problems([cls], wired)
+    assert any("no signed webhook fixture" in item for item in found), found
+
+
 def test_the_check_calls_a_stub_with_realistic_arguments(
     starter, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

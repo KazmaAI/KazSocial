@@ -691,7 +691,10 @@ be refused. `external_id`, when set, must come back from `receive` or
 `parse_webhook`. The channel starter shows the shape in
 [templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
 Built-in wired verifiers are proved the same way. Telegram's fixture is
-`kazmax.modules.channels.telegram.fixtures`.
+`kazmax.modules.channels.telegram.fixtures`. The check asks for
+`SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream
+module is not asked. If its `verify_webhook` can return true, the check
+refuses it: that module still accepts a webhook.
 
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is
