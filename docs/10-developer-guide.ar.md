@@ -308,6 +308,17 @@ follow_checked_redirects و client_certificate. `headers` و `body`
 `NetworkPort` في
 [src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
 
+`timeout_s` مهلة واحدة للتبادل كله، بما فيه التحويلات وجسم الرد. التحويل إلى
+أصل آخر لا يحمل اعتمادا ولا كعكة ولا ترويسة خاصة، ويُرفض 307 أو 308 يحمل
+جسما إلى أصل آخر. السجل لا يظهر استعلاما ولا بيانات مستخدم.
+
+جدولك الذي يحفظ كلام شخص، أو نصا مصنوعا منه، يمحوه عند الحذف وانتهاء المدة
+وإيقاف الرسائل. حذف الشبكة هو `conv_network_deletions`. والأسباب الأخرى تضع
+`conv_interactions.source_erased_at` و `conv_drafts.source_erased_at`: استعمل
+مشغّلا على `update of` لذلك العمود.
+ما دام تحفّظ قانوني ساريا، يُرفض حذف صف شخص أو تفاعل. وبعد رفعه، يحدّث تشغيل
+انتهاء المدة التالي `derived_swept_releases`: امحُ مرة أخرى على ذلك العمود أيضا.
+
 حقول `FloorVerdict`: floor_id و allowed و reason.
 
 حقول `ProposedAction`: action و account_id و interaction_id و person_id و text و draft_id و draft_version.
@@ -420,7 +431,7 @@ if __name__ == "guide_example":
 |---|---|
 | `verify_webhook` | `False` لتوقيع ناقص، أو توقيع خاطئ، أو طابع زمني قديم، أو جسم ليس نصا. |
 | `handshake`، `accept_challenge` | `None` عندما لا يكون الطلب مصافحة، أو لا تكون للمنصة مصافحة. |
-| `parse_webhook`، `receive` | `()` عندما لا يوجد ما يُقرأ. |
+| `parse_webhook`، `receive` | `()` عندما لا يوجد ما يُقرأ، ومنه جسم بشكل غير متوقع. الحقل من نوع خاطئ لا يعطي رسالة. |
 | `floors`، `check` | قيمة لكل معرّف قاعدة معلن؛ وصف فارغ فقط عندما تكون `FLOORS` فارغة. |
 | `capabilities` | `NetworkCapabilities` لهذه الشبكة. |
 

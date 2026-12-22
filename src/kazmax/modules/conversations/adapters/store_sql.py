@@ -10,7 +10,7 @@ import json
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.conversations.kinds import require_stored_action
@@ -397,6 +397,16 @@ async def record_publication(adapter, ctx, publication: Publication) -> Publicat
     require_stored_action(adapter.registries, publication)
 
     async def work(session):
+        # The last step before a network call: a draft whose source is gone is
+        # not sent, whatever route brought it here.
+        if publication.draft_id is not None and await session.fetch_value(
+            "select source_erased_at from conv_drafts where id = %s for share",
+            (publication.draft_id,),
+        ) is not None:
+            raise RefusedBeforeEffect(
+                "The source of this draft was erased. مُحي مصدر هذه المسودة.",
+                reason="source_erased",
+            )
         await session.execute(
             "insert into conv_publications (id, tenant_id, account_id, action, state, draft_id, "
             "external_id, effect_id, permit_id, published_at, detail, created_at) "

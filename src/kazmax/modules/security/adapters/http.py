@@ -7,12 +7,17 @@ import ipaddress
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import SplitResult, urljoin, urlsplit
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.effects import request_exceeds_delivery
-from kazmax.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
+from kazmax.kernel.errors import (
+    ConfigError,
+    DeliveryNotStarted,
+    DeliveryUnknown,
+    RefusedBeforeEffect,
+)
 from kazmax.modules.security.ports import (
     AddressVerdict,
     FetchedPage,
@@ -21,6 +26,7 @@ from kazmax.modules.security.ports import (
     OutboundResponse,
     UrlReaderPort,
     redact_secrets,
+    without_query,
 )
 
 _PRIVATE = (
@@ -33,7 +39,24 @@ _METADATA = {
     ipaddress.ip_address("169.254.169.254"),
     ipaddress.ip_address("169.254.170.2"),
     ipaddress.ip_address("fd00:ec2::254"),
+    ipaddress.ip_address("fd20:ce::254"),
+    ipaddress.ip_address("168.63.129.16"),
+    ipaddress.ip_address("100.100.100.200"),
+    ipaddress.ip_address("192.0.0.192"),
 }
+#: Ordinary public IPv6 unicast is in this range and outside the tunnels below.
+#: NAT64, IPv4-compatible, site-local and multicast addresses are all outside it.
+_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
+#: Tunnels and relays that carry an IPv4 address of the sender's choosing.
+_TUNNELS = (
+    ipaddress.ip_network("2002::/16"),
+    ipaddress.ip_network("2001::/32"),
+    ipaddress.ip_network("192.88.99.0/24"),
+    ipaddress.ip_network("3fff::/20"),
+)
+#: The request headers another origin may see. Every other one is dropped.
+_PLAIN_HEADERS = frozenset({"accept", "accept-encoding", "accept-language", "user-agent"})
+_PORTS = {"http": 80, "https": 443}
 _REDIRECTS = {301, 302, 303, 307, 308}
 _HOPS = 5
 
@@ -53,13 +76,17 @@ class _Redact(logging.Filter):
 def _redact_value(value: object) -> object:
     if isinstance(value, bool | int | float) or value is None:
         return value
-    return redact_secrets(value if isinstance(value, str) else str(value))
+    return without_query(redact_secrets(value if isinstance(value, str) else str(value)))
 
 
 def _arm_logs() -> logging.Logger:
     log = logging.getLogger("kazmax.http")
     redact = _Redact()
-    for name in ("kazmax.http", "httpx", "httpcore"):
+    # A logger's filter does not see its children's records, so each is named.
+    for name in (
+        "kazmax.http", "httpx", "httpcore", "httpcore.connection", "httpcore.http11",
+        "httpcore.http2", "httpcore.proxy", "httpcore.socks",
+    ):
         logger = logging.getLogger(name)
         if not any(isinstance(item, _Redact) for item in logger.filters):
             logger.addFilter(redact)
@@ -81,6 +108,10 @@ def _kind(text: str) -> str:
         return "link-local"
     if any(ip in network for network in _PRIVATE):
         return "private"
+    if ip.is_multicast or ip.is_reserved or any(ip in network for network in _TUNNELS):
+        return "reserved"
+    if isinstance(ip, ipaddress.IPv6Address) and ip not in _GLOBAL_UNICAST:
+        return "reserved"
     if ip.is_global:
         return "public"
     return "reserved"
@@ -101,8 +132,10 @@ def _scrub(exc: BaseException) -> None:
     request = getattr(exc, "request", None)
     url = getattr(request, "url", None)
     if url is not None:
-        path = url.raw_path.decode("ascii", "replace")
-        request.url = url.copy_with(raw_path=redact_secrets(path).encode("ascii"))
+        path = url.raw_path.decode("ascii", "replace").split("?", 1)[0]
+        request.url = url.copy_with(
+            raw_path=redact_secrets(path).encode("ascii"), userinfo=b"", fragment=None,
+        )
     if exc.args:
         exc.args = tuple(_redact_value(arg) if isinstance(arg, str) else arg for arg in exc.args)
     if exc.__cause__ is not None:
@@ -131,13 +164,30 @@ async def _resolve(host: str) -> tuple[str, ...] | None:
 
     try:
         found = await asyncio.to_thread(lookup)
-    except OSError:
+    except (OSError, ValueError):
         return None
     return tuple(found) if found else None
 
 
-async def _verdict(url: str, *, allow_private: bool, local_only: bool) -> AddressVerdict:
+def _split(url: str) -> SplitResult | None:
+    """The parts of *url*, or None when it is malformed, its port included."""
+    try:
+        parsed = urlsplit(url)
+        _ = parsed.port
+    except ValueError:
+        return None
+    return parsed
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
     parsed = urlsplit(url)
+    return parsed.scheme, parsed.hostname or "", parsed.port or _PORTS.get(parsed.scheme)
+
+
+async def _verdict(url: str, *, allow_private: bool, local_only: bool) -> AddressVerdict:
+    parsed = _split(url)
+    if parsed is None:
+        return AddressVerdict(False, "unresolved", ())
     if parsed.username or parsed.password or not parsed.hostname:
         return AddressVerdict(False, "unresolved", ())
     if parsed.scheme not in {"http", "https"}:
@@ -163,17 +213,25 @@ def _retarget(request: object, address: str) -> None:
     request.url = url.copy_with(host=address)  # type: ignore[attr-defined]
 
 
-async def _exchange(request: OutboundRequest, address: str) -> OutboundResponse:
+async def _exchange(
+    request: OutboundRequest, address: str, left: list[bool],
+) -> OutboundResponse:
     import time
 
     import httpx
 
     log = _arm_logs()
     target = urlsplit(request.url).path or "/"
-    log.info("http %s %s", request.method, redact_secrets(request.url))
+    log.info("http %s %s", request.method, without_query(redact_secrets(request.url)))
     log.info("metric http_request target=%s", redact_secrets(target))
     timeout = httpx.Timeout(request.timeout_s)
     started = time.perf_counter()
+
+    async def trace(event: str, info: object) -> None:
+        del info
+        # From here on the other side may have the request.
+        if event.endswith("send_request_headers.started"):
+            left[0] = True
 
     class _Pin(httpx.AsyncBaseTransport):
         def __init__(self) -> None:
@@ -181,6 +239,7 @@ async def _exchange(request: OutboundRequest, address: str) -> OutboundResponse:
 
         async def handle_async_request(self, outgoing: httpx.Request) -> httpx.Response:
             _retarget(outgoing, address)
+            outgoing.extensions["trace"] = trace
             return await self._inner.handle_async_request(outgoing)
 
         async def aclose(self) -> None:
@@ -253,7 +312,12 @@ class PinnedHttpClient(Adapter, HttpClientPort):
         return await _verdict(url, allow_private=allow_private, local_only=local_only)
 
     async def _send(self, request: OutboundRequest) -> OutboundResponse:
-        """The checked request. Only a failure proven before sending raises DeliveryNotStarted."""
+        """The checked request. Only a failure proven before sending raises DeliveryNotStarted.
+
+        ``timeout_s`` is one deadline for the whole exchange: the address checks,
+        every redirect and the body. A socket timeout alone restarts with each
+        byte, so a slow server could hold a request far past it.
+        """
         if request.client_certificate is not None:
             raise DeliveryNotStarted("A client certificate is not wired. شهادة العميل غير موصولة.")
         if request.timeout_s <= 0:
@@ -265,9 +329,29 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             )
         if request.max_bytes <= 0:
             raise DeliveryNotStarted("The response limit is not set. حد الاستجابة غير محدد.")
+        # Set once any hop's request may have reached the other side.
+        left = [False]
+        try:
+            async with asyncio.timeout(request.timeout_s):
+                return await self._follow(request, left)
+        except TimeoutError:
+            if left[0]:
+                raise DeliveryUnknown("The request timed out. انتهت مهلة الطلب.") from None
+            raise DeliveryNotStarted("The request timed out. انتهت مهلة الطلب.") from None
+        except (DeliveryNotStarted, RefusedBeforeEffect) as exc:
+            # A caller takes either as proof that nothing left. After a redirect
+            # an earlier hop's request did, whatever stopped this one.
+            if left[0]:
+                raise DeliveryUnknown(exc.safe_message) from None
+            raise
+
+    async def _follow(self, request: OutboundRequest, left: list[bool]) -> OutboundResponse:
         current = request
         for hop in range(_HOPS + 1):
-            parsed = urlsplit(current.url)
+            parsed = _split(current.url)
+            if parsed is None:
+                refusal = DeliveryNotStarted if hop == 0 else DeliveryUnknown
+                raise refusal("The URL is malformed. الرابط غير صحيح.")
             if parsed.scheme == "http" and not current.allow_http:
                 raise DeliveryNotStarted("Plain HTTP is refused. HTTP غير المشفّر مرفوض.")
             verdict = await self.check_address(
@@ -281,17 +365,40 @@ class PinnedHttpClient(Adapter, HttpClientPort):
                 raise DeliveryUnknown(
                     f"The redirect address was refused ({verdict.reason}). رُفض عنوان التحويل."
                 )
-            response = await _exchange(current, verdict.addresses[0])
+            response = await _exchange(current, verdict.addresses[0], left)
+            # An answer proves the request left, whatever the transport reported.
+            left[0] = True
             followed = current.follow_checked_redirects and response.status in _REDIRECTS
             location = response.headers.get("location", "")
             if not followed or not location or hop == _HOPS:
                 if followed and location and hop == _HOPS:
                     raise DeliveryUnknown("Too many redirects. تحويلات كثيرة.")
                 return response
-            method, body = current.method, current.body
+            method, body, headers = current.method, current.body, dict(current.headers)
             if response.status in {301, 302, 303}:
                 method, body = "GET", None
-            current = replace(current, method=method, url=urljoin(current.url, location), body=body)
+                headers = {
+                    key: value for key, value in headers.items()
+                    if not key.lower().startswith("content-")
+                }
+            try:
+                url = urljoin(current.url, location)
+                crossed = _origin(url) != _origin(current.url)
+            except ValueError:
+                raise DeliveryUnknown(
+                    "The redirect URL is malformed. رابط التحويل غير صحيح."
+                ) from None
+            if crossed:
+                if body is not None:
+                    raise DeliveryUnknown(
+                        "A body is not carried to another origin. "
+                        "لا يُنقل المحتوى إلى أصل آخر."
+                    )
+                headers = {
+                    key: value for key, value in headers.items()
+                    if key.lower() in _PLAIN_HEADERS
+                }
+            current = replace(current, method=method, url=url, body=body, headers=headers)
         raise DeliveryUnknown("Too many redirects. تحويلات كثيرة.")
 
 

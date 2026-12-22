@@ -422,7 +422,7 @@ def _status_and_body(response: object) -> tuple[int, bytes]:
 def _object(body: bytes) -> dict[str, object]:
     try:
         value = json.loads(body.decode("utf-8"))
-    except (UnicodeError, json.JSONDecodeError):
+    except (UnicodeError, ValueError, RecursionError):
         return {}
     if not isinstance(value, dict):
         return {}
@@ -439,7 +439,7 @@ def _visibility(body: bytes) -> str:
 def _mentions(body: bytes) -> list[MastodonIncoming]:
     try:
         value = json.loads(body.decode("utf-8"))
-    except (UnicodeError, json.JSONDecodeError):
+    except (UnicodeError, ValueError, RecursionError):
         return []
     if not isinstance(value, list):
         return []

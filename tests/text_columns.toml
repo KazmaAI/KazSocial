@@ -1,0 +1,267 @@
+# Every column of the built-in schema that can hold text, and the decision about it.
+# tests/test_text_survival.py fails when a column is added, or removed, without one.
+#
+# [words]: the column can hold a person's words, or text made from them. Each names
+# what clears it when the content is deleted (content), the person is deleted
+# (person), the right to keep the text ends (expiry), and the person opts out
+# (opt_out). Each starts "cleared:", "removed:", "kept:" or "gap:".
+#
+# [other]: no person's words. code = a closed value or fixed sentence; id = an
+# identifier; digest = a hash; secret = a credential or key; error = a safe error
+# message or code; proof = the record that something happened, with no content;
+# org = the organisation's own configuration and wording; member = data about its
+# members and accounts; public = public content of the platform, not one person's.
+
+[words]
+"agent_steps.summary" = { content = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap", person = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap", expiry = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap; a hold on agent_traces keeps it", opt_out = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap; a hold on agent_traces keeps it" }
+"approval_decisions.comment" = { content = "gap: a decision cannot change (governor guard); no code writes a comment today", person = "gap: a decision cannot change (governor guard); no code writes a comment today", expiry = "gap: a decision cannot change (governor guard); no code writes a comment today", opt_out = "gap: a decision cannot change (governor guard); no code writes a comment today" }
+"audience_notes.body" = { content = "kept: a member's record of the person, tied to no one text", person = "removed: memory 0002", expiry = "kept: a member's record, governed by memory consent", opt_out = "kept: a member's record, governed by memory consent" }
+"channel_messages.body" = { content = "cleared: channels 0007, card text of the draft's approval requests", person = "cleared: channels 0007, card text of the draft's approval requests", expiry = "cleared: channels 0007, card text of the draft's approval requests; a hold on chat_messages keeps it", opt_out = "cleared: channels 0007, card text of the draft's approval requests; a hold on chat_messages keeps it" }
+"channel_outbox.payload" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"conv_draft_versions.text" = { content = "cleared: conversations 0011, with the source interaction", person = "cleared: conversations 0011, with the source interaction", expiry = "cleared: kazmax_erase_expired_derived and consent withdrawal; a hold on drafts keeps it", opt_out = "cleared: conversations 0011 on never_reply; a hold on drafts keeps it" }
+"conv_draft_versions.extras" = { content = "cleared: conversations 0011, with the source interaction", person = "cleared: conversations 0011, with the source interaction", expiry = "cleared: kazmax_erase_expired_derived and consent withdrawal; a hold on drafts keeps it", opt_out = "cleared: conversations 0011 on never_reply; a hold on drafts keeps it" }
+"conv_draft_versions.note" = { content = "cleared: conversations 0011, with the source interaction", person = "cleared: conversations 0011, with the source interaction", expiry = "cleared: kazmax_erase_expired_derived and consent withdrawal; a hold on drafts keeps it", opt_out = "cleared: conversations 0011 on never_reply; a hold on drafts keeps it" }
+"conv_handles.handle" = { content = "kept: the author is not deleted", person = "removed: conversations 0001", expiry = "kept: who the person is, not a text", opt_out = "kept: needed to honour the opt-out" }
+"conv_inbox_items.labels" = { content = "removed: the inbox item is deleted", person = "cleared: conversations 0011", expiry = "kept: a member's labels", opt_out = "kept: a member's labels" }
+"conv_interactions.text" = { content = "cleared: conversations 0001 network deletion", person = "cleared: conversations 0001 network deletion", expiry = "cleared: kazmax_clear_expired_private_text for private text; public text has no expiry", opt_out = "cleared: conversations 0011 for private text; a public post is the network's to delete" }
+"conv_people.handle" = { content = "kept: the author is not deleted", person = "cleared: conversations 0001", expiry = "kept: who the person is, not a text", opt_out = "kept: needed to honour the opt-out" }
+"conv_people.display_name" = { content = "kept: the author is not deleted", person = "cleared: conversations 0001", expiry = "kept: who the person is, not a text", opt_out = "kept: needed to honour the opt-out" }
+"conv_publications.detail" = { content = "cleared: conversations 0011, with the source interaction", person = "cleared: conversations 0011, with the source interaction", expiry = "cleared: kazmax_erase_expired_derived and consent withdrawal; a hold on drafts keeps it", opt_out = "cleared: conversations 0011 on never_reply; a hold on drafts keeps it" }
+"dead_letters.payload" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"dead_letters.detail" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"draft_comments.body" = { content = "cleared: channels 0007", person = "cleared: channels 0007", expiry = "cleared: channels 0007; a hold on approvals keeps it", opt_out = "cleared: channels 0007; a hold on approvals keeps it" }
+"escalations.reason" = { content = "cleared: channels 0007", person = "cleared: channels 0007", expiry = "cleared: channels 0007; a hold on approvals keeps it", opt_out = "cleared: channels 0007; a hold on approvals keeps it" }
+"escalations.resolution" = { content = "cleared: channels 0007", person = "cleared: channels 0007", expiry = "cleared: channels 0007; a hold on approvals keeps it", opt_out = "cleared: channels 0007; a hold on approvals keeps it" }
+"eval_cases.input" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"eval_cases.expected" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"eval_results.output" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"idempotency_keys.response_body" = { content = "gap: no code writes it today; the row expires", person = "gap: no code writes it today; the row expires", expiry = "removed: purge_expired", opt_out = "gap: no code writes it today; the row expires" }
+"jobs.payload" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"jobs.result" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"memory_entities.name" = { content = "kept: a member's record of the person, tied to no one text", person = "removed: memory 0002", expiry = "kept: a member's record, governed by memory consent", opt_out = "kept: a member's record, governed by memory consent" }
+"memory_entities.name_folded" = { content = "kept: a member's record of the person, tied to no one text", person = "removed: memory 0002", expiry = "kept: a member's record, governed by memory consent", opt_out = "kept: a member's record, governed by memory consent" }
+"memory_entities.aliases" = { content = "kept: a member's record of the person, tied to no one text", person = "removed: memory 0002", expiry = "kept: a member's record, governed by memory consent", opt_out = "kept: a member's record, governed by memory consent" }
+"memory_entities.description" = { content = "kept: a member's record of the person, tied to no one text", person = "removed: memory 0002", expiry = "kept: a member's record, governed by memory consent", opt_out = "kept: a member's record, governed by memory consent" }
+"memory_episodes.body" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_episodes.body_folded" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_fact_history.previous" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_fact_history.old_value" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_fact_history.new_value" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_facts.subject" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_facts.predicate" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_facts.object" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_facts.object_folded" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_facts.quote" = { content = "removed: memory 0001", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002, from the expired source; a hold on audience_memory keeps it", opt_out = "removed: memory 0002, memory from private messages; a hold on audience_memory keeps it" }
+"memory_summaries.body" = { content = "cleared: memory 0001", person = "cleared: memory 0001 and 0002", expiry = "cleared: memory 0002; a hold on audience_memory keeps it", opt_out = "cleared: memory 0002; a hold on audience_memory keeps it" }
+"memory_vectors.body" = { content = "removed: memory 0001 and 0002", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002; a hold on audience_memory keeps it", opt_out = "removed: memory 0002; a hold on audience_memory keeps it" }
+"memory_vectors.body_folded" = { content = "removed: memory 0001 and 0002", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002; a hold on audience_memory keeps it", opt_out = "removed: memory 0002; a hold on audience_memory keeps it" }
+"memory_vectors.embedding" = { content = "removed: memory 0001 and 0002", person = "removed: memory 0001 and 0002", expiry = "removed: memory 0002; a hold on audience_memory keeps it", opt_out = "removed: memory 0002; a hold on audience_memory keeps it" }
+"moderation_results.override_note" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"notifications.title_en" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"notifications.title_ar" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"notifications.body_en" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"notifications.body_ar" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"tool_calls.arguments" = { content = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap", person = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap", expiry = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap; a hold on agent_traces keeps it", opt_out = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap; a hold on agent_traces keeps it" }
+"tool_calls.result_summary" = { content = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap", person = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap", expiry = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap; a hold on agent_traces keeps it", opt_out = "cleared: agent 0002 for runs of the draft; a run with no draft is a gap; a hold on agent_traces keeps it" }
+"x_account_activity_events.payload" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
+"x_community_notes.summary" = { content = "cleared: networks.x 0003", person = "gap: the note names no author", expiry = "kept: a note about a public post", opt_out = "kept: a note about a public post" }
+"x_posts.author_handle" = { content = "removed: networks.x 0002", person = "removed: networks.x 0003", expiry = "kept: a public post has no text expiry", opt_out = "kept: a public post; the opt-out is about messages" }
+"x_posts.body" = { content = "removed: networks.x 0002", person = "removed: networks.x 0003", expiry = "kept: a public post has no text expiry", opt_out = "kept: a public post; the opt-out is about messages" }
+
+[other]
+access_review_items = "principal_kind=member directory_group=member scope_kind=member decision=code note=member"
+access_reviews = "scope_kind=member status=code"
+agent_runs = "trigger=code trigger_ref=id status=code error_code=error trace_id=id"
+agent_steps = "kind=code name=code input_ref=id output_ref=id status=code"
+alert_firings = "alert_id=id severity=code fingerprint=error details=error"
+analytics_rollups = "metric=code granularity=code dimensions=org dimensions_key=org"
+api_keys = "name=secret kind=secret key_prefix=secret key_hash=secret scopes=secret"
+approval_decisions = "decision=code channel=code subject_digest=digest"
+approval_policies = "action=code name=org required_role_ids=id auto_approve=org"
+approval_requests = "subject_type=code requested_by_kind=code status=code summary=code subject_digest=digest draft_key=digest action=code"
+approved_answers = "questions=org questions_folded=org answer_en=org answer_ar=org tags=org state=code"
+audience_notes = "visibility=code"
+audit_log = "actor_kind=code action=proof target_type=code target_id=id user_agent=proof trace_id=proof via=code details=proof prev_hash=digest row_hash=digest hash_alg=code"
+backup_runs = "kind=code status=code target=org snapshot_ref=id checksum=digest checks=org error_code=error initiated_by_kind=code"
+blackout_periods = "name=org reason=org note_en=org note_ar=org account_ids=id scope=code"
+blocklist_entries = "value=org value_folded=org match_kind=org language=code note=org"
+blocklists = "name=org kind=code action=code"
+brand_voices = "name=org tone=org do_list=org dont_list=org vocabulary=org examples=org guidelines_en=org guidelines_ar=org preferred_words=org avoided_words=org emoji=org hashtags=org approved_hashtags=org links=org link_allowlist=org signature=org occasion=org language=code dialect=org"
+breach_records = "description=org data_classes=org risk=org authority_ref=id law_profile=org notes=org"
+calendar_days = "kind=code name_en=org name_ar=org source=org"
+calendars = "name_en=org name_ar=org country_code=org system=org source=org source_url=org weekend_days=org"
+campaign_items = "status=org"
+campaigns = "name=org description=org status=code timezone=code"
+channel_approval_cards = "shown_digest=digest channel=code status=code draft_key=digest"
+channel_connections = "kind=org name=org app_id=org external_tenant_ref=org webhook_path_hash=digest status=code last_error_code=error"
+channel_link_attempts = "kind=code chat_user_id=id"
+channel_links = "external_user_id=id external_chat_id=id display_name=member verification_code_hash=digest"
+channel_messages = "direction=code external_chat_id=id external_message_id=id kind=code callback_data=code"
+channel_outbox = "external_chat_id=id idempotency_key=id status=code error_code=error"
+consent_records = "subject_kind=code subject_key_hash=digest purpose=code method=code evidence_ref=id policy_version=code"
+conv_accounts = "network=code reply_window=code external_id=id handle=member display_name=member status=code"
+conv_draft_versions = "language=code"
+conv_drafts = "action=code state=code source_erased_cause=code"
+conv_identity_links = "state=code"
+conv_inbox_items = "status=code"
+conv_intake_cursors = "stream=code cursor=id last_error_code=error receive_via=code"
+conv_intake_work = "status=code last_error=error"
+conv_interactions = "network=code kind=id external_id=id visibility=code language=code in_reply_to_external_id=id"
+conv_message_templates = "network=code external_id=id name=org language=code status=code"
+conv_network_deletions = "external_id=id subject=code kind=code post_key=digest"
+conv_people = "network=code external_user_id=id language=code tags=member subject_key_hash=digest"
+conv_private_kinds = "kind=code"
+conv_publications = "action=code state=code external_id=id"
+conv_threads = "network=code external_id=id visibility=code status=code"
+crisis_modes = "level=code note=org"
+data_subject_requests = "kind=code subject_kind=code subject_key=id subject_key_hash=digest status=code channel=proof outcome=proof rejection_reason=proof law_profile=code"
+dead_letters = "queue=code kind=code error_code=error"
+delegations = "reason=org"
+deletion_receipts = "reason=code data_classes=code reports=proof digest=digest"
+domain_events = "event_type=code aggregate_type=code aggregate_id=id actor_kind=code payload=proof trace_id=id status=code last_error_code=error"
+effect_journal = "kind=code target=id idempotency_key=id request_digest=digest status=code summary=code external_id=id detail=error actor_kind=code reconciled_by=code"
+encryption_keys = "purpose=secret provider=secret external_key_id=secret status=secret wrapped_key=secret"
+engagement_rules = "languages=org"
+escalation_rules = "name=org trigger=org condition=org channel=code priority=org"
+escalations = "trigger=code state=code"
+eval_cases = "language=code tags=org"
+eval_results = "scores=proof verdicts=proof judge=proof error_code=error"
+eval_runs = "status=code config=code code_ref=id"
+eval_suites = "name=org kind=code title_en=org title_ar=org language=code description=org"
+feature_flags = "key=org variant=org rules=org"
+flow_answers = "post_key=id"
+flow_runs = "action_id=id status=code ask_kind=code card_last_error=error"
+flows = "workspace_scope=org name=org status=code trigger_id=id action_id=id approval=org network_id=id interaction_kind=org circuit_scope=org person_scope=org group_ref=id subject=org language=code active_timezone=org stopped=org"
+forget_ledger = "subject_kind=code subject_hash=digest keys=digest forms=code scope=code reason=code requested_by_kind=code"
+governor_circuits = "use=org mode=code trust=org allowed_person_ids=id allowed_lists=org allowed_tags=org closed_response=org"
+governor_decisions = "action=code outcome=code step=code reason_en=code reason_ar=code use=code floor_ids=code content_digest=digest"
+health_checks = "name=code scope=code scope_ref=id state=code detail=error"
+idempotency_keys = "scope=id key=id request_digest=digest state=code response_content_type=code"
+instagram_account_details = "network=code page_id=id"
+invitations = "kind=code email=member email_folded=member role_keys=member token_hash=digest status=code"
+invoices = "number=id status=code currency=code lines=member buyer_details=member provider=id provider_ref=id e_invoice_ref=id"
+ip_allowlists = "scope=code name=org cidrs=org surfaces=org description=org"
+job_attempts = "worker_id=id outcome=code error_code=error detail=error"
+jobs = "queue=code kind=code lane=code status=code locked_by=id idempotency_key=id last_error_code=error trace_id=id"
+kb_chunks = "body=org body_folded=org language=code heading_path=org"
+kb_collections = "name=org description=org language=code visibility=code audience=org chunking=org embedding_model=org"
+kb_document_versions = "sha256=digest media_key=org mime_type=org note=org parser=org"
+kb_documents = "title=org source_kind=org format=org source_item_id=id source_url=org language=code status=code error_code=error"
+kb_sources = "kind=code uri=org include=org exclude=org cursor=id last_error_code=error"
+kb_sync_runs = "status=code cursor_before=id cursor_after=id error_code=error"
+kb_vectors = "model=org embedding=org"
+kill_switches = "scope=code reason=org via=code"
+leases = "name=id holder=id"
+legal_holds = "name=org reason=org case_ref=id data_classes=org subject_kind=org subject_key_hash=digest release_reason=org"
+mcp_servers = "name=org transport=org url=org command=org allowed_tools=org default_tier=org"
+media_objects = "store=code bucket=code object_key=id content_type=code sha256=digest scan_status=code scan_engine=code scan_signature=code encryption=code origin=code region=code"
+member_preferences = "locale=code theme=member numerals=member timezone=code calendar=member date_format=member notification_channel=member"
+member_roles = "principal_kind=member directory_group=member scope_kind=member conditions=member"
+members = "status=code kind=code display_name=member email=member job_title=member"
+memory_entities = "kind=code"
+memory_entity_links = "relation=code provenance=code source_ref=id"
+memory_entity_merges = "reason=member status=code"
+memory_episodes = "kind=code source_kind=code source_id=id language=code speaker_kind=code provenance=code"
+memory_fact_history = "change=code changed_by_kind=code reason=code"
+memory_facts = "topic=code category=code polarity=code status=code language=code provenance=code speaker_kind=code speaker_ref=id source_ref=id recorded_by=code"
+memory_summaries = "kind=code language=code model=code"
+memory_vectors = "owner_kind=code language=code model=code"
+messenger_account_details = "network=code"
+mfa_policies = "methods=code applies_to_role_ids=id step_up_actions=code"
+model_budgets = "scope=code scope_ref=id period=code currency=code on_exhaust=org role=code"
+model_providers = "name=org option_id=id kind=code base_url=org region=org residency=org retry=org extra=org"
+model_routes = "role=code model=org fallback_route_ids=id reasoning=org"
+model_spend_reservations = "role=org budget_ids=org status=code"
+model_usage = "model=code role=code fallback_from=code currency=code outcome=code"
+moderation_policies = "name=org stage=code rules=org languages=org action_on_flag=org"
+moderation_results = "subject_type=org stage=code verdict=code categories=org scores=org engine=code override=org"
+notification_rules = "event_type=org target_kind=org channels=org min_severity=org language=code"
+notifications = "event_type=code channel=code status=code"
+oauth_clients = "client_id=id name=org redirect_uris=org client_secret_hash=digest scopes=org grant_types=org logo_ref=id"
+oauth_grants = "scopes=secret code_hash=secret refresh_token_hash=secret access_token_hash=secret"
+org_units = "code=org name_en=org name_ar=org kind=code path=org"
+personas = "name=org description_en=org description_ar=org account_ids=id default_language=org reply_language=org dialect_reply=org formality=org automation_disclosure_en=org automation_disclosure_ar=org language_policy=org instructions=org"
+plans = "code=org name_en=org name_ar=org limits=org currency=code period=code features=org provider_price_ref=id"
+plugin_installations = "name=org version=org status=code option_ids=id manifest=org manifest_sha256=digest kazmax_requires=org"
+processing_records = "name=org purpose=org legal_basis=org data_classes=org subject_kinds=org details=org recipients=org transfers=org retention=org security_measures=org controller=org processor=org dpo_contact=org dpia_ref=id"
+profile_installs = "profile_id=id profile_version=org"
+profile_locks = "entry_id=id module_id=id kind=org"
+profile_module_catalog = "module_id=id kind=org entry_id=id profile_id=id"
+profile_module_requires = "module_id=id requires_id=id"
+profile_modules = "module_id=id"
+profile_options = "option_id=id off_cause=org removed_with=org"
+profile_resets = "previous_profile_id=id previous_version=org choices=org"
+profile_rule_installs = "digest=digest modules=org"
+prompt_versions = "language=code system_text=org user_text=org state=code variables=org notes=org"
+prompts = "key=org purpose=org description=org"
+public_actions = "action_id=org module_id=id"
+push_subscriptions = "medium=secret endpoint=secret key_refs=secret device_label=secret"
+quiet_hours = "timezone=code weekdays=org action=code"
+reply_styles = "name=org length=org formality=org emoji_policy=org hashtag_policy=org mention_policy=org sign_off=org language_policy=org rules=org"
+report_schedules = "cadence=org format=org recipients=org channel=code"
+reports = "name=org kind=code definition=org language=code"
+response_templates = "name=org kind=code text_en=org text_ar=org occasion=org variables=org category=org"
+retention_policies = "data_class=org action=code precedence=org legal_basis=org law_profile=org"
+role_elevations = "principal_kind=member directory_group=member scope_kind=member reason=member status=code"
+role_permissions = "permission=org"
+roles = "key=org name_en=org name_ar=org description_en=org description_ar=org scope=code"
+saved_views = "page=org name=org filters=org"
+schedule_slots = "status=code"
+schedules = "kind=code expression=org timezone=code status=code target_kind=org job_kind=org job_payload=org"
+schema_migrations = "source=org version=org name=org checksum=digest applied_by=org"
+scim_tokens = "name=secret token_hash=secret token_prefix=secret"
+secret_refs = "name=secret purpose=secret provider=secret external_ref=secret owner_area=secret"
+security_events = "kind=proof severity=code user_agent=proof subject_hint=proof actor_kind=code details=proof"
+separation_rules = "name=org permissions=org description=org"
+service_accounts = "name=org description=org"
+setting_bounds = "key=code value_type=code choices=code"
+siem_destinations = "kind=code name=org endpoint=org format=org"
+sso_connections = "kind=code provider=org name=org settings=org secret_refs=id group_roles=org domains=org default_role_key=org"
+stances = "subject=org subject_folded=org terms=org view_en=org view_ar=org source=org disclosure=org"
+subject_policies = "subject=org subject_folded=org level=code reason=org terms=org note_en=org note_ar=org applies_to=org"
+tenant_domains = "domain=org verification_method=org verification_token_hash=digest status=org join_policy=org default_role_key=org"
+tenant_plans = "plan_code=org limits=org currency=code period=code status=code billing_provider=org provider_customer_ref=org provider_subscription_ref=org"
+tenant_routes = "kind=code key=id"
+tenant_settings = "key=member value=member"
+tenants = "slug=org name_en=org name_ar=org kind=code status=code data_region=org law_profile=org default_locale=org timezone=code"
+tool_calls = "tool=code tier=code outcome=code"
+tool_policies = "tool=org tier=code decision=code approver_role=org applies_to_role_ids=id notes=org"
+usage_counters = "metric=code period=code"
+usage_events = "metric=code source=code ref=org idempotency_key=org"
+user_credentials = "kind=code label=member verifier=member webauthn_credential_id=id"
+user_identities = "provider=member issuer=member subject=member email_at_provider=member"
+user_sessions = "token_hash=digest method=code user_agent=member"
+users = "email=member email_folded=member display_name=member locale=code status=code"
+vault_secrets = "algorithm=secret nonce=secret ciphertext=secret wrapped_data_key=secret"
+webhook_deliveries = "status=code error_code=error"
+webhook_endpoints = "url=org description=org event_types=org algorithm=org status=code retry=org disabled_reason=org"
+whatsapp_account_details = "network=code messaging_account_id=id"
+workload_identities = "issuer=secret subject_pattern=secret audience=secret"
+workspace_settings = "key=member value=member"
+workspaces = "slug=org name_en=org name_ar=org status=code default_locale=org timezone=code calendar=org"
+x_account_activity_events = "event_type=public dedupe_key=public status=code error_code=error"
+x_account_details = "network=code verified_type=code x_status=code auth_kind=code scopes=code automated_label=member managing_handle=member"
+x_apps = "name=org environment=org api_plan=org project_id=id client_id=id callback_urls=org status=code capabilities=org"
+x_auth_attempts = "kind=secret state_hash=secret redirect_uri=secret requested_scopes=secret status=secret error_code=secret"
+x_bookmarks = "x_post_id=id"
+x_communities = "x_community_id=id name=public description=public access=public"
+x_community_notes = "x_post_id=id note_id=id status=code classification=code language=code"
+x_compliance_jobs = "job_id=code kind=code status=code error_code=error"
+x_likes = "x_post_id=id"
+x_lists = "x_list_id=id name=org description=org"
+x_media = "x_media_key=id x_media_id=id kind=code alt_text=public upload_status=code processing_state=code"
+x_monitor_matches = "x_post_id=id rule_tag=org"
+x_monitors = "kind=code fetch_via=code name=org query=org language=code since_id=id last_error_code=error"
+x_polls = "x_post_id=id options=public voting_status=code results=public"
+x_post_metrics = "x_post_id=id metric_scope=code"
+x_posts = "x_post_id=id author_x_user_id=id lang=code conversation_id=id in_reply_to_x_post_id=id quoted_x_post_id=id"
+x_quota_ledger = "endpoint=code kind=code"
+x_spaces = "x_space_id=id title=public state=code lang=public"
+x_stream_rules = "rule_id=id value=org tag=org status=code"
+x_thread_items = "x_post_id=id status=code"
+x_threads = "title=public status=code first_x_post_id=id"
+x_tokens = "kind=secret scopes=secret last_failure_code=secret"
+x_trends_snapshots = "place_name=public trends=public"
+x_usage_snapshots = "daily=public"
+x_user_metrics = "x_user_id=id"
+x_webhook_subscriptions = "webhook_id=id url=org status=code"

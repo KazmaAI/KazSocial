@@ -190,6 +190,17 @@ def redact_secrets(text: str) -> str:
     return _BOT_TOKEN.sub("/bot***", text)
 
 
+#: A URL in a line of text: its scheme, any user info, host and path, then query and fragment.
+_URL_EXTRAS = re.compile(
+    r"([a-zA-Z][a-zA-Z0-9+.-]*://)(?:[^/?#\s\"'<>]*@)?([^?#\s\"'<>]*)(?:[?#][^\s\"'<>]*)?"
+)
+
+
+def without_query(text: str) -> str:
+    """Drop the user info, query and fragment of every URL in *text*. Either may hold a token."""
+    return _URL_EXTRAS.sub(r"\1\2", text)
+
+
 @dataclass(frozen=True, slots=True)
 class OutboundRequest:
     method: str
@@ -209,7 +220,7 @@ class OutboundRequest:
     client_certificate: ClientCertificate | None = None
 
     def __repr__(self) -> str:
-        url = redact_secrets(self.url)
+        url = without_query(redact_secrets(self.url))
         return (
             f"OutboundRequest(method={self.method!r}, url={url!r}, timeout_s={self.timeout_s!r}, "
             f"max_bytes={self.max_bytes!r}, allow_http={self.allow_http!r}, "

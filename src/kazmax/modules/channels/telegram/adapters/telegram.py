@@ -86,31 +86,10 @@ class TelegramChannel(Adapter, ChannelPort):
         del headers
         try:
             payload = json.loads(body.decode())
-        except (UnicodeError, json.JSONDecodeError):
+        except (UnicodeError, ValueError, RecursionError):
             return ()
-        now = datetime.now(timezone.utc)
-        query = payload.get("callback_query")
-        if isinstance(query, dict):
-            message = query.get("message") or {}
-            chat = message.get("chat") or {}
-            sender = query.get("from") or {}
-            return (IncomingMessage(
-                kind=MessageKind.BUTTON_PRESS, chat_id=str(chat.get("id", "")),
-                chat_type=ChatType.DIRECT, sender_id=str(sender.get("id", "")),
-                external_id=str(query.get("id", "")), received_at=now,
-                button_payload=str(query.get("data", "")),
-                callback_ref=str(query.get("id", "")),
-            ),)
-        message = payload.get("message")
-        if not isinstance(message, dict):
-            return ()
-        chat = message.get("chat") or {}
-        sender = message.get("from") or {}
-        return (IncomingMessage(
-            kind=MessageKind.TEXT, chat_id=str(chat.get("id", "")), chat_type=ChatType.DIRECT,
-            sender_id=str(sender.get("id", "")), external_id=str(message.get("message_id", "")),
-            received_at=now, text=str(message.get("text", "")),
-        ),)
+        found = _incoming(payload, datetime.now(timezone.utc))
+        return () if found is None else (found,)
 
     async def connect(self, ctx: Context, connection: ChannelConnection, webhook_url: str) -> ConnectionCheck:
         del ctx, webhook_url
@@ -220,6 +199,49 @@ class TelegramChannel(Adapter, ChannelPort):
 
     async def leave_chat(self, ctx: Context, connection: ChannelConnection, chat_id: str) -> None:
         self._not_wired()
+
+
+def _field(value: object, *names: str) -> object:
+    """The nested field, or None when any step of the way is not an object."""
+    for name in names:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(name)
+    return value
+
+
+def _id(value: object) -> str:
+    """A Telegram identifier: a number or a string. Anything else is empty."""
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        return ""
+    return str(value)
+
+
+def _incoming(payload: object, now) -> IncomingMessage | None:
+    """The message or button press in one update, or None for any other shape."""
+    query = _field(payload, "callback_query")
+    if query is not None:
+        chat = _id(_field(query, "message", "chat", "id"))
+        sender = _id(_field(query, "from", "id"))
+        press = _id(_field(query, "id"))
+        data = _field(query, "data")
+        if not (chat and sender and press and isinstance(data, str)):
+            return None
+        return IncomingMessage(
+            kind=MessageKind.BUTTON_PRESS, chat_id=chat, chat_type=ChatType.DIRECT,
+            sender_id=sender, external_id=press, received_at=now,
+            button_payload=data, callback_ref=press,
+        )
+    chat = _id(_field(payload, "message", "chat", "id"))
+    sender = _id(_field(payload, "message", "from", "id"))
+    number = _id(_field(payload, "message", "message_id"))
+    text = _field(payload, "message", "text")
+    if not (chat and sender and number and isinstance(text, str)):
+        return None
+    return IncomingMessage(
+        kind=MessageKind.TEXT, chat_id=chat, chat_type=ChatType.DIRECT,
+        sender_id=sender, external_id=number, received_at=now, text=text,
+    )
 
 
 async def _post(adapter, ctx: Context, connection: ChannelConnection, method: str, payload: dict) -> str:
