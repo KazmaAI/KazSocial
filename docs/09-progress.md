@@ -1262,6 +1262,8 @@ the Discord example's hand-written Ed25519 is gone).
 
 ## Log
 
+- **22 Dec 2026**, step 15 part B review repair 1: `verify_signed_request` refused a timestamp of 400 digits by raising `OverflowError` out of the verifier. `_timestamp_seconds` now refuses a timestamp longer than 20 digits before converting it, and `test_no_header_or_secret_value_raises` holds the contract for every header and the secret (huge, empty, whitespace, NUL, non-ASCII, wrong type) across HMAC, Ed25519 and the shared token. `tests/test_signing.py`: 12 tests. The catalogue is unchanged.
+
 - **22 Dec 2026**, step 15 part B, the whole suite once at the end of this pass: 2,445 tests, all passed on the first run (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`). The catalogue is 2,700 options, 123 wired. Not pushed.
 
 - **22 Dec 2026**, step 15 part B, older findings Third 2 and Codex 3: `test_a_private_draft_of_one_account_is_not_a_public_reply_of_another` pairs a private draft of one account with a public interaction of another on one tenant (refused, nothing sent, no answer slot); the starter's one reply route (Third 28) settles Codex 3. Both Settlement lines are settled. 2,445 tests.

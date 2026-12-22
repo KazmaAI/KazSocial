@@ -385,10 +385,18 @@ def _signed_message(scheme: SignatureScheme, body: bytes, timestamp: str, messag
         position = end + 1
 
 
+#: A timestamp header longer than this is refused before it is converted:
+#: ``float()`` of a huge int raises ``OverflowError``, and no epoch time in
+#: seconds or milliseconds is this long.
+_MAX_TIMESTAMP_DIGITS = 20
+
+
 def _timestamp_seconds(text: str, unit: TimestampUnit) -> float:
     """Epoch seconds of a header timestamp; ``ValueError`` when it is not digits."""
     if not text or not text.isascii() or not text.isdigit():
         raise ValueError("not a timestamp")
+    if len(text) > _MAX_TIMESTAMP_DIGITS:
+        raise ValueError("timestamp too long")
     value = int(text)
     return value / 1000.0 if unit is TimestampUnit.MILLISECONDS else float(value)
 

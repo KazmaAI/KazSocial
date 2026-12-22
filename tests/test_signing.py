@@ -193,6 +193,73 @@ def test_a_stale_or_future_timestamp_is_false() -> None:
     ) is False
 
 
+_BAD_VALUES: list[object] = [
+    "9" * 400, "", " ", "\t", "\x00", "١٢٣", "é", 123, None, b"raw", ["v"],
+]
+
+
+def test_no_header_or_secret_value_raises() -> None:
+    """The contract is False for every failure, for every scheme: never a raise."""
+    from dataclasses import replace
+
+    from kazmax.modules.security.ports import sign_request_headers
+
+    timed = SignatureScheme(
+        signature_header="x-signature",
+        timestamp_header="x-timestamp",
+        message_id_header="x-id",
+        signed="{message_id}.{timestamp}.{body}",
+        signature_encoding=SignatureEncoding.HEX,
+        signature_prefix="",
+        secret_encoding=SignatureEncoding.TEXT,
+        secret_prefix="",
+    )
+    shared = SignatureScheme(
+        shared_token=True,
+        signature_header="x-token",
+        timestamp_header=None,
+        message_id_header=None,
+        signed="",
+        signature_encoding=SignatureEncoding.TEXT,
+        signature_prefix="",
+        secret_encoding=SignatureEncoding.TEXT,
+        secret_prefix="",
+    )
+    cases = [
+        (
+            timed,
+            "s3cret",
+            sign_request_headers(
+                timed, "s3cret", b"{}", message_id="m-1",
+                timestamp=datetime.fromtimestamp(1000, timezone.utc),
+            ),
+            b"{}",
+        ),
+        (_HEX_HMAC, _RFC4231_KEY_1.hex(), {"x-signature": _RFC4231_MAC_1}, _RFC4231_DATA_1),
+        (_HEX_ED25519, _ED_PUBLIC_1, {"x-signature": _ED_SIGNATURE_1}, _ED_MESSAGE_1),
+        (shared, "hook", {"x-token": "hook"}, b"anything"),
+        (replace(timed, algorithm=SignatureAlgorithm.ED25519), "00" * 32,
+         {"x-signature": "00" * 64, "x-timestamp": "1000", "x-id": "m-1"}, b"{}"),
+    ]
+    for scheme, secret, headers, body in cases:
+        names = [scheme.signature_header]
+        if scheme.timestamp_header is not None:
+            names.append(scheme.timestamp_header)
+        if scheme.message_id_header is not None:
+            names.append(scheme.message_id_header)
+        for name in names:
+            for bad in _BAD_VALUES:
+                changed = dict(headers)
+                changed[name] = bad
+                assert verify_signed_request(
+                    scheme, secret, changed, body, now=1000, tolerance_s=300,
+                ) is False, (scheme.algorithm, name, bad)
+        for bad in _BAD_VALUES:
+            assert verify_signed_request(
+                scheme, bad, headers, body, now=1000, tolerance_s=300,
+            ) is False, (scheme.algorithm, "secret", bad)
+
+
 def test_a_shared_token_scheme() -> None:
     scheme = SignatureScheme(
         shared_token=True,
