@@ -665,6 +665,17 @@ check returned no problems.
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
 
+### Review round — the five guide sentences agree
+
+Both guides say manifests, keep the class name `Option`, say `body`
+defaults to `None`, require two backticks, and say a channel declares no
+network id. Codex 37 is settled. A sentence with no code remains Third 40.
+
+`test_the_five_guide_sentences_agree`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.

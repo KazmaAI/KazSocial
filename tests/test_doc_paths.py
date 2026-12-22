@@ -179,6 +179,29 @@ def test_the_guides_walk_through_intake_and_name_each_private_send_check() -> No
         assert word in ar, word
 
 
+def test_the_five_guide_sentences_agree() -> None:
+    """Codex 37: the five sentences say the same thing in both guides.
+
+    Manifests stay manifests. The class name ``Option`` stays. ``body``
+    defaults to ``None``. A record annotation is two backticks, not quotation
+    marks. A channel declares no network id, and may still declare the rest.
+    """
+    en = re.sub(r"\s+", " ", (ROOT / "docs" / "10-developer-guide.md").read_text(encoding="utf-8"))
+    ar = re.sub(r"\s+", " ", (ROOT / "docs" / "10-developer-guide.ar.md").read_text(encoding="utf-8"))
+    assert "1. The kernel: manifests, the loader, registries, `Permit`, and the gates." in en
+    assert "1. النواة: ملفات البيان، والمحمّل، والسجلات، و`Permit`، والبوابات." in ar
+    assert "`options.py` is one `Option` per capability." in en
+    assert "`options.py` هو `Option` واحد لكل قدرة." in ar
+    assert "`body` defaults to `None`." in en
+    assert "`body` أصله `None`." in ar
+    assert "two backtick characters on each side" in en
+    assert "علامتي backtick على كل جانب" in ar
+    assert "علامتي اقتباس" not in ar
+    assert "For a channel, declare no network id." in en
+    assert "للقناة لا تعلن معرّف شبكة." in ar
+    assert "لا تعلن شيئا للقناة" not in ar
+
+
 def test_the_guides_name_the_journal_reconciliation_contract() -> None:
     """Codex 28: both guides say how a reconcile answer enters the journal."""
     for name in ("10-developer-guide.md", "10-developer-guide.ar.md"):
