@@ -5,7 +5,7 @@ Each decision has a proposal and a status. The status changes to
 
 | # | Decision | Proposal | Status |
 |---|---|---|---|
-| 1 | Name | KazmaX is a placeholder | Open |
+| 1 | Name | KazSocial | **Decided**, 24 Dec 2026 |
 | 2 | Licence | Apache-2.0 | Proposed |
 | 3 | Language | Python | Proposed |
 | 4 | Storage | Postgres with pgvector, one store | Proposed |
@@ -18,10 +18,13 @@ Each decision has a proposal and a status. The status changes to
 | 11 | Official XDK only | XDK for every X call, writes included; the hand-written fallback `x.api.client.v2` is removed | **Decided**, 11 Dec 2026 |
 | 12 | X's developer terms as floors | X's rules on replies, DMs, consent, deletion, AI training and government use become limits no setting can loosen | **Decided**, 11 Dec 2026 |
 
-## 1. Name
+## 1. Name (decided 24 Dec 2026)
 
-KazmaX is temporary. The final name should work in English and Arabic, and
-should be free on GitHub and PyPI and as a domain.
+The name is **KazSocial**. KazmaX was a placeholder. The Python package is
+`kazsocial`, settings start with `KAZSOCIAL_`, database functions with
+`kazsocial_`, and outside modules register under `kazsocial.modules`. The
+rename is one commit, made after the fifth round's repairs are merged. Until
+then the code and these documents say KazmaX.
 
 ## 2. Licence: Apache-2.0
 
