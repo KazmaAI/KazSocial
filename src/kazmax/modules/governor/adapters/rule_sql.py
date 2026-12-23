@@ -8,6 +8,7 @@ from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
 from kazmax.modules.governor.ports import (
+    REMOVAL_ONLY_ACTIONS,
     BlackoutPeriod,
     BlackoutReason,
     CheckStep,
@@ -233,7 +234,12 @@ async def release(adapter, ctx, switch_id, reason: str) -> KillSwitch:
 
 
 async def engaged_for(adapter, ctx, *, workspace_id, account_id, action, autonomous: bool):
-    """The engaged switch that covers this action. The organisation is the row's own."""
+    """The engaged switch that covers this action. The organisation is the row's own.
+
+    An action that only removes words is covered by none.
+    """
+    if str(action) in REMOVAL_ONLY_ACTIONS:
+        return None
 
     async def work(session):
         row = await session.fetch_one(

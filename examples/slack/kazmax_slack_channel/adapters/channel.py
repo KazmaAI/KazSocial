@@ -203,8 +203,25 @@ class SlackChannel(Adapter, ChannelPort):
         self._not_wired()
 
     async def update_card(self, ctx, connection, chat_id, external_id, card):
-        del ctx, connection, chat_id, external_id, card
-        self._not_wired()
+        """Replace one card. The buttons sent are the only ones it keeps."""
+        del connection
+        shown = f"{getattr(card, 'title', '')}\n{getattr(card, 'body', '')}".strip()
+        if ctx is None or not shown:
+            self._not_wired()
+        import json
+
+        buttons = [
+            {"text": button.label, "value": button.payload}
+            for button in getattr(card, "buttons", ())
+        ]
+        payload = await _post(self, ctx, "/card/update", json.dumps({
+            "channel": str(chat_id), "ts": str(external_id), "text": shown, "buttons": buttons,
+        }).encode())
+        if payload is None:
+            raise RefusedBeforeEffect(
+                "Slack did not take the new card. لم يقبل سلاك البطاقة الجديدة.",
+                reason="card_not_updated",
+            )
 
     async def user_info(self, ctx, connection, chat_user_id):
         del ctx, connection, chat_user_id

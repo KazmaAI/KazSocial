@@ -75,6 +75,15 @@ class SlackChannelSimulator:
                     "version": "shown",
                 })
                 body = json.dumps({"ok": True, "ts": str(len(self.cards))}).encode()
+            elif parts and parts[0] == "POST" and path.split("?", 1)[0] == "/card/update":
+                payload = json.loads(raw.decode() or "{}")
+                ts = str(payload.get("ts", ""))
+                known = ts.isdigit() and 0 < int(ts) <= len(self.cards)
+                if known:
+                    self.cards[int(ts) - 1]["text"] = str(payload.get("text", ""))
+                body = json.dumps({"ok": known}).encode()
+                if not known:
+                    body = b'{"ok":false}'
             else:
                 body = b'{"ok":false}'
             writer.write(

@@ -5,13 +5,14 @@ from __future__ import annotations
 
 async def post_json(
     ctx: object, client: object, url: str, body: bytes, headers: dict[str, str] | None = None,
+    *, method: str = "POST",
 ) -> object:
-    """Send one POST. ``client`` is an HttpClientPort. This function opens no socket."""
+    """Send one request, a POST unless *method* says otherwise. ``client`` is an HttpClientPort. This function opens no socket."""
     from kazmax.modules.security.ports import OutboundRequest
 
     # allow_private: the sample URL is loopback. Other fields keep the port defaults.
     request = OutboundRequest(
-        method="POST", url=url, headers=dict(headers or {}), body=body, allow_private=True,
+        method=method, url=url, headers=dict(headers or {}), body=body, allow_private=True,
     )
     return await client.request(ctx, request)  # type: ignore[attr-defined]
 

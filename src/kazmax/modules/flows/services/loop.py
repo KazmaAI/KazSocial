@@ -103,6 +103,13 @@ _CARD_RETRY_MAX_S = 3600.0
 _COMPLETION_DEADLINE_S = 300.0
 #: While one of them is under way, what else is due is looked for this often.
 _LOOK_AGAIN_S = 1.0
+#: The place of the card clean-up among what runs; no account has this id.
+_CLEANUP = "card-cleanup"
+
+
+def _sending(running: dict) -> int:
+    """How many places the sends hold. The card clean-up holds none of them."""
+    return sum(1 for account in running.values() if account != _CLEANUP)
 #: How long a card that may not go yet waits before it is looked at again.
 _CARD_HELD_S = 60
 #: How many run at once when the database names no pool limit.
@@ -1219,6 +1226,9 @@ class FlowService:
             )
 
         moments.extend(await database.transaction(ctx, read))
+        cleanup = getattr(self._approvals, "next_card_cleanup_at", None)
+        if cleanup is not None:
+            moments.append(await cleanup(ctx))
         return min((moment for moment in moments if moment is not None), default=None)
 
     async def _resume_completed(self, ctx: Context) -> int:
@@ -1259,6 +1269,11 @@ class FlowService:
         failures: list[BaseException] = []
         done = 0
         stopped = False
+        clear = getattr(self._approvals, "clear_cards", None)
+
+        if clear is not None:
+            # Beside the sends and under no account: a slow chat app holds none.
+            running[asyncio.create_task(self._clear_cards(ctx, clear))] = _CLEANUP
 
         async def look() -> None:
             await database.transaction(ctx, expire)
@@ -1268,11 +1283,11 @@ class FlowService:
                 if waiting.id not in ran:
                     cards.setdefault(str(waiting.account_id), []).append(waiting)
             for account, waiting in cards.items():
-                if len(running) < limit and account not in halted | set(running.values()):
+                if _sending(running) < limit and account not in halted | set(running.values()):
                     ran.update(item.id for item in waiting)
                     running[asyncio.create_task(self._cards_of(ctx, waiting))] = account
             for event_id, account in await flow_sql.due_completions(self._store, ctx):
-                if len(running) >= limit:
+                if _sending(running) >= limit:
                     return
                 account = account or str(event_id)
                 if event_id in ran or account in halted | set(running.values()):
@@ -1321,6 +1336,17 @@ class FlowService:
                 failures[0],
             )
         return done
+
+    async def _clear_cards(self, ctx, clear) -> int:
+        """Cards whose words are gone. It sends nothing, so it counts as nothing done."""
+        try:
+            await asyncio.wait_for(clear(ctx), self.item_deadline_s)
+        except Exception as exc:
+            logger.warning(
+                "Staff cards with removed words were not replaced: %s. They are kept "
+                "and tried again.", type(exc).__name__,
+            )
+        return 0
 
     async def _complete(self, ctx, database, event_id) -> int:
         """Lease and handle one due completion, within its deadline. 1 when handled."""

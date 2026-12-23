@@ -562,6 +562,18 @@ class DeskDirectory:
             )
         return tuple(delivered)
 
+    async def clear_cards(self, ctx) -> int:
+        """Each connection replaces its own cards whose words are gone."""
+        cleared = 0
+        for desk in await self._stored(ctx):
+            cleared += await desk.clear_cards(ctx)
+        return cleared
+
+    async def next_card_cleanup_at(self, ctx):
+        """When a clean-up is next due on any active connection, or None."""
+        moments = [await desk.next_card_cleanup_at(ctx) for desk in await self._stored(ctx)]
+        return min((moment for moment in moments if moment is not None), default=None)
+
     async def mark_sent(self, ctx, request_id) -> None:
         """The decision is executed; no chat connection is needed for it."""
         await self._executed(ctx, request_id)

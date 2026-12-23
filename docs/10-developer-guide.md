@@ -2154,6 +2154,26 @@ said. Notes and comments may be English. Titles and notices are English
 and Arabic. `kernel` is the range `>=0.1,<1`. The package version `0.0.0`
 is not that range.
 
+**A card whose words are gone.** A card in a staff chat shows the drafted
+reply, which may quote a person. When the stored words go (the message is
+deleted or edited, the person is erased or opts out, or the right to keep a
+private text ends) the desk replaces the card, decided or not, with one that
+says so, with no words, no draft and no button. It calls `update_card`, or
+`delete_message` where the app cannot edit. Declare `Capability.EDITS` for
+the first and `Capability.DELETES` for the second in `kinds.py`; a kind that
+declares any capability is read from that list alone. An adapter that can do
+neither raises `NotWired` from both, or declares neither: the card stays,
+the event `channel.card_not_cleared` is written and a warning is logged, and
+**the operator deletes that message in the chat app by hand**. No stop switch
+holds this back, because it only removes words; a suspended organisation and
+a switched-off channel wait. A failed call is tried again at a stored time
+and given up after seven days, with the same event. Both calls must be safe
+to repeat. Under a legal hold that keeps the stored card text, the card is
+left as it is until the hold ends; an edit and a network's deletion are not
+held. What a published reply itself quotes on the public platform is out of
+KazmaX's reach. A card sent just before the process died, and so never
+recorded, cannot be found again.
+
 ### The channel contracts
 
 These tables come from the code: `scripts/gen_guide_contracts.py` writes

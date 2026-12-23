@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import json
+import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -11,7 +14,7 @@ from uuid import UUID
 from kazmax.kernel.context import Context
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import (
-    ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
+    ConfigError, KillSwitchEngaged, NotWired, PolicyRefused, RefusedBeforeEffect,
 )
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
@@ -23,6 +26,9 @@ from kazmax.modules.channels.ports import (
     Button, Capability, ChannelConnection, MessageKind, OutgoingCard,
 )
 from kazmax.modules.conversations.ports import ProposedAction
+from kazmax.modules.governor.ports import CARD_CLEANUP
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +185,29 @@ def _require_text(version) -> None:
             "The source of this draft was erased. مُحي مصدر هذه المسودة.",
             policy_id="approval.source_erased",
         )
+
+
+#: What replaces a card whose words are gone, by language.
+_GONE_CARD = {
+    Locale.EN: (
+        "Approval card",
+        "The message this card was about was changed or removed. Its words are no longer here.",
+    ),
+    Locale.AR: (
+        "بطاقة اعتماد",
+        "الرسالة التي كانت هذه البطاقة عنها عُدّلت أو أُزيلت. لم يعد كلامها هنا.",
+    ),
+}
+#: The longest one replacing call to a chat app may take.
+_CLEANUP_DEADLINE_S = 30.0
+#: A card still not replaced after this long is left, and staff are told.
+_CLEANUP_GIVES_UP = "7 days"
+
+
+def gone_card(locale: Locale = Locale.EN) -> OutgoingCard:
+    """The card that says the message is gone: no words of it, no draft, no button."""
+    title, body = _GONE_CARD.get(locale, _GONE_CARD[Locale.EN])
+    return OutgoingCard(title=title, body=body, locale=locale)
 
 
 class ApprovalDesk:
@@ -496,6 +525,150 @@ class ApprovalDesk:
                 text=version.text,
             )
         return await self._opener(ctx, proposed, draft.id, version.number, policy_id)
+
+    # -- a card whose words are gone -----------------------------------------
+
+    async def clear_cards(self, ctx: Context, *, limit: int = 20) -> int:
+        """Replace the cards of this connection whose stored words are gone.
+
+        Each attempt first stores when the next one is due, by the database's
+        clock, so a worker that dies here loses nothing and two workers do not
+        take one card together. A connection that is switched off leaves its
+        cards waiting. The call only removes words, so no stop switch holds it
+        back; a suspended organisation waits, as all its work does.
+        """
+        if self._effects is None or self._database is None:
+            return 0
+        connection = self._connection()
+
+        async def claim(session):
+            return await session.fetch_all(
+                "update channel_card_cleanups set attempts = attempts + 1, "
+                "next_attempt_at = now() "
+                "+ make_interval(secs => least(60 * power(2, attempts), 3600)) "
+                "where tenant_id = %s and id in ("
+                "select id from channel_card_cleanups "
+                "where tenant_id = %s and connection_id = %s and finished_at is null "
+                "and next_attempt_at <= now() order by next_attempt_at, id limit %s "
+                "for update skip locked) "
+                "returning id, attempts, external_chat_id, external_message_id, "
+                "queued_at < now() - %s::interval as too_old",
+                (ctx.tenant_id, ctx.tenant_id, connection.id, limit, _CLEANUP_GIVES_UP),
+            )
+
+        cards = await self._database.transaction(ctx, claim)
+        if not cards or not await self._open(ctx):
+            return 0
+        cleared = 0
+        for card in cards:
+            try:
+                cleared += int(await self._clear_card(ctx, connection, card))
+            except Exception as exc:  # one card never keeps the next
+                logger.warning(
+                    "A staff card with removed words was not replaced: %s. "
+                    "It is tried again.", type(exc).__name__,
+                )
+        return cleared
+
+    async def _clear_card(self, ctx, connection, card) -> bool:
+        """One card: replaced, or deleted where the app cannot edit."""
+        capabilities = channel_capabilities(
+            connection.kind, self._registries, str(connection.adapter),
+        )
+        ways = [
+            way for way, needs in (("replaced", Capability.EDITS), ("deleted", Capability.DELETES))
+            if needs in capabilities
+        ]
+        if not ways:
+            await self._finish_cleanup(ctx, card["id"], "unreachable")
+            return False
+        done_as = {"way": "", "none_built": False}
+        adapter = self._adapter(connection)
+        chat, message = str(card["external_chat_id"]), str(card["external_message_id"])
+
+        async def act(record):
+            for way in ways:
+                call = (
+                    adapter.update_card(
+                        ctx, connection, chat, message,
+                        gone_card(_locale(connection.default_locale)),
+                    ) if way == "replaced"
+                    else adapter.delete_message(ctx, connection, chat, message)
+                )
+                try:
+                    await asyncio.wait_for(call, _CLEANUP_DEADLINE_S)
+                except NotWired:  # the app has not built this way: the next one
+                    continue
+                done_as["way"] = way
+                return EffectResult(Outcome.DONE, record.id, message)
+            done_as["none_built"] = True
+            raise RefusedBeforeEffect(
+                "This chat app cannot replace a card. لا يستطيع هذا التطبيق تبديل بطاقة.",
+                reason="not_wired",
+            )
+
+        # A key for each attempt: the call writes the same fixed words, or
+        # deletes, so doing it again after an unknown outcome adds nothing.
+        intent = EffectIntent(
+            kind=CARD_CLEANUP, target=str(connection.id),
+            idempotency_key=f"card-cleanup:{card['id']}:{card['attempts']}",
+            request_digest=hashlib.sha256(str(card["id"]).encode()).hexdigest(),
+            summary="A card whose words are gone is replaced.",
+            workspace_id=connection.workspace_id,
+        )
+        result = await self._effects.perform(ctx, intent, act, autonomous=True)
+        if result.outcome is Outcome.DONE:
+            await self._finish_cleanup(ctx, card["id"], done_as["way"])
+            return True
+        if done_as["none_built"]:
+            await self._finish_cleanup(ctx, card["id"], "unreachable")
+        elif card["too_old"]:
+            await self._finish_cleanup(ctx, card["id"], "gave_up")
+        return False
+
+    async def _finish_cleanup(self, ctx, cleanup_id, outcome: str) -> None:
+        """Record how a card's clean-up ended. One that left words is told to staff."""
+
+        async def work(session):
+            row = await session.fetch_one(
+                "update channel_card_cleanups set finished_at = now(), outcome = %s "
+                "where tenant_id = %s and id = %s and finished_at is null returning id",
+                (outcome, ctx.tenant_id, cleanup_id),
+            )
+            if row is not None and outcome in ("unreachable", "gave_up"):
+                await session.execute(
+                    "select kazmax_append_event(%s, %s, 'channel.card_not_cleared', "
+                    "'card_cleanup', %s, %s::jsonb)",
+                    (ctx.tenant_id, new_id(), str(cleanup_id), json.dumps({
+                        "reason_en": "A staff card still holds words that were removed. "
+                        "Delete it in the chat app.",
+                        "reason_ar": "بطاقة موظفين ما زالت تحمل كلاما أُزيل. "
+                        "احذفها في تطبيق المحادثة.",
+                        "outcome": outcome,
+                    })),
+                )
+
+        await self._database.transaction(ctx, work)
+        if outcome in ("unreachable", "gave_up"):
+            logger.warning(
+                "A staff card with removed words could not be replaced (%s). "
+                "Delete it in the chat app.", outcome,
+            )
+
+    async def next_card_cleanup_at(self, ctx: Context) -> datetime | None:
+        """When this connection's next clean-up is due, or None."""
+        if self._database is None:
+            return None
+        connection = self._connection()
+
+        async def work(session):
+            return await session.fetch_value(
+                "select min(next_attempt_at) from channel_card_cleanups "
+                "where tenant_id = %s and connection_id = %s and finished_at is null",
+                (ctx.tenant_id, connection.id),
+            )
+
+        return await self._database.transaction(ctx, work)
 
     async def _deliver_card(
         self, ctx, effects, interaction, request_id, link, draft, version, workspace_id,

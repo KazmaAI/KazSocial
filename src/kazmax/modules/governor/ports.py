@@ -38,6 +38,11 @@ from kazmax.modules.conversations.ports import (
 from kazmax.modules.tenancy.ports import RoleId
 
 ApprovalPolicyId = NewType("ApprovalPolicyId", UUID)
+
+#: Actions that only take words out of something already sent. No stop switch
+#: holds one back: a switch stops sending, and these say nothing new.
+CARD_CLEANUP: Final = "channel.card_cleanup"
+REMOVAL_ONLY_ACTIONS: Final = frozenset({CARD_CLEANUP})
 ApprovalRequestId = NewType("ApprovalRequestId", UUID)
 ApprovalDecisionId = NewType("ApprovalDecisionId", UUID)
 DelegationId = NewType("DelegationId", UUID)

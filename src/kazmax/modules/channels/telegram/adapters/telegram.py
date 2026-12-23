@@ -138,7 +138,15 @@ class TelegramChannel(Adapter, ChannelPort):
     async def update_card(
         self, ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str, card: OutgoingCard
     ) -> None:
-        self._not_wired()
+        buttons = [
+            [{"text": button.label, "callback_data": button.payload}] for button in card.buttons
+        ]
+        await _call(self, ctx, connection, "editMessageText", {
+            "chat_id": chat_id,
+            "message_id": int(external_id),
+            "text": f"{card.title}\n{card.body}",
+            "reply_markup": {"inline_keyboard": buttons},
+        }, unchanged_is_done=True)
 
     async def edit_message(
         self,
@@ -153,7 +161,9 @@ class TelegramChannel(Adapter, ChannelPort):
     async def delete_message(
         self, ctx: Context, connection: ChannelConnection, chat_id: str, external_id: str
     ) -> None:
-        self._not_wired()
+        await _call(self, ctx, connection, "deleteMessage", {
+            "chat_id": chat_id, "message_id": int(external_id),
+        })
 
     async def acknowledge(
         self, ctx: Context, connection: ChannelConnection, callback_ref: str, text: str | None = None
@@ -245,6 +255,18 @@ def _incoming(payload: object, now) -> IncomingMessage | None:
 
 
 async def _post(adapter, ctx: Context, connection: ChannelConnection, method: str, payload: dict) -> str:
+    """One method that makes a message. Returns the message's id."""
+    result = await _call(adapter, ctx, connection, method, payload)
+    try:
+        return str(result["message_id"])
+    except (KeyError, TypeError):
+        raise ConfigError("The channel refused the send. رفضت القناة الإرسال.") from None
+
+
+async def _call(
+    adapter, ctx: Context, connection: ChannelConnection, method: str, payload: dict,
+    *, unchanged_is_done: bool = False,
+):
     """POST one Bot API method. The token is in the path, and the client masks it."""
     import json
     from urllib.parse import urlsplit
@@ -273,12 +295,14 @@ async def _post(adapter, ctx: Context, connection: ChannelConnection, method: st
         data = json.loads(response.body.decode())
     except (UnicodeError, json.JSONDecodeError):
         raise ConfigError("The channel refused the send. رفضت القناة الإرسال.") from None
+    if (
+        unchanged_is_done and isinstance(data, dict)
+        and "message is not modified" in str(data.get("description", ""))
+    ):
+        return None  # it already says this
     if response.status >= 400 or not isinstance(data, dict) or not data.get("ok"):
         raise ConfigError("The channel refused the send. رفضت القناة الإرسال.")
-    try:
-        return str(data["result"]["message_id"])
-    except (KeyError, TypeError):
-        raise ConfigError("The channel refused the send. رفضت القناة الإرسال.") from None
+    return data.get("result")
 
 
 async def _reveal(vault, ctx: Context, ref: str) -> object:

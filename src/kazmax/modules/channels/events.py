@@ -1,0 +1,13 @@
+"""The event types this module writes to the outbox."""
+
+from __future__ import annotations
+
+from kazmax.kernel.i18n import Bilingual as B
+from kazmax.kernel.registry import Declaration
+
+EVENTS = (
+    Declaration(
+        "channel.card_not_cleared", B("A staff card still holds removed words",
+                                       "بطاقة موظفين ما زالت تحمل كلاما أُزيل"),
+    ),
+)

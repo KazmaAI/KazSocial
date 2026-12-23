@@ -7,3 +7,13 @@ belong to ``NetworkPort``, and this module does not implement that port.
 """
 
 from __future__ import annotations
+
+from kazmax.kernel.i18n import Bilingual
+from kazmax.modules.channels.ports import Capability, ChannelCapability
+
+#: What this adapter does with Slack. The desk replaces a card whose words are
+#: gone only when the app declares that it edits messages.
+CHANNEL_CAPABILITIES = (
+    ChannelCapability("slack.capability.buttons", Bilingual("Buttons", "أزرار"), Capability.BUTTONS),
+    ChannelCapability("slack.capability.edits", Bilingual("Message edits", "تعديل الرسائل"), Capability.EDITS),
+)
