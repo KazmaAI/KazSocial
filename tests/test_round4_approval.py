@@ -623,3 +623,34 @@ def test_a_switched_off_platform_does_not_hold_the_others(ready) -> None:
                 await call()
 
     run(scenario())
+
+
+# -- finding 23: the example leaves another installation's role alone ----------
+
+
+def test_the_first_reply_script_leaves_an_existing_role_alone(ready, tmp_path) -> None:
+    import subprocess
+    import sys
+    from pathlib import Path
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "first_reply.py"
+    owner = ready.migrator.config["secrets"]._values[repair._REF]
+    database = f"kazmax_test_first_{uuid4().hex[:8]}"
+    # The runtime role of the installation that is already on this server.
+    installed = ready.vault._values[repair._APP_REF]
+    with psycopg.connect(owner, autocommit=True) as admin:
+        admin.execute(f"create database {database}")
+        try:
+            dsn = tmp_path / "owner.dsn"
+            dsn.write_text(make_conninfo(owner, dbname=database), encoding="utf-8")
+            done = subprocess.run(
+                [sys.executable, "-X", "utf8", str(script), str(dsn)],
+                capture_output=True, check=False, timeout=300, cwd=tmp_path,
+            )
+            assert done.returncode == 0, done.stderr.decode("utf-8", "replace")[-3000:]
+            with psycopg.connect(installed):
+                pass  # its password still opens the database
+        finally:
+            admin.execute(f"drop database {database} with (force)")
