@@ -1259,10 +1259,14 @@ def test_a_timed_out_housekeeping_is_a_failure_and_retries_later() -> None:
         key = str(ctx.tenant_id)
         attempts = 0
         started = asyncio.Event()
+        # The run's own task, taken inside it: a 10 ms limit can pass before the
+        # pass returns, and the worker forgets a finished run.
+        runs: list[asyncio.Task] = []
 
         async def maintenance(given) -> int:
             nonlocal attempts
             attempts += 1
+            runs.append(asyncio.current_task())
             started.set()
             await asyncio.Event().wait()
             return 0
@@ -1272,7 +1276,8 @@ def test_a_timed_out_housekeeping_is_a_failure_and_retries_later() -> None:
             maintenance_timeout_s=0.01,
         )
         await asyncio.wait_for(worker.pass_once(), 5)
-        first = worker._housekeeping_tasks[key]
+        await asyncio.wait_for(started.wait(), 5)
+        first = runs[0]
         await asyncio.wait_for(first, 5)
         assert attempts == 1
         assert worker._housekeeping[key].failures == 1, "a timeout is not a failure"
@@ -1280,9 +1285,9 @@ def test_a_timed_out_housekeeping_is_a_failure_and_retries_later() -> None:
         started.clear()
         clock.advance(5)
         await asyncio.wait_for(worker.pass_once(), 5)
-        second = worker._housekeeping_tasks[key]
-        assert second is not first, "the retry reused the finished run"
         await asyncio.wait_for(started.wait(), 5)
+        second = runs[1]
+        assert second is not first, "the retry reused the finished run"
         await asyncio.wait_for(second, 5)
         assert attempts == 2
         assert worker._housekeeping[key].failures == 2
