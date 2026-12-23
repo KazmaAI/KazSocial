@@ -6,6 +6,7 @@ Real Postgres for the stores, through ``test_start.ready``. Content is made up.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -66,6 +67,10 @@ async def _setting(ready: SimpleNamespace, tenant: str, key: str, value: str) ->
         f"('{new_id()}', '{tenant}', '{key}', '{value}'::jsonb) "
         "on conflict (tenant_id, key) do update set value = excluded.value"
     )
+
+
+async def _value(ready: SimpleNamespace, ctx, sql: str, params=()):
+    return await ready.app.transaction(ctx, lambda session: session.fetch_value(sql, params))
 
 
 def _slack_registries():
@@ -163,11 +168,262 @@ async def _code_minutes(ready: SimpleNamespace) -> None:
 
 
 def test_no_channel_store_code_names_a_platform() -> None:
-    from pathlib import Path
-
     source = (
         Path(__file__).resolve().parents[1]
         / "src" / "kazmax" / "modules" / "channels" / "adapters" / "store_postgres.py"
     ).read_text(encoding="utf-8")
     assert "slack" not in source.lower()
     assert "link.code_minutes" in source
+
+
+# --- the Bluesky example counts its own rate limits -----------------------------
+
+_BSKY = Path(__file__).resolve().parents[1] / "examples" / "bluesky" / "kazmax_bluesky_network"
+_CLOCK = datetime(2026, 12, 23, 10, 7, 30, tzinfo=timezone.utc)
+
+
+class _Limits:
+    """Stands in for the adapter's module-scoped SettingReader."""
+
+    def __init__(self, values: dict[str, object]) -> None:
+        self.values = dict(values)
+
+    async def value(self, ctx, setting_id: str):
+        del ctx
+        if setting_id not in self.values:
+            from kazmax.kernel.i18n import Bilingual
+            from kazmax.modules.profiles.ports import SettingRefused
+
+            raise SettingRefused(
+                Bilingual("That setting is not declared.", "هذا الإعداد غير معلن."),
+                reason="setting_unknown",
+            )
+        return self.values[setting_id]
+
+
+class _Http:
+    """Stands in for HttpClientPort. Records the request; opens no socket."""
+
+    def __init__(self, body: bytes = b'{"external_id": "made-up-1"}', headers=None, status=200):
+        self.calls: list[object] = []
+        self.body = body
+        self.headers = dict(headers or {})
+        self.status = status
+
+    async def request(self, ctx, request):
+        del ctx
+        self.calls.append(request)
+        return SimpleNamespace(status=self.status, headers=self.headers, body=self.body)
+
+
+def _permit(ctx, account):
+    from kazmax.kernel.permit import Permit
+
+    issued = datetime.now(timezone.utc) - timedelta(seconds=5)
+    return Permit(  # type: ignore[arg-type]
+        id=uuid4(), tenant_id=ctx.tenant_id, action="conversations.reply",
+        network="bluesky.network", account=str(account), decision_id=uuid4(),
+        issued_at=issued, expires_at=issued + timedelta(seconds=25),
+    )
+
+
+def _adapter(http, limits, database, now=_CLOCK):
+    from kazmax_bluesky_network.adapters.network import BlueskyNetwork
+
+    return BlueskyNetwork({
+        "http": http, "base_url": "http://127.0.0.1", "allow_private": True,
+        "database": database, "settings": _Limits(limits), "now": lambda: now,
+    })
+
+
+async def _bluesky_schema(ready: SimpleNamespace) -> None:
+    exists = await ready.migrator.fetch_text(
+        "select to_regclass('public.bluesky_notes') is not null"
+    )
+    if exists not in ("t", "true"):
+        for name in ("0001_notes.sql", "0002_rate_counts.sql"):
+            await ready.migrator.execute(
+                (_BSKY / "migrations" / name).read_text(encoding="utf-8")
+            )
+    # The deployment grants the app role its access; this test setup does it here.
+    await ready.migrator.execute(
+        "grant select, insert, update, delete on bluesky_rate_counts, bluesky_notes to kazmax_app"
+    )
+
+
+async def _account(ready: SimpleNamespace, tenant: str, slug: str) -> str:
+    from kazmax.kernel.ids import new_id
+
+    workspace, account = new_id(), new_id()
+    await _tenant(ready, tenant, slug)
+    await ready.migrator.execute(
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', '{slug}', '{slug}', '{slug}') on conflict (id) do nothing"
+    )
+    await ready.migrator.execute(
+        "insert into conv_accounts "
+        "(id, tenant_id, workspace_id, network, external_id, handle, connected_at) values "
+        f"('{account}', '{tenant}', '{workspace}', 'bluesky.network', 'did:{slug}', "
+        f"'{slug}', now()) on conflict (id) do nothing"
+    )
+    return account
+
+
+def test_the_rate_limits_are_counted_in_the_database_for_every_one(ready: SimpleNamespace) -> None:
+    run(_counted(ready))
+
+
+async def _counted(ready: SimpleNamespace) -> None:
+    from kazmax_bluesky_network.ports import RateLimited
+
+    await _bluesky_schema(ready)
+    tenant = "00000000-0000-7000-8000-00000000e401"
+    ctx = _ctx(tenant)
+    account = await _account(ready, tenant, "counted")
+    content = SimpleNamespace(text="hello", extras={})
+    limits = {
+        "bluesky.write.points_per_hour": 5,
+        "bluesky.write.points_per_day": 35000,
+        "bluesky.api.requests_per_5_min": 3000,
+    }
+    first_http, second_http = _Http(), _Http()
+    first = _adapter(first_http, limits, ready.app)
+    second = _adapter(second_http, limits, ready.app)
+    await first.reply(ctx, _permit(ctx, account), account, "note-1", content)
+    assert len(first_http.calls) == 1
+    # Another adapter, with nothing in memory, sees the same count.
+    with pytest.raises(RateLimited) as caught:
+        await second.reply(ctx, _permit(ctx, account), account, "note-2", content)
+    assert second_http.calls == [], "the request left after the refusal"
+    assert caught.value.retry_at == _CLOCK.replace(minute=0, second=0) + timedelta(hours=1)
+    used = await _value(
+        ready, ctx,
+        "select used from bluesky_rate_counts where bucket = 'points_hour'",
+    )
+    assert str(used) == "3", "a refused request was counted, or the first was not"
+
+    # Requests are counted too, one per call, and refused in their own window.
+    tight = dict(limits, **{"bluesky.api.requests_per_5_min": 1})
+    request_http = _Http(body=b'{"items": [], "cursor": ""}')
+    polling = _adapter(request_http, tight, ready.app)
+    polled = await _account(ready, tenant, "counted-poll")
+    await polling.fetch_new(ctx, polled, None)
+    with pytest.raises(RateLimited) as caught:
+        await polling.fetch_new(ctx, polled, None)
+    assert len(request_http.calls) == 1
+    assert caught.value.retry_at == _CLOCK.replace(minute=5, second=0) + timedelta(minutes=5)
+
+
+def test_the_platforms_own_headers_win_when_stricter(ready: SimpleNamespace) -> None:
+    run(_headers(ready))
+
+
+async def _headers(ready: SimpleNamespace) -> None:
+    from kazmax_bluesky_network.ports import RateLimited
+
+    await _bluesky_schema(ready)
+    tenant = "00000000-0000-7000-8000-00000000e402"
+    ctx = _ctx(tenant)
+    account = await _account(ready, tenant, "headers")
+    content = SimpleNamespace(text="hello", extras={})
+    limits = {
+        "bluesky.write.points_per_hour": 5000,
+        "bluesky.write.points_per_day": 35000,
+        "bluesky.api.requests_per_5_min": 3000,
+    }
+    reset = int(_CLOCK.timestamp()) + 120
+    http = _Http(headers={
+        "ratelimit-policy": "3000;w=300", "ratelimit-limit": "3000",
+        "ratelimit-remaining": "0", "ratelimit-reset": str(reset),
+    })
+    adapter = _adapter(http, limits, ready.app)
+    await adapter.reply(ctx, _permit(ctx, account), account, "note-1", content)
+    assert len(http.calls) == 1
+    with pytest.raises(RateLimited) as caught:
+        await adapter.reply(ctx, _permit(ctx, account), account, "note-2", content)
+    assert len(http.calls) == 1, "a request left while the platform said none remained"
+    assert caught.value.retry_at == datetime.fromtimestamp(reset, timezone.utc)
+
+    # A stated remaining count lowers the cap: one more fits, the next does not.
+    tenant_b = "00000000-0000-7000-8000-00000000e403"
+    ctx_b = _ctx(tenant_b)
+    account_b = await _account(ready, tenant_b, "headers-b")
+    http_b = _Http(headers={
+        "ratelimit-policy": "3000;w=300", "ratelimit-remaining": "1",
+    })
+    adapter_b = _adapter(http_b, limits, ready.app)
+    await adapter_b.reply(ctx_b, _permit(ctx_b, account_b), account_b, "note-1", content)
+    await adapter_b.reply(ctx_b, _permit(ctx_b, account_b), account_b, "note-2", content)
+    with pytest.raises(RateLimited):
+        await adapter_b.reply(ctx_b, _permit(ctx_b, account_b), account_b, "note-3", content)
+    assert len(http_b.calls) == 2
+
+
+def test_a_count_or_limit_that_cannot_be_read_refuses_the_send(ready: SimpleNamespace) -> None:
+    run(_unreadable(ready))
+
+
+async def _unreadable(ready: SimpleNamespace) -> None:
+    from kazmax.modules.profiles.ports import SettingRefused
+
+    await _bluesky_schema(ready)
+    tenant = "00000000-0000-7000-8000-00000000e404"
+    ctx = _ctx(tenant)
+    account = await _account(ready, tenant, "unreadable")
+    content = SimpleNamespace(text="hello", extras={})
+    good = {
+        "bluesky.write.points_per_hour": 5000,
+        "bluesky.write.points_per_day": 35000,
+        "bluesky.api.requests_per_5_min": 3000,
+    }
+
+    class _Unreadable:
+        async def transaction(self, ctx, work):
+            del ctx, work
+            raise RuntimeError("the counts cannot be read")
+
+    http = _Http()
+    with pytest.raises(RuntimeError):
+        await _adapter(http, good, _Unreadable()).reply(
+            ctx, _permit(ctx, account), account, "note-1", content,
+        )
+    assert http.calls == [], "the request left without a readable count"
+
+    class _NoLimit(_Limits):
+        async def value(self, ctx, setting_id: str):
+            del ctx, setting_id
+            from kazmax.kernel.i18n import Bilingual
+
+            raise SettingRefused(
+                Bilingual("It could not be read.", "تعذّرت قراءته."),
+                reason="setting_unreadable",
+            )
+
+    http = _Http()
+    from kazmax_bluesky_network.adapters.network import BlueskyNetwork
+
+    adapter = BlueskyNetwork({
+        "http": http, "base_url": "http://127.0.0.1", "allow_private": True,
+        "database": ready.app, "settings": _NoLimit({}), "now": lambda: _CLOCK,
+    })
+    with pytest.raises(SettingRefused):
+        await adapter.reply(ctx, _permit(ctx, account), account, "note-1", content)
+    assert http.calls == [], "the request left without a readable limit"
+
+
+def test_the_rate_table_is_tenant_bound_with_forced_row_security(ready: SimpleNamespace) -> None:
+    run(_rate_table(ready))
+
+
+async def _rate_table(ready: SimpleNamespace) -> None:
+    await _bluesky_schema(ready)
+    row = await ready.migrator.fetch_text(
+        "select relrowsecurity::text || ' ' || relforcerowsecurity::text "
+        "from pg_class where relname = 'bluesky_rate_counts'"
+    )
+    assert row == "true true", row
+    column = await ready.migrator.fetch_text(
+        "select is_nullable from information_schema.columns "
+        "where table_name = 'bluesky_rate_counts' and column_name = 'tenant_id'"
+    )
+    assert column == "NO"

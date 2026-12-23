@@ -96,7 +96,9 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         """Poll the simulator at ``base_url``. No simulator means this stays unwired."""
         if ctx is None or account_id is None:
             self._not_wired()
-        payload = await _call(self, ctx, "GET", "/notifications", None, cursor)
+        payload = await _call(
+            self, ctx, "GET", "/notifications", None, cursor, account_id=account_id,
+        )
         if payload is None:
             self._not_wired()
         from datetime import datetime, timezone
@@ -158,7 +160,9 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
             "text": getattr(content, "text", ""),
             "in_reply_to": str(in_reply_to_external_id or ""),
         }).encode()
-        payload = await _call(self, ctx, "POST", "/reply", body, None)
+        payload = await _call(
+            self, ctx, "POST", "/reply", body, None, account_id=account_id, points=3,
+        )
         if payload is None or not payload.get("external_id"):
             self._not_wired()
         external = str(payload["external_id"])
@@ -201,17 +205,28 @@ def _covers(ctx, permit, account_id) -> bool:
     )
 
 
-async def _call(adapter, ctx, method: str, path: str, body: bytes | None, cursor):
-    """One request to the simulator. None when this adapter has no address."""
+async def _call(
+    adapter, ctx, method: str, path: str, body: bytes | None, cursor,
+    *, account_id=None, points: int = 0,
+):
+    """One request to the simulator. None when this adapter has no address.
+
+    With an account and a database, the request is counted against the
+    platform's rate limits before it leaves, and the platform's own headers
+    are recorded after it. A count that cannot be read refuses the send.
+    """
     import json
     from urllib.parse import urlsplit
 
     from kazmax.modules.security.ports import OutboundRequest
+    from kazmax_bluesky_network import limits
 
     client = adapter.config.get("http")
     base = str(adapter.config.get("base_url") or "").rstrip("/")
     if client is None or not base:
         return None
+    if account_id is not None:
+        await limits.claim(adapter, ctx, account_id, points)
     parsed = urlsplit(base)
     url = f"{base}{path}"
     if cursor:
@@ -221,11 +236,20 @@ async def _call(adapter, ctx, method: str, path: str, body: bytes | None, cursor
         allow_http=parsed.scheme == "http",
         allow_private=bool(adapter.config.get("allow_private", False)),
     ))
+    blocked = None
+    if account_id is not None:
+        blocked = await limits.absorb(adapter, ctx, account_id, getattr(response, "headers", {}))
+    status = getattr(response, "status", 200)
+    if status == 429:
+        from kazmax_bluesky_network.ports import RateLimited
+
+        retry = blocked or limits.now_of(adapter) + limits.WINDOWS["requests_5_min"]
+        raise RateLimited(retry)
     try:
         payload = json.loads(response.body.decode())
     except (AttributeError, UnicodeError, ValueError, RecursionError):
         return None
-    if not isinstance(payload, dict) or getattr(response, "status", 200) >= 400:
+    if not isinstance(payload, dict) or status >= 400:
         return None
     return payload
 

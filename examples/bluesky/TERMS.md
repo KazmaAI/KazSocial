@@ -85,3 +85,14 @@ These were read. They are not floors.
 ## Settings
 
 Each maximum is a number from the pages above. The profile sets the same number, which is not past the maximum. A profile cannot raise it. No post-length setting exists, because no page stated a maximum.
+
+## Rate limits counted
+
+Re-read on 23 December 2026 at https://bsky.network/docs/rate-limits/, the
+page https://docs.bsky.app/docs/advanced-guides/rate-limits redirects to.
+The numbers are unchanged from 17 December: 5000 write points an hour and
+35000 a day per account (CREATE 3, UPDATE 2, DELETE 1), 3000 API requests
+per 5 minutes per IP, and 30 createSession per 5 minutes and 300 a day per
+account. Responses carry IETF rate-limit headers
+(draft-polli-ratelimit-headers-02) and a crossed limit is usually HTTP 429.
+`limits.py` counts requests in the database and obeys a stricter header.
