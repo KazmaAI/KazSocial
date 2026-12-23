@@ -154,7 +154,7 @@ kb_documents = "title=org source_kind=org format=org source_item_id=id source_ur
 kb_sources = "kind=code uri=org include=org exclude=org cursor=id last_error_code=error"
 kb_sync_runs = "status=code cursor_before=id cursor_after=id error_code=error"
 kb_vectors = "model=org embedding=org"
-kill_switches = "scope=code reason=org via=code"
+kill_switches = "scope=code reason=org via=code action=code"
 leases = "name=id holder=id"
 legal_holds = "name=org reason=org case_ref=id data_classes=org subject_kind=org subject_key_hash=digest release_reason=org"
 mcp_servers = "name=org transport=org url=org command=org allowed_tools=org default_tier=org"
