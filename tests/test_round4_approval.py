@@ -129,3 +129,102 @@ def test_a_setting_that_cannot_be_read_never_sends_a_zero_vote_approval(ready) -
         assert world.sender.sent == []
 
     run(scenario())
+
+
+# -- finding 3: the runtime's role is changed whole or not at all -------------
+
+_OWNER_TABLES = ("users", "user_identities", "user_credentials", "user_sessions")
+
+
+class _Interrupted:
+    """The migrator, failing right after the statement that grants every table."""
+
+    def __init__(self, migrator) -> None:
+        self._migrator = migrator
+
+    async def fetch_text(self, sql):
+        return await self._migrator.fetch_text(sql)
+
+    async def execute(self, sql):
+        grant = "grant select, insert, update, delete on all tables in schema public to "
+        at = sql.find(grant)
+        if at >= 0:
+            end = sql.find(";", at)
+            end = len(sql) if end < 0 else end
+            sql = f"{sql[:end]};\nselect 1/0{sql[end:]}"
+        await self._migrator.execute(sql)
+
+
+async def _rights(migrator, name: str) -> str:
+    """Every table right the role has in effect, and whether it may use the schema."""
+    return await migrator.fetch_text(
+        "select coalesce(string_agg(c.relname || ':' || p.wanted, ',' order by 1), '') "
+        "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "cross join (values ('select'), ('insert'), ('update'), ('delete'), ('truncate')) "
+        "as p(wanted) where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm') "
+        f"and has_table_privilege('{name}', c.oid, p.wanted)"
+    )
+
+
+async def _role_exists(migrator, name: str) -> bool:
+    return await migrator.fetch_text(
+        f"select count(*) from pg_roles where rolname = '{name}'") == "1"
+
+
+def test_an_interrupted_role_change_leaves_nothing_behind(ready) -> None:
+    from kazmax.composition import prepare_runtime_role
+    from kazmax.kernel.errors import ConfigError
+
+    async def scenario() -> None:
+        name = "role_cut_new"
+        with pytest.raises(ConfigError):
+            await prepare_runtime_role(_Interrupted(ready.migrator.migrator), name, "made-up-pass")
+        assert not await _role_exists(ready.migrator, name)
+
+        name = "role_cut_upgrade"
+        await prepare_runtime_role(ready.migrator.migrator, name, "made-up-pass")
+        before = await _rights(ready.migrator, name)
+        with pytest.raises(ConfigError):
+            await prepare_runtime_role(_Interrupted(ready.migrator.migrator), name, "made-up-pass")
+        assert await _rights(ready.migrator, name) == before
+        for table in _OWNER_TABLES:
+            assert f"{table}:" not in before
+
+    run(scenario())
+
+
+def test_a_prepared_role_holds_exactly_the_narrow_rights(ready) -> None:
+    from kazmax.composition import prepare_runtime_role
+
+    async def scenario() -> None:
+        name = "role_exact"
+        await prepare_runtime_role(ready.migrator.migrator, name, "made-up-pass")
+        expected = await ready.migrator.fetch_text(
+            "select coalesce(string_agg(c.relname || ':' || p.wanted, ',' order by 1), '') "
+            "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+            "cross join (values ('select'), ('insert'), ('update'), ('delete')) as p(wanted) "
+            "where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm') "
+            "and c.relname not in ('users', 'user_identities', 'user_credentials', "
+            "'user_sessions') and (p.wanted = 'select' or c.relkind in ('v', 'm') or exists ("
+            "select 1 from pg_attribute a where a.attrelid = c.oid "
+            "and a.attname = 'tenant_id' and not a.attisdropped))"
+        )
+        assert await _rights(ready.migrator, name) == expected
+
+    run(scenario())
+
+
+def test_a_role_that_would_still_reach_sign_ins_is_refused_unchanged(ready) -> None:
+    from kazmax.composition import prepare_runtime_role
+    from kazmax.kernel.errors import ConfigError
+
+    async def scenario() -> None:
+        name = "role_reads_all"
+        await ready.migrator.execute(
+            f"create role {name} nologin;\ngrant pg_read_all_data to {name}")
+        with pytest.raises(ConfigError):
+            await prepare_runtime_role(ready.migrator.migrator, name, "made-up-pass")
+        assert await ready.migrator.fetch_text(
+            f"select rolcanlogin from pg_roles where rolname = '{name}'") == "f"
+
+    run(scenario())

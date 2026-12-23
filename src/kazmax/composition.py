@@ -218,6 +218,26 @@ def _no_shared_writes(name: str) -> str:
     )
 
 
+def _still_narrow(name: str) -> str:
+    """Fail when the role would still reach what it must not.
+
+    A revoke takes back only what was granted to the role itself. A right it
+    holds through another role stays, so the rights in effect are asked.
+    """
+    owner_only = ", ".join(f"'{table.strip()}'" for table in _OWNER_ONLY.split(","))
+    return (
+        "do $$ begin if exists ("
+        "select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "where n.nspname = 'public' and c.relkind in ('r', 'p') and ("
+        f"(c.relname in ({owner_only}) and has_table_privilege('{name}', c.oid, "
+        "'select, insert, update, delete, truncate')) or (not exists ("
+        "select 1 from pg_attribute a where a.attrelid = c.oid "
+        "and a.attname = 'tenant_id' and not a.attisdropped) "
+        f"and has_table_privilege('{name}', c.oid, 'insert, update, delete, truncate')))) "
+        "then raise exception 'the runtime role reaches too much'; end if; end $$"
+    )
+
+
 async def prepare_runtime_role(migrations: object, name: str, password: str) -> None:
     """Create, or update, the database role the runtime connects as.
 
@@ -227,7 +247,8 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     after an upgrade. A table that belongs to no organisation it may only read,
     and it has no right at all on users, their identities, credentials and
     sessions: identity reaches them through narrow functions. The owner and a
-    superuser are never turned into it.
+    superuser are never turned into it. The whole change is one transaction, and
+    a role that would still reach those tables through another role is refused.
 
     Refusals carry no statement: a statement here holds the password.
     """
@@ -261,19 +282,26 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     attributes = (
         "" if state == "role" and superuser != "t" else " nosuperuser nobypassrls"
     )
+    # One transaction: the grant on every table is never seen without what takes
+    # the shared and the owner's tables back, and a change that stops in the
+    # middle leaves the role as it was.
+    statements = (
+        "begin",
+        f"{change} role {name} login password {quoted}{attributes}",
+        f"grant usage on schema public to {name}",
+        f"grant select, insert, update, delete on all tables in schema public to {name}",
+        f"grant execute on all functions in schema public to {name}",
+        _no_shared_writes(name),
+        f"revoke all on {_OWNER_ONLY} from {name}",
+        _still_narrow(name),
+        "commit",
+    )
     try:
-        for statement in (
-            f"{change} role {name} login password {quoted}{attributes}",
-            f"grant usage on schema public to {name}",
-            f"grant select, insert, update, delete on all tables in schema public to {name}",
-            f"grant execute on all functions in schema public to {name}",
-            _no_shared_writes(name),
-            f"revoke all on {_OWNER_ONLY} from {name}",
-        ):
-            await migrations.execute(statement)
+        await migrations.execute(";\n".join(statements))
     except Exception:
         raise ConfigError(
-            "The runtime's role could not be prepared. تعذر إعداد دور وقت التشغيل."
+            "The runtime's role could not be prepared, and nothing was changed. "
+            "تعذر إعداد دور وقت التشغيل، ولم يتغير شيء."
         ) from None
 
 
