@@ -490,11 +490,13 @@ class RuntimeWorker:
         organisation, is raised: its unit then takes nothing in.
         """
         try:
-            # It sends too, so it has the deadline one intake item has.
-            done = int(await asyncio.wait_for(
-                resume(organisation.ctx),
-                getattr(self._host, "item_deadline_s", None) or ITEM_DEADLINE_S,
-            ) or 0)
+            # It sends too, so it has the deadline one intake item has, unless
+            # each of its sends has its own: ending it would end them all.
+            deadline = (
+                None if hasattr(self._flows, "item_deadline_s")
+                else getattr(self._host, "item_deadline_s", None) or ITEM_DEADLINE_S
+            )
+            done = int(await asyncio.wait_for(resume(organisation.ctx), deadline) or 0)
         except KillSwitchEngaged as exc:
             if exc.scope in _WHOLE_SCOPES:
                 raise

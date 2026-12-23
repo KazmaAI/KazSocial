@@ -659,6 +659,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     host = Host(
         registry, store, flow, effects, clock=needs.clock, wake=wake, routes=tenant_routes,
     )
+    # One send has the same time whether a message or an approval started it.
+    flow.item_deadline_s = host.item_deadline_s
     maintenance = PrivateTextService(store)
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,

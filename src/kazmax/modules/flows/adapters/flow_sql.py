@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from uuid import UUID
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.kernel.ids import new_id
@@ -694,5 +695,28 @@ async def apply_reconciliation(
         if touched is not None:
             touched.extend(item["interaction_id"] for item in runs)
         return _effect(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def due_completions(adapter, ctx) -> list[tuple[UUID, str | None]]:
+    """Each due approval completion with the account it sends from, oldest first.
+
+    The account is None when the event names no stored interaction.
+    """
+
+    async def work(session):
+        rows = await session.fetch_all(
+            "with due as (select id, subject_id, place "
+            "from kazmax_due_approval_completions(%s) "
+            "with ordinality as listed(id, subject_id, place)) "
+            "select id, kazmax_account_of_interaction(%s, subject_id) as account_id "
+            "from due order by place",
+            (ctx.tenant_id, ctx.tenant_id),
+        )
+        return [
+            (row["id"], None if row["account_id"] is None else str(row["account_id"]))
+            for row in rows
+        ]
 
     return await _db(adapter).transaction(ctx, work)

@@ -6,24 +6,44 @@ and puts several accounts in one body, as some platforms do.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
 import re
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 
 from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.ids import WorkspaceId, new_id
 from kazmax.modules.conversations.ports import (
     AccountStatus,
+    ConnectedAccount,
+    ConnectedAccountId,
+    Draft,
+    DraftId,
+    DraftState,
+    DraftVersion,
+    IntakeCursor,
+    IntakeReceive,
+    Interaction,
+    InteractionId,
+    NetworkId,
+    NetworkPerson,
+    NetworkPersonId,
     ReceivedInteraction,
+    ReplyWindow,
+    Visibility,
     challenge_secret,
     webhook_secret,
 )
 from kazmax.modules.runtime.services.host import Host
+from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.security.ports import SecretValue
 from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 from kazmax.modules.storage.ports import RouteKind
@@ -365,5 +385,221 @@ def test_the_built_runtime_takes_a_webhook(ready) -> None:
     async def body() -> None:
         answer = await runtime.host.receive_webhook("no-such-key", "POST", {}, {}, b"{}")
         assert answer.status == 401
+
+    run(body())
+
+
+# -- G: approvals of different accounts do not wait for each other ------------
+
+
+async def _also(world, *, account_id=None, person_id=None, label: str):
+    """One more approved reply in the same organisation: another account, or the same one."""
+    now = datetime.now(timezone.utc)
+    store = world.store
+    if account_id is None:
+        account_id = await store.save_account(world.ctx, ConnectedAccount(
+            id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(world.workspace)),
+            network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+            status=AccountStatus.CONNECTED, connected_at=now, reply_window=ReplyWindow.NONE,
+        ))
+        person_id = None
+    if person_id is None:
+        person_id = await store.upsert_person(world.ctx, NetworkPerson(
+            id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+            external_user_id=f"person-{label}", handle=label, first_seen=now, last_seen=now,
+        ))
+    interaction = Interaction(
+        id=InteractionId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id=f"post-{label}",
+        visibility=Visibility.PUBLIC, occurred_at=now, received_at=now, person_id=person_id,
+        text="hello", language="en",
+    )
+    await store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream=f"s-{label}",
+        receive_via=IntakeReceive.POLLING, cursor=label, last_polled_at=now,
+    ), (interaction,))
+    draft_id = DraftId(new_id())
+    await store.create_draft(world.ctx, Draft(
+        id=draft_id, account_id=account_id, action=world.action,
+        state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
+    ), DraftVersion(
+        id=new_id(), draft_id=draft_id, number=1, text=f"Wording {label}.", language="en",
+        written_at=now, by_agent=True,
+    ))
+    other = SimpleNamespace(**vars(world))
+    other.account_id, other.person_id, other.interaction = account_id, person_id, interaction
+    other.draft_id, other.label = draft_id, label
+    return other
+
+
+async def _approved(world):
+    """A waiting run whose request a reviewer approved."""
+    parts = await repair._matrix_waiting(world)
+    await repair._matrix_approve(world, parts.request)
+    return parts.waiting
+
+
+class _Held(repair._MatrixSender):
+    """The platform does not answer the replies named in ``held`` until released."""
+
+    def __init__(self, floors) -> None:
+        super().__init__(floors)
+        self.held: set[str] = set()
+        self.release = asyncio.Event()
+        self.started: list[str] = []
+
+    async def reply(self, ctx, permit, account_id, in_reply_to, content):
+        self.started.append(content.text)
+        if content.text in self.held:
+            await self.release.wait()
+        return await super().reply(ctx, permit, account_id, in_reply_to, content)
+
+
+async def _held_world(ready, label: str):
+    world = await repair._matrix_world(ready, label=label)
+    sender = _Held(world.sender._floors)
+    world.sender = world.flows._network = world.governor._network = sender
+    return world
+
+
+async def _until(condition, seconds: float = 20.0) -> None:
+    async def wait():
+        while not condition():
+            await asyncio.sleep(0.05)
+
+    await asyncio.wait_for(wait(), seconds)
+
+
+def test_a_hanging_approved_send_delays_no_other_account(ready) -> None:
+    async def body() -> None:
+        world = await _held_world(ready, "hang")
+        world.sender.held = {"First wording."}
+        await _approved(world)
+        behind = await _also(world, account_id=world.account_id, label="same-account")
+        await _approved(behind)
+        await _approved(await _also(world, label="other-account"))
+        resume = asyncio.create_task(world.flows._resume_completed(world.ctx))
+        try:
+            await _until(lambda: "Wording other-account." in world.sender.sent)
+            # Approved while the first still hangs: picked up without waiting for it.
+            await _approved(await _also(world, label="later-account"))
+            await _until(lambda: "Wording later-account." in world.sender.sent)
+            # The hanging account keeps its order: its next one has not started.
+            assert "Wording same-account." not in world.sender.started
+        finally:
+            world.sender.release.set()
+        assert await resume == 4
+        sent = world.sender.sent
+        assert sent.index("First wording.") < sent.index("Wording same-account.")
+        assert sorted(sent) == sorted(set(sent)) and len(sent) == 4
+
+    run(body())
+
+
+def test_a_send_past_its_deadline_cancels_no_other(ready) -> None:
+    async def body() -> None:
+        world = await _held_world(ready, "deadline")
+        world.sender.held = {"First wording."}
+        world.flows.item_deadline_s = 3.0
+        await _approved(world)
+        await _approved(await _also(world, label="beside"))
+        assert await asyncio.wait_for(world.flows._resume_completed(world.ctx), 40) == 1
+        assert world.sender.sent == ["Wording beside."]
+
+    run(body())
+
+
+def test_one_failed_approval_cancels_no_send_under_way(ready, monkeypatch) -> None:
+    async def body() -> None:
+        world = await _held_world(ready, "fault")
+        await _approved(world)
+        other = await _also(world, label="under-way")
+        await _approved(other)
+        world.sender.held = {"Wording under-way."}
+        apply = world.flows._apply_completion
+        failed = asyncio.Event()
+
+        async def fails_for_one(ctx, event):
+            if str(world.interaction.id) in str(event["payload"]):
+                await _until(lambda: world.sender.started)
+                failed.set()
+                raise RuntimeError("made-up fault")
+            return await apply(ctx, event)
+
+        monkeypatch.setattr(world.flows, "_apply_completion", fails_for_one)
+        resume = asyncio.create_task(world.flows._resume_completed(world.ctx))
+        await asyncio.wait_for(failed.wait(), 20)
+        await asyncio.sleep(0.3)
+        assert not resume.done()
+        world.sender.release.set()
+        with pytest.raises(RuntimeError):
+            await resume
+        assert world.sender.sent == ["Wording under-way."]
+
+    run(body())
+
+
+def test_cards_that_hang_delay_no_other_accounts_approval(ready, monkeypatch) -> None:
+    async def body() -> None:
+        world = await _held_world(ready, "cards")
+        stuck = await repair._matrix_waiting(world)
+        await ready.migrator.execute(
+            f"update flow_runs set cards_sent_at = null where id = '{stuck.waiting.id}'")
+        await _approved(await _also(world, label="not-stuck"))
+        release = asyncio.Event()
+
+        async def hangs(ctx, waiting):
+            await release.wait()
+            return True
+
+        monkeypatch.setattr(world.flows, "_drain_card", hangs)
+        resume = asyncio.create_task(world.flows._resume_completed(world.ctx))
+        try:
+            await _until(lambda: "Wording not-stuck." in world.sender.sent)
+        finally:
+            release.set()
+        assert await resume == 1
+
+    run(body())
+
+
+def test_no_more_run_at_once_than_the_pool_serves(ready, monkeypatch) -> None:
+    async def body() -> None:
+        world = await _held_world(ready, "bound")
+        await _approved(world)
+        for number in range(3):
+            await _approved(await _also(world, label=f"bound-{number}"))
+        world.sender.held = {"First wording.", *(f"Wording bound-{n}." for n in range(3))}
+        monkeypatch.setattr(type(ready.app), "pool_limit", property(lambda self: 3))
+        resume = asyncio.create_task(world.flows._resume_completed(world.ctx))
+        try:
+            await _until(lambda: len(world.sender.started) == 2)
+            await asyncio.sleep(2.5)
+            assert len(world.sender.started) == 2
+        finally:
+            world.sender.release.set()
+        assert await resume == 4
+
+    run(body())
+
+
+def test_the_worker_does_not_end_a_resume_that_bounds_its_own_sends(ready) -> None:
+    class _Flows(repair._Flows):
+        item_deadline_s = 0.1
+        ended = False
+
+        async def _resume_completed(self, ctx) -> int:
+            await asyncio.sleep(0.5)
+            self.ended = True
+            return 1
+
+    async def body() -> None:
+        ctx, store = await inbound._org(ready)
+        flows = _Flows()
+        host = Host(inbound._Routes(inbound._Net(), "polling"), store, flows,
+                    item_deadline_s=0.1)
+        worker = RuntimeWorker(host, flows, organisations=(ctx,))
+        await worker.pass_once()
+        assert flows.ended
 
     run(body())

@@ -31,3 +31,26 @@ secret. The core hands it to the one `accept_challenge` call, read with
 secret's previous value is accepted as the signing secret's is.
 
 **Not done.** The shipped platform stubs still return None.
+
+## G. Approvals waited for each other
+
+**What was wrong.** One resume handled an organisation's approvals and cards in
+turn, so one platform's hanging send delayed every other approved reply up to
+the item deadline, and that deadline ended the whole resume.
+
+**What holds now.** `FlowService._resume_completed` runs different accounts at
+once, at most one less than the database pool's limit for one organisation. One
+account's cards and completions run one at a time, oldest first. An event is
+leased only when it is about to run (events 0009, conversations 0024). Each send and each run's
+cards have the deadline one intake item has; the worker no longer ends the
+resume. A failure starts nothing more for its account, cancels nothing, and is
+raised when the others are done. While a send is under way, newly due work is
+looked for every second. A switch over the whole organisation starts nothing
+more.
+
+Changed test: `test_could_not_tell.py` names the reads where they are now made,
+and decides the new one (`kazmax_due_approval_completions`) as a gate.
+
+**Not done.** As many hanging accounts as the bound still make the others wait
+for a deadline. Two processes may run two approvals of one account at once, as
+before. At most 1000 due completions are seen at a time.

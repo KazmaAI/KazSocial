@@ -98,6 +98,15 @@ _DESK_CLOSED = "channels.desk"
 #: The longest wait between two attempts of a card that faulted.
 _CARD_RETRY_MAX_S = 3600.0
 
+#: The longest one approval's send, or one run's cards, may take.
+_COMPLETION_DEADLINE_S = 300.0
+#: While one of them is under way, what else is due is looked for this often.
+_LOOK_AGAIN_S = 1.0
+#: How many run at once when the database names no pool limit.
+_AT_ONCE = 4
+#: A stop switch of one of these scopes ends the starting of anything new.
+_EVERYTHING = ("tenant", "suspended", "unknown")
+
 
 def _now() -> datetime:
     """The clock of the card retry. A test replaces it."""
@@ -336,6 +345,10 @@ _REVOKED = {
 
 class FlowService:
     """Creates flows and runs the ones that match. Nothing here is wired."""
+
+    #: The longest one approved send, or one run's cards, may take. The resume
+    #: itself has no deadline: ending it would end the others under way.
+    item_deadline_s = _COMPLETION_DEADLINE_S
 
     def __init__(
         self, store: FlowStorePort, conversations: ConversationStorePort | None = None,
@@ -1154,39 +1167,120 @@ class FlowService:
         waiting run is the durable record: it names its request and whether
         its cards were sent, and each card's journal key is the request and the
         link, so a card sent before the crash is not sent again.
+
+        Different accounts do not wait for each other. One account's cards and
+        completions run one at a time, oldest first, and at most as many
+        accounts at once as the database pool serves. Each has its own
+        deadline, and the failure of one cancels no other: it is raised when
+        the others are done. While one is under way, newly due work of other
+        accounts is picked up.
         """
         if not await self._active(ctx):
             return 0
         database = flow_sql._db(self._store)
+        limit = getattr(database, "pool_limit", None)
+        limit = max(1, limit - 1) if isinstance(limit, int) and limit > 0 else _AT_ONCE
 
         async def expire(session):
             await session.execute(
                 "select kazmax_expire_due_approvals(%s)", (ctx.tenant_id,),
             )
 
-        await database.transaction(ctx, expire)
-        await self._record_due_executions(ctx, database)
-        await self._drain_cards(ctx)
+        running: dict[asyncio.Task, str] = {}
+        #: Accounts this call starts nothing more for, and what it already ran.
+        halted: set[str] = set()
+        ran: set = set()
+        failures: list[BaseException] = []
         done = 0
-        while done < 50:
-            event = await self._lease_completion(ctx, database)
-            if event is None:
-                return done
-            try:
-                if event.get("exhausted"):
-                    await self._fail_completion(ctx, database, event)
-                    done += 1
-                elif await self._apply_completion(ctx, event):
-                    await self._dispatch_completion(ctx, database, event["id"])
-                    done += 1
-            except Exception as exc:
-                if not could_not_tell(exc):
-                    raise
-                logger.warning("An approval completion could not be read: %s", type(exc).__name__)
-                await self._defer_completion(
-                    ctx, database, event["id"], getattr(exc, "not_before", None),
+        stopped = False
+
+        async def look() -> None:
+            await database.transaction(ctx, expire)
+            await self._record_due_executions(ctx, database)
+            cards: dict[str, list] = {}
+            for waiting in await self._store.waiting_runs_without_cards(ctx, now=_now()):
+                if waiting.id not in ran:
+                    cards.setdefault(str(waiting.account_id), []).append(waiting)
+            for account, waiting in cards.items():
+                if len(running) < limit and account not in halted | set(running.values()):
+                    ran.update(item.id for item in waiting)
+                    running[asyncio.create_task(self._cards_of(ctx, waiting))] = account
+            for event_id, account in await flow_sql.due_completions(self._store, ctx):
+                if len(running) >= limit:
+                    return
+                account = account or str(event_id)
+                if event_id in ran or account in halted | set(running.values()):
+                    continue
+                ran.add(event_id)
+                running[asyncio.create_task(
+                    self._complete(ctx, database, event_id))] = account
+
+        try:
+            while True:
+                if not stopped:
+                    try:
+                        await asyncio.wait_for(look(), self.item_deadline_s)
+                    except Exception as exc:  # what is under way is not cut off
+                        failures.append(exc)
+                        stopped = True
+                if not running:
+                    break
+                finished, _ = await asyncio.wait(
+                    running, timeout=_LOOK_AGAIN_S, return_when=asyncio.FIRST_COMPLETED,
                 )
+                for task in finished:
+                    account = running.pop(task)
+                    try:
+                        done += int(await task)
+                    except TimeoutError:
+                        halted.add(account)
+                        logger.warning("An approved send ran past its deadline.")
+                    except KillSwitchEngaged as exc:
+                        halted.add(account)
+                        failures.append(exc)
+                        stopped = stopped or exc.scope in _EVERYTHING
+                    except Exception as exc:
+                        halted.add(account)
+                        failures.append(exc)
+        except asyncio.CancelledError:
+            for task in running:
+                task.cancel()
+            await asyncio.gather(*running, return_exceptions=True)
+            raise
+        if failures:
+            # A switch over everything says more than one account's fault.
+            raise next(
+                (exc for exc in failures
+                 if isinstance(exc, KillSwitchEngaged) and exc.scope in _EVERYTHING),
+                failures[0],
+            )
         return done
+
+    async def _complete(self, ctx, database, event_id) -> int:
+        """Lease and handle one due completion, within its deadline. 1 when handled."""
+        return await asyncio.wait_for(
+            self._complete_leased(ctx, database, event_id), self.item_deadline_s,
+        )
+
+    async def _complete_leased(self, ctx, database, event_id) -> int:
+        event = await self._lease_completion(ctx, database, event_id)
+        if event is None:
+            return 0
+        try:
+            if event.get("exhausted"):
+                await self._fail_completion(ctx, database, event)
+                return 1
+            if await self._apply_completion(ctx, event):
+                await self._dispatch_completion(ctx, database, event["id"])
+                return 1
+        except Exception as exc:
+            if not could_not_tell(exc):
+                raise
+            logger.warning("An approval completion could not be read: %s", type(exc).__name__)
+            await self._defer_completion(
+                ctx, database, event["id"], getattr(exc, "not_before", None),
+            )
+        return 0
 
     async def _defer_completion(self, ctx, database, event_id, not_before=None) -> None:
         """The approved reply stays approved and waits. The attempt is not counted."""
@@ -1214,6 +1308,17 @@ class FlowService:
             await database.transaction(ctx, work)
         except Exception as exc:
             logger.warning("Executions were not recorded: %s", type(exc).__name__)
+
+    async def _cards_of(self, ctx: Context, waiting_runs) -> int:
+        """One account's unsent cards, oldest first. Counts as no completion."""
+        for waiting in waiting_runs:
+            try:
+                await asyncio.wait_for(self._drain_card(ctx, waiting), self.item_deadline_s)
+            except Exception as exc:
+                logger.warning(
+                    "A waiting run's cards were not drained: %s", type(exc).__name__,
+                )
+        return 0
 
     async def _drain_cards(self, ctx: Context) -> int:
         """Send the cards of every waiting run that has not sent them all.
@@ -1359,14 +1464,14 @@ class FlowService:
 
         await database.transaction(ctx, work)
 
-    async def _lease_completion(self, ctx, database):
-        """One pending completion, leased so a second worker skips it."""
+    async def _lease_completion(self, ctx, database, event_id):
+        """This pending completion, leased so a second worker skips it, or None."""
 
         async def work(session):
             return await session.fetch_one(
                 "select id, aggregate_id, payload, attempts, exhausted "
-                "from kazmax_lease_approval_completion(%s)",
-                (ctx.tenant_id,),
+                "from kazmax_lease_completion_of(%s, %s)",
+                (ctx.tenant_id, event_id),
             )
 
         return await database.transaction(ctx, work)
