@@ -636,6 +636,9 @@ class IntakeBatch:
 
     cursor: IntakeCursor
     interaction_ids: tuple[InteractionId, ...]
+    #: Items not stored because their visibility disagrees with their thread's,
+    #: or is public for a private kind. The cursor still moved past them.
+    refused: int = 0
 
 
 @dataclass(frozen=True, slots=True)

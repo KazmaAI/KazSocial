@@ -1510,19 +1510,42 @@ async def advance_intake(
                         session, ctx, cursor.account_id, account_network, item,
                     )
         # Before the messages are stored, on the words as they arrived.
+        private_kinds = {
+            row["kind"] for row in await session.fetch_all(
+                "select kind from conv_private_kinds", (),
+            )
+        }
         await _record_opt_outs(session, ctx, [
             (person_ids.get(item.person_id, item.person_id), item.text)
-            for item in interactions if item.visibility is Visibility.PRIVATE
+            for item in interactions
+            # A private kind reported public is a private message all the same.
+            if item.visibility is Visibility.PRIVATE or item.kind in private_kinds
         ])
-        conversation_ids = {
-            thread.id: await _upsert_conversation(session, ctx, thread)
-            for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id)
-        }
+        # A thread keeps its visibility. A report of the other one is not stored
+        # and moves nothing of the thread.
+        conversation_ids, thread_visibility = {}, {}
+        for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id):
+            row = await session.fetch_one(
+                "select id, visibility from conv_threads "
+                "where tenant_id = %s and account_id = %s and external_id = %s",
+                (ctx.tenant_id, thread.account_id, thread.external_id),
+            )
+            if row is None or row["visibility"] == thread.visibility.value:
+                found_id = await _upsert_conversation(session, ctx, thread)
+                row = await session.fetch_one(
+                    "select id, visibility from conv_threads "
+                    "where tenant_id = %s and id = %s",
+                    (ctx.tenant_id, found_id),
+                )
+            conversation_ids[thread.id] = ConversationId(row["id"])
+            thread_visibility[thread.id] = row["visibility"]
+        refused = 0
         tokens = {token.interaction_id: token for token in reply_tokens}
         stored: list[InteractionId] = []
         immediate: bool | None = None
         for item in interactions:
             item, bad = _clean_interaction(item)
+            thread_is = thread_visibility.get(item.conversation_id)
             if item.person_id in unreadable or item.conversation_id in unreadable:
                 item, bad = replace(item, text=""), True
             item = replace(
@@ -1539,6 +1562,12 @@ async def advance_intake(
                 if edited is not None:
                     stored.append(edited)
                     continue
+            # The database would refuse the whole batch for it, every time.
+            if (thread_is is not None and thread_is != item.visibility.value) or (
+                item.visibility is not Visibility.PRIVATE and item.kind in private_kinds
+            ):
+                refused += 1
+                continue
             text, expires, immediate = await _retained_private(session, ctx, item, immediate)
             await session.execute(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
@@ -1580,6 +1609,9 @@ async def advance_intake(
                     new_id(), ctx.tenant_id, item.account_id, found, status, reason,
                 ),
             )
+        stored_cursor = (
+            replace(cursor, last_error_code="thread_visibility") if refused else cursor
+        )
         await session.execute(
             "insert into conv_intake_cursors (id, tenant_id, account_id, stream, cursor, "
             "last_polled_at, last_error_code, receive_via) "
@@ -1590,10 +1622,12 @@ async def advance_intake(
             (
                 cursor.id, ctx.tenant_id, cursor.account_id, cursor.stream,
                 None if cursor.cursor is None else _clean(str(cursor.cursor)),
-                cursor.last_polled_at, cursor.last_error_code, cursor.receive_via.value,
+                cursor.last_polled_at, stored_cursor.last_error_code, cursor.receive_via.value,
             ),
         )
-        return IntakeBatch(cursor=cursor, interaction_ids=tuple(stored))
+        return IntakeBatch(
+            cursor=stored_cursor, interaction_ids=tuple(stored), refused=refused,
+        )
 
     return await _db(adapter).transaction(ctx, work)
 

@@ -657,3 +657,103 @@ def test_an_expired_private_message_keeps_no_digest(ready) -> None:  # noqa: F81
 ])
 def test_a_plain_request_to_stop_is_seen(text, asks) -> None:
     assert is_opt_out_request(text) is asks, text
+
+
+# -- follow-up 2: a message whose thread has the other visibility --------------
+
+
+def _in_thread(external, thread, visibility, text="hello", person="p1", kind=None):
+    kind = kind or (
+        "conversations.private_message" if visibility is Visibility.PRIVATE
+        else "conversations.mention")
+    return replace(
+        inbound._message(external, text=text, person=person, kind=kind),
+        conversation_external_id=thread, visibility=visibility)
+
+
+async def _externals(ready, world) -> str:
+    return await ready.migrator.fetch_text(
+        "select coalesce(string_agg(external_id, ',' order by external_id), '') "
+        f"from conv_interactions where account_id = '{world.account.id}'")
+
+
+@pytest.mark.parametrize("route", ["webhook", "polling"])
+@pytest.mark.parametrize("stored", [Visibility.PUBLIC, Visibility.PRIVATE])
+def test_a_thread_of_the_other_visibility_refuses_that_item_only(ready, route, stored) -> None:  # noqa: F811
+    other = Visibility.PRIVATE if stored is Visibility.PUBLIC else Visibility.PUBLIC
+
+    async def body() -> None:
+        world = await events._world(ready, route)
+
+        async def take(*items) -> None:
+            if route == "webhook":
+                await inbound._deliver(world, *items)
+            else:
+                world.adapter.items = items
+                await world.host.poll(world.ctx, world.account.id)
+
+        await take(_in_thread("m0", "t1", stored))
+        await take(
+            _in_thread("bad", "t1", other, text="stop", person="p2"),
+            _in_thread("m2", "t2", stored, person="p3"))
+        assert await _externals(ready, world) == "m0,m2"
+        cursor = await world.store.intake_cursor(world.ctx, world.account.id, "intake")
+        assert cursor.last_error_code == "thread_visibility"
+        assert await ready.migrator.fetch_text(
+            "select string_agg(visibility, ',') from conv_threads "
+            f"where account_id = '{world.account.id}' and external_id = 't1'") == stored.value
+        if other is Visibility.PRIVATE:
+            assert await events._tags(ready, world, "p2") == "never_reply"
+
+    run(body())
+
+
+def test_one_batch_that_disagrees_with_itself_keeps_the_first(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(
+            world, _in_thread("a", "t1", Visibility.PUBLIC),
+            _in_thread("b", "t1", Visibility.PRIVATE, person="p2"),
+            _in_thread("c", "t2", Visibility.PUBLIC, person="p3"))
+        assert await _externals(ready, world) == "a,c"
+
+    run(body())
+
+
+def test_a_private_kind_reported_public_refuses_that_item_only(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(
+            world,
+            _in_thread("bad", "t1", Visibility.PUBLIC, text="stop", person="p2",
+                       kind="conversations.private_message"),
+            _in_thread("m2", "t2", Visibility.PUBLIC, person="p3"))
+        assert await _externals(ready, world) == "m2"
+        assert await events._tags(ready, world, "p2") == "never_reply"
+
+    run(body())
+
+
+def test_a_webhook_address_counts_the_refused_item(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await webhooks._platform(ready, ("one", "s1"))
+        world.adapter.__class__ = _Threaded
+        key = await webhooks._address(world, "one")
+        await webhooks._post(world, key, b'[{"id":"m0","thread":"t1"}]', "s1")
+        reply = await webhooks._post(
+            world, key,
+            b'[{"id":"bad","thread":"t1","private":1},{"id":"m2","thread":"t2"}]', "s1")
+        assert (reply.status, reply.taken, reply.dropped) == (200, 1, 1)
+
+    run(body())
+
+
+class _Threaded(webhooks._Platform):
+    async def receive(self, headers, body):
+        del headers
+        return tuple(
+            replace(_in_thread(
+                item["id"], item["thread"],
+                Visibility.PRIVATE if item.get("private") else Visibility.PUBLIC),
+                external_account_id="one")
+            for item in json.loads(body))

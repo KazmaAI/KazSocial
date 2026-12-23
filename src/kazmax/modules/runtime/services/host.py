@@ -179,8 +179,8 @@ class Host:
             else:
                 via, (last, previous) = IntakeReceive.POLLING, polled
             try:
-                await self._keep(ctx, account, received, last, via, previous)
-                return len(received)
+                refused = await self._keep(ctx, account, received, last, via, previous)
+                return len(received) - refused
             except PolicyRefused:
                 # The write rechecks under the account's lock: a disable that
                 # committed after the check above refuses it there. It still
@@ -533,7 +533,7 @@ class Host:
             ))
         tokens = await self._sealed_tokens(ctx, adapter, zip(received, stored))
         cursor_id = new_id() if previous is None else previous.id
-        await self._conversations.advance_intake(ctx, IntakeCursor(
+        batch = await self._conversations.advance_intake(ctx, IntakeCursor(
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
         ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
@@ -541,7 +541,10 @@ class Host:
             **({"reply_tokens": tokens} if tokens else {}))
         if self._wake is not None:
             self._wake(ctx, account.id)
-        return 0
+        refused = getattr(batch, "refused", 0)
+        if refused:
+            logger.warning("%d items disagreed with their thread's visibility.", refused)
+        return refused
 
     async def _sealed_tokens(self, ctx, adapter, pairs) -> tuple:
         """Seal each reply token before it reaches storage. None is stored in clear.
