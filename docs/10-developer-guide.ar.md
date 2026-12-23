@@ -61,6 +61,18 @@ python scripts/new_module.py network river --title-ar نهر --into river
 python scripts/new_module.py channel river --title-ar نهر --into river-channel
 ```
 
+يجب ألا يكون مجلد `--into` موجودا: يرفض الأمر مجلدا قائما. احفظ ملاحظاتك،
+ومنها قراءتك لشروط المنصة، خارجه حتى تنسخ.
+
+ويرفض الأمر أيضا اسما أو بادئة تملكها وحدة أخرى: وحدة تشحنها KazmaX، أو
+وحدة مثبتة هنا، أو وحدة تحت `examples/`. ويذكر أيها. اختر اسما آخر أو
+`--prefix` آخر، أو استعمل تلك الوحدة. مثلا تشحن KazmaX الوحدة
+`networks.whatsapp` وهي تملك `whatsapp.`. اعرض المحجوز:
+
+```text
+python scripts/new_module.py --taken
+```
+
 `river` اسم المنصة. `--title-ar` لازم. الأمر يرفض عنوانا بلا حرف عربي.
 بادئة الشبكة في الأصل `river.`. وبادئة نسخة القناة في الأصل `riverch.`،
 فلا تتداخلان. كل معرّف تسجّله يبدأ ببادئتك. الأمر ينسخ

@@ -10,6 +10,10 @@ Run it from the KazmaX repository:
     python scripts/new_module.py network river --title-ar نهر --into river-network
     python scripts/new_module.py channel river --title-ar نهر --into river-channel
 
+List the module ids and prefixes that are taken:
+
+    python scripts/new_module.py --taken
+
 Install the copy with uv when ``python -m pip`` is missing:
 
     uv pip install --python python --no-deps river-network
@@ -22,6 +26,7 @@ import re
 import shutil
 import sys
 import uuid
+from importlib.metadata import entry_points
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -133,6 +138,65 @@ def _ignore(path: str, names: list[str]) -> set[str]:
     return {name for name in names if name == "__pycache__" or name.endswith((".pyc", ".egg-info"))}
 
 
+def _taken() -> list[tuple[str, str, object]]:
+    """Every module a new copy must not overlap: its id, where it is, its manifest.
+
+    The modules KazmaX ships, those installed here, and those under examples/.
+    """
+    if str(_ROOT / "src") not in sys.path:
+        sys.path.append(str(_ROOT / "src"))
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.loader import MODULES_GROUP, find_builtin, find_plugins
+    from kazmax.kernel.manifest import load_manifest
+
+    found: dict[str, tuple[str, object]] = {}
+    for module in find_builtin():
+        found.setdefault(module.id, ("shipped / مشحونة", module.manifest))
+    for path in sorted(_ROOT.glob("examples/*/*/module.toml")):
+        try:
+            manifest = load_manifest(path)
+        except ConfigError:
+            continue
+        found.setdefault(manifest.id, ("example / مثال", manifest))
+    for entry in entry_points(group=MODULES_GROUP):
+        try:
+            modules = find_plugins((entry,))
+        except (ConfigError, ImportError, OSError):
+            continue  # a broken install owns nothing that can be read
+        for module in modules:
+            found.setdefault(module.id, ("installed / مثبتة", module.manifest))
+    return [(module_id, *found[module_id]) for module_id in sorted(found)]
+
+
+def _check_free(kind: str, name: str, prefix: str) -> None:
+    """Refuse a copy whose id, prefix or table prefix another module owns."""
+    wanted = f"{name}.{kind}"
+    for module_id, where, manifest in _taken():
+        clash = [f"id {wanted}"] if module_id == wanted else []
+        for label, mine, theirs in (
+            ("prefix", prefix, manifest.prefixes),
+            ("table prefix", f"{name}_", manifest.table_prefixes),
+        ):
+            clash += [
+                f"{label} {mine}" for owned in theirs
+                if mine.startswith(owned) or owned.startswith(mine)
+            ]
+        if clash:
+            said = ", ".join(clash)
+            _fail(
+                f"{said}: already owned by {module_id} ({where}). Choose another name or "
+                f"--prefix, or use {module_id} itself. See what is taken with --taken.\n"
+                f"{said}: تملكه الوحدة {module_id} من قبل. اختر اسما آخر أو --prefix آخر، "
+                f"أو استعمل الوحدة {module_id} نفسها. اعرض المحجوز بـ --taken.")
+
+
+def _print_taken() -> None:
+    for module_id, where, manifest in _taken():
+        print(
+            f"{module_id} ({where}): prefixes {' '.join(manifest.prefixes)}; "
+            f"tables {' '.join(manifest.table_prefixes) or '-'}")
+
+
 def fill(kind: str, name: str, dest: Path, prefix: str = "", title_ar: str = "") -> None:
     """Copy templates/<kind> to *dest* with *name*, *prefix* and *title_ar* filled in."""
     if kind not in _SAMPLES:
@@ -140,6 +204,7 @@ def fill(kind: str, name: str, dest: Path, prefix: str = "", title_ar: str = "")
     _check_name(name)
     _check_title(title_ar, _SAMPLES[kind]["token"])
     prefix = _check_prefix(prefix or _default_prefix(kind, name))
+    _check_free(kind, name, prefix)
     source = _ROOT / "templates" / kind
     if not source.is_dir():
         _fail(f"missing starter: {source}")
@@ -195,12 +260,20 @@ def main(argv: list[str] | None = None) -> int:
     """The command line. ``--into`` is the new folder."""
     _utf8_stdio()
     parser = argparse.ArgumentParser(description="Copy a KazmaX module starter.")
-    parser.add_argument("kind", choices=("network", "channel"))
-    parser.add_argument("name", help="lowercase platform name, such as river")
+    parser.add_argument("kind", nargs="?", choices=("network", "channel"))
+    parser.add_argument("name", nargs="?", help="lowercase platform name, such as river")
     parser.add_argument("--prefix", default="", help="id prefix; channel default is <name>ch.")
-    parser.add_argument("--title-ar", required=True, help="Arabic title, with Arabic letters")
-    parser.add_argument("--into", required=True, type=Path, help="new folder")
+    parser.add_argument("--title-ar", help="Arabic title, with Arabic letters")
+    parser.add_argument("--into", type=Path, help="new folder")
+    parser.add_argument("--taken", action="store_true", help="list the ids and prefixes in use")
     args = parser.parse_args(argv)
+    if args.taken:
+        _print_taken()
+        return 0
+    if not (args.kind and args.name and args.title_ar and args.into):
+        parser.error(
+            "kind, name, --title-ar and --into are required. "
+            "النوع والاسم و --title-ar و --into مطلوبة.")
     fill(args.kind, args.name, args.into, args.prefix, args.title_ar)
     _install_line(args.into)
     return 0

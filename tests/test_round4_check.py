@@ -741,3 +741,42 @@ def test_a_module_with_a_copy_and_no_trigger_is_still_refused(
     found = _whole_check(tmp_path, "kx_r4_copy", monkeypatch, closed=False)
     assert any(item.code == "no_sql_trigger" for item in found), found
     assert "Deletion behaviour proved" not in capsys.readouterr().out
+
+
+def _new_module(*args: str) -> tuple[int, str]:
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [sys.executable, str(_ROOT / "scripts" / "new_module.py"), *args],
+        capture_output=True, encoding="utf-8", errors="replace", check=False, timeout=120,
+    )
+    return done.returncode, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("kind,name,prefix,owner", [
+    ("network", "whatsapp", "", "networks.whatsapp"),
+    ("network", "wacloud", "whatsapp.", "networks.whatsapp"),
+    ("network", "wacloud", "conversations.", "conversations"),
+    ("network", "slack", "", "slack.channel"),
+    ("network", "bluesky", "mine.", "bluesky.network"),
+])
+def test_a_taken_name_or_prefix_is_refused_and_named(
+    tmp_path: Path, kind: str, name: str, prefix: str, owner: str,
+) -> None:
+    dest = tmp_path / "copy"
+    code, said = _new_module(
+        kind, name, "--title-ar", "نهر", "--into", str(dest),
+        *(("--prefix", prefix) if prefix else ()))
+    assert code != 0 and not dest.exists(), said
+    assert owner in said and "--prefix" in said and "تملكه الوحدة" in said, said
+
+
+@pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
+def test_the_printed_command_lists_what_is_taken(guide: str) -> None:
+    text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
+    line = "python scripts/new_module.py --taken"
+    assert line in text and "`--into`" in text
+    code, said = _new_module(*line.split()[2:])
+    assert code == 0, said
+    assert "networks.whatsapp" in said and "whatsapp." in said and "slack.channel" in said, said

@@ -66,6 +66,19 @@ python scripts/new_module.py network river --title-ar نهر --into river
 python scripts/new_module.py channel river --title-ar نهر --into river-channel
 ```
 
+`--into` must not exist yet: the command refuses a folder that is there.
+Keep your notes, such as your reading of the platform's terms, outside it
+until you have copied.
+
+The command also refuses a name or a prefix that another module owns: one
+KazmaX ships, one installed here, or one under `examples/`. It says which.
+Choose another name or `--prefix`, or use that module. For example KazmaX
+ships `networks.whatsapp`, which owns `whatsapp.`. List what is taken:
+
+```text
+python scripts/new_module.py --taken
+```
+
 `river` is the platform name. `--title-ar` is required. The command
 refuses a title that has no Arabic letter. A network's prefix defaults to
 `river.`. A channel copy's prefix defaults to `riverch.`, so the two do not
