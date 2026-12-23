@@ -56,3 +56,40 @@ def test_an_unblocking_kind_must_be_a_declared_interaction_kind(
 ) -> None:
     monkeypatch.setattr(_network(starter), "UNBLOCKING_KINDS", kinds)
     assert "unblocking_kind" in _codes(starter)
+
+
+def _without_private_approval(starter) -> list:  # noqa: F811
+    from kazmax.testing.profiles import profile_problems
+
+    original = starter.profile.read_text(encoding="utf-8")
+    try:
+        changed = "".join(
+            line for line in original.splitlines(keepends=True)
+            if '"governor.private_approval"' not in line
+        )
+        assert changed != original
+        starter.profile.write_text(changed, encoding="utf-8")
+        return [
+            item for item in profile_problems(starter.module, starter.installed)
+            if getattr(item, "code", "") == "private_approval_unset"
+        ]
+    finally:
+        starter.profile.write_text(original, encoding="utf-8")
+
+
+def test_a_module_with_no_private_send_needs_no_private_approval(starter) -> None:  # noqa: F811
+    assert _without_private_approval(starter) == []
+
+
+def test_a_private_send_with_private_approval_unset_is_said(
+    starter, monkeypatch,  # noqa: F811
+) -> None:
+    import importlib
+
+    kinds = importlib.import_module(f"{PACKAGE}.kinds")
+    monkeypatch.setattr(kinds, "ACTION_METHODS", (
+        *kinds.ACTION_METHODS, ("conversations.send_private", "send_private", "person"),
+    ))
+    (found,) = _without_private_approval(starter)
+    assert "conversations.send_private" in found and "governor.private_approval" in found
+    assert found.ar and found.ar != str(found)

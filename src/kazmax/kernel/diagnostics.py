@@ -567,6 +567,11 @@ CODES: dict[str, Code] = {
         'Set governor.circuit.default to open in the profile that binds the action.',
         'اضبط governor.circuit.default على open في الملف الذي يربط الإجراء.',
     ),
+    'private_approval_unset': Code(
+        'للوحدة فعل إرسال خاص، والملف لا يضبط governor.private_approval، فلا يُرسل أبدا.',
+        'Set governor.private_approval to required or none in the profile.',
+        'اضبط governor.private_approval على required أو none في الملف.',
+    ),
     'accepted_a_hostile_webhook': Code(
         'قبل ويب هوك معاديا.',
         'Answer false for a body or a header that carries no valid signature.',

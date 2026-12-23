@@ -120,3 +120,6 @@ corrected: a public approval setting never covered a private reply, and
 `governor.private_approval` does. The module check refuses an `EVENT_EFFECTS`
 entry or an `UNBLOCKING_KINDS` kind that is not valid
 (`test_module_check_rules.py`).
+
+The module check says when a network profile leaves
+`governor.private_approval` unset and the module has a private send action.
