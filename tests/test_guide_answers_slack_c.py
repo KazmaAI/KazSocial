@@ -240,11 +240,14 @@ def test_a_card_goes_out_inside_the_journal_and_without_a_permit(monkeypatch) ->
     async def yes(*args, **kwargs):
         return True
 
+    async def stored(ctx, request_id, found, draft_id, number, card_id):
+        return card_id
+
     effects = Effects()
     desk = ApprovalDesk(None, Adapter(), None, nothing, links=Links(), effects=effects)
     desk.connection = ChannelConnection(id=uuid4(), kind="slack", name="made up", adapter="x.y")
     for name, fake in (("_require_open", nothing), ("_may_review", yes),
-                       ("_insert_card", nothing), ("_note", nothing)):
+                       ("_insert_card", stored), ("_note", nothing)):
         monkeypatch.setattr(desk, name, fake)
     ctx = _ctx()
     interaction = SimpleNamespace(account_id=uuid4())

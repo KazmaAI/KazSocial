@@ -299,10 +299,11 @@ def _listen() -> SimpleNamespace:
     if named:
         return SimpleNamespace(admin=named, database=named, container=None, owned=False)
     password = "kazmax-test-password"
-    subprocess.run(["docker", "rm", "-f", _CONTAINER], capture_output=True, check=False)
+    # A name of its own for each start: Docker may still be removing the last one.
+    name = f"{_CONTAINER}-{uuid.uuid4().hex[:6]}"
     proc = subprocess.run(
         [
-            "docker", "run", "-d", "--name", _CONTAINER, "--rm",
+            "docker", "run", "-d", "--name", name, "--rm",
             "-p", "127.0.0.1::5432",
             "-e", f"POSTGRES_PASSWORD={password}",
             "pgvector/pgvector:pg18",
@@ -312,7 +313,7 @@ def _listen() -> SimpleNamespace:
     if proc.returncode != 0:
         raise AssertionError((proc.stderr or proc.stdout)[-500:])
     mapped = subprocess.run(
-        ["docker", "port", _CONTAINER, "5432"], capture_output=True, text=True, check=False,
+        ["docker", "port", name, "5432"], capture_output=True, text=True, check=False,
     )
     binding = mapped.stdout.strip().splitlines()[0]
     if not binding.startswith("127.0.0.1:"):
@@ -320,7 +321,7 @@ def _listen() -> SimpleNamespace:
     port = binding.rsplit(":", 1)[1]
     admin = _conninfo("127.0.0.1", port, "postgres", "postgres", password)
     database = _conninfo("127.0.0.1", port, "kazmax_test", "postgres", password)
-    return SimpleNamespace(admin=admin, database=database, container=_CONTAINER, owned=True)
+    return SimpleNamespace(admin=admin, database=database, container=name, owned=True)
 
 
 @pytest.fixture(scope="module")
