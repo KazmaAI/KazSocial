@@ -420,11 +420,39 @@ class _RecordingHttp:
         return _Recorded(self._package)
 
 
+_ASKED = re.compile(r"(?:\w+\.)?([a-z_]\w*)(?:\s+(?:as\s+)?(\w+))?", re.IGNORECASE)
+
+
+def _asked_of(sql: str, row: dict[str, object]) -> dict[str, object] | None:
+    """*row* as the statement names it, or None when it lacks a column asked for.
+
+    Only plain columns are read. An expression is left to the row itself.
+    """
+    found = dict(row)
+    asked = re.search(r"\breturning\b(.*)", sql, re.IGNORECASE | re.DOTALL) or re.search(
+        r"\bselect\s+(?:distinct\s+)?(.*?)\bfrom\b", sql, re.IGNORECASE | re.DOTALL,
+    )
+    listed, inner = asked.group(1) if asked else "", 1
+    while inner:  # a comma inside brackets separates no columns
+        listed, inner = re.subn(r"\([^()]*\)", "[]", listed)
+    for item in listed.split(","):
+        plain = _ASKED.fullmatch(item.strip())
+        if plain is None:
+            continue
+        column, name = plain.groups()
+        if column not in row:
+            return None
+        if name:
+            found[name] = row[column]
+    return found
+
+
 class _StandInSession:
     """A session over the rows ``fixtures.ROWS`` declares. Nothing is stored.
 
-    A statement that names a declared table finds that row. Any other finds
-    nothing, as an empty database would.
+    A statement that names a declared table finds that row, when the row holds
+    every column the statement asks for. Any other finds nothing, as an empty
+    database would.
     """
 
     def __init__(self, rows: Mapping[str, object]) -> None:
@@ -434,7 +462,7 @@ class _StandInSession:
         for table, row in self._rows.items():
             named = rf"\b(?:from|into|update|join)\s+{re.escape(str(table))}\b"
             if isinstance(row, dict) and re.search(named, sql, re.IGNORECASE):
-                return dict(row)
+                return _asked_of(sql, row)
         return None
 
     async def execute(self, sql: str, args: object = ()) -> None:

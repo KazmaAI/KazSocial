@@ -799,3 +799,26 @@ def test_the_printed_private_flow_sends_the_private_action(guide: str) -> None:
     for said in ("flows.visibility", "conv_interactions.text", "text_expires_at",
                  "EventEffect.DELETES", "conv_network_deletions"):
         assert said in text, said
+
+
+@pytest.mark.parametrize(("sql", "found"), [
+    ("select state from t_rows where id = %s", {"state": "sent"}),
+    ("select t.state as now from t_rows t", {"state": "sent", "now": "sent"}),
+    ("select * from t_rows", {"state": "sent"}),
+    ("update t_rows set state = %s returning state", {"state": "sent"}),
+    ("select state, external_id from t_rows", None),
+    ("select external_id\nfrom t_rows", None),
+    ("insert into t_rows (state) values (%s) returning id", None),
+    ("select state from t_other", None),
+    ("select 1 from t_rows", {"state": "sent"}),
+    ("select coalesce(other, third, state) from t_rows", {"state": "sent"}),
+])
+def test_the_stand_in_database_never_answers_half_a_row(sql: str, found: object) -> None:
+    """A real row holds every column asked for. A row that ROWS gives in part is not found."""
+    import asyncio
+
+    from kazmax.options.gates import _StandInSession
+
+    session = _StandInSession({"t_rows": {"state": "sent"}})
+    assert asyncio.run(session.fetch_one(sql)) == found
+    assert asyncio.run(session.fetch_all(sql)) == ([] if found is None else [found])

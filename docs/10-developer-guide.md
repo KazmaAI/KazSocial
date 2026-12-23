@@ -1325,7 +1325,8 @@ come from `runtime_needs` (the supported composition, below).
 check. Each key your `for_check` does not supply is stood in:
 
 - `database`: stores nothing. A statement on a table named in `fixtures.ROWS`
-  finds that row; any other finds nothing.
+  finds that row; any other finds nothing. Declare every column your statement
+  asks for: a row that lacks one is not found, as no real row lacks one.
 - `secrets`: every reference resolves to one made-up value.
 - `store`, `journal`, `flows`: only the calls your `runtime_needs` declares.
   The account's `external_id` is `harbour-account`.
