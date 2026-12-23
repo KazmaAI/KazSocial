@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
+from kazmax.modules.runtime.ports import NetworkWebhookReply
+from kazmax.modules.runtime.services import webhooks
 from kazmax.modules.security.ports import SecretRef, SecretRefId, SecretValue
 from kazmax.modules.storage.ports import CouldNotTell, could_not_tell, tenant_active
 from kazmax.modules.conversations.ports import (
@@ -52,7 +54,7 @@ class Host:
 
     def __init__(
         self, registry, conversations, flows, effects=None, clock=None, wake=None,
-        item_deadline_s: float | None = None,
+        item_deadline_s: float | None = None, routes=None,
     ) -> None:
         self._registry = registry
         self._conversations = conversations
@@ -60,6 +62,8 @@ class Host:
         self._effects = effects
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._wake = wake
+        #: The tenant routes, which a network's webhook address needs.
+        self._routes = routes
         self.item_deadline_s = (
             ITEM_DEADLINE_S if item_deadline_s is None or not item_deadline_s > 0
             else min(float(item_deadline_s), ITEM_DEADLINE_MAX_S)
@@ -108,6 +112,39 @@ class Host:
         if not await self._verified(ctx, account, adapter, headers, body):
             return 0
         received = await adapter.receive(headers, body)
+        await self._take(ctx, account, adapter, received, operational)
+        return 0
+
+    async def open_webhook(self, ctx, account_id) -> str:
+        """A new webhook address for this account. The key is returned once, here.
+
+        Only its digest is stored. An address the account had before, and no
+        other account uses, is closed.
+        """
+        return await webhooks.open_address(self, ctx, account_id)
+
+    async def join_webhook(self, ctx, account_id, key: str) -> None:
+        """Serve another account of the same platform from an address already open."""
+        await webhooks.join_address(self, ctx, account_id, key)
+
+    async def close_webhook(self, ctx, account_id) -> bool:
+        """Stop serving this account from its address. False when it had none."""
+        return await webhooks.close_address(self, ctx, account_id)
+
+    async def receive_webhook(
+        self, key: str, method: str, query, headers, body: bytes,
+    ) -> NetworkWebhookReply:
+        """Take a raw webhook from any web framework and say what to answer.
+
+        The key routes to the organisation, and the accounts of that address
+        name the platform. A GET or an empty body is the platform's challenge,
+        answered through ``accept_challenge``. A delivery is verified with each
+        account's own secret, then each item goes to the account it names.
+        """
+        return await webhooks.receive(self, key, method, query, headers, body)
+
+    async def _take(self, ctx, account, adapter, received, operational: bool) -> int:
+        """Store one account's verified items. How many were taken."""
         if operational:
             # Read again: removed or disabled while the webhook was awaited.
             operational = await self._operational(
@@ -117,16 +154,17 @@ class Host:
             # Nothing is taken in, but a deletion is still honoured: the
             # platform is told the delivery arrived, so it is not sent again.
             await self._forget(ctx, account, adapter, received)
-            return 0
+            return sum(
+                self._effect(adapter, item) in (EventEffect.DELETES, EventEffect.BLOCKS)
+                for item in received
+            )
         previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
         messages = [item for item in received if self._effect(adapter, item) is None]
         last = messages[-1].external_id if messages else (
             None if previous is None else previous.cursor
         )
-        kept = await self._keep(
-            ctx, account, received, last, IntakeReceive.WEBHOOK, previous,
-        )
-        return kept
+        await self._keep(ctx, account, received, last, IntakeReceive.WEBHOOK, previous)
+        return len(received)
 
     async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
         """The network's check, against this account's secret when it stores one.
@@ -350,6 +388,13 @@ class Host:
                 "نوع التفاعل يخص شبكة أخرى.",
                 policy_id="runtime.intake",
             )
+
+    def _check_item(self, account, adapter, item) -> None:
+        """One report, checked as intake checks it: a message or a declared event."""
+        if self._effect(adapter, item) is None:
+            self._check_received(account, item)
+        else:
+            self._check_names(account, item)
 
     @staticmethod
     def _effect(adapter, item) -> EventEffect | None:

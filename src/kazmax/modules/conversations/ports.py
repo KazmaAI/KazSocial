@@ -865,6 +865,21 @@ class ConversationStorePort(Port):
         """Record what the network says about the account."""
 
     @abstractmethod
+    async def set_webhook_address(
+        self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
+    ) -> bytes | None:
+        """Serve this account from the webhook address whose key has *digest*, or from none.
+
+        Returns the digest it had before. Saving the account does not change it.
+        """
+
+    @abstractmethod
+    async def accounts_at_webhook(
+        self, ctx: Context, digest: bytes,
+    ) -> tuple[ConnectedAccount, ...]:
+        """The accounts served by this webhook address, oldest first, whatever their status."""
+
+    @abstractmethod
     async def find_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
     ) -> NetworkPerson | None:

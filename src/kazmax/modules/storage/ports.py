@@ -353,6 +353,7 @@ class RouteKind(StrEnum):
     NETWORK_AUTH_STATE = "network_auth_state"  # the OAuth callback of a network sign-in
     CHAT_APP = "chat_app"  # a chat app's bot or app id
     CHANNEL_WEBHOOK = "channel_webhook"  # the hashed path segment of a chat app's webhook
+    NETWORK_WEBHOOK = "network_webhook"  # the hashed path segment of a network's webhook
     WEBHOOK_ENDPOINT = "webhook_endpoint"  # an outgoing webhook endpoint id (delivery receipts)
     API_KEY_PREFIX = "api_key_prefix"
     SCIM_TOKEN_PREFIX = "scim_token_prefix"

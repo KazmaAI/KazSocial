@@ -657,7 +657,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         directory, registry, modules=needs.modules,
     )
     host = Host(
-        registry, store, flow, effects, clock=needs.clock, wake=wake,
+        registry, store, flow, effects, clock=needs.clock, wake=wake, routes=tenant_routes,
     )
     maintenance = PrivateTextService(store)
     worker = RuntimeWorker(

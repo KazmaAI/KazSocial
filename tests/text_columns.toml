@@ -99,7 +99,7 @@ channel_links = "external_user_id=id external_chat_id=id display_name=member ver
 channel_messages = "direction=code external_chat_id=id external_message_id=id kind=code callback_data=code"
 channel_outbox = "external_chat_id=id idempotency_key=id status=code error_code=error"
 consent_records = "subject_kind=code subject_key_hash=digest purpose=code method=code evidence_ref=id policy_version=code"
-conv_accounts = "network=code reply_window=code external_id=id handle=member display_name=member status=code"
+conv_accounts = "network=code reply_window=code external_id=id handle=member display_name=member status=code webhook_path_hash=digest"
 conv_draft_versions = "language=code"
 conv_drafts = "action=code state=code source_erased_cause=code"
 conv_identity_links = "state=code"

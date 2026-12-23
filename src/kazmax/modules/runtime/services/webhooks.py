@@ -1,0 +1,206 @@
+"""The way in for a network's webhook: one address, one call, any web framework.
+
+An address is a secret path. Its key is made once and only its digest is kept,
+on the accounts it serves and in the tenant routes, which name the organisation
+before anything else is known. One address may serve several accounts of one
+organisation on one platform, because a platform may put several of them in one
+body. Each item goes to the account it names, and only to an account whose own
+secret signed the body.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import secrets
+from collections.abc import Mapping
+from uuid import UUID
+
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.ids import new_id
+from kazmax.modules.conversations.ports import verifying_with
+from kazmax.modules.runtime.ports import NetworkWebhookReply
+from kazmax.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell
+
+logger = logging.getLogger(__name__)
+
+#: The one answer for an unknown key, a closed address, a bad signature and a
+#: challenge that is not one.
+_REFUSED = NetworkWebhookReply(status=401, body=b"refused")
+_AGAIN = NetworkWebhookReply(status=503, body=b"try again")
+
+
+def _digest(key: str) -> bytes:
+    return hashlib.sha256(key.encode()).digest()
+
+
+def _routes(host):
+    routes = host._routes
+    if routes is None:
+        raise ConfigError(
+            "Webhook addresses need the tenant routes. عناوين خطافات الويب تحتاج توجيه الجهات.",
+        )
+    return routes
+
+
+async def _webhook_account(host, ctx, account_id):
+    account = await host._conversations.get_account(ctx, account_id)
+    if host._guard(str(account.network)) != "webhook":
+        raise PolicyRefused(
+            "This network does not receive webhooks. هذه الشبكة لا تستقبل خطافات.",
+            policy_id="runtime.intake",
+        )
+    return account
+
+
+async def _move(host, ctx, account_id, digest: bytes | None) -> bool:
+    """Point the account at *digest*. The address it left is closed when no account uses it."""
+    before = await host._conversations.set_webhook_address(ctx, account_id, digest)
+    if before is None:
+        return False
+    if before != digest and not await host._conversations.accounts_at_webhook(ctx, before):
+        await _routes(host).remove(ctx, RouteKind.NETWORK_WEBHOOK, before.hex())
+    return True
+
+
+async def open_address(host, ctx, account_id) -> str:
+    account = await _webhook_account(host, ctx, account_id)
+    key = secrets.token_urlsafe(32)
+    # The route first: an account never names an address that routes nowhere.
+    await _routes(host).add(ctx, RouteKind.NETWORK_WEBHOOK, _digest(key).hex())
+    await _move(host, ctx, account.id, _digest(key))
+    return key
+
+
+async def join_address(host, ctx, account_id, key: str) -> None:
+    account = await _webhook_account(host, ctx, account_id)
+    served = await host._conversations.accounts_at_webhook(ctx, _digest(key))
+    if not served or any(str(other.network) != str(account.network) for other in served):
+        raise PolicyRefused(
+            "That address does not serve this organisation's accounts of this platform. "
+            "هذا العنوان لا يخدم حسابات جهتك على هذه المنصة.",
+            policy_id="runtime.intake",
+        )
+    await _move(host, ctx, account.id, _digest(key))
+
+
+async def close_address(host, ctx, account_id) -> bool:
+    return await _move(host, ctx, account_id, None)
+
+
+async def receive(
+    host, key: str, method: str, query: Mapping[str, str],
+    headers: Mapping[str, str], body: bytes,
+) -> NetworkWebhookReply:
+    """Never raises for a delivery: what could not be done is answered 503."""
+    try:
+        return await _receive(host, key, method, query, headers, body)
+    except Exception as exc:
+        logger.warning("A network webhook was not handled: %s", type(exc).__name__)
+        return _AGAIN
+
+
+def _lowered(headers: Mapping[str, str]) -> dict[str, str] | None:
+    """Header names in lower case, or None when two names differ only in case."""
+    found = {str(name).lower(): value for name, value in headers.items()}
+    return found if len(found) == len(headers) else None
+
+
+async def _receive(host, key, method, query, headers, body) -> NetworkWebhookReply:
+    if not isinstance(key, str) or not key:
+        return _REFUSED
+    digest = _digest(key)
+    tenant_id = await _routes(host).resolve(RouteKind.NETWORK_WEBHOOK, digest.hex())
+    if tenant_id is None:
+        return _REFUSED
+    ctx = Context(
+        tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="network-webhook",
+    )
+    accounts = await host._conversations.accounts_at_webhook(ctx, digest)
+    if not accounts:
+        return _REFUSED
+    network = str(accounts[0].network)
+    accounts = tuple(item for item in accounts if str(item.network) == network)
+    if host._guard(network) != "webhook":
+        return _REFUSED
+    adapter = host._registry.network(network)
+    if str(method).upper() in ("GET", "HEAD") or not body:
+        return await _challenge(host, ctx, adapter, accounts, query)
+    headers = _lowered(headers)
+    if headers is None:
+        return _REFUSED
+    return await _deliver(host, ctx, adapter, accounts, headers, body)
+
+
+async def _challenge(host, ctx, adapter, accounts, query) -> NetworkWebhookReply:
+    for account in accounts:
+        if not await host._operational(ctx, account):
+            continue
+        signing = (None,)
+        if account.webhook_secret_ref is not None:
+            signing = await host._webhook_secrets(ctx, account, adapter)
+        for secret in signing:
+            if secret is None:
+                echo = await adapter.accept_challenge(dict(query))
+            else:
+                with verifying_with(secret):
+                    echo = await adapter.accept_challenge(dict(query))
+            if echo is not None:
+                return NetworkWebhookReply(
+                    status=200, body=str(echo).encode(),
+                    headers={"content-type": "text/plain; charset=utf-8"},
+                )
+    return _REFUSED
+
+
+async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhookReply:
+    signed: dict[str, object] = {}
+    unread: set[str] = set()
+    for account in accounts:
+        try:
+            if await host._verified(ctx, account, adapter, headers, body):
+                signed[account.external_id] = account
+        except CouldNotTell:
+            unread.add(account.external_id)
+    if not signed:
+        if unread:
+            raise CouldNotTell("the webhook secret")
+        return _REFUSED
+    again = False
+    taken = dropped = 0
+    groups: dict[str, list] = {}
+    for item in await adapter.receive(headers, body):
+        account = signed.get(item.external_account_id)
+        if account is None:
+            # An account whose secret could not be read is asked for again. Any
+            # other name is nobody's here, and costs the others nothing.
+            if item.external_account_id in unread:
+                again = True
+            else:
+                dropped += 1
+            continue
+        try:
+            host._check_item(account, adapter, item)
+        except (PolicyRefused, ConfigError) as exc:
+            if could_not_tell(exc):
+                again = True
+                continue
+            dropped += 1
+            continue
+        groups.setdefault(account.external_id, []).append(item)
+    for external_id, items in groups.items():
+        try:
+            count = await host._take(ctx, signed[external_id], adapter, tuple(items), True)
+        except Exception as exc:  # one account never costs the others
+            logger.warning("A webhook's items were not stored: %s", type(exc).__name__)
+            again = True
+            continue
+        taken += count
+        dropped += len(items) - count
+    if dropped:
+        logger.warning("%d webhook items were dropped.", dropped)
+    return NetworkWebhookReply(
+        status=503 if again else 200, body=b"try again" if again else b"",
+        taken=taken, dropped=dropped,
+    )

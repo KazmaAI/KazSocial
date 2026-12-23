@@ -47,7 +47,7 @@ from kazmax.modules.conversations.ports import (
     SealedReplyToken,
 )
 from kazmax.kernel.base import Adapter
-from kazmax.modules.conversations.adapters import store_sql
+from kazmax.modules.conversations.adapters import store_accounts, store_sql
 from kazmax.modules.effects.ports import EffectRecord
 
 
@@ -71,6 +71,16 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self, ctx: Context, account_id: ConnectedAccountId, status: AccountStatus,
     ) -> None:
         self._not_wired()
+
+    async def set_webhook_address(
+        self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
+    ) -> bytes | None:
+        return await store_accounts.set_webhook_address(self, ctx, account_id, digest)
+
+    async def accounts_at_webhook(
+        self, ctx: Context, digest: bytes,
+    ) -> tuple[ConnectedAccount, ...]:
+        return await store_accounts.accounts_at_webhook(self, ctx, digest)
 
     async def find_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,

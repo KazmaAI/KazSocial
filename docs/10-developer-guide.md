@@ -578,6 +578,46 @@ of its signing secret. In `verify_webhook`, read it with
 `webhook_secret(self.config)`, never `config["secret"]`, and keep it nowhere.
 After a rotation the old secret is accepted until you destroy that version.
 
+**A network's webhook address.** A platform reaches your adapter through one
+call, `runtime.host.receive_webhook(key, method, query, headers, body)`. No web
+server comes with KazmaX: any framework calls it from one route, such as
+`/webhooks/network/{key}`. `key` is the last part of the path, `query` a mapping
+of the query string, `headers` a mapping of the request headers and `body` the
+raw bytes, unchanged. Answer with the status, headers and body it returns. It
+does not raise for a delivery. Limit the body size in your server.
+
+```python webhook
+async def open_address(runtime, ctx, account_id) -> str:
+    """Once per address. The key is returned here only: give the platform the URL that holds it."""
+    return await runtime.host.open_webhook(ctx, account_id)
+
+
+async def network_webhook(runtime, key, method, query, headers, body):
+    """Call this from your framework's one route, for GET and POST."""
+    reply = await runtime.host.receive_webhook(key, method, query, headers, body)
+    return reply.status, dict(reply.headers), reply.body
+```
+
+**The key.** `runtime.host.open_webhook(ctx, account_id)` makes it, once; only
+its digest is stored. `runtime.host.join_webhook(ctx, account_id, key)` serves
+another account of the same organisation and platform from the same address,
+and `runtime.host.close_webhook(ctx, account_id)` takes one off. The address is
+closed with its last account. A lost key is replaced by a new `open_webhook`,
+then `join_webhook` for the others.
+
+**What it answers.** 200: taken, or a challenge answered. 401: an unknown key, a
+closed address, a bad signature, or a challenge nobody answers; they look the
+same. 503: the platform should deliver again. A GET or an empty body is a
+challenge: it goes to `accept_challenge`, and what you return is the body.
+Anything else is a delivery: `verify_webhook` runs with the secret of each
+account of the address, and `receive` once. Each item goes to the account its
+`external_account_id` names, when that account's secret signed the body. A
+platform that puts several accounts in one body needs nothing more from you. An
+item naming any other account, or one that is switched off, is dropped and
+counted in `reply.dropped`; it never costs the others. Header names reach your
+adapter in lower case through this call. An organisation that is suspended is
+answered 401, as for a staff channel.
+
 **Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
 interaction in `receive`. At a send that answers that message,
 `content.reply_token.state` is `ready` (use `value` once), `expired`, `spent`

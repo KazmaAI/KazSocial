@@ -129,7 +129,13 @@ def test_tenant_routes_maps_a_key_to_one_organisation_under_row_security() -> No
     columns = {line.strip().split(" ", 1)[0] for line in body.splitlines() if line.strip()}
     assert columns == {"id", "kind", "key", "tenant_id", "created_at", "updated_at", "unique"}
     assert "unique (kind, key)" in body
-    assert check_values(body, "kind") == {k.value for k in RouteKind}
+    # The check in force: a later migration may replace the one the table was made with.
+    later = re.findall(
+        r"alter table tenant_routes add constraint tenant_routes_kind_check"
+        r" check \(kind in \(([^)]*)\)\)", SQL)
+    in_force = (
+        set(re.findall(r"'([a-z_0-9]+)'", later[-1])) if later else check_values(body, "kind"))
+    assert in_force == {k.value for k in RouteKind}
     assert "alter table tenant_routes enable row level security;" in SQL
     assert "alter table tenant_routes force row level security;" in SQL
     assert POLICY.format(t="tenant_routes") in SQL

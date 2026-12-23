@@ -59,6 +59,16 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
         self._not_wired()
 
+    async def set_webhook_address(
+        self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
+    ) -> bytes | None:
+        self._not_wired()
+
+    async def accounts_at_webhook(
+        self, ctx: Context, digest: bytes,
+    ) -> tuple[ConnectedAccount, ...]:
+        self._not_wired()
+
     async def accounts(
         self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
     ) -> tuple[ConnectedAccount, ...]:
