@@ -200,6 +200,11 @@ CODES: dict[str, Code] = {
         'Define on_network_deletion in the module.',
         'عرّف on_network_deletion في الوحدة.',
     ),
+    'sent_before_refusing_a_permit': Code(
+        'نادى المنصة بتصريح لا يغطي النداء.',
+        'Check the permit with Permit.allows before any request, and send nothing when it refuses.',
+        'تحقق من التصريح بـ Permit.allows قبل أي طلب، ولا ترسل شيئا حين يرفض.',
+    ),
     'no_sql_trigger': Code(
         'لا محفّز SQL على conv_network_deletions.',
         'Add a trigger on conv_network_deletions in the migration.',

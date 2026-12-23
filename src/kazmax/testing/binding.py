@@ -55,10 +55,14 @@ def _role_fits(role: str, names: tuple[str, ...]) -> bool:
 
 
 class _Http:
-    """A client that never opens a socket. The adapter may call it."""
+    """A client that never opens a socket. The adapter may call it, and each call is counted."""
+
+    def __init__(self, calls: list[object] | None = None) -> None:
+        self.calls = [] if calls is None else calls
 
     async def request(self, ctx: object, request: object) -> object:
-        del ctx, request
+        del ctx
+        self.calls.append(request)
 
         class _Answer:
             status = 200
@@ -68,9 +72,9 @@ class _Http:
         return _Answer()
 
 
-def _config() -> dict[str, object]:
+def _config(calls: list[object] | None = None) -> dict[str, object]:
     return {
-        "http": _Http(),
+        "http": _Http(calls),
         "base_url": "http://127.0.0.1",
         "allow_private": True,
         "now": 1_700_000_000,
@@ -156,7 +160,27 @@ async def _also_strict(reader: object, drive: object) -> None:
     await drive()  # type: ignore[operator]
 
 
-def _config_for(modules: Sequence[ModuleInfo], reader: object | None = None) -> dict[str, object]:
+def _counted(value: object, calls: list[object]) -> None:
+    """Count the requests made through a module's own stand-in, such as its simulator."""
+    request = getattr(value, "request", None)
+    if not inspect.iscoroutinefunction(request):
+        return
+
+    async def counted(*args: object, **kwargs: object) -> object:
+        calls.append(args[-1] if args else kwargs)
+        return await request(*args, **kwargs)
+
+    try:
+        value.request = counted  # type: ignore[attr-defined]
+    except AttributeError:
+        # A stand-in that takes no new attribute cannot be counted.
+        calls.append(None)
+
+
+def _config_for(
+    modules: Sequence[ModuleInfo], reader: object | None = None,
+    calls: list[object] | None = None,
+) -> dict[str, object]:
     """The recording client, plus what each module supplies for its wired methods.
 
     An adapter offers ``for_check``. The check keeps its own client and fills
@@ -167,7 +191,8 @@ def _config_for(modules: Sequence[ModuleInfo], reader: object | None = None) -> 
     from kazmax.modules.conversations.ports import NetworkPort
     from kazmax.testing.support import adapter_subclasses
 
-    config = _config()
+    calls = [] if calls is None else calls
+    config = _config(calls)
     for module in modules:
         for port in (NetworkPort, ChannelPort):
             for cls in adapter_subclasses(module, port):
@@ -178,7 +203,8 @@ def _config_for(modules: Sequence[ModuleInfo], reader: object | None = None) -> 
                 if not isinstance(found, dict):
                     continue
                 for key, value in found.items():
-                    config.setdefault(key, value)
+                    if config.setdefault(key, value) is value:
+                        _counted(value, calls)
     if "settings" not in config:
         config["settings"] = reader if reader is not None else _StandInSettings(modules)
     return config
@@ -286,19 +312,20 @@ class _Registry:
         return self._inner.intake(network_id)  # type: ignore[attr-defined]
 
 
-def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object, object] | str:
+def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object, object, list] | str:
     from kazmax.kernel.errors import ConfigError
     from kazmax.kernel.registry import build_registries
     from kazmax.modules.runtime.services.registry import build_registry
 
     modules = tuple(installed)
     reader = _StandInSettings(modules)
+    calls: list[object] = []
     try:
         registries = build_registries(modules)
-        registry = build_registry(modules, registries, _config_for(modules, reader))
+        registry = build_registry(modules, registries, _config_for(modules, reader, calls))
     except ConfigError as exc:
         return str(exc)
-    return registries, registry, reader
+    return registries, registry, reader, calls
 
 
 def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
@@ -309,7 +336,7 @@ def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]
     built = _built(installed)
     if isinstance(built, str):
         return [coded("registry_refused", f"{module.id}: {built}")]
-    registries, registry, _reader = built
+    registries, registry, _reader, _calls = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
         if entry.kind is not RegistryKind.OPTIONS or entry.module != module.id:
@@ -349,7 +376,7 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
     built = _built(installed)
     if isinstance(built, str):
         return [coded("registry_refused", f"{module.id}: {built}")]
-    registries, registry, reader = built
+    registries, registry, reader, calls = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
         if entry.kind is not RegistryKind.NETWORKS or entry.module != module.id:
@@ -368,12 +395,14 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
             f"{module.id}: adapter option {option_id} is not {entry.id}"))
         actions = _action_problems(module, registries, adapter, out)
         await _floor_fact_problems(module, adapter, actions, out)
-        await _run_drive(reader, module, registries, registry, adapter, entry.id, actions, out)
+        await _run_drive(
+            reader, calls, module, registries, registry, adapter, entry.id, actions, out,
+        )
     return out
 
 
 async def _run_drive(
-    reader: object, module: ModuleInfo, registries: object, registry: object,
+    reader: object, calls: list[object], module: ModuleInfo, registries: object, registry: object,
     adapter: object, network_id: str, actions: list[tuple[str, str, str]], out: list[str],
 ) -> None:
     """Drive once at the defaults and once at the strictest bounds. Keep new problems."""
@@ -381,7 +410,7 @@ async def _run_drive(
     async def once() -> None:
         await _drive(
             module, registries, registry, adapter, network_id, actions, out,
-            strict=getattr(reader, "strict", False),
+            strict=getattr(reader, "strict", False), calls=calls,
         )
 
     before = len(out)
@@ -582,7 +611,7 @@ def _load_anchor(anchor: str) -> object:
 async def _drive(
     module: ModuleInfo, registries: object, registry: object, adapter: object,
     network_id: str, actions: list[tuple[str, str, str]], out: list[str],
-    strict: bool = False,
+    strict: bool = False, calls: list[object] | None = None,
 ) -> None:
     from kazmax.kernel.context import Actor, ActorKind, Context
     from kazmax.kernel.effects import EffectResult, Outcome
@@ -597,6 +626,7 @@ async def _drive(
     from kazmax.modules.runtime.services.host import Host
     from kazmax.testing.permits import _permit_for_check
 
+    calls = [] if calls is None else calls
     now = datetime.now(timezone.utc)
     tenant = TenantId(new_id())
     ctx = Context(
@@ -742,6 +772,7 @@ async def _drive(
             )
             for reason, bad_permit in bad_permits:
                 guard.refusing = reason
+                sent = len(calls)
                 try:
                     await perform_network(
                         guard, method, role, ctx, bad_permit,
@@ -751,6 +782,12 @@ async def _drive(
                     pass
                 finally:
                     guard.refusing = ""
+                if len(calls) > sent:
+                    out.append(coded(
+                        "sent_before_refusing_a_permit",
+                        f"{module.id}: {method} called the platform with a permit that does not "
+                        f"cover the call ({reason})",
+                    ))
 
 
 class _Conversations:
