@@ -2095,7 +2095,7 @@ class FlowService:
             if check is None:
                 return True
             proposed = record.proposed()
-            facts = getattr(self._governor, "with_facts", None)
+            facts = getattr(self._governor, "_with_facts", None)
             if facts is not None:
                 proposed = await facts(ctx, proposed)
             verdicts = tuple(await check(ctx, proposed))

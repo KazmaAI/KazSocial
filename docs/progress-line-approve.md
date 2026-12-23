@@ -51,7 +51,7 @@ The finding numbers are those of `examples/line/STUCK.md` on branch `outside-lin
 
 - `governor.ports.JudgedAction` is a `ProposedAction` with `answered_kind`,
   `answered_at`, `reply_window_open` and `person_blocked`, all defaulted. The
-  governor's `with_facts` reads them from storage over anything a caller set,
+  governor's `_with_facts` reads them from storage over anything a caller set,
   for the floor step and for the last gate before a send.
 - A fact that is not stored is empty or None. A read that did not happen
   raises: the floors are not asked and nothing is permitted.

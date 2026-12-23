@@ -352,7 +352,7 @@ def test_a_timed_window_is_read_from_the_thread(ready, hours, open_) -> None:
             f"update conv_accounts set reply_window = 'timed' where id = '{world.account_id}'"
         )
         record = await repair._matrix_record(world)
-        shown = await world.governor.with_facts(world.ctx, record.proposed())
+        shown = await world.governor._with_facts(world.ctx, record.proposed())
         assert shown.reply_window_open is open_
 
     run(scenario())
@@ -368,7 +368,7 @@ def test_a_caller_cannot_state_a_fact(ready) -> None:
             answered_kind="conversations.private_message", reply_window_open=True,
             person_blocked=False,
         )
-        shown = await world.governor.with_facts(world.ctx, claimed)
+        shown = await world.governor._with_facts(world.ctx, claimed)
         assert (shown.answered_kind, shown.answered_at) == ("", None)
         assert shown.reply_window_open is None and shown.person_blocked is None
 
@@ -396,7 +396,7 @@ def test_nothing_is_sent_to_a_person_who_blocked_the_account(ready) -> None:
             await repair._route_automatic(world, "flows.send_private")
         assert world.sender.sent == []
         record = await repair._matrix_record(world)
-        assert (await world.governor.with_facts(world.ctx, record.proposed())).person_blocked
+        assert (await world.governor._with_facts(world.ctx, record.proposed())).person_blocked
 
     run(scenario())
 

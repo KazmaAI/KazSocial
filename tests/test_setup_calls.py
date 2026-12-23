@@ -506,7 +506,7 @@ def test_a_reviewer_suspended_after_the_card_cannot_approve(ready, tmp_path, mon
         dsn = await admin.reveal_connection(ready.migrator.config["dsn_ref"])
         await ready.migrator.execute(f"create database {name}")
         try:
-            with pytest.raises(psycopg.errors.RaiseException, match="the member is not active"):
+            with pytest.raises(PolicyRefused, match="your membership is not active"):
                 await script.main(make_conninfo(dsn, dbname=name), tmp_path / "master.key")
 
             async def account(session):

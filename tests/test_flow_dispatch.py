@@ -41,7 +41,7 @@ class _People:
 
     async def get_person(self, ctx, person_id):
         del ctx, person_id
-        return type("Person", (), {"tags": (), "restricted": False})()
+        return type("Person", (), {"tags": (), "restricted": False, "blocked_us": False})()
 
     async def create_draft(self, ctx, draft, version):
         del ctx, version

@@ -298,7 +298,7 @@ class Governor:
             account = await self._people.get_account(ctx, proposed.account_id)
             declared = network_floors(self._registries, str(account.network))
             network = self._network_for(str(account.network))
-            verdicts = tuple(await network.check(ctx, await self.with_facts(ctx, proposed)))
+            verdicts = tuple(await network.check(ctx, await self._with_facts(ctx, proposed)))
             if declared is None:
                 return self._deny(
                     ctx, proposed, None, CheckStep.NETWORK_FLOOR,
@@ -334,7 +334,7 @@ class Governor:
             )
         return None
 
-    async def with_facts(self, ctx: Context, proposed: ProposedAction) -> ProposedAction:
+    async def _with_facts(self, ctx: Context, proposed: ProposedAction) -> ProposedAction:
         """*proposed* as a floor sees it: with what storage says about it.
 
         Every fact is read here and replaces what the caller passed. A fact

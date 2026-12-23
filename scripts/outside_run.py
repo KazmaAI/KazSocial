@@ -82,7 +82,7 @@ async def _path(admin: str, module_id: str) -> int:
     from kazmax.modules.profiles.services.profiles import (
         add_module, apply_profile, load_registered,
     )
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazmax.modules.runtime.services.registry import AdapterRegistry, build_registry
     from kazmax.modules.security.adapters.http import PinnedHttpClient
     from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
 
@@ -131,16 +131,19 @@ async def _path(admin: str, module_id: str) -> int:
 
     app = PostgresDatabase({"dsn_ref": REF, "secrets": vault})
     http = PinnedHttpClient()
-    from kazmax_bluesky_network.adapters.network import BlueskyNetwork
     from kazmax_bluesky_network.simulator import BlueskySimulator
 
     sim = BlueskySimulator()
     server = await sim.serve()
     port = server.sockets[0].getsockname()[1]
-    network = BlueskyNetwork({
-        "database": app, "http": http, "allow_private": True,
-        "base_url": f"http://127.0.0.1:{port}",
-    })
+    # Built as the composition builds it, so the adapter has its settings reader.
+    built = build_registry(
+        started.modules, started.registries, {"database": app, "http": http, "secrets": vault},
+        module_config={module_id: {
+            "allow_private": True, "base_url": f"http://127.0.0.1:{port}",
+        }},
+    )
+    network = built.network("bluesky.network")
     channel = _Channel(vault)
     registry = AdapterRegistry(
         {"bluesky.network": network}, {CHANNEL: channel},
