@@ -3,14 +3,18 @@ the handoff."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
 
 from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
+from kazmax.kernel.errors import (
+    ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
+)
 from kazmax.kernel.ids import TenantId
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazmax.modules.conversations.ports import TemplateStatus
 from kazmax.modules.governor.ports import KillScope
 
 import test_gap_templates as templates
@@ -205,3 +209,92 @@ def test_a_switch_that_could_never_match_is_refused(ready, scope, given) -> None
 
     run(scenario())
 
+
+# -- finding 4: an approved template does not change underneath the send ------
+
+class _Synced(templates._Templates):
+    """A platform sync lands between KazmaX's last check and the adapter's call."""
+
+    def __init__(self, floors, store) -> None:
+        super().__init__(floors, store)
+        self.sync = None
+        self.named: list = []
+
+    async def send_private(self, ctx, permit, account_id, person, content):
+        if self.sync is not None:
+            await self.sync()
+        named = await self._store.template_name(ctx, account_id, content.template_id)
+        self.named.append(named)
+        if named is None:
+            raise RefusedBeforeEffect("Not approved now. لم يعد معتمدا.", reason="template")
+        return await private.repair._MatrixSender.send_private(
+            self, ctx, permit, account_id, person, content)
+
+
+async def _synced(ready, label: str):
+    world = await templates._closed(ready, label)
+    sender = _Synced(world.sender._floors, world.store)
+    world.sender = world.flows._network = world.governor._network = sender
+    record = templates._record(world)
+    template = await world.store.record_template(world.ctx, record)
+    draft_id = await world.flows.draft_template(world.ctx, world.interaction.id, template)
+    return world, record, template, draft_id
+
+
+@pytest.mark.parametrize("changed", [
+    {"name": "other_name", "body": "Another wording."},
+    {"body": "Another wording."}, {"name": "other_name"}, {"language": "ar"},
+], ids=["name-and-wording", "wording", "name", "language"])
+def test_a_template_changed_during_the_send_is_not_sent(ready, changed) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world, record, _template_id, draft_id = await _synced(ready, f"sync-{'-'.join(changed)}")
+
+        async def sync():
+            await world.store.record_template(world.ctx, replace(record, **changed))
+
+        world.sender.sync = sync
+        try:
+            await templates._send(world, draft_id)
+        except PolicyRefused:
+            pass
+        assert world.sender.named == [None] and world.sender.sent == []
+
+    run(scenario())
+
+
+def test_a_changed_template_is_another_revision(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world, record, first, _draft = await _synced(ready, "revision")
+        assert await world.store.record_template(world.ctx, record) == first
+        second = await world.store.record_template(
+            world.ctx, replace(record, body="Another wording."))
+        assert second != first
+        old = await world.store.get_template(world.ctx, first)
+        assert old.body == record.body and old.status is not TemplateStatus.APPROVED
+        assert await world.store.template_name(world.ctx, world.account_id, first) is None
+        assert (await world.store.template_name(
+            world.ctx, world.account_id, second)).name == record.name
+        with pytest.raises(PolicyRefused):
+            await world.flows.draft_template(world.ctx, world.interaction.id, first)
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("change", [
+    "name = 'other'", "language = 'ar'", "body = 'Other.'", "external_id = 'other'",
+    "retired_at = null",
+])
+def test_the_database_keeps_a_recorded_wording(ready, change) -> None:  # noqa: F811
+    """A second writer cannot change a revision underneath an approval either."""
+
+    async def scenario() -> None:
+        world, record, first, _draft = await _synced(ready, "sealed")
+        await world.store.record_template(world.ctx, replace(record, body="Another wording."))
+        where = first if change.startswith("retired") else await world.store.record_template(
+            world.ctx, replace(record, body="Another wording."))
+        with pytest.raises(Exception, match="template revision"):
+            await world.ready.migrator.execute(
+                f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+                f"update conv_message_templates set {change} where id = '{where}';")
+
+    run(scenario())

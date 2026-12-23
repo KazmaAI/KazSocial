@@ -919,8 +919,10 @@ class ConversationStorePort(Port):
     ) -> MessageTemplateId:
         """Record a template the platform reviewed, or its new status or wording.
 
-        The account and the platform's template id name it; recording it again
-        changes it. An approved one needs its exact wording.
+        The account and the platform's template id name it. Recording it again
+        changes its status. Once it has wording, another name, language or
+        wording is a new revision with a new id: the earlier one is approved
+        for nothing. An approved one needs its exact wording.
         """
 
     @abstractmethod
