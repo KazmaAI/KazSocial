@@ -552,6 +552,11 @@ CODES: dict[str, Code] = {
         'Turn that action\'s option on in the profile that binds it.',
         'شغّل خيار ذلك الإجراء في الملف الذي يربطه.',
     ),
+    'circuit_admits_nobody': Code(
+        'دائرة الملف لا تقبل أحدا ممن يكتب، فلا يعمل إجراؤه.',
+        'Set governor.circuit.default to open in the profile that binds the action.',
+        'اضبط governor.circuit.default على open في الملف الذي يربط الإجراء.',
+    ),
     'webhook_arbitrary': Code(
         'جسم موقّع تالف رفع استثناء غير مقصود.',
         'After a valid signature, raise a typed refusal or return an empty read.',

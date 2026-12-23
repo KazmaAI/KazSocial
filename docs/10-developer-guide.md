@@ -875,9 +875,31 @@ not listed there either. A table option is not an action; leave it out.
 The sample is
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 A profile that turns a network on must set `governor.circuit.default` and
-`governor.public_approval` in that file. The sample uses `closed` and
+`governor.public_approval` in that file. The sample uses `open` and
 `required`. The allowed circuit values are `open`, `allowlist` and
-`closed`. The allowed approval values are `none` and `required`. A channel
+`closed`. The allowed approval values are `none` and `required`. The
+circuit says who may use the agent:
+
+- `open`: anyone who wrote, except a person on the blocklist. A circuit row
+  may add a limit per person per day.
+- `allowlist`: only the people and person tags that a circuit row names.
+  With no row it admits nobody.
+- `closed`: the same, and a member of the organisation may also use it when
+  the row allows members. A person who wrote on the network is not a member,
+  so with no row it answers nobody who wrote.
+
+A profile file cannot list people, so a new organisation that applies an
+`allowlist` or `closed` profile could never answer. The module check refuses
+such a profile when `ACTION_METHODS` binds an answer (`in_reply_to`,
+`person` or `conversation`), and names `governor.circuit.default`. An
+organisation that wants a smaller circle stores a `Circuit` with
+`runtime.governor.save_circuit(ctx, circuit)`
+(`kazmax.modules.governor.ports`: `Circuit`, `CircuitId`, `CircuitMode`,
+`UseKind`; one row for each connected account and each use), then sets the
+mode. Adding a module never changes a circuit setting the organisation
+already has. `governor.public_approval` covers public answers only. It does
+not make a person approve a private message: give that flow
+`approval=FlowApproval.POLICY` when a person must. A channel
 profile does not set them: a channel sends cards under the organisation's
 governor settings, which its network profile or the organisation itself
 sets. A profile

@@ -801,9 +801,28 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 العينة هي
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 ملف تعريف يشغّل شبكة يجب أن يضبط `governor.circuit.default` و
-`governor.public_approval` في ذلك الملف. العينة تستخدم `closed` و
+`governor.public_approval` في ذلك الملف. العينة تستخدم `open` و
 `required`. قيم الدائرة المسموحة هي `open` و `allowlist` و `closed`.
-قيم الاعتماد المسموحة هي `none` و `required`. وملف تعريف القناة لا
+قيم الاعتماد المسموحة هي `none` و `required`. والدائرة تحدد من يستخدم
+الوكيل:
+
+- `open`: كل من كتب، إلا من في قائمة الحجب. ويجوز لصف دائرة أن يضيف حدا
+  يوميا لكل شخص.
+- `allowlist`: الأشخاص ووسوم الأشخاص الذين يسميهم صف دائرة فقط. وبلا صف
+  لا تقبل أحدا.
+- `closed`: مثلها، ويجوز أيضا لعضو في الجهة أن يستخدمها إذا سمح الصف
+  بالأعضاء. ومن كتب على الشبكة ليس عضوا، فبلا صف لا تجيب أحدا ممن كتب.
+
+ملف التعريف لا يستطيع أن يسرد أشخاصا، فالجهة الجديدة التي تطبّق ملفا بدائرة
+`allowlist` أو `closed` لا تستطيع الرد أبدا. وفحص الوحدة يرفض مثل هذا الملف
+حين يربط `ACTION_METHODS` ردا (`in_reply_to` أو `person` أو `conversation`)،
+ويسمي `governor.circuit.default`. والجهة التي تريد دائرة أضيق تحفظ `Circuit`
+بالنداء `runtime.governor.save_circuit(ctx, circuit)`
+(من `kazmax.modules.governor.ports`: `Circuit` و `CircuitId` و `CircuitMode`
+و `UseKind`؛ صف لكل حساب متصل ولكل استخدام)، ثم تضبط الوضع. وإضافة وحدة لا
+تغير أبدا إعداد دائرة ضبطته الجهة من قبل. و `governor.public_approval` يشمل
+الردود العلنية فقط. ولا يلزم شخصا باعتماد رسالة خاصة: امنح ذلك التدفق
+`approval=FlowApproval.POLICY` حين يجب أن يعتمدها شخص. وملف تعريف القناة لا
 يضبطهما: القناة ترسل البطاقات وفق إعدادات حاكم الجهة، التي يضبطها ملف
 شبكتها أو الجهة نفسها. ملف تعريف لا يشغّل شيئا
 يُرفض. عنوان التواصل المراقب مدخل، `place.contact.email`، معلن

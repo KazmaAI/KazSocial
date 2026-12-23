@@ -29,6 +29,10 @@ _SAFE = re.compile(r"[A-Za-z0-9_.]+")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _VALUE_TYPES = frozenset({"token", "email", "integer", "boolean"})
 _GOVERNOR_SETTINGS = ("governor.circuit.default", "governor.public_approval")
+#: ACTION_METHODS roles that answer the person who wrote.
+_ANSWERING_ROLES = frozenset({"in_reply_to", "person", "conversation"})
+#: Circuit modes that refuse such a person while no circuit row names them.
+_ADMITS_NO_AUTHOR = frozenset({"allowlist", "closed"})
 
 _KEYS = frozenset({
     "id", "version", "extends", "title_en", "title_ar",
@@ -568,8 +572,52 @@ def _profile_report(
         for item in examine_profile(profile, loaded, installed, registries):
             out.append(with_module(module.id, item))
         out.extend(off_bound_actions(module, profile, loaded, registries))
+        out.extend(circuit_admits_nobody(module, profile, loaded))
         notices.extend(profile_notices(profile, loaded, installed, registries))
     return out, notices
+
+
+def circuit_admits_nobody(
+    module: object, profile: Profile, profiles: Mapping[str, Profile],
+) -> list[Diagnostic]:
+    """A profile whose circuit refuses every answer its own module binds.
+
+    ``allowlist`` and ``closed`` admit only the people a circuit row names, and
+    a profile file cannot carry a row. So a new organisation that applies it
+    could never answer anyone who wrote.
+    """
+    chain, broken = _chain(profile, profiles)
+    if broken:
+        return []
+    _named, _options, settings, _inputs = _merged(chain)
+    mode = settings.get("governor.circuit.default")
+    if mode not in _ADMITS_NO_AUTHOR:
+        return []
+    try:
+        kinds = importlib.import_module(f"{getattr(module, 'package', '')}.kinds")
+    except ImportError:
+        return []
+    action = ", ".join(dict.fromkeys(
+        str(item[0]) for item in getattr(kinds, "ACTION_METHODS", ()) or ()
+        if isinstance(item, tuple) and len(item) == 3 and item[2] in _ANSWERING_ROLES
+    ))
+    if not action:
+        return []
+    setting = "governor.circuit.default"
+    return [Diagnostic(
+        f"{getattr(module, 'id', '')}: profile '{profile.id}' sets {setting} to "
+        f"'{mode}', which admits nobody who writes, so action '{action}' can never "
+        f"run. Set {setting} to 'open'.",
+        "circuit_admits_nobody",
+        f"{getattr(module, 'id', '')}: الملف '{profile.id}' يضبط {setting} على "
+        f"'{mode}'، وهي لا تقبل أحدا ممن يكتب، فلا يعمل الإجراء '{action}' أبدا. "
+        f"اضبط {setting} على 'open'.",
+        f"Set {setting} to 'open' in this profile. Keep governor.public_approval "
+        "'required'. An organisation can tighten the circuit after it lists people.",
+        f"اضبط {setting} على 'open' في هذا الملف. أبقِ governor.public_approval "
+        "على 'required'. تستطيع الجهة تضييق الدائرة بعد أن تسمّي الأشخاص.",
+        {"setting": setting, "mode": str(mode), "action": action},
+    )]
 
 
 def profile_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
