@@ -53,7 +53,10 @@ ITEM_DEADLINE_MAX_S = 3600.0
 logger = logging.getLogger(__name__)
 
 #: The events honoured even while the account or the module is switched off.
-_HONOURED = (EventEffect.DELETES, EventEffect.BLOCKS, EventEffect.DELIVERY_FAILED)
+_HONOURED = (
+    EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS,
+    EventEffect.DELIVERY_FAILED,
+)
 
 
 class Host:

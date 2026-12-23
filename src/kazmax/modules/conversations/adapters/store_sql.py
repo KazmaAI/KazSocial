@@ -1304,12 +1304,91 @@ async def _report_undelivered(session, ctx, account_id, events) -> None:
         )
 
 
+def _person_key(external_user_id: str) -> str:
+    """The name a person is held under, apart from every message id."""
+    return f"person:{external_user_id}"
+
+
 def _held_by(events) -> list[str]:
     """The ids an event names that another writer may be writing now."""
     return [
         _identifier(event.external_id)[0] for event in events
         if event.effect in (EventEffect.DELETES, EventEffect.DELIVERY_FAILED)
+    ] + [
+        _person_key(_identifier(event.external_user_id)[0]) for event in events
+        if event.effect is EventEffect.DELETES_PERSON
     ]
+
+
+async def _delete_people(session, ctx, account_id, events) -> None:
+    """Write the reported deletions of people; the database's triggers erase.
+
+    A report no newer than one already recorded changes nothing: it is the one
+    already honoured, delivered again. Its time is the platform's own, so that
+    it compares with the times of the platform's messages.
+    """
+    people = []
+    for event in events:
+        if event.effect is not EventEffect.DELETES_PERSON:
+            continue
+        external = _identifier(event.external_user_id)[0]
+        if not external:
+            logger.warning("A %s event named nobody.", event.effect.value)
+            continue
+        people.append((external, _time(event.occurred_at) or datetime.now(timezone.utc)))
+    for external, at in sorted(people):
+        # Looked up first: the database erases on an insert that then conflicts.
+        found = await session.fetch_one(
+            "select id from conv_network_deletions where tenant_id = %s and account_id = %s "
+            "and external_id = %s and subject = 'person' for update",
+            (ctx.tenant_id, account_id, external),
+        )
+        if found is None:
+            await session.execute(
+                "insert into conv_network_deletions "
+                "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
+                "values (%s, %s, %s, %s, 'person', 'deleted', %s)",
+                (new_id(), ctx.tenant_id, account_id, external, at),
+            )
+            continue
+        await session.execute(
+            "update conv_network_deletions set kind = 'deleted', lifted_at = null, "
+            "network_at = greatest(network_at, %s::timestamptz) "
+            "where tenant_id = %s and id = %s "
+            "and (kind <> 'deleted' or %s::timestamptz > network_at)",
+            (at, ctx.tenant_id, found["id"], at),
+        )
+
+
+async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
+    """A deleted person who writes after the deletion is a new person.
+
+    The deletion is lifted for what comes after it. The old row keeps no name
+    and, unless the person had opted out, gives up their network id, so a new
+    row is made. An opted-out row is kept as it is: the opt-out stands.
+    """
+    latest: dict[str, datetime] = {}
+    written = {item.person_id: _time(item.occurred_at) for item in interactions}
+    for person, _bad in people:
+        at = written.get(person.id)
+        if at is not None:
+            latest[person.external_user_id] = max(at, latest.get(person.external_user_id, at))
+    for external, at in sorted(latest.items()):
+        back = await session.fetch_one(
+            "update conv_network_deletions set lifted_at = now() "
+            "where tenant_id = %s and account_id = %s and external_id = %s "
+            "and subject = 'person' and kind = 'deleted' and lifted_at is null "
+            "and network_at < %s returning id",
+            (ctx.tenant_id, account_id, external, at),
+        )
+        if back is None:
+            continue
+        await session.execute(
+            "update conv_people set external_user_id = 'gone:' || id::text "
+            "where tenant_id = %s and account_id = %s and external_user_id = %s "
+            "and not (%s = any (tags))",
+            (ctx.tenant_id, account_id, external, _OPTED_OUT),
+        )
 
 
 def _blocking(events) -> list[tuple[str, bool, datetime, PlatformEvent]]:
@@ -1371,6 +1450,7 @@ async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ..
             raise _missing("account")
         await _hold_ids(session, ctx, account_id, _held_by(events))
         await _delete_reported(session, ctx, account_id, events)
+        await _delete_people(session, ctx, account_id, events)
         await _report_undelivered(session, ctx, account_id, events)
         for item in _blocking(events):
             await _apply_block(session, ctx, account_id, str(network), item)
@@ -1487,14 +1567,17 @@ async def advance_intake(
         await _hold_ids(session, ctx, cursor.account_id, (
             *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
+            *(_person_key(_identifier(person.external_user_id)[0]) for person in people),
         ))
         await _delete_reported(session, ctx, cursor.account_id, events)
+        await _delete_people(session, ctx, cursor.account_id, events)
         await _report_undelivered(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {
             found.id for found, bad in (*cleaned_people, *cleaned_threads) if bad
         }
+        await _welcome_back(session, ctx, cursor.account_id, cleaned_people, interactions)
         blocks = _blocking(events)
         person_ids = {}
         for external in sorted(

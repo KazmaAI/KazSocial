@@ -621,6 +621,17 @@ published changes nothing.
 **Our own post deleted.** A `DELETES` event whose `external_id` is the id of
 one of the account's publications also marks that publication `deleted`.
 
+**A deleted person.** A platform can report that the account behind a person is
+gone, not only one message. Declare a kind with `EventEffect.DELETES_PERSON` and
+report it with the person in `external_user_id`. The core erases what it holds
+of that person on this account: the words and derived drafts of every message,
+waiting replies, reply tokens, the handle, the name and the handle history.
+Nothing that waited for them is sent. A message dated no later than the report
+keeps no word, even if it arrives afterwards. A later message is from a new
+person, with no tag or memory of the old one. An opt-out stands: an opted-out
+person's row is kept, with their network id and no name, so they are still not
+answered. It is honoured while the account or module is off.
+
 **Opt-out words.** On every network with private messages, the core records
 the opt-out. A private message marks its sender `never_reply`, in the same
 transaction that stores it and before anything is drafted, when it asks for the

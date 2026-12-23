@@ -323,6 +323,10 @@ class EventEffect(StrEnum):
     #: report is the platform's reason. The publication is marked failed, staff
     #: are told, and nothing is sent again.
     DELIVERY_FAILED = "delivery_failed"
+    #: The account of the person in ``external_user_id`` was deleted on the
+    #: network. Everything of that person on this account is erased. A message
+    #: they send later comes from a new person, unless they had opted out.
+    DELETES_PERSON = "deletes_person"
 
 
 class ReplyTokenState(StrEnum):
@@ -1687,6 +1691,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         EventEffect.BLOCKS: B("Blocks the account", "يحظر الحساب"),
         EventEffect.UNBLOCKS: B("Unblocks the account", "يلغي حظر الحساب"),
         EventEffect.DELETES: B("Deletes a message", "يحذف رسالة"),
+        EventEffect.DELETES_PERSON: B("Deletes a person", "يحذف شخصا"),
         EventEffect.DELIVERY_FAILED: B("Marks a send undelivered", "يعلّم إرسالا بأنه لم يصل"),
     },
     DeletionKind: {
