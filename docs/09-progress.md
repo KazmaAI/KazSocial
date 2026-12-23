@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 23 Dec 2026, on branch `combine`, where the parallel builders'
-work is merged. 3,181 tests in 28 independent parts. The catalogue is
+work is merged. 3,191 tests in 28 independent parts. The catalogue is
 2,704 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*

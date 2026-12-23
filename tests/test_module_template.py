@@ -1044,7 +1044,15 @@ def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeyp
         if line.startswith("python scripts/new_module.py "):
             words = shlex.split(line)
             commands.setdefault(words[2], words)
-    assert set(commands) == {"network", "channel"}, commands
+    assert set(commands) == {"network", "channel", "--taken"}, commands
+    listing = commands.pop("--taken")
+    assert listing[2:] == ["--taken"], listing
+    listed = _run(
+        [sys.executable, str(_ROOT / "scripts" / "new_module.py"), "--taken"],
+        _cp1252(dict(os.environ)),
+    )
+    assert listed.returncode == 0, listed.stdout + listed.stderr
+    assert "networks.x" in listed.stdout, listed.stdout
     dests: dict[str, Path] = {}
     for kind, words in commands.items():
         dest = tmp_path / kind
