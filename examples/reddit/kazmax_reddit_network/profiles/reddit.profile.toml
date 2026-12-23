@@ -1,0 +1,29 @@
+id = "reddit.profile"
+version = "1"
+title_en = "Reddit"
+title_ar = "ريديت"
+
+modules = ["reddit.network", "governor", "flows", "agent", "channels", "models"]
+
+options_on = [
+    "reddit.network",
+    "reddit.reply",
+    "conversations.approval.reply",
+    "model.provider.ollama",
+]
+
+inputs = ["reddit.contact.email"]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.circuit.default" = "open"
+
+[[notices]]
+en = "The circuit is open: anyone who writes and is not blocklisted can get an answer, after a person approves it."
+ar = "الدائرة مفتوحة: كل من يكتب وليس في قائمة الحجب يمكن أن يتلقى ردا، بعد أن يعتمده شخص."
+source = "https://redditinc.com/policies/data-api-terms"
+
+[[notices]]
+en = "Reddit's terms were NOT read: the page refused on 23 December 2026. Read them, get Reddit's approval for your app and label the account as automated before you turn this on."
+ar = "لم تُقرأ شروط ريديت: رفضت الصفحة الطلب في 23 ديسمبر 2026. اقرأها واحصل على موافقة ريديت على تطبيقك وعرّف الحساب بأنه آلي قبل التشغيل."
+source = "https://redditinc.com/policies/data-api-terms"
