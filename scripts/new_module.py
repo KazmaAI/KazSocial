@@ -185,9 +185,11 @@ def _taken() -> list[tuple[str, str, object]]:
 def _check_free(kind: str, name: str, prefix: str) -> None:
     """Refuse a copy whose id, prefix or table prefix another module owns."""
     wanted = prefix + kind
+    # The package and the distribution are named for ``name``, whatever the prefix.
+    package = f"{name}.{kind}"
     tables = _table_prefix(prefix)
     for module_id, where, manifest in _taken():
-        clash = [f"id {wanted}"] if module_id == wanted else []
+        clash = [f"id {module_id}"] if module_id in (wanted, package) else []
         for label, mine, theirs in (
             ("prefix", prefix, manifest.prefixes),
             ("table prefix", tables, manifest.table_prefixes),
