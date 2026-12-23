@@ -37,13 +37,13 @@ the test.
 It is slow one walk after another, and the time is database round trips: nothing
 sleeps (SQL moves the waits), an organisation takes about 0.3 s to build, and
 turning commit flushing off changed nothing. So each path is split by read point
-into six shards, 18 tests in all. One process for each shard, six at a time,
-each with its own database, took 62 to 97 s a shard and 273 s in all on this
-machine. A read is failed from its first and second occurrence;
+into eight shards, 24 tests in all. One process for each shard, six at a time,
+each with its own database, took 53 to 89 s a shard and 324 s in all on this
+machine. With six shards they took up to 166 s when it was busy. A read is failed from its first and second occurrence;
 `KAZMAX_TELL_OCCURRENCES=4` raises that, and was not run on the final code.
 
 It was checked to still catch: with `check_circuit` answering a plain deny for a
-failed read, four shards failed across the three paths.
+failed read, four of the then 18 shards failed across the three paths.
 
 ## Merged with `combine` (`bbd82f6`)
 

@@ -16,7 +16,7 @@ occurrence. ``KAZMAX_TELL_OCCURRENCES`` raises that number for a longer sweep.
 The time is database round trips, one walk after another: nothing here sleeps,
 the waits are moved by SQL. So each path is split by read point into shards.
 Each shard is a test of its own, and a runner may give each its own process,
-which then has its own database: ``-k "approved-reply and part2of6"``. Every
+which then has its own database: ``-k "approved-reply and part2of8"``. Every
 shard checks the whole table; together the shards fail every read in it.
 """
 
@@ -58,7 +58,7 @@ _TEXT = "please help me @madeup"
 _FAULTED_ROUNDS = 10
 _HEALED_ROUNDS = 6
 #: The read points of one path are dealt out to this many tests.
-_SHARDS = 6
+_SHARDS = 8
 #: A read made many times is failed from its first, second, ... occurrence.
 _MAX_OCCURRENCES = int(os.environ.get("KAZMAX_TELL_OCCURRENCES", "2"))
 
