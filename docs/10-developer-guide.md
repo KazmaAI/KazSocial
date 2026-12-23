@@ -2437,19 +2437,33 @@ A press is a decision the desk stores. The worker resumes the waiting run,
 the governor permits, and the send runs. Nothing in your adapter tallies the
 decision or sends the reply.
 
-The example below starts from an empty database and the installed modules and
-reaches one approved, sent reply. It creates the account, the interaction and
-the draft through documented calls only, and it runs exactly as printed:
+The example below goes from an incoming message to one approved, sent reply.
+It is not the first run of an installation: it fails on a database that holds
+only the schema. These rows must be there already:
+
+- the organisation and its first member (`create_tenant`);
+- its profile, with the network, the staff channel and approval on
+  (`apply_profile`);
+- a workspace (`create_workspace`);
+- the reviewer: a member who may approve (`add_member`, `grant`);
+- an active staff connection with its secrets (`create_connection`);
+- the reviewer's chat linked to that connection (`issue_code`, then
+  `/link <code>`).
+
+[scripts/first_reply.py](../scripts/first_reply.py), printed under "From an
+empty database to one approved reply", makes all of them: start there the
+first time. The example creates the account, the interaction and the draft
+through documented calls only, and it runs exactly as printed:
 `tests/test_runtime_repair.py`
-(`test_the_composition_example_in_both_guides_runs`) executes it, with
-simulators for the network and the staff channel.
+(`test_the_composition_example_in_both_guides_runs`) executes it over those
+rows, with simulators for the network and the staff channel.
 
 ```python runtime
 async def demo(
     database, registries, modules, secrets, models, registry,
     ctx, account, cursor, interaction, draft, version, press,
 ) -> None:
-    """From an empty database to one approved, sent reply."""
+    """From one incoming message to one approved, sent reply."""
     from kazmax.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(

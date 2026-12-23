@@ -95,3 +95,12 @@ the migrations. A channel copy's tables start with `<name>ch_`.
 Looked at: every `place`/`desk` replacement in `_rewrite`. Package and folder
 names stay `kazmax_<name>_<kind>`, which differ by kind; the network's SQL
 functions keep the name and the channel starter has none.
+
+## 19. The short runtime example needed a populated installation
+
+Both guides said it starts from an empty database. They now list the rows it
+needs and point a first run to `scripts/first_reply.py`. The docstring in the
+printed block changed with them.
+
+Looked at: the other "empty database" claim, the full script's, which
+`tests/test_empty_to_reply.py` runs on an empty one.

@@ -2260,17 +2260,29 @@ class PlaceNetwork(Adapter, NetworkPort):
 الضغطة قرار يخزنه المكتب. العامل يستأنف التشغيل المنتظر، والحاكم يأذن، والإرسال
 يحدث. لا شيء في محولك يحسب القرار أو يرسل الرد.
 
-المثال التالي يبدأ من قاعدة بيانات فارغة والوحدات المثبتة ويصل إلى رد واحد معتمد
-ومرسل. ينشئ الحساب والتفاعل والمسودة بنداءات موثقة فقط، ويعمل كما هو مطبوع:
+المثال التالي يمضي من رسالة واردة إلى رد واحد معتمد ومرسل. وهو ليس أول تشغيل
+للتثبيت: يفشل على قاعدة بيانات ليس فيها إلا المخطط. يجب أن تكون هذه الصفوف
+موجودة من قبل:
+
+- الجهة وأول أعضائها (`create_tenant`)؛
+- ملف تعريفها، وفيه الشبكة وقناة الموظفين والاعتماد مشغلة (`apply_profile`)؛
+- مساحة عمل (`create_workspace`)؛
+- المراجع: عضو يحق له الاعتماد (`add_member` و `grant`)؛
+- اتصال موظفين نشط بأسراره (`create_connection`)؛
+- دردشة المراجع مربوطة بذلك الاتصال (`issue_code` ثم `/link <code>`).
+
+[scripts/first_reply.py](../scripts/first_reply.py)، المطبوع تحت عنوان "من قاعدة
+بيانات فارغة إلى رد واحد معتمد"، ينشئها كلها: ابدأ به أول مرة. وينشئ المثال
+الحساب والتفاعل والمسودة بنداءات موثقة فقط، ويعمل كما هو مطبوع:
 `tests/test_runtime_repair.py` (`test_the_composition_example_in_both_guides_runs`)
-ينفذه، مع محاكيات للشبكة وقناة الموظفين.
+ينفذه فوق تلك الصفوف، مع محاكيات للشبكة وقناة الموظفين.
 
 ```python runtime
 async def demo(
     database, registries, modules, secrets, models, registry,
     ctx, account, cursor, interaction, draft, version, press,
 ) -> None:
-    """From an empty database to one approved, sent reply."""
+    """From one incoming message to one approved, sent reply."""
     from kazmax.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(

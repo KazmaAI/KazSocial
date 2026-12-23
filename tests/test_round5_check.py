@@ -384,3 +384,22 @@ def test_the_collision_check_reads_the_id_that_is_written(monkeypatch) -> None:
     monkeypatch.setattr(script, "_taken", lambda: taken)
     with pytest.raises(SystemExit):
         script._check_free("channel", "estuary", "estuarych.")
+
+
+# -- finding 19: the short example needs rows that are already there ------------
+
+_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("guide, claim", [
+    ("10-developer-guide.md", "starts from an empty database"),
+    ("10-developer-guide.ar.md", "يبدأ من قاعدة بيانات فارغة"),
+])
+def test_the_short_example_lists_the_rows_it_needs(guide: str, claim: str) -> None:
+    text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
+    block = text.index("```python runtime")
+    before = text[text.rindex("`runtime.desk_for(connection_id)`", 0, block):block]
+    assert claim not in before and "From an empty database" not in text[block:block + 400]
+    for needed in ("create_tenant", "apply_profile", "create_workspace", "create_connection",
+                   "issue_code", "scripts/first_reply.py"):
+        assert needed in before, needed
