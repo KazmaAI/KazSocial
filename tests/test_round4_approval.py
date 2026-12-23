@@ -332,3 +332,126 @@ def test_a_card_that_is_no_longer_open_is_not_offered_again(ready) -> None:
         assert world.channel.cards == []
 
     run(scenario())
+
+
+# -- finding 7: a suspension ends no approval ----------------------------------
+
+
+async def _organisation(world, status: str) -> None:
+    await world.ready.migrator.execute(
+        f"update tenants set status = '{status}' where id = '{world.tenant}'")
+
+
+async def _approved(ready, label: str):
+    world = await approval._asked(ready, label)
+    member = await approval._member(world, "a")
+    await approval._vote(world, world.request, member)
+    world.member = member
+    return world
+
+
+async def _resume_again(world) -> None:
+    await world.ready.migrator.execute(
+        "update domain_events set next_attempt_at = null where status = 'pending' "
+        f"and tenant_id = '{world.tenant}'")
+    await world.flows._resume_completed(world.ctx)
+
+
+@pytest.mark.parametrize(
+    "moment", ["before-the-lapse-check", "before-the-claim", "after-the-claim", "in-the-send"],
+)
+def test_a_suspension_during_a_resume_ends_nothing(ready, moment) -> None:
+    async def scenario() -> None:
+        world = await _approved(ready, f"suspend-{moment}")
+        done = {"value": False}
+
+        async def suspend() -> None:
+            if not done["value"]:
+                done["value"] = True
+                await _organisation(world, "suspended")
+
+        def then_suspend(plain, *, first=False):
+            async def wrapped(*args, **kwargs):
+                if first:
+                    await suspend()
+                    return await plain(*args, **kwargs)
+                result = await plain(*args, **kwargs)
+                await suspend()
+                return result
+
+            return wrapped
+
+        if moment == "before-the-lapse-check":
+            world.flows._end_if_lapsed = then_suspend(world.flows._end_if_lapsed, first=True)
+        elif moment == "before-the-claim":
+            world.governor._claim_approval = then_suspend(
+                world.governor._claim_approval, first=True)
+        elif moment == "after-the-claim":
+            world.governor._claim_approval = then_suspend(world.governor._claim_approval)
+        else:
+            world.governor.permit = then_suspend(world.governor.permit)
+        try:
+            await world.flows._resume_completed(world.ctx)
+        except KillSwitchEngaged:
+            pass
+        assert done["value"] and world.sender.sent == []
+        assert (await approval._run_of(world)).status.value == "waiting_for_approval"
+        assert await world.ready.migrator.fetch_text(
+            f"select status from approval_requests where id = '{world.request}'") == "approved"
+
+        await _organisation(world, "active")
+        await _resume_again(world)
+        assert world.sender.sent == ["First wording."]
+        assert (await approval._run_of(world)).status.value == "done"
+
+    run(scenario())
+
+
+def test_an_approver_who_left_during_a_suspension_still_ends_the_approval(ready) -> None:
+    async def scenario() -> None:
+        world = await _approved(ready, "suspend-left")
+        await _organisation(world, "suspended")
+        await approval._status(world, world.member, "removed")
+        await _organisation(world, "active")
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == []
+        assert (await approval._run_of(world)).status.value == "refused"
+
+    run(scenario())
+
+
+def test_a_suspension_before_a_claimed_send_is_recovered_ends_nothing(ready) -> None:
+    async def scenario() -> None:
+        world = await _approved(ready, "suspend-recovered")
+        claim = world.governor.permit
+
+        async def lost_after_the_claim(ctx, decision_id):
+            await claim(ctx, decision_id)
+            raise CouldNotTell("the worker stopped")
+
+        world.governor.permit = lost_after_the_claim
+        await world.flows._resume_completed(world.ctx)
+        world.governor.permit = claim
+        recover = world.governor._permit_for_claimed
+        done = {"value": False}
+
+        async def suspend_first(ctx, decision_id, key):
+            done["value"] = True
+            await _organisation(world, "suspended")
+            return await recover(ctx, decision_id, key)
+
+        world.governor._permit_for_claimed = suspend_first
+        try:
+            await _resume_again(world)
+        except KillSwitchEngaged:
+            pass
+        assert done["value"] and world.sender.sent == []
+        assert (await approval._run_of(world)).status.value == "waiting_for_approval"
+
+        world.governor._permit_for_claimed = recover
+        await _organisation(world, "active")
+        await _resume_again(world)
+        assert world.sender.sent == ["First wording."]
+        assert (await approval._run_of(world)).status.value == "done"
+
+    run(scenario())

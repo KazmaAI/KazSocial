@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from kazmax.kernel.context import ActorKind, Context
-from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.permit import Permit
@@ -196,6 +196,7 @@ class Governor:
         if decision.approval_request_id is not None:
             claimed = await self._claim_approval(ctx, decision)
             if not claimed:
+                await self._hold_while_suspended(ctx)
                 raise PolicyRefused(
                     "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
                     policy_id="governor.permit",
@@ -241,11 +242,21 @@ class Governor:
                 policy_id="governor.permit",
             )
         if not await self._request_permits(ctx, decision.approval_request_id):
+            await self._hold_while_suspended(ctx)
             raise PolicyRefused(
                 "The approval no longer permits this send. لم يعد الاعتماد يصرّح بهذا الإرسال.",
                 policy_id="approval.withdrawn",
             )
         return await self._issue_permit(ctx, decision)
+
+    async def _hold_while_suspended(self, ctx: Context) -> None:
+        """Stop without ending anything when the organisation is suspended.
+
+        No approval permits while it lasts. A policy refusal here would be read
+        as the approval's end, so it is said as the stop it is.
+        """
+        if await self._value(ctx, "select kazmax_tenant_active(%s)", (ctx.tenant_id,)) is not True:
+            raise KillSwitchEngaged("suspended")
 
     async def _issue_permit(self, ctx: Context, decision: Decision) -> Permit:
         account = await self._people.get_account(ctx, decision.account_id)
