@@ -124,7 +124,10 @@ class BuiltinVault(Adapter, SecretStorePort):
         return SecretValue(raw.decode())
 
     async def resolve_accepted(self, ctx: Context, ref: SecretRef) -> tuple[SecretValue, ...]:
-        """The current version, and the one before it until that one is destroyed."""
+        """The current version, and the one before it until that one is destroyed.
+
+        A previous version that cannot be read now, and is not destroyed, raises.
+        """
         current = await self.resolve(ctx, SecretRef(ref.id))
 
         async def work(session):
@@ -143,8 +146,28 @@ class BuiltinVault(Adapter, SecretStorePort):
         try:
             older = await self.resolve(ctx, SecretRef(ref.id, version=int(previous)))
         except ConfigError:
-            return (current,)  # destroyed between the two reads
+            # Left out only when it is gone for good. Any other failure is not
+            # an answer: a delivery signed with it must not be called forged.
+            if await self._destroyed(ctx, ref, int(previous)):
+                return (current,)
+            raise
         return (current, older)
+
+    async def _destroyed(self, ctx: Context, ref: SecretRef, version: int) -> bool:
+        """True when the store says this version can no longer be opened by anyone."""
+
+        async def work(session):
+            return await session.fetch_value(
+                "select 1 from secret_refs r join vault_secrets v "
+                "on v.tenant_id = r.tenant_id and v.secret_ref_id = r.id "
+                "join encryption_keys k on k.tenant_id = v.tenant_id "
+                "and k.id = v.encryption_key_id "
+                "where r.tenant_id = %s and r.id = %s and r.deleted_at is null "
+                "and v.version = %s and v.destroyed_at is null and k.status <> 'destroyed'",
+                (ctx.tenant_id, ref.id, version),
+            )
+
+        return await self._database().transaction(ctx, work) is None
 
     async def seal_value(self, ctx: Context, value: SecretValue, *, aad: bytes) -> bytes:
         async def work(session):

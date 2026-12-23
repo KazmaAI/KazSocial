@@ -2318,9 +2318,13 @@ async def main(owner: str, key_file: Path) -> None:
     started = await start(migrator, migrator)
 
     # 2. The role the runtime uses. Row security holds only for a role like this.
+    #    A role belongs to the whole Postgres server, so this example makes one of
+    #    its own and never changes another installation's. Drop it when you are
+    #    done. A real installation keeps one name and one password.
+    role = f"kazmax_example_{secrets.token_hex(8)}"
     password = secrets.token_hex(16)
-    await prepare_runtime_role(migrator, "kazmax_app", password)
-    connections.values["secret://app"] = f"{owner} user=kazmax_app password={password}"
+    await prepare_runtime_role(migrator, role, password)
+    connections.values["secret://app"] = f"{owner} user={role} password={password}"
     database = PostgresDatabase({"dsn_ref": "secret://app", "secrets": connections})
 
     # 3. The organisation and its first member, who owns it. Only the database's

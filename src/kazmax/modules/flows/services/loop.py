@@ -79,8 +79,8 @@ _EXPIRED_WHILE_WAITING = (
 )
 
 _APPROVER_LEFT = (
-    "An approver is no longer active, so the approval no longer counts. "
-    "لم يعد أحد المعتمدين نشطا، فلم يعد الاعتماد محتسبا."
+    "The approval no longer counts: an approver left, or a person must approve now. "
+    "لم يعد الاعتماد محتسبا: غادر أحد المعتمدين، أو صار اعتماد شخص مطلوبا."
 )
 
 #: A chat connection that is off, or that could not be read: the desk answers

@@ -1050,7 +1050,7 @@ def test_an_approved_unsent_reply_closes_when_its_approver_leaves(ready, status)
         ended = await _run_of(world)
         assert world.sender.sent == [] and ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
-        assert "no longer active" in told and "لم يعد" in told
+        assert "an approver left" in told and "لم يعد" in told
         assert await _request_row(world, world.request) == "cancelled 1 false"
 
     run(scenario())
@@ -1080,7 +1080,7 @@ def test_the_final_gate_stops_a_reply_whose_approver_just_left(ready) -> None:
         ended = await _run_of(world)
         assert world.sender.sent == [] and ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
-        assert "no longer active" in told
+        assert "an approver left" in told
 
     run(scenario())
 
