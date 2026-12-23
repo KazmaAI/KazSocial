@@ -24,6 +24,10 @@ class Outcome(StrEnum):
 #: as absent and sent again.
 IN_FLIGHT_S = 60
 
+#: The longest a send may wait for a platform that names a later time, counted
+#: from its first attempt. A module cannot keep a reply for ever.
+MAX_DEFER_S = 24 * 60 * 60
+
 
 def request_exceeds_delivery(timeout_s: float) -> bool:
     """True when *timeout_s* can still be open after a delivery is stale."""

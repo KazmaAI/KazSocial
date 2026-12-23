@@ -8,20 +8,24 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import fields, replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
-from kazmax.modules.flows.ports import ApprovalPending
+from kazmax.modules.flows.ports import (
+    ApprovalPending, Flow, FlowApproval, FlowId, FlowStatus,
+)
+from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.governor.ports import JudgedAction
 from kazmax.modules.profiles.ports import SettingRefused
 from kazmax.modules.profiles.services.profiles import change_refusal, load_registered
-from kazmax.modules.storage.ports import CouldNotTell
+from kazmax.modules.storage.ports import CouldNotTell, NotYet
 
 import test_runtime_repair as repair
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
@@ -739,3 +743,216 @@ def test_a_token_that_cannot_be_read_keeps_the_reply_and_the_token(ready) -> Non
         assert seen == [("ready", "made-up-token")]
 
     run(scenario())
+
+
+# -- a refusal that names a time: the reply waits for it ----------------------
+
+
+def _later(**delta) -> datetime:
+    return datetime.now(timezone.utc) + timedelta(**delta)
+
+
+def _limited(world, *, times: int = 1, wait: dict | None = None) -> list:
+    """The adapter refuses the first *times* sends until a little later."""
+    calls: list = []
+    for method in ("reply", "send_private"):
+        send = getattr(world.sender, method)
+
+        async def limited(ctx, permit, account_id, target, content, _send=send):
+            calls.append(_later(**(wait or {"minutes": 10})))
+            if len(calls) <= times:
+                raise RefusedBeforeEffect(
+                    "The platform is busy. المنصة مشغولة.",
+                    reason="rate_limited", not_before=calls[-1],
+                )
+            return await _send(ctx, permit, account_id, target, content)
+
+        setattr(world.sender, method, limited)
+    return calls
+
+
+def _drainer(world) -> Host:
+    host = Host(None, world.store, world.flows)
+
+    async def open_(ctx, account_id):
+        del ctx, account_id
+        return True
+
+    host.account_open = open_
+    return host
+
+
+async def _work(world, column: str) -> str:
+    return await world.ready.migrator.fetch_text(
+        f"select {column}::text from conv_intake_work "
+        f"where interaction_id = '{world.interaction.id}'"
+    )
+
+
+async def _due_now(world) -> None:
+    await world.ready.migrator.execute(
+        "update conv_intake_work set next_attempt_at = now() "
+        f"where interaction_id = '{world.interaction.id}';\n"
+        f"update domain_events set next_attempt_at = now() where tenant_id = '{world.tenant}'"
+    )
+
+
+async def _automatic_flow(world) -> None:
+    await world.flows._store.create_flow(world.ctx, Flow(
+        id=FlowId(new_id()), name=f"auto-{world.label}", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.AUTOMATIC,
+    ))
+
+
+def test_a_rate_limited_automatic_reply_waits_and_is_sent_once(ready) -> None:
+    async def scenario() -> None:
+        world = await _sending_world(ready, False, "limit-auto")
+        await _automatic_flow(world)
+        calls = _limited(world)
+        host = _drainer(world)
+        assert await host.drain(world.ctx, world.account_id) == 0
+        assert world.sender.sent == [] and len(calls) == 1
+        assert await _work(world, "status") == "pending"
+        assert await _work(world, "attempts") == "0"
+        assert await world.ready.migrator.fetch_text(
+            f"select (next_attempt_at >= '{calls[0].isoformat()}')::text "
+            f"from conv_intake_work where interaction_id = '{world.interaction.id}'"
+        ) == "true"
+        assert await host.drain(world.ctx, world.account_id) == 0 and len(calls) == 1
+        await _due_now(world)
+        assert await host.drain(world.ctx, world.account_id) == 1
+        assert len(world.sender.sent) == 1 and len(calls) == 2
+
+    run(scenario())
+
+
+async def _rate_limited_approval(ready, label: str, *, wait=None, times: int = 1):
+    """An approved public reply whose first send is refused until later."""
+    world = await _asking_world(ready, "public-reply", label)
+    calls = _limited(world, times=times, wait=wait)
+    await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+    await _approve_and_resume(world)
+    return world, calls
+
+
+def test_a_rate_limited_approved_reply_waits_until_the_time_given(ready) -> None:
+    async def scenario() -> None:
+        world, calls = await _rate_limited_approval(ready, "limit-approved")
+        assert world.sender.sent == []
+        assert (await _run_of(world)).status.value == "waiting_for_approval"
+        assert await world.ready.migrator.fetch_text(
+            "select string_agg((attempts = 0 and next_attempt_at >= "
+            f"'{calls[0].isoformat()}')::text, ',') from domain_events "
+            f"where tenant_id = '{world.tenant}' and event_type = 'approvals.decided' "
+            "and status = 'pending'"
+        ) == "true"
+        await world.flows._resume_completed(world.ctx)
+        assert len(calls) == 1, "sent before the time"
+        await _due_now(world)
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["First wording."]
+        assert (await _run_of(world)).status.value == "done"
+
+    run(scenario())
+
+
+async def _expire(world) -> None:
+    await world.ready.migrator.execute(
+        "update approval_requests set expires_at = now() - interval '1 second' "
+        f"where tenant_id = '{world.tenant}'"
+    )
+
+
+#: What happens while the reply waits, and what staff then read.
+_WHILE_WAITING = {
+    "blocked": (_block, "blocked the account"),
+    "stop_switch": (repair._v_stop_switch, "stop-all switch"),
+    "floor": (repair._v_floor_refused, "governor refused"),
+    "expired": (_expire, "expired"),
+}
+
+
+@pytest.mark.parametrize("name", list(_WHILE_WAITING))
+def test_every_gate_is_asked_again_after_the_wait(ready, name) -> None:
+    change, words = _WHILE_WAITING[name]
+
+    async def scenario() -> None:
+        world, calls = await _rate_limited_approval(ready, f"limit-{name}")
+        await change(world)
+        await _due_now(world)
+        await world.flows._resume_completed(world.ctx)
+        ended = await _run_of(world)
+        assert world.sender.sent == [] and len(calls) == 1
+        assert ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert words in told, told
+
+    run(scenario())
+
+
+def test_a_wait_past_the_bound_ends_the_approved_reply(ready) -> None:
+    async def scenario() -> None:
+        world, _calls = await _rate_limited_approval(ready, "limit-far", wait={"days": 30})
+        ended = await _run_of(world)
+        assert world.sender.sent == [] and ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert "longer than a reply may wait" in told, told
+
+    run(scenario())
+
+
+def test_repeated_waits_are_bounded_from_the_first_attempt(ready) -> None:
+    async def scenario() -> None:
+        world, calls = await _rate_limited_approval(ready, "limit-again", times=9)
+        await world.ready.migrator.execute(
+            "update effect_journal set created_at = now() - interval '25 hours' "
+            f"where tenant_id = '{world.tenant}'"
+        )
+        await _due_now(world)
+        await world.flows._resume_completed(world.ctx)
+        ended = await _run_of(world)
+        assert len(calls) == 2 and ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert "longer than a reply may wait" in told, told
+
+    run(scenario())
+
+
+def test_a_wait_past_the_bound_ends_an_automatic_reply(ready) -> None:
+    async def scenario() -> None:
+        world = await _sending_world(ready, False, "limit-auto-far")
+        _limited(world, wait={"days": 30})
+        await repair._route_automatic(world, "flows.answer")
+        ended = await _run_of(world)
+        assert world.sender.sent == [] and ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert "longer than a reply may wait" in told, told
+
+    run(scenario())
+
+
+def test_automatic_waits_are_bounded_from_the_first_attempt(ready) -> None:
+    async def scenario() -> None:
+        world = await _sending_world(ready, False, "limit-auto-again")
+        calls = _limited(world, times=9)
+        with pytest.raises(NotYet):
+            await repair._route_automatic(world, "flows.answer")
+        await world.ready.migrator.execute(
+            "update effect_journal set created_at = now() - interval '25 hours' "
+            f"where tenant_id = '{world.tenant}'"
+        )
+        await repair._route_automatic(world, "flows.answer")
+        ended = await _run_of(world)
+        assert len(calls) == 2 and ended.status.value == "refused"
+        assert world.sender.sent == []
+
+    run(scenario())
+
+
+def test_the_bluesky_rate_limit_names_its_time(monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "examples" / "bluesky"))
+    from kazmax_bluesky_network.ports import RateLimited
+
+    until = _later(minutes=5)
+    assert RateLimited(until).not_before == until

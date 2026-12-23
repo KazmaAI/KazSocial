@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.registry import RegistryKind
-from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazmax.kernel.errors import (
     ConfigError, DeliveryNotStarted, DeliveryUnknown, KillSwitchEngaged, NotWired,
     PolicyRefused, RefusedBeforeEffect, not_wired,
@@ -50,7 +50,7 @@ from kazmax.modules.flows.ports import (
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
 from kazmax.modules.governor.ports import UseKind
-from kazmax.modules.storage.ports import CouldNotTell, could_not_tell, is_answer
+from kazmax.modules.storage.ports import CouldNotTell, NotYet, could_not_tell, is_answer
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,20 @@ logger = logging.getLogger(__name__)
 _UNREAD_SEND = (
     "could-not-tell: a read failed, so nothing was sent. "
     "فشلت قراءة، فلم يُرسل شيء."
+)
+
+#: The journal's detail for a send a platform asked to wait. The same prefix as
+#: above, so the next delivery claims the same row again.
+_NOT_YET = (
+    "could-not-tell: the platform asked to wait, so nothing was sent. "
+    "طلبت المنصة الانتظار، فلم يُرسل شيء."
+)
+_WAIT_TOO_LONG = (
+    "The platform asks to wait longer than a reply may wait. "
+    "تطلب المنصة انتظارا أطول مما يجوز أن ينتظره رد."
+)
+_EXPIRED_WHILE_WAITING = (
+    "The approval expired while the reply waited. انتهت صلاحية الاعتماد أثناء انتظار الرد."
 )
 
 #: A chat connection that is off, or that could not be read: the desk answers
@@ -205,6 +219,16 @@ _KEEP_WAITING = _APPROVAL_RETRY | {"governor.permit", "approval.closed"}
 #: Request states after which its waiting run can never send.
 _CLOSED_REQUESTS = frozenset({"rejected", "changes_requested", "expired", "cancelled"})
 _ARABIC = re.compile("[\u0600-\u06ff]")
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+
+
+def _may_wait(first_attempt: datetime, not_before: datetime) -> bool:
+    """True when waiting until then stays inside the bound from the first attempt."""
+    until = max(_aware(not_before), datetime.now(timezone.utc))
+    return until <= _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
 
 
 def _reason(text: str, code: str | None = None) -> tuple[str, str]:
@@ -800,6 +824,7 @@ class FlowService:
         _require_bound_permit(permit, record)
         answer_id, post_key, result, owned, stored = await self._deliver(
             ctx, record, permit, waiting_run_id=None if waiting is None else waiting.id,
+            approval_request_id=None if waiting is None else decision.approval_request_id,
         )
         if stored:
             # Another delivery claimed this slot and journal; its run is the
@@ -834,7 +859,9 @@ class FlowService:
                     self._store, ctx, run,
                     reason=(
                         _reason(result.detail, _BLOCKED)
-                        if result.detail == _PRIVATE_REFUSAL[_BLOCKED] else None
+                        if result.detail == _PRIVATE_REFUSAL[_BLOCKED]
+                        else _reason(result.detail) if result.detail == _WAIT_TOO_LONG
+                        else None
                     ),
                 )
                 await self._release_inbound(ctx, record.interaction.id)
@@ -1091,14 +1118,22 @@ class FlowService:
                 if not could_not_tell(exc):
                     raise
                 logger.warning("An approval completion could not be read: %s", type(exc).__name__)
-                await self._defer_completion(ctx, database, event["id"])
+                await self._defer_completion(
+                    ctx, database, event["id"], getattr(exc, "not_before", None),
+                )
         return done
 
-    async def _defer_completion(self, ctx, database, event_id) -> None:
+    async def _defer_completion(self, ctx, database, event_id, not_before=None) -> None:
         """The approved reply stays approved and waits. The attempt is not counted."""
 
         async def work(session):
-            await session.execute("select kazmax_defer_approval_completion(%s)", (event_id,))
+            if not_before is None:
+                await session.execute("select kazmax_defer_approval_completion(%s)", (event_id,))
+            else:
+                await session.execute(
+                    "select kazmax_defer_approval_completion_until(%s, %s)",
+                    (event_id, not_before),
+                )
 
         await database.transaction(ctx, work)
 
@@ -1765,7 +1800,9 @@ class FlowService:
         await self._store.mark_cards_sent(ctx, waiting.id, note=note)
         await self._release_inbound(ctx, record.interaction.id)
 
-    async def _deliver(self, ctx, record: SendRecord, permit, *, waiting_run_id=None):
+    async def _deliver(
+        self, ctx, record: SendRecord, permit, *, waiting_run_id=None, approval_request_id=None,
+    ):
         """Claim, gate, dispatch and record one send. Returns what this call owns.
 
         ``owned`` is true only when this call claimed the answer slot and the
@@ -1816,6 +1853,7 @@ class FlowService:
         owned = {"value": False}
         reached = {"value": False}
         unread = {"value": False}
+        later: list[datetime] = []
 
         def nothing_left():
             unread["value"] = True
@@ -1836,6 +1874,18 @@ class FlowService:
                 template_id=_template_id(version) if record.semantics.private else None,
                 extras={"effect_id": journal.id},
             )
+            if approval_request_id is not None and journal.attempt > 1:
+                # This send waited. An approval that expired meanwhile ends it.
+                try:
+                    expired = await self._sql_true(
+                        ctx, "select kazmax_approval_expired(%s)", (approval_request_id,),
+                    )
+                except Exception as exc:
+                    raise nothing_left() from exc
+                if expired:
+                    return EffectResult(
+                        Outcome.REFUSED, journal.id, detail=_EXPIRED_WHILE_WAITING,
+                    )
             try:
                 await self._conversations.record_publication(ctx, Publication(
                     id=publication_id, account_id=interaction.account_id,
@@ -1873,6 +1923,15 @@ class FlowService:
                 )
                 if could_not_tell(exc):
                     raise nothing_left() from exc
+                not_before = getattr(exc, "not_before", None)
+                if isinstance(not_before, datetime):
+                    if not _may_wait(journal.created_at, not_before):
+                        return EffectResult(
+                            Outcome.REFUSED, journal.id, detail=_WAIT_TOO_LONG,
+                        )
+                    later.append(_aware(not_before))
+                    unread["value"] = True
+                    raise RefusedBeforeEffect(_NOT_YET, reason="could_not_tell") from exc
                 return EffectResult(Outcome.REFUSED, journal.id, detail=exc.safe_message)
             except Exception as exc:
                 detail = (
@@ -1905,6 +1964,8 @@ class FlowService:
                 await self._store.release_answer(
                     ctx, interaction.account_id, post_key, result.effect_id,
                 )
+            if later:
+                raise NotYet(later[0])
             raise CouldNotTell("what the send needs")
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)

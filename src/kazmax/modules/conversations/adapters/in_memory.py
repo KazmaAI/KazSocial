@@ -226,7 +226,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def release_intake_work(
         self, ctx: Context, claim: IntakeClaim, *, retry: bool = True, error: str = "",
-        keep: bool = False,
+        keep: bool = False, not_before: datetime | None = None,
     ) -> IntakeWorkStatus | None:
         self._not_wired()
 

@@ -30,7 +30,7 @@ class RateLimited(RefusedBeforeEffect):
         super().__init__(
             f"Bluesky's rate limit is reached. Try again after {when}. "
             f"بلغت حد معدل بلوسكاي. أعد المحاولة بعد {when}.",
-            reason="rate_limited",
+            reason="rate_limited", not_before=retry_at,
         )
 
 

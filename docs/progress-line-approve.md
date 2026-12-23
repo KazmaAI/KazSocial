@@ -157,3 +157,36 @@ Arabic:
 - The token is taken before the adapter is called, so a send the adapter
   refuses before anything left (a rate limit) has used it. Its rerun is given
   `spent`.
+
+## Item 9: a refusal that names a time keeps the reply
+
+- `RefusedBeforeEffect` takes `not_before`. The send path keeps the reply:
+  the journal row is reusable, an automatic send's intake work and an approved
+  send's completion wait until that time, and no attempt is counted
+  (`storage.ports.NotYet`; events `0008_defer_until.sql`;
+  `release_intake_work(..., not_before=)`).
+- Every gate is asked again before it leaves. An approval whose time passed
+  while the send waited ends it (governor `0018_approval_expired.sql`).
+- Bound: `kernel.effects.MAX_DEFER_S`, 24 hours from the send's first attempt.
+  A wait past it ends the reply as refused, and staff are told.
+- Choices: the expiry check is for any approved send on a second or later
+  attempt, a failed read's rerun included. An automatic send drafts again when
+  it is retried, as it already did after a failed read. A direct `reply_now`
+  or `send_private` with no approval raises `NotYet`: its caller tries again.
+- Bluesky's `RateLimited` passes its `retry_at`.
+
+## For the guides (rate limits)
+
+English:
+
+> When the platform refuses before anything left and names a time, raise
+> `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. The
+> reply waits and every gate is asked again. A reply does not wait more than
+> 24 hours from its first attempt.
+
+Arabic:
+
+> إذا رفضت المنصة قبل أن يخرج شيء وحدّدت وقتا، فارفع
+> `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`.
+> ينتظر الرد وتُسأل كل البوابات من جديد. لا ينتظر الرد أكثر من 24 ساعة من
+> محاولته الأولى.

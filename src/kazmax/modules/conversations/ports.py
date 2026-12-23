@@ -1116,7 +1116,7 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def release_intake_work(
         self, ctx: Context, claim: IntakeClaim, *, retry: bool = True, error: str = "",
-        keep: bool = False,
+        keep: bool = False, not_before: datetime | None = None,
     ) -> IntakeWorkStatus | None:
         """Give claimed work back. Only the holder of the token can.
 
@@ -1127,7 +1127,8 @@ class ConversationStorePort(Port):
         attempt is not counted. With *keep* (a read failed, so nothing was
         decided) the attempt is not counted either: the row is pending again
         after a delay that grows with such tries alone, and is never
-        ``failed``. None when the token no longer matches.
+        ``failed``. With *keep*, *not_before* holds the row until that time at
+        least. None when the token no longer matches.
         """
 
     @abstractmethod

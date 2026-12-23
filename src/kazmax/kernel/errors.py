@@ -6,6 +6,8 @@ an exception's own text (docs/03-lessons.md, lesson 7).
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from typing import NoReturn
 
 
@@ -36,13 +38,22 @@ def not_wired(option_id: str) -> NoReturn:
 
 
 class RefusedBeforeEffect(KazmaXError):
-    """Refused before anything was done, so it is safe to correct and try again."""
+    """Refused before anything was done, so it is safe to correct and try again.
+
+    ``not_before`` says the same request may be accepted from that time, as
+    a rate limit does. A send keeps its reply until then and asks every gate
+    again, within ``kernel.effects.MAX_DEFER_S``. Give it only when nothing
+    left.
+    """
 
     code = "refused_before_effect"
 
-    def __init__(self, safe_message: str, *, reason: str) -> None:
+    def __init__(
+        self, safe_message: str, *, reason: str, not_before: datetime | None = None,
+    ) -> None:
         super().__init__(safe_message)
         self.reason = reason
+        self.not_before = not_before
 
 
 class UnknownOutcome(KazmaXError):
