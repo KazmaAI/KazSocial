@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -56,6 +57,8 @@ def _db(adapter: object):
 def _missing(what: str) -> ConfigError:
     return ConfigError(f"The {what} is not stored. غير مخزن: {what}.")
 
+
+logger = logging.getLogger(__name__)
 
 #: The most attempts one intake work row gets before it stays failed.
 _INTAKE_MAX_ATTEMPTS = 8
@@ -217,6 +220,7 @@ def _person(row: dict) -> NetworkPerson:
         restricted=bool(row["restricted"]),
         subject_key_hash=row["subject_key_hash"],
         deleted_on_network_at=row["deleted_on_network_at"],
+        blocked_us=bool(row["blocked_us"]),
     )
 
 
@@ -754,6 +758,85 @@ async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | 
     return int(touched or 0)
 
 
+async def _delete_reported(session, ctx, account_id, events) -> list[str]:
+    """Write the reported deletions, in one order; the ids they name."""
+    deletions = sorted(
+        (_identifier(event.external_id)[0], event.occurred_at)
+        for event in events if event.effect is EventEffect.DELETES
+    )
+    for external, at in deletions:
+        await _tombstone(session, ctx, account_id, external, at)
+    return [external for external, _at in deletions]
+
+
+def _blocking(events) -> list[tuple[str, bool, datetime, PlatformEvent]]:
+    """The blocks and unblocks to apply, ordered by person.
+
+    One that names nobody is dropped. A block with no readable time counts as
+    now; an unblock with none clears nothing.
+    """
+    found = []
+    for event in events:
+        if event.effect not in (EventEffect.BLOCKS, EventEffect.UNBLOCKS):
+            continue
+        blocked = event.effect is EventEffect.BLOCKS
+        external, unreadable = _identifier(event.external_user_id)
+        at = _time(event.occurred_at)
+        if at is None and blocked:
+            at = datetime.now(timezone.utc)
+        if not external or at is None or (unreadable and not blocked):
+            logger.warning("A %s event could not be applied.", event.effect.value)
+            continue
+        found.append((external, blocked, at, event))
+    return sorted(found, key=lambda item: (item[0], item[2], item[1]))
+
+
+async def _apply_block(session, ctx, account_id, network: str, item) -> None:
+    """One block or unblock. The newer time wins; a block wins a tie.
+
+    A person not seen before is stored, so that a later message or an older
+    event does not undo this one.
+    """
+    external, blocked, at, event = item
+    await session.execute(
+        "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+        "handle, display_name, first_seen, last_seen) "
+        "values (%s, %s, %s, %s, %s, %s, %s, least(%s::timestamptz, now()), "
+        "least(%s::timestamptz, now())) "
+        "on conflict (tenant_id, account_id, external_user_id) do nothing",
+        (new_id(), ctx.tenant_id, account_id, network, external,
+         _label(event.handle) or external, _label(event.display_name), at, at),
+    )
+    older = "<=" if blocked else "<"
+    await session.execute(
+        "update conv_people set blocked_us = %s, "
+        "block_changed_at = least(%s::timestamptz, now()) "
+        "where tenant_id = %s and account_id = %s and external_user_id = %s "
+        f"and (block_changed_at is null or block_changed_at {older} "
+        "least(%s::timestamptz, now()))",
+        (blocked, at, ctx.tenant_id, account_id, external, at),
+    )
+
+
+async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ...]) -> None:
+    async def work(session):
+        network = await session.fetch_value(
+            "select network from conv_accounts where tenant_id = %s and id = %s for share",
+            (ctx.tenant_id, account_id),
+        )
+        if network is None:
+            raise _missing("account")
+        await _hold_ids(session, ctx, account_id, [
+            _identifier(event.external_id)[0]
+            for event in events if event.effect is EventEffect.DELETES
+        ])
+        await _delete_reported(session, ctx, account_id, events)
+        for item in _blocking(events):
+            await _apply_block(session, ctx, account_id, str(network), item)
+
+    await _db(adapter).transaction(ctx, work)
+
+
 async def mark_content_deleted(adapter, ctx, account_id, external_id: str, at: datetime) -> int:
     external_id = _identifier(external_id)[0]
 
@@ -810,25 +893,31 @@ async def advance_intake(
                 getattr(adapter, "registries", None), cursor.account_id,
                 account_network, item,
             )
-        deletions = sorted(
-            (_identifier(event.external_id)[0], event.occurred_at)
-            for event in events if event.effect is EventEffect.DELETES
-        )
         await _hold_ids(session, ctx, cursor.account_id, (
-            *(external for external, _at in deletions),
+            *(_identifier(event.external_id)[0]
+              for event in events if event.effect is EventEffect.DELETES),
             *(_identifier(item.external_id)[0] for item in interactions),
         ))
-        for external, at in deletions:
-            await _tombstone(session, ctx, cursor.account_id, external, at)
+        await _delete_reported(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {
             found.id for found, bad in (*cleaned_people, *cleaned_threads) if bad
         }
-        person_ids = {
-            person.id: await _observe_person(session, ctx, person)
-            for person, _bad in sorted(cleaned_people, key=lambda pair: pair[0].external_user_id)
-        }
+        blocks = _blocking(events)
+        person_ids = {}
+        for external in sorted(
+            {person.external_user_id for person, _bad in cleaned_people}
+            | {item[0] for item in blocks}
+        ):
+            for person, _bad in cleaned_people:
+                if person.external_user_id == external:
+                    person_ids[person.id] = await _observe_person(session, ctx, person)
+            for item in blocks:
+                if item[0] == external:
+                    await _apply_block(
+                        session, ctx, cursor.account_id, account_network, item,
+                    )
         conversation_ids = {
             thread.id: await _upsert_conversation(session, ctx, thread)
             for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id)

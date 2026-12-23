@@ -122,6 +122,11 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> int:
         self._not_wired()
 
+    async def apply_events(
+        self, ctx: Context, account_id: ConnectedAccountId, events: tuple[PlatformEvent, ...],
+    ) -> None:
+        self._not_wired()
+
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:

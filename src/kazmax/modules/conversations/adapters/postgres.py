@@ -122,6 +122,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     ) -> int:
         return await store_sql.person_interactions(self, ctx, person_id, kinds)
 
+    async def apply_events(
+        self, ctx: Context, account_id: ConnectedAccountId, events: tuple[PlatformEvent, ...],
+    ) -> None:
+        await store_sql.apply_events(self, ctx, account_id, events)
+
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:

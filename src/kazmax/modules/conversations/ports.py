@@ -183,6 +183,12 @@ class EventEffect(StrEnum):
     intake work.
     """
 
+    #: Nothing is kept: a follow or an unfollow, for example.
+    NOTHING = "nothing"
+    #: The person in ``external_user_id`` blocked the account.
+    BLOCKS = "blocks"
+    #: That person no longer blocks it.
+    UNBLOCKS = "unblocks"
     #: The content named by ``external_id`` was deleted on the network.
     DELETES = "deletes"
 
@@ -245,6 +251,9 @@ class NetworkPerson:
     #: Keyed HMAC of the network and ``external_user_id``. Null is not valid consent.
     subject_key_hash: bytes | None = None
     deleted_on_network_at: datetime | None = None
+    #: The person blocked the account, by the newest event the platform timed.
+    #: The store keeps it; saving a person does not change it.
+    blocked_us: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -668,6 +677,9 @@ class PlatformEvent:
     effect: EventEffect
     external_id: str
     occurred_at: datetime
+    external_user_id: str = ""
+    handle: str = ""
+    display_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -868,6 +880,12 @@ class ConversationStorePort(Port):
         """How many interactions of *kinds* (all when empty) a person had: "you summoned me 11 times"."""
 
     @abstractmethod
+    async def apply_events(
+        self, ctx: Context, account_id: ConnectedAccountId, events: tuple[PlatformEvent, ...],
+    ) -> None:
+        """Record declared events that arrive without an intake, as ``advance_intake`` does."""
+
+    @abstractmethod
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
@@ -978,7 +996,9 @@ class ConversationStorePort(Port):
         in one transaction.
 
         A deletion among *events* is written as a tombstone in this same
-        transaction, so a failed write moves no cursor.
+        transaction, so a failed write moves no cursor. A block and an unblock
+        take effect by the platform's time: the newer one wins, and a block
+        wins a tie.
 
         The returned ids are the stored rows. A repeat keeps the row already
         stored, and its id, and does not open new work when that work is
@@ -1057,13 +1077,17 @@ class NetworkPort(Port):
     module checks it covers the action, and records the action in the effect
     journal before sending it.
 
-    A platform reports what is not a message, such as a deletion, through the
-    same ``receive`` and ``fetch_new``: a :class:`ReceivedInteraction` whose
-    ``kind`` is a key of :attr:`EVENT_EFFECTS`.
+    A platform reports what is not a message, such as a follow, a block or a
+    deletion, through the same ``receive`` and ``fetch_new``: a
+    :class:`ReceivedInteraction` whose ``kind`` is a key of
+    :attr:`EVENT_EFFECTS`. For a deletion its ``external_id`` is the id of the
+    deleted message.
     """
 
     #: The kinds this network reports that are events, and what each does.
     EVENT_EFFECTS: ClassVar[Mapping[str, EventEffect]] = MappingProxyType({})
+    #: Interaction kinds whose newer message shows the person no longer blocks.
+    UNBLOCKING_KINDS: ClassVar[frozenset[str]] = frozenset()
 
     @pure
     @abstractmethod
@@ -1221,6 +1245,9 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         InboxStatus.IGNORED: B("Ignored", "تم تجاهله"),
     },
     EventEffect: {
+        EventEffect.NOTHING: B("Keeps nothing", "لا يحفظ شيئًا"),
+        EventEffect.BLOCKS: B("Blocks the account", "يحظر الحساب"),
+        EventEffect.UNBLOCKS: B("Unblocks the account", "يلغي حظر الحساب"),
         EventEffect.DELETES: B("Deletes a message", "يحذف رسالة"),
     },
     DeletionKind: {

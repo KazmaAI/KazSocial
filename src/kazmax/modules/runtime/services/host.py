@@ -318,19 +318,32 @@ class Host:
                 messages.append(item)
                 continue
             self._check_names(account, item)
-            events.append(PlatformEvent(
-                effect=effect, external_id=item.external_id, occurred_at=item.occurred_at,
-            ))
+            events.append(self._event(effect, item))
+        unblocking = getattr(adapter, "UNBLOCKING_KINDS", frozenset())
+        events.extend(
+            self._event(EventEffect.UNBLOCKS, item)
+            for item in messages if item.kind in unblocking
+        )
         return messages, events
 
+    @staticmethod
+    def _event(effect: EventEffect, item) -> PlatformEvent:
+        return PlatformEvent(
+            effect=effect, external_id=item.external_id, occurred_at=item.occurred_at,
+            external_user_id=item.external_user_id, handle=item.handle,
+            display_name=item.display_name,
+        )
+
     async def _forget(self, ctx, account, adapter, received) -> None:
-        """Only the deletions of a delivery that is otherwise not taken in."""
+        """Only the deletions and blocks of a delivery that is otherwise not taken in."""
+        kept = []
         for item in received:
-            if self._effect(adapter, item) is EventEffect.DELETES:
+            effect = self._effect(adapter, item)
+            if effect in (EventEffect.DELETES, EventEffect.BLOCKS):
                 self._check_names(account, item)
-                await self._conversations.mark_content_deleted(
-                    ctx, account.id, item.external_id, item.occurred_at,
-                )
+                kept.append(self._event(effect, item))
+        if kept:
+            await self._conversations.apply_events(ctx, account.id, tuple(kept))
 
     async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
         now = self._clock()
@@ -543,7 +556,9 @@ class Host:
             return False
         if item.person_id is not None:
             person = await self._conversations.get_person(ctx, item.person_id)
-            if person.restricted or "never_reply" in person.tags:
+            if person.restricted or "never_reply" in person.tags or (
+                getattr(person, "blocked_us", False)
+            ):
                 return False
         await self._flows.run(ctx, item.id)
         return True

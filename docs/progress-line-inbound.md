@@ -22,3 +22,18 @@ Branch `line-inbound`, cut from `combine` at ccef151. Items are from
   (`store_sql._hold_ids<store_sql.advance_intake|?`) in two tables, as a new
   statement on the intake path. No existing line changed.
 - Not done: a deleted or erased person reported by `receive` (only messages).
+
+## Item 2: follow, block and the like are events (STUCK 16)
+
+- `EventEffect` is `nothing`, `blocks`, `unblocks` or `deletes`. An event
+  starts no draft and creates no interaction or intake work. Only a kind the
+  module declares is an event; an undeclared kind is a message and must be
+  registered.
+- `NetworkPerson.blocked_us` is kept by the store (migration 0015). Saving a
+  person does not change it. The newer platform time wins; a block wins a tie;
+  a time in the future counts as now.
+- A newer message clears a block only for kinds in
+  `NetworkPort.UNBLOCKING_KINDS` (empty by default).
+- The Host drafts nothing for a blocked person. An account that is off still
+  records blocks and deletions, never unblocks.
+- New port method: `ConversationStorePort.apply_events`.

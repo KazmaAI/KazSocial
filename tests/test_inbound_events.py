@@ -37,7 +37,12 @@ _NET = NetworkId("x.network")
 class _Net:
     """A made-up adapter: the items it hands over are the test's."""
 
-    EVENT_EFFECTS = {"made.unsend": EventEffect.DELETES}
+    EVENT_EFFECTS = {
+        "made.unsend": EventEffect.DELETES, "made.follow": EventEffect.NOTHING,
+        "made.unfollow": EventEffect.NOTHING, "made.block": EventEffect.BLOCKS,
+        "made.unblock": EventEffect.UNBLOCKS,
+    }
+    UNBLOCKING_KINDS = frozenset({"conversations.public_reply"})
 
     def __init__(self) -> None:
         self.items: tuple = ()
@@ -301,5 +306,122 @@ def test_the_store_marks_content_deleted_and_counts_what_it_touched(ready) -> No
         assert await world.store.mark_content_deleted(world.ctx, world.account.id, "m1", at) == 0
         assert await world.store.mark_content_deleted(world.ctx, world.account.id, "no", at) == 0
         assert await _stored_text(ready, world, "m1") == "|true"
+
+    run(body())
+
+
+# -- item 2: follow, block and the like are events, not messages ---------------
+
+
+_T0 = datetime.now(timezone.utc) - timedelta(hours=1)
+
+
+def _event(kind: str, *, person: str = "p1", at: datetime | None = None,
+           account: str = "acct", external: str | None = None):
+    return _message(
+        external or f"ev-{uuid4().hex}", account=account, text="", person=person,
+        kind=kind, at=at,
+    )
+
+
+def _later(minutes: int) -> datetime:
+    return _T0 + timedelta(minutes=minutes)
+
+
+async def _blocked(world, person: str = "p1") -> bool | None:
+    found = await world.store.find_person(world.ctx, world.account.id, person)
+    return None if found is None else found.blocked_us
+
+
+async def _count(ready, world, table: str) -> str:
+    return await ready.migrator.fetch_text(
+        f"select count(*)::text from {table} where account_id = '{world.account.id}'")
+
+
+def test_a_follow_or_unfollow_starts_no_work(ready) -> None:
+    async def body() -> None:
+        world = await _world(ready)
+        await _deliver(world, _event("made.follow"), _event("made.unfollow"))
+        await repair._work(world.ctx, world.host, world.flows)
+        assert world.flows.ran == []
+        for table in ("conv_interactions", "conv_intake_work", "conv_threads"):
+            assert await _count(ready, world, table) == "0", table
+        assert await _blocked(world) is None
+
+    run(body())
+
+
+def test_a_block_is_kept_and_the_newer_time_wins(ready) -> None:
+    async def body() -> None:
+        world = await _world(ready)
+        await _deliver(world, _event("made.block", at=_later(2)))
+        assert await _blocked(world) is True
+        assert await _count(ready, world, "conv_interactions") == "0"
+        # An older unblock that arrives late changes nothing; a newer one clears.
+        await _deliver(world, _event("made.unblock", at=_later(1)))
+        assert await _blocked(world) is True
+        await _deliver(world, _event("made.unblock", at=_later(4)))
+        assert await _blocked(world) is False
+        await _deliver(world, _event("made.block", at=_later(3)))
+        assert await _blocked(world) is False
+        # One delivery in either order.
+        await _deliver(
+            world, _event("made.unblock", person="p2", at=_later(6)),
+            _event("made.block", person="p2", at=_later(5)),
+        )
+        assert await _blocked(world, "p2") is False
+        # At the same moment the block stands.
+        await _deliver(world, _event("made.block", person="p2", at=_later(6)))
+        assert await _blocked(world, "p2") is True
+
+    run(body())
+
+
+def test_a_new_message_clears_a_block_only_as_the_module_declares(ready) -> None:
+    async def body() -> None:
+        world = await _world(ready)
+        await _deliver(world, _event("made.block", at=_later(5)))
+        # A kind the module did not name, and an older message, clear nothing.
+        await _deliver(world, _message("m-mention", at=_later(9)))
+        await _deliver(world, _message(
+            "m-old", kind="conversations.public_reply", at=_later(1)))
+        assert await _blocked(world) is True
+        await repair._work(world.ctx, world.host, world.flows)
+        assert world.flows.ran == [], "a blocked person's message is not drafted for"
+        await _deliver(world, _message(
+            "m-new", kind="conversations.public_reply", at=_later(10)))
+        assert await _blocked(world) is False
+        await repair._work(world.ctx, world.host, world.flows)
+        assert len(world.flows.ran) == 1
+        # An older block that arrives after the newer message loses.
+        await _deliver(world, _message(
+            "m-first", person="p3", kind="conversations.public_reply", at=_later(20)))
+        await _deliver(world, _event("made.block", person="p3", at=_later(19)))
+        assert await _blocked(world, "p3") is False
+
+    run(body())
+
+
+def test_a_block_stays_inside_its_account_and_is_kept_while_it_is_off(ready) -> None:
+    async def body() -> None:
+        world = await _world(ready)
+        other = await _account(world.ctx, world.store, "acct-two")
+        sibling = SimpleNamespace(**{**vars(world), "account": other})
+        await _deliver(sibling, _message("hi", account="acct-two"))
+        await ready.migrator.execute(
+            f"update conv_accounts set status = 'disconnected' where id = '{world.account.id}'")
+        await _deliver(world, _event("made.block"))
+        assert await _blocked(world) is True
+        assert await _blocked(sibling) is False
+
+    run(body())
+
+
+def test_an_event_is_what_the_module_declares_never_what_its_name_says(ready) -> None:
+    async def body() -> None:
+        world = await _world(ready)
+        with pytest.raises(Exception, match="not registered"):
+            await _deliver(world, _event("undeclared.block"))
+        assert await _blocked(world) is None
 
     run(body())
