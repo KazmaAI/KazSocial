@@ -39,6 +39,7 @@ from kazmax.modules.conversations.ports import (
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
+    PlatformEvent,
     Publication,
     PublicationId,
     PublicationState,
@@ -124,7 +125,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
-        self._not_wired()
+        return await store_sql.mark_content_deleted(self, ctx, account_id, external_id, at)
 
     async def upsert_conversation(self, ctx: Context, conversation: Conversation) -> ConversationId:
         return await store_sql.upsert_conversation(self, ctx, conversation)
@@ -195,9 +196,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
+        events: tuple[PlatformEvent, ...] = (),
     ) -> IntakeBatch:
         return await store_sql.advance_intake(
             self, ctx, cursor, interactions, people=people, conversations=conversations,
+            events=events,
         )
 
     async def claim_intake_work(

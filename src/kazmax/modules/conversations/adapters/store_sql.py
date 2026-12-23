@@ -25,6 +25,7 @@ from kazmax.modules.conversations.ports import (
     DraftId,
     DraftState,
     DraftVersion,
+    EventEffect,
     IntakeBatch,
     IntakeClaim,
     IntakeCursor,
@@ -35,6 +36,7 @@ from kazmax.modules.conversations.ports import (
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
+    PlatformEvent,
     Publication,
     PublicationId,
     PublicationState,
@@ -715,11 +717,59 @@ def _check_interaction(registries, account_id, account_network: str, item: Inter
     )
 
 
+async def _hold_ids(session, ctx, account_id, external_ids) -> None:
+    """One writer at a time for each message id, until this transaction ends.
+
+    A deletion and its message may arrive on two workers. Without this, each
+    could miss the other's uncommitted row and the words would stay. Taken in
+    one order, before any row is written.
+    """
+    for external in sorted(set(external_ids)):
+        await session.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"kazmax-intake:{ctx.tenant_id}:{account_id}:{external}",),
+        )
+
+
+async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | None) -> int:
+    """Record one content deletion; how many stored messages it cleared now.
+
+    The database's triggers clear the words and close what quotes them. The
+    time is the platform's, never later than the database's clock.
+    """
+    touched = await session.fetch_value(
+        "select count(*) from conv_interactions where tenant_id = %s and account_id = %s "
+        "and external_id = %s and deleted_on_network_at is null",
+        (ctx.tenant_id, account_id, external_id),
+    )
+    await session.execute(
+        "insert into conv_network_deletions "
+        "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
+        "values (%s, %s, %s, %s, 'content', 'deleted', least(%s::timestamptz, now())) "
+        "on conflict (tenant_id, account_id, external_id, subject) do update "
+        "set kind = 'deleted' where conv_network_deletions.kind <> 'deleted'",
+        (new_id(), ctx.tenant_id, account_id, external_id,
+         _time(at) or datetime.now(timezone.utc)),
+    )
+    return int(touched or 0)
+
+
+async def mark_content_deleted(adapter, ctx, account_id, external_id: str, at: datetime) -> int:
+    external_id = _identifier(external_id)[0]
+
+    async def work(session):
+        await _hold_ids(session, ctx, account_id, (external_id,))
+        return await _tombstone(session, ctx, account_id, external_id, at)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def advance_intake(
     adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
+    events: tuple[PlatformEvent, ...] = (),
 ):
-    """Store the people, threads, interactions, pending work and cursor.
+    """Store the events, people, threads, interactions, pending work and cursor.
 
     All of it is one transaction: a failure at any step stores none of it.
     Each interaction names the cursor's account, that account's network, the
@@ -760,6 +810,16 @@ async def advance_intake(
                 getattr(adapter, "registries", None), cursor.account_id,
                 account_network, item,
             )
+        deletions = sorted(
+            (_identifier(event.external_id)[0], event.occurred_at)
+            for event in events if event.effect is EventEffect.DELETES
+        )
+        await _hold_ids(session, ctx, cursor.account_id, (
+            *(external for external, _at in deletions),
+            *(_identifier(item.external_id)[0] for item in interactions),
+        ))
+        for external, at in deletions:
+            await _tombstone(session, ctx, cursor.account_id, external, at)
         cleaned_people = [_clean_person(person) for person in people]
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {
@@ -801,7 +861,7 @@ async def advance_intake(
                 ),
             )
             row = await session.fetch_one(
-                "select id from conv_interactions "
+                "select id, deleted_on_network_at from conv_interactions "
                 "where tenant_id = %s and account_id = %s and external_id = %s",
                 (ctx.tenant_id, item.account_id, item.external_id),
             )
@@ -809,15 +869,18 @@ async def advance_intake(
                 raise _missing("interaction")
             found = InteractionId(row["id"])
             stored.append(found)
-            # An unreadable item is on record and nothing is drafted from it.
+            # An unreadable item is on record and nothing is drafted from it;
+            # nor from one the network deleted before it arrived.
+            status, reason = ("failed", "unreadable_item") if bad else ("pending", "")
+            if row["deleted_on_network_at"] is not None:
+                status, reason = "cancelled", "the content was deleted on its network"
             await session.execute(
                 "insert into conv_intake_work "
                 "(id, tenant_id, account_id, interaction_id, status, queued_at, last_error) "
                 "values (%s, %s, %s, %s, %s, clock_timestamp(), %s) "
                 "on conflict (tenant_id, interaction_id) do nothing",
                 (
-                    new_id(), ctx.tenant_id, item.account_id, found,
-                    "failed" if bad else "pending", "unreadable_item" if bad else "",
+                    new_id(), ctx.tenant_id, item.account_id, found, status, reason,
                 ),
             )
         await session.execute(

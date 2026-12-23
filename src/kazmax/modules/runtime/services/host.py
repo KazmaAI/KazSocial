@@ -18,8 +18,9 @@ from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.storage.ports import could_not_tell
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, Conversation, ConversationId, IntakeCursor, IntakeReceive, Interaction,
-    InteractionId, NetworkId, NetworkPerson, NetworkPersonId, Visibility,
+    ConnectedAccountId, Conversation, ConversationId, EventEffect, IntakeCursor, IntakeReceive,
+    Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId, PlatformEvent,
+    Visibility,
 )
 
 _STREAM = "intake"
@@ -101,19 +102,26 @@ class Host:
                 "This network does not receive webhooks. هذه الشبكة لا تستقبل خطافات.",
                 policy_id="runtime.intake",
             )
-        if not await self._operational(ctx, account):
-            return 0
+        operational = await self._operational(ctx, account)
         adapter = self._registry.network(str(account.network))
         if not await adapter.verify_webhook(headers, body):
             return 0
         received = await adapter.receive(headers, body)
-        if not await self._operational(
-            ctx, await self._conversations.get_account(ctx, account.id),
-        ):
-            # Removed or disabled while the webhook was awaited: store nothing.
+        if operational:
+            # Read again: removed or disabled while the webhook was awaited.
+            operational = await self._operational(
+                ctx, await self._conversations.get_account(ctx, account.id),
+            )
+        if not operational:
+            # Nothing is taken in, but a deletion is still honoured: the
+            # platform is told the delivery arrived, so it is not sent again.
+            await self._forget(ctx, account, adapter, received)
             return 0
         previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
-        last = received[-1].external_id if received else (None if previous is None else previous.cursor)
+        messages = [item for item in received if self._effect(adapter, item) is None]
+        last = messages[-1].external_id if messages else (
+            None if previous is None else previous.cursor
+        )
         kept = await self._keep(
             ctx, account, received, last, IntakeReceive.WEBHOOK, previous,
         )
@@ -244,12 +252,11 @@ class Host:
             raise NotWired("runtime.intake.stream")
         return mode
 
-    def _check_received(self, account, item) -> None:
-        """One report names this account, this account's network, and a registered kind.
+    def _check_names(self, account, item) -> None:
+        """One report names this account and this account's network.
 
         A report for another account is refused, not skipped, so a batch that
-        disagrees with itself is not half stored. The visibility must be the
-        port's own type: a plain string would store private text as public.
+        disagrees with itself is not half stored.
         """
         if item.external_account_id != account.external_id:
             raise PolicyRefused(
@@ -261,6 +268,14 @@ class Host:
                 "This interaction names another network. هذا التفاعل يخص شبكة أخرى.",
                 policy_id="runtime.intake",
             )
+
+    def _check_received(self, account, item) -> None:
+        """A message also has a registered kind of this network and a visibility.
+
+        The visibility must be the port's own type: a plain string would store
+        private text as public.
+        """
+        self._check_names(account, item)
         if not isinstance(item.visibility, Visibility):
             raise PolicyRefused(
                 "This interaction has no valid visibility. هذا التفاعل بلا ظهور صالح.",
@@ -288,10 +303,39 @@ class Host:
                 policy_id="runtime.intake",
             )
 
+    @staticmethod
+    def _effect(adapter, item) -> EventEffect | None:
+        """What the network declared this report's kind does, or None for a message."""
+        return getattr(adapter, "EVENT_EFFECTS", {}).get(item.kind)
+
+    def _split(self, account, adapter, received) -> tuple[list, list]:
+        """The messages, and the declared events. Every report names this account."""
+        messages, events = [], []
+        for item in received:
+            effect = self._effect(adapter, item)
+            if effect is None:
+                self._check_received(account, item)
+                messages.append(item)
+                continue
+            self._check_names(account, item)
+            events.append(PlatformEvent(
+                effect=effect, external_id=item.external_id, occurred_at=item.occurred_at,
+            ))
+        return messages, events
+
+    async def _forget(self, ctx, account, adapter, received) -> None:
+        """Only the deletions of a delivery that is otherwise not taken in."""
+        for item in received:
+            if self._effect(adapter, item) is EventEffect.DELETES:
+                self._check_names(account, item)
+                await self._conversations.mark_content_deleted(
+                    ctx, account.id, item.external_id, item.occurred_at,
+                )
+
     async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
         now = self._clock()
-        for item in received:
-            self._check_received(account, item)
+        adapter = self._registry.network(str(account.network))
+        received, events = self._split(account, adapter, received)
         people: list[NetworkPerson] = []
         conversations: list[Conversation] = []
         stored = []
@@ -324,7 +368,8 @@ class Host:
         await self._conversations.advance_intake(ctx, IntakeCursor(
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
-        ), tuple(stored), people=tuple(people), conversations=tuple(conversations))
+        ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
+            **({"events": tuple(events)} if events else {}))
         if self._wake is not None:
             self._wake(ctx, account.id)
         return 0

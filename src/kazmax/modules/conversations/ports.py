@@ -26,7 +26,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Final, NewType
+from types import MappingProxyType
+from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -173,6 +174,17 @@ class IntakeWorkStatus(StrEnum):
     FAILED = "failed"
     #: The content was deleted on its network before the work ran.
     CANCELLED = "cancelled"
+
+
+class EventEffect(StrEnum):
+    """What a platform event does. A network declares it for each event kind.
+
+    An event is not something to answer: it starts no draft and creates no
+    intake work.
+    """
+
+    #: The content named by ``external_id`` was deleted on the network.
+    DELETES = "deletes"
 
 
 class DeletionKind(StrEnum):
@@ -646,6 +658,19 @@ class ReceivedInteraction:
 
 
 @dataclass(frozen=True, slots=True)
+class PlatformEvent:
+    """One declared event, as the Host hands it to the store.
+
+    ``external_id`` is what the event is about: for a deletion, the id of the
+    deleted message.
+    """
+
+    effect: EventEffect
+    external_id: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class FetchResult:
     """New interactions since a cursor, and the cursor to ask from next time."""
 
@@ -846,7 +871,12 @@ class ConversationStorePort(Port):
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
-        """Content was deleted or hidden on the network; how many stored items it touched."""
+        """Content was deleted on the network; how many stored items it touched.
+
+        The tombstone is written even when nothing is stored under the id, so a
+        message that arrives later is stored without its words. The same
+        deletion again changes nothing.
+        """
 
     @abstractmethod
     async def upsert_conversation(self, ctx: Context, conversation: Conversation) -> ConversationId:
@@ -942,9 +972,13 @@ class ConversationStorePort(Port):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
+        events: tuple[PlatformEvent, ...] = (),
     ) -> IntakeBatch:
-        """Store *people*, *conversations*, *interactions*, their pending work and *cursor*
+        """Store *events*, *people*, *conversations*, *interactions*, their pending work and *cursor*
         in one transaction.
+
+        A deletion among *events* is written as a tombstone in this same
+        transaction, so a failed write moves no cursor.
 
         The returned ids are the stored rows. A repeat keeps the row already
         stored, and its id, and does not open new work when that work is
@@ -1022,7 +1056,14 @@ class NetworkPort(Port):
     Every method that acts on the network takes a :class:`Permit`; the network
     module checks it covers the action, and records the action in the effect
     journal before sending it.
+
+    A platform reports what is not a message, such as a deletion, through the
+    same ``receive`` and ``fetch_new``: a :class:`ReceivedInteraction` whose
+    ``kind`` is a key of :attr:`EVENT_EFFECTS`.
     """
+
+    #: The kinds this network reports that are events, and what each does.
+    EVENT_EFFECTS: ClassVar[Mapping[str, EventEffect]] = MappingProxyType({})
 
     @pure
     @abstractmethod
@@ -1178,6 +1219,9 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         InboxStatus.ESCALATED: B("Escalated", "مُصعّد"),
         InboxStatus.HANDLED: B("Handled", "تمت معالجته"),
         InboxStatus.IGNORED: B("Ignored", "تم تجاهله"),
+    },
+    EventEffect: {
+        EventEffect.DELETES: B("Deletes a message", "يحذف رسالة"),
     },
     DeletionKind: {
         DeletionKind.CONTENT: B("Content", "محتوى"),

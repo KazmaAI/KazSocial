@@ -39,6 +39,7 @@ from kazmax.modules.conversations.ports import (
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
+    PlatformEvent,
     Publication,
     PublicationId,
     PublicationState,
@@ -194,6 +195,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
+        *, events: tuple[PlatformEvent, ...] = (),
     ) -> IntakeBatch:
         self._not_wired()
 
