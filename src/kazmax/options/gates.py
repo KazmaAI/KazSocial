@@ -15,7 +15,7 @@ import pkgutil
 import re
 import sys
 import textwrap
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from types import ModuleType
 
@@ -789,12 +789,15 @@ def hostile_webhook_problems(
     where: str,
     signed: Mapping[str, str] | None = None,
     issue: object = None,
+    sign: Callable[[bytes], Mapping[str, str]] | None = None,
 ) -> list[str]:
     """Hostile bodies. Verification is false and does not raise.
 
     An unsigned body is not parsed. After a signature that still verifies,
     a malformed body is a typed refusal or an empty read, never an arbitrary
-    exception.
+    exception. *sign* signs each body as the platform would, so ``receive`` is
+    tried with them. Without it the fixture's *signed* headers are reused, and
+    a verifier that binds the body refuses every other body.
     """
     from kazmax.kernel.errors import KazmaXError
 
@@ -814,15 +817,27 @@ def hostile_webhook_problems(
             ))
             continue
         if result is not False:
-            out.append(
-                f"{where}.verify_webhook: accepted a hostile webhook ({label})"
-            )
-    if not signed or receive is None:
+            out.append(note(
+                "accepted_a_hostile_webhook",
+                f"{where}.verify_webhook: accepted a hostile webhook ({label})",
+            ))
+    if not (signed or sign) or receive is None:
         return out
     for label, _headers, body in cases:
+        if sign is None:
+            headers = dict(signed)
+        else:
+            try:
+                headers = dict(sign(body))
+            except Exception as exc:  # noqa: BLE001 - reported as a problem
+                out.append(note(
+                    "webhook_signer_failed",
+                    f"{where}: fixtures.sign raised {type(exc).__name__} on {label}",
+                ))
+                return out
         try:
             accepted = _call_method(
-                loop, verify, {"headers": dict(signed), "body": body, "query": {}}, issue,
+                loop, verify, {"headers": dict(headers), "body": body, "query": {}}, issue,
             )
         except Exception as exc:  # noqa: BLE001 - a verifier answers false, it does not raise
             out.append(note(
@@ -834,7 +849,7 @@ def hostile_webhook_problems(
             continue
         try:
             parsed = _call_method(
-                loop, receive, {"headers": dict(signed), "body": body, "query": {}}, issue,
+                loop, receive, {"headers": dict(headers), "body": body, "query": {}}, issue,
             )
         except KazmaXError:
             continue
@@ -846,9 +861,10 @@ def hostile_webhook_problems(
             ))
         else:
             if parsed not in ((), None):
-                out.append(
-                    f"{where}.receive: parsed a malformed signed body ({label})"
-                )
+                out.append(note(
+                    "parsed_a_malformed_signed_body",
+                    f"{where}.receive: parsed a malformed signed body ({label})",
+                ))
     return out
 
 
@@ -907,7 +923,10 @@ def _webhook_problems(
             ))
             continue
         if result is True:
-            out.append(f"{where}.verify_webhook: accepted a webhook that was not signed")
+            out.append(note(
+                "accepted_a_webhook_that_was_not_signed",
+                f"{where}.verify_webhook: accepted a webhook that was not signed",
+            ))
     return out
 
 
@@ -942,6 +961,25 @@ def _can_accept_webhook(method: object) -> bool:
         if not (isinstance(value, ast.Constant) and value.value is False):
             return True
     return False
+
+
+def _signer(cls: type) -> Callable[[bytes], Mapping[str, str]] | None:
+    """``fixtures.sign`` when the module offers one. It signs any body."""
+    name = cls.__module__.split(".adapters.", 1)[0] + ".fixtures"
+    try:
+        source = importlib.import_module(name)
+    except ImportError:
+        return None
+    found = getattr(source, "sign", None)
+    return found if callable(found) else None
+
+
+def _prepare_fixture(method: object, fixture: Mapping[str, object]) -> None:
+    """The fixture's secret and clock, so a body its signer signs is current."""
+    when = fixture.get("timestamp")
+    _prepare_webhook(
+        method, str(fixture["secret"]), when if isinstance(when, str) else "", stale=False,
+    )
 
 
 def _signed_fixture(cls: type) -> dict[str, object] | None:
@@ -1101,7 +1139,10 @@ def _signed_webhook_problems(
     if found is None:
         if not _outside_adapter(cls) and _pure_refusal(method):
             return []
-        return [f"{where}.verify_webhook: no signed webhook fixture"]
+        return [note(
+            "no_signed_webhook_fixture",
+            f"{where}.verify_webhook: no signed webhook fixture",
+        )]
     secret = str(found["secret"])
     body = bytes(found["body"])  # type: ignore[arg-type]
     headers = dict(found["headers"])  # type: ignore[arg-type]
@@ -1109,10 +1150,11 @@ def _signed_webhook_problems(
     has_time = isinstance(timestamp, str) and bool(timestamp)
     page = _https_page(found.get("no_timestamp"))
     if not has_time and not page:
-        return [
+        return [note(
+            "names_no_timestamp",
             f"{where}.verify_webhook: names no timestamp and does not say "
-            "the platform sends none"
-        ]
+            "the platform sends none",
+        )]
     when = str(timestamp) if has_time else ""
     out: list[str] = []
 
@@ -1130,17 +1172,32 @@ def _signed_webhook_problems(
             f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
         )]
     if type(accepted) is not bool:
-        out.append(f"{where}.verify_webhook: did not return a boolean")
+        out.append(note(
+            "did_not_return_a_boolean",
+            f"{where}.verify_webhook: did not return a boolean",
+        ))
     elif accepted is not True:
-        out.append(f"{where}.verify_webhook: rejected its signed webhook")
+        out.append(note(
+            "rejected_its_signed_webhook",
+            f"{where}.verify_webhook: rejected its signed webhook",
+        ))
     try:
         if not _https_page(found.get("no_body_binding")):
             if call(body + b" ", secret, headers) is not False:
-                out.append(f"{where}.verify_webhook: accepted an altered webhook body")
+                out.append(note(
+                    "accepted_an_altered_webhook_body",
+                    f"{where}.verify_webhook: accepted an altered webhook body",
+                ))
         if call(body, _other_secret(found, secret), headers) is not False:
-            out.append(f"{where}.verify_webhook: accepted a webhook signed with the wrong secret")
+            out.append(note(
+                "accepted_a_webhook_signed_with_the_wrong_secret",
+                f"{where}.verify_webhook: accepted a webhook signed with the wrong secret",
+            ))
         if has_time and call(body, secret, headers, stale=True) is not False:
-            out.append(f"{where}.verify_webhook: accepted a stale webhook")
+            out.append(note(
+                "accepted_a_stale_webhook",
+                f"{where}.verify_webhook: accepted a stale webhook",
+            ))
     except Exception as exc:  # noqa: BLE001 - a refusal is false, not an exception
         out.append(note(
             "webhook_raised",
@@ -1150,7 +1207,10 @@ def _signed_webhook_problems(
     if isinstance(expected, str) and expected:
         parsed = _parsed_ids(loop, method, headers, body)
         if parsed is None or expected not in parsed:
-            out.append(f"{where}.verify_webhook: did not parse the signed event")
+            out.append(note(
+                "did_not_parse_the_signed_event",
+                f"{where}.verify_webhook: did not parse the signed event",
+            ))
     return out
 
 
@@ -1262,6 +1322,8 @@ def stub_problems(
     before ``NotWired`` is a problem either way. A method that is not wired
     may still raise ``NotWired``.
     """
+    from kazmax.modules.conversations.ports import NetworkPort
+
     out = []
     loop = asyncio.new_event_loop()
     registries = _check_registries()
@@ -1335,7 +1397,7 @@ def stub_problems(
                             parser = getattr(inst, "receive", None)
                             if parser is None:
                                 parser = getattr(inst, "parse_webhook", None)
-                            signed_headers = None
+                            signed_headers, signer = None, None
                             if _intake_mode(cls) not in {"polling", "stream"} and wired:
                                 fixture = _signed_fixture(cls)
                                 headers = fixture.get("headers") if fixture else None
@@ -1343,8 +1405,21 @@ def stub_problems(
                                     signed_headers = {
                                         str(key): str(value) for key, value in headers.items()
                                     }
+                                    signer = _signer(cls)
+                                    if signer is not None:
+                                        _prepare_fixture(method, fixture)
+                                    elif (
+                                        class_wired and issubclass(cls, NetworkPort)
+                                        and _intake_mode(cls) == "webhook"
+                                    ):
+                                        out.append(note(
+                                            "no_webhook_signer",
+                                            f"{where}: no fixtures.sign, so receive was never "
+                                            "tried with a signed malformed body",
+                                        ))
                             out.extend(hostile_webhook_problems(
-                                loop, method, parser, where, signed=signed_headers, issue=issue,
+                                loop, method, parser, where, signed=signed_headers,
+                                issue=issue, sign=signer,
                             ))
                             intake = _intake_mode(cls)
                             if intake in {"polling", "stream"}:

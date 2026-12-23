@@ -905,11 +905,12 @@ def _own_profile(
 
     A module that ships one loaded profile is added with that profile.
     A module that ships more than one requires *profile_id*. A module that
-    ships none may use a profile only when that profile already names it.
+    ships none is added without one: the database refuses a named profile
+    that the module does not ship, so it is refused here first.
     """
     shipped = _shipped_profile_ids(module_id, modules)
     if profile_id:
-        if shipped and profile_id not in shipped:
+        if profile_id not in shipped:
             raise ProfileRefused(_not_own(profile_id, module_id))
         found = profiles.get(profile_id)
         if found is None:

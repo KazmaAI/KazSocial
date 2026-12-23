@@ -695,7 +695,20 @@ def test_an_email_is_a_declared_type_and_the_token_pattern_stays() -> None:
     assert refused is not None and refused.code == "bad_type"
 
 
-def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing() -> None:
+def _ships(monkeypatch: pytest.MonkeyPatch, **made_up: str) -> None:
+    """Say each named module ships a made-up profile, as the database catalogue must."""
+    from kazmax.modules.profiles.services import profiles as service
+
+    real = service._shipped_profile_ids
+
+    def shipped(module_id, modules):
+        found = real(module_id, modules)
+        return (*found, made_up[module_id]) if module_id in made_up else found
+
+    monkeypatch.setattr(service, "_shipped_profile_ids", shipped)
+
+
+def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing(monkeypatch) -> None:
     """Held, floor, bound, outside model, missing module and a changed setting write nothing."""
     from kazmax.modules.profiles.services.profiles import add_module, remove_module
 
@@ -730,7 +743,9 @@ def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing() -> None:
     floor = _profile(
         "profiles.floor", modules=("conversations",), options_off=("x.floor.engaged_first",),
     )
-    loosened = refused("conversations", {floor.id: floor}, profile_id=floor.id)
+    with monkeypatch.context() as patch:
+        _ships(patch, conversations=floor.id)
+        loosened = refused("conversations", {floor.id: floor}, profile_id=floor.id)
     assert loosened.code == "floor_off"
     assert "Leave the floor out" in loosened.message.en
     beyond = refused(
@@ -755,7 +770,9 @@ def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing() -> None:
     governor = refused("networks.x", {})
     assert governor.code == "network_governor"
     needs = _profile("profiles.needs", modules=("privacy",), inputs=("privacy.residency.region",))
-    unset = refused("privacy", {needs.id: needs}, profile_id=needs.id)
+    with monkeypatch.context() as patch:
+        _ships(patch, privacy=needs.id)
+        unset = refused("privacy", {needs.id: needs}, profile_id=needs.id)
     assert unset.code == "missing_input"
     assert "Supply the input" in unset.message.en
     kept = refused(
@@ -824,7 +841,7 @@ def test_adding_a_module_that_is_not_a_network_ignores_stored_governor_settings(
     assert "governor.public_approval" not in written[0]
 
 
-def test_a_caller_map_cannot_hide_or_change_a_stored_setting() -> None:
+def test_a_caller_map_cannot_hide_or_change_a_stored_setting(monkeypatch) -> None:
     """Settings come from kazmax_tenant_settings_json. A caller map is not an argument.
 
     A map that says the approval is already ``none`` would hide the conflict.
@@ -865,6 +882,7 @@ def test_a_caller_map_cannot_hide_or_change_a_stored_setting() -> None:
         settings=(("conversations.private_text.max_days", 7),),
     )
     written.clear()
+    _ships(monkeypatch, conversations=profile.id)
     add_module(
         "conversations", {profile.id: profile}, _MODULES, _REGISTRIES, tenant,
         written.append, query=query, profile_id=profile.id,

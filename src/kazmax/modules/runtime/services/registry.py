@@ -71,9 +71,26 @@ class AdapterRegistry:
         return self._intake.get(str(network_id), "polling")
 
 
-def build_registry(modules, registries, config: Mapping[str, object] | None = None) -> AdapterRegistry:
-    """Construct every installed network adapter and channel adapter."""
+def build_registry(
+    modules, registries, config: Mapping[str, object] | None = None,
+    *, module_config: Mapping[str, Mapping[str, object]] | None = None,
+) -> AdapterRegistry:
+    """Construct every installed network adapter and channel adapter.
+
+    Each adapter gets *config*, then *module_config* for its module's id, then
+    *module_config* for its own network or channel id, which wins. No adapter
+    sees another's entry. A key that names no adapter is refused, and so is an
+    entry that replaces ``settings``.
+    """
     given = dict(config or {})
+    mine = {str(key): dict(value) for key, value in (module_config or {}).items()}
+    for key, value in mine.items():
+        if "settings" in value:
+            raise ConfigError(
+                f"module_config['{key}'] cannot replace settings. "
+                f"لا يجوز أن يستبدل module_config['{key}'] الإعدادات."
+            )
+    used: set[str] = set()
     reader = _reader(registries) if given.get("database") is not None else None
     by_id = {module.id: module for module in modules}
     networks: dict[str, object] = {}
@@ -89,6 +106,9 @@ def build_registry(modules, registries, config: Mapping[str, object] | None = No
         if inspect.isabstract(cls):
             continue
         own = dict(given)
+        for key in (entry.module, entry.id):
+            own.update(mine.get(key, {}))
+            used.add(key)
         if reader is not None:
             own["settings"] = reader(
                 {"database": given["database"], "modules": tuple(modules), "module_id": entry.module},
@@ -99,6 +119,12 @@ def build_registry(modules, registries, config: Mapping[str, object] | None = No
             networks[entry.id] = instance
         else:
             channels[entry.id] = instance
+    unused = sorted(set(mine) - used)
+    if unused:
+        raise ConfigError(
+            f"module_config['{unused[0]}'] names no installed module or adapter. "
+            f"module_config['{unused[0]}'] لا يسمي وحدة أو محولا مثبتا."
+        )
     methods: dict[str, tuple] = {}
     intake: dict[str, str] = {}
     for entry in registries.entries:

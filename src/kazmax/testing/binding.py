@@ -12,6 +12,7 @@ import asyncio
 import inspect
 from collections.abc import Sequence
 from datetime import datetime, timezone
+from pathlib import Path
 
 from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
@@ -478,6 +479,19 @@ def _wired_failure(module_id: str, action: str, method: str, exc: BaseException)
     return f"{module_id}: {action} {method} a wired method raised {type(exc).__name__}"
 
 
+def _where(module: ModuleInfo, method: object) -> str:
+    """The file and the method the check called, so the author can open it."""
+
+    function = getattr(method, "__func__", method)
+    name = getattr(function, "__qualname__", "the method")
+    try:
+        path = Path(inspect.getsourcefile(function) or "")
+        shown = path.relative_to(Path(module.path).parent).as_posix()
+    except (TypeError, ValueError):
+        shown = str(getattr(function, "__module__", ""))
+    return f"{shown}, {name}"
+
+
 def _load_anchor(anchor: str) -> object:
     import importlib
 
@@ -612,10 +626,11 @@ async def _drive(
                 if wired:
                     out.append(_wired_failure(module.id, action, method, exc))
             if isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE:
-                out.append(
+                out.append(coded(
+                    "does_not_complete_against_its_own_simulator",
                     f"{module.id}: {method} does not complete against its own simulator "
-                    f"({covered.outcome.value})"
-                )
+                    f"({covered.outcome.value}): {_where(module, fn)}",
+                ))
             bad_permits = (
                 (
                     "wrong action",

@@ -92,8 +92,8 @@ class TelegramChannel(Adapter, ChannelPort):
         return () if found is None else (found,)
 
     async def connect(self, ctx: Context, connection: ChannelConnection, webhook_url: str) -> ConnectionCheck:
-        del ctx, webhook_url
-        if not await _webhook_secret(self, connection):
+        del webhook_url
+        if not await _webhook_secret(self, ctx, connection):
             return ConnectionCheck(
                 ok=False, problems=("The webhook secret is missing. سر الويب هوك غير موجود.",),
             )
@@ -258,7 +258,7 @@ async def _post(adapter, ctx: Context, connection: ChannelConnection, method: st
     parsed = urlsplit(base)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ConfigError("The channel address is not set. عنوان القناة غير محدد.")
-    token = await _token(adapter, connection)
+    token = await _token(adapter, ctx, connection)
     timeout = float(adapter.config.get("timeout_s", 30))
     response = await http.request(ctx, OutboundRequest(
         method="POST",
@@ -281,24 +281,34 @@ async def _post(adapter, ctx: Context, connection: ChannelConnection, method: st
         raise ConfigError("The channel refused the send. رفضت القناة الإرسال.") from None
 
 
-async def _webhook_secret(adapter, connection: ChannelConnection) -> str:
+async def _reveal(vault, ctx: Context, ref: str) -> object:
+    """The value behind *ref*. ``SecretStorePort`` has ``resolve`` and no ``reveal``."""
+    resolve = getattr(vault, "resolve", None)
+    if resolve is None:
+        return await vault.reveal(ref)
+    from kazmax.modules.security.ports import parse_secret_uri
+
+    return (await resolve(ctx, parse_secret_uri(ref))).reveal()
+
+
+async def _webhook_secret(adapter, ctx: Context, connection: ChannelConnection) -> str:
     """The configured webhook secret, or empty when it is missing."""
     ref = connection.secret_refs.get("webhook_secret", "")
     vault = adapter.config.get("secrets")
     if not ref or vault is None:
         return ""
-    revealed = await vault.reveal(ref)
+    revealed = await _reveal(vault, ctx, ref)
     if not isinstance(revealed, str) or not revealed.strip():
         return ""
     return revealed
 
 
-async def _token(adapter, connection: ChannelConnection) -> str:
+async def _token(adapter, ctx: Context, connection: ChannelConnection) -> str:
     ref = connection.secret_refs.get("bot_token", "")
     vault = adapter.config.get("secrets")
     if vault is None or not ref:
         raise ConfigError("The channel secret is missing. سر القناة غير موجود.")
-    revealed = await vault.reveal(ref)
+    revealed = await _reveal(vault, ctx, ref)
     if not isinstance(revealed, str) or not revealed:
         raise ConfigError("The channel secret is missing. سر القناة غير موجود.")
     return revealed

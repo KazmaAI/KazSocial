@@ -28,6 +28,8 @@ What the caller supplies:
   decision needs, answer with no rule when none is stored, and raise when a
   read fails (the governor then denies). Their writes are still unwired.
 * ``http``: the HTTP client. The pinned client is built when it is omitted.
+* ``module_config``: each module's or adapter's own configuration, such as the
+  platform's real host in ``base_url``. It cannot be given with ``registry``.
 * ``registry``: an adapter registry already built and configured. One is
   built from the modules when it is omitted.
 * ``connections``: chat connections to seed before storage is read. The desks
@@ -47,11 +49,11 @@ task, and ``stop`` ends it. A start that fails leaves nothing running.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.modules.agent.services.drafting import DraftingService
 from kazmax.modules.channels.adapters.store_postgres import (
     PostgresChannelLinks,
@@ -112,6 +114,10 @@ class RuntimeNeeds:
     #: How many organisations' units run together (``runtime.worker.units``),
     #: lowered to the database pool's limit.
     max_units: int | None = None
+    #: Each module's or adapter's own configuration, by module id or by
+    #: network or channel id (``base_url``, ``endpoint``, ``secret``, ``now``,
+    #: ``http``). The adapter id wins. No adapter sees another's entry.
+    module_config: Mapping[str, Mapping[str, object]] | None = None
 
 
 class DeskDirectory:
@@ -358,12 +364,18 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         })
     registry = needs.registry
     if registry is None:
+        own = {"module_config": needs.module_config} if needs.module_config else {}
         registry = build_registry(needs.modules, needs.registries, {
             "database": needs.database,
             "http": needs.http if needs.http is not None else PinnedHttpClient(),
             "secrets": secrets,
             "allow_private": needs.allow_private,
-        })
+        }, **own)
+    elif needs.module_config:
+        raise ConfigError(
+            "Give module_config or a built registry, not both. "
+            "أعط module_config أو سجلا مبنيا، لا الاثنين."
+        )
     store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
