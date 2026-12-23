@@ -54,7 +54,8 @@ async def _connection(ready: SimpleNamespace, tenant: str, kind: str) -> str:
     connection = new_id()
     await ready.migrator.execute(
         "insert into channel_connections (id, tenant_id, kind, name, status) values "
-        f"('{connection}', '{tenant}', '{kind}', '{kind}', 'disabled') on conflict (id) do nothing"
+        f"('{connection}', '{tenant}', '{kind}', '{kind}-{connection}', 'disabled') "
+        "on conflict (id) do nothing"
     )
     return connection
 
@@ -427,3 +428,66 @@ async def _rate_table(ready: SimpleNamespace) -> None:
         "where table_name = 'bluesky_rate_counts' and column_name = 'tenant_id'"
     )
     assert column == "NO"
+
+
+# --- the message log's history ------------------------------------------------
+
+
+def test_history_is_one_connections_events_newest_first_and_paged(
+    ready: SimpleNamespace,
+) -> None:
+    run(_history(ready))
+
+
+async def _history(ready: SimpleNamespace) -> None:
+    from kazmax.kernel.ids import new_id
+    from kazmax.kernel.paging import PageRequest
+    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelStore
+    from kazmax.modules.channels.ports import MessageKind
+
+    tenant = "00000000-0000-7000-8000-00000000e501"
+    other = "00000000-0000-7000-8000-00000000e502"
+    await _tenant(ready, tenant, "history")
+    await _tenant(ready, other, "history-other")
+    ctx, other_ctx = _ctx(tenant), _ctx(other)
+    connection = await _connection(ready, tenant, "channel.telegram")
+    second = await _connection(ready, tenant, "channel.telegram")
+    elsewhere = await _connection(ready, other, "channel.telegram")
+    base = datetime.now(timezone.utc).replace(microsecond=0)
+    rows = (
+        # tenant, connection, chat, external id, kind, body, callback, minutes ago
+        (tenant, connection, "chat-1", "m1", "text", "first words", None, 3),
+        (tenant, connection, "chat-1", "m2", "command", "secret command", "payload-secret", 2),
+        (tenant, connection, "chat-1", "m3", "card", "card body", None, 1),
+        (tenant, connection, "chat-2", "m4", "text", "another chat", None, 1),
+        (tenant, second, "chat-1", "m5", "text", "another connection", None, 1),
+        (other, elsewhere, "chat-1", "m6", "text", "another organisation", None, 1),
+    )
+    for owner, link, chat, external, kind, body, callback, ago in rows:
+        await ready.migrator.execute(
+            "insert into channel_messages "
+            "(id, tenant_id, connection_id, direction, external_chat_id, "
+            "external_message_id, kind, body, callback_data, received_at) values "
+            f"('{new_id()}', '{owner}', '{link}', 'inbound', '{chat}', '{external}', "
+            f"'{kind}', '{body}', {('NULL' if callback is None else repr(callback))}, "
+            f"'{base - timedelta(minutes=ago)}')"
+        )
+    store = PostgresChannelStore({"database": ready.app})
+    first = await store.history(ctx, connection, "chat-1", PageRequest(limit=2))
+    assert [item.external_id for item in first.items] == ["m3", "m2"], first.items
+    assert first.next_cursor == "2"
+    second_page = await store.history(
+        ctx, connection, "chat-1", PageRequest(cursor=first.next_cursor, limit=2),
+    )
+    assert [item.external_id for item in second_page.items] == ["m1"]
+    assert second_page.next_cursor is None
+    for item in (*first.items, *second_page.items):
+        assert item.text == "", "a private text came back from the log"
+        assert item.button_payload is None, "a button payload came back from the log"
+        assert item.chat_id == "chat-1" and item.sender_id == ""
+    assert first.items[0].kind is MessageKind.SYSTEM  # a stored kind the port has no word for
+    assert first.items[1].kind is MessageKind.COMMAND
+    assert second_page.items[0].received_at == base - timedelta(minutes=3)
+    assert await store.history(ctx, connection, "chat-2", PageRequest()) is not None
+    empty = await store.history(other_ctx, elsewhere, "chat-1", PageRequest())
+    assert [item.external_id for item in empty.items] == ["m6"]

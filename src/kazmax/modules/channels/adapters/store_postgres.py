@@ -32,6 +32,7 @@ from kazmax.modules.channels.ports import (
     IncomingMessage,
     LinkCode,
     LinkStatus,
+    MessageKind,
     OutboxId,
     OutboxItem,
 )
@@ -322,14 +323,30 @@ class PostgresChannelStore(Adapter, ChannelStore):
     async def history(
         self, ctx: Context, connection_id: ChannelConnectionId, chat_id: str, page: PageRequest
     ) -> PageOf[IncomingMessage]:
-        """A chat's recent messages. Not wired: the log cannot rebuild one.
+        """This connection's events for one chat, newest first, one page at a time.
 
-        ``channel_messages`` keeps the kind, the body and the time, not the
-        sender id or the chat type, so an IncomingMessage read back would be a
-        half-filled record. It stays a debt until the log keeps what the port
-        promises (docs/09-progress.md).
+        The log keeps the kind, the ids and the time, but not the sender, the
+        chat type or a readable copy of the text. Each record is therefore
+        half filled on purpose: an empty sender, a direct chat (the kind the
+        desk writes to) and no text. A stored body, a button payload and a
+        secret never come back from here.
         """
-        self._not_wired()
+        offset = int(page.cursor or 0)
+
+        async def work(session):
+            rows = await session.fetch_all(
+                "select id, external_chat_id, external_message_id, kind, "
+                "received_at, created_at from channel_messages "
+                "where tenant_id = %s and connection_id = %s and external_chat_id = %s "
+                "order by coalesce(received_at, created_at) desc, id desc "
+                "offset %s limit %s",
+                (ctx.tenant_id, connection_id, chat_id, offset, page.limit),
+            )
+            return tuple(_event(row) for row in rows)
+
+        items = await self._database().transaction(ctx, work)
+        nxt = None if len(items) < page.limit else str(offset + page.limit)
+        return PageOf(items, nxt)
 
     async def _one(self, session, ctx: Context, connection_id: ChannelConnectionId) -> ChannelConnection:
         row = await session.fetch_one(
@@ -611,6 +628,28 @@ async def _within(session, kind: str, chat_user_id: str) -> bool:
     if started <= datetime.now(timezone.utc) - ATTEMPT_WINDOW:
         return True
     return int(row["attempts"]) <= ATTEMPT_LIMIT
+
+
+def _event(row) -> IncomingMessage:
+    """One logged event as a message, with nothing that must not come back.
+
+    The log keeps no sender and no chat type, so the sender is empty and the
+    chat is read as direct, the kind the desk writes to. A stored kind the port
+    has no word for (``card``, ``callback``) is an event of unknown kind.
+    """
+    try:
+        kind = MessageKind(str(row["kind"]))
+    except ValueError:
+        kind = MessageKind.SYSTEM
+    return IncomingMessage(
+        kind=kind,
+        chat_id=str(row["external_chat_id"]),
+        chat_type=ChatType.DIRECT,
+        sender_id="",
+        external_id=str(row["external_message_id"] or row["id"]),
+        received_at=row["received_at"] or row["created_at"],
+        text="",
+    )
 
 
 def _link(row, kind: str) -> ChannelLink:
