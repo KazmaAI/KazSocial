@@ -18,6 +18,10 @@ from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
+from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+from kazmax.modules.channels.ports import ChatType, MessageKind
+from kazmax.modules.channels.services.desk import ApprovalDesk
+from kazmax.modules.channels.services.service import ChannelService
 from kazmax.modules.flows.ports import (
     ApprovalPending, Flow, FlowApproval, FlowId, FlowStatus,
 )
@@ -956,3 +960,229 @@ def test_the_bluesky_rate_limit_names_its_time(monkeypatch) -> None:
 
     until = _later(minutes=5)
     assert RateLimited(until).not_before == until
+
+
+# -- a member who is no longer active: their vote no longer counts ------------
+
+
+async def _status(world, member, status: str) -> None:
+    await world.ready.migrator.execute(
+        f"update members set status = '{status}' where id = '{member}'"
+    )
+
+
+async def _vote(world, request, member) -> None:
+    await world.ready.migrator.execute(
+        "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+        f"values ('{new_id()}', '{world.tenant}', '{request}', '{member}', 'approve', 'desk')"
+    )
+
+
+async def _request_row(world, request) -> str:
+    return await world.ready.migrator.fetch_text(
+        "select status || ' ' || approvals_count || ' ' || "
+        f"kazmax_request_permits(tenant_id, id) from approval_requests where id = '{request}'"
+    )
+
+
+async def _asked(ready, label: str, *, needed: int = 1):
+    """A public reply waiting for *needed* people."""
+    world = await _asking_world(ready, "public-reply", label)
+    if needed > 1:
+        await world.ready.migrator.execute(
+            "insert into approval_policies "
+            "(id, tenant_id, action, required_approvals, priority, second_approver) "
+            f"values ('{new_id()}', '{world.tenant}', 'conversations.reply', {needed}, 0, false)"
+        )
+    await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+    (world.request,) = world.desk.requests
+    return world
+
+
+async def _member(world, name: str):
+    return await repair._reviewer(world.ready, world.tenant, f"{name}-{world.label}")
+
+
+@pytest.mark.parametrize("status", ["suspended", "removed"])
+def test_a_vote_stops_counting_when_its_member_is_no_longer_active(ready, status) -> None:
+    async def scenario() -> None:
+        world = await _asked(ready, f"two-{status}", needed=2)
+        first, second, third = [await _member(world, n) for n in ("a", "b", "c")]
+        await _vote(world, world.request, first)
+        await _status(world, first, status)
+        await _vote(world, world.request, second)
+        assert await _request_row(world, world.request) == "pending 1 false"
+        await _vote(world, world.request, third)
+        assert await _request_row(world, world.request) == "approved 2 true"
+
+    run(scenario())
+
+
+def test_a_lenders_suspension_ends_the_vote_given_with_the_lent_right(ready) -> None:
+    async def scenario() -> None:
+        world = await _asked(ready, "lent", needed=2)
+        lender, other = await _member(world, "lender"), await _member(world, "other")
+        borrower = await _member(world, "borrower")
+        await world.ready.migrator.execute(
+            f"delete from member_roles where member_id = '{borrower}';\n"
+            "insert into delegations "
+            "(id, tenant_id, from_member_id, to_member_id, role_id, starts_at, ends_at) "
+            f"select '{new_id()}', tenant_id, member_id, '{borrower}', role_id, "
+            "now() - interval '1 hour', now() + interval '1 hour' "
+            f"from member_roles where member_id = '{lender}'"
+        )
+        await _vote(world, world.request, borrower)
+        await _status(world, lender, "suspended")
+        await _vote(world, world.request, other)
+        assert await _request_row(world, world.request) == "pending 1 false"
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("status", ["suspended", "removed"])
+def test_an_approved_unsent_reply_closes_when_its_approver_leaves(ready, status) -> None:
+    async def scenario() -> None:
+        world = await _asked(ready, f"unsent-{status}")
+        member = await _member(world, "a")
+        await _vote(world, world.request, member)
+        await _status(world, member, status)
+        await world.flows._resume_completed(world.ctx)
+        ended = await _run_of(world)
+        assert world.sender.sent == [] and ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert "no longer active" in told and "لم يعد" in told
+        assert await _request_row(world, world.request) == "cancelled 1 false"
+
+    run(scenario())
+
+
+def test_the_final_gate_stops_a_reply_whose_approver_just_left(ready) -> None:
+    async def scenario() -> None:
+        world = await _asked(ready, "final-gate")
+        member = await _member(world, "a")
+        await _vote(world, world.request, member)
+        claimed = world.governor.permit
+
+        async def leaves_then(ctx, decision_id):
+            issued = await claimed(ctx, decision_id)
+            await _status(world, member, "suspended")
+            return issued
+
+        async def leaves_then_claimed(ctx, decision_id, key):
+            issued = await again(ctx, decision_id, key)
+            await _status(world, member, "suspended")
+            return issued
+
+        again = world.governor._permit_for_claimed
+        world.governor.permit = leaves_then
+        world.governor._permit_for_claimed = leaves_then_claimed
+        await world.flows._resume_completed(world.ctx)
+        ended = await _run_of(world)
+        assert world.sender.sent == [] and ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert "no longer active" in told
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("when", ["after", "before-it-is-recorded"])
+def test_a_send_that_already_left_stays_as_recorded(ready, when) -> None:
+    async def scenario() -> None:
+        world = await _asked(ready, f"left-{when[:5]}")
+        member = await _member(world, "a")
+        await _vote(world, world.request, member)
+        record = world.flows._record_execution
+
+        async def leaves_first(ctx, request_id):
+            await _status(world, member, "suspended")
+            await record(ctx, request_id)
+
+        if when != "after":
+            world.flows._record_execution = leaves_first
+        await world.flows._resume_completed(world.ctx)
+        await _status(world, member, "suspended")
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["First wording."]
+        assert (await _run_of(world)).status.value == "done"
+        assert await world.ready.migrator.fetch_text(
+            "select status || ' ' || (executed_at is not null)::text "
+            f"from approval_requests where id = '{world.request}'"
+        ) == "approved true"
+
+    run(scenario())
+
+
+def test_a_suspended_members_press_is_an_ordinary_refusal(ready) -> None:
+    async def scenario() -> None:
+        world = await _asked(ready, "press")
+        member = await _member(world, "a")
+        connection, card = new_id(), new_id()
+        bot, hook = new_id(), new_id()
+        await world.ready.migrator.execute(
+            "insert into secret_refs (id, tenant_id, name, purpose) values "
+            f"('{bot}', '{world.tenant}', 'bot', 'channel'), "
+            f"('{hook}', '{world.tenant}', 'hook', 'channel');\n"
+            "insert into channel_connections (id, tenant_id, workspace_id, kind, name, "
+            "bot_token_ref_id, signing_secret_ref_id, status) values "
+            f"('{connection}', '{world.tenant}', '{world.workspace}', 'channel.telegram', "
+            f"'desk', '{bot}', '{hook}', 'active')"
+        )
+        links = PostgresChannelLinks({"database": world.ready.app})
+        issued = await links.issue_code(world.ctx, member, "channel.telegram", connection)
+        link = await links.redeem_code(
+            world.ctx, connection, issued.code, "u1", ChatType.DIRECT, "u1",
+        )
+        await world.ready.migrator.execute(
+            "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
+            "member_id, draft_id, draft_version, channel, expires_at) values "
+            f"('{card}', '{world.tenant}', '{world.request}', '{link.id}', '{member}', "
+            f"'{world.draft_id}', 1, 'channel.telegram', now() + interval '1 day')"
+        )
+        await _status(world, member, "suspended")
+        bound = SimpleNamespace(id=connection)
+        message = SimpleNamespace(
+            kind=MessageKind.BUTTON_PRESS, sender_id="u1", button_payload=f"approve:{card}",
+        )
+
+        async def parse_webhook(headers, body):
+            return (message,)
+
+        async def handshake(headers, query, body):
+            return None
+
+        desk = ApprovalDesk(
+            world.ready.app,
+            SimpleNamespace(parse_webhook=parse_webhook, handshake=handshake),
+            None, None, links=links,
+        )
+        desk._bound = bound
+
+        async def verified(ctx, headers, body):
+            return True
+
+        desk.verified = verified
+
+        class _Route:
+            async def route(self, key):
+                return world.ctx.tenant_id, bound
+
+        class _Desks:
+            async def for_connection(self, ctx, found):
+                return desk
+
+        service = ChannelService(_Route(), None, None, {}, desks=_Desks())
+        with pytest.raises(PolicyRefused) as refused:
+            await service.receive_webhook("k", {}, {}, b"{}")
+        said = str(refused.value.safe_message)
+        assert "not active" in said and "غير نشط" in said
+        assert refused.value.__cause__ is None and refused.value.__context__ is None
+        for leak in ("RaiseException", "CONTEXT", "PL/pgSQL", "kazmax_"):
+            assert leak not in said
+        assert world.sender.sent == []
+        assert await world.ready.migrator.fetch_text(
+            "select status || ' ' || (select count(*) from approval_decisions "
+            f"where request_id = '{world.request}') from channel_approval_cards "
+            f"where id = '{card}'"
+        ) == "pending 0"
+
+    run(scenario())

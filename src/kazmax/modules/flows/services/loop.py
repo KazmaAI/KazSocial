@@ -75,6 +75,11 @@ _EXPIRED_WHILE_WAITING = (
     "The approval expired while the reply waited. انتهت صلاحية الاعتماد أثناء انتظار الرد."
 )
 
+_APPROVER_LEFT = (
+    "An approver is no longer active, so the approval no longer counts. "
+    "لم يعد أحد المعتمدين نشطا، فلم يعد الاعتماد محتسبا."
+)
+
 #: A chat connection that is off, or that could not be read: the desk answers
 #: both with this. The run waits for its cards until its request closes.
 _DESK_CLOSED = "channels.desk"
@@ -885,6 +890,8 @@ class FlowService:
         await self._finish_waiting(
             ctx, waiting, decision.id, status, _reason(result.detail),
         )
+        if result.detail == _APPROVER_LEFT:
+            await self._close_lapsed(ctx, decision.approval_request_id)
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
             await self._store.release_answer(
                 ctx, record.interaction.account_id, post_key,
@@ -1334,7 +1341,40 @@ class FlowService:
             await self._refuse_waiting(ctx, interaction_id, payload)
         return True
 
+    async def _approval_lapsed(self, ctx, request_id) -> bool:
+        return await self._sql_true(ctx, "select kazmax_approval_lapsed(%s)", (request_id,))
+
+    async def _close_lapsed(self, ctx, request_id) -> None:
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            await session.execute("select kazmax_close_lapsed_approval(%s)", (request_id,))
+
+        await database.transaction(ctx, work)
+
+    async def _end_if_lapsed(self, ctx, run, request_id) -> bool:
+        """End a waiting run whose approval no longer counts, and say why.
+
+        A run whose send may have left is not ended here: the journal settles it.
+        """
+        if run is None or not await self._approval_lapsed(ctx, request_id):
+            return False
+        state = await self._waiting(ctx, run)
+        if str(state.request_id) != str(request_id):
+            return False
+        held = None if run.answer_id is None else await flow_sql.held_effect(
+            self._store, ctx, run.answer_id,
+        )
+        if held is not None and held[1] not in ("refused", "failed", "reconciled_absent"):
+            return False
+        await self._end_waiting(ctx, run, FlowRunStatus.REFUSED, reason=_reason(_APPROVER_LEFT))
+        await self._close_lapsed(ctx, request_id)
+        return True
+
     async def _resume_approved(self, ctx, interaction_id, payload, request_id) -> bool:
+        waiting = await self._waiting_run(ctx, interaction_id, payload)
+        if await self._end_if_lapsed(ctx, waiting, request_id):
+            return True
         try:
             result = await self._publish_approved(ctx, interaction_id)
         except PolicyRefused as exc:
@@ -1417,6 +1457,7 @@ class FlowService:
             )
             return True
         if not await self._request_claimed(ctx, request_id):
+            await self._end_if_lapsed(ctx, run, request_id)
             return True
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         try:
@@ -1874,6 +1915,14 @@ class FlowService:
                 template_id=_template_id(version) if record.semantics.private else None,
                 extras={"effect_id": journal.id},
             )
+            if approval_request_id is not None:
+                # The votes are counted again: a voter may have left since.
+                try:
+                    lapsed = await self._approval_lapsed(ctx, approval_request_id)
+                except Exception as exc:
+                    raise nothing_left() from exc
+                if lapsed:
+                    return EffectResult(Outcome.REFUSED, journal.id, detail=_APPROVER_LEFT)
             if approval_request_id is not None and journal.attempt > 1:
                 # This send waited. An approval that expired meanwhile ends it.
                 try:

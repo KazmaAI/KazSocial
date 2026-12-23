@@ -770,11 +770,14 @@ flow_sql.get_flow<loop._waiting_flow|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
 flow_sql.runs_for_interaction<loop._publish_approved|flow_runs
+flow_sql.runs_for_interaction<loop._waiting_run|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
 flow_sql.waiting_runs_without_cards<loop._drain_cards|flow_runs
 flow_sql.waiting_state<loop._waiting|flow_runs
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
+loop._approval_lapsed<loop._end_if_lapsed|kazmax_approval_lapsed
+loop._approval_lapsed<loop.act|kazmax_approval_lapsed
 loop._dispatch_completion<loop._resume_completed|kazmax_dispatch_approval_completion
 loop._lease_completion<loop._resume_completed|kazmax_lease_approval_completion
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at

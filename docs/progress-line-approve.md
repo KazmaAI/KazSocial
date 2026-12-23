@@ -79,9 +79,8 @@ builder's file.
 
 ## Needed from others
 
-- start: add `"governor.private_approval" = "required"` to
-  `templates/network`'s and `examples/bluesky`'s and `examples/mastodon`'s
-  profiles. Without it their private sends are refused.
+- Done in the merge of `combine`: the network starter's and both examples'
+  profiles set `governor.private_approval` to `required`.
 - start: decide whether `governor.private_approval` joins `_GOVERNOR_SETTINGS`
   (`profiles/services/profiles.py`, `testing/profiles.py` and a profiles
   migration like 0017's `add_module` check), so a profile that turns a network
@@ -89,9 +88,9 @@ builder's file.
 - start: the module check builds a plain `ProposedAction`
   (`options/gates.py`), so a floor that requires a fact refuses there. It
   should pass a `JudgedAction` with the facts a floor's passing case needs.
-- inbound: nothing to change for the seam. When `NetworkPerson.blocked_us`
-  lands, the `getattr` calls in `flows/services/loop.py` and
-  `governor/services/decide.py` read it.
+- guides: `tests/test_guide_answers_mastodon.py::test_the_token_reference_reaches_the_vault_through_the_composition_config`
+  fails since `combine` added `ConnectedAccount.webhook_secret_ref`: it
+  asserts that no account field names a secret or a ref.
 
 ## For the guides
 
@@ -190,3 +189,20 @@ Arabic:
 > `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`.
 > ينتظر الرد وتُسأل كل البوابات من جديد. لا ينتظر الرد أكثر من 24 ساعة من
 > محاولته الأولى.
+
+## Item 10: only an active member's vote counts
+
+- Governor `0019_active_voters.sql`: `kazmax_matching_approvals` (only 0004
+  defines it) counts a vote only when its member, and the lender of a delegated
+  right, are active now, whatever the policy.
+- An approved, unsent reply whose votes no longer reach the number is ended:
+  the waiting run is refused with the reason (`flows.run_refused`) and the
+  request is `cancelled`. Checked when the completion is taken up, and again
+  inside the send before the adapter. A member who comes back does not revive it.
+- A send that left stays as recorded: since 0014 the record asks for the done
+  effect, not for the request to permit.
+- A press by a member who may not decide raises `PolicyRefused`
+  (`approval.member`) with fixed bilingual words. The card stays pending.
+- Choices: the closing is for a member who is no longer active. A required role
+  taken away keeps its existing refusal (`approval.withdrawn`). Nothing sends
+  the refused member a chat message: the desk has no reply to a press.
