@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 
 from kazmax.kernel.effects import Outcome
@@ -176,12 +178,12 @@ def test_an_interrupted_role_change_leaves_nothing_behind(ready) -> None:
     from kazmax.kernel.errors import ConfigError
 
     async def scenario() -> None:
-        name = "role_cut_new"
+        name = f"role_cut_new_{uuid4().hex[:8]}"
         with pytest.raises(ConfigError):
             await prepare_runtime_role(_Interrupted(ready.migrator.migrator), name, "made-up-pass")
         assert not await _role_exists(ready.migrator, name)
 
-        name = "role_cut_upgrade"
+        name = f"role_cut_upgrade_{uuid4().hex[:8]}"
         await prepare_runtime_role(ready.migrator.migrator, name, "made-up-pass")
         before = await _rights(ready.migrator, name)
         with pytest.raises(ConfigError):
@@ -197,7 +199,7 @@ def test_a_prepared_role_holds_exactly_the_narrow_rights(ready) -> None:
     from kazmax.composition import prepare_runtime_role
 
     async def scenario() -> None:
-        name = "role_exact"
+        name = f"role_exact_{uuid4().hex[:8]}"
         await prepare_runtime_role(ready.migrator.migrator, name, "made-up-pass")
         expected = await ready.migrator.fetch_text(
             "select coalesce(string_agg(c.relname || ':' || p.wanted, ',' order by 1), '') "
@@ -219,12 +221,114 @@ def test_a_role_that_would_still_reach_sign_ins_is_refused_unchanged(ready) -> N
     from kazmax.kernel.errors import ConfigError
 
     async def scenario() -> None:
-        name = "role_reads_all"
+        name = f"role_reads_all_{uuid4().hex[:8]}"
         await ready.migrator.execute(
             f"create role {name} nologin;\ngrant pg_read_all_data to {name}")
         with pytest.raises(ConfigError):
             await prepare_runtime_role(ready.migrator.migrator, name, "made-up-pass")
         assert await ready.migrator.fetch_text(
             f"select rolcanlogin from pg_roles where rolname = '{name}'") == "f"
+
+    run(scenario())
+
+
+# -- finding 6: a retried approval card names the card that was stored ---------
+
+
+class _FailsOnce:
+    """A chat app whose first delivery fails before anything leaves."""
+
+    def __init__(self) -> None:
+        self.cards: list = []
+        self.failed = False
+
+    async def send_card(self, ctx, connection, chat_id, card):
+        del ctx, connection
+        if not self.failed:
+            self.failed = True
+            raise RefusedBeforeEffect("Not now. ليس الآن.", reason="rate_limited")
+        self.cards.append(card)
+        return SentMessage(external_id=f"msg-{len(self.cards)}", chat_id=chat_id)
+
+
+async def _desk_world(ready, label: str):
+    """A public reply waiting for one person, and a real desk with one linked reviewer."""
+    world = await approval._asked(ready, label)
+    member = await approval._member(world, "card")
+    connection, bot, hook = new_id(), new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into secret_refs (id, tenant_id, name, purpose) values "
+        f"('{bot}', '{world.tenant}', 'bot', 'channel'), "
+        f"('{hook}', '{world.tenant}', 'hook', 'channel');\n"
+        "insert into channel_connections (id, tenant_id, workspace_id, kind, name, "
+        "bot_token_ref_id, signing_secret_ref_id, status) values "
+        f"('{connection}', '{world.tenant}', '{world.workspace}', 'channel.telegram', "
+        f"'desk', '{bot}', '{hook}', 'active')"
+    )
+    links = PostgresChannelLinks({"database": ready.app})
+    issued = await links.issue_code(world.ctx, member, "channel.telegram", connection)
+    await links.redeem_code(world.ctx, connection, issued.code, "u1", ChatType.DIRECT, "u1")
+    channel = _FailsOnce()
+    desk = ApprovalDesk(
+        ready.app, channel, world.governor._open_request, None, links=links,
+        registries=ready.started.registries,
+        effects=EffectService(
+            PostgresEffectJournal({"database": ready.app}),
+            PostgresKillSwitch({"database": ready.app}), None,
+        ),
+    )
+    desk.connection = ChannelConnection(
+        id=connection, kind="channel.telegram", name="desk", adapter="channel.telegram",
+    )
+    await ready.migrator.execute(
+        "insert into profile_modules (id, tenant_id, module_id, enabled) values "
+        f"('{new_id()}', '{world.tenant}', 'channels', true) on conflict do nothing"
+    )
+    world.member, world.channel, world.real_desk = member, channel, desk
+    return world
+
+
+async def _offer(world):
+    draft = await world.store.get_draft(world.ctx, world.draft_id)
+    version = (await world.store.versions(world.ctx, world.draft_id))[-1]
+    return await world.real_desk.send_card(
+        world.ctx, world.interaction, world.request, draft, version,
+    )
+
+
+def test_the_retried_card_can_be_pressed(ready) -> None:
+    async def scenario() -> None:
+        world = await _desk_world(ready, "card-retry")
+        (first,) = await _offer(world)
+        assert first.outcome is Outcome.REFUSED and first.retryable
+        (second,) = await _offer(world)
+        assert second.outcome is Outcome.DONE, second.detail
+        (card,) = world.channel.cards
+        said = card.buttons[0].payload if card.buttons else card.text_fallback
+        card_id = await ready.migrator.fetch_text(
+            f"select id from channel_approval_cards where approval_request_id = '{world.request}'")
+        assert card_id in said
+        await world.real_desk._decide(
+            world.ctx, world.real_desk.connection, "u1", "approve", card_id,
+        )
+        assert await approval._request_row(world, world.request) == "approved 1 true"
+
+    run(scenario())
+
+
+def test_a_card_that_is_no_longer_open_is_not_offered_again(ready) -> None:
+    async def scenario() -> None:
+        world = await _desk_world(ready, "card-closed")
+        await _offer(world)
+        # A card closed while its request still waits, set without the trigger
+        # that would close the request with it.
+        await ready.migrator.execute(
+            "set session_replication_role = replica;\n"
+            "update channel_approval_cards set status = 'expired' "
+            f"where approval_request_id = '{world.request}';\n"
+            "set session_replication_role = origin")
+        (second,) = await _offer(world)
+        assert second.outcome is Outcome.REFUSED and not second.retryable
+        assert world.channel.cards == []
 
     run(scenario())
