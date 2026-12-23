@@ -6,7 +6,7 @@ Moved from ``kazmax/options/areas/people.py`` (areas identity); the ids keep the
 from __future__ import annotations
 
 from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option
+from kazmax.kernel.options import Option, Status
 
 _M = "identity"
 
@@ -608,6 +608,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Users and linked identities in Postgres', 'المستخدمون والهويات المرتبطة في Postgres'),
         'py:kazmax.modules.identity.adapters.users_postgres:PostgresUserStore',
+        status=Status.WIRED,
     ),
     Option(
         'identity.sessions.postgres',

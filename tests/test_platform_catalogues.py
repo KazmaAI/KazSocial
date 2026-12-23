@@ -98,6 +98,7 @@ def test_wired_options_are_few_and_real() -> None:
     )
     assert wired_adapters == [
         "approvals.kill_switch.postgres",
+        "authz.store.roles",
         "channel.links.postgres",
         "channel.store.postgres",
         "channel.telegram",
@@ -107,6 +108,7 @@ def test_wired_options_are_few_and_real() -> None:
         "governor.circuits.postgres",
         "governor.decisions.postgres",
         "governor.store.postgres",
+        "identity.store.users",
         "model.provider.ollama",
         "moderation.store.postgres",
         "profiles.settings.change",
@@ -120,6 +122,9 @@ def test_wired_options_are_few_and_real() -> None:
         "storage.migrations.postgres",
         "storage.postgres",
         "storage.tenant_routes.postgres",
+        "tenancy.hosting.multi_tenant",
+        "tenancy.store.members",
+        "tenancy.store.org",
         "tenancy.store.settings",
         "x.network",
         "x.sim.fake_x",

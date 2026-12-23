@@ -330,7 +330,10 @@ class TenantStore(Port):
     @tenantless
     @abstractmethod
     async def create_tenant(self, request: TenantRequest) -> Tenant:
-        """Create an organisation; it starts with no member until its owner accepts."""
+        """Create an organisation with its first member, the owner, in one step.
+
+        The database owner's act: the runtime's own role is refused.
+        """
 
     @tenantless
     @abstractmethod

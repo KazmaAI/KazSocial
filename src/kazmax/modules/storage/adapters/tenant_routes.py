@@ -37,8 +37,7 @@ class PostgresTenantRoutes(Adapter, TenantRoutesPort):
         async def work(session):
             found = await session.fetch_value(
                 "select r.tenant_id from tenant_routes r "
-                "join tenants t on t.id = r.tenant_id "
-                "where r.kind = %s and r.key = %s and t.status = 'active'",
+                "where r.kind = %s and r.key = %s and kazmax_tenant_active(r.tenant_id)",
                 (str(kind), key),
             )
             return None if found is None else TenantId(found)
