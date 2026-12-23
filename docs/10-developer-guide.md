@@ -720,6 +720,16 @@ raise. A body that is not signed is not parsed. After a valid signature,
 a malformed body is a typed refusal or an empty read, not an arbitrary
 exception.
 
+**Signing other bodies.** `fixtures.py` may also define
+`sign(body: bytes) -> dict[str, str]`: the headers your platform would send
+with that body, signed with the fixture's `secret` and `timestamp`. The check
+uses it to hand `receive` bodies that are malformed and correctly signed; the
+fixture's own headers are signed for one body only, so a correct verifier
+refuses them on any other. It must sign any bytes, including bytes that are
+not UTF-8. It is required when the network's option is wired and `INTAKE` is
+`webhook`, and optional for a staff channel. The network starter's
+`fixtures.py` has one.
+
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is
 [templates/network/kazmax_place_network/migrations/0001_notes.sql](../templates/network/kazmax_place_network/migrations/0001_notes.sql).

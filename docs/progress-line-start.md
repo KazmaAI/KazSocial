@@ -70,3 +70,27 @@ LINE module's record (`examples/line/STUCK.md` on branch `outside-line`).
   `tests/test_guide_answers_mastodon.py::test_a_polling_network_is_not_asked_for_a_signed_webhook`
   removes the starter's new example before expecting "no signed webhook
   fixture".
+
+## 5. Signed malformed bodies reach `receive` (from the last review)
+
+- `fixtures.py` may define `sign(body: bytes) -> dict[str, str]`. The check
+  signs each hostile body with it, after setting the fixture's secret and
+  clock. Required when a network's option is wired and `INTAKE` is `webhook`
+  (code `no_webhook_signer`); optional for a channel. Without it a channel is
+  checked as before, with the fixture's own headers.
+- Every webhook report now carries a code.
+- The network starter's `fixtures.py` has a `sign`.
+
+## For the other owners
+
+- approve: `governor.public_approval` does not cover a private send. With the
+  starter's open circuit, a flow with automatic approval answers a private
+  message with no person. Both guides say so.
+- examples/bluesky (OpenCode): the check now refuses its profile,
+  `circuit_admits_nobody`. `governor.circuit.default` must be `open`, with a
+  notice that says what that admits. Its guide and tests that expect `closed`
+  need the same change.
+- examples/slack: nothing needed.
+- Not run: the whole suite, `tests/test_module_template.py`, and the shards of
+  `tests/test_could_not_tell.py` (no read was added; the Telegram channel's
+  secret read changed from `reveal` to `resolve`).

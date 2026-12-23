@@ -212,3 +212,82 @@ def test_each_guide_prints_the_names_the_check_uses(guide: str) -> None:
 def test_the_network_starter_shows_a_signed_webhook(starter) -> None:
     fixtures = importlib.import_module(f"{PACKAGE}.fixtures").SIGNED_WEBHOOK
     assert fixtures["secret"] and fixtures["body"] and fixtures["headers"]
+
+
+def _webhook_report(starter, monkeypatch, *, sign: bool) -> list:
+    """The stub check of a wired webhook starter whose receive trips on a bad body."""
+    import hashlib
+    import hmac
+    import json
+    from dataclasses import replace
+
+    from kazmax.kernel.options import Status
+    from kazmax.options.gates import stub_problems
+    from kazmax.testing.permits import _permit_for_check
+
+    adapter = importlib.import_module(f"{PACKAGE}.adapters.network")
+    fixtures = importlib.import_module(f"{PACKAGE}.fixtures")
+    kinds = importlib.import_module(f"{PACKAGE}.kinds")
+    options = importlib.import_module(f"{PACKAGE}.options").OPTIONS
+    cls = adapter.QuillNetwork
+    wired = {item.id: item for item in options}
+    wired[cls.option_id] = replace(wired[cls.option_id], status=Status.WIRED)
+
+    async def verify_webhook(self, headers, body):
+        secret, when = self.config.get("secret", ""), headers.get("x-place-timestamp", "")
+        expected = hmac.new(secret.encode(), when.encode() + b"." + body, hashlib.sha256)
+        fresh = abs(int(self.config.get("now", 0)) - int(when or 0)) < 300
+        given = headers.get("x-place-signature", "")
+        return bool(secret) and fresh and hmac.compare_digest(expected.hexdigest(), given)
+
+    async def receive(self, headers, body):
+        return (json.loads(body)["id"],)  # raises whatever a bad body raises
+
+    monkeypatch.setattr(kinds, "INTAKE", "webhook")
+    monkeypatch.setattr(cls, "verify_webhook", verify_webhook)
+    monkeypatch.setattr(cls, "receive", receive)
+    if not sign:
+        monkeypatch.delattr(fixtures, "sign")
+    return stub_problems([cls], wired, _permit_for_check)
+
+
+def test_the_check_signs_malformed_bodies_and_so_reaches_receive(starter, monkeypatch) -> None:
+    found = _webhook_report(starter, monkeypatch, sign=True)
+    codes = {getattr(item, "code", "") for item in found}
+    assert "webhook_arbitrary" in codes, found
+    assert "no_webhook_signer" not in codes
+
+
+def test_a_wired_webhook_network_must_say_how_to_sign_a_body(starter, monkeypatch) -> None:
+    found = _webhook_report(starter, monkeypatch, sign=False)
+    missing = [item for item in found if getattr(item, "code", "") == "no_webhook_signer"]
+    assert len(missing) == 1 and "fixtures.sign" in missing[0], found
+    assert "fixtures.sign" in missing[0].do_en and "fixtures.sign" in missing[0].do_ar
+
+
+def test_every_webhook_report_carries_a_code() -> None:
+    import asyncio
+
+    from kazmax.options.gates import hostile_webhook_problems
+
+    class Careless:
+        async def verify_webhook(self, headers, body):
+            return True
+
+        async def receive(self, headers, body):
+            return ("made-up",)
+
+    loop = asyncio.new_event_loop()
+    try:
+        found = hostile_webhook_problems(
+            loop, Careless().verify_webhook, Careless().receive, "x",
+            sign=lambda body: {"x-signature": "made-up"})
+    finally:
+        loop.close()
+    codes = {getattr(item, "code", "") for item in found}
+    assert codes == {"accepted_a_hostile_webhook", "parsed_a_malformed_signed_body"}, found
+
+
+def test_the_starter_signs_its_own_fixture(starter) -> None:
+    fixtures = importlib.import_module(f"{PACKAGE}.fixtures")
+    assert fixtures.sign(fixtures.SIGNED_WEBHOOK["body"]) == fixtures.SIGNED_WEBHOOK["headers"]
