@@ -1456,7 +1456,7 @@ found = await self.config["database"].transaction(ctx, work)
 **`ConfigError` ليس رفضا.** كل استثناء من الإرسال غير `RefusedBeforeEffect`
 يسجل `unknown`، ولا شيء يعيده على غير هدى. حين تعرف أن شيئا لم يغادر الجهاز
 (رمز مفقود، أو قيمة لا يبنى منها طلب) ارفع
-`RefusedBeforeEffect(message, reason=...)`.
+`RefusedBeforeEffect` برسالة و `reason`.
 
 ```python runnable
 def demo_response() -> None:

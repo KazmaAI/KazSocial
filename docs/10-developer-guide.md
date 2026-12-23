@@ -1583,7 +1583,7 @@ return `Outcome.UNKNOWN`, never a retry.
 **A `ConfigError` is not a refusal.** An exception from a send other than
 `RefusedBeforeEffect` is recorded as `unknown`, and nothing retries it blindly.
 When you know nothing left the machine (a missing token, a value you cannot
-build a request from), raise `RefusedBeforeEffect(message, reason=...)`.
+build a request from), raise `RefusedBeforeEffect` with a message and a `reason`.
 
 ```python runnable
 def demo_response() -> None:
