@@ -211,14 +211,20 @@ def test_a_verifier_that_reads_the_secret_from_config_is_refused(tmp_path: Path)
 
 
 @pytest.mark.parametrize("wrong", [
-    {"network": "other.network"}, {"account": "someone-else"}, {"account": ""},
+    {"network": "other.network"}, {"account": "someone-else"},
     {"kind": "sample.unheard_of"}, {"said": None},
-], ids=["network", "account", "no-account", "kind", "undeclared-account"])
+], ids=["network", "account", "kind", "undeclared-account"])
 def test_an_intake_that_stores_nothing_is_refused(tmp_path: Path, wrong: dict) -> None:
     package = "kx_r5_store_" + "_".join(
         f"{key}{len(str(value or ''))}" for key, value in wrong.items())
     found = _hooked(tmp_path, package, **wrong)
     assert "signed_event_not_stored" in _codes(found), found
+
+
+def test_an_item_that_names_no_account_is_the_signing_accounts(tmp_path: Path) -> None:
+    """Some platforms never name it: the one secret that verified the body does."""
+    found = _hooked(tmp_path, "kx_r5_store_unnamed", account="")
+    assert not _codes(found) & _WEBHOOK_CODES, found
 
 
 # -- finding 16: the check lends what the composition lends ---------------------
