@@ -11,6 +11,20 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 23 Dec 2026, on branch `modules-step-5`.
+Three small debts are settled (t16a). The link code's lifetime follows the
+channel module's declared `.link.code_minutes` setting through the
+organisation's `SettingReader`, capped at the store's 15 minutes, and no
+channel store code names a platform. The Bluesky example counts its rate
+limits per account in its own tenant table with forced row security, refuses
+before a request that would pass one (saying when to retry), refuses when a
+count or limit cannot be read, and obeys a stricter platform header. And
+`PostgresChannelStore.history` is wired: one connection's events for one
+chat, newest first, paged, with no secret and no private text. Commits
+`9c0f6f3`, `275830d`, `6cd73b9`, plus `40a4604` (the repair the channel tests
+found: the injected link store had hidden the desk's `_links` method). The
+details and every exit code are in
+[docs/progress-small-debts.md](progress-small-debts.md). `tests/test_small_debts.py`
+holds the 7 new tests; the rest of the suite was not run for this task.
 The review of 7ac0185 to 3ae48c2 is repaired (t15b14). The vault reads the
 master key file as exactly its bytes, resolves only the current version of a
 secret, rotates under one transaction, and keeps a key version a live secret
