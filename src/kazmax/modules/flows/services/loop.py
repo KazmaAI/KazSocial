@@ -374,6 +374,36 @@ _REVOKED = {
 }
 
 
+def _refuse_incomplete_flow(flow: Flow) -> None:
+    """What an active flow must have. The database keeps the same rules."""
+    if flow.status is not FlowStatus.ACTIVE:
+        return
+    said = ""
+    if flow.approval is FlowApproval.POLICY and flow.approval_policy_id is None:
+        said = (
+            "A flow that asks by policy needs an approval policy. "
+            "التدفق الذي يطلب الاعتماد بسياسة يحتاج إلى سياسة اعتماد."
+        )
+    elif flow.stopped:
+        said = (
+            "A flow cannot be active and stopped. لا يكون التدفق نشطا وموقوفا معا."
+        )
+    else:
+        for scope, chosen in (
+            (flow.person_scope, flow.person_id), (flow.circuit_scope, flow.circuit_id),
+            (flow.workspace_scope, flow.workspace_id),
+        ):
+            if (scope is LimitScope.ANY) != (chosen is None):
+                said = (
+                    "A flow limited to one person, circuit or workspace must name it, "
+                    "and only such a flow names one. "
+                    "التدفق المقيّد بشخص أو دائرة أو مساحة عمل يجب أن يسمّيها، "
+                    "ولا يسمّيها غيره."
+                )
+    if said:
+        raise ConfigError(said)
+
+
 class FlowService:
     """Creates flows and runs the ones that match. Nothing here is wired."""
 
@@ -439,6 +469,7 @@ class FlowService:
         """
         if isinstance(flow, Flow):
             self._refuse_unsupported_flow(flow)
+            _refuse_incomplete_flow(flow)
         return await self._store.create_flow(ctx, flow)
 
     async def update(self, ctx: Context, flow: Flow) -> None:

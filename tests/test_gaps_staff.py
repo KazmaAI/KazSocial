@@ -10,7 +10,7 @@ import test_runtime_repair as repair
 import test_private_approval as private
 import test_text_survival as survival
 import test_approved_then_erased as erased
-from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
+from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazmax.modules.channels.ports import SentMessage
 from kazmax.modules.governor.ports import KillScope
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
@@ -523,3 +523,79 @@ def test_quiet_hours_over_midnight_end_the_next_morning() -> None:
     assert _quiet_ends((night,), None, evening) == datetime(2026, 3, 2, 4, 0, tzinfo=timezone.utc)
     early = datetime(2026, 3, 1, 2, 0, tzinfo=timezone.utc)  # 05:00
     assert _quiet_ends((night,), None, early) == datetime(2026, 3, 1, 4, 0, tzinfo=timezone.utc)
+
+
+# -- D4: a flow or a circuit the database would refuse is refused in words ----
+
+def _a_flow(**changes):
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+
+    given = {
+        "id": FlowId(new_id()), "name": f"d4-{new_id()}", "status": FlowStatus.ACTIVE,
+        "trigger_id": "flows.interaction", "action_id": "flows.answer",
+        "approval": FlowApproval.AUTOMATIC,
+    }
+    given.update(changes)
+    return Flow(**given)
+
+
+def _bad_flows():
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.flows.ports import FlowApproval, LimitScope
+
+    some, one = new_id(), LimitScope.ONE
+    return {
+        "policy-without-one": {"approval": FlowApproval.POLICY},
+        "stopped-and-active": {"stopped": "by hand"},
+        "one-person-unnamed": {"person_scope": one},
+        "any-person-named": {"person_id": some},
+        "one-circuit-unnamed": {"circuit_scope": one},
+        "one-workspace-unnamed": {"workspace_scope": one},
+        "policy-not-there": {"approval": FlowApproval.POLICY, "approval_policy_id": some},
+        "person-not-there": {"person_scope": one, "person_id": some},
+        "circuit-not-there": {"circuit_scope": one, "circuit_id": some},
+        "workspace-not-there": {"workspace_scope": one, "workspace_id": some},
+    }
+
+
+def _bilingual(refused) -> None:
+    said = str(refused.value)
+    assert "violates" not in said and "constraint" not in said
+    assert any("؀" <= letter <= "ۿ" for letter in said)
+    assert any("a" <= letter.lower() <= "z" for letter in said)
+
+
+def test_a_flow_the_database_would_refuse_is_refused_in_words(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "d4-flows")
+        for name, changes in _bad_flows().items():
+            with pytest.raises(ConfigError) as refused:
+                await world.flows.create(world.ctx, _a_flow(**changes))
+            _bilingual(refused)
+        twice = _a_flow()
+        await world.flows.create(world.ctx, twice)
+        with pytest.raises(ConfigError) as refused:
+            await world.flows.create(world.ctx, twice)
+        _bilingual(refused)
+
+    run(scenario())
+
+
+def test_a_circuit_the_database_would_refuse_is_refused_in_words(ready) -> None:  # noqa: F811
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.governor.ports import Circuit, CircuitMode, UseKind
+
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "d4-circuits")
+        for changes in (
+            {"account_id": new_id()},
+            {"account_id": world.interaction.account_id, "per_person_per_day": 0},
+        ):
+            circuit = Circuit(
+                id=new_id(), use=UseKind.SUMMON, mode=CircuitMode.OPEN, **changes)
+            with pytest.raises(ConfigError) as refused:
+                await world.governor.save_circuit(world.ctx, circuit)
+            _bilingual(refused)
+
+    run(scenario())

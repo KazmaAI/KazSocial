@@ -149,7 +149,16 @@ async def save_circuit(adapter, ctx, circuit: Circuit) -> CircuitId:
         )
         return circuit.id
 
-    return await _db(adapter).transaction(ctx, work)
+    if circuit.per_person_per_day is not None and circuit.per_person_per_day < 1:
+        raise ConfigError(
+            "A limit per person is at least 1, or none. "
+            "الحد لكل شخص 1 على الأقل، أو لا حد.")
+    try:
+        return await _db(adapter).transaction(ctx, work)
+    except Exception as exc:  # the database's own word on a row that is not there
+        if "governor_circuits_tenant_id_account_id_fkey" in str(exc):
+            raise ConfigError("The account is not stored. الحساب غير مسجّل.") from exc
+        raise
 
 
 def _switch(row: dict) -> KillSwitch:
