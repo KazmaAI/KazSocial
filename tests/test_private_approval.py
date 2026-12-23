@@ -11,6 +11,7 @@ import pytest
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import new_id
+from kazmax.modules.flows.ports import ApprovalPending
 from kazmax.modules.profiles.services.profiles import change_refusal, load_registered
 from kazmax.modules.storage.ports import CouldNotTell
 
@@ -271,5 +272,21 @@ def test_a_refusal_after_the_approval_is_told_to_staff(ready, name) -> None:
         assert english and any("\u0600" <= letter <= "\u06ff" for letter in arabic)
         if name != "option_off":
             assert words in english, told
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("call", ["reply_now", "send_private"])
+def test_a_waiting_send_answers_with_a_type_that_is_not_a_result(ready, call) -> None:
+    async def scenario() -> None:
+        world = await _asking_world(ready, "private-reply", f"pending-{call}")
+        answer = await (
+            world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+            if call == "reply_now" else _send(world)
+        )
+        assert isinstance(answer, ApprovalPending), answer
+        assert not isinstance(answer, EffectResult) and not hasattr(answer, "outcome")
+        assert answer.run_id == (await _run_of(world)).id
+        assert world.sender.sent == []
 
     run(scenario())

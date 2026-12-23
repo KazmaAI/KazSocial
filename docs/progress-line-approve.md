@@ -36,3 +36,13 @@ The finding numbers are those of `examples/line/STUCK.md` on branch `outside-lin
 - A refused or failed end of a waiting run records `flows.run_refused` with an
   English and Arabic reason and the policy id, in the same transaction, once
   per run. Where an adapter refuses, its own detail is the reason.
+
+## Item 3 (finding 19): a pending send has its own type
+
+- `flows.ports.ApprovalPending(run_id)` is what `reply_now` and `send_private`
+  return while a person must still approve. It is not an `EffectResult` and
+  has no `outcome`.
+- `run` did not reproduce: it returns the `FlowRunId`, never None, and keeps
+  that type.
+- Callers: nothing in `src/` reads the result of either method. `Host` calls
+  only `run`.

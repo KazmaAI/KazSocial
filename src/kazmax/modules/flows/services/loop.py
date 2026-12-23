@@ -44,7 +44,7 @@ from kazmax.modules.flows.adapters import flow_sql
 from kazmax.modules.flows.kinds import require_flow_action
 from kazmax.modules.flows.services.dispatch import network_target, perform_network
 from kazmax.modules.flows.ports import (
-    AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus,
+    ApprovalPending, AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus,
     FlowStatus, FlowStorePort, LimitScope,
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
@@ -441,11 +441,12 @@ class FlowService:
 
     async def reply_now(
         self, ctx: Context, interaction_id: InteractionId, draft_id: DraftId,
-    ) -> EffectResult:
+    ) -> EffectResult | ApprovalPending:
         """Send *draft_id* as the reply to this interaction.
 
         An approved template is copied into the draft before this call, so the
-        method names the draft. The result is what the network did. A handled
+        method names the draft. The result is what the network did, or
+        ``ApprovalPending`` when a person must approve first. A handled
         reply asks ``ConversationStorePort.release_interaction_text``. The job
         ``clear_expired_private_text`` still clears rows whose expiry passed.
         """
@@ -512,10 +513,11 @@ class FlowService:
     async def send_private(
         self, ctx: Context, account_id: ConnectedAccountId, person_id: NetworkPersonId,
         draft_id: DraftId,
-    ) -> EffectResult:
+    ) -> EffectResult | ApprovalPending:
         """Send *draft_id* to this person, after a permit, only if they wrote first.
 
-        The wording is the draft. The result is what the network did. Expired
+        The wording is the draft. The result is what the network did, or
+        ``ApprovalPending`` when a person must approve first. Expired
         private text stays the job ``clear_expired_private_text``.
         """
         draft = await self._conversations.get_draft(ctx, draft_id)
@@ -673,7 +675,7 @@ class FlowService:
 
     async def _execute(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
-    ) -> tuple[FlowRunId, EffectResult | None]:
+    ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
         """The only place a send is decided, permitted, claimed, dispatched and settled.
 
         Every route hands its record here. It asks the governor, waits when the
@@ -698,7 +700,7 @@ class FlowService:
 
     async def _execute_route(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
-    ) -> tuple[FlowRunId, EffectResult | None]:
+    ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
         self._refuse_public(record)
         if record.semantics.private:
             self._refuse_private(await self._private_problem(ctx, record))
@@ -1653,7 +1655,7 @@ class FlowService:
         )
         if waiting is not None:
             await self._resend_cards(ctx, record, waiting, await self._waiting(ctx, waiting))
-            return waiting.id, None
+            return waiting.id, ApprovalPending(waiting.id)
         run_id = FlowRunId(new_id())
         answer = FlowAnswer(
             id=new_id(), account_id=record.interaction.account_id,
@@ -1672,11 +1674,11 @@ class FlowService:
         except PolicyRefused as exc:
             if exc.policy_id == _DESK_CLOSED:
                 await self._card_fault(ctx, stored, exc)
-                return run_id, None
+                return run_id, ApprovalPending(run_id)
             # No desk, no draft or no policy: the run is refused, not left silent.
             await self._end_waiting(ctx, stored, FlowRunStatus.REFUSED)
             raise
-        return run_id, None
+        return run_id, ApprovalPending(run_id)
 
     async def _resend_cards(
         self, ctx, record: SendRecord, waiting, state: Waiting,
