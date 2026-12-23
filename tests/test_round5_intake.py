@@ -439,3 +439,49 @@ def test_an_old_delivery_report_marks_nothing_and_is_removed(ready) -> None:  # 
             f"where account_id = '{world.account.id}'") == "0"
 
     run(body())
+
+
+# -- added 1: a body that names no account -------------------------------------
+
+
+class _Nameless(webhooks._Platform):
+    """Items with no account name, as a platform may send them."""
+
+    async def receive(self, headers, body):
+        del headers
+        return tuple(
+            inbound._message(item["id"], account=item.get("account", ""), person="p1")
+            for item in json.loads(body))
+
+
+def test_an_item_naming_no_account_goes_to_the_one_that_verified(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await webhooks._platform(ready, ("one", "s1"), ("two", "s2"))
+        world.adapter.__class__ = _Nameless
+        key = await webhooks._address(world, "one", "two")
+        raw = json.dumps([{"id": "m1"}, {"id": "m2", "account": "one"}]).encode()
+        reply = await webhooks._post(world, key, raw, "s2")
+        # A filled name keeps today's rule: one's secret did not sign this.
+        assert (reply.status, reply.taken, reply.dropped) == (200, 1, 1)
+        assert await ready.migrator.fetch_text(
+            "select string_agg(i.external_id || ':' || a.external_id, ',') "
+            "from conv_interactions i join conv_accounts a on a.id = i.account_id "
+            f"where i.tenant_id = '{world.ctx.tenant_id}'") == "m1:two"
+        assert await world.host.webhook(
+            world.ctx, world.accounts["one"].id, webhooks._signed("s1", b'[{"id":"m3"}]'),
+            b'[{"id":"m3"}]') == 0
+        assert await webhooks._stored(ready, world, "m3") == 1
+
+    run(body())
+
+
+def test_an_item_naming_no_account_is_never_guessed(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await webhooks._platform(ready, ("one", "same"), ("two", "same"))
+        world.adapter.__class__ = _Nameless
+        key = await webhooks._address(world, "one", "two")
+        reply = await webhooks._post(world, key, b'[{"id":"m1"}]', "same")
+        assert (reply.status, reply.taken, reply.dropped) == (200, 0, 1)
+        assert await webhooks._stored(ready, world, "m1") == 0
+
+    run(body())

@@ -16,6 +16,7 @@ import itertools
 import logging
 import secrets
 from collections.abc import Mapping
+from dataclasses import replace
 from uuid import UUID
 
 from kazmax.kernel.context import Actor, ActorKind, Context
@@ -178,6 +179,16 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
     groups: dict[str, list] = {}
     refused: dict[str, list] = {}
     for item in await adapter.receive(headers, body):
+        if not item.external_account_id:
+            # The platform named no account. It is the one whose secret
+            # verified the delivery, and with more than one it is never guessed.
+            if unread:
+                again = True
+                continue
+            if len(signed) != 1:
+                dropped += 1
+                continue
+            item = replace(item, external_account_id=next(iter(signed)))
         account = signed.get(item.external_account_id)
         if account is None:
             # An account whose secret could not be read is asked for again. Any

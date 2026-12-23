@@ -670,7 +670,11 @@ challenge: it goes to `accept_challenge`, and what you return is the body.
 Anything else is a delivery: `verify_webhook` runs with the secret of each
 account of the address, and `receive` once. Each item goes to the account its
 `external_account_id` names, when that account's secret signed the body. A
-platform that puts several accounts in one body needs nothing more from you. An
+platform that puts several accounts in one body needs nothing more from you.
+When the body does not name the account at all, leave `external_account_id`
+empty: the item goes to the one account whose secret verified the delivery.
+When more than one account's secret verified it (they share a secret), the
+item is dropped and counted, never guessed. Give each account its own secret. An
 item naming any other account, or one that is switched off, is dropped and
 counted in `reply.dropped`; it never costs the others. Header names reach your
 adapter in lower case through this call. An organisation that is suspended is

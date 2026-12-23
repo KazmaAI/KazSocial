@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from kazmax.kernel.errors import (
@@ -118,7 +119,12 @@ class Host:
         adapter = self._registry.network(str(account.network))
         if not await self._verified(ctx, account, adapter, headers, body):
             return 0
-        received = await adapter.receive(headers, body)
+        # One account's secret verified this: an item that names none is its own.
+        received = tuple(
+            item if item.external_account_id
+            else replace(item, external_account_id=account.external_id)
+            for item in await adapter.receive(headers, body)
+        )
         await self._take(ctx, account, adapter, received, operational)
         return 0
 
