@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import hashlib
 from abc import abstractmethod
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -105,8 +105,11 @@ PRIVATE_OPT_OUT_WORDS: Final[frozenset[str]] = frozenset({
 })
 
 
-def is_opt_out(text: str) -> bool:
+def is_opt_out(text: str, words: Iterable[str] = ()) -> bool:
     """True when *text* is an opt-out word, or starts with one.
+
+    The words are :data:`PRIVATE_OPT_OUT_WORDS` and *words*, the
+    organisation's own.
 
     Compared after :func:`kazmax.kernel.text.fold`. A sentence that only
     contains the word does not match. The next character must not be a
@@ -115,7 +118,7 @@ def is_opt_out(text: str) -> bool:
     folded = fold(text)
     if not folded:
         return False
-    for word in {fold(item) for item in PRIVATE_OPT_OUT_WORDS}:
+    for word in {fold(item) for item in (*PRIVATE_OPT_OUT_WORDS, *words)}:
         if not word:
             continue
         if folded == word:
@@ -193,8 +196,14 @@ class EventEffect(StrEnum):
     BLOCKS = "blocks"
     #: That person no longer blocks it.
     UNBLOCKS = "unblocks"
-    #: The content named by ``external_id`` was deleted on the network.
+    #: The content named by ``external_id`` was deleted on the network. A
+    #: publication with that id is marked deleted.
     DELETES = "deletes"
+    #: The platform accepted the send of the publication whose id is
+    #: ``external_id``, and now says it was not delivered. ``text`` on the
+    #: report is the platform's reason. The publication is marked failed, staff
+    #: are told, and nothing is sent again.
+    DELIVERY_FAILED = "delivery_failed"
 
 
 class ReplyTokenState(StrEnum):
@@ -339,6 +348,9 @@ class Interaction:
     language: str | None = None
     in_reply_to_external_id: str | None = None
     deleted_on_network_at: datetime | None = None
+    #: When the person last changed the words, and how many times.
+    edited_at: datetime | None = None
+    revision: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -421,6 +433,9 @@ class DraftVersion:
     #: Fields only one network has, such as a poll's choices.
     extras: Mapping[str, Any] = field(default_factory=dict)
     note: str = ""
+    #: The revision of the message's words it was written from. None: the draft's,
+    #: or the live one.
+    source_revision: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -726,6 +741,9 @@ class ReceivedInteraction:
     #: seals it; a token without an expiry is not kept.
     reply_token: str = field(default="", repr=False)
     reply_token_expires_at: datetime | None = None
+    #: Set when this reports that the person edited the message with this
+    #: ``external_id``: the time of the edit, with the new words in ``text``.
+    edited_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -742,6 +760,8 @@ class PlatformEvent:
     external_user_id: str = ""
     handle: str = ""
     display_name: str = ""
+    #: For a failed delivery, the platform's reason.
+    detail: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -974,6 +994,30 @@ class ConversationStorePort(Port):
         """Record declared events that arrive without an intake, as ``advance_intake`` does."""
 
     @abstractmethod
+    async def honour_reports(
+        self, ctx: Context, account_id: ConnectedAccountId,
+        reports: tuple[ReceivedInteraction, ...],
+    ) -> None:
+        """What must be honoured of messages that are otherwise not taken in.
+
+        A private opt-out word marks its sender, as :meth:`advance_intake`
+        does. An edit of a stored message clears the old words and supersedes
+        what was drafted for them. No message and no new word is stored.
+        """
+
+    @abstractmethod
+    async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
+        """The words this organisation added, sorted. The built-in ones are not listed."""
+
+    @abstractmethod
+    async def add_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        """Add words that stop private messages. A repeat or an empty word changes nothing."""
+
+    @abstractmethod
+    async def remove_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        """Remove words this organisation added. A built-in word still applies."""
+
+    @abstractmethod
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
@@ -1106,6 +1150,15 @@ class ConversationStorePort(Port):
         transaction, so a failed write moves no cursor. A block and an unblock
         take effect by the platform's time: the newer one wins, and a block
         wins a tie.
+
+        An interaction with ``edited_at`` whose ``external_id`` is stored
+        replaces the stored words, when the edit is newer than the last one and
+        by the same person: the drafts made for the old words are superseded
+        and the work runs again. One that is not stored is a new message.
+
+        A private message that is an opt-out word (:func:`is_opt_out`, with the
+        organisation's words) marks its sender ``never_reply`` in the same
+        transaction, before any work on it can draft.
 
         The returned ids are the stored rows. A repeat keeps the row already
         stored, and its id, and does not open new work when that work is
@@ -1412,6 +1465,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         EventEffect.BLOCKS: B("Blocks the account", "يحظر الحساب"),
         EventEffect.UNBLOCKS: B("Unblocks the account", "يلغي حظر الحساب"),
         EventEffect.DELETES: B("Deletes a message", "يحذف رسالة"),
+        EventEffect.DELIVERY_FAILED: B("Marks a send undelivered", "يعلّم إرسالا بأنه لم يصل"),
     },
     DeletionKind: {
         DeletionKind.CONTENT: B("Content", "محتوى"),

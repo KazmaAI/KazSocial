@@ -210,7 +210,10 @@ class SendRecord:
         )
 
     def effect_key(self) -> str:
-        return f"{self.network_action}:{self.interaction.id}:{self.version.number}"
+        return _effect_key(
+            self.network_action, self.interaction.id, self.version.number,
+            self.version.source_revision,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,9 +327,11 @@ _SOURCE_ERASED = (
     "The source of this reply was erased, so it is not sent. مُحي مصدر هذا الرد، فلن يُرسل."
 )
 #: What the handoff found, in the words of the send's record.
+_EDITED = "The message was edited after this reply was written. عُدّلت الرسالة بعد كتابة هذا الرد."
 _REVOKED = {
     "deleted": "The interaction was deleted on its network. حُذف التفاعل على شبكته.",
     "erased": _SOURCE_ERASED,
+    "edited": _EDITED,
     "restricted": _CLOSED_PERSON,
     "blocked": _PRIVATE_REFUSAL[_BLOCKED],
     "opted_out": _CLOSED_PERSON,
@@ -458,6 +463,16 @@ class FlowService:
         """
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         self._refuse_closed(await self._closed_person(ctx, interaction))
+        if getattr(interaction, "revision", 0):
+            # An edit of a message that was already answered gets no second reply.
+            answered = next((
+                run for run in await self._store.runs_for_interaction(ctx, interaction_id)
+                if run.answer_id is not None
+                and run.status in (FlowRunStatus.DONE, FlowRunStatus.UNKNOWN)
+            ), None)
+            if answered is not None:
+                await self._release_inbound(ctx, interaction_id)
+                return answered.id
         matched = await self.match(ctx, interaction_id)
         if not matched:
             raise PolicyRefused(
@@ -499,6 +514,7 @@ class FlowService:
         version = DraftVersion(
             id=new_id(), draft_id=draft.id, number=1, text=output.text,
             language=output.language or "en", written_at=now, by_agent=True,
+            source_revision=getattr(interaction, "revision", 0),
         )
         await self._conversations.create_draft(ctx, draft, version)
         try:
@@ -682,6 +698,8 @@ class FlowService:
                 "The interaction was deleted on its network. حُذف التفاعل على شبكته.",
                 policy_id="flows.deleted",
             )
+        if draft.state is DraftState.DISCARDED and getattr(interaction, "revision", 0):
+            raise PolicyRefused(_EDITED, policy_id="flows.edited")
         if not network_action:
             raise PolicyRefused(
                 "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
@@ -1501,14 +1519,17 @@ class FlowService:
         ):
             await self._end_waiting(ctx, run, FlowRunStatus.FAILED, reason=_NO_APPROVED_TEXT)
             return True
-        key = f"{network_action}:{interaction_id}:{decision.draft_version}"
-        effect = await self._effect_status(ctx, key)
-        if effect is not None:
-            return await self._settle_recorded(ctx, run, effect, request_id)
         versions = await self._conversations.versions(ctx, run.draft_id)
         version = next(
             (item for item in versions if item.number == decision.draft_version), None,
         )
+        key = _effect_key(
+            network_action, interaction_id, decision.draft_version,
+            getattr(version, "source_revision", None),
+        )
+        effect = await self._effect_status(ctx, key)
+        if effect is not None:
+            return await self._settle_recorded(ctx, run, effect, request_id)
         if version is None or content_digest(version.text) != decision.content_digest:
             await self._end_waiting(
                 ctx, run, FlowRunStatus.REFUSED, reason=flow_sql.WITHDRAWN,
@@ -2321,6 +2342,7 @@ class FlowService:
         version = DraftVersion(
             id=new_id(), draft_id=draft.id, number=1, text=output.text,
             language=output.language or "en", written_at=now, by_agent=True,
+            source_revision=getattr(interaction, "revision", 0),
         )
         await self._conversations.create_draft(ctx, draft, version)
         run_id = FlowRunId(new_id())
@@ -2640,6 +2662,12 @@ class FlowService:
             "This network does not declare that action. هذه الشبكة لا تعلن هذا الإجراء.",
             policy_id="runtime.dispatch",
         )
+
+
+def _effect_key(action: str, interaction_id, version: int, revision: int | None) -> str:
+    """The journal key of one send. An answer to edited words is another send."""
+    key = f"{action}:{interaction_id}:{version}"
+    return f"{key}:e{revision}" if revision else key
 
 
 def _delivery_key(interaction) -> str:

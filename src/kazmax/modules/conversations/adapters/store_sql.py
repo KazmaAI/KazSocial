@@ -17,6 +17,7 @@ from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.paging import PageOf
 from kazmax.kernel.registry import RegistryKind, require
+from kazmax.kernel.text import fold
 from kazmax.modules.conversations.kinds import require_stored_action
 from kazmax.modules.conversations.ports import (
     AccountStatus,
@@ -29,6 +30,7 @@ from kazmax.modules.conversations.ports import (
     DraftState,
     DraftVersion,
     EventEffect,
+    is_opt_out,
     IntakeBatch,
     IntakeClaim,
     IntakeCursor,
@@ -192,6 +194,7 @@ def _clean_interaction(item: Interaction) -> tuple[Interaction, bool]:
         occurred_at=occurred or item.received_at, language=_language(item.language),
         text="" if bad else text,
         text_expires_at=None if expires is None else _time(expires),
+        edited_at=None if item.edited_at is None else _time(item.edited_at),
     ), bad
 
 
@@ -251,6 +254,7 @@ def _interaction(row: dict) -> Interaction:
         language=row["language"],
         in_reply_to_external_id=row["in_reply_to_external_id"],
         deleted_on_network_at=row["deleted_on_network_at"],
+        edited_at=row["edited_at"], revision=int(row["revision"]),
     )
 
 
@@ -281,6 +285,7 @@ def _version(row: dict) -> DraftVersion:
         by_agent=bool(row["by_agent"]),
         extras=extras,
         note=str(row["note"] or ""),
+        source_revision=row["source_revision"],
     )
 
 
@@ -560,12 +565,12 @@ async def create_draft(adapter, ctx, draft: Draft, first: DraftVersion) -> Draft
 async def _insert_version(session, ctx, version: DraftVersion) -> None:
     await session.execute(
         "insert into conv_draft_versions (id, tenant_id, draft_id, number, text, language, "
-        "written_at, written_by, by_agent, extras, note) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
+        "written_at, written_by, by_agent, extras, note, source_revision) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)",
         (
             version.id, ctx.tenant_id, version.draft_id, version.number, version.text,
             version.language, version.written_at, version.written_by, version.by_agent,
-            json.dumps(dict(version.extras)), version.note,
+            json.dumps(dict(version.extras)), version.note, version.source_revision,
         ),
     )
 
@@ -746,6 +751,251 @@ async def get_publication(adapter, ctx, publication_id: PublicationId) -> Public
         return _publication(row)
 
     return await _db(adapter).transaction(ctx, work)
+
+
+async def publication_by_external_id(adapter, ctx, account_id, external_id: str):
+    external_id = _identifier(external_id)[0]
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_publications where tenant_id = %s and account_id = %s "
+            "and external_id = %s",
+            (ctx.tenant_id, account_id, external_id),
+        )
+        return None if row is None else _publication(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+_OPTED_OUT = "never_reply"
+
+
+async def _opt_out_words(session, ctx) -> list[str]:
+    rows = await session.fetch_all(
+        "select word from conv_opt_out_words where tenant_id = %s", (ctx.tenant_id,),
+    )
+    return [str(row["word"]) for row in rows]
+
+
+async def _record_opt_outs(session, ctx, said) -> None:
+    """Mark each person whose private message is an opt-out word.
+
+    *said* holds the stored person's id and the words as they arrived. The
+    database's triggers then erase what was made for that person.
+    """
+    said = [(person, text) for person, text in said if person is not None and text]
+    if not said:
+        return
+    words = await _opt_out_words(session, ctx)
+    for person in sorted({
+        person for person, text in said
+        if isinstance(text, str) and is_opt_out(text, words)
+    }, key=str):
+        await session.execute(
+            "update conv_people set tags = array_append(tags, %s) "
+            "where tenant_id = %s and id = %s and not (%s = any (tags))",
+            (_OPTED_OUT, ctx.tenant_id, person, _OPTED_OUT),
+        )
+
+
+async def _supersede(session, ctx, interaction_id) -> None:
+    """Whatever was drafted for the old words is never sent."""
+    await session.execute(
+        "update conv_drafts set superseded_at = now(), "
+        "state = case when state in ('published', 'rejected', 'discarded') then state "
+        "else 'discarded' end "
+        "where tenant_id = %s and in_reply_to_id = %s and superseded_at is null",
+        (ctx.tenant_id, interaction_id),
+    )
+
+
+async def _stored_message(session, ctx, account_id, external_id: str):
+    return await session.fetch_one(
+        "select id, text, visibility, edited_at, person_id, deleted_on_network_at, "
+        "received_at, consent_record_id from conv_interactions "
+        "where tenant_id = %s and account_id = %s and external_id = %s for update",
+        (ctx.tenant_id, account_id, external_id),
+    )
+
+
+def _newer_edit(row, edited_at) -> bool:
+    """Whether this edit changes a message that is still there."""
+    return row["deleted_on_network_at"] is None and (
+        row["edited_at"] is None or edited_at > row["edited_at"]
+    )
+
+
+async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immediate):
+    """Replace the stored words with an edit. None when the message is not stored.
+
+    The answer to the old words is superseded and the work is queued again. A
+    claimed row runs again when its claim ends. An older edit, one by another
+    person and one of a deleted message change nothing.
+    """
+    row = await _stored_message(session, ctx, item.account_id, item.external_id)
+    if row is None:
+        return None
+    found = InteractionId(row["id"])
+    if not _newer_edit(row, item.edited_at):
+        return found
+    if row["person_id"] is not None and item.person_id != row["person_id"]:
+        logger.warning("An edit by another person was not applied.")
+        return found
+    if not bad and item.text == row["text"]:
+        await session.execute(
+            "update conv_interactions set edited_at = %s where tenant_id = %s and id = %s",
+            (item.edited_at, ctx.tenant_id, found),
+        )
+        return found
+    private = row["visibility"] == Visibility.PRIVATE.value
+    text, expires, _immediate = await _retained_private(session, ctx, replace(
+        item, received_at=row["received_at"], consent_record_id=row["consent_record_id"],
+        visibility=Visibility(str(row["visibility"])),
+    ), immediate)
+    # An old private message may be past the time its words can be kept.
+    if private and text and row["consent_record_id"] is None and not await session.fetch_value(
+        "select %s::timestamptz > now()", (expires,),
+    ):
+        text, expires = "", None
+    await session.execute(
+        "update conv_interactions set text = %s, text_expires_at = %s, language = %s, "
+        "edited_at = %s, revision = revision + 1, source_erased_at = null "
+        "where tenant_id = %s and id = %s",
+        (text, expires, item.language, item.edited_at, ctx.tenant_id, found),
+    )
+    await _supersede(session, ctx, found)
+    if token is not None:
+        await session.execute(
+            "delete from conv_reply_tokens where tenant_id = %s and interaction_id = %s",
+            (ctx.tenant_id, found),
+        )
+        await _keep_reply_token(session, ctx, item.account_id, found, token)
+    if text and not bad:
+        await session.execute(
+            "update conv_intake_work set "
+            "again = (status = 'claimed'), "
+            "status = case when status = 'claimed' then status else 'pending' end, "
+            "attempts = 0, unread_tries = 0, next_attempt_at = null, last_error = '' "
+            "where tenant_id = %s and interaction_id = %s",
+            (ctx.tenant_id, found),
+        )
+    else:
+        await session.execute(
+            "update conv_intake_work set status = 'cancelled', claimed_at = null, "
+            "claim_token = null, claim_expires_at = null, next_attempt_at = null, "
+            "last_error = 'the edited words are not kept' "
+            "where tenant_id = %s and interaction_id = %s and status <> 'done'",
+            (ctx.tenant_id, found),
+        )
+    return found
+
+
+async def _retract(session, ctx, account_id, report) -> None:
+    """An edit that is not taken in: the old words go, and their answer with them."""
+    external = _identifier(report.external_id)[0]
+    await _hold_ids(session, ctx, account_id, (external,))
+    row = await _stored_message(session, ctx, account_id, external)
+    edited_at = _time(report.edited_at)
+    if row is None or edited_at is None or not _newer_edit(row, edited_at):
+        return
+    author = await session.fetch_value(
+        "select external_user_id from conv_people where tenant_id = %s and id = %s",
+        (ctx.tenant_id, row["person_id"]),
+    )
+    if author is not None and author != _identifier(report.external_user_id)[0]:
+        return
+    await session.execute(
+        "update conv_interactions set text = '', text_expires_at = null, edited_at = %s, "
+        "revision = revision + 1 where tenant_id = %s and id = %s",
+        (edited_at, ctx.tenant_id, row["id"]),
+    )
+    await _supersede(session, ctx, row["id"])
+    await session.execute(
+        "update conv_intake_work set status = 'cancelled', claimed_at = null, "
+        "claim_token = null, claim_expires_at = null, next_attempt_at = null, "
+        "last_error = 'the message was edited' "
+        "where tenant_id = %s and interaction_id = %s and status <> 'done'",
+        (ctx.tenant_id, row["id"]),
+    )
+
+
+async def honour_reports(adapter, ctx, account_id, reports) -> None:
+    async def work(session):
+        network = await session.fetch_value(
+            "select network from conv_accounts where tenant_id = %s and id = %s for share",
+            (ctx.tenant_id, account_id),
+        )
+        if network is None:
+            raise _missing("account")
+        words = await _opt_out_words(session, ctx)
+        said = []
+        now = datetime.now(timezone.utc)
+        for report in reports:
+            if report.visibility is not Visibility.PRIVATE or not isinstance(report.text, str):
+                continue
+            external = _identifier(report.external_user_id)[0]
+            if not external or not is_opt_out(report.text, words):
+                continue
+            # A person not seen before is stored, so the opt-out is not lost.
+            await session.execute(
+                "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+                "handle, display_name, first_seen, last_seen) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, account_id, external_user_id) do nothing",
+                (new_id(), ctx.tenant_id, account_id, str(network), external,
+                 _label(report.handle) or external, _label(report.display_name), now, now),
+            )
+            person = await session.fetch_value(
+                "select id from conv_people where tenant_id = %s and account_id = %s "
+                "and external_user_id = %s",
+                (ctx.tenant_id, account_id, external),
+            )
+            said.append((person, report.text))
+        await _record_opt_outs(session, ctx, said)
+        for report in sorted(
+            (item for item in reports if item.edited_at is not None),
+            key=lambda item: str(item.external_id),
+        ):
+            await _retract(session, ctx, account_id, report)
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def opt_out_words(adapter, ctx) -> tuple[str, ...]:
+    async def work(session):
+        return tuple(sorted(await _opt_out_words(session, ctx)))
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def add_opt_out_words(adapter, ctx, words: tuple[str, ...]) -> None:
+    async def work(session):
+        for word in words:
+            word = _clean(word).strip()
+            if not fold(word):
+                continue
+            if len(word) > 100:
+                raise ConfigError(
+                    "An opt-out word is at most 100 characters. "
+                    "كلمة الإيقاف لا تزيد على 100 محرف.")
+            await session.execute(
+                "insert into conv_opt_out_words (id, tenant_id, word, folded) "
+                "values (%s, %s, %s, %s) on conflict (tenant_id, folded) do nothing",
+                (new_id(), ctx.tenant_id, word, fold(word)),
+            )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def remove_opt_out_words(adapter, ctx, words: tuple[str, ...]) -> None:
+    async def work(session):
+        for word in words:
+            await session.execute(
+                "delete from conv_opt_out_words where tenant_id = %s and folded = %s",
+                (ctx.tenant_id, fold(_clean(word).strip())),
+            )
+
+    await _db(adapter).transaction(ctx, work)
 
 
 def _conversation(row: dict) -> Conversation:
@@ -942,6 +1192,52 @@ async def _delete_reported(session, ctx, account_id, events) -> list[str]:
     return [external for external, _at in deletions]
 
 
+#: How long a failed-delivery report waits for a publication with its id.
+_REPORT_KEPT = "30 days"
+
+
+def _undelivered(events) -> list[tuple[str, str]]:
+    """The ids reported undelivered, in one order, each with the platform's reason."""
+    found: dict[str, str] = {}
+    for event in events:
+        if event.effect is EventEffect.DELIVERY_FAILED:
+            external = _identifier(event.external_id)[0]
+            if external:
+                found.setdefault(external, _label(event.detail)[:500])
+    return sorted(found.items())
+
+
+async def _report_undelivered(session, ctx, account_id, events) -> None:
+    """Keep each report; the database's triggers apply it to its publication.
+
+    A repeat changes nothing. One for an id we never published is dropped
+    after a while.
+    """
+    reports = _undelivered(events)
+    if not reports:
+        return
+    await session.execute(
+        "delete from conv_delivery_reports where tenant_id = %s and account_id = %s "
+        "and reported_at < now() - %s::interval",
+        (ctx.tenant_id, account_id, _REPORT_KEPT),
+    )
+    for external, reason in reports:
+        await session.execute(
+            "insert into conv_delivery_reports (id, tenant_id, account_id, external_id, reason) "
+            "values (%s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, account_id, external_id) do nothing",
+            (new_id(), ctx.tenant_id, account_id, external, reason),
+        )
+
+
+def _held_by(events) -> list[str]:
+    """The ids an event names that another writer may be writing now."""
+    return [
+        _identifier(event.external_id)[0] for event in events
+        if event.effect in (EventEffect.DELETES, EventEffect.DELIVERY_FAILED)
+    ]
+
+
 def _blocking(events) -> list[tuple[str, bool, datetime, PlatformEvent]]:
     """The blocks and unblocks to apply, ordered by person.
 
@@ -999,11 +1295,9 @@ async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ..
         )
         if network is None:
             raise _missing("account")
-        await _hold_ids(session, ctx, account_id, [
-            _identifier(event.external_id)[0]
-            for event in events if event.effect is EventEffect.DELETES
-        ])
+        await _hold_ids(session, ctx, account_id, _held_by(events))
         await _delete_reported(session, ctx, account_id, events)
+        await _report_undelivered(session, ctx, account_id, events)
         for item in _blocking(events):
             await _apply_block(session, ctx, account_id, str(network), item)
 
@@ -1117,11 +1411,11 @@ async def advance_intake(
                 account_network, item,
             )
         await _hold_ids(session, ctx, cursor.account_id, (
-            *(_identifier(event.external_id)[0]
-              for event in events if event.effect is EventEffect.DELETES),
+            *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
         ))
         await _delete_reported(session, ctx, cursor.account_id, events)
+        await _report_undelivered(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {
@@ -1141,6 +1435,11 @@ async def advance_intake(
                     await _apply_block(
                         session, ctx, cursor.account_id, account_network, item,
                     )
+        # Before the messages are stored, on the words as they arrived.
+        await _record_opt_outs(session, ctx, [
+            (person_ids.get(item.person_id, item.person_id), item.text)
+            for item in interactions if item.visibility is Visibility.PRIVATE
+        ])
         conversation_ids = {
             thread.id: await _upsert_conversation(session, ctx, thread)
             for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id)
@@ -1159,18 +1458,26 @@ async def advance_intake(
                     item.conversation_id, item.conversation_id,
                 ),
             )
+            if item.edited_at is not None:
+                edited = await _apply_edit(
+                    session, ctx, item, bad, tokens.get(item.id), immediate,
+                )
+                if edited is not None:
+                    stored.append(edited)
+                    continue
             text, expires, immediate = await _retained_private(session, ctx, item, immediate)
             await session.execute(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
                 "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
-                "text, consent_record_id, text_expires_at, language, in_reply_to_external_id) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "text, consent_record_id, text_expires_at, language, in_reply_to_external_id, "
+                "edited_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "on conflict (tenant_id, account_id, external_id) do nothing",
                 (
                     item.id, ctx.tenant_id, item.account_id, str(item.network), item.kind,
                     item.external_id, item.visibility.value, item.occurred_at, item.received_at,
                     item.person_id, item.conversation_id, text, item.consent_record_id,
-                    expires, item.language, item.in_reply_to_external_id,
+                    expires, item.language, item.in_reply_to_external_id, item.edited_at,
                 ),
             )
             row = await session.fetch_one(
@@ -1227,7 +1534,7 @@ async def claim_intake_work(
             "update conv_intake_work as work set status = 'claimed', "
             "claimed_at = clock_timestamp(), claim_token = %s, "
             "claim_expires_at = clock_timestamp() + make_interval(secs => %s), "
-            "next_attempt_at = null where work.id = ("
+            "next_attempt_at = null, again = false where work.id = ("
             "select id from conv_intake_work where tenant_id = %s and account_id = %s "
             "and ((status = 'pending' and (next_attempt_at is null "
             "or next_attempt_at <= clock_timestamp())) "
@@ -1275,7 +1582,9 @@ async def finish_intake_work(adapter, ctx, claim: IntakeClaim) -> bool:
 
     async def work(session):
         row = await session.fetch_one(
-            "update conv_intake_work set status = 'done', claimed_at = null, "
+            # Edited while it was claimed: it runs again, now that nothing runs.
+            "update conv_intake_work set status = case when again then 'pending' "
+            "else 'done' end, again = false, claimed_at = null, "
             "claim_token = null, claim_expires_at = null, next_attempt_at = null "
             "where tenant_id = %s and interaction_id = %s and claim_token = %s "
             "and status = 'claimed' returning id",
@@ -1300,7 +1609,7 @@ async def release_intake_work(
 
     async def work(session):
         row = await session.fetch_one(
-            "select attempts, unread_tries from conv_intake_work where tenant_id = %s "
+            "select attempts, unread_tries, again from conv_intake_work where tenant_id = %s "
             "and interaction_id = %s and claim_token = %s and status = 'claimed' for update",
             (ctx.tenant_id, claim.interaction_id, claim.token),
         )
@@ -1319,9 +1628,12 @@ async def release_intake_work(
                 status, delay = IntakeWorkStatus.PENDING, _intake_retry_delay(attempts)
         else:
             status, delay = IntakeWorkStatus.PENDING, 0.0
+        if row["again"]:
+            # Edited while it was claimed: the new words start afresh, at once.
+            status, attempts, unread, delay = IntakeWorkStatus.PENDING, 0, 0, None
         await session.execute(
             "update conv_intake_work set status = %s, attempts = %s, unread_tries = %s, "
-            "claimed_at = null, "
+            "again = false, claimed_at = null, "
             "claim_token = null, claim_expires_at = null, "
             "next_attempt_at = case when %s::float8 is null then null "
             "else greatest(clock_timestamp() + make_interval(secs => %s::float8), "
@@ -1329,7 +1641,7 @@ async def release_intake_work(
             "last_error = %s where tenant_id = %s and interaction_id = %s "
             "and claim_token = %s and status = 'claimed'",
             (status.value, attempts, unread, delay, delay,
-             not_before if keep else None, error, ctx.tenant_id,
+             not_before if keep and not row["again"] else None, error, ctx.tenant_id,
              claim.interaction_id, claim.token),
         )
         return status

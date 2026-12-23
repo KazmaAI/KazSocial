@@ -43,6 +43,7 @@ from kazmax.modules.conversations.ports import (
     Publication,
     PublicationId,
     PublicationState,
+    ReceivedInteraction,
     ReplyToken,
     SealedReplyToken,
 )
@@ -141,6 +142,21 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     ) -> None:
         await store_sql.apply_events(self, ctx, account_id, events)
 
+    async def honour_reports(
+        self, ctx: Context, account_id: ConnectedAccountId,
+        reports: tuple[ReceivedInteraction, ...],
+    ) -> None:
+        await store_sql.honour_reports(self, ctx, account_id, reports)
+
+    async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
+        return await store_sql.opt_out_words(self, ctx)
+
+    async def add_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        await store_sql.add_opt_out_words(self, ctx, words)
+
+    async def remove_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        await store_sql.remove_opt_out_words(self, ctx, words)
+
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
@@ -184,7 +200,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def publication_by_external_id(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
     ) -> Publication | None:
-        self._not_wired()
+        return await store_sql.publication_by_external_id(self, ctx, account_id, external_id)
 
     async def settle_publications(
         self, ctx: Context,

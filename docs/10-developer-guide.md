@@ -531,8 +531,9 @@ from a platform event to a flow run:
    installed interaction kind, and its visibility is the port's own type. A
    batch that names another account or another network is refused, not half
    stored.
-3. The person is observed with `observe_person`. Intake never writes tags, a
-   restriction, a group or an opt-out.
+3. The person is observed with `observe_person`. Intake writes no tag,
+   restriction or group. The one exception is an opt-out word in a private
+   message (below).
 4. The interaction and its thread are stored: one thread per account and
    external id.
 5. `advance_intake` stores the interactions, a pending work row for each, and
@@ -576,7 +577,7 @@ uses is the one the registry returns for the account's network.
 
 **Events.** A follow, a block or a deletion is not a message. Declare each such
 kind on your network adapter: `EVENT_EFFECTS = {"yours.block":
-EventEffect.BLOCKS}`, with `NOTHING`, `BLOCKS`, `UNBLOCKS` or `DELETES`, and
+EventEffect.BLOCKS}`, with `NOTHING`, `BLOCKS`, `UNBLOCKS`, `DELETES` or `DELIVERY_FAILED`, and
 report it from `receive` or `fetch_new` as a `ReceivedInteraction` of that
 kind. An event is stored as no message and starts no draft. For a deletion,
 `external_id` is the deleted message's id. `occurred_at` is the platform's
@@ -585,6 +586,42 @@ kinds that show the person no longer blocks you. The module check refuses an
 `EVENT_EFFECTS` kind that is not under your prefix or is also an interaction
 kind, a value that is not an `EventEffect`, and an `UNBLOCKING_KINDS` entry
 that is not a declared interaction kind, your own or a shared one.
+
+**A delivery that failed after you accepted it.** Some platforms accept a send
+and report later that it was not delivered. Declare a kind with
+`EventEffect.DELIVERY_FAILED` and report it from `receive` or `fetch_new`:
+`external_id` is the id your send returned, and `text` is the platform's
+reason. The core finds the publication by account and that id, marks it
+`failed` with the reason (cut to 500 characters), and tells staff with
+`flows.run_refused`. It never sends again. The effect journal keeps `done`,
+because the platform did accept the send. A repeated report changes nothing.
+A report that arrives before the publication has its id is kept for up to 30
+days and applied when the id is written. A report for an id we never
+published changes nothing.
+
+**Our own post deleted.** A `DELETES` event whose `external_id` is the id of
+one of the account's publications also marks that publication `deleted`.
+
+**Opt-out words.** On every network with private messages, the core records
+the opt-out. A private message that is one of `PRIVATE_OPT_OUT_WORDS`, or one
+of the organisation's own words, or starts with one, marks its sender
+`never_reply` in the same transaction that stores it, before anything is
+drafted. The words are compared with `kazmax.kernel.text.fold`. Your adapter
+does nothing: report the message as it arrived, and do not report an opt-out
+as a block. An organisation adds its own words with
+`ConversationStorePort.add_opt_out_words`; it cannot remove the built-in ones.
+
+**An edited message.** When the platform reports that a person changed a
+message, report it as the message itself, with its usual kind and the same
+`external_id`, the new words in `text`, and `edited_at` set to the time of the
+edit. It is not an `EVENT_EFFECTS` kind, and you do not report a deletion and
+a new message. The core replaces the stored words, supersedes every draft and
+waiting approval that answered the old ones, so none of them is sent, and
+hands the message to the flows again. A message that was already answered gets
+no second reply. An edit of a message that is not stored is a new message. An
+older edit, one by another person and one of a deleted message change nothing.
+While the account or module is off, an edit clears the old words and the
+answers drafted for them, and stores no new words.
 
 **Webhook secrets.** Save each account with `webhook_secret_ref`, the vault id
 of its signing secret. In `verify_webhook`, read it with
