@@ -359,7 +359,7 @@ class Governor:
             if person is None:
                 blocked = None
                 break
-            blocked = bool(blocked) or bool(getattr(person, "blocked_us", False))
+            blocked = bool(blocked) or person.blocked_us
         return JudgedAction(
             **{item.name: getattr(proposed, item.name) for item in fields(ProposedAction)},
             answered_kind=str(getattr(interaction, "kind", "") or ""),

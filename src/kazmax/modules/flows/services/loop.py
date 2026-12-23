@@ -246,8 +246,9 @@ _GAVE_UP = (
 )
 
 _CLOSED_PERSON = "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد."
+_BLOCKED = "conversations.person.blocked"
 _PRIVATE_REFUSAL = {
-    "conversations.person.blocked": (
+    _BLOCKED: (
         "This person blocked the account. حظر هذا الشخص الحساب."
     ),
     "flows.send_private": (
@@ -438,9 +439,22 @@ class FlowService:
             language=output.language or "en", written_at=now, by_agent=True,
         )
         await self._conversations.create_draft(ctx, draft, version)
-        run_id, _result = await self._send(
-            ctx, interaction, draft, version, flow, action, network_action,
-        )
+        try:
+            run_id, _result = await self._send(
+                ctx, interaction, draft, version, flow, action, network_action,
+            )
+        except PolicyRefused as exc:
+            if exc.policy_id == _BLOCKED:
+                # They blocked the account while the draft was written: staff
+                # hear why nothing was sent.
+                await flow_sql.start_run(self._store, ctx, FlowRun(
+                    id=FlowRunId(new_id()), flow_id=flow.id, action_id=action,
+                    status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
+                    interaction_id=interaction.id, account_id=interaction.account_id,
+                    person_id=interaction.person_id, draft_id=draft.id,
+                ), reason=_refusal_reason(exc))
+                await self._release_inbound(ctx, interaction.id)
+            raise
         return run_id
 
     async def reply_now(
@@ -812,7 +826,13 @@ class FlowService:
                     await self._store.release_answer(
                         ctx, record.interaction.account_id, post_key, result.effect_id,
                     )
-                await self._store.start_run(ctx, run)
+                await flow_sql.start_run(
+                    self._store, ctx, run,
+                    reason=(
+                        _reason(result.detail, _BLOCKED)
+                        if result.detail == _PRIVATE_REFUSAL[_BLOCKED] else None
+                    ),
+                )
                 await self._release_inbound(ctx, record.interaction.id)
                 return run.id, result
             run = FlowRun(
@@ -2227,8 +2247,8 @@ class FlowService:
             raise CouldNotTell("the person") from exc
         if getattr(person, "restricted", False):
             return "conversations.person.restricted"
-        if getattr(person, "blocked_us", False):
-            return "conversations.person.blocked"
+        if person.blocked_us:
+            return _BLOCKED
         if "never_reply" in tuple(getattr(person, "tags", ()) or ()):
             return "conversations.floor.private_opt_out"
         return None

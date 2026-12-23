@@ -61,8 +61,7 @@ The finding numbers are those of `examples/line/STUCK.md` on branch `outside-lin
   it). With nothing to read, a floor is given the plain proposal, so it reads
   the facts with `getattr(proposed, name, None)`.
 - A person who blocked the account is refused
-  (`conversations.person.blocked`), read as
-  `getattr(person, "blocked_us", False)` until the inbound branch merges.
+  (`conversations.person.blocked`).
 - `tests/test_could_not_tell.py`: the three send tables gained the four reads;
   the approved table's `finish_waiting` line now names `_finish_waiting`
   (items 2 and 3 moved that read, and left the table behind them).
@@ -134,3 +133,15 @@ Arabic:
 > يعمل `reply_now` للمسودة العلنية والخاصة، ومنها أفعال الوحدة نفسها. ويُرجع
 > `EffectResult`، أو `ApprovalPending` (ومعه معرّف التشغيل) ما دام الاعتماد
 > مطلوبا. وكل رفض بعد الاعتماد يُسجَّل في الحدث `flows.run_refused` بسببه.
+
+## Item 7: a blocked person, on the real field
+
+- `_person_closed` and the floors' `person_blocked` read
+  `NetworkPerson.blocked_us`.
+- Staff hear why, as `flows.run_refused`: an approved reply, a block that lands
+  between the decision and the network call, and one that lands while an
+  automatic draft is written. `flows.adapters.flow_sql.start_run` takes a
+  `reason` written in the same transaction.
+- Choice: a message from a person already blocked is not drafted (the Host's
+  rule), and no run or event is made for it. A direct `send_private` or
+  `reply_now` raises the reason to its caller.

@@ -9,7 +9,6 @@ from __future__ import annotations
 import tomllib
 from dataclasses import fields, replace
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -367,29 +366,72 @@ def test_a_caller_cannot_state_a_fact(ready) -> None:
     run(scenario())
 
 
-def _blocking(world) -> None:
-    """The store reports that this person blocked the account."""
-    get_person = world.store.get_person
-
-    async def blocked(ctx, person_id):
-        person = await get_person(ctx, person_id)
-        kept = {item.name: getattr(person, item.name) for item in fields(person)}
-        return SimpleNamespace(**{**kept, "blocked_us": True})
-
-    world.store.get_person = blocked
+async def _block(world) -> None:
+    """The platform reported that this person blocked the account."""
+    await world.ready.migrator.execute(
+        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+        f"update conv_people set blocked_us = true where id = '{world.person_id}';\n"
+        "reset kazmax.tenant_id;"
+    )
 
 
 def test_nothing_is_sent_to_a_person_who_blocked_the_account(ready) -> None:
     async def scenario() -> None:
         world = await _private_world(ready, "blocked")
         await _set(world, "none")
-        _blocking(world)
+        await _block(world)
         with pytest.raises(PolicyRefused) as refused:
             await _send(world)
         assert refused.value.policy_id == "conversations.person.blocked"
+        with pytest.raises(PolicyRefused):
+            await repair._route_automatic(world, "flows.send_private")
         assert world.sender.sent == []
         record = await repair._matrix_record(world)
         assert (await world.governor.with_facts(world.ctx, record.proposed())).person_blocked
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("name", list(_ACTIONS))
+def test_an_approved_reply_to_a_person_who_then_blocked_is_told_to_staff(ready, name) -> None:
+    async def scenario() -> None:
+        world = await _asking_world(ready, name, f"blocked-{name}")
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        await _approve_and_resume(world, _block)
+        waiting = await _run_of(world)
+        assert world.sender.sent == [] and waiting.status.value == "refused"
+        (told,) = await _told(world, waiting.id)
+        assert "blocked the account" in told and "حظر هذا الشخص" in told
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("private", [False, True], ids=["public", "private"])
+def test_a_block_that_arrives_before_the_network_call_is_told_to_staff(ready, private) -> None:
+    """The last gate: the block lands after the governor allowed the send."""
+
+    async def scenario() -> None:
+        action = _SEND if private else "conversations.reply"
+        world = await repair._matrix_world(
+            ready, private=private, action=action, label=f"late-block-{private}",
+        )
+        await _set(world, "none")
+        await _set(world, "none", "governor.public_approval")
+        permit = world.governor.permit
+
+        async def block_then_permit(ctx, decision_id):
+            issued = await permit(ctx, decision_id)
+            await _block(world)
+            return issued
+
+        world.governor.permit = block_then_permit
+        await repair._route_automatic(
+            world, "flows.send_private" if private else "flows.answer",
+        )
+        ended = await _run_of(world)
+        assert world.sender.sent == [] and ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert "blocked the account" in told
 
     run(scenario())
 
@@ -554,5 +596,26 @@ def test_a_private_message_to_a_new_organisation_waits_for_a_person(
 
         await _approve_and_resume(world)
         assert len(world.sender.sent) == 1
+
+    run(scenario())
+
+
+def test_a_block_that_arrives_while_the_draft_is_written_is_told_to_staff(ready) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, "drafting-block")
+        await _set(world, "none")
+        draft_reply = world.flows._drafting.draft_reply
+
+        async def blocked_meanwhile(ctx, request):
+            await _block(world)
+            return await draft_reply(ctx, request)
+
+        world.flows._drafting.draft_reply = blocked_meanwhile
+        with pytest.raises(PolicyRefused):
+            await repair._route_automatic(world, "flows.send_private")
+        ended = await _run_of(world)
+        assert world.sender.sent == [] and ended.status.value == "refused"
+        (told,) = await _told(world, ended.id)
+        assert "blocked the account" in told
 
     run(scenario())
