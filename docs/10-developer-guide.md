@@ -609,12 +609,16 @@ one of the account's publications also marks that publication `deleted`.
 the opt-out. A private message marks its sender `never_reply`, in the same
 transaction that stores it and before anything is drafted, when it asks for the
 messages to stop. `unsubscribe` and the organisation's own words count at the
-start of the message. The other `PRIVATE_OPT_OUT_WORDS` are also ordinary
-speech ("Cancel my order, please"), so they count only when the message says
-nothing else: punctuation, a short courtesy ("please", "thanks", "من فضلك") or
-words that name the messages ("stop sending me messages", "توقف، لا أريد") may
+start of the message. So do `stop`, `توقف`, `إيقاف` and `ايقاف` when the word
+ends the message, when a sentence mark, a dash or a new line follows it
+("stop, I don't want this", "توقف، لا أريد هذا"), or when what follows can only
+be about contacting the person ("stop contacting me", "توقف عن مراسلتي"). A
+courtesy may stand before the word. "stop by tomorrow" and "توقف الجهاز" do not
+count. The other words are also ordinary speech ("Cancel my order, please"), so
+they count only when the message says nothing else: punctuation, a short
+courtesy ("please", "thanks", "من فضلك") or words that name the messages may
 stand beside them. A `/` or another mark before the word does not hide it
-(`/stop`, `/stop@some_bot`). What an adapter is about to send is still refused
+(`/stop`, `/stop@some_bot`). When in doubt a message is an opt-out. What an adapter is about to send is still refused
 by the stricter `is_opt_out`, which counts any of the words at the start. The words are compared with `kazmax.kernel.text.fold`. Your adapter
 does nothing: report the message as it arrived, and do not report an opt-out
 as a block. An organisation adds its own words with
@@ -632,7 +636,15 @@ older edit, one by another person and one of a deleted message change nothing.
 An edit with the same words supersedes nothing, also after the stored private
 words are gone: the core keeps a salted digest of them, not the words.
 While the account or module is off, an edit clears the old words and the
-answers drafted for them, and stores no new words.
+answers drafted for them, and stores no new words. Where the organisation keeps no private text there is no digest, and an
+edit counts as new words.
+
+**One thread, one visibility.** A thread keeps the visibility it was first
+stored with. A new message that reports the other one, or a public message of a
+private kind, is not stored: it is counted (`IntakeBatch.refused`, and
+`reply.dropped` at a webhook address), the cursor records
+`thread_visibility`, its opt-out is still honoured, and the rest of the batch is
+taken in.
 
 **An edit must name the same message.** An edit whose `kind` or `visibility`
 differs from the stored message stores nothing of it: the old words are

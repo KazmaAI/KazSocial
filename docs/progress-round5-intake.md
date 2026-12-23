@@ -27,8 +27,11 @@ account save still overwrites handle, display name and `reply_window`.
 cleared, drafts superseded, work cancelled. A reply token is kept only on a
 message of the same kind and visibility. Also looked at: the edit while the
 account is off (clears already), a repeat that is not an edit (stores nothing).
-Left: a new message whose thread is stored with the other visibility makes the
-database refuse the whole batch, every time it is delivered.
+A new message whose thread is stored with the other visibility, or a public
+message of a private kind, is not stored and is counted (`IntakeBatch.refused`,
+cursor code `thread_visibility`); the thread is untouched, its opt-out is
+honoured and the batch goes on. Before, the database refused the whole batch
+every time.
 
 **7. Old work and new words.** Finishing a claim releases the text in the same
 transaction, only while the claim is held. A release leaves words edited and
@@ -65,20 +68,27 @@ sends. `is_opt_out`, the floor on what is sent, is unchanged.
 | word | counts | why |
 |---|---|---|
 | unsubscribe | at the start | only about being messaged |
-| stop | alone | "stop the payment", "stop by tomorrow" |
+| stop | alone, or at the start before a sentence mark or contact words | "stop the payment", "stop by tomorrow" |
 | cancel | alone | orders and bookings |
 | الغاء, إلغاء | alone | "إلغاء الطلب" |
-| توقف | alone | "توقف الجهاز" |
-| إيقاف, ايقاف | alone | "إيقاف البطاقة" |
+| توقف | as stop | "توقف الجهاز" |
+| إيقاف, ايقاف | as stop | "إيقاف البطاقة" |
 | an organisation's own | at the start | the organisation chose it |
 
 "Alone" allows punctuation, a short courtesy and words that name the messages
-(`_BESIDE_OPT_OUT`). "إلغاء الاشتراك" counts, as the Arabic of "unsubscribe";
-"cancel my subscription" does not. A phrase not in the list is not an opt-out:
-"stop, I don't want this" is one such.
+(`_BESIDE_OPT_OUT`). The contact words are `_ABOUT_CONTACT`. "إلغاء الاشتراك"
+counts, as the Arabic of "unsubscribe"; "cancel my subscription" does not. When
+in doubt the message is an opt-out, so "Stop, that is the wrong address" is one.
 
 **Added 17. An edit with the same words** supersedes nothing. Each row keeps a
 salted SHA-256 of the words (16 random bytes per row). It is not keyed, so
 someone who reads the database could test guesses of a short message. It goes
 when the platform deletes the message, when what came from it is erased
 (opt-out, expiry, consent withdrawn) and with the row.
+Where the organisation keeps no private text (`max_days` 0) no digest is kept,
+so every edit there counts as new words. A text already released loses its
+digest when its expiry passes or consent is withdrawn (tested).
+
+## Known limit
+
+A restriction or `never_reply` set by mistake cannot be lifted by anyone yet.
