@@ -1960,3 +1960,76 @@ async def release_interaction_text(adapter, ctx, interaction_id: InteractionId) 
         )
 
     await _db(adapter).transaction(ctx, work)
+
+
+#: The most accounts of one organisation claimed at once.
+_POLL_BATCH = 20
+
+
+async def claim_due_polls(store, ctx, networks, lease_s: float) -> tuple[tuple, float | None]:
+    """Claim the connected accounts whose poll is due, by the database's clock.
+
+    Returns ``(account_id, network, token, failures)`` for each, and the seconds
+    until the next one is due, or None when the organisation has none.
+    """
+    wanted = [str(network) for network in networks]
+
+    async def work(session):
+        unscheduled = await session.fetch_all(
+            "select a.id from conv_accounts a where a.tenant_id = %s "
+            "and a.status = 'connected' and a.network = any (%s) and not exists ("
+            "select 1 from conv_poll_schedule s "
+            "where s.tenant_id = a.tenant_id and s.account_id = a.id)",
+            (ctx.tenant_id, wanted),
+        )
+        for row in unscheduled:
+            await session.execute(
+                "insert into conv_poll_schedule (id, tenant_id, account_id, next_poll_at) "
+                "values (%s, %s, %s, clock_timestamp()) "
+                "on conflict (tenant_id, account_id) do nothing",
+                (new_id(), ctx.tenant_id, row["id"]),
+            )
+        due = await session.fetch_all(
+            "select s.id, s.account_id, s.failures, a.network from conv_poll_schedule s "
+            "join conv_accounts a on a.tenant_id = s.tenant_id and a.id = s.account_id "
+            "where s.tenant_id = %s and a.status = 'connected' and a.network = any (%s) "
+            "and s.next_poll_at <= clock_timestamp() "
+            "and (s.claim_expires_at is null or s.claim_expires_at <= clock_timestamp()) "
+            "order by s.next_poll_at, s.account_id limit %s for update of s skip locked",
+            (ctx.tenant_id, wanted, _POLL_BATCH),
+        )
+        claimed = []
+        for row in due:
+            token = new_id()
+            await session.execute(
+                "update conv_poll_schedule set claim_token = %s, "
+                "claim_expires_at = clock_timestamp() + %s * interval '1 second' "
+                "where tenant_id = %s and id = %s",
+                (token, float(lease_s), ctx.tenant_id, row["id"]),
+            )
+            claimed.append((row["account_id"], row["network"], token, row["failures"]))
+        due_in = await session.fetch_value(
+            "select extract(epoch from min(greatest(s.next_poll_at, s.claim_expires_at)) "
+            "- clock_timestamp()) from conv_poll_schedule s "
+            "join conv_accounts a on a.tenant_id = s.tenant_id and a.id = s.account_id "
+            "where s.tenant_id = %s and a.status = 'connected' and a.network = any (%s)",
+            (ctx.tenant_id, wanted),
+        )
+        return tuple(claimed), None if due_in is None else float(due_in)
+
+    return await _db(store).transaction(ctx, work)
+
+
+async def finish_poll(store, ctx, account_id, token, delay_s: float, failed: bool) -> None:
+    """Set the account's next poll and give the claim back, if it is still this one."""
+
+    async def work(session):
+        await session.execute(
+            "update conv_poll_schedule set claim_token = null, claim_expires_at = null, "
+            "next_poll_at = clock_timestamp() + %s * interval '1 second', "
+            "failures = case when %s then least(failures + 1, 1000) else 0 end "
+            "where tenant_id = %s and account_id = %s and claim_token = %s",
+            (float(delay_s), failed, ctx.tenant_id, account_id, token),
+        )
+
+    await _db(store).transaction(ctx, work)

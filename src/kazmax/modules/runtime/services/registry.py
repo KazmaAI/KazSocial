@@ -42,6 +42,14 @@ class AdapterRegistry:
         self._methods = methods
         self._intake = intake
 
+    def polled(self) -> dict[str, float]:
+        """Each polled network's own shortest seconds between polls, 0 when it has none."""
+        return {
+            network: float(getattr(adapter, "POLL_INTERVAL_S", 0) or 0)
+            for network, adapter in self._networks.items()
+            if self.intake(network) == "polling" and callable(getattr(adapter, "fetch_new", None))
+        }
+
     def network(self, network_id: str):
         """The adapter for a connected account's network."""
         found = self._networks.get(str(network_id))

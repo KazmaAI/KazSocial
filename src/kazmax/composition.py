@@ -375,6 +375,10 @@ class RuntimeNeeds:
     #: How often each organisation's housekeeping runs
     #: (``runtime.worker.maintenance_s``).
     maintenance_s: float | None = None
+    #: Seconds between polls of one account (``runtime.poll.interval_s``).
+    poll_s: float | None = None
+    #: The longest one poll may take.
+    poll_deadline_s: float | None = None
     #: How many organisations' units run together (``runtime.worker.units``),
     #: lowered to the database pool's limit.
     max_units: int | None = None
@@ -709,7 +713,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         host, flow, clock=needs.clock, lease_s=needs.lease_s,
         tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
         max_units=_unit_bound(needs), maintenance=maintenance.clear_expired_private_text,
-        maintenance_s=needs.maintenance_s,
+        maintenance_s=needs.maintenance_s, poll_s=needs.poll_s,
+        poll_deadline_s=needs.poll_deadline_s,
     )
     holder.append(worker)
     return Runtime(

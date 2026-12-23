@@ -535,6 +535,17 @@ What the runtime does with each intake:
 | `webhook` | `webhook` calls `verify_webhook`, then `receive`. |
 | `stream` | Declared only. The runtime raises `NotWired` for it and opens nothing. |
 
+**Polling runs by itself.** `runtime.start()` calls `poll` for every connected
+account of a polled network, in every organisation the worker serves. The wait
+between two polls of an account is `RuntimeNeeds.poll_s`
+(`runtime.poll.interval_s`, 60 seconds, never under 10). When your platform
+needs longer, declare it on the adapter: `POLL_INTERVAL_S = 900`. The runtime
+uses the longer of the two. One account is never polled twice at once, also by
+two workers, and its next time survives a restart. Each poll has a deadline of
+60 seconds: let `asyncio.CancelledError` through. A failure doubles the wait, to
+an hour at most. Raise `RefusedBeforeEffect` with `not_before` when the platform
+says when to come back; it is honoured up to 24 hours. A stream is not polled.
+
 A stream-only network passes the declaration check and receives nothing
 from the runtime. Use polling or a webhook for a path that runs.
 

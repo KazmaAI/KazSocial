@@ -2737,6 +2737,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_identity_links": _NOT_YET,
     "conv_intake_cursors": _NOT_YET,
     "conv_intake_work": _NOT_YET,
+    "conv_poll_schedule": _NOT_YET,
     "conv_reply_tokens": "A platform's sealed reply token. Never exposed.",
     "conv_delivery_reports": "A platform's report that a send was not delivered. Not exposed.",
     "conv_opt_out_words": "Opt-out words an organisation added. Not exposed yet.",
