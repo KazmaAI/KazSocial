@@ -21,6 +21,7 @@ The rules every part follows:
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from abc import abstractmethod
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -183,13 +184,57 @@ def _says_only_stop(text: str, words: Iterable[str]) -> bool:
     return found
 
 
+#: These also ask to stop at the start of a message, when the word ends it, when
+#: a sentence mark follows, or when what follows can only be about contacting the
+#: person. A missed opt-out breaks a platform's terms and a false one costs one
+#: answer, so a doubtful message is an opt-out.
+_STOP_AT_START: Final[tuple[str, ...]] = ("stop", "توقف", "إيقاف", "ايقاف")
+_SENTENCE_MARKS: Final[str] = ".,!?;:،؛؟"
+_ABOUT_CONTACT: Final[tuple[str, ...]] = (
+    "contacting", "messaging", "texting", "writing", "bothering", "spamming",
+    "sending me", "sending messages", "messages",
+    "عن مراسلتي", "مراسلتي", "عن الإرسال", "عن إزعاجي", "إزعاجي", "إرسال الرسائل",
+    "عن إرسال الرسائل", "الرسائل", "رسائل", "عن التواصل معي",
+)
+_COURTESY: Final[tuple[str, ...]] = (
+    "please", "pls", "plz", "kindly", "من فضلك", "لو سمحت", "لو سمحتم", "رجاء",
+    "الرجاء", "أرجوك", "أرجو", "شكرا",
+)
+
+
+def _stops_at_start(text: str) -> bool:
+    """Whether *text* opens by asking to stop, after any courtesy."""
+    # A new line ends a sentence, and folding would lose it.
+    rest = _unmarked(". ".join(text.splitlines()))
+    courtesies = sorted((fold(item) for item in _COURTESY), key=len, reverse=True)
+    while True:
+        courtesy = next((
+            item for item in courtesies
+            if rest.startswith(item) and not rest[len(item):len(item) + 1].isalnum()
+        ), None)
+        if courtesy is None:
+            break
+        rest = _unmarked(rest[len(courtesy):])
+    for word in {fold(item) for item in _STOP_AT_START}:
+        if not rest.startswith(word) or rest[len(word):len(word) + 1].isalnum():
+            continue
+        after = rest[len(word):].lstrip()
+        if not after or after[0] in _SENTENCE_MARKS or unicodedata.category(after[0]) == "Pd":
+            return True
+        said = _tokens(after)
+        return any(said[:len(part)] == part for part in map(_tokens, _ABOUT_CONTACT))
+    return False
+
+
 def is_opt_out_request(text: str, words: Iterable[str] = ()) -> bool:
     """True when a message a person sent asks for the messages to stop.
 
     A ``/`` or another mark before the first word does not hide it. The words
     in :data:`_ONLY_OPT_OUT`, and the organisation's own *words*, count at the
-    start of a message. Every other built-in word counts only when the message
-    holds nothing else but punctuation or a short courtesy.
+    start of a message. ``stop`` and its Arabic words also count at the start
+    before a sentence mark or before words that can only be about contacting the
+    person. Otherwise a built-in word counts only when the message holds nothing
+    else but punctuation or a short courtesy.
     :func:`is_opt_out` stays the floor on outgoing text.
     """
     folded = _unmarked(text)
@@ -197,7 +242,7 @@ def is_opt_out_request(text: str, words: Iterable[str] = ()) -> bool:
     for word in starting:
         if word and folded.startswith(word) and not folded[len(word):len(word) + 1].isalnum():
             return True
-    if _says_only_stop(text, PRIVATE_OPT_OUT_WORDS):
+    if _stops_at_start(text) or _says_only_stop(text, PRIVATE_OPT_OUT_WORDS):
         return True
     # A platform's command, such as "/stop@some_bot".
     first = folded.split(" ", 1)[0]

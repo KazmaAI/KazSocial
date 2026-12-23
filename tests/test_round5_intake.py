@@ -520,7 +520,7 @@ def test_these_ask_for_the_messages_to_stop(text) -> None:
 @pytest.mark.parametrize("text", [
     "Cancel my order, please", "Cancel nothing, where is my parcel?", "cancel it",
     "Stop by the shop tomorrow?", "please do not stop", "I want to stop the payment",
-    "Stop, that is the wrong address", "stopwatch", "please don't cancel",
+    "stopwatch", "please don't cancel",
     "thanks", "please", "لا أريد",
     "إلغاء الطلب من فضلك", "توقف الجهاز عن العمل", "إيقاف البطاقة المفقودة", "ألغاز",
     "إلغاء الاشتراك في الباقة المدفوعة وإعادة المبلغ", "/start", "stop@example.com is mine",
@@ -624,3 +624,36 @@ def test_an_expired_private_message_keeps_no_digest(ready) -> None:  # noqa: F81
             f"where account_id = '{world.account.id}'") == "true"
 
     run(body())
+
+
+# -- follow-up 1: a plain request to stop ---------------------------------------
+
+
+@pytest.mark.parametrize("text, asks", [
+    # The word, then the end or a sentence mark.
+    ("stop, I don't want this", True), ("Stop. This is enough", True),
+    ("stop! I said", True), ("stop? why do you keep on", True), ("stop; enough", True),
+    ("stop: enough", True), ("stop - I am not interested", True), ("stop—enough", True),
+    ("stop\nI do not want this", True), ("please stop, I don't want this", True),
+    ("توقف، لا أريد هذا", True), ("توقف. كفى", True), ("إيقاف! لا أريد هذا", True),
+    ("ايقاف؛ يكفي", True), ("توقف؟ لماذا تستمر", True), ("توقف - لست مهتما", True),
+    ("توقف\nلا أريد هذا", True), ("من فضلك توقف، لا أريد هذا", True),
+    ("Stop, that is the wrong address", True),
+    # The word, then what can only be about contacting the person.
+    ("stop contacting me", True), ("stop messaging us today", True),
+    ("stop texting this number", True), ("stop writing to me", True),
+    ("stop bothering me", True), ("stop spamming", True),
+    ("stop sending me these offers", True), ("stop messages to this number", True),
+    ("Please stop contacting me", True),
+    ("توقف عن مراسلتي", True), ("توقف عن الإرسال", True), ("توقف عن إزعاجي", True),
+    ("إيقاف إرسال الرسائل", True), ("توقف عن التواصل معي", True),
+    ("من فضلك توقف عن مراسلتي", True),
+    # Ordinary speech.
+    ("stop by tomorrow", False), ("stop the payment", False),
+    ("stop sending my parcel to the old address", False), ("توقف الجهاز", False),
+    ("إيقاف البطاقة", False), ("توقف عن العمل منذ أمس", False),
+    ("cancel, I changed the order", False), ("إلغاء، الطلب خطأ", False),
+    ("please do not stop", False),
+])
+def test_a_plain_request_to_stop_is_seen(text, asks) -> None:
+    assert is_opt_out_request(text) is asks, text
