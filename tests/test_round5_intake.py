@@ -26,6 +26,7 @@ from kazmax.modules.conversations.ports import (
     PublicationState,
     SealedReplyToken,
     Visibility,
+    is_opt_out_request,
 )
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
 
@@ -485,3 +486,11 @@ def test_an_item_naming_no_account_is_never_guessed(ready) -> None:  # noqa: F81
         assert await webhooks._stored(ready, world, "m1") == 0
 
     run(body())
+
+
+# -- added 7: a mark before the word --------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["/stop", "/stop@some_bot", "...stop", "#unsubscribe", "/إيقاف"])
+def test_a_mark_does_not_hide_an_opt_out_word(text) -> None:
+    assert is_opt_out_request(text), text

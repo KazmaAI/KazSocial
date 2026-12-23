@@ -131,6 +131,22 @@ def is_opt_out(text: str, words: Iterable[str] = ()) -> bool:
     return False
 
 
+def _unmarked(text: str) -> str:
+    """*text* folded, without the marks before its first word (``/stop``)."""
+    folded = fold(text)
+    start = next((index for index, char in enumerate(folded) if char.isalnum()), len(folded))
+    return folded[start:]
+
+
+def is_opt_out_request(text: str, words: Iterable[str] = ()) -> bool:
+    """True when a message a person sent asks for the messages to stop.
+
+    As :func:`is_opt_out`, and a ``/`` or another mark before the first word
+    does not hide it. :func:`is_opt_out` stays the floor on outgoing text.
+    """
+    return is_opt_out(_unmarked(text), [_unmarked(word) for word in words])
+
+
 class LinkState(StrEnum):
     PROPOSED = "proposed"  # waiting for the person's consent
     CONFIRMED = "confirmed"  # the person consented

@@ -30,7 +30,7 @@ from kazmax.modules.conversations.ports import (
     DraftState,
     DraftVersion,
     EventEffect,
-    is_opt_out,
+    is_opt_out_request,
     IntakeBatch,
     IntakeClaim,
     IntakeCursor,
@@ -811,7 +811,7 @@ async def _record_opt_outs(session, ctx, said) -> None:
     words = await _opt_out_words(session, ctx)
     for person in sorted({
         person for person, text in said
-        if isinstance(text, str) and is_opt_out(text, words)
+        if isinstance(text, str) and is_opt_out_request(text, words)
     }, key=str):
         await session.execute(
             "update conv_people set tags = array_append(tags, %s) "
@@ -978,7 +978,7 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
             if report.visibility is not Visibility.PRIVATE or not isinstance(report.text, str):
                 continue
             external = _identifier(report.external_user_id)[0]
-            if not external or not is_opt_out(report.text, words):
+            if not external or not is_opt_out_request(report.text, words):
                 continue
             # A person not seen before is stored, so the opt-out is not lost.
             await session.execute(
