@@ -105,7 +105,7 @@ def could_not_tell(exc: BaseException) -> bool:
     """True when *exc* says a read did not happen, not that the answer is no."""
     if isinstance(exc, (CouldNotTell, StorageUnavailable, ConnectionError)):
         return True
-    if getattr(exc, "reason", None) == "setting_unreadable":
+    if getattr(exc, "reason", None) in ("setting_unreadable", "could_not_tell"):
         return True
     # The stop switch that could not be read is raised as engaged, scope unknown.
     if getattr(exc, "code", None) == "kill_switch_engaged" and getattr(exc, "scope", None) == "unknown":

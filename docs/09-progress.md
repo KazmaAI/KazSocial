@@ -27,6 +27,7 @@ What is merged, each with its own record:
 | `docs/progress-guide-answers.md` | The guide answers what outside builders asked |
 | `docs/progress-grok-check.md` | The module check, its codes and its hostile inputs |
 | `docs/progress-could-not-tell.md` | A failed read ends nothing, releases nothing and sends nothing |
+| `docs/progress-small-debts.md` | Link-code lifetime, Bluesky rate limits, connection history |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
