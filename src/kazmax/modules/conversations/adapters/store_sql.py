@@ -315,11 +315,22 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, network, external_id) do update set "
             "handle = excluded.handle, display_name = excluded.display_name, "
-            "status = excluded.status, reply_window = excluded.reply_window, "
-            "webhook_secret_ref = "
-            "coalesce(excluded.webhook_secret_ref, conv_accounts.webhook_secret_ref), "
-            "webhook_challenge_ref = "
-            "coalesce(excluded.webhook_challenge_ref, conv_accounts.webhook_challenge_ref) "
+            "reply_window = excluded.reply_window, "
+            # A copy read earlier carries no later connection time: it cannot
+            # connect the account again or bring an old secret back.
+            "status = case when excluded.status = 'connected' "
+            "and conv_accounts.status <> 'connected' "
+            "and excluded.connected_at <= conv_accounts.connected_at "
+            "then conv_accounts.status else excluded.status end, "
+            "webhook_secret_ref = case when conv_accounts.webhook_secret_ref is null "
+            "or excluded.connected_at > conv_accounts.connected_at "
+            "then coalesce(excluded.webhook_secret_ref, conv_accounts.webhook_secret_ref) "
+            "else conv_accounts.webhook_secret_ref end, "
+            "webhook_challenge_ref = case when conv_accounts.webhook_challenge_ref is null "
+            "or excluded.connected_at > conv_accounts.connected_at "
+            "then coalesce(excluded.webhook_challenge_ref, conv_accounts.webhook_challenge_ref) "
+            "else conv_accounts.webhook_challenge_ref end, "
+            "connected_at = greatest(conv_accounts.connected_at, excluded.connected_at) "
             "returning id",
             (
                 account.id, ctx.tenant_id, account.workspace_id, str(account.network),
@@ -380,9 +391,16 @@ async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
             "restricted, subject_key_hash, first_seen, last_seen, deleted_on_network_at) "
             "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, account_id, external_user_id) do update set "
-            "handle = excluded.handle, display_name = excluded.display_name, "
-            "language = excluded.language, tags = excluded.tags, restricted = excluded.restricted, "
-            "last_seen = excluded.last_seen, deleted_on_network_at = excluded.deleted_on_network_at "
+            # A copy read before the person was last seen does not rename them.
+            "handle = case when excluded.last_seen >= conv_people.last_seen "
+            "then excluded.handle else conv_people.handle end, "
+            "display_name = case when excluded.last_seen >= conv_people.last_seen "
+            "then excluded.display_name else conv_people.display_name end, "
+            "language = case when excluded.last_seen >= conv_people.last_seen "
+            "then excluded.language else conv_people.language end, "
+            "tags = excluded.tags, restricted = excluded.restricted, "
+            "last_seen = greatest(conv_people.last_seen, excluded.last_seen), "
+            "deleted_on_network_at = excluded.deleted_on_network_at "
             "returning id",
             (
                 person.id, ctx.tenant_id, person.account_id, str(person.network),

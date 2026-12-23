@@ -1517,6 +1517,12 @@ and its public actions, and no table option.
 both `NotWired` before the platform's page is read; once it states the
 parameters, wire them with those parameters. A password is never a setting.
 
+**Saving an account or a person again.** `save_account` connects a stored
+account again, or replaces its stored webhook secret reference, only when its
+`connected_at` is later than the stored one. Set it to now when you connect
+again or change a secret. `upsert_person` never lifts `never_reply` or a
+restriction, and a save with an older `last_seen` does not rename the person.
+
 **A token from the platform's console.** Such a platform has no connect call:
 leave both methods unwired. Put the signing secret and the access token in the
 vault (`SecretStorePort.put`). Save the account yourself, once, with

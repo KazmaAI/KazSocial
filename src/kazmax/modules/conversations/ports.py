@@ -880,7 +880,13 @@ class ConversationStorePort(Port):
 
     @abstractmethod
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
-        """Add or change a connected account."""
+        """Add or change a connected account.
+
+        A stored account that is not connected is connected again, and a stored
+        webhook secret reference is replaced, only by a save whose
+        ``connected_at`` is later than the stored one. So a copy read earlier
+        undoes neither.
+        """
 
     @abstractmethod
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
@@ -945,8 +951,11 @@ class ConversationStorePort(Port):
     async def upsert_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
         """Add a person, or update what is known; a new handle goes into the history.
 
-        This is the organisation's write. It may set tags, a restriction and an opt-out.
-        Intake uses :meth:`observe_person` and must not call this.
+        This is the organisation's write. It may set tags, a restriction and an
+        opt-out. It lifts neither a restriction nor an opt-out, and nothing else
+        does. A save whose ``last_seen`` is older than the stored one keeps the
+        stored handle, name and language. Intake uses :meth:`observe_person`
+        and must not call this.
         """
 
     @abstractmethod
