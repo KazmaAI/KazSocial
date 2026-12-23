@@ -112,3 +112,11 @@ profile functions, and `scripts/first_reply.py`. What failed and was fixed:
 The vector extension is not trusted: an administrator creates it once.
 Not done: the runtime-role SQL producers for single settings and options are
 unchanged, since the runtime runs them bound.
+
+## Inbound and approval facts in the guides
+
+The "For the guides" texts of line-inbound and line-approve are in both guides,
+corrected: a public approval setting never covered a private reply, and
+`governor.private_approval` does. The module check refuses an `EVENT_EFFECTS`
+entry or an `UNBLOCKING_KINDS` kind that is not valid
+(`test_module_check_rules.py`).

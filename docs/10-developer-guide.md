@@ -559,6 +559,31 @@ the port's type is still refused whole.
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
 
+**Events.** A follow, a block or a deletion is not a message. Declare each such
+kind on your network adapter: `EVENT_EFFECTS = {"yours.block":
+EventEffect.BLOCKS}`, with `NOTHING`, `BLOCKS`, `UNBLOCKS` or `DELETES`, and
+report it from `receive` or `fetch_new` as a `ReceivedInteraction` of that
+kind. An event is stored as no message and starts no draft. For a deletion,
+`external_id` is the deleted message's id. `occurred_at` is the platform's
+time: the newer block or unblock wins. List in `UNBLOCKING_KINDS` the message
+kinds that show the person no longer blocks you. The module check refuses an
+`EVENT_EFFECTS` kind that is not under your prefix or is also an interaction
+kind, a value that is not an `EventEffect`, and an `UNBLOCKING_KINDS` entry
+that is not a declared interaction kind, your own or a shared one.
+
+**Webhook secrets.** Save each account with `webhook_secret_ref`, the vault id
+of its signing secret. In `verify_webhook`, read it with
+`webhook_secret(self.config)`, never `config["secret"]`, and keep it nowhere.
+After a rotation the old secret is accepted until you destroy that version.
+
+**Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
+interaction in `receive`. At a send that answers that message,
+`content.reply_token.state` is `ready` (use `value` once), `expired`, `spent`
+or `none`; choose the platform's other method for the last three. The token is
+taken before your method is called, so a send you refuse before anything left,
+a rate limit included, has used it: its next attempt is given `spent`. Never
+log the value.
+
 A stub does not pretend to be wired:
 
 ```python runnable
@@ -855,6 +880,19 @@ These two methods, and `capabilities`, do not raise `NotWired`. A value
 equal to the maximum in `settings.py` is allowed. A greater value is past
 it. A profile cannot turn a floor off.
 
+A floor may read `answered_kind`, `answered_at`, `reply_window_open` and
+`person_blocked` with `getattr(proposed, name, None)`. The core reads them from
+storage, over whatever a caller set. None or empty means not known: a floor
+that needs one refuses.
+
+When the platform refuses before anything left and names a time, raise
+`RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. The
+reply waits and every gate is asked again. A reply does not wait more than 24
+hours from its first attempt. A module that refuses before anything left
+because a read failed raises `RefusedBeforeEffect(reason="could_not_tell")`,
+and the work is kept. Bookkeeping after a confirmed send never raises: the
+message left, so record what you can and return `DONE`.
+
 Floors come from the platform's own pages. Write the page and the date in
 the declaration notes. A declaration that records its page and date looks like this:
 
@@ -902,7 +940,8 @@ not listed there either. A table option is not an action; leave it out.
 The sample is
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 A profile that turns a network on must set `governor.circuit.default` and
-`governor.public_approval` in that file. The sample uses `open` and
+`governor.public_approval` in that file, and, when the module has a private
+send action, `governor.private_approval`. The sample uses `open` and
 `required`. The allowed circuit values are `open`, `allowlist` and
 `closed`. The allowed approval values are `none` and `required`. The
 circuit says who may use the agent:
@@ -924,9 +963,10 @@ organisation that wants a smaller circle stores a `Circuit` with
 (`kazmax.modules.governor.ports`: `Circuit`, `CircuitId`, `CircuitMode`,
 `UseKind`; one row for each connected account and each use), then sets the
 mode. Adding a module never changes a circuit setting the organisation
-already has. `governor.public_approval` covers public answers only. It does
-not make a person approve a private message: give that flow
-`approval=FlowApproval.POLICY` when a person must. A channel
+already has. `governor.private_approval` is `none` or `required`. It is the
+same rule for a private reply that `governor.public_approval` is for a public
+one. When it is not set, a private send is refused. A flow may require approval
+in addition; no flow removes it. A channel
 profile does not set them: a channel sends cards under the organisation's
 governor settings, which its network profile or the organisation itself
 sets. A profile
@@ -2186,6 +2226,10 @@ that answers it. `press` is the reviewer's chat app: it decides the card.
 `reply_now` asks the governor; a public reply that needs approval stores the
 waiting run, opens the request once and sends each reviewer's card through the
 connection where that reviewer is linked.
+It works for a public and a private draft, a module's own action included, and
+returns an `EffectResult`, or `ApprovalPending` (with the run id) while a
+person must approve. A refusal after the approval is recorded as the
+`flows.run_refused` event with its reason.
 `runtime.worker.pass_once()` runs one worker pass, which resumes the waiting
 run and sends the reply.
 

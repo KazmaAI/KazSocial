@@ -220,6 +220,16 @@ CODES: dict[str, Code] = {
         'Add FLOORS in kinds.py. A profile cannot turn a floor off.',
         'أضف FLOORS في kinds.py. الملف لا يستطيع إيقاف قاعدة.',
     ),
+    'event_effect': Code(
+        'EVENT_EFFECTS غير صالح.',
+        'Map each event kind of your own prefix, which is not an interaction kind, to an EventEffect.',
+        'اربط كل نوع حدث ببادئة وحدتك، وليس نوع تفاعل، بقيمة من EventEffect.',
+    ),
+    'unblocking_kind': Code(
+        'UNBLOCKING_KINDS يسمي نوعا ليس نوع تفاعل معلنا.',
+        'List only declared interaction kinds: your own, or a shared conversations one.',
+        'اذكر أنواع التفاعل المعلنة فقط: أنواعك أو المشتركة من conversations.',
+    ),
     'is_not_an_interaction_kind': Code(
         'نوع خاص غير معلن كنوع تفاعل.',
         'Declare the kind in INTERACTION_KINDS before inserting it.',
