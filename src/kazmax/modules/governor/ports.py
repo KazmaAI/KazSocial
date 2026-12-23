@@ -115,6 +115,25 @@ class KillScope(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class JudgedAction(ProposedAction):
+    """A proposed action with what storage says about it, as a floor is shown it.
+
+    The core reads these four over whatever a caller set. Empty or None means
+    not stored, or nothing to read: a floor that needs one treats that as no
+    permission. The core passes a plain ``ProposedAction`` when there is nothing
+    to read, so a floor reads them with ``getattr(proposed, name, None)``.
+    """
+
+    #: The registered kind of the interaction being answered, and its time.
+    answered_kind: str = ""
+    answered_at: datetime | None = None
+    #: Whether a free-form private reply is inside the account's window now.
+    reply_window_open: bool | None = None
+    #: Whether the person blocked the account.
+    person_blocked: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ApproverRef:
     kind: ApproverKind
     ref: str  # a role key, a member id, a group name or an org unit id

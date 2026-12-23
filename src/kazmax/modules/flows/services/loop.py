@@ -245,7 +245,11 @@ _GAVE_UP = (
     "تعذّر إرسال الرد المعتمد بعد عدة محاولات.",
 )
 
+_CLOSED_PERSON = "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد."
 _PRIVATE_REFUSAL = {
+    "conversations.person.blocked": (
+        "This person blocked the account. حظر هذا الشخص الحساب."
+    ),
     "flows.send_private": (
         "The private send does not match this person and account. "
         "الإرسال الخاص لا يطابق هذا الشخص وهذا الحساب."
@@ -1895,11 +1899,9 @@ class FlowService:
                     problem, "The private send is not allowed. الإرسال الخاص غير مسموح.",
                 )
         for person_id in _person_ids(record.audience, record.interaction.person_id):
-            if await self._person_closed(ctx, person_id):
-                return (
-                    "This person opted out or is restricted. "
-                    "هذا الشخص أوقف الرسائل أو مقيّد."
-                )
+            closed = await self._person_closed(ctx, person_id)
+            if closed:
+                return _PRIVATE_REFUSAL.get(closed, _CLOSED_PERSON)
         if await self._floors_closed(ctx, record):
             return "A network floor refuses this. قاعدة الشبكة ترفض هذا."
         return None
@@ -1925,7 +1927,11 @@ class FlowService:
             check = getattr(adapter, "check", None)
             if check is None:
                 return True
-            verdicts = tuple(await check(ctx, record.proposed()))
+            proposed = record.proposed()
+            facts = getattr(self._governor, "with_facts", None)
+            if facts is not None:
+                proposed = await facts(ctx, proposed)
+            verdicts = tuple(await check(ctx, proposed))
             declared = network_floors(self._registries, str(record.account.network))
             if declared is None or floor_gap(declared, verdicts, self._registries) is not None:
                 return True
@@ -2221,6 +2227,8 @@ class FlowService:
             raise CouldNotTell("the person") from exc
         if getattr(person, "restricted", False):
             return "conversations.person.restricted"
+        if getattr(person, "blocked_us", False):
+            return "conversations.person.blocked"
         if "never_reply" in tuple(getattr(person, "tags", ()) or ()):
             return "conversations.floor.private_opt_out"
         return None
@@ -2230,8 +2238,7 @@ class FlowService:
         if not policy_id:
             return
         raise PolicyRefused(
-            "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد.",
-            policy_id=policy_id,
+            _PRIVATE_REFUSAL.get(policy_id, _CLOSED_PERSON), policy_id=policy_id,
         )
 
     def _prepare_dispatch(self, record: SendRecord):

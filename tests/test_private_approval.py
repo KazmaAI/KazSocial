@@ -6,12 +6,16 @@ The organisation's ``governor.private_approval`` is read as
 
 from __future__ import annotations
 
+from dataclasses import fields, replace
+from types import SimpleNamespace
+
 import pytest
 
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.flows.ports import ApprovalPending
+from kazmax.modules.governor.ports import JudgedAction
 from kazmax.modules.profiles.services.profiles import change_refusal, load_registered
 from kazmax.modules.storage.ports import CouldNotTell
 
@@ -288,5 +292,116 @@ def test_a_waiting_send_answers_with_a_type_that_is_not_a_result(ready, call) ->
         assert not isinstance(answer, EffectResult) and not hasattr(answer, "outcome")
         assert answer.run_id == (await _run_of(world)).id
         assert world.sender.sent == []
+
+    run(scenario())
+
+
+class _Seen:
+    """Records what each floor was shown."""
+
+    def __init__(self, world) -> None:
+        self.proposals: list = []
+        check = world.sender.check
+
+        async def recording(ctx, proposed):
+            self.proposals.append(proposed)
+            return await check(ctx, proposed)
+
+        world.sender.check = recording
+
+
+def test_the_floors_are_shown_the_stored_facts(ready) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, "facts")
+        await _set(world, "none")
+        seen = _Seen(world)
+        await _send(world)
+        assert seen.proposals
+        stored = await world.store.get_interaction(world.ctx, world.interaction.id)
+        for proposed in seen.proposals:
+            assert proposed.answered_kind == "conversations.mention"
+            assert proposed.answered_at == stored.occurred_at
+            # The matrix account has no window, and nobody blocked it.
+            assert proposed.reply_window_open is True
+            assert proposed.person_blocked is False
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("hours, open_", [(1, True), (-1, False)], ids=["open", "closed"])
+def test_a_timed_window_is_read_from_the_thread(ready, hours, open_) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, f"window-{open_}")
+        await world.ready.migrator.execute(
+            "update conv_threads set reply_window_ends_at = "
+            f"now() + interval '{hours} hour' where id = '{world.conversation_id}'"
+        )
+        await world.ready.migrator.execute(
+            f"update conv_accounts set reply_window = 'timed' where id = '{world.account_id}'"
+        )
+        record = await repair._matrix_record(world)
+        shown = await world.governor.with_facts(world.ctx, record.proposed())
+        assert shown.reply_window_open is open_
+
+    run(scenario())
+
+
+def test_a_caller_cannot_state_a_fact(ready) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, "claimed")
+        record = await repair._matrix_record(world)
+        plain = replace(record.proposed(), interaction_id=None, person_id=None)
+        claimed = JudgedAction(
+            **{item.name: getattr(plain, item.name) for item in fields(plain)},
+            answered_kind="conversations.private_message", reply_window_open=True,
+            person_blocked=False,
+        )
+        shown = await world.governor.with_facts(world.ctx, claimed)
+        assert (shown.answered_kind, shown.answered_at) == ("", None)
+        assert shown.reply_window_open is None and shown.person_blocked is None
+
+    run(scenario())
+
+
+def _blocking(world) -> None:
+    """The store reports that this person blocked the account."""
+    get_person = world.store.get_person
+
+    async def blocked(ctx, person_id):
+        person = await get_person(ctx, person_id)
+        kept = {item.name: getattr(person, item.name) for item in fields(person)}
+        return SimpleNamespace(**{**kept, "blocked_us": True})
+
+    world.store.get_person = blocked
+
+
+def test_nothing_is_sent_to_a_person_who_blocked_the_account(ready) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, "blocked")
+        await _set(world, "none")
+        _blocking(world)
+        with pytest.raises(PolicyRefused) as refused:
+            await _send(world)
+        assert refused.value.policy_id == "conversations.person.blocked"
+        assert world.sender.sent == []
+        record = await repair._matrix_record(world)
+        assert (await world.governor.with_facts(world.ctx, record.proposed())).person_blocked
+
+    run(scenario())
+
+
+def test_an_unread_fact_is_not_a_permission(ready) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, "unread-fact")
+        await _set(world, "none")
+        seen = _Seen(world)
+
+        async def broken(ctx, conversation_id):
+            raise ConnectionError("no answer")
+
+        record = await repair._matrix_record(world)
+        world.store.get_conversation = broken
+        decision = await world.governor.decide(world.ctx, record.proposed())
+        assert decision.unread and seen.proposals == []
 
     run(scenario())

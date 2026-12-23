@@ -607,10 +607,13 @@ store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
 store_sql.get_account<decide.check_quota|conv_accounts
 store_sql.get_account<decide.check_stop_all|conv_accounts
+store_sql.get_account<decide.with_facts|conv_accounts
 store_sql.get_account<host.account_open|conv_accounts
 store_sql.get_account<host.poll|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<loop.match|conv_accounts
+store_sql.get_interaction<decide._stored|conv_interactions
+store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
 store_sql.get_interaction<host._hand|conv_interactions
 store_sql.get_interaction<host._hand|kazmax_read_interaction_text
 store_sql.get_interaction<loop._final_gate|conv_interactions
@@ -622,6 +625,7 @@ store_sql.get_interaction<loop.run|kazmax_read_interaction_text
 store_sql.get_interaction<network._asked|conv_interactions
 store_sql.get_interaction<network._asked|kazmax_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
+store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<dispatch.network_target|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
@@ -713,12 +717,15 @@ store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
 store_sql.get_account<decide.check_quota|conv_accounts
 store_sql.get_account<decide.check_stop_all|conv_accounts
+store_sql.get_account<decide.with_facts|conv_accounts
 store_sql.get_account<host.account_open|conv_accounts
 store_sql.get_account<host.poll|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<loop.match|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._resend_cards|conv_drafts
+store_sql.get_interaction<decide._stored|conv_interactions
+store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
 store_sql.get_interaction<host._hand|conv_interactions
 store_sql.get_interaction<host._hand|kazmax_read_interaction_text
 store_sql.get_interaction<loop.match|conv_interactions
@@ -728,6 +735,7 @@ store_sql.get_interaction<loop.run|kazmax_read_interaction_text
 store_sql.get_interaction<network._check|conv_interactions
 store_sql.get_interaction<network._check|kazmax_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
+store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
 store_sql.get_person<loop._record|conv_people
@@ -754,7 +762,7 @@ decide.check_feature<loop._outward_open|kazmax_profile_read_lock
 decide.check_feature<loop._outward_open|profile_modules
 flow_sql.claim_delivery<loop.slot|flow_runs
 flow_sql.claim_delivery<loop.slot|kazmax_claim_delivery
-flow_sql.finish_waiting<loop._execute_route|flow_runs
+flow_sql.finish_waiting<loop._finish_waiting|flow_runs
 flow_sql.get_flow<loop._waiting_flow|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
@@ -789,9 +797,12 @@ store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
 store_sql.get_account<decide.check_quota|conv_accounts
 store_sql.get_account<decide.check_stop_all|conv_accounts
+store_sql.get_account<decide.with_facts|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._publish_approved|conv_drafts
+store_sql.get_interaction<decide._stored|conv_interactions
+store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
 store_sql.get_interaction<loop._final_gate|conv_interactions
 store_sql.get_interaction<loop._final_gate|kazmax_read_interaction_text
 store_sql.get_interaction<loop._publish_approved|conv_interactions
@@ -799,6 +810,7 @@ store_sql.get_interaction<loop._publish_approved|kazmax_read_interaction_text
 store_sql.get_interaction<network._check|conv_interactions
 store_sql.get_interaction<network._check|kazmax_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
+store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<loop._person_closed|conv_people
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people

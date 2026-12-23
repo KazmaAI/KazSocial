@@ -46,3 +46,23 @@ The finding numbers are those of `examples/line/STUCK.md` on branch `outside-lin
   that type.
 - Callers: nothing in `src/` reads the result of either method. `Host` calls
   only `run`.
+
+## Item 4 (finding 14): floors are shown stored facts
+
+- `governor.ports.JudgedAction` is a `ProposedAction` with `answered_kind`,
+  `answered_at`, `reply_window_open` and `person_blocked`, all defaulted. The
+  governor's `with_facts` reads them from storage over anything a caller set,
+  for the floor step and for the last gate before a send.
+- A fact that is not stored is empty or None. A read that did not happen
+  raises: the floors are not asked and nothing is permitted.
+- It is a subclass, not four fields on `ProposedAction`, because
+  `conversations/ports.py` belongs to another builder and both guides list
+  that class's fields (`tests/test_guide_answers_bluesky.py` holds them to
+  it). With nothing to read, a floor is given the plain proposal, so it reads
+  the facts with `getattr(proposed, name, None)`.
+- A person who blocked the account is refused
+  (`conversations.person.blocked`), read as
+  `getattr(person, "blocked_us", False)` until the inbound branch merges.
+- `tests/test_could_not_tell.py`: the three send tables gained the four reads;
+  the approved table's `finish_waiting` line now names `_finish_waiting`
+  (items 2 and 3 moved that read, and left the table behind them).
