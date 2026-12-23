@@ -10,8 +10,8 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 23 Dec 2026, on branch `combine`, where the parallel builders'
-work is merged. 3,248 tests in 28 independent parts. The catalogue is
+*Last updated 24 Dec 2026, on branch `combine`, where the parallel builders'
+work is merged. 3,521 tests in 28 independent parts. The catalogue is
 2,704 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
@@ -39,6 +39,9 @@ What is merged, each with its own record:
 | `docs/progress-gap-webhook.md` | One way in for a network's webhook, its challenge secret, templates, approvals of several accounts at once |
 | `docs/progress-round4-check.md` | The module check refuses a send before a bad permit is refused, runs a wired intake to its end, and names the failing line |
 | `docs/progress-round4-worker.md` | A hanging platform or organisation holds up no other |
+| `docs/progress-round5-send.md` | Action stop switches, template revisions, and settings asked again at the handoff |
+| `docs/progress-round5-intake.md` | Stale saves, edits, opt-out words, webhook addresses and mismatched threads |
+| `docs/progress-round5-check.md` | The check drives a signed webhook through intake; a runtime role with indirect rights is refused |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
@@ -46,9 +49,16 @@ answered, and no HTTP server is included yet.
 
 The fourth outside review found 23 problems, and the fixes of all 23 are
 merged. An outside developer built a WhatsApp module from the guide alone, and the
-core gaps it showed are closed: see the two `progress-gap` records. Next: the
-fifth proof round (an outside review, and outside modules for Telegram and
-Reddit), then its repairs. No round has been clean yet.
+core gaps it showed are closed: see the two `progress-gap` records.
+
+The fifth outside review found 20 problems, and the fixes of all 20 are
+merged (the three `progress-round5` records). Outside developers built Telegram
+and Reddit modules from the guide alone. Being built now: polling on a schedule,
+a deleted person, opt-out in public, staff cards that lose deleted and edited
+words, quiet hours that hold a reply instead of ending it, and a module whose
+author did not read the platform's terms. Then the project is renamed to
+KazSocial (decision 1), and the sixth proof round runs. No round has been clean
+yet.
 
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
@@ -1368,6 +1378,10 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **24 Dec 2026**, round 5 repairs merged: the send, intake and check sets.
+  Known limits added: a restriction or `never_reply` set by mistake cannot be
+  lifted by anyone; an approval policy edited after its request was opened is
+  not read again; quiet hours that hold end the reply (being repaired).
 - **23 Dec 2026**, the gaps of the outside WhatsApp module: `gap-events` and
   `gap-webhook` merged on `combine`; the second's conversations migrations are
   renumbered `0025` to `0028`.
