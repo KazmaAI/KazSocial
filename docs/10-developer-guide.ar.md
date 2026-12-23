@@ -923,19 +923,36 @@ existing_modules=None, existing_options=None)`. `profiles` هو
 الخدمة تطلب
 `kazmax_tenant_settings_json(<معرّف الجهة>)::text` و
 `kazmax_tenant_option_choices_json(<معرّف الجهة>)::text`. `write(sql)`
-يستلم العبارة؛ تشغيلها خطوتك. ومع قاعدة بيانات، كلاهما معاملة الجهة:
+يستلم العبارة؛ تشغيلها خطوتك. و `add_module` متزامنة: كلتا الدالتين دالة عادية لا `async`، وتنادي
+`query(sql).strip()`. ومع قاعدة بيانات افتح اتصال مالك قاعدة البيانات:
 
-```python
-async def query(sql: str) -> str:
-    async def work(session):
-        return str(await session.fetch_value(sql))
-    return await database.read(ctx, work)
+```python database
+def add_one(owner: str, tenant_id: str, module_id: str) -> None:
+    """Add a module to an organisation that has a profile, as the database's owner."""
+    import json
 
-async def write(sql: str) -> None:
-    async def work(session):
-        await session.execute(sql)
-    await database.transaction(ctx, work)
+    import psycopg
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    modules = find_modules()
+    with psycopg.connect(owner) as connection:  # one transaction for all of it
+
+        def query(sql: str) -> str:
+            value = connection.execute(sql).fetchone()[0]
+            return value if isinstance(value, str) else json.dumps(value)
+
+        add_module(
+            module_id, load_registered(modules), modules, registries_at_start(modules),
+            tenant_id, query, query=query,
+        )
 ```
+
+داخل وقت التشغيل يقرأ المحوّل جداوله ويكتبها بـ `database.read(ctx, work)` و
+`database.transaction(ctx, work)`، و `work` دالة تأخذ الجلسة. وكلتاهما غير
+متزامنة، فليستا ما تأخذه `add_module`.
 
 المثال أدناه يزيّف `query` بنص إعدادات الملف لأنه لا يشغّل SQL. مفتاح
 ضبطته الجهة مسبقا لا يُكتب مرة أخرى،
@@ -2079,7 +2096,8 @@ async def demo(
 للعامل، فتستأنف التشغيل المنتظر وترسل الرد.
 
 لإضافة وحدة إلى مؤسسة لها ملف تعريف، أعط `add_module` دالتي `query` و`write`
-الخاصتين بالمؤسسة: في الاختبار نص إعدادات الملف، ومع قاعدة بيانات معاملتها.
+الخاصتين بالمؤسسة: في الاختبار نص إعدادات الملف، ومع قاعدة بيانات اتصال
+المالك كما في القسم 2.
 والإرسال الموصل يستخدم محول الاتصال، بالعنوان من إعدادات ذلك المحول؛
 والاختبارات تمرر عنوان الحلقة المحلية.
 

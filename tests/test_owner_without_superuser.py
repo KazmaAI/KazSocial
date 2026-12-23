@@ -8,10 +8,12 @@ CREATEROLE, as a managed database hands out.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -162,3 +164,46 @@ def test_a_later_migration_reaches_stored_rows_and_forces_them_again(boss, tmp_p
         await migrator.execute("delete from schema_migrations where version = '9999'")
 
     run(scenario())
+
+
+@pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
+def test_the_printed_add_module_example_runs(boss, guide) -> None:
+    """The guide's own code, run as printed against this database."""
+    text = (_SCRIPT.parents[1] / "docs" / guide).read_text(encoding="utf-8")
+    (block,) = re.findall(r"```python database\n(.*?)```", text, re.DOTALL)
+    scope: dict[str, object] = {"__name__": "guide_example"}
+    exec(block, scope)
+
+    async def ready() -> str:
+        migrator = PostgresMigrator({"dsn_ref": _OWNER, "secrets": boss.vault})
+        started = await start(migrator, migrator)
+        tenants = PostgresTenantStore({
+            "database": PostgresDatabase({"dsn_ref": _OWNER, "secrets": boss.vault}),
+        })
+        slug = "guide-" + uuid4().hex[:8]
+        tenant = await tenants.create_tenant(TenantRequest(
+            name="Guide Co", name_ar="شركة الدليل", slug=slug, kind=TenantKind.COMPANY,
+            owner_email=f"{slug}@boss.example.test",
+        ))
+        profiles = load_registered(started.modules)
+        written: list[str] = []
+        apply_profile(
+            profiles["profiles.company"], profiles, started.modules, started.registries,
+            str(tenant.id), written.append,
+        )
+        await migrator.execute(written[0])
+        return str(tenant.id)
+
+    tenant = run(ready())
+    scope["add_one"](boss.owner, tenant, "i18n")
+
+    async def check() -> None:
+        import psycopg
+
+        async with await psycopg.AsyncConnection.connect(boss.owner) as conn:
+            await conn.execute("select set_config('kazmax.tenant_id', %s, false)", (tenant,))
+            row = await (await conn.execute(
+                "select enabled from profile_modules where module_id = 'i18n'")).fetchone()
+            assert row is not None and row[0] is True
+
+    run(check())

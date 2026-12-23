@@ -1009,20 +1009,38 @@ existing_modules=None, existing_options=None)`. `profiles` is
 returns its text: the service asks for
 `kazmax_tenant_settings_json(<tenant id>)::text` and
 `kazmax_tenant_option_choices_json(<tenant id>)::text`. `write(sql)`
-receives the statement; running it is your step. With a database, both are
-its transaction:
+receives the statement; running it is your step. `add_module` is synchronous:
+both are plain functions, not `async`, and it calls `query(sql).strip()`. With a
+database, open a connection as its owner:
 
-```python
-async def query(sql: str) -> str:
-    async def work(session):
-        return str(await session.fetch_value(sql))
-    return await database.read(ctx, work)
+```python database
+def add_one(owner: str, tenant_id: str, module_id: str) -> None:
+    """Add a module to an organisation that has a profile, as the database's owner."""
+    import json
 
-async def write(sql: str) -> None:
-    async def work(session):
-        await session.execute(sql)
-    await database.transaction(ctx, work)
+    import psycopg
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    modules = find_modules()
+    with psycopg.connect(owner) as connection:  # one transaction for all of it
+
+        def query(sql: str) -> str:
+            value = connection.execute(sql).fetchone()[0]
+            return value if isinstance(value, str) else json.dumps(value)
+
+        add_module(
+            module_id, load_registered(modules), modules, registries_at_start(modules),
+            tenant_id, query, query=query,
+        )
 ```
+
+Inside the runtime, an adapter reads and writes its own tables with
+`database.read(ctx, work)` and `database.transaction(ctx, work)`, where `work`
+takes the session. Both are asynchronous, so they are not what `add_module`
+takes.
 
 The example below fakes `query` with the profile's settings text because it
 runs no SQL. A key the organisation
@@ -2237,7 +2255,7 @@ run and sends the reply.
 
 To add a module to an organisation that has a profile, give `add_module` the
 organisation's own `query` and `write`: in a test, the profile's settings
-text; with a database, its transaction. A wired send uses the connection's
+text; with a database, the owner's connection, as in section 2. A wired send uses the connection's
 adapter, with the URL from that adapter's config; tests pass a loopback URL.
 
 ### From an empty database to one approved reply
