@@ -1332,7 +1332,15 @@ class FlowService:
         except Exception as exc:
             if not could_not_tell(exc):
                 raise
-            logger.warning("An approval completion could not be read: %s", type(exc).__name__)
+            if isinstance(exc, NotYet):
+                # Expected: a platform said when. Nothing is wrong or lost.
+                logger.info("An approved send waits and is tried again when it may go.")
+            else:
+                logger.warning(
+                    "An approval completion could not be read (%s). The reply stays "
+                    "approved and is tried again. If this repeats, check the database.",
+                    type(exc).__name__,
+                )
             await self._defer_completion(
                 ctx, database, event["id"], getattr(exc, "not_before", None),
             )
@@ -1363,7 +1371,10 @@ class FlowService:
         try:
             await database.transaction(ctx, work)
         except Exception as exc:
-            logger.warning("Executions were not recorded: %s", type(exc).__name__)
+            logger.warning(
+                "Executions were not recorded (%s). Sent replies may show their approval "
+                "as not sent until a later pass records them.", type(exc).__name__,
+            )
 
     async def _cards_of(self, ctx: Context, waiting_runs) -> int:
         """One account's unsent cards, oldest first. Counts as no completion."""
@@ -1888,7 +1899,12 @@ class FlowService:
         try:
             await self._approvals.mark_sent(ctx, request_id)
         except Exception as exc:
-            logger.warning("An execution was not recorded: %s", type(exc).__name__)
+            logger.warning(
+                "An execution was not recorded (%s). The message was sent; approval "
+                "request %s still shows it as not sent. The worker records it on a later "
+                "pass. If it stays so, compare the request with the effect journal.",
+                type(exc).__name__, request_id,
+            )
 
     async def _effect_status(self, ctx, key: str):
         database = flow_sql._db(self._store)

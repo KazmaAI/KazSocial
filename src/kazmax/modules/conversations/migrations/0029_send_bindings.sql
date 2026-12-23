@@ -78,3 +78,13 @@ create or replace function kazmax_template_send_allowed(
           and body <> ''
           and body = p_text);
 $$;
+
+-- The revision of the words one draft version was written from.
+create function kazmax_draft_source_revision(p_tenant uuid, p_draft uuid, p_version integer)
+    returns integer
+    language sql
+    stable
+    as $$
+    select coalesce(source_revision, 0) from conv_draft_versions
+    where tenant_id = p_tenant and draft_id = p_draft and number = p_version;
+$$;

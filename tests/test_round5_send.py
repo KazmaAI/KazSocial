@@ -3,7 +3,9 @@ the handoff."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -12,9 +14,11 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import (
     ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
 )
-from kazmax.kernel.ids import TenantId
+from kazmax.kernel.ids import TenantId, new_id
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.conversations.ports import TemplateStatus
+from kazmax.modules.conversations.ports import (
+    Draft, DraftId, DraftState, DraftVersion, TemplateStatus,
+)
 from kazmax.modules.governor.ports import KillScope
 
 import test_gap_templates as templates
@@ -296,5 +300,65 @@ def test_the_database_keeps_a_recorded_wording(ready, change) -> None:  # noqa: 
             await world.ready.migrator.execute(
                 f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
                 f"update conv_message_templates set {change} where id = '{where}';")
+
+    run(scenario())
+
+
+# -- Telegram module item 12: an execution that was not recorded -------------
+
+async def _edited(world) -> None:
+    """The person edited their message, and the reply was drafted again."""
+    await world.ready.migrator.execute(
+        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+        f"update conv_interactions set revision = 1 where id = '{world.interaction.id}';\n"
+        "reset kazmax.tenant_id;")
+    world.interaction = await world.store.get_interaction(world.ctx, world.interaction.id)
+    now = datetime.now(timezone.utc)
+    draft = Draft(
+        id=DraftId(new_id()), account_id=world.account_id, action=world.action,
+        state=DraftState.DRAFTING, created_at=now, in_reply_to=world.interaction.id,
+        conversation_id=world.conversation_id,
+    )
+    await world.store.create_draft(world.ctx, draft, DraftVersion(
+        id=new_id(), draft_id=draft.id, number=1, text="Second wording.", language="en",
+        written_at=now, by_agent=True,
+    ))
+    world.draft_id = draft.id
+
+
+@pytest.mark.parametrize("name", ["public-reply", "private-reply"])
+def test_an_approved_reply_to_an_edited_message_is_recorded_sent(ready, caplog, name) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, name, f"edited-{name}")
+        await _edited(world)
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        await private._approve_and_resume(world)
+        assert world.sender.sent == ["Second wording."]
+        (request,) = world.desk.requests
+        assert await world.ready.migrator.fetch_text(
+            f"select executed_at is not null from approval_requests where id = '{request}'",
+        ) == "t"
+        assert "was not recorded" not in caplog.text
+
+    run(scenario())
+
+
+def test_a_send_that_waits_for_the_platform_is_not_reported_unread(ready, caplog) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, "public-reply", "waits")
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+
+        async def later(ctx, permit, account_id, in_reply_to, content):
+            refused = RefusedBeforeEffect("Slow down. تمهّل.", reason="rate_limited")
+            refused.not_before = datetime.now(timezone.utc) + timedelta(minutes=2)
+            raise refused
+
+        world.sender.reply = later
+        caplog.set_level(logging.INFO)
+        await private._approve_and_resume(world)
+        said = [r for r in caplog.records if "completion" in r.getMessage()
+                or "approved send" in r.getMessage().lower()]
+        assert said and all(r.levelno < logging.WARNING for r in said)
+        assert "could not be read" not in caplog.text
 
     run(scenario())
