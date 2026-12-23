@@ -1578,7 +1578,10 @@ async def claim_intake_work(
             "update conv_intake_work as work set status = 'claimed', "
             "claimed_at = clock_timestamp(), claim_token = %s, "
             "claim_expires_at = clock_timestamp() + make_interval(secs => %s), "
-            "next_attempt_at = null, again = false where work.id = ("
+            "next_attempt_at = null, again = false, claimed_revision = ("
+            "select i.revision from conv_interactions i "
+            "where i.tenant_id = work.tenant_id and i.id = work.interaction_id) "
+            "where work.id = ("
             "select id from conv_intake_work where tenant_id = %s and account_id = %s "
             "and ((status = 'pending' and (next_attempt_at is null "
             "or next_attempt_at <= clock_timestamp())) "
@@ -1622,9 +1625,14 @@ async def renew_intake_work(adapter, ctx, claim: IntakeClaim, *, lease_s: float 
 
 
 async def finish_intake_work(adapter, ctx, claim: IntakeClaim) -> bool:
-    """Mark the claimed row done, only while this token holds it."""
+    """Mark the claimed row done, only while this token holds it, and release its text."""
 
     async def work(session):
+        # The message first, then its work: the order an edit takes them in.
+        await session.execute(
+            "select 1 from conv_interactions where tenant_id = %s and id = %s for update",
+            (ctx.tenant_id, claim.interaction_id),
+        )
         row = await session.fetch_one(
             # Edited while it was claimed: it runs again, now that nothing runs.
             "update conv_intake_work set status = case when again then 'pending' "
@@ -1634,6 +1642,12 @@ async def finish_intake_work(adapter, ctx, claim: IntakeClaim) -> bool:
             "and status = 'claimed' returning id",
             (ctx.tenant_id, claim.interaction_id, claim.token),
         )
+        if row is not None:
+            # Kept when the words were edited meanwhile and are still to be answered.
+            await session.execute(
+                "select kazmax_release_interaction_text(%s, %s)",
+                (ctx.tenant_id, claim.interaction_id),
+            )
         return row is not None
 
     return await _db(adapter).transaction(ctx, work)

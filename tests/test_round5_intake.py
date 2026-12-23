@@ -9,6 +9,7 @@ import pytest
 
 import test_gap_events as events
 import test_inbound_events as inbound
+from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
     AccountStatus,
@@ -195,5 +196,73 @@ def test_a_private_token_is_not_kept_on_a_public_message_of_the_same_id(ready) -
         assert await ready.migrator.fetch_text(
             "select count(*)::text from conv_reply_tokens "
             f"where account_id = '{world.account.id}'") == "0"
+
+    run(body())
+
+
+# -- 7: finishing the old words does not erase the new ones --------------------
+
+
+def _private_edit(external: str, text: str):
+    return replace(events._private(external, text), edited_at=datetime.now(timezone.utc))
+
+
+@pytest.mark.parametrize("ending", ["done", "refused"])
+def test_the_old_workers_cleanup_keeps_the_edited_words(ready, ending) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+
+        class Flows:
+            seen: list[str] = []
+
+            async def run(self, ctx, interaction_id):
+                self.seen.append((await world.store.get_interaction(ctx, interaction_id)).text)
+                if len(self.seen) == 1:
+                    await inbound._deliver(world, _private_edit("dm1", "new words"))
+                    # A flow releases what it has answered or refused.
+                    await world.store.release_interaction_text(ctx, interaction_id)
+                    if ending == "refused":
+                        raise PolicyRefused("No.", policy_id="made.no")
+
+            async def _runs_for_interaction(self, ctx, interaction_id):
+                return []
+
+        world.host._flows = flows = Flows()
+        await inbound._deliver(world, events._private("dm1", "old words"))
+        await inbound._drain(world)
+        # The same drain takes the edited work up again and reads the new words.
+        assert flows.seen == ["old words", "new words"]
+        # Answered now: the temporary text goes, as before.
+        assert await _all_text(ready, world) == "private:"
+
+    run(body())
+
+
+def test_a_release_between_the_edit_and_the_next_claim_keeps_the_new_words(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, events._private("dm1", "old words"))
+        claim = await world.store.claim_intake_work(world.ctx, world.account.id, ())
+        assert await world.store.finish_intake_work(world.ctx, claim)
+        await inbound._deliver(world, _private_edit("dm1", "new words"))
+        item = await world.store.interaction_by_external_id(world.ctx, world.account.id, "dm1")
+        # An approval of the old words is refused only now.
+        await world.store.release_interaction_text(world.ctx, item.id)
+        assert await _all_text(ready, world) == "private:new words"
+
+    run(body())
+
+
+def test_a_worker_that_lost_its_claim_releases_nothing(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, events._private("dm1", "words"))
+        first = await world.store.claim_intake_work(
+            world.ctx, world.account.id, (), lease_s=0.0)
+        second = await world.store.claim_intake_work(world.ctx, world.account.id, ())
+        assert not await world.store.finish_intake_work(world.ctx, first)
+        assert await _all_text(ready, world) == "private:words"
+        assert await world.store.finish_intake_work(world.ctx, second)
+        assert await _all_text(ready, world) == "private:"
 
     run(body())

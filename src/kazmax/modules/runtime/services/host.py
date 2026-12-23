@@ -618,7 +618,6 @@ class Host:
                     await self._give_back(ctx, claim, error=type(exc).__name__, keep=True)
                     skipped.add(interaction_id)
                     continue
-                await self._conversations.release_interaction_text(ctx, interaction_id)
                 await self._conversations.finish_intake_work(ctx, claim)
                 continue
             except KillSwitchEngaged:
@@ -646,7 +645,6 @@ class Host:
             if lost.is_set():
                 skipped.add(interaction_id)
                 continue
-            await self._conversations.release_interaction_text(ctx, interaction_id)
             if not await self._conversations.finish_intake_work(ctx, claim):
                 # The token no longer held: the other worker owns the outcome.
                 skipped.add(interaction_id)

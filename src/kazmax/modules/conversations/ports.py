@@ -1194,7 +1194,9 @@ class ConversationStorePort(Port):
         """Clear one interaction's text unless consent to keep it is valid.
 
         An expiry alone does not keep the text. Flows ask for this when a
-        reply is handled or refused, and a dismissal asks for it too.
+        reply is handled or refused, and a dismissal asks for it too. Words
+        that were edited and are still to be answered are kept until their
+        work ends or their expiry passes.
         """
 
     @abstractmethod
@@ -1257,6 +1259,10 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def finish_intake_work(self, ctx: Context, claim: IntakeClaim) -> bool:
         """Mark claimed work done. Only the holder of the token can.
+
+        In the same transaction the temporary private text is released, as
+        :meth:`release_interaction_text` does it: never for a token that no
+        longer matches, and never for words edited since the claim.
 
         False when the token no longer matches: a slow worker cannot complete
         over the worker that claimed the row after its lease ended.

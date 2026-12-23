@@ -611,6 +611,8 @@ store_sql.advance_intake<host._keep|profile_modules
 store_sql.claim_intake_work<host.drain|conv_intake_work
 store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_intake_work
+store_sql.finish_intake_work<host.drain|conv_interactions
+store_sql.finish_intake_work<host.drain|kazmax_release_interaction_text
 store_sql.get_account<decide._issue_permit|conv_accounts
 store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
@@ -644,7 +646,6 @@ store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.record_publication<loop.act|conv_drafts
-store_sql.release_interaction_text<host.drain|kazmax_release_interaction_text
 store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
 store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
@@ -730,6 +731,8 @@ store_sql.advance_intake<host._keep|profile_modules
 store_sql.claim_intake_work<host.drain|conv_intake_work
 store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_intake_work
+store_sql.finish_intake_work<host.drain|conv_interactions
+store_sql.finish_intake_work<host.drain|kazmax_release_interaction_text
 store_sql.get_account<composition.desk_for|conv_accounts
 store_sql.get_account<decide._open_request|conv_accounts
 store_sql.get_account<decide.check_feature|conv_accounts
@@ -761,7 +764,6 @@ store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
-store_sql.release_interaction_text<host.drain|kazmax_release_interaction_text
 store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
 store_sql.versions<loop._record|conv_draft_versions
 store_sql.versions<loop._resend_cards|conv_draft_versions
