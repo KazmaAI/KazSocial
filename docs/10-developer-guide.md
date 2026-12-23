@@ -82,7 +82,9 @@ python scripts/new_module.py --taken
 `river` is the platform name. `--title-ar` is required. The command
 refuses a title that has no Arabic letter. A network's prefix defaults to
 `river.`. A channel copy's prefix defaults to `riverch.`, so the two do not
-overlap. Every id you register must start with your prefix. The command
+overlap. The module id is the prefix and the kind (`riverch.channel`), and
+its tables start with the prefix too (`riverch_chats`); `--prefix` changes
+both. Every id you register must start with your prefix. The command
 copies the starter and replaces every sample name where it is a whole
 token: `PlacePort`, every class name that holds `Place` (such as
 `SimulatedPlaceNetwork`), `place_`, `place.`, and the bare word `place` in a

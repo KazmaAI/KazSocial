@@ -336,3 +336,51 @@ def test_a_one_row_table_for_each_organisation_passes(tmp_path: Path) -> None:
     )
     out = done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace")
     assert done.returncode == 0 and "No problems." in out, out[-4000:]
+
+
+# -- finding 18: one derived id and table prefix --------------------------------
+
+
+def _new_module():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "new_module.py"
+    spec = importlib.util.spec_from_file_location("kx_r5_new_module", path)
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+def test_a_channel_installs_beside_a_network_of_the_same_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from kazmax.kernel.manifest import load_manifest
+
+    script = _new_module()
+    network = tmp_path / "network"
+    script.fill("network", "estuary", network, title_ar="مصب")
+    info = tmp_path / "site" / "kazmax_estuary_network-0.1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: kazmax-estuary-network\nVersion: 0.1.0\n", encoding="utf-8")
+    (info / "entry_points.txt").write_text(
+        "[kazmax.modules]\nestuary.network = kazmax_estuary_network\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(network))
+    monkeypatch.syspath_prepend(str(info.parent))
+    channel = tmp_path / "channel"
+    script.fill("channel", "estuary", channel, title_ar="مصب")
+    first = load_manifest(network / "kazmax_estuary_network" / "module.toml")
+    second = load_manifest(channel / "kazmax_estuary_channel" / "module.toml")
+    assert (first.id, tuple(first.table_prefixes)) == ("estuary.network", ("estuary_",))
+    assert (second.id, tuple(second.table_prefixes)) == ("estuarych.channel", ("estuarych_",))
+    sql = next((channel / "kazmax_estuary_channel" / "migrations").glob("*.sql"))
+    assert "create table estuarych_chats" in sql.read_text(encoding="utf-8")
+
+
+def test_the_collision_check_reads_the_id_that_is_written(monkeypatch) -> None:
+    script = _new_module()
+    taken = [("estuarych.channel", "installed", type("M", (), {
+        "prefixes": ("other.",), "table_prefixes": ()})())]
+    monkeypatch.setattr(script, "_taken", lambda: taken)
+    with pytest.raises(SystemExit):
+        script._check_free("channel", "estuary", "estuarych.")

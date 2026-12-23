@@ -85,3 +85,13 @@ Looked at: the reassignment and the write for another organisation (row security
 refuses both before any key is checked; no change). The text rule
 `tenant_id uuid not null` still has to be written, as the guide says, also on a
 primary key.
+
+## 18. The generator checked one module id and wrote another
+
+Holds: the id (prefix and kind) and the table prefix (from the prefix) are
+derived once and used by the collision check, the manifest, the entry point and
+the migrations. A channel copy's tables start with `<name>ch_`.
+
+Looked at: every `place`/`desk` replacement in `_rewrite`. Package and folder
+names stay `kazmax_<name>_<kind>`, which differ by kind; the network's SQL
+functions keep the name and the channel starter has none.

@@ -62,6 +62,20 @@ def _default_prefix(kind: str, name: str) -> str:
     return f"{name}."
 
 
+def _table_prefix(prefix: str) -> str:
+    """The table prefix of a module whose id prefix is *prefix*.
+
+    The module id (the prefix and the kind), the collision check, the manifest
+    and the migrations all use what these two say.
+    """
+    table = prefix.replace(".", "_")
+    if _TABLE_PREFIX.fullmatch(table) is None:
+        _fail(
+            f"the prefix {prefix} does not make a valid table prefix. "
+            f"البادئة {prefix} لا تعطي بادئة جداول صالحة.")
+    return table
+
+
 def _check_name(name: str) -> None:
     if name in _RESERVED or _NAME.fullmatch(name) is None:
         _fail(
@@ -122,7 +136,7 @@ def _rewrite(
     )
     text = text.replace(f"kazmax-{token}-", f"kazmax-{name}-")
     text = text.replace(f"kazmax_{token}_", f"kazmax_{name}_")
-    text = re.sub(rf"(?<![A-Za-z0-9]){token}_", f"{name}_", text)
+    text = re.sub(rf"(?<![A-Za-z0-9_]){token}_", _table_prefix(prefix), text)
     text = re.sub(rf"(?<![A-Za-z0-9]){token}\.", prefix, text)
     text = re.sub(
         rf"(?<![A-Za-z0-9_-]){token}(?![A-Za-z0-9_-])",
@@ -170,12 +184,13 @@ def _taken() -> list[tuple[str, str, object]]:
 
 def _check_free(kind: str, name: str, prefix: str) -> None:
     """Refuse a copy whose id, prefix or table prefix another module owns."""
-    wanted = f"{name}.{kind}"
+    wanted = prefix + kind
+    tables = _table_prefix(prefix)
     for module_id, where, manifest in _taken():
         clash = [f"id {wanted}"] if module_id == wanted else []
         for label, mine, theirs in (
             ("prefix", prefix, manifest.prefixes),
-            ("table prefix", f"{name}_", manifest.table_prefixes),
+            ("table prefix", tables, manifest.table_prefixes),
         ):
             clash += [
                 f"{label} {mine}" for owned in theirs
