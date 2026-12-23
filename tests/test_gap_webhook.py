@@ -17,7 +17,12 @@ from types import SimpleNamespace
 import pytest
 
 from kazmax.kernel.errors import PolicyRefused
-from kazmax.modules.conversations.ports import AccountStatus, ReceivedInteraction, webhook_secret
+from kazmax.modules.conversations.ports import (
+    AccountStatus,
+    ReceivedInteraction,
+    challenge_secret,
+    webhook_secret,
+)
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.security.ports import SecretValue
 from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
@@ -39,6 +44,10 @@ class _Platform(inbound._Net):
         return hmac.compare_digest(headers.get("x-made", ""), expected)
 
     async def accept_challenge(self, query):
+        token = challenge_secret(self.config)
+        if "token" in query:
+            if not token or not hmac.compare_digest(query["token"], token):
+                return None
         return query.get("challenge")
 
     async def receive(self, headers, body):
@@ -254,6 +263,61 @@ def test_a_network_that_polls_has_no_address(ready) -> None:
         world.host._registry.mode = "polling"
         with pytest.raises(PolicyRefused):
             await world.host.open_webhook(world.ctx, world.accounts["one"].id)
+
+    run(body())
+
+
+async def _with_token(world, external: str, token: str):
+    """Give the account a verify token of its own, in the vault."""
+    ref = await world.adapter.config["secrets"].put(
+        world.ctx, f"token-{external}", SecretValue(token), purpose="webhook")
+    await world.store.save_account(
+        world.ctx, replace(world.accounts[external], webhook_challenge_ref=ref.id))
+    return ref
+
+
+async def _ask(world, key: str, token: str) -> int:
+    query = {"token": token, "challenge": "made-echo"}
+    return (await world.host.receive_webhook(key, "GET", query, {}, b"")).status
+
+
+def test_a_challenge_is_compared_with_the_accounts_own_secret(ready, caplog) -> None:
+    async def body() -> None:
+        world = await _platform(ready, ("one", "made-app"), ("two", "made-app"))
+        key = await _address(world, "one", "two")
+        # No secret stored: nothing matches, an empty token and a config value included.
+        world.adapter.config["secret"] = "made-setting"
+        world.adapter.config["challenge_secret"] = "made-setting"
+        assert await _ask(world, key, "made-setting") == 401
+        assert await _ask(world, key, "") == 401
+        ref = await _with_token(world, "one", "made-token-one")
+        await _with_token(world, "two", "made-token-two")
+        assert await _ask(world, key, "made-token-one") == 200
+        assert await _ask(world, key, "made-token-two") == 200
+        assert await _ask(world, key, "made-token-three") == 401
+        # Saving the account without a reference keeps the stored one.
+        await world.store.save_account(world.ctx, world.accounts["one"])
+        assert await _ask(world, key, "made-token-one") == 200
+        await world.adapter.config["secrets"].rotate(
+            world.ctx, ref, SecretValue("made-token-rotated"))
+        assert await _ask(world, key, "made-token-rotated") == 200
+        assert await _ask(world, key, "made-token-one") == 200
+        assert "made-token" not in caplog.text
+
+    run(body())
+
+
+def test_a_challenge_secret_that_cannot_be_read_is_asked_again(ready, monkeypatch) -> None:
+    async def body() -> None:
+        world = await _platform(ready, ("one", "made-app"))
+        key = await _address(world, "one")
+        await _with_token(world, "one", "made-token")
+
+        async def fails(*args, **kwargs):
+            raise OSError("the vault is away")
+
+        monkeypatch.setattr(world.adapter.config["secrets"], "resolve_accepted", fails)
+        assert await _ask(world, key, "made-token") == 503
 
     run(body())
 

@@ -557,6 +557,14 @@ async def network_webhook(runtime, key, method, query, headers, body):
 الترويسات إلى محولك بأحرف صغيرة عبر هذا النداء. والجهة الموقوفة تُجاب بـ 401،
 كما في قناة الموظفين.
 
+**سر التحدي.** المنصة التي ترسل رمز تحقق مع تحديها تُقارن بسر يخص الحساب:
+ضعه في الخزنة واحفظ الحساب مع `webhook_challenge_ref`، وهو معرّف السر. في
+`accept_challenge` اقرأه بـ `challenge_secret(self.config)` (من
+`kazmax.modules.conversations.ports`)، وقارن بـ `hmac.compare_digest`، وأعد
+None إن كان فارغا أو لم يطابق. ليس إعدادا ولا قيمة في `module_config` أبدا.
+والمنصة التي يُجاب تحديها بتوقيع الاستعلام تقرأ هناك `webhook_secret(self.config)`
+كما يفعل `verify_webhook`.
+
 **رموز الرد.** عيّن `reply_token` و`reply_token_expires_at` على التفاعل في
 `receive`. عند الإرسال الذي يرد على تلك الرسالة تكون `content.reply_token.state`
 إحدى: `ready` (استعمل `value` مرة واحدة) أو `expired` أو `spent` أو `none`؛ وفي

@@ -10,7 +10,9 @@ secret signed the body.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import itertools
 import logging
 import secrets
 from collections.abc import Mapping
@@ -19,7 +21,7 @@ from uuid import UUID
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.kernel.ids import new_id
-from kazmax.modules.conversations.ports import verifying_with
+from kazmax.modules.conversations.ports import answering_with, verifying_with
 from kazmax.modules.runtime.ports import NetworkWebhookReply
 from kazmax.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell
 
@@ -134,23 +136,29 @@ async def _receive(host, key, method, query, headers, body) -> NetworkWebhookRep
 
 
 async def _challenge(host, ctx, adapter, accounts, query) -> NetworkWebhookReply:
+    unread = False
     for account in accounts:
         if not await host._operational(ctx, account):
             continue
-        signing = (None,)
-        if account.webhook_secret_ref is not None:
-            signing = await host._webhook_secrets(ctx, account, adapter)
-        for secret in signing:
-            if secret is None:
+        try:
+            signing = (None,) if account.webhook_secret_ref is None else (
+                await host._webhook_secrets(ctx, account.webhook_secret_ref, adapter))
+            asked = ("",) if account.webhook_challenge_ref is None else (
+                await host._webhook_secrets(ctx, account.webhook_challenge_ref, adapter))
+        except CouldNotTell:
+            unread = True
+            continue
+        for secret, token in itertools.product(signing, asked):
+            signed = contextlib.nullcontext() if secret is None else verifying_with(secret)
+            with signed, answering_with(token):
                 echo = await adapter.accept_challenge(dict(query))
-            else:
-                with verifying_with(secret):
-                    echo = await adapter.accept_challenge(dict(query))
             if echo is not None:
                 return NetworkWebhookReply(
                     status=200, body=str(echo).encode(),
                     headers={"content-type": "text/plain; charset=utf-8"},
                 )
+    if unread:
+        raise CouldNotTell("the challenge's secret")
     return _REFUSED
 
 

@@ -618,6 +618,15 @@ counted in `reply.dropped`; it never costs the others. Header names reach your
 adapter in lower case through this call. An organisation that is suspended is
 answered 401, as for a staff channel.
 
+**The challenge's secret.** A platform that sends a verify token with its
+challenge is compared with a secret of the account: put it in the vault and save
+the account with `webhook_challenge_ref`, the secret's id. In `accept_challenge`
+read it with `challenge_secret(self.config)` (from
+`kazmax.modules.conversations.ports`), compare with `hmac.compare_digest`, and
+return None when it is empty or does not match. It is never a setting or a
+`module_config` value. A platform whose challenge is answered by signing the
+query reads `webhook_secret(self.config)` there, as `verify_webhook` does.
+
 **Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
 interaction in `receive`. At a send that answers that message,
 `content.reply_token.state` is `ready` (use `value` once), `expired`, `spent`

@@ -19,3 +19,15 @@ that is in force (storage 0007 replaces it). The assertion is the same.
 **Not done.** No web server. An organisation that is suspended is answered 401,
 as a staff channel's is, so a platform may stop delivering and its deletions
 made meanwhile are not reported again by this path.
+
+## C. A challenge had no secret to compare with
+
+**What was wrong.** `accept_challenge(query)` had nothing but the query, so a
+verify token could only go in `module_config`, which is not a vault.
+
+**What holds now.** `conv_accounts.webhook_challenge_ref` names the account's
+secret. The core hands it to the one `accept_challenge` call, read with
+`challenge_secret(config)`; there is no fallback to configuration. A rotated
+secret's previous value is accepted as the signing secret's is.
+
+**Not done.** The shipped platform stubs still return None.

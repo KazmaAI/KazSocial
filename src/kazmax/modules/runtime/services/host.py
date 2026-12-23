@@ -173,13 +173,13 @@ class Host:
         """
         if account.webhook_secret_ref is None:
             return await adapter.verify_webhook(headers, body)
-        for secret in await self._webhook_secrets(ctx, account, adapter):
+        for secret in await self._webhook_secrets(ctx, account.webhook_secret_ref, adapter):
             with verifying_with(secret):
                 if await adapter.verify_webhook(headers, body) is True:
                     return True
         return False
 
-    async def _webhook_secrets(self, ctx, account, adapter) -> tuple[str, ...]:
+    async def _webhook_secrets(self, ctx, secret_ref, adapter) -> tuple[str, ...]:
         """Read now, and kept by nobody: a rotation needs no restart.
 
         A secret that cannot be read is not a forged delivery. It raises, so
@@ -187,7 +187,7 @@ class Host:
         """
         vault = getattr(adapter, "config", {}).get("secrets")
         try:
-            ref = SecretRef(SecretRefId(account.webhook_secret_ref))
+            ref = SecretRef(SecretRefId(secret_ref))
             accepted = getattr(vault, "resolve_accepted", None)
             values = (
                 await accepted(ctx, ref) if accepted is not None

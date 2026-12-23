@@ -257,6 +257,9 @@ class ConnectedAccount:
     #: The vault reference of this account's webhook signing secret. Saving an
     #: account without one keeps the stored one.
     webhook_secret_ref: UUID | None = None
+    #: The vault reference of the secret this account's webhook challenge is
+    #: compared with (a verify token). Saving without one keeps the stored one.
+    webhook_challenge_ref: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1236,6 +1239,30 @@ def verifying_with(secret: str) -> Iterator[None]:
         _WEBHOOK_SECRET.reset(token)
 
 
+_CHALLENGE_SECRET: ContextVar[str] = ContextVar("kazmax_challenge_secret", default="")
+
+
+def challenge_secret(config: Mapping[str, object]) -> str:
+    """The secret a webhook challenge is compared with; ``accept_challenge`` reads it here.
+
+    It is the connected account's ``webhook_challenge_ref``, inside that one
+    call and nowhere else, and empty when the account stores none. There is no
+    fallback to *config*: it is never a setting. An empty one matches nothing.
+    """
+    del config
+    return _CHALLENGE_SECRET.get()
+
+
+@contextmanager
+def answering_with(secret: str) -> Iterator[None]:
+    """For the caller of ``accept_challenge``: the account's challenge secret."""
+    token = _CHALLENGE_SECRET.set(secret)
+    try:
+        yield
+    finally:
+        _CHALLENGE_SECRET.reset(token)
+
+
 class NetworkPort(Port):
     """The contract every public network implements.
 
@@ -1304,7 +1331,9 @@ class NetworkPort(Port):
     async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
         """Echo a subscription challenge, or None when the request is not one.
 
-        Runs before the organisation is known. The echo is computed from the query.
+        The echo is computed from the query. A platform that sends a verify token
+        is compared with :func:`challenge_secret`, the account's own; an empty
+        one never matches. A signed echo uses :func:`webhook_secret`.
         """
 
     @pure
