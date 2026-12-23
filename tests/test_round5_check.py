@@ -5,10 +5,14 @@ Made-up words only.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+import test_outside_conformance as outside
 from test_setup_calls import ready  # noqa: F401 - the fixture
 from test_start import run
 
@@ -101,3 +105,103 @@ def test_a_role_in_a_harmless_group_is_prepared(ready) -> None:
         await prepare_runtime_role(ready.migrator, name, "made-up-pass")
 
     run(scenario())
+
+
+# -- findings 14 and 15: the signed webhook goes through the real intake --------
+
+_SECRET = "made-up-hook-secret"
+_BODY = b'{"id": "made-up-1"}'
+
+#: Read where production gives it.
+_ACCOUNT_SECRET = (
+    "        from kazmax.modules.conversations.ports import webhook_secret\n"
+    "        secret = webhook_secret(self.config)\n"
+)
+#: Read the setting, which ignores every account's own secret.
+_CONFIG_SECRET = '        secret = str(self.config.get("secret") or "")\n'
+
+
+def _hooked(
+    tmp_path: Path, package: str, *, secret: str = _ACCOUNT_SECRET, account: str = "harbour-account",
+    network: str = "sample.network", kind: str = "sample.private_note", external: str = "made-up-1",
+    said: str | None = "harbour-account", items: str = "",
+) -> list:
+    """The problems of a webhook network whose intake reports what is given here."""
+    from kazmax.testing.network import problems
+
+    outside._network(tmp_path, package, webhook=True)
+    outside._wire_methods(tmp_path, package, ("verify_webhook", "receive"))
+    offered = hmac.new(_SECRET.encode(), _BODY, hashlib.sha256).hexdigest()
+    (tmp_path / package / "fixtures.py").write_text(
+        "SIGNED_WEBHOOK = {\n"
+        f"    'secret': {_SECRET!r},\n"
+        f"    'body': {_BODY!r},\n"
+        f"    'headers': {{'x-made-up': {offered!r}}},\n"
+        "    'no_timestamp': 'https://docs.example.test/webhooks',\n"
+        "    'external_id': 'made-up-1',\n"
+        + (f"    'external_account_id': {said!r},\n" if said else "")
+        + "}\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    text = text.replace(
+        "    async def verify_webhook(self, headers, body):\n        return False\n",
+        "    async def verify_webhook(self, headers, body):\n"
+        "        import hashlib\n"
+        "        import hmac\n"
+        + secret
+        + "        if not secret:\n"
+        "            return False\n"
+        "        mine = hmac.new(secret.encode(), bytes(body), hashlib.sha256).hexdigest()\n"
+        "        return hmac.compare_digest(mine, str(headers.get('x-made-up') or ''))\n",
+    )
+    text = text.replace(
+        "    async def receive(self, headers, body):\n        return ()\n",
+        "    async def receive(self, headers, body):\n"
+        "        import json\n"
+        "        from datetime import datetime, timezone\n"
+        "        from kazmax.modules.conversations.ports import (\n"
+        "            NetworkId, ReceivedInteraction, Visibility,\n"
+        "        )\n"
+        "        try:\n"
+        "            found = json.loads(bytes(body).decode())['id']\n"
+        "        except (ValueError, KeyError, TypeError, RecursionError):\n"
+        "            return ()\n"
+        "        if found != 'made-up-1':\n"
+        "            return ()\n"
+        + (items or (
+            "        return (ReceivedInteraction(\n"
+            f"            network=NetworkId({network!r}), external_account_id={account!r},\n"
+            f"            kind={kind!r}, external_id={external!r},\n"
+            "            external_user_id='made-up-user', visibility=Visibility.PRIVATE,\n"
+            "            occurred_at=datetime.now(timezone.utc), text='made up',\n"
+            "        ),)\n"
+        )),
+    )
+    assert "{'intake': 'polling'}" in text
+    text = text.replace("{'intake': 'polling'}", "{'intake': 'webhook'}")
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    return problems(module, installed)
+
+
+def _codes(found: list) -> set[str]:
+    return {getattr(item, "code", "") for item in found}
+
+
+_WEBHOOK_CODES = {
+    "rejected_its_signed_webhook", "did_not_parse_the_signed_event",
+    "signed_event_not_stored", "another_accounts_secret_was_accepted",
+}
+
+
+def test_a_right_webhook_module_has_no_webhook_problem(tmp_path: Path) -> None:
+    found = _hooked(tmp_path, "kx_r5_hook_right")
+    assert not _codes(found) & _WEBHOOK_CODES, found
+    assert not [item for item in found if "webhook" in str(item).lower()], found
+
+
+def test_a_verifier_that_reads_the_secret_from_config_is_refused(tmp_path: Path) -> None:
+    found = _hooked(tmp_path, "kx_r5_hook_config", secret=_CONFIG_SECRET)
+    assert "rejected_its_signed_webhook" in _codes(found), found

@@ -797,9 +797,11 @@ if __name__ == "guide_example":
 [templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
 المفاتيح هي نفسها للشبكة: `secret` و `body` (بايتات) و `headers` مطلوبة؛
 و `timestamp` أو `no_timestamp`؛ واختياريا `wrong_secret` و
-`no_body_binding` و `external_id`. وقبل كل نداء يضع الفحص سر المثال في
-`config["secret"]`، وإن وُجد وقت يضع الساعة في `config["now"]`: اقرأهما من
-الإعدادات، لا من متغير عام في الوحدة.
+`no_body_binding` و `external_id`. ويعطي الفحص سر المثال كما يعطيه وقت التشغيل، لا في
+الإعدادات أبدا: الشبكة تقرأه بـ `webhook_secret(self.config)`، وقناة الموظفين
+تستلمه في الوسيط `secret`. وفي `config["secret"]` أثناء الفحص قيمة لا يملكها أي
+حساب. وإن وُجد وقت يضع الفحص الساعة في `config["now"]`: اقرأها من الإعدادات،
+لا من متغير عام في الوحدة.
 
 جدول المنظمة فيه `tenant_id uuid not null`، وأمن الصفوف مفعّل ومفروض،
 وسياسة واحدة على الإعداد kazmax.tenant_id. العينة هي

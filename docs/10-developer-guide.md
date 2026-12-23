@@ -854,9 +854,12 @@ and the network starter in
 [templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
 The keys are the same for a network: `secret`, `body` (bytes) and `headers`
 are required; `timestamp` or `no_timestamp`; and optionally `wrong_secret`,
-`no_body_binding` and `external_id`. Before each call the check puts the
-fixture's secret in `config["secret"]` and, when there is a timestamp, the
-clock in `config["now"]`: read both from the config, not from a module global.
+`no_body_binding` and `external_id`. The check gives the fixture's secret as
+the runtime does and never in the settings: a network reads it with
+`webhook_secret(self.config)`, a staff channel gets it as the `secret`
+argument. `config["secret"]` holds a value no account has during the check.
+When there is a timestamp the check puts the clock in `config["now"]`: read it
+from the config, not from a module global.
 Built-in wired verifiers are proved the same way. Telegram's fixture is
 `kazmax.modules.channels.telegram.fixtures`. The check asks for
 `SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream

@@ -18,6 +18,7 @@ import sys
 import textwrap
 import traceback
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -1294,11 +1295,9 @@ def _signer(cls: type) -> Callable[[bytes], Mapping[str, str]] | None:
 
 
 def _prepare_fixture(method: object, fixture: Mapping[str, object]) -> None:
-    """The fixture's secret and clock, so a body its signer signs is current."""
+    """The fixture's clock, so a body its signer signs is current."""
     when = fixture.get("timestamp")
-    _prepare_webhook(
-        method, str(fixture["secret"]), when if isinstance(when, str) else "", stale=False,
-    )
+    _prepare_webhook(method, when if isinstance(when, str) else "", stale=False)
 
 
 def _signed_fixture(cls: type) -> dict[str, object] | None:
@@ -1411,13 +1410,18 @@ def _invoke(loop: asyncio.AbstractEventLoop, method: object, values: dict[str, o
     return result
 
 
-def _prepare_webhook(method: object, secret: str, timestamp: str, *, stale: bool) -> None:
-    """Put the fixture's secret and clock on the adapter. The clock is the fixture's, or far from it."""
+#: What ``config["secret"]`` holds while a signed webhook is checked. A verifier
+#: that reads the setting finds this, not the account's secret, and refuses.
+_DECOY_SECRET = "made-up-setting-no-account-has"
+
+
+def _prepare_webhook(method: object, timestamp: str, *, stale: bool) -> None:
+    """A secret no account has, and the clock: the fixture's, or far from it."""
     inst = getattr(method, "__self__", None)
     config = getattr(inst, "config", None)
     if not isinstance(config, dict):
         return
-    config["secret"] = secret
+    config["secret"] = _DECOY_SECRET
     if not timestamp:
         return
     try:
@@ -1477,11 +1481,16 @@ def _signed_webhook_problems(
     when = str(timestamp) if has_time else ""
     out: list[str] = []
 
+    from kazmax.modules.conversations.ports import verifying_with
+
     def call(body: bytes, secret: str, headers: dict, *, stale: bool = False) -> object:
-        _prepare_webhook(method, secret, when, stale=stale)
-        return _invoke(loop, method, {
-            "headers": headers, "body": body, "secret": secret, "query": {},
-        })
+        # The secret is given as the runtime gives it: the argument for a staff
+        # channel, webhook_secret for a network. Never the setting.
+        _prepare_webhook(method, when, stale=stale)
+        with verifying_with(secret):
+            return _invoke(loop, method, {
+                "headers": headers, "body": body, "secret": secret, "query": {},
+            })
 
     try:
         accepted = call(body, secret, headers)
@@ -1524,7 +1533,8 @@ def _signed_webhook_problems(
         ))
     expected = found.get("external_id")
     if isinstance(expected, str) and expected:
-        parsed = _parsed_ids(loop, method, headers, body)
+        with verifying_with(secret):
+            parsed = _parsed_ids(loop, method, headers, body)
         if parsed is None or expected not in parsed:
             out.append(note(
                 "did_not_parse_the_signed_event",
@@ -1719,6 +1729,8 @@ def stub_problems(
                             parser = getattr(inst, "receive", None)
                             if parser is None:
                                 parser = getattr(inst, "parse_webhook", None)
+                            from kazmax.modules.conversations.ports import verifying_with
+
                             signed_headers, signer = None, None
                             if _intake_mode(cls) not in {"polling", "stream"} and wired:
                                 fixture = _signed_fixture(cls)
@@ -1739,10 +1751,14 @@ def stub_problems(
                                             f"{where}: no fixtures.sign, so receive was never "
                                             "tried with a signed malformed body",
                                         ))
-                            out.extend(hostile_webhook_problems(
-                                loop, method, parser, where, signed=signed_headers,
-                                issue=issue, sign=signer,
-                            ))
+                            with (
+                                verifying_with(str(fixture["secret"]))
+                                if signer is not None else nullcontext()
+                            ):
+                                out.extend(hostile_webhook_problems(
+                                    loop, method, parser, where, signed=signed_headers,
+                                    issue=issue, sign=signer,
+                                ))
                             intake = _intake_mode(cls)
                             if intake in {"polling", "stream"}:
                                 if _can_accept_webhook(method):

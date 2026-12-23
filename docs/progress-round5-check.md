@@ -23,3 +23,22 @@ change); `kazmax.start` and `first_reply.py` (no other role is made).
 Not checked: `security definer` functions an operator added, functions owned by
 others, large objects, foreign-data user mappings, the `MAINTAIN` privilege
 (PostgreSQL 17 and later only), and tables in schemas KazmaX does not create.
+
+## 14. The check did not test account webhook secrets
+
+Wrong: the signed fixture's secret was written into `config["secret"]`, so a
+network verifier that read the setting passed and ignored every account.
+
+Holds: the check gives the secret as the runtime does (`verifying_with` for a
+network, the argument for a staff channel) and puts a value no account has in
+`config["secret"]`. Both guides say so; they no longer tell an author to read
+the secret from the config.
+
+Looked at: the stale, altered-body and wrong-secret cases, the parse of the
+signed event and the hostile bodies all use the same path now. Staff-channel
+verifiers take the secret as an argument; the desk resolves it per connection.
+`accept_challenge` has no config fallback by contract (no change).
+
+Tests changed: `test_outside_conformance.py` (three made-up verifiers) and
+`test_module_profile_path.py` (one) read `config["secret"]`, the fault itself;
+they read `webhook_secret` now.
