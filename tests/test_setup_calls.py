@@ -15,11 +15,15 @@ from psycopg.conninfo import make_conninfo
 
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import Outcome
-from kazmax.kernel.errors import ConfigError, KazmaXError, NotPermitted, NotWired, PolicyRefused
+from kazmax.kernel.errors import (
+    ConfigError, KazmaXError, KillSwitchEngaged, NotPermitted, NotWired, PolicyRefused,
+)
 from kazmax.kernel.i18n import Bilingual, Locale
 from kazmax.kernel.ids import MemberId, new_id
 from kazmax.kernel.paging import PageRequest
-from kazmax.modules.effects.ports import EffectId
+from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazmax.modules.effects.ports import EffectId, EffectIntent
+from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
 from kazmax.modules.networks.x.adapters.network import XNetwork
 from kazmax.modules.networks.x.adapters.simulator import FakeX
@@ -462,6 +466,340 @@ def test_the_runtime_role_is_prepared_by_a_public_call(ready) -> None:
             assert refused.value.__cause__ is None
         assert await ready.migrator.fetch_text(
             f"select rolsuper::text from pg_roles where rolname = '{owner}'") == "true"
+
+    run(scenario())
+
+
+# -- a suspended organisation stops acting --------------------------------------------
+
+
+async def _suspend(s, ctx: Context, status=TenantStatus.SUSPENDED) -> None:
+    await s.owner_tenants.set_status(ctx, status, "made up")
+
+
+async def _world(ready, tmp_path, *, during_generation=None):
+    """The printed script's world on the module's database, driven by hand.
+
+    The worker is not started: each test runs its passes itself.
+    """
+    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazmax.modules.models.adapters.ollama import OllamaProvider
+    from kazmax.modules.networks.x.ports import XPostRef
+    from kazmax.modules.networks.x.services.mentions import XMentionService
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazmax.modules.security.adapters.http import PinnedHttpClient
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazmax.modules.security.ports import SecretValue
+
+    spec = importlib.util.spec_from_file_location(
+        "first_reply_world", Path(__file__).resolve().parents[1] / "scripts" / "first_reply.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    script.Stand.cards = []
+    server = script.ThreadingHTTPServer(("127.0.0.1", 0), script.Stand)
+    script.threading.Thread(target=server.serve_forever, daemon=True).start()
+    stand = f"http://127.0.0.1:{server.server_address[1]}"
+
+    s = _stores(ready)
+    tenant, ctx, owner = await _organisation(s)
+    profiles = load_registered(ready.started.modules)
+    written: list[str] = []
+    apply_profile(
+        profiles["profiles.company"], profiles, ready.started.modules, ready.started.registries,
+        str(tenant.id), written.append,
+    )
+    await ready.migrator.execute(written[0])
+    workspace = await s.org.create_workspace(owner, "Main")
+    ctx = ctx.in_workspace(workspace.id)
+    reviewer = await _member(s, owner, "reviewer")
+
+    key_file = tmp_path / "master.key"
+    key_file.write_bytes(bytes(range(32)))
+    vault = BuiltinVault({"database": ready.app, "master_key_path": str(key_file)})
+    bot = await vault.put(ctx, "chat-bot-token", SecretValue(script.BOT_TOKEN), purpose="channel")
+    hook = await vault.put(
+        ctx, "chat-webhook", SecretValue(script.HOOK_SECRET), purpose="channel")
+    http = PinnedHttpClient()
+    api = FakeX()
+    model = OllamaProvider({"base_url": stand, "model": "local", "http": http})
+    generations: list[int] = []
+    chat = model.complete
+
+    async def complete(*args, **kwargs):
+        generations.append(1)
+        answer = await chat(*args, **kwargs)
+        if during_generation is not None and len(generations) == 1:
+            await during_generation(s, ctx)
+        return answer
+
+    model.complete = complete
+    runtime = build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
+        secrets=vault, http=http, allow_private=True, models=model,
+        module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
+    ))
+    network = runtime.registry.network("x.network")
+    connection = await runtime.connections.create_connection(ctx, ChannelConnection(
+        id=ChannelConnectionId(new_id()), kind="channel.telegram", name="staff",
+        adapter="channel.telegram", enabled=True,
+        secret_refs={"bot_token": bot.uri(), "webhook_secret": hook.uri()},
+    ))
+    desk = await runtime.directory.desk_for(ctx)
+    code = await desk.issue_code(ctx, reviewer.id)
+    number = int(uuid4().int % 10**8) + 1
+    person = {"id": number, "is_bot": False, "first_name": "lee"}
+    room = {"id": number, "type": "private"}
+    assert await desk.receive(ctx, *script.chat_update(1, message={
+        "message_id": 1, "date": 0, "chat": room, "from": person, "text": f"/link {code}",
+    }))
+    handle = f"made{uuid4().hex[:8]}"
+    await api.sim_seed_account(ctx, handle)
+    begun = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
+    account = await network.finish_connect(ctx, begun.state, "made-up-code")
+    await runtime.flow.create(ctx, Flow(
+        id=FlowId(new_id()), name="Answer people", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.AUTOMATIC, network_id="x.network",
+    ))
+    post = await api.sim_inject_post(ctx, "sam", "A made-up post.")
+    await api.sim_inject_mention(
+        ctx, account.id, "nina", f"Please help, @{handle}.",
+        in_reply_to=XPostRef(str(post.id)))
+    mentions = XMentionService(api, None, None, None, None, None, None, runtime.store)
+    await mentions.poll(ctx, account.id)
+
+    class World:
+        pass
+
+    world = World()
+    world.s, world.ctx, world.owner, world.reviewer = s, ctx, owner, reviewer
+    world.runtime, world.api, world.account, world.desk = runtime, api, account, desk
+    world.generations, world.server, world.script = generations, server, script
+
+    def buttons() -> list[str]:
+        return [
+            button["callback_data"]
+            for card in script.Stand.cards if "reply_markup" in card
+            for row in card["reply_markup"]["inline_keyboard"]
+            for button in row if button["callback_data"].startswith("approve:")
+        ]
+
+    async def turn(times: int = 3) -> None:
+        for _ in range(times):
+            runtime.worker.wake(ctx, account.id)
+            await runtime.worker.pass_once()
+
+    async def press() -> bool:
+        return await desk.receive(ctx, *script.chat_update(2, callback_query={
+            "id": "made-up-press", "from": person, "data": buttons()[0],
+            "message": {"message_id": 2, "chat": room, "date": 0},
+        }))
+
+    async def published():
+        return await api.sim_published(ctx, account.id)
+
+    async def request_status() -> str:
+        return await ready.migrator.fetch_text(
+            "select string_agg(status, ',' order by status) from approval_requests "
+            f"where tenant_id = '{ctx.tenant_id}'")
+
+    world.buttons, world.turn, world.press = buttons, turn, press
+    world.published, world.request_status = published, request_status
+    return world
+
+
+def test_a_suspended_organisation_is_not_served_and_loses_nothing(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            await _suspend(world.s, world.ctx)
+            await world.turn()
+            # Nothing drafted, no card, nothing sent, and the work is still stored.
+            assert (world.generations, world.buttons()) == ([], [])
+            assert await world.runtime.host.drain(world.ctx, world.account.id) == 0
+            assert not await world.runtime.host.account_open(world.ctx, world.account.id)
+            assert await world.runtime.host.poll(world.ctx, world.account.id) == 0
+            await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
+            await world.turn()
+            assert world.buttons()
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_a_suspension_during_generation_stops_the_send(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path, during_generation=_suspend)
+        try:
+            await world.turn()
+            assert world.generations == [1]
+            assert world.buttons() == []
+            assert await world.published() == ()
+            await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
+            await world.turn()
+            assert world.buttons()
+            assert await world.press()
+            await world.turn()
+            assert len(await world.published()) == 1
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_an_approved_reply_waits_for_the_organisation_to_resume(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            await world.turn()
+            assert await world.press()
+            await _suspend(world.s, world.ctx)
+            await world.turn()
+            assert await world.published() == ()
+            await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
+            await world.turn()
+            assert len(await world.published()) == 1
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_a_suspension_after_the_permit_stops_the_approved_send(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            await world.turn()
+            assert await world.press()
+            governor = world.runtime.governor
+            claimed = governor.permit
+
+            async def permit(ctx, decision_id):
+                found = await claimed(ctx, decision_id)
+                await _suspend(world.s, world.ctx)
+                return found
+
+            governor.permit = permit
+            await world.turn(1)
+            governor.permit = claimed
+            assert await world.published() == ()
+            await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
+            # The completion's lease ends by the database's clock.
+            await ready.migrator.execute(
+                "update domain_events set next_attempt_at = now() - interval '1 second' "
+                f"where tenant_id = '{world.ctx.tenant_id}' and status = 'pending'")
+            await world.turn()
+            assert len(await world.published()) == 1
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_a_suspended_organisation_accepts_no_press_and_no_change(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            await world.turn()
+            assert world.buttons()
+            await _suspend(world.s, world.ctx)
+            assert not await world.press()
+            assert await world.request_status() == "pending"
+            assert not await _may(ready, world.ctx, world.owner.actor.id, "member.invite")
+            with pytest.raises(NotPermitted):
+                await world.s.org.create_workspace(world.owner, "Late")
+            with pytest.raises(PolicyRefused):
+                await world.desk.issue_code(world.ctx, world.reviewer.id)
+            await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
+            assert await world.press()
+            await world.turn()
+            assert len(await world.published()) == 1
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_an_approval_that_expired_while_suspended_stays_expired(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            await world.turn()
+            assert world.buttons()
+            await _suspend(world.s, world.ctx)
+            await ready.migrator.execute(
+                "update approval_requests set expires_at = now() - interval '1 second' "
+                f"where tenant_id = '{world.ctx.tenant_id}'")
+            await world.turn()
+            assert await world.request_status() == "pending"  # not even marked yet
+            await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
+            await world.turn()
+            with pytest.raises(psycopg.errors.RaiseException, match="the request is closed"):
+                await world.press()
+            await world.turn()
+            assert await world.request_status() == "expired"
+            assert await world.published() == ()
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_an_unread_status_is_neither_active_nor_suspended(ready, tmp_path) -> None:
+    from kazmax.modules.storage.ports import CouldNotTell, tenant_active
+
+    class Silent:
+        async def transaction(self, ctx, work):
+            raise OSError("made up")
+
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            with pytest.raises(CouldNotTell):
+                await tenant_active(Silent(), world.ctx)
+            effects = world.runtime.effects
+            gate = effects._kill_switches
+            gate._database = Silent()
+            with pytest.raises(KillSwitchEngaged) as stopped:
+                await effects.perform(
+                    world.ctx, EffectIntent(
+                        kind="channel.card", target=str(world.account.id),
+                        idempotency_key=uuid4().hex, request_digest="d", summary="made up",
+                    ), None, autonomous=True,
+                )
+            assert stopped.value.scope == "unknown"
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_cleaning_and_asking_go_on_while_suspended(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            worker = world.runtime.worker
+            cleared: list[str] = []
+            asked: list[str] = []
+
+            async def maintenance(ctx):
+                cleared.append(str(ctx.tenant_id))
+
+            async def reconcile_due(ctx):
+                asked.append(str(ctx.tenant_id))
+                return 0
+
+            worker._maintenance = maintenance
+            world.runtime.host.reconcile_due = reconcile_due
+            await _suspend(world.s, world.ctx)
+            await world.turn(1)
+            await worker.reconciled()
+            await asyncio.sleep(0.1)
+            assert str(world.ctx.tenant_id) in cleared
+            assert str(world.ctx.tenant_id) in asked
+        finally:
+            world.server.shutdown()
 
     run(scenario())
 

@@ -47,8 +47,36 @@ out of `receive_webhook`, not a clean answer to the chat app.
 
 ## Not done
 
-- Suspending an organisation stops its webhooks only. The worker and members'
-  permissions do not read `tenants.status`.
 - `users` is global and the runtime's role can still read every address in it.
 - Invitations, org units, updating or deleting a role or workspace, and the
   other user methods are still stubs.
+
+## A suspended organisation stops acting
+
+Where it is checked, all through `storage.ports.tenant_active` (a failed read
+raises `CouldNotTell`):
+
+- the effect service and the approval cards, in front of the stop switch
+  (`composition._SwitchesWhileActive`): every send passes here, so a suspension
+  during a run stops it. A failed read is the switch's `unknown`;
+- the drafting service (`composition._DraftsWhileActive`);
+- the worker's unit (nothing resumed or drained), `Host.drain`, `Host.poll`,
+  `Host.account_open` and `Host.webhook` (deletions and blocks still recorded);
+- the desk: a press, decision command or link code is refused, and no code is
+  issued;
+- the database: `kazmax_member_may` and `kazmax_member_active`
+  (`tenancy/migrations/0006`), so every member's right and approval is refused.
+
+Clearing, erasure and asking about sends that left run as before. Suspended
+work stays stored; on resuming it is served within a minute, every gate asked
+again. The governor keeps the plain stop switch, so a suspension ends no run.
+
+Not gated, because nothing there checks a member today: store writes such as
+engaging or releasing a stop switch, saving a flow or editing a draft.
+`FlowService.reply_now` and `send_private` by a member are refused at the send,
+not at the start (flows belongs to "approve"). A platform that is polled
+reports its deletions when polling resumes.
+
+Tests changed: `test_could_not_tell.py` (the new reads have a decision),
+`test_runtime_worker.py` and `test_guide_answers_slack_c.py` (their fake
+databases answer the status read).

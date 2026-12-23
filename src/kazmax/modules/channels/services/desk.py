@@ -16,6 +16,7 @@ from kazmax.kernel.errors import (
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import new_id
 from kazmax.modules.effects.ports import EffectIntent, refusal_is_retryable
+from kazmax.modules.storage.ports import tenant_active
 from kazmax.modules.security.ports import parse_secret_uri
 from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazmax.modules.channels.ports import (
@@ -229,6 +230,10 @@ class ApprovalDesk:
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
         await self._require_open(ctx)
+        if not await tenant_active(self._database, ctx):
+            raise PolicyRefused(
+                "The organisation is suspended. الجهة موقوفة.", policy_id="tenancy.suspended",
+            )
         connection = self._connection()
         issued = await self._issue_store(connection).issue_code(
             ctx, member_id, connection.kind, connection.id,
@@ -261,6 +266,14 @@ class ApprovalDesk:
         connection = self._connection()
         channel = self._adapter(connection)
         for message in await channel.parse_webhook(headers, body):
+            asks = (
+                message.kind is MessageKind.BUTTON_PRESS or (message.text and (
+                    decision_command(message.text) is not None or is_link_request(message)
+                ))
+            )
+            if asks and not await tenant_active(self._database, ctx):
+                # A suspended organisation accepts no press, decision or link.
+                return False
             if message.kind is MessageKind.BUTTON_PRESS:
                 await self._press(ctx, connection, message)
             elif message.text:
@@ -306,6 +319,9 @@ class ApprovalDesk:
         _require_text(version)
         effects = self._effects
         delivered = []
+        # Asked before and after the reviewers are chosen: while nobody may act,
+        # "no reviewer" must not be recorded as every card sent.
+        await self._require_clear(ctx, effects, interaction)
         for link in await self._links(ctx):
             if not await self._may_review(ctx, link.member_id, request_id):
                 continue
@@ -321,6 +337,7 @@ class ApprovalDesk:
             delivered.append(CardDelivery(
                 link.id, link.member_id, result.outcome, result.detail, retryable,
             ))
+        await self._require_clear(ctx, effects, interaction)
         return tuple(delivered)
 
     async def open_card(

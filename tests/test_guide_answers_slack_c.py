@@ -291,6 +291,11 @@ def test_the_desk_stores_no_inbound_text(monkeypatch) -> None:
                 written.append(f"{sql} {params}")
             return run
 
+        async def fetch_value(self, sql, params=()):
+            if "kazmax_tenant_active" in sql:
+                return True  # a read: nothing is stored by it
+            written.append(f"{sql} {params}")
+
     class Database:
         async def transaction(self, ctx, work):
             return await work(Session())

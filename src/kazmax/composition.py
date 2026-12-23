@@ -67,7 +67,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.agent.services.drafting import DraftingService
 from kazmax.modules.channels.adapters.store_postgres import (
@@ -97,6 +97,7 @@ from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.security.adapters.http import PinnedHttpClient
 from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazmax.modules.storage.ports import tenant_active
 
 
 #: What the runtime lends a network adapter that declares it, and no more.
@@ -152,6 +153,44 @@ def _lend(registry, registries, services: Mapping[str, object]) -> None:
             current = adapter.config.get(name)
             if current is None or isinstance(current, _Lent):
                 adapter.config[name] = _Lent(services[name], tuple(calls))
+
+
+class _Suspended:
+    """What the send path is told while the organisation is suspended."""
+
+    scope = "suspended"
+
+
+class _SwitchesWhileActive:
+    """The stop switch, with the organisation's status asked first.
+
+    The effect service and the approval cards ask it before anything leaves, so
+    a suspension during a run stops the send. A failed read raises, which they
+    take as "could not tell". The governor keeps the plain switch: a suspension
+    keeps work waiting and refuses nothing for good.
+    """
+
+    def __init__(self, switches, database) -> None:
+        self._switches = switches
+        self._database = database
+
+    async def engaged_for(self, ctx, **asked):
+        if not await tenant_active(self._database, ctx):
+            return _Suspended()
+        return await self._switches.engaged_for(ctx, **asked)
+
+
+class _DraftsWhileActive(DraftingService):
+    """No draft is generated for a suspended organisation."""
+
+    def __init__(self, database, models) -> None:
+        super().__init__(None, models)  # type: ignore[arg-type]
+        self._database = database
+
+    async def draft_reply(self, ctx, request):
+        if not await tenant_active(self._database, ctx):
+            raise KillSwitchEngaged("suspended")
+        return await super().draft_reply(ctx, request)
 
 
 _ROLE_NAME = re.compile(r"(?!pg_)[a-z_][a-z0-9_]{0,62}")
@@ -510,8 +549,10 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         policies, None, store, None, moderation, needs.registries,
         needs.database, registry,
     )
-    effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
-    drafting = DraftingService(None, needs.models)  # type: ignore[arg-type]
+    effects = EffectService(  # type: ignore[arg-type]
+        journal, _SwitchesWhileActive(switches, needs.database), None,
+    )
+    drafting = _DraftsWhileActive(needs.database, needs.models)
     holder: list = []
 
     def wake(ctx, account_id=None) -> None:
