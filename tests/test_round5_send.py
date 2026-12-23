@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import datetime, time, timedelta, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -14,11 +14,13 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import (
     ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
 )
-from kazmax.kernel.ids import TenantId, new_id
+from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
 from kazmax.modules.storage.ports import CouldNotTell
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazmax.modules.conversations.ports import (
-    Draft, DraftId, DraftState, DraftVersion, TemplateStatus,
+    AccountStatus, ConnectedAccount, ConnectedAccountId, Draft, DraftId, DraftState,
+    DraftVersion, IntakeCursor, IntakeReceive, Interaction, InteractionId, NetworkId,
+    NetworkPerson, NetworkPersonId, ReplyWindow, TemplateStatus, Visibility,
 )
 from kazmax.modules.governor.ports import (
     BlackoutPeriod, BlackoutReason, CrisisLevel, CrisisMode, KillScope, PostingCaps,
@@ -530,3 +532,101 @@ def test_an_approved_reply_whose_words_changed_at_the_handoff_is_not_sent(ready)
 
     run(scenario())
 
+
+# -- finding 9: one stopped account does not hide another's cards ------------
+
+async def _another_account(world):
+    now = datetime.now(timezone.utc)
+    account_id = await world.store.save_account(world.ctx, ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(world.workspace)),
+        network=NetworkId("x.network"), external_id=f"b-{world.label}", handle="second",
+        status=AccountStatus.CONNECTED, connected_at=now, reply_window=ReplyWindow.NONE,
+    ))
+    person_id = await world.store.upsert_person(world.ctx, NetworkPerson(
+        id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        external_user_id=f"pb-{world.label}", handle="pb", first_seen=now, last_seen=now,
+    ))
+    return account_id, person_id
+
+
+async def _waiting_for(world, account_id, person_id, tag: str) -> None:
+    """One more public message to this account, its reply waiting for a person."""
+    now = datetime.now(timezone.utc)
+    interaction = Interaction(
+        id=InteractionId(new_id()), account_id=account_id, network=NetworkId("x.network"),
+        kind="conversations.mention", external_id=f"{tag}-{world.label}",
+        visibility=Visibility.PUBLIC, occurred_at=now, received_at=now, person_id=person_id,
+        text="hello", language="en",
+    )
+    await world.store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=account_id, stream=f"s-{tag}", receive_via=IntakeReceive.POLLING,
+        cursor=tag, last_polled_at=now,
+    ), (interaction,))
+    draft_id = DraftId(new_id())
+    await world.store.create_draft(world.ctx, Draft(
+        id=draft_id, account_id=account_id, action="conversations.reply",
+        state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction.id,
+    ), DraftVersion(
+        id=new_id(), draft_id=draft_id, number=1, text="Hello back.", language="en",
+        written_at=now, by_agent=True,
+    ))
+    await world.flows.reply_now(world.ctx, interaction.id, draft_id)
+
+
+async def _crowded(world, stopped_account):
+    """Two cards at a time; the stopped account holds the three oldest."""
+    await private._set(world, "required", "governor.public_approval")
+    world.desk = private._Desk(world)
+    world.flows._approvals = world.desk
+    for n in range(3):
+        await _waiting_for(world, world.account_id, world.person_id, f"a{n}")
+    account_id, person_id = await _another_account(world)
+    await _waiting_for(world, account_id, person_id, "b")
+    await _sql(world, "update flow_runs set cards_sent_at = null, card_next_attempt_at = null")
+    sent: list = []
+
+    async def send_card(ctx, interaction, request_id, draft, version):
+        del ctx, request_id, draft, version
+        if interaction.account_id == world.account_id:
+            raise stopped_account
+        sent.append(interaction.account_id)
+        return []
+
+    world.desk.send_card = send_card
+    real = world.flows._store.waiting_runs_without_cards
+
+    async def two(ctx, **kwargs):
+        return await real(ctx, **{**kwargs, "limit": 2})
+
+    world.flows._store.waiting_runs_without_cards = two
+    return account_id, sent
+
+
+@pytest.mark.parametrize("why", [
+    KillSwitchEngaged("account"), PolicyRefused("wait", policy_id="approval.request"),
+], ids=["stopped", "waits"])
+def test_one_accounts_stuck_cards_do_not_hide_anothers(ready, why) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, f"crowd-{why.__class__.__name__}")
+        other, sent = await _crowded(world, why)
+        await world.flows._resume_completed(world.ctx)
+        assert sent == [other]
+        # What could not be sent has a time of its own, so it is not at the head
+        # of every later read.
+        assert await world.ready.migrator.fetch_text(
+            "select count(*) filter (where card_next_attempt_at > now()) "
+            f"from flow_runs where tenant_id = '{world.tenant}' "
+            f"and account_id = '{world.account_id}' and cards_sent_at is null") >= "1"
+
+    run(scenario())
+
+
+def test_stuck_cards_do_not_hide_anothers_from_the_drain(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "crowd-drain")
+        other, sent = await _crowded(world, KillSwitchEngaged("account"))
+        await world.flows._drain_cards(world.ctx)
+        await world.flows._drain_cards(world.ctx)
+        assert sent == [other]
+
+    run(scenario())

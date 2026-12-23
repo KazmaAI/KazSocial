@@ -103,6 +103,8 @@ _CARD_RETRY_MAX_S = 3600.0
 _COMPLETION_DEADLINE_S = 300.0
 #: While one of them is under way, what else is due is looked for this often.
 _LOOK_AGAIN_S = 1.0
+#: How long a card that may not go yet waits before it is looked at again.
+_CARD_HELD_S = 60
 #: How many run at once when the database names no pool limit.
 _AT_ONCE = 4
 #: A stop switch of one of these scopes ends the starting of anything new.
@@ -1430,6 +1432,7 @@ class FlowService:
             return True
         except PolicyRefused as exc:
             if exc.policy_id in _KEEP_WAITING:
+                await self._card_held(ctx, waiting, exc)
                 return False
             if exc.policy_id == _DESK_CLOSED:
                 await self._card_fault(ctx, waiting, exc)
@@ -1441,6 +1444,7 @@ class FlowService:
             return False
         except KillSwitchEngaged as exc:
             logger.warning("A card waits for the stop switch to clear: %s", exc.scope)
+            await self._card_held(ctx, waiting, exc)
             return False
         except Exception as exc:
             await self._card_fault(ctx, waiting, exc)
@@ -1472,6 +1476,24 @@ class FlowService:
         except Exception as record_exc:
             logger.warning(
                 "The card fault could not be recorded: %s", type(record_exc).__name__,
+            )
+
+    async def _card_held(self, ctx, waiting, exc: Exception) -> None:
+        """A card that may not go yet gets its own next time, a fixed wait on.
+
+        It is not a fault, so no attempt is counted. Left due at once, it would
+        be read ahead of the cards behind it every time.
+        """
+        try:
+            state = await self._waiting(ctx, waiting)
+            await self._store.record_card_fault(
+                ctx, waiting.id, attempts=state.card_attempts,
+                next_attempt_at=_now() + timedelta(seconds=_CARD_HELD_S),
+                error=type(exc).__name__,
+            )
+        except Exception as record_exc:
+            logger.warning(
+                "The card's next time could not be recorded: %s", type(record_exc).__name__,
             )
 
     async def _send_waiting_cards(self, ctx, waiting) -> None:
