@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from kazmax_line_network.simulator import LineSimulator, message
 
 _SIM = LineSimulator("made-up-channel-secret")
@@ -25,4 +27,5 @@ SIGNED_WEBHOOK = {
     "headers": _HEADERS,
     "no_timestamp": "https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/",
     "external_id": "made-up-message-1",
+    "external_account_id": json.loads(_BODY)["destination"],
 }

@@ -5,7 +5,8 @@ The check asks for it only when ``INTAKE`` is ``webhook``; this starter polls.
 platform's clock; a platform that sends none sets ``no_timestamp`` to the page
 that says so. ``wrong_secret`` is another well-formed secret.
 ``no_body_binding`` is the page that says the body is not signed.
-``external_id`` must come back from ``receive``.
+``external_id`` must come back from ``receive``, and a wired webhook network
+names in ``external_account_id`` the account that item is for.
 
 ``sign`` signs any body as the platform would, with the secret and timestamp
 above. A wired webhook network must have it: the check signs malformed bodies
@@ -36,4 +37,6 @@ SIGNED_WEBHOOK = {
     "timestamp": _TIMESTAMP,
     "headers": sign(_BODY),
     "external_id": "made-up-1",
+    # The account the body names, by its id on the platform.
+    "external_account_id": "made-up-account",
 }

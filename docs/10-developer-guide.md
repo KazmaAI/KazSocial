@@ -854,7 +854,11 @@ and the network starter in
 [templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
 The keys are the same for a network: `secret`, `body` (bytes) and `headers`
 are required; `timestamp` or `no_timestamp`; and optionally `wrong_secret`,
-`no_body_binding` and `external_id`. The check gives the fixture's secret as
+`no_body_binding` and `external_id`. A wired webhook network also needs
+`external_id` and `external_account_id`: the item and the account its body
+names. The check puts two accounts on one address and sends the fixture through
+`receive_webhook`: the item must be stored for the named account, and must not
+be when only the other account's secret signed it. The check gives the fixture's secret as
 the runtime does and never in the settings: a network reads it with
 `webhook_secret(self.config)`, a staff channel gets it as the `secret`
 argument. `config["secret"]` holds a value no account has during the check.

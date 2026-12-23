@@ -797,7 +797,11 @@ if __name__ == "guide_example":
 [templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
 المفاتيح هي نفسها للشبكة: `secret` و `body` (بايتات) و `headers` مطلوبة؛
 و `timestamp` أو `no_timestamp`؛ واختياريا `wrong_secret` و
-`no_body_binding` و `external_id`. ويعطي الفحص سر المثال كما يعطيه وقت التشغيل، لا في
+`no_body_binding` و `external_id`. وتحتاج شبكة الويب هوك الموصولة أيضا
+`external_id` و `external_account_id`: العنصر والحساب اللذين يسميهما المتن.
+يضع الفحص حسابين على عنوان واحد ويرسل المثال عبر `receive_webhook`: يجب أن
+يُخزَّن العنصر للحساب المسمّى، وألا يُخزَّن حين يوقّعه سر الحساب الآخر وحده.
+ويعطي الفحص سر المثال كما يعطيه وقت التشغيل، لا في
 الإعدادات أبدا: الشبكة تقرأه بـ `webhook_secret(self.config)`، وقناة الموظفين
 تستلمه في الوسيط `secret`. وفي `config["secret"]` أثناء الفحص قيمة لا يملكها أي
 حساب. وإن وُجد وقت يضع الفحص الساعة في `config["now"]`: اقرأها من الإعدادات،

@@ -642,6 +642,18 @@ CODES: dict[str, Code] = {
         'verify_webhook returns true for that fixture.',
         'verify_webhook ترجع true لذلك المثال.',
     ),
+    'signed_event_not_stored': Code(
+        'الويب هوك الموقّع لم يُخزَّن منه العنصر المتوقع للحساب المسمّى.',
+        'Name external_account_id and external_id in fixtures.SIGNED_WEBHOOK, and report '
+        'that item from receive for your own network and a registered kind.',
+        'سمّ external_account_id و external_id في fixtures.SIGNED_WEBHOOK، وأبلغ عن '
+        'ذلك العنصر من receive لشبكتك وبنوع مسجل.',
+    ),
+    'another_accounts_secret_was_accepted': Code(
+        'خُزِّن عنصر لحساب لم يوقّع سره التسليم.',
+        'Verify with webhook_secret(self.config) on every call, and keep no secret.',
+        'تحقق بـ webhook_secret(self.config) في كل نداء، ولا تحتفظ بأي سر.',
+    ),
     'did_not_return_a_boolean': Code(
         'التحقق لم يرجع قيمة منطقية.',
         'Return True or False.',

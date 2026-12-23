@@ -205,3 +205,14 @@ def test_a_right_webhook_module_has_no_webhook_problem(tmp_path: Path) -> None:
 def test_a_verifier_that_reads_the_secret_from_config_is_refused(tmp_path: Path) -> None:
     found = _hooked(tmp_path, "kx_r5_hook_config", secret=_CONFIG_SECRET)
     assert "rejected_its_signed_webhook" in _codes(found), found
+
+
+@pytest.mark.parametrize("wrong", [
+    {"network": "other.network"}, {"account": "someone-else"}, {"account": ""},
+    {"kind": "sample.unheard_of"}, {"said": None},
+], ids=["network", "account", "no-account", "kind", "undeclared-account"])
+def test_an_intake_that_stores_nothing_is_refused(tmp_path: Path, wrong: dict) -> None:
+    package = "kx_r5_store_" + "_".join(
+        f"{key}{len(str(value or ''))}" for key, value in wrong.items())
+    found = _hooked(tmp_path, package, **wrong)
+    assert "signed_event_not_stored" in _codes(found), found

@@ -42,3 +42,22 @@ verifiers take the secret as an argument; the desk resolves it per connection.
 Tests changed: `test_outside_conformance.py` (three made-up verifiers) and
 `test_module_profile_path.py` (one) read `config["secret"]`, the fault itself;
 they read `webhook_secret` now.
+
+## 15. The webhook check could pass an intake that stores nothing
+
+Wrong: the runtime drive sent unsigned sample input, which a right verifier
+refuses, and the signed check compared external ids only.
+
+Holds: for each wired webhook network the signed fixture goes through
+`Host.receive_webhook` with two accounts on one address. The item must be
+stored (message or event) for the account the fixture names, so a wrong
+network, account or kind fails. With the two secrets exchanged nothing may be
+stored.
+
+Contract: `SIGNED_WEBHOOK` of a wired webhook network needs `external_id` and
+the new `external_account_id`. Both guides, the LINE example and the network
+starter say so.
+
+Looked at: staff channels. Their intake is the desk's, takes one connection and
+has no account or kind to get wrong; their check is unchanged (the signed event
+parses, by external id). Polling and stream intake are driven as before.
