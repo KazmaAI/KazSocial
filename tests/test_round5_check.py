@@ -561,3 +561,30 @@ def test_the_install_line_installs_into_the_kazmax_environment(tmp_path: Path) -
     assert named and Path(named.group(1)).is_file(), line
     own = _ROOT / ".venv"
     assert not own.is_dir() or Path(named.group(1)).is_relative_to(own), line
+
+
+# -- Telegram 13: the check says what it is doing -------------------------------
+
+
+def test_the_check_says_what_it_is_doing_before_each_long_step(monkeypatch, capsys) -> None:
+    from types import SimpleNamespace
+
+    from kazmax.testing import check
+
+    def stop(name: str) -> None:
+        assert "Starting a disposable PostgreSQL" in capsys.readouterr().out
+        raise RuntimeError("made up: stop here")
+
+    monkeypatch.setattr(check, "_start", stop)
+    assert check._database((), ())
+    module = SimpleNamespace(id="wharf.network")
+    monkeypatch.setattr(check, "modules_under_check", lambda *_: ((module,), ()))
+    monkeypatch.setattr("kazmax.kernel.loader.find_plugins", lambda: (module,))
+    monkeypatch.setattr("kazmax.kernel.loader.find_builtin", lambda: ())
+    said: list[str] = []
+    monkeypatch.setattr(check, "_contract", lambda *_: said.append(capsys.readouterr().out) or [])
+    monkeypatch.setattr("kazmax.testing.profiles.profile_problems", lambda *_: [])
+    monkeypatch.setattr("kazmax.testing.profiles.profile_notice_items", lambda *_: [])
+    monkeypatch.setattr(check, "_database", lambda *_: [])
+    check._check(())
+    assert "Checking wharf.network's code and running it" in said[0], said

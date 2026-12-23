@@ -143,3 +143,8 @@ and any other type is refused naming the file, table and column.
 
 Holds: it names the checkout's `.venv` interpreter, or the one running the
 script.
+
+## Telegram 13. The check was silent for minutes
+
+Holds: it prints a line before each long step: each module's code and
+behaviour check, the disposable database, and each deletion proof.

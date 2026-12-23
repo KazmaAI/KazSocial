@@ -175,6 +175,11 @@ def _done(en: str, ar: str) -> None:
     print(f"{en} {ar}", flush=True)
 
 
+def _doing(en: str, ar: str) -> None:
+    """A step that is about to start. Some take minutes and print nothing until they end."""
+    print(f"{en} {ar}", flush=True)
+
+
 def _daemon_stopped(detail: str) -> bool:
     """True when the Docker daemon is not running. A missing image is not this."""
     text = detail.lower()
@@ -1023,6 +1028,7 @@ def _prove(
     found: list[Explained] = []
     proved = False
     for module in networks:
+        _doing(f"Proving deletion for {module.id}.", f"يجري إثبات الحذف لـ {module.id}.")
         try:
             if not content_tables(run, module, tuple(_actual(module))):
                 _state["no_copy"].add(module.id)
@@ -1076,6 +1082,10 @@ def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) ->
     """
     name = _CONTAINER_PREFIX + uuid.uuid4().hex[:12]
     _state["created"] = False
+    _doing(
+        "Starting a disposable PostgreSQL and applying migrations. This can take some minutes.",
+        "يجري تشغيل PostgreSQL مؤقت وتطبيق الترحيلات. قد يستغرق ذلك بضع دقائق.",
+    )
     try:
         return _database_body(name, installed, modules)
     finally:
@@ -1261,6 +1271,10 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
     _state["no_copy"], _state["proved"] = set(), set()
     for module in selected:
         _done(f"Module loaded: {module.id}.", f"تم تحميل الوحدة: {module.id}.")
+        _doing(
+            f"Checking {module.id}'s code and running it against stand-ins.",
+            f"يجري فحص شيفرة {module.id} وتشغيلها أمام بدائل.",
+        )
         out.extend(_contract(module, installed))
         found = profile_problems(module, installed)
         notices = profile_notice_items(module, installed)
