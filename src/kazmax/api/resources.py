@@ -2724,7 +2724,7 @@ _NOT_YET = "Not in the API yet: the conversations module's routes come with the 
 
 INTERNAL_TABLES: dict[str, str] = {
     "schema_migrations": "Migration bookkeeping; never exposed.",
-    "tenant_routes": "Maps outside keys to organisations before any is known; read only by the routers.",
+    "tenant_routes": "Maps outside keys to an organisation's id; the routers read it before one is bound.",
     "x_auth_attempts": "Short-lived X sign-in state (PKCE verifier references); never exposed.",
     "user_credentials": "Password hashes, seeds and token digests; managed only through the /v1/me routes.",
     "x_tokens": "X access and refresh tokens; managed only through connecting and refreshing an X account.",

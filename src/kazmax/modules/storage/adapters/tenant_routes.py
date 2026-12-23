@@ -1,4 +1,4 @@
-"""Routes from outside keys to organisations, in the global tenant_routes table."""
+"""Routes from outside keys to organisations, in the tenant_routes table."""
 
 from __future__ import annotations
 
@@ -10,17 +10,18 @@ from kazmax.modules.storage.ports import RouteKind, TenantRoute, TenantRoutesPor
 
 
 class PostgresTenantRoutes(Adapter, TenantRoutesPort):
-    """Tenant routes in Postgres, in the global tenant_routes table.
+    """Tenant routes in Postgres, in the tenant_routes table.
 
-    Rows are (kind, key, tenant_id), unique on (kind, key). The table carries
-    no row security: it is read to find the organisation, before one is bound.
+    Rows are (kind, key, tenant_id), unique on (kind, key) across every
+    organisation. The table has forced row security, so a bound organisation
+    reads and writes only its own rows.
 
     ``resolve`` runs before any organisation is known, so it uses the port's
-    tenantless transaction (``dispatcher_transaction``). That is the same
-    unbound access the dispatcher uses for install-wide work; the table is
-    global, so the read sees exactly its own rows. Every other method runs in
-    the caller's tenant-bound transaction. ``add`` refuses a key that already
-    routes to another organisation.
+    tenantless transaction (``dispatcher_transaction``) and asks
+    ``kazmax_route_tenant``, which answers one key with one id and lists
+    nothing. Every other method runs in the caller's tenant-bound transaction.
+    ``add`` refuses a key that already routes to another organisation: the key
+    stays unique, and its row is not readable.
     """
 
     option_id = "storage.tenant_routes.postgres"
@@ -36,8 +37,7 @@ class PostgresTenantRoutes(Adapter, TenantRoutesPort):
 
         async def work(session):
             found = await session.fetch_value(
-                "select r.tenant_id from tenant_routes r "
-                "where r.kind = %s and r.key = %s and kazmax_tenant_active(r.tenant_id)",
+                "select kazmax_route_tenant(%s, %s)",
                 (str(kind), key),
             )
             return None if found is None else TenantId(found)
@@ -55,6 +55,7 @@ class PostgresTenantRoutes(Adapter, TenantRoutesPort):
                 "select tenant_id from tenant_routes where kind = %s and key = %s",
                 (str(kind), key),
             )
+            # Row security hides another organisation's row, so none means taken.
             if row is None or str(row["tenant_id"]) != str(ctx.tenant_id):
                 raise PolicyRefused(
                     "That key already routes to another organisation. "

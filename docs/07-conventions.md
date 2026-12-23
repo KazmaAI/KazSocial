@@ -67,8 +67,8 @@ demand `NotWired` from a method that returns.
 
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one tenant policy. `table_problems` checks this.
-A global table is listed in the manifest and has no `tenant_id`, except
-`tenant_routes`, which only maps an outside key to a tenant.
+A global table is listed in the manifest and has no `tenant_id`; `tenants`,
+whose rows are the organisations, is the only one that names a tenant.
 
 A network module that stores a copy of content clears it from a trigger
 on `conv_network_deletions`. The trigger listens for

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
 SQL = schema_sql()
 GLOBAL = frozenset({"tenants", "users", "user_identities", "user_credentials", "user_sessions",
-                    "schema_migrations", "tenant_routes", "conv_private_kinds",
+                    "schema_migrations", "conv_private_kinds",
                     "profile_locks", "profile_module_requires", "profile_module_catalog",
                     "setting_bounds", "public_actions", "profile_rule_installs"})
 POLICY = ("create policy {t}_tenant on {t} using (tenant_id = current_setting('kazmax.tenant_id')::uuid) "
@@ -57,7 +57,7 @@ def rls_problems(sql: str, global_tables: frozenset[str] = GLOBAL) -> list[str]:
     out = []
     for name, body in bodies(sql).items():
         if name in global_tables:
-            if re.search(r"\btenant_id\b", body) and name != "tenant_routes":
+            if re.search(r"\btenant_id\b", body):
                 out.append(f"{name}: a global table has tenant_id")
             continue
         if "tenant_id uuid not null references tenants (id)" not in body:
@@ -124,13 +124,16 @@ def test_every_table_has_id_and_timestamps() -> None:
         assert "updated_at timestamptz not null default now()" in body, name
 
 
-def test_tenant_routes_is_the_only_global_table_naming_a_tenant() -> None:
+def test_tenant_routes_maps_a_key_to_one_organisation_under_row_security() -> None:
     body = TABLES["tenant_routes"]
     columns = {line.strip().split(" ", 1)[0] for line in body.splitlines() if line.strip()}
     assert columns == {"id", "kind", "key", "tenant_id", "created_at", "updated_at", "unique"}
     assert "unique (kind, key)" in body
     assert check_values(body, "kind") == {k.value for k in RouteKind}
-    assert "alter table tenant_routes enable row level security" not in SQL
+    assert "alter table tenant_routes enable row level security;" in SQL
+    assert "alter table tenant_routes force row level security;" in SQL
+    assert POLICY.format(t="tenant_routes") in SQL
+    assert not any(re.search(r"\btenant_id\b", TABLES[name]) for name in GLOBAL)
 
 
 def test_tenant_references_stay_inside_the_tenant() -> None:

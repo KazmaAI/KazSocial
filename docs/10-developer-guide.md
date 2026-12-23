@@ -459,11 +459,13 @@ if __name__ == "guide_example":
 organisation is known. The router reads the key from the request (the hashed
 path segment, the chat app's id) and calls `TenantRoutesPort.resolve(kind, key)`
 on `PostgresTenantRoutes`. It then builds the `Context` from the organisation
-that call names. An unknown key is refused, never guessed. `tenant_routes` is
-the only global table that names a tenant, so it carries no row security, and
-`resolve` is `@tenantless`: it runs through the port's tenantless
-transaction. `add` refuses a key that already routes to another organisation.
-Only the organisation a key routes to may remove it.
+that call names. An unknown key is refused, never guessed. `tenant_routes` has
+forced row security: an organisation reads and changes only its own routes.
+`resolve` is `@tenantless`: it runs through the port's tenantless transaction
+and calls `kazmax_route_tenant`, which answers one key with the id of its
+active organisation and lists nothing. `add` refuses a key that already routes
+to another organisation, without saying which. Only the organisation a key
+routes to may remove it.
 
 
 A missing header is not an empty secret. The network starter returns false

@@ -203,7 +203,7 @@ secrets are never stored in these tables: a column holds a reference into
 the vault (`secret_refs`).
 
 **Global tables** (no `tenant_id`): `tenants`, `users`, `user_identities`,
-`user_credentials`, `user_sessions`, `schema_migrations`, `tenant_routes`,
+`user_credentials`, `user_sessions`, `schema_migrations`,
 `conv_private_kinds` (interaction kinds that require private visibility),
 `profile_locks` (floors and held options; not an organisation's toggles),
 `profile_module_requires` (a module requires another),
@@ -213,15 +213,18 @@ the vault (`secret_refs`).
 `profile_rule_installs` (one row: when the rules were installed, the digest of
 the rule sets, and the module ids and versions they came from).
 
-`tenant_routes` is the only global table that names a tenant. It maps an
-outside key to its organisation for the work that arrives before any
-organisation is known: an X user id for account-activity webhooks, a chat
+`tenant_routes` is a tenant table: an organisation reads and changes only its
+own rows. It maps an outside key to its organisation for the work that arrives
+before any organisation is known: an X user id for account-activity webhooks, a chat
 app's bot or app id, a webhook endpoint id, an API key's prefix. Each row is
-`(kind, key, tenant_id)`, unique on `(kind, key)`, and holds nothing else.
+`(kind, key, tenant_id)`, unique on `(kind, key)` across every organisation,
+and holds nothing else. Before an organisation is bound the one reader is
+`kazmax_route_tenant`, which runs as the owner and answers one key with the id
+of its organisation, only when that organisation is active.
 
 | Group | Tables |
 |---|---|
-| Tenancy | `org_units` (a tree of departments under the organisation), `workspaces`, `members`, `member_roles`, `roles` (built-in and custom), `role_permissions`, `invitations`, `tenant_domains` (verified email domains), `tenant_settings`, `workspace_settings`, `feature_flags`, `member_preferences` (language, theme, numerals, time zone, calendar) |
+| Tenancy | `tenant_routes` (outside key to organisation), `org_units` (a tree of departments under the organisation), `workspaces`, `members`, `member_roles`, `roles` (built-in and custom), `role_permissions`, `invitations`, `tenant_domains` (verified email domains), `tenant_settings`, `workspace_settings`, `feature_flags`, `member_preferences` (language, theme, numerals, time zone, calendar) |
 | Profiles | `profile_installs` (which profile and version an organisation applied), `profile_modules` (the modules it then has on), `profile_options` (the options it then has on or off; floors are not rows), `profile_resets` (the profile, version and choices a reset replaced) |
 | Identity | `sso_connections` (OIDC, SAML, LDAP per tenant), `scim_tokens`, `api_keys`, `service_accounts`, `ip_allowlists`, `mfa_policies`, `workload_identities` (cloud workload sign-in), `access_reviews`, `access_review_items`, `role_elevations` (time-limited elevated roles), `separation_rules` (duties one person may not combine), `oauth_clients`, `oauth_grants` |
 | Instagram, WhatsApp, Messenger | `instagram_account_details`, `whatsapp_account_details`, `messenger_account_details` |

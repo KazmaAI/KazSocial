@@ -373,11 +373,12 @@ class TenantRoute:
 
 
 class TenantRoutesPort(Port):
-    """``tenant_routes``: the only global table that names a tenant.
+    """``tenant_routes``: the routes from outside keys to organisations.
 
     Each row maps one outside key to its organisation, so work that arrives
     before any organisation is known (a webhook, an API key, a sign-in) finds
     its tenant, and then runs bound to it. A key routes to one tenant only.
+    An organisation reads and changes only its own routes.
     """
 
     @tenantless

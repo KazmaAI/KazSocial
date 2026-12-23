@@ -46,7 +46,7 @@ TABLES: dict[str, TableInfo] = {
     "user_credentials": _g("identity", D.CREDENTIALS, True),
     "user_sessions": _g("identity", D.SESSIONS, True),
     "schema_migrations": _g("storage", D.SYSTEM),
-    "tenant_routes": _g("storage", D.SYSTEM),
+    "tenant_routes": _t("storage", D.SYSTEM),
     "encryption_keys": _t("security", D.SECURITY),
     "secret_refs": _t("security", D.SECURITY),
     "vault_secrets": _t("security", D.SECURITY),
@@ -258,7 +258,7 @@ PARTITION_CANDIDATES: tuple[str, ...] = (
 
 
 def global_tables() -> frozenset[str]:
-    """Tables with no row security (no tenant_id, or tenant_routes)."""
+    """Tables with no tenant row security: they carry no tenant_id."""
     return frozenset(name for name, info in TABLES.items() if not info.tenant_scoped)
 
 
