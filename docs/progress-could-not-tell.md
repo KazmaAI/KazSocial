@@ -52,6 +52,12 @@ answer `unknown`, and one that does not match the registry, stay refusals. The
 desk now raises on a failed read, so its reads are in the gate table. X's floors
 add reads of the interaction and of its runs, and the table names them.
 
+The sweep then found one more: a read that failed inside the card's effect was
+recorded as an unknown send, and an unknown card is never sent again, so one
+fault lost the card until the request expired. `channels/services/desk.py` now
+refuses before the effect (`channel_unreadable`), and the card is tried again.
+That file was outside this branch's first brief; it is its own commit.
+
 ## Choices, each the stricter one
 
 - A read that stays broken is retried for ever, with a growing wait. An

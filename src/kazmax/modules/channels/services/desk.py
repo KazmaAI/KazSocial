@@ -563,7 +563,18 @@ class ApprovalDesk:
                 ),
             )
 
-        await self._database.transaction(ctx, work)
+        try:
+            await self._database.transaction(ctx, work)
+        except RefusedBeforeEffect:
+            raise
+        except Exception as exc:
+            # Nothing has left yet. Said as a refusal, the card is claimed and
+            # tried again; raised as it is, the journal records an unknown
+            # send, and an unknown card is never sent.
+            raise RefusedBeforeEffect(
+                "The channel could not be read. تعذّرت قراءة القناة.",
+                reason="channel_unreadable",
+            ) from exc
 
     async def _open_in(self, session, ctx: Context) -> bool:
         """The connection is active and its module and option are on, in this transaction."""
