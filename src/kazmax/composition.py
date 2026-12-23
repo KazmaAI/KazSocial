@@ -364,12 +364,13 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         })
     registry = needs.registry
     if registry is None:
+        own = {"module_config": needs.module_config} if needs.module_config else {}
         registry = build_registry(needs.modules, needs.registries, {
             "database": needs.database,
             "http": needs.http if needs.http is not None else PinnedHttpClient(),
             "secrets": secrets,
             "allow_private": needs.allow_private,
-        }, module_config=needs.module_config)
+        }, **own)
     elif needs.module_config:
         raise ConfigError(
             "Give module_config or a built registry, not both. "

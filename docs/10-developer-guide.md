@@ -260,6 +260,16 @@ kind is not an action kind: what arrived is not the action that sends.
 The check refuses a public action that is not an action kind, and an id
 that is both an interaction kind and an action kind.
 
+`PRIVATE_ACTIONS` is the same shape as `PUBLIC_ACTIONS`, for an action that
+goes to one person. Every action has exactly one visibility: an action that a
+flow may name (in `FLOW_ACTIONS` and `ACTION_KINDS`) is in `PUBLIC_ACTIONS` or
+in `PRIVATE_ACTIONS`, never both, and the check refuses it otherwise. An
+action with no visibility is refused when a send is asked for.
+`conversations.send_private` is already declared private: a module that binds
+it in `ACTION_METHODS` declares nothing more. Its own private action, such as
+`place.whisper`, goes in `ACTION_KINDS`, `PRIVATE_ACTIONS` and
+`ACTION_METHODS`.
+
 ### Options, settings, and ports
 
 `options.py` is one `Option` per capability. The title is a `Bilingual`.
@@ -690,7 +700,14 @@ problem, not a pass. A shared token that does not sign the body sets
 `no_body_binding` to that kind of page. Without it, an altered body must
 be refused. `external_id`, when set, must come back from `receive` or
 `parse_webhook`. The channel starter shows the shape in
-[templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
+[templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py),
+and the network starter in
+[templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
+The keys are the same for a network: `secret`, `body` (bytes) and `headers`
+are required; `timestamp` or `no_timestamp`; and optionally `wrong_secret`,
+`no_body_binding` and `external_id`. Before each call the check puts the
+fixture's secret in `config["secret"]` and, when there is a timestamp, the
+clock in `config["now"]`: read both from the config, not from a module global.
 Built-in wired verifiers are proved the same way. Telegram's fixture is
 `kazmax.modules.channels.telegram.fixtures`. The check asks for
 `SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream
@@ -1169,6 +1186,17 @@ and the check calls the wired methods again with the strictest value of
 each bounded setting (its `minimum`, or its `maximum` when it has no
 minimum). `for_check` may still supply other keys, such as a simulator.
 
+**`for_check`.** An optional `@classmethod` on the adapter that returns a
+dict of the config keys only your module needs, such as
+`{"place.simulator": PlaceSimulator()}`. The check already supplies `http` (a
+client that opens no socket and answers status 200), `base_url`
+(`http://127.0.0.1`), `allow_private` (true), `now` (1700000000),
+`timeout_s` (10.0) and `settings` (the stand-in reader). It never replaces
+those with yours. The check puts every installed module's `for_check` keys in
+one mapping and the first one wins, so start your keys with your module's
+prefix. `build_runtime` does not call `for_check`: at run time your adapter's
+own keys come from `module_config`.
+
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the
 account, holds the `secret://<uuid>` reference. The adapter is built with the
@@ -1177,6 +1205,13 @@ config mapping: the `SecretStorePort` under the key the composition uses
 table is read through the `DatabasePort` under the key `database`. Parse
 the reference, `await store.resolve(ctx, ref)`, then call `reveal` on the
 value. Send the string only in the header.
+
+Three names look alike. `store.resolve(ctx, ref)` is the only way an adapter
+reads a secret; the store has no `reveal`. `value.reveal()` is a method of the
+`SecretValue` that `resolve` returns. `reveal_connection(ref)` is not part of
+the secret store: it belongs to the small object the database adapter reads
+its own connection string from, before there is a database to hold a vault.
+An adapter never calls it.
 
 **What `HttpClientPort.request` returns.** `OutboundResponse`: `status` (an
 int), `headers`, `body` (bytes), `peer_ip` and `elapsed_ms`. Read the

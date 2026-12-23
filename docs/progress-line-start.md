@@ -55,3 +55,18 @@ LINE module's record (`examples/line/STUCK.md` on branch `outside-line`).
   belong to the one module `channels`.
 - Not isolated: the module check still merges every module's `for_check` into
   one mapping. It holds stand-ins only.
+
+## 4. Names a module author needs (STUCK 2, 8, 9, 12, 13)
+
+- Both guides now say what `for_check` is and which keys the check supplies,
+  what `PRIVATE_ACTIONS` is, that a network uses `SIGNED_WEBHOOK` too, and
+  `resolve` / `value.reveal()` / `reveal_connection`. The network starter has
+  an example `fixtures.py`.
+- "does not complete against its own simulator" now names the adapter file
+  and method, and carries its code.
+- `add_module` refuses a named profile for a module that ships none, as the
+  database already did. Changed tests: two in `tests/test_profiles.py` now say
+  the module ships their made-up profile;
+  `tests/test_guide_answers_mastodon.py::test_a_polling_network_is_not_asked_for_a_signed_webhook`
+  removes the starter's new example before expecting "no signed webhook
+  fixture".

@@ -362,7 +362,10 @@ def test_a_polling_network_is_not_asked_for_a_signed_webhook(
 
     from kazmax_place_network import kinds
 
+    from kazmax_place_network import fixtures
+
     monkeypatch.setattr(kinds, "INTAKE", "webhook")
+    monkeypatch.delattr(fixtures, "SIGNED_WEBHOOK")  # the starter ships an example
     found = stub_problems([cls], wired)
     assert any("no signed webhook fixture" in item for item in found), found
 

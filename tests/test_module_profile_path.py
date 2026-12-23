@@ -148,3 +148,67 @@ def test_build_runtime_takes_the_same_configuration_and_refuses_it_with_a_regist
     assert runtime.registry.channel("channel.telegram").config["base_url"] == "https://chat.example"
     with pytest.raises(ConfigError):
         build_runtime(RuntimeNeeds(**needs, registry=runtime.registry))
+
+
+def test_add_module_refuses_a_profile_the_database_would_refuse() -> None:
+    """``channels`` ships no profile, so naming one is refused before any write."""
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import (
+        ProfileRefused, add_module, load_registered,
+    )
+
+    modules = find_modules()
+    written: list[str] = []
+    with pytest.raises(ProfileRefused) as caught:
+        add_module(
+            "channels", load_registered(modules), modules, registries_at_start(modules),
+            "00000000-0000-7000-8000-0000000000a1", written.append,
+            query=lambda sql: "[]", profile_id="profiles.company",
+        )
+    assert caught.value.problem.code == "not_own_profile"
+    assert written == []
+
+
+def test_a_call_that_never_completes_names_the_file_and_the_method(tmp_path: Path) -> None:
+    from kazmax.testing.network import problems as network_problems
+    from test_outside_conformance import (
+        _PORT_FETCH, _actions, _bodies, _load, _network, _wire_methods,
+    )
+
+    package = "kx_path_never_done"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("fetch_new", "reply"))
+    _actions(tmp_path, package)
+    _bodies(tmp_path, package, _PORT_FETCH,
+            "        from uuid import uuid4\n"
+            "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+            "        return EffectResult(Outcome.REFUSED, uuid4())\n")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = [item for item in network_problems(module, installed)
+             if "does not complete" in item]
+    assert found
+    for item in found:
+        assert item.code == "does_not_complete_against_its_own_simulator"
+        assert f"{package}/adapters/network.py" in item, item
+        assert ".reply" in item, item
+
+
+@pytest.mark.parametrize("guide", ["docs/10-developer-guide.md", "docs/10-developer-guide.ar.md"])
+def test_each_guide_prints_the_names_the_check_uses(guide: str) -> None:
+    """A developer with only the guide finds every name the check asks for."""
+    from kazmax.testing.binding import _config
+
+    text = (ROOT / guide).read_text(encoding="utf-8")
+    for name in (
+        "`for_check`", "`PRIVATE_ACTIONS`", "`SIGNED_WEBHOOK`", "`reveal_connection(ref)`",
+        "templates/network/kazmax_place_network/fixtures.py",
+    ):
+        assert name in text, name
+    for key in [*_config(), "settings"]:
+        assert f"`{key}`" in text, key
+
+
+def test_the_network_starter_shows_a_signed_webhook(starter) -> None:
+    fixtures = importlib.import_module(f"{PACKAGE}.fixtures").SIGNED_WEBHOOK
+    assert fixtures["secret"] and fixtures["body"] and fixtures["headers"]
