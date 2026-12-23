@@ -58,3 +58,12 @@ pass returns. Its assertions are the same.
 - Asking about unsettled sends and housekeeping share their places across
   organisations. Enough hanging organisations to fill them delay the others
   until the run's limit (60 s and 30 s).
+
+## Checked
+
+- The read-fault sweep failed once, in
+  `automatic-private-reply-part5of8`: a reply left after the first injected
+  fault on the keep's profile lock. It did not reproduce: the same code passed
+  that part five more times, and all 24 parts passed. The unchanged worker was
+  run on that part once, and passed. The cause is not known. A first round that
+  did not send, with the computer loaded, would fail the test this way.
