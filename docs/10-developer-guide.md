@@ -1122,6 +1122,13 @@ client under the config key `http`. A stub raises `NotWired` in both cases,
 before it uses the client. A wired method answers; it never raises
 `NotWired`, and a pure method never raises it at all.
 
+**A network marked wired as a whole.** When the adapter's own option is
+`WIRED`, a method your platform has no call for may stay `self._not_wired()`,
+with no stub option of its own. The check refuses that when the method has an
+option of its own, when `ACTION_METHODS` binds it, and for `fetch_new` unless
+the intake is `webhook`. A method left out refuses at run time; it is never
+counted as done.
+
 **The option id on `NotWired`.** It is the adapter class's `option_id`, not
 the id of the method's own option. `self._not_wired()` does this. The
 method's option may still exist, for its status.

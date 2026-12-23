@@ -127,3 +127,7 @@ The module check says when a network profile leaves
 The module check shows each floor the stored facts (`JudgedAction`) and takes
 one away at a time, so a floor that reads a fact and allows its absence is
 refused. It judges no floor that reads none.
+
+A network whose class option is wired may leave a method as `_not_wired()`
+without a stub option, unless the method has its own option, is bound in
+`ACTION_METHODS`, or is the fetch of a module that is not on webhooks.

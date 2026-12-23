@@ -157,3 +157,67 @@ def test_a_comment_is_not_a_column(tmp_path, sql, kept) -> None:
     (tmp_path / "migrations").mkdir()
     (tmp_path / "migrations" / "0001_quill.sql").write_text(sql, encoding="utf-8")
     assert bool(_COPY_TYPE.search(module_sql(tmp_path))) is kept
+
+
+_WIRED_RAISES = "a wired method raised NotWired"
+
+
+def _wired_network(tmp_path, package: str, *, bind: bool = True, fetch: bool = True) -> list[str]:
+    """A network whose class option is WIRED, with only fetch_new and reply written."""
+    import test_outside_conformance as outside
+    from kazmax.testing.network import problems
+
+    outside._network(tmp_path, package)
+    outside._wire(tmp_path, package)
+    if bind:
+        outside._actions(tmp_path, package)
+    adapter = tmp_path / package / "adapters" / "network.py"
+    before = adapter.read_text(encoding="utf-8")
+    outside._bodies(
+        tmp_path, package,
+        outside._PORT_FETCH if fetch else "        not_wired(self.option_id)\n",
+        outside._PORT_REPLY,
+    )
+    assert adapter.read_text(encoding="utf-8") != before
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    return [str(item) for item in problems(module, installed) if _WIRED_RAISES in str(item)]
+
+
+def test_a_wired_network_may_leave_out_what_it_never_calls(tmp_path) -> None:
+    assert _wired_network(tmp_path, "kx_partly") == []
+
+
+def test_the_intake_method_of_a_wired_network_must_be_wired(tmp_path) -> None:
+    found = _wired_network(tmp_path, "kx_no_fetch", fetch=False)
+    assert len(found) == 1 and ".fetch_new:" in found[0]
+
+
+def test_a_bound_method_of_a_wired_network_must_be_wired(tmp_path) -> None:
+    import test_outside_conformance as outside
+    from kazmax.testing.network import problems
+
+    outside._network(tmp_path, "kx_no_reply")
+    outside._wire(tmp_path, "kx_no_reply")
+    outside._actions(tmp_path, "kx_no_reply")
+    module, installed = outside._load(tmp_path, "kx_no_reply", "sample.network")
+    found = [str(item) for item in problems(module, installed) if _WIRED_RAISES in str(item)]
+    assert any("reply" in item and "publish" not in item for item in found), found
+    assert not any(".delete:" in item for item in found), found
+
+
+def test_a_method_marked_wired_by_its_own_option_must_be_wired(tmp_path) -> None:
+    import test_outside_conformance as outside
+    from kazmax.testing.network import problems
+
+    package = "kx_own_option"
+    outside._network(tmp_path, package)
+    outside._wire(tmp_path, package)
+    options = tmp_path / package / "options.py"
+    options.write_text(options.read_text(encoding="utf-8").replace(
+        "OPTIONS = (\n",
+        "OPTIONS = (\n    Option(\"sample.api.delete\", \"sample.network\", B(\"Delete\", \"حذف\"),\n"
+        f"           \"py:{package}.adapters.network:SampleNetwork.delete\", status=Status.WIRED),\n",
+    ), encoding="utf-8")
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    found = [str(item) for item in problems(module, installed) if _WIRED_RAISES in str(item)]
+    assert any(".delete:" in item for item in found), found
