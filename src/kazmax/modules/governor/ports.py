@@ -376,7 +376,12 @@ class KillSwitchPort(Port):
         scope_id: UUID | None = None,
         action: str | None = None,
     ) -> KillSwitch:
-        """Stop everything in a scope now."""
+        """Stop everything in a scope now.
+
+        An ``ACTION_TYPE`` switch names one action: an action's id, or
+        ``channel.card`` for approval cards. No other scope takes one. A switch
+        that could never be found is refused.
+        """
 
     @abstractmethod
     async def release(self, ctx: Context, switch_id: KillSwitchId, reason: str) -> KillSwitch:
@@ -887,6 +892,14 @@ class GovernorService(Protocol):
         A flow that requires approval, or names a policy, is never allowed
         without a matching approved request.
         """
+        ...
+
+    async def recheck(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None,
+        decision_id: DecisionId, *, requires_approval: bool = False,
+        approval_policy_id: ApprovalPolicyId | None = None,
+    ) -> Decision | None:
+        """What can change since the decision, asked again at the handoff. None: send."""
         ...
 
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:

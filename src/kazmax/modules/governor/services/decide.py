@@ -13,6 +13,8 @@ The database is a required dependency. A profile's missing setting is a refusal 
 
 from __future__ import annotations
 
+import functools
+
 from dataclasses import fields, replace
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -177,6 +179,45 @@ class Governor:
             found = self._decision(ctx, proposed, use, Outcome.ALLOW, None, None, ())
         await self._decisions.record(ctx, found)
         return found
+
+    async def recheck(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None,
+        decision_id: DecisionId, *, requires_approval: bool = False, approval_policy_id=None,
+    ) -> Decision | None:
+        """What someone can change since the decision, asked again at the handoff.
+
+        None: the send may still leave. Otherwise the answer that stops it,
+        which is not logged as a decision. A send authorised by a request
+        keeps that person's yes to an answer of ASK, and the request must
+        still permit. A send authorised without one must still need none: a
+        setting that now asks a person stops it, and a request that happens to
+        permit is not taken in its place.
+        """
+        authorised = await self._decisions.get(ctx, decision_id)
+        request_id = authorised.approval_request_id
+        steps = (
+            self.check_stop_all, self.check_network_floors,
+            functools.partial(self.check_circuit, use=use, sent_as=decision_id),
+            self.check_feature, self.check_quota, self.check_subject, self.check_moderation,
+        )
+        for step in steps:
+            found = await step(ctx, proposed)
+            if found is None or (
+                found.outcome is Outcome.ASK and request_id is not None and not found.unread
+            ):
+                continue
+            return found
+        if request_id is None:
+            return await self.check_approval(
+                ctx, proposed, requires_approval=requires_approval,
+                approval_policy_id=approval_policy_id,
+            )
+        if not await self._request_permits(ctx, request_id):
+            return self._deny(
+                ctx, proposed, use, CheckStep.APPROVAL,
+                "The approval no longer permits this send.", "لم يعد الاعتماد يصرّح بهذا الإرسال.",
+            )
+        return None
 
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:
         """Leave for one allowed action, lasting seconds; refused for any other outcome.
@@ -423,9 +464,13 @@ class Governor:
         return next((row for row in rows if row.use is use and not row.archived), None)
 
     async def check_circuit(
-        self, ctx: Context, proposed: ProposedAction, use: UseKind | None
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None, *, sent_as=None,
     ) -> Decision | None:
-        """Step 3: who may use the agent for this use. No row uses the organisation's default."""
+        """Step 3: who may use the agent for this use. No row uses the organisation's default.
+
+        *sent_as* is a decision already made for this send: the daily limit
+        then counts only what was allowed before it.
+        """
         if use is None:
             return self._deny(
                 ctx, proposed, None, CheckStep.CIRCUIT,
@@ -464,7 +509,7 @@ class Governor:
                 "The circuit mode is not known.", "وضع الدائرة غير معروف.",
             )
         if mode == CircuitMode.OPEN.value:
-            return await self._open_circuit(ctx, proposed, use, circuit)
+            return await self._open_circuit(ctx, proposed, use, circuit, sent_as)
         return await self._named_circuit(ctx, proposed, use, circuit, mode)
 
     async def check_feature(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
@@ -885,6 +930,7 @@ class Governor:
 
     async def _open_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind, circuit: Circuit | None,
+        sent_as=None,
     ) -> Decision | None:
         blocked = await self._blocked(ctx, proposed)
         if blocked is None:
@@ -905,7 +951,7 @@ class Governor:
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The daily limit could not be read.", "تعذّر قراءة الحد اليومي.",
             )
-        count = await self._asks_today(ctx, proposed.person_id)
+        count = await self._asks_today(ctx, proposed.person_id, sent_as)
         if count is None:
             return self._unread(
                 ctx, proposed, use, CheckStep.CIRCUIT,
@@ -972,14 +1018,20 @@ class Governor:
             return None
         return tuple(person.tags)
 
-    async def _asks_today(self, ctx: Context, person_id) -> int | None:
-        try:
-            found = await self._value(
-                ctx,
-                "select count(*) from governor_decisions where person_id = %s "
-                "and outcome = 'allow' and decided_at >= now() - interval '1 day'",
-                (person_id,),
+    async def _asks_today(self, ctx: Context, person_id, before=None) -> int | None:
+        query = (
+            "select count(*) from governor_decisions where person_id = %s "
+            "and outcome = 'allow' and decided_at >= now() - interval '1 day'"
+        )
+        args: tuple = (person_id,)
+        if before is not None:
+            query += (
+                " and id <> %s and decided_at <= "
+                "(select decided_at from governor_decisions where id = %s)"
             )
+            args += (before, before)
+        try:
+            found = await self._value(ctx, query, args)
         except Exception:
             return None
         if found is None:

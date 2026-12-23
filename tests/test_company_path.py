@@ -734,6 +734,10 @@ class _QuietDb:
 
             async def fetch_value(self, sql, args):
                 del args
+                if "kazmax_account_workspace" in sql:
+                    return new_id()  # the desk stops the card of an unstored account
+                if "select workspace_id from channel_connections" in sql:
+                    return None
                 if "channel_connections" in sql:
                     return "active"
                 return True

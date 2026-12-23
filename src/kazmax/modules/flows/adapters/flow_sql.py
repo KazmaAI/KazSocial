@@ -268,14 +268,23 @@ async def clear_cards_mark(adapter, ctx) -> None:
 async def waiting_runs_without_cards(
     adapter, ctx, *, now=None, limit: int = 50,
 ) -> list[FlowRun]:
-    """Waiting runs whose cards were not all sent and whose next attempt is due."""
+    """Waiting runs whose cards were not all sent and whose next attempt is due.
+
+    Every account's oldest comes before any account's second, so one account
+    whose cards cannot go does not fill the limit.
+    """
 
     async def work(session):
         rows = await session.fetch_all(
-            "select * from flow_runs where status = 'waiting_for_approval' "
+            "select * from flow_runs where id in ("
+            "select id from ("
+            "select id, created_at, row_number() over "
+            "(partition by account_id order by created_at, id) as turn "
+            "from flow_runs where status = 'waiting_for_approval' "
             "and cards_sent_at is null "
-            "and (card_next_attempt_at is null or card_next_attempt_at <= coalesce(%s, now())) "
-            "order by created_at limit %s",
+            "and (card_next_attempt_at is null or card_next_attempt_at <= coalesce(%s, now()))"
+            ") due order by turn, created_at, id limit %s"
+            ") order by created_at, id",
             (now, limit),
         )
         return [_run(row) for row in rows]

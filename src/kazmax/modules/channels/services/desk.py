@@ -337,9 +337,9 @@ class ApprovalDesk:
             if not await self._may_review(ctx, link.member_id, request_id):
                 continue
             await self._require_open(ctx)
-            await self._require_clear(ctx, effects, interaction)
+            workspace_id = await self._require_clear(ctx, effects, interaction)
             result = await self._deliver_card(
-                ctx, effects, interaction, request_id, link, draft, version,
+                ctx, effects, interaction, request_id, link, draft, version, workspace_id,
             )
             retryable = False
             if result.outcome is Outcome.REFUSED:
@@ -431,18 +431,54 @@ class ApprovalDesk:
             raise RuntimeError("The channel is not connected.")
         return self.connection
 
-    async def _require_clear(self, ctx, effects, interaction) -> None:
-        """The stop switch, before a request is opened and before a card is sent."""
+    async def _require_clear(self, ctx, effects, interaction):
+        """The stop switch, before a request is opened and before a card is sent.
+
+        Returns the stored workspace of the account the card is about. The
+        context's own workspace is not trusted for that: a worker's names none,
+        or another one. A switch on any workspace the card touches stops it:
+        the account's, the chat connection's and the context's. A read that
+        did not happen stops it too.
+        """
+        account_id = getattr(interaction, "account_id", None)
         try:
-            switch = await effects._kill_switches.engaged_for(
-                ctx, workspace_id=getattr(ctx, "workspace_id", None),
-                account_id=getattr(interaction, "account_id", None),
-                action="channel.card", autonomous=True,
-            )
+            own, desk = await self._stored_workspaces(ctx, account_id)
+            for workspace_id in dict.fromkeys(
+                (own, desk, getattr(ctx, "workspace_id", None)),
+            ):
+                switch = await effects._kill_switches.engaged_for(
+                    ctx, workspace_id=workspace_id, account_id=account_id,
+                    action="channel.card", autonomous=True,
+                )
+                if switch is not None:
+                    break
         except Exception as exc:
             raise KillSwitchEngaged("unknown") from exc
         if switch is not None:
             raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
+        return own
+
+    async def _stored_workspaces(self, ctx, account_id):
+        """The workspaces of the account and of the chat connection, as stored."""
+        connection = self.connection
+        if self._database is None:
+            # Nothing is stored to read, and such a desk is closed: see _open.
+            return getattr(ctx, "workspace_id", None), None
+
+        async def work(session):
+            own = await session.fetch_value(
+                "select kazmax_account_workspace(%s, %s)", (ctx.tenant_id, account_id),
+            )
+            desk = None if connection is None else await session.fetch_value(
+                "select workspace_id from channel_connections where id = %s",
+                (connection.id,),
+            )
+            return own, desk
+
+        own, desk = await self._database.transaction(ctx, work)
+        if own is None:
+            raise ConfigError("The account is not stored. الحساب غير مسجّل.")
+        return own, desk
 
     async def _request_id(self, ctx, interaction, draft, version, policy_id=None, proposed=None):
         """The opener returns the open request for this draft version.
@@ -461,7 +497,9 @@ class ApprovalDesk:
             )
         return await self._opener(ctx, proposed, draft.id, version.number, policy_id)
 
-    async def _deliver_card(self, ctx, effects, interaction, request_id, link, draft, version):
+    async def _deliver_card(
+        self, ctx, effects, interaction, request_id, link, draft, version, workspace_id,
+    ):
         """Claim the request-and-link key, then send. A stored outcome is not sent."""
         text = version.text
         intent = EffectIntent(
@@ -471,7 +509,7 @@ class ApprovalDesk:
                 f"{request_id}:{link.id}:{version.number}:{text}".encode(),
             ).hexdigest(),
             summary="An approval card.",
-            workspace_id=getattr(ctx, "workspace_id", None),
+            workspace_id=workspace_id,
         )
 
         async def act(record):

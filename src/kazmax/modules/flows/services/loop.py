@@ -50,7 +50,7 @@ from kazmax.modules.flows.ports import (
     FlowStatus, FlowStorePort, LimitScope,
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
-from kazmax.modules.governor.ports import UseKind
+from kazmax.modules.governor.ports import CheckStep, UseKind
 from kazmax.modules.storage.ports import (
     CouldNotTell, NotYet, could_not_tell, is_answer, tenant_active,
 )
@@ -103,6 +103,8 @@ _CARD_RETRY_MAX_S = 3600.0
 _COMPLETION_DEADLINE_S = 300.0
 #: While one of them is under way, what else is due is looked for this often.
 _LOOK_AGAIN_S = 1.0
+#: How long a card that may not go yet waits before it is looked at again.
+_CARD_HELD_S = 60
 #: How many run at once when the database names no pool limit.
 _AT_ONCE = 4
 #: A stop switch of one of these scopes ends the starting of anything new.
@@ -336,6 +338,13 @@ _PRIVATE_REFUSAL = {
 _SOURCE_ERASED = (
     "The source of this reply was erased, so it is not sent. مُحي مصدر هذا الرد، فلن يُرسل."
 )
+#: A setting someone can change, found changed at the handoff.
+_CHANGED_MEANWHILE = (
+    "A setting changed while this reply was on its way, so it was not sent. "
+    "تغيّر إعداد وهذا الرد في طريقه، فلم يُرسل."
+)
+#: The stop switch at the handoff. The send waits: it is not ended.
+_STOPPED = "The stop-all switch is on. مفتاح الإيقاف الشامل يعمل."
 #: What the handoff found, in the words of the send's record.
 _EDITED = "The message was edited after this reply was written. عُدّلت الرسالة بعد كتابة هذا الرد."
 _REVOKED = {
@@ -963,7 +972,8 @@ class FlowService:
                         if result.detail == _PRIVATE_REFUSAL[_BLOCKED]
                         else _reason(result.detail)
                         if result.detail in (
-                            _WAIT_TOO_LONG, _WAITED_TOO_LONG, *_REVOKED.values(),
+                            _WAIT_TOO_LONG, _WAITED_TOO_LONG, _CHANGED_MEANWHILE,
+                            *_REVOKED.values(),
                         )
                         else None
                     ),
@@ -1332,7 +1342,15 @@ class FlowService:
         except Exception as exc:
             if not could_not_tell(exc):
                 raise
-            logger.warning("An approval completion could not be read: %s", type(exc).__name__)
+            if isinstance(exc, NotYet):
+                # Expected: a platform said when. Nothing is wrong or lost.
+                logger.info("An approved send waits and is tried again when it may go.")
+            else:
+                logger.warning(
+                    "An approval completion could not be read (%s). The reply stays "
+                    "approved and is tried again. If this repeats, check the database.",
+                    type(exc).__name__,
+                )
             await self._defer_completion(
                 ctx, database, event["id"], getattr(exc, "not_before", None),
             )
@@ -1363,7 +1381,10 @@ class FlowService:
         try:
             await database.transaction(ctx, work)
         except Exception as exc:
-            logger.warning("Executions were not recorded: %s", type(exc).__name__)
+            logger.warning(
+                "Executions were not recorded (%s). Sent replies may show their approval "
+                "as not sent until a later pass records them.", type(exc).__name__,
+            )
 
     async def _cards_of(self, ctx: Context, waiting_runs) -> int:
         """One account's unsent cards, oldest first. Counts as no completion."""
@@ -1411,6 +1432,7 @@ class FlowService:
             return True
         except PolicyRefused as exc:
             if exc.policy_id in _KEEP_WAITING:
+                await self._card_held(ctx, waiting, exc)
                 return False
             if exc.policy_id == _DESK_CLOSED:
                 await self._card_fault(ctx, waiting, exc)
@@ -1422,6 +1444,7 @@ class FlowService:
             return False
         except KillSwitchEngaged as exc:
             logger.warning("A card waits for the stop switch to clear: %s", exc.scope)
+            await self._card_held(ctx, waiting, exc)
             return False
         except Exception as exc:
             await self._card_fault(ctx, waiting, exc)
@@ -1453,6 +1476,24 @@ class FlowService:
         except Exception as record_exc:
             logger.warning(
                 "The card fault could not be recorded: %s", type(record_exc).__name__,
+            )
+
+    async def _card_held(self, ctx, waiting, exc: Exception) -> None:
+        """A card that may not go yet gets its own next time, a fixed wait on.
+
+        It is not a fault, so no attempt is counted. Left due at once, it would
+        be read ahead of the cards behind it every time.
+        """
+        try:
+            state = await self._waiting(ctx, waiting)
+            await self._store.record_card_fault(
+                ctx, waiting.id, attempts=state.card_attempts,
+                next_attempt_at=_now() + timedelta(seconds=_CARD_HELD_S),
+                error=type(exc).__name__,
+            )
+        except Exception as record_exc:
+            logger.warning(
+                "The card's next time could not be recorded: %s", type(record_exc).__name__,
             )
 
     async def _send_waiting_cards(self, ctx, waiting) -> None:
@@ -1888,7 +1929,12 @@ class FlowService:
         try:
             await self._approvals.mark_sent(ctx, request_id)
         except Exception as exc:
-            logger.warning("An execution was not recorded: %s", type(exc).__name__)
+            logger.warning(
+                "An execution was not recorded (%s). The message was sent; approval "
+                "request %s still shows it as not sent. The worker records it on a later "
+                "pass. If it stays so, compare the request with the effect journal.",
+                type(exc).__name__, request_id,
+            )
 
     async def _effect_status(self, ctx, key: str):
         database = flow_sql._db(self._store)
@@ -2118,6 +2164,7 @@ class FlowService:
         unread = {"value": False}
         later: list[datetime] = []
         suspended = {"value": False}
+        stopped: list[str] = []
 
         def nothing_left():
             unread["value"] = True
@@ -2227,8 +2274,23 @@ class FlowService:
             if not held:
                 await note(PublicationState.FAILED, None, _LEASE_LOST)
                 return EffectResult(Outcome.REFUSED, journal.id, detail=_LEASE_LOST)
-            # The handoff. The reads above took time: what ended the right to
-            # send meanwhile is read once more, and nothing is read after it here.
+            # The handoff. The reads above took time. What the organisation can
+            # set is asked again: the stop switch, the governor's steps, the
+            # approval this send needs and the flow that sends it.
+            try:
+                changed = await self._changed_meanwhile(ctx, record, permit.decision_id)
+            except Exception as exc:
+                await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                raise nothing_left() from exc
+            if changed == _STOPPED:
+                stopped.append("switch")
+                await note(PublicationState.FAILED, None, _STOPPED)
+                raise nothing_left()
+            if changed:
+                await note(PublicationState.FAILED, None, changed)
+                return EffectResult(Outcome.REFUSED, journal.id, detail=changed)
+            # What ended the right to send meanwhile is read once more, and
+            # nothing is read after it here.
             try:
                 revoked = await self._revoked(ctx, record)
             except Exception as exc:
@@ -2299,6 +2361,8 @@ class FlowService:
                 )
             if suspended["value"]:
                 raise KillSwitchEngaged("suspended")
+            if stopped:
+                raise KillSwitchEngaged(stopped[0])
             if later:
                 raise NotYet(later[0])
             raise CouldNotTell("what the send needs")
@@ -2323,6 +2387,38 @@ class FlowService:
         return answer_id, post_key, result, owned["value"], (
             reached["value"] and not owned["value"]
         )
+
+    async def _changed_meanwhile(self, ctx, record: SendRecord, decision_id) -> str:
+        """Why a setting changed since the decision stops this send. Empty: none does.
+
+        A read that did not happen raises: it is neither a yes nor a no.
+        """
+        needs_person = record.approval_required
+        flow = record.flow
+        if flow is not None:
+            fresh = await self._store.get_flow(ctx, flow.id)
+            if (
+                fresh is None or fresh.status is not FlowStatus.ACTIVE
+                or fresh.approval is not flow.approval
+                or fresh.approval_policy_id != flow.approval_policy_id
+                or (
+                    not needs_person and not await self._conditions(
+                        ctx, fresh, record.interaction, record.account,
+                    )
+                )
+            ):
+                return _CHANGED_MEANWHILE
+        found = await self._governor.recheck(
+            ctx, record.proposed(), record.semantics.use, decision_id,
+            requires_approval=needs_person, approval_policy_id=record.approval_policy_id,
+        )
+        if found is None:
+            return ""
+        if found.unread:
+            raise CouldNotTell("what the governor needs")
+        if found.step is CheckStep.STOP_ALL:
+            return _STOPPED
+        return _CHANGED_MEANWHILE
 
     async def _revoked(self, ctx, record: SendRecord) -> str:
         """What has ended the right to send, as of one moment. Empty: nothing has."""

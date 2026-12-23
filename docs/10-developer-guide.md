@@ -754,6 +754,12 @@ approved, and then raise `RefusedBeforeEffect`. The check lends
 and once with one that returns None: the first must finish, and the second must
 send nothing.
 
+A recorded wording is one revision. Recording another name, language or wording
+for the same platform template returns a new id, and the earlier one is
+approved for nothing: `template_name` returns None for it, a draft that names it
+is not sent, and `get_template` reports it as rejected. Keep the id that
+`record_template` returns.
+
 **Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
 interaction in `receive`. At a send that answers that message,
 `content.reply_token.state` is `ready` (use `value` once), `expired`, `spent`
