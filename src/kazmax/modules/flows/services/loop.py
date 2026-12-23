@@ -485,16 +485,12 @@ class FlowService:
                 ctx, interaction, draft, version, flow, action, network_action,
             )
         except PolicyRefused as exc:
-            if exc.policy_id == _BLOCKED:
-                # They blocked the account while the draft was written: staff
-                # hear why nothing was sent.
-                await flow_sql.start_run(self._store, ctx, FlowRun(
-                    id=FlowRunId(new_id()), flow_id=flow.id, action_id=action,
-                    status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
-                    interaction_id=interaction.id, account_id=interaction.account_id,
-                    person_id=interaction.person_id, draft_id=draft.id,
-                ), reason=_refusal_reason(exc))
-                await self._release_inbound(ctx, interaction.id)
+            if exc.policy_id in (_BLOCKED, "runtime.dispatch"):
+                # They blocked the account while the draft was written, or the
+                # send has nowhere to go: staff hear why nothing was sent.
+                await self._keep_refused(
+                    ctx, interaction, draft, flow, action, _refusal_reason(exc),
+                )
             raise
         return run_id
 
@@ -931,16 +927,30 @@ class FlowService:
         except (ConfigError, NotWired) as exc:
             if could_not_tell(exc):
                 raise
-            return FlowRunId(new_id()), EffectResult(
-                Outcome.REFUSED, new_id(), detail=exc.safe_message,
-            )
+            refused = exc
         except PolicyRefused as exc:
             if exc.policy_id != "runtime.dispatch":
                 raise
-            return FlowRunId(new_id()), EffectResult(
-                Outcome.REFUSED, new_id(), detail=exc.safe_message,
-            )
-        return await self._execute(ctx, record)
+            refused = exc
+        else:
+            return await self._execute(ctx, record)
+        # Nothing was sent and no journal was opened: the run says why.
+        run_id = await self._keep_refused(
+            ctx, interaction, draft, flow, flow_action, _reason(refused.safe_message),
+        )
+        return run_id, EffectResult(Outcome.REFUSED, new_id(), detail=refused.safe_message)
+
+    async def _keep_refused(self, ctx, interaction, draft, flow, flow_action: str, reason):
+        """Store a run that ended before any send, and tell staff why."""
+        run_id = FlowRunId(new_id())
+        await flow_sql.start_run(self._store, ctx, FlowRun(
+            id=run_id, flow_id=None if flow is None else flow.id, action_id=flow_action,
+            status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
+            interaction_id=interaction.id, account_id=interaction.account_id,
+            person_id=interaction.person_id, draft_id=draft.id,
+        ), reason=reason)
+        await self._release_inbound(ctx, interaction.id)
+        return run_id
 
     def _waiting_action(self, flow_action: str, draft) -> str | None:
         """The network action a waiting run sends. None when it sends nothing.

@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 
 import test_private_approval as private
+import test_runtime_repair as repair
 from test_private_approval import ready, run  # noqa: F401
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
@@ -223,5 +224,43 @@ def test_an_answer_settles_the_last_attempt_only(ready, earlier, external) -> No
         assert await _value(world, (
             f"select status from effect_journal where id = '{sent.effect_id}'"
         )) == "reconciled_done"
+
+    run(scenario())
+
+
+# 13. A dispatch refusal leaves a run a person can see.
+
+async def _refused_runs(world) -> str:
+    return await _value(world, (
+        "select count(*) || ':' || count(e.id) from flow_runs r left join domain_events e "
+        "on e.aggregate_id = r.id::text and e.event_type = 'flows.run_refused' "
+        f"where r.account_id = '{world.account_id}' and r.status = 'refused'"
+    ))
+
+
+def test_an_action_the_network_does_not_bind_leaves_a_refused_run(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "r4-unbound")
+        world.flows._adapters = repair._UnboundNetwork()
+        await repair._route_automatic(world)
+        assert await _refused_runs(world) == "1:1"
+        assert await _value(world, (
+            "select count(*) from effect_journal "
+            f"where target = '{world.account_id}'")) == "0"
+
+    run(scenario())
+
+
+def test_a_private_send_with_nowhere_to_go_leaves_a_refused_run(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-no-thread")
+
+        async def no_thread(ctx, record):
+            return "runtime.dispatch"
+
+        world.flows._private_problem = no_thread
+        with pytest.raises(PolicyRefused):
+            await repair._route_automatic(world, "flows.send_private")
+        assert await _refused_runs(world) == "1:1"
 
     run(scenario())
