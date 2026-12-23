@@ -57,13 +57,11 @@ async def _webhook_account(host, ctx, account_id):
 
 
 async def _move(host, ctx, account_id, digest: bytes | None) -> bool:
-    """Point the account at *digest*. The address it left is closed when no account uses it."""
-    before = await host._conversations.set_webhook_address(ctx, account_id, digest)
-    if before is None:
-        return False
-    if before != digest and not await host._conversations.accounts_at_webhook(ctx, before):
-        await _routes(host).remove(ctx, RouteKind.NETWORK_WEBHOOK, before.hex())
-    return True
+    """Point the account at *digest*. The address it left is closed when no account uses it.
+
+    The store does both in one transaction, so a join and a close cannot cross.
+    """
+    return await host._conversations.set_webhook_address(ctx, account_id, digest) is not None
 
 
 async def open_address(host, ctx, account_id) -> str:

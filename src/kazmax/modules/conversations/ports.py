@@ -911,6 +911,10 @@ class ConversationStorePort(Port):
         """Serve this account from the webhook address whose key has *digest*, or from none.
 
         Returns the digest it had before. Saving the account does not change it.
+        One transaction, one change of an address at a time: a new *digest* must
+        have the organisation's route and serve no other platform, or it is
+        refused, and the route of the digest left behind is removed when no
+        account uses it.
         """
 
     @abstractmethod

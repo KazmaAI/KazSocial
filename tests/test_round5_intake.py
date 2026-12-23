@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -325,5 +326,59 @@ def test_a_batch_refused_whole_still_honours_its_opt_out(ready, mode) -> None:  
                 await world.host.poll(world.ctx, world.account.id)
         assert await events._tags(ready, world) == "never_reply"
         assert await _all_text(ready, world) == ""
+
+    run(body())
+
+
+# -- 11: joining and closing an address at once --------------------------------
+
+
+def test_a_join_that_loses_to_a_close_is_refused(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await webhooks._platform(ready, ("one", "s1"), ("two", "s2"))
+        first, second = world.accounts["one"].id, world.accounts["two"].id
+        key = await world.host.open_webhook(world.ctx, first)
+        read = world.store.accounts_at_webhook
+        closed = []
+
+        async def then_close(ctx, digest):
+            served = await read(ctx, digest)
+            if not closed:
+                closed.append(True)
+                await world.host.close_webhook(world.ctx, first)
+            return served
+
+        world.store.accounts_at_webhook = then_close
+        with pytest.raises(PolicyRefused):
+            await world.host.join_webhook(world.ctx, second, key)
+        assert await ready.migrator.fetch_text(
+            "select count(webhook_path_hash)::text from conv_accounts "
+            f"where tenant_id = '{world.ctx.tenant_id}'") == "0"
+        assert await world.routes.list_routes(world.ctx) == []
+
+    run(body())
+
+
+def test_joins_and_closes_at_once_leave_no_account_without_a_route(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        names = [f"a{number}" for number in range(6)]
+        world = await webhooks._platform(ready, *((name, "s") for name in names))
+        for _ in range(5):
+            key = await world.host.open_webhook(world.ctx, world.accounts["a0"].id)
+            await asyncio.gather(
+                *(world.host.join_webhook(world.ctx, world.accounts[name].id, key)
+                  for name in names[1:]),
+                *(world.host.close_webhook(world.ctx, world.accounts[name].id)
+                  for name in names[:3]),
+                return_exceptions=True)
+            assert await ready.migrator.fetch_text(
+                "select count(*)::text from conv_accounts a where a.tenant_id = "
+                f"'{world.ctx.tenant_id}' and a.webhook_path_hash is not null and not exists ("
+                "select 1 from tenant_routes r where r.tenant_id = a.tenant_id and "
+                "r.kind = 'network_webhook' and r.key = encode(a.webhook_path_hash, 'hex'))"
+            ) == "0"
+            for name in names:
+                await world.host.close_webhook(world.ctx, world.accounts[name].id)
+            assert await world.routes.list_routes(world.ctx) == []
 
     run(body())
