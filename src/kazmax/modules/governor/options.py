@@ -848,6 +848,14 @@ OPTIONS: tuple[Option, ...] = (
         notes='Every step of CHECK_ORDER, in order; the first refusal ends it.',
     ),
     Option(
+        'governor.recheck',
+        _M,
+        B('Ask again just before a send', 'السؤال مجددا قبل الإرسال مباشرة'),
+        'py:kazmax.modules.governor.services.decide:Governor.recheck',
+        status=Status.WIRED,
+        notes='What someone can change since the decision, read at the handoff.',
+    ),
+    Option(
         'governor.permit',
         _M,
         B('Permits for allowed actions', 'تصاريح للإجراءات المسموحة'),

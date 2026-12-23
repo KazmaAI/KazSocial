@@ -671,11 +671,18 @@ async def _drive(
             if fn is None or not arguments or not _binds(fn, arguments):
                 out.append(coded("does_not_match_role", f"{module.id}: {method} does not match role {role}"))
                 continue
-            try:
-                covered = await perform_network(
+
+            async def deliver(
+                said: object, *, method: str = method, role: str = role, permit: object = permit,
+            ) -> object:
+                """One permitted call through the runtime's own dispatcher."""
+                return await perform_network(
                     guard, method, role, ctx, permit, interaction, interaction.person_id,
-                    content, conversations,
+                    said, conversations,
                 )
+
+            try:
+                covered = await deliver(content)
             except NotWired as exc:
                 if wired:
                     out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
@@ -718,10 +725,7 @@ async def _drive(
                 ))
             needs = getattr(type(adapter), "runtime_needs", None) or {}
             if method == "send_private" and wired and "template_name" in needs.get("store", ()):
-                await _template_sends(
-                    module, guard, method, role, ctx, permit, interaction, content,
-                    conversations, calls, strict, out,
-                )
+                await _template_sends(module, method, deliver, content, calls, strict, out)
             bad_permits = (
                 (
                     "wrong action",
@@ -999,9 +1003,8 @@ async def _signed_intake(
 
 
 async def _template_sends(
-    module: ModuleInfo, guard: object, method: str, role: str, ctx: object, permit: object,
-    interaction: object, content: object, conversations: object, calls: list[object],
-    strict: bool, out: list[str],
+    module: ModuleInfo, method: str, deliver: object, content: object,
+    calls: list[object], strict: bool, out: list[str],
 ) -> None:
     """Send an approved template, then one the store no longer has as approved.
 
@@ -1012,17 +1015,12 @@ async def _template_sends(
 
     from kazmax.kernel.effects import EffectResult, Outcome
     from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
-    from kazmax.modules.flows.services.dispatch import perform_network
 
     for template_id, approved in ((uuid4(), True), (UNAVAILABLE_TEMPLATE, False)):
         sent = len(calls)
         result, failed = None, None
         try:
-            result = await perform_network(
-                guard, method, role, ctx, permit, interaction,
-                interaction.person_id,  # type: ignore[attr-defined]
-                replace(content, template_id=template_id), conversations,  # type: ignore
-            )
+            result = await deliver(replace(content, template_id=template_id))  # type: ignore
         except NotWired:
             return
         except Exception as exc:  # noqa: BLE001 - a refusal or a fault, told apart below

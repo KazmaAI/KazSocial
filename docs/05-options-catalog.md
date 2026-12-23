@@ -43,13 +43,13 @@ calling it raises `NotWired`.
 | conversations | 71 | 8 | 63 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
-| governor | 161 | 15 | 146 |
+| governor | 162 | 16 | 146 |
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2708** | **140** | **2568** |
+| **all** | **2709** | **141** | **2568** |
 
 ## core
 
@@ -2246,6 +2246,7 @@ calling it raises `NotWired`.
 | `governor.permit` | Permits for allowed actions | تصاريح للإجراءات المسموحة | wired | `py:kazmax.modules.governor.services.decide:Governor.permit` |
 | `governor.posting_caps` | Posting frequency caps | حدود عدد المنشورات | stub | `py:kazmax.modules.governor.services.timing:TimingService.within_caps` |
 | `governor.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `py:kazmax.modules.governor.services.timing:TimingService.in_quiet_hours` |
+| `governor.recheck` | Ask again just before a send | السؤال مجددا قبل الإرسال مباشرة | wired | `py:kazmax.modules.governor.services.decide:Governor.recheck` |
 | `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | wired | `py:kazmax.modules.governor.adapters.postgres:PostgresPolicyStore` |
 | `governor.subjects` | Subject policy decision | قرار سياسة الموضوع | stub | `py:kazmax.modules.governor.services.subjects:SubjectPolicyService.decide` |
 | `governor.subjects.classify` | Subject finding | تحديد الموضوعات | stub | `py:kazmax.modules.governor.services.subjects:SubjectPolicyService.subjects_of` |
