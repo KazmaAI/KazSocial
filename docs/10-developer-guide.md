@@ -1266,7 +1266,17 @@ The module check calls a wired method with no database. It puts a stand-in
 reader in `config["settings"]`. The reader answers each declared `default`,
 and the check calls the wired methods again with the strictest value of
 each bounded setting (its `minimum`, or its `maximum` when it has no
-minimum). `for_check` may still supply other keys, such as a simulator.
+minimum). At the strictest value a method may refuse, by returning
+`Outcome.REFUSED` or raising `RefusedBeforeEffect`, and only before it has
+written to the platform. `settings` is reserved: the check gives its own
+reader, over your `for_check` database too, and ignores a `settings` key of
+yours. `for_check` may still supply other keys, such as a simulator.
+
+The check also runs your intake, and a wired one has to finish: it names the
+account and network it was asked about and a declared interaction kind, and
+it raises nothing. It then calls each bound action with permits that do not
+cover the call. No request may leave before the permit is checked, whatever
+the method returns afterwards.
 
 **`for_check`.** An optional `@classmethod` on the adapter that returns a
 dict of the config keys only your module needs, such as
@@ -1274,9 +1284,9 @@ dict of the config keys only your module needs, such as
 client that opens no socket and answers status 200), `base_url`
 (`http://127.0.0.1`), `allow_private` (true), `now` (1700000000),
 `timeout_s` (10.0) and `settings` (the stand-in reader). It never replaces
-those with yours. The check puts every installed module's `for_check` keys in
-one mapping and the first one wins, so start your keys with your module's
-prefix. `build_runtime` does not call `for_check`: at run time your adapter's
+those with yours. When it runs your methods the check uses your module's
+`for_check` keys and no other module's; start your keys with your module's
+prefix. It counts the requests made through them too. `build_runtime` does not call `for_check`: at run time your adapter's
 own keys come from `module_config`, and the runtime services you declare
 come from `runtime_needs` (the supported composition, below).
 

@@ -211,6 +211,11 @@ CODES: dict[str, Code] = {
         'network, and a declared interaction kind.',
         'شغّل الاستقبال على المحاكي وأصلح ما يرفعه. سمّ هذا الحساب وهذه الشبكة ونوع تفاعل معلنا.',
     ),
+    'sent_before_refusing': Code(
+        'نادى المنصة ثم رفض.',
+        'Refuse before any request. A refusal says that nothing was sent.',
+        'ارفض قبل أي طلب. الرفض يعني أن شيئا لم يُرسل.',
+    ),
     'no_sql_trigger': Code(
         'لا محفّز SQL على conv_network_deletions.',
         'Add a trigger on conv_network_deletions in the migration.',

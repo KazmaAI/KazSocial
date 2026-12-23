@@ -293,6 +293,70 @@ def _decision_problems(cls: type, name: str, value: object) -> list[str]:
     return out
 
 
+class StandInSettings:
+    """The settings reader both module checks give an adapter as ``config["settings"]``.
+
+    It answers each declared default, and after ``use_strictest`` the strictest
+    declared number of each bounded setting.
+    """
+
+    def __init__(self, packages: Iterable[str]) -> None:
+        self._default: dict[str, object] = {}
+        self._strict: dict[str, object] = {}
+        self._strict_on = False
+        for package in packages:
+            self._read_package(package)
+
+    def _read_package(self, package: str) -> None:
+        try:
+            source = importlib.import_module(f"{package}.settings")
+        except ImportError:
+            return
+        for item in getattr(source, "SETTINGS", ()) or ():
+            setting_id = getattr(item, "id", None)
+            if not isinstance(setting_id, str):
+                continue
+            self._default[setting_id] = getattr(item, "default", None)
+            for bound in (getattr(item, "minimum", None), getattr(item, "maximum", None)):
+                if type(bound) is int:
+                    self._strict[setting_id] = bound
+                    break
+
+    def has_bounds(self) -> bool:
+        return bool(self._strict)
+
+    @property
+    def strict(self) -> bool:
+        """Whether the strictest bounds are answered now."""
+        return self._strict_on
+
+    def use_strictest(self) -> None:
+        self._strict_on = True
+
+    async def value(self, ctx: object, setting_id: str) -> object:
+        del ctx
+        if self._strict_on and setting_id in self._strict:
+            return self._strict[setting_id]
+        if setting_id in self._default:
+            return self._default[setting_id]
+        from kazmax.kernel.i18n import Bilingual
+        from kazmax.modules.profiles.ports import SettingRefused
+
+        raise SettingRefused(
+            Bilingual("That setting is not declared.", "هذا الإعداد غير معلن."),
+            reason="setting_unknown",
+        )
+
+
+def _settings_reader(cls: type) -> StandInSettings:
+    """The reader over this adapter's settings and every installed module's."""
+    from kazmax.kernel.loader import find_modules
+
+    return StandInSettings(dict.fromkeys((
+        cls.__module__.split(".adapters.", 1)[0], *(m.package for m in find_modules()),
+    )))
+
+
 class _Recorded:
     """A successful JSON answer. It opens no socket."""
 
@@ -437,7 +501,8 @@ def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
     ``for_check`` on the class supplies the rest, such as the module's own
     simulator. A key this function already set stays.
     """
-    config: dict[str, object] = {"http": http}
+    # ``settings`` is reserved, as it is at run time: ``for_check`` cannot set it.
+    config: dict[str, object] = {"http": http, "settings": _settings_reader(cls)}
     for key in _config_keys(cls):
         if key in _SAFE_CONFIG:
             config[key] = _SAFE_CONFIG[key]

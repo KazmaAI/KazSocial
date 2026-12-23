@@ -17,6 +17,7 @@ from pathlib import Path
 
 from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
+from kazmax.options.gates import StandInSettings
 from kazmax.testing.support import interaction_kinds
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
@@ -82,70 +83,11 @@ def _config(calls: list[object] | None = None) -> dict[str, object]:
     }
 
 
-class _StandInSettings:
-    """The reader ``build_runtime`` would pass. Defaults, then each strictest bound."""
+class _StandInSettings(StandInSettings):
+    """The check's reader over every installed module's declared settings."""
 
     def __init__(self, modules: Sequence[ModuleInfo]) -> None:
-        self._default: dict[str, object] = {}
-        self._strict: dict[str, object] = {}
-        self._strict_on = False
-        for module in modules:
-            self._read_module(module)
-
-    def _read_module(self, module: ModuleInfo) -> None:
-        import importlib
-
-        try:
-            source = importlib.import_module(f"{module.package}.settings")
-        except ImportError:
-            return
-        for item in getattr(source, "SETTINGS", ()) or ():
-            setting_id = getattr(item, "id", None)
-            if not isinstance(setting_id, str):
-                continue
-            self._default[setting_id] = getattr(item, "default", None)
-            strict = _strict_bound(item)
-            if strict is not _NO_BOUND:
-                self._strict[setting_id] = strict
-
-    def has_bounds(self) -> bool:
-        return bool(self._strict)
-
-    @property
-    def strict(self) -> bool:
-        """Whether the strictest bounds are answered now."""
-        return self._strict_on
-
-    def use_strictest(self) -> None:
-        self._strict_on = True
-
-    async def value(self, ctx: object, setting_id: str) -> object:
-        del ctx
-        if self._strict_on and setting_id in self._strict:
-            return self._strict[setting_id]
-        if setting_id in self._default:
-            return self._default[setting_id]
-        from kazmax.kernel.i18n import Bilingual
-        from kazmax.modules.profiles.ports import SettingRefused
-
-        raise SettingRefused(
-            Bilingual("That setting is not declared.", "هذا الإعداد غير معلن."),
-            reason="setting_unknown",
-        )
-
-
-def _strict_bound(item: object) -> object:
-    """The strictest declared number, or ``_NO_BOUND`` when the setting has none."""
-    minimum = getattr(item, "minimum", None)
-    maximum = getattr(item, "maximum", None)
-    if type(minimum) is int:
-        return minimum
-    if type(maximum) is int:
-        return maximum
-    return _NO_BOUND
-
-
-_NO_BOUND = object()
+        super().__init__(module.package for module in modules)
 
 
 async def _also_strict(reader: object, drive: object) -> None:
@@ -179,13 +121,14 @@ def _counted(value: object, calls: list[object]) -> None:
 
 def _config_for(
     modules: Sequence[ModuleInfo], reader: object | None = None,
-    calls: list[object] | None = None,
+    calls: list[object] | None = None, checked: ModuleInfo | None = None,
 ) -> dict[str, object]:
-    """The recording client, plus what each module supplies for its wired methods.
+    """The recording client and reader, plus what the checked module supplies.
 
-    An adapter offers ``for_check``. The check keeps its own client and fills
-    only the keys the module adds, such as its simulator. The same dict is
-    what ``build_registry`` passes to every adapter.
+    An adapter offers ``for_check``. The check keeps its own client and reader
+    and fills only the keys the module adds, such as its simulator. With
+    *checked*, only that module's doubles are used: another module's database
+    or vault does not change what this one is checked against.
     """
     from kazmax.modules.channels.ports import ChannelPort
     from kazmax.modules.conversations.ports import NetworkPort
@@ -193,7 +136,8 @@ def _config_for(
 
     calls = [] if calls is None else calls
     config = _config(calls)
-    for module in modules:
+    config["settings"] = reader if reader is not None else _StandInSettings(modules)
+    for module in modules if checked is None else (checked,):
         for port in (NetworkPort, ChannelPort):
             for cls in adapter_subclasses(module, port):
                 supply = getattr(cls, "for_check", None)
@@ -205,8 +149,6 @@ def _config_for(
                 for key, value in found.items():
                     if config.setdefault(key, value) is value:
                         _counted(value, calls)
-    if "settings" not in config:
-        config["settings"] = reader if reader is not None else _StandInSettings(modules)
     return config
 
 
@@ -312,7 +254,9 @@ class _Registry:
         return self._inner.intake(network_id)  # type: ignore[attr-defined]
 
 
-def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object, object, list] | str:
+def _built(
+    installed: Sequence[ModuleInfo], checked: ModuleInfo,
+) -> tuple[object, object, object, list] | str:
     from kazmax.kernel.errors import ConfigError
     from kazmax.kernel.registry import build_registries
     from kazmax.modules.runtime.services.registry import build_registry
@@ -322,10 +266,28 @@ def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object, object, lis
     calls: list[object] = []
     try:
         registries = build_registries(modules)
-        registry = build_registry(modules, registries, _config_for(modules, reader, calls))
+        registry = build_registry(modules, registries, _config_for(modules, reader, calls, checked))
     except ConfigError as exc:
         return str(exc)
+    _give_reader(registries, registry, reader)
     return registries, registry, reader, calls
+
+
+def _give_reader(registries: object, registry: object, reader: object) -> None:
+    """With a database, the runtime builds its own reader. The check's stays.
+
+    A module's ``for_check`` database is a double, and the check tries the
+    strictest values through this one reader.
+    """
+    for entry in registries.entries:  # type: ignore[attr-defined]
+        for find in (registry.network, registry.channel):  # type: ignore[attr-defined]
+            try:
+                adapter = find(entry.id)
+            except Exception:  # noqa: BLE001 - not an adapter's id
+                continue
+            config = getattr(adapter, "config", None)
+            if isinstance(config, dict):
+                config["settings"] = reader
 
 
 def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
@@ -333,7 +295,7 @@ def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]
     from kazmax.kernel.registry import RegistryKind
     from kazmax.modules.channels.ports import ChannelPort
 
-    built = _built(installed)
+    built = _built(installed, module)
     if isinstance(built, str):
         return [coded("registry_refused", f"{module.id}: {built}")]
     registries, registry, _reader, _calls = built
@@ -373,7 +335,7 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
     from kazmax.kernel.errors import ConfigError
     from kazmax.kernel.registry import RegistryKind
 
-    built = _built(installed)
+    built = _built(installed, module)
     if isinstance(built, str):
         return [coded("registry_refused", f"{module.id}: {built}")]
     registries, registry, reader, calls = built
@@ -703,6 +665,8 @@ async def _drive(
             )
             wired = _method_is_wired(adapter, method, registries)
             covered = None
+            refused = False
+            before = len(calls)
             fn = getattr(adapter, method, None)
             arguments = tuple(object() for _ in _ROLE_NAMES.get(role, ()))
             if fn is None or not arguments or not _binds(fn, arguments):
@@ -717,6 +681,7 @@ async def _drive(
                 if wired:
                     out.append(_wired_failure(module.id, action, method, exc))
             except RefusedBeforeEffect as exc:
+                refused = True
                 # At the strictest setting, keeping it may mean refusing the sample text.
                 if wired and not strict:
                     out.append(_wired_failure(module.id, action, method, exc))
@@ -731,7 +696,22 @@ async def _drive(
             except Exception as exc:
                 if wired:
                     out.append(_wired_failure(module.id, action, method, exc))
-            if isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE:
+            # At the strictest setting a refusal keeps the limit, however it is
+            # said, and only while nothing was written to the platform.
+            refused = refused or (
+                isinstance(covered, EffectResult) and covered.outcome is Outcome.REFUSED
+            )
+            if strict and refused and any(
+                str(getattr(item, "method", "")).upper() != "GET" for item in calls[before:]
+            ):
+                out.append(coded(
+                    "sent_before_refusing",
+                    f"{module.id}: {method} called the platform and then refused",
+                ))
+            if (
+                isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE
+                and not (strict and refused)
+            ):
                 out.append(coded(
                     "does_not_complete_against_its_own_simulator",
                     f"{module.id}: {method} does not complete against its own simulator "

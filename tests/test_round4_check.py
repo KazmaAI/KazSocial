@@ -164,3 +164,190 @@ def test_the_doubles_take_what_the_port_takes() -> None:
     real = inspect.signature(ConversationStorePort.advance_intake).parameters
     double = inspect.signature(_Conversations.advance_intake).parameters
     assert set(real) == set(double)
+
+
+_LIMIT_SETTINGS = (
+    "from types import SimpleNamespace\n"
+    "SETTINGS = (SimpleNamespace(\n"
+    "    id='sample.reply.max_chars', default=500, minimum=1, maximum=500),)\n"
+)
+
+
+def _limited(over: str, *, read: str = 'self.config.get("settings")') -> str:
+    """A wired reply that keeps this organisation's limit, refusing as *over* says."""
+    return (
+        "        from datetime import datetime, timezone\n"
+        "        from uuid import uuid4\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazmax.kernel.errors import RefusedBeforeEffect\n"
+        "        if not permit.allows(\n"
+        '            ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),\n'
+        "            datetime.now(timezone.utc),\n"
+        "        ):\n"
+        "            return EffectResult(Outcome.REFUSED, uuid4())\n"
+        f"        settings = {read}\n"
+        "        if settings is None:\n"
+        "            not_wired(self.option_id)\n"
+        '        limit = await settings.value(ctx, "sample.reply.max_chars")\n'
+        '        self.config["http"].seen_limits = getattr(\n'
+        '            self.config["http"], "seen_limits", []) + [limit]\n'
+        "        if len(content.text) > limit:\n"
+        f"            {over}\n"
+        "        return EffectResult(Outcome.DONE, uuid4())\n"
+    )
+
+
+def _limit_network(tmp_path: Path, package: str, reply: str, extra: str = "") -> list:
+    outside._network(tmp_path, package)
+    (tmp_path / package / "settings.py").write_text(_LIMIT_SETTINGS, encoding="utf-8")
+    outside._wire(tmp_path, package)
+    outside._actions(tmp_path, package)
+    outside._bodies(tmp_path, package, outside._PORT_FETCH, reply)
+    adapter = tmp_path / package / "adapters" / "network.py"
+    if extra:
+        adapter.write_text(
+            adapter.read_text(encoding="utf-8").replace(
+                '    option_id = "sample.network"\n',
+                '    option_id = "sample.network"\n' + extra,
+            ),
+            encoding="utf-8",
+        )
+    from kazmax.testing.network import problems
+
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    return [str(item) for item in problems(module, installed) if ".reply" in str(item)
+            or " reply " in str(item) or "then refused" in str(item)]
+
+
+_REFUSES = {
+    "raises": 'raise RefusedBeforeEffect("Too long. أطول.", reason="reply_too_long")',
+    "returns": "return EffectResult(Outcome.REFUSED, uuid4())",
+}
+
+
+@pytest.mark.parametrize("over", list(_REFUSES))
+def test_a_strict_limit_may_be_kept_either_way(tmp_path: Path, over: str) -> None:
+    assert _limit_network(tmp_path, "kx_r4_limit_" + over, _limited(_REFUSES[over])) == []
+
+
+@pytest.mark.parametrize("over", list(_REFUSES))
+def test_a_strict_refusal_after_a_send_is_refused(tmp_path: Path, over: str) -> None:
+    sends = 'await self.config["http"].request(ctx, "made-up")\n            ' + _REFUSES[over]
+    found = _limit_network(tmp_path, "kx_r4_late_" + over, _limited(sends))
+    assert any("then refused" in item for item in found), found
+
+
+def test_two_installed_modules_do_not_share_check_doubles(tmp_path: Path) -> None:
+    """Another module's ``for_check`` supplies ``settings`` and a key of the first one."""
+    from kazmax.testing.network import problems
+
+    other = (
+        "\n    @classmethod\n"
+        "    def for_check(cls):\n"
+        '        return {"settings": object(), "api": object(), "database": object()}\n\n'
+    )
+    outside._network(tmp_path, "kx_r4_loud")
+    loud = tmp_path / "kx_r4_loud" / "adapters" / "network.py"
+    loud.write_text(loud.read_text(encoding="utf-8").replace(
+        '    option_id = "sample.network"\n', '    option_id = "sample.network"\n' + other,
+    ), encoding="utf-8")
+    theirs, _all = outside._load(tmp_path, "kx_r4_loud", "sample.network")
+
+    reply = _limited(_REFUSES["raises"], read='self.config["settings"]').replace(
+        "        settings = ",
+        '        if "api" in self.config or "database" in self.config:\n'
+        "            raise RuntimeError('another module reached this one')\n"
+        "        settings = ",
+    )
+    outside._network(tmp_path, "kx_r4_quiet")
+    (tmp_path / "kx_r4_quiet" / "settings.py").write_text(_LIMIT_SETTINGS, encoding="utf-8")
+    outside._wire(tmp_path, "kx_r4_quiet")
+    outside._actions(tmp_path, "kx_r4_quiet")
+    outside._bodies(tmp_path, "kx_r4_quiet", outside._PORT_FETCH, reply)
+    module, installed = outside._load(tmp_path, "kx_r4_quiet", "sample.network")
+    found = [str(item) for item in problems(module, (*installed, theirs))
+             if "wired method" in str(item)]
+    assert found == [], found
+
+
+_OWN_READER = (
+    "\n    @classmethod\n"
+    "    def for_check(cls):\n"
+    "        class Reader:\n"
+    "            async def value(self, ctx, setting_id):\n"
+    "                raise RuntimeError('the module read its own reader')\n"
+    "        class Database:\n"
+    "            async def transaction(self, ctx, work):\n"
+    "                raise RuntimeError('the module check has no database')\n"
+    '        return {"settings": Reader(), "database": Database()}\n\n'
+)
+
+
+def test_the_checks_reader_is_the_one_both_paths_give(tmp_path: Path) -> None:
+    """A module's own reader, or its database, does not replace the reader."""
+    reply = _limited(_REFUSES["raises"], read='self.config["settings"]')
+    assert _limit_network(tmp_path, "kx_r4_reader", reply, extra=_OWN_READER) == []
+
+
+def test_a_module_gets_its_own_doubles_and_no_others(tmp_path: Path) -> None:
+    from kazmax.testing.binding import _config_for
+
+    outside._network(tmp_path, "kx_r4_mine")
+    module, installed = outside._load(tmp_path, "kx_r4_mine", "sample.network")
+    other = tmp_path / "kx_r4_theirs"
+    outside._network(tmp_path, "kx_r4_theirs")
+    adapter = other / "adapters" / "network.py"
+    adapter.write_text(adapter.read_text(encoding="utf-8").replace(
+        '    option_id = "sample.network"\n',
+        '    option_id = "sample.network"\n\n    @classmethod\n    def for_check(cls):\n'
+        '        return {"database": object()}\n\n',
+    ), encoding="utf-8")
+    theirs, _all = outside._load(tmp_path, "kx_r4_theirs", "sample.network")
+    assert "database" not in _config_for((*installed, theirs), checked=module)
+    assert "database" in _config_for((*installed, theirs), checked=theirs)
+
+
+def test_the_starter_reply_keeps_its_limit_when_wired(tmp_path: Path) -> None:
+    """The network starter's own ``within_reply_limit``, wired, is not called unwired."""
+    import sys
+
+    from kazmax.kernel.loader import find_builtin, find_plugins
+    from kazmax.testing.network import problems
+
+    sys.path.insert(0, str(_ROOT / "scripts"))
+    from new_module import fill
+
+    fill("network", "kxreply", tmp_path / "copy", title_ar="ردود")
+    package = tmp_path / "copy" / "kazmax_kxreply_network"
+    adapter = package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    start = text.index("    async def reply(self")
+    end = text.index("    async def within_reply_limit")
+    adapter.write_text(text[:start] + (
+        "    async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazmax.kernel.ids import new_id\n\n"
+        "        account = '' if account_id is None else str(account_id)\n"
+        "        if all(outward_action(permit, ctx, kind, 'kxreply.network', account) == 'refused'\n"
+        "               for kind in ('conversations.reply', 'kxreply.reply')):\n"
+        "            return EffectResult(Outcome.REFUSED, new_id())\n"
+        "        await self.within_reply_limit(ctx, content)\n"
+        "        return EffectResult(Outcome.DONE, new_id())\n\n"
+    ) + text[end:], encoding="utf-8")
+    options = package / "options.py"
+    options.write_text(options.read_text(encoding="utf-8") + (
+        "\nimport dataclasses\n"
+        "from kazmax.kernel.options import Status\n"
+        "OPTIONS = tuple(\n"
+        "    dataclasses.replace(item, status=Status.WIRED) if item.id == 'kxreply.network' else item\n"
+        "    for item in OPTIONS)\n"
+    ), encoding="utf-8")
+    module_root = tmp_path / "copy"
+    sys.path.insert(0, str(module_root))
+    found = find_plugins([outside._Entry("kxreply.network", "kazmax_kxreply_network")])
+    installed = tuple(find_builtin()) + found
+    said = [
+        str(item) for item in problems(found[0], installed)
+        if any(part in str(item) for part in (".reply:", " reply ", "within_reply_limit"))
+    ]
+    assert not [item for item in said if "NotWired" in item or "complete" in item], said
