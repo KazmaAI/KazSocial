@@ -546,6 +546,7 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
+ports.tenant_active<loop._active|kazmax_tenant_active
 ports.tenant_active<composition.draft_reply|kazmax_tenant_active
 ports.tenant_active<composition.engaged_for|kazmax_tenant_active
 ports.tenant_active<host._operational|kazmax_tenant_active
@@ -650,6 +651,7 @@ loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _ASK_GATE = frozenset("""
+ports.tenant_active<loop._active|kazmax_tenant_active
 ports.tenant_active<composition.draft_reply|kazmax_tenant_active
 ports.tenant_active<composition.engaged_for|kazmax_tenant_active
 ports.tenant_active<host._operational|kazmax_tenant_active
@@ -761,6 +763,7 @@ store_sql.versions<loop._resend_cards|conv_draft_versions
 _ASK_ASIDE = frozenset("""
 """.split())
 _APPROVED_GATE = frozenset("""
+ports.tenant_active<loop._active|kazmax_tenant_active
 ports.tenant_active<composition.engaged_for|kazmax_tenant_active
 ports.tenant_active<host.organisation_active|kazmax_tenant_active
 decide._claim_approval<decide.permit|approval_requests

@@ -7,7 +7,7 @@ import importlib.util
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -740,6 +740,58 @@ def test_an_approval_that_expired_while_suspended_stays_expired(ready, tmp_path)
             await world.turn()
             assert await world.request_status() == "expired"
             assert await world.published() == ()
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_a_suspension_just_before_the_platform_is_called_stops_the_send(ready, tmp_path) -> None:
+    """The last gate is inside the send: the journal row is already claimed."""
+
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            await world.turn()
+            assert await world.press()
+            store = world.runtime.store
+            written = store.record_publication
+
+            async def record_publication(ctx, publication):
+                await written(ctx, publication)
+                await _suspend(world.s, world.ctx)
+
+            store.record_publication = record_publication
+            await world.turn(1)
+            store.record_publication = written
+            assert await world.published() == ()
+            await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
+            await ready.migrator.execute(
+                "update domain_events set next_attempt_at = null "
+                f"where tenant_id = '{world.ctx.tenant_id}' and status = 'pending'")
+            await world.turn()
+            assert len(await world.published()) == 1
+        finally:
+            world.server.shutdown()
+
+    run(scenario())
+
+
+def test_a_member_cannot_start_a_reply_for_a_suspended_organisation(ready, tmp_path) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, tmp_path)
+        try:
+            await world.turn()
+            found = await ready.migrator.fetch_text(
+                "select interaction_id::text || ' ' || draft_id::text from flow_runs "
+                f"where tenant_id = '{world.ctx.tenant_id}'")
+            interaction_id, draft_id = (UUID(part) for part in found.split())
+            await _suspend(world.s, world.ctx)
+            before = await _count(ready, "governor_decisions", world.ctx)
+            assert await world.runtime.flow._resume_completed(world.ctx) == 0
+            with pytest.raises(KillSwitchEngaged):
+                await world.runtime.flow.reply_now(world.owner, interaction_id, draft_id)
+            assert await _count(ready, "governor_decisions", world.ctx) == before
         finally:
             world.server.shutdown()
 
