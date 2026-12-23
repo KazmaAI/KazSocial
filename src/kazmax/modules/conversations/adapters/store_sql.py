@@ -32,6 +32,8 @@ from kazmax.modules.conversations.ports import (
     DraftVersion,
     EventEffect,
     is_opt_out_request,
+    names_handle,
+    without_leading_mentions,
     IntakeBatch,
     IntakeClaim,
     IntakeCursor,
@@ -800,6 +802,39 @@ async def _opt_out_words(session, ctx) -> list[str]:
     return [str(row["word"]) for row in rows]
 
 
+async def _public_opt_outs(session, ctx, account_id, reports, words):
+    """The public reports that ask the account to stop: (report, the words after the mentions).
+
+    Only one addressed to the account counts: a reply to something it
+    published, a mention of it, or a text that names its handle.
+    """
+    found, handle = [], None
+    for report in reports:
+        if report.visibility is not Visibility.PUBLIC or not isinstance(report.text, str):
+            continue
+        said = without_leading_mentions(report.text)
+        if not said or not is_opt_out_request(said, words):
+            continue
+        addressed = report.kind == "conversations.mention"
+        if not addressed:
+            if handle is None:
+                handle = str(await session.fetch_value(
+                    "select handle from conv_accounts where tenant_id = %s and id = %s",
+                    (ctx.tenant_id, account_id),
+                ) or "")
+            addressed = names_handle(report.text, handle)
+        if not addressed and report.in_reply_to_external_id:
+            addressed = await session.fetch_value(
+                "select 1 from conv_publications where tenant_id = %s and account_id = %s "
+                "and external_id = %s limit 1",
+                (ctx.tenant_id, account_id,
+                 _identifier(report.in_reply_to_external_id)[0]),
+            ) is not None
+        if addressed:
+            found.append((report, said))
+    return found
+
+
 async def _record_opt_outs(session, ctx, said) -> None:
     """Mark each person whose private message is an opt-out word.
 
@@ -1004,11 +1039,14 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         words = await _opt_out_words(session, ctx)
         said = []
         now = datetime.now(timezone.utc)
-        for report in reports:
-            if report.visibility is not Visibility.PRIVATE or not isinstance(report.text, str):
-                continue
+        asked = [
+            (report, report.text) for report in reports
+            if report.visibility is Visibility.PRIVATE and isinstance(report.text, str)
+            and is_opt_out_request(report.text, words)
+        ] + await _public_opt_outs(session, ctx, account_id, reports, words)
+        for report, text in asked:
             external = _identifier(report.external_user_id)[0]
-            if not external or not is_opt_out_request(report.text, words):
+            if not external:
                 continue
             # A person not seen before is stored, so the opt-out is not lost.
             await session.execute(
@@ -1024,7 +1062,7 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
                 "and external_user_id = %s",
                 (ctx.tenant_id, account_id, external),
             )
-            said.append((person, report.text))
+            said.append((person, text))
         await _record_opt_outs(session, ctx, said)
         for report in sorted(
             (item for item in reports if item.edited_at is not None),
@@ -1601,12 +1639,18 @@ async def advance_intake(
                     "select kind from conv_private_kinds", (),
                 )
             }
+        public = []
+        if any(item.visibility is Visibility.PUBLIC for item in interactions):
+            public = await _public_opt_outs(
+                session, ctx, cursor.account_id, interactions,
+                await _opt_out_words(session, ctx),
+            )
         await _record_opt_outs(session, ctx, [
             (person_ids.get(item.person_id, item.person_id), item.text)
             for item in interactions
             # A private kind reported public is a private message all the same.
             if item.visibility is Visibility.PRIVATE or item.kind in private_kinds
-        ])
+        ] + [(person_ids.get(item.person_id, item.person_id), said) for item, said in public])
         # A thread keeps its visibility. A report of the other one is not stored
         # and moves nothing of the thread.
         conversation_ids, thread_visibility = {}, {}

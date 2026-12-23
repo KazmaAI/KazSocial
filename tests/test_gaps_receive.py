@@ -131,3 +131,52 @@ def test_an_opt_out_survives_the_deletion_of_the_person(ready) -> None:  # noqa:
         assert await _rows(ready, world, _PEOPLE.replace("{who}", "p1")) == "p1:ann:Ann:never_reply"
 
     run(body())
+
+
+# -- P3: opting out in public --------------------------------------------------
+
+
+@pytest.mark.parametrize("text, stops", [
+    ("@acct stop", True), ("@acct, stop replying to me", True), ("@acct please stop", True),
+    ("@acct @other stop replying to me", True), ("@acct توقف عن الرد علي", True),
+    ("@acct إيقاف", True), ("@acct توقف", True),
+    ("@acct stop by the shop tomorrow?", False), ("@acct when do you stop taking orders?", False),
+    ("@acct توقف الجهاز", False), ("@acct cancel my order please", False),
+])
+def test_a_public_answer_to_the_account_can_opt_out(ready, text, stops) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await inbound._deliver(world, _said("m1", text, private=False))
+        tags = await events._tags(ready, world)
+        assert (tags == "never_reply") is stops, tags
+
+    run(body())
+
+
+def test_a_public_stop_counts_only_when_it_is_addressed(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        public = "conversations.public_reply"
+        other = replace(_said("m1", "@someone stop", person="a", private=False), kind=public)
+        nobody = replace(_said("m2", "stop", person="b", private=False), kind=public)
+        named = replace(_said("m3", "@acct stop", person="c", private=False), kind=public)
+        await events._publication(world, "ours-1")
+        reply = replace(
+            _said("m4", "stop", person="d", private=False), kind=public,
+            in_reply_to_external_id="ours-1")
+        await inbound._deliver(world, other, nobody, named, reply)
+        assert [await events._tags(ready, world, who) for who in "abcd"] == [
+            "", "", "never_reply", "never_reply"]
+
+    run(body())
+
+
+def test_a_public_opt_out_is_honoured_while_the_account_is_off(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await ready.migrator.execute(
+            f"update conv_accounts set status = 'disconnected' where id = '{world.account.id}'")
+        await inbound._deliver(world, _said("m1", "@acct stop replying to me", private=False))
+        assert await events._tags(ready, world) == "never_reply"
+
+    run(body())

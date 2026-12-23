@@ -475,7 +475,6 @@ class Host:
                 kept.append(self._event(effect, item))
             elif (
                 effect is None
-                and (item.visibility is Visibility.PRIVATE or item.edited_at is not None)
                 and item.external_account_id == account.external_id
                 and str(item.network) == str(account.network)
             ):

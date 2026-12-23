@@ -651,6 +651,13 @@ does nothing: report the message as it arrived, and do not report an opt-out
 as a block. An organisation adds its own words with
 `ConversationStorePort.add_opt_out_words`; it cannot remove the built-in ones.
 
+**Opting out in public.** A public message marks its sender the same way when it
+is addressed to the account and, after the handles it opens with, asks it to
+stop by the rules above ("@account stop", "stop replying to me", "توقف عن الرد
+علي"). Addressed means the kind `conversations.mention`, a text that names the
+account's handle, or a reply to one of its publications. So set
+`in_reply_to_external_id`, and keep the mention in the text.
+
 **An edited message.** When the platform reports that a person changed a
 message, report it as the message itself, with its usual kind and the same
 `external_id`, the new words in `text`, and `edited_at` set to the time of the
