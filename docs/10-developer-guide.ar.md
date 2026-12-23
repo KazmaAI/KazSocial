@@ -1317,6 +1317,31 @@ if __name__ == "guide_example":
 `conversation` يمرر وقت التشغيل ذلك المعرّف المخزّن؛ وبدور `person` يمرر
 المعرّف الخارجي للشخص بدلا منه. اربط الدور الذي يخاطبه محوّلك.
 
+**التدفق الذي يجيب رسالة خاصة.** يرسل `flows.answer` الإجراء
+`conversations.reply` وهو علني: على تفاعل خاص يرفض تشغيله
+(`flows.visibility`). و `flows.send_private` هو `action_id` الذي يرسل
+`conversations.send_private`. أول تدفق يطابق التفاعل هو الذي يعمل، فاجعل لكل
+تدفق `interaction_kind`:
+
+```python
+from kazmax.kernel.ids import new_id
+from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+
+flow = Flow(
+    id=FlowId(new_id()), name="Answer private messages", status=FlowStatus.ACTIVE,
+    trigger_id="flows.interaction", action_id="flows.send_private",
+    approval=FlowApproval.POLICY, network_id="place.network",
+    interaction_kind="place.message",
+)
+```
+
+**أين كلمات الرسالة الخاصة.** في `conv_interactions.text`؛ لا تحفظ نسخة في
+جدول لك. بلا سجل موافقة تفرغ KazmaX ذلك العمود حين ينتهي عمل الاستقبال على
+الرسالة، ومنه رد ما زال ينتظر الاعتماد، وفي موعد لا يتجاوز `text_expires_at`.
+فوجود `''` هناك بعد ذلك متوقع. ولإثبات أن الحذف يمسح الكلمات، استقبل الرسالة
+ولا تشغل العامل: اقرأ النص، ثم أبلغ الحذف (`EventEffect.DELETES`)، ثم اقرأ
+`''` مع الصف في `conv_network_deletions`.
+
 قبل الإرسال الخاص، يفحص وقت التشغيل ويرفض عند أول فشل:
 
 - الوحدة وخيار الإجراء والحساب والاتصال مفعّلة؛

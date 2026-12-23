@@ -780,3 +780,22 @@ def test_the_printed_command_lists_what_is_taken(guide: str) -> None:
     code, said = _new_module(*line.split()[2:])
     assert code == 0, said
     assert "networks.whatsapp" in said and "whatsapp." in said and "slack.channel" in said, said
+
+
+@pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
+def test_the_printed_private_flow_sends_the_private_action(guide: str) -> None:
+    from kazmax.kernel.loader import find_builtin
+    from kazmax.modules.flows.services.loop import _NETWORK_ACTION
+
+    text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
+    blocks = [block for block in re.findall(r"```python\n(.*?)```", text, re.DOTALL)
+              if 'action_id="flows.send_private"' in block]
+    assert len(blocks) == 1 and find_builtin(), guide
+    names: dict[str, object] = {}
+    exec(blocks[0], names)  # noqa: S102 - the guide's own block, as printed
+    flow = names["flow"]
+    assert _NETWORK_ACTION[flow.action_id] == "conversations.send_private"
+    assert flow.interaction_kind == "place.message"
+    for said in ("flows.visibility", "conv_interactions.text", "text_expires_at",
+                 "EventEffect.DELETES", "conv_network_deletions"):
+        assert said in text, said

@@ -1427,6 +1427,33 @@ thread id (a conversation, a chat) in that field. With the binding role
 `conversation` the runtime passes that stored id; with `person` it passes the
 person's external user id instead. Bind the role your adapter addresses.
 
+**The flow that answers a private message.** `flows.answer` sends
+`conversations.reply`, which is public: on a private interaction its run is
+refused (`flows.visibility`). `flows.send_private` is the `action_id` that
+sends `conversations.send_private`. The first flow that matches an
+interaction is the one that runs, so give each flow an `interaction_kind`:
+
+```python
+from kazmax.kernel.ids import new_id
+from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+
+flow = Flow(
+    id=FlowId(new_id()), name="Answer private messages", status=FlowStatus.ACTIVE,
+    trigger_id="flows.interaction", action_id="flows.send_private",
+    approval=FlowApproval.POLICY, network_id="place.network",
+    interaction_kind="place.message",
+)
+```
+
+**Where the words of a private message are.** In
+`conv_interactions.text`; keep no copy in a table of yours. Without a consent
+record KazmaX empties that column when the intake work on the message ends,
+a reply still waiting for approval included, and no later than
+`text_expires_at`. So `''` there afterwards is expected. To prove that a
+deletion clears the words, take the message in and do not start the worker:
+read the text, report the deletion (`EventEffect.DELETES`), then read `''`,
+with the row in `conv_network_deletions`.
+
 Before a private send, the runtime checks, and refuses on the first failure:
 
 - the module, the action's option, the account and the connection are on;
