@@ -916,36 +916,40 @@ async def release_intake_work(
 
     A retry waits 1, 2, 4, ... seconds and ends failed after the last attempt.
     Without a retry the row is pending at once and the attempt is not counted.
-    With *keep* the count stops one short of the last attempt: a read that
-    failed never ends work for good, and the delay still grows.
+    With *keep* a read failed, so the attempts stay exactly as they were: the
+    delay grows by a number of its own and never ends the work.
     """
 
     async def work(session):
         row = await session.fetch_one(
-            "select attempts from conv_intake_work where tenant_id = %s "
+            "select attempts, unread_tries from conv_intake_work where tenant_id = %s "
             "and interaction_id = %s and claim_token = %s and status = 'claimed' for update",
             (ctx.tenant_id, claim.interaction_id, claim.token),
         )
         if row is None:
             return None
-        if retry:
-            attempts = int(row["attempts"]) + 1
-            if keep:
-                attempts = min(attempts, _INTAKE_MAX_ATTEMPTS - 1)
+        attempts, unread = int(row["attempts"]), int(row["unread_tries"])
+        if retry and keep:
+            unread += 1
+            # The bound keeps the power of two a number after a long outage.
+            status, delay = IntakeWorkStatus.PENDING, _intake_retry_delay(min(unread, 32))
+        elif retry:
+            attempts, unread = attempts + 1, 0
             if attempts >= _INTAKE_MAX_ATTEMPTS:
                 status, delay = IntakeWorkStatus.FAILED, None
             else:
                 status, delay = IntakeWorkStatus.PENDING, _intake_retry_delay(attempts)
         else:
-            attempts, status, delay = int(row["attempts"]), IntakeWorkStatus.PENDING, 0.0
+            status, delay = IntakeWorkStatus.PENDING, 0.0
         await session.execute(
-            "update conv_intake_work set status = %s, attempts = %s, claimed_at = null, "
+            "update conv_intake_work set status = %s, attempts = %s, unread_tries = %s, "
+            "claimed_at = null, "
             "claim_token = null, claim_expires_at = null, "
             "next_attempt_at = case when %s::float8 is null then null "
             "else clock_timestamp() + make_interval(secs => %s::float8) end, "
             "last_error = %s where tenant_id = %s and interaction_id = %s "
             "and claim_token = %s and status = 'claimed'",
-            (status.value, attempts, delay, delay, error, ctx.tenant_id,
+            (status.value, attempts, unread, delay, delay, error, ctx.tenant_id,
              claim.interaction_id, claim.token),
         )
         return status

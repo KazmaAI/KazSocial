@@ -49,8 +49,8 @@ failed read, four shards failed across the three paths.
 
 - A read that stays broken is retried for ever, with a growing wait. An
   intake item drafts again on each try, so unused drafts can collect.
-- A drain that could not tell holds the attempt count at seven, so one later
-  ordinary fault ends that item.
+- A drain that could not tell leaves the attempt count as it was. Its growing
+  wait has its own number (`conv_intake_work.unread_tries`), up to an hour.
 - An exception from an adapter's check that is not a KazmaX error counts as
   "could not tell", not as a refusal.
 - A closed chat desk (`channels.desk`) no longer ends a waiting run at once.
@@ -83,6 +83,10 @@ failed read, four shards failed across the three paths.
   and now says who and why.
 
 ## Known debts
+
+- Asking about an unsettled send still counts an ask on which a later read
+  failed, so a long fault can end the asking. The send stays unknown, staff are
+  told, and a person can resolve it.
 
 - `channels/services/desk.py` answers "no" on a failed read. Five read points
   there leave no card sent (the `_DESK` table of the test); `_webhook_secret`

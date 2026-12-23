@@ -998,8 +998,9 @@ class ConversationStorePort(Port):
         ``failed``, with *error* kept for an administrator. Without *retry*
         (the stop switch, a disabled module) it is pending at once and the
         attempt is not counted. With *keep* (a read failed, so nothing was
-        decided) the row is pending again after the same increasing delay and is
-        never ``failed``. None when the token no longer matches.
+        decided) the attempt is not counted either: the row is pending again
+        after a delay that grows with such tries alone, and is never
+        ``failed``. None when the token no longer matches.
         """
 
     @abstractmethod

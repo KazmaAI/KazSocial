@@ -140,7 +140,7 @@ def test_a_profile_read_error_keeps_the_message_and_retries(ready) -> None:
         async with _profile_reads_time_out(ready, ctx) as slow:
             assert await Host(_Registry(poll), slow, flows).drain(ctx, account) == 0
         assert flows.ran == []
-        assert await _work_row(ready, ctx, "dm-1") == "a made-up private question|pending|1"
+        assert await _work_row(ready, ctx, "dm-1") == "a made-up private question|pending|0"
         later = await ready.migrator.fetch_text(
             "select (next_attempt_at > queued_at)::text from conv_intake_work "
             f"where tenant_id = '{ctx.tenant_id}'"
@@ -867,6 +867,6 @@ def test_a_person_who_could_not_be_read_keeps_the_message(ready) -> None:
                 raise PolicyRefused("made up", policy_id="conversations.person.unreadable")
 
         assert await Host(None, store, _Unreadable()).drain(ctx, account) == 0
-        assert await _work_row(ready, ctx, "dm-2") == "a made-up private question|pending|1"
+        assert await _work_row(ready, ctx, "dm-2") == "a made-up private question|pending|0"
 
     run(scenario())
