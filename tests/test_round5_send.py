@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -15,11 +15,15 @@ from kazmax.kernel.errors import (
     ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
 )
 from kazmax.kernel.ids import TenantId, new_id
+from kazmax.modules.storage.ports import CouldNotTell
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazmax.modules.conversations.ports import (
     Draft, DraftId, DraftState, DraftVersion, TemplateStatus,
 )
-from kazmax.modules.governor.ports import KillScope
+from kazmax.modules.governor.ports import (
+    BlackoutPeriod, BlackoutReason, CrisisLevel, CrisisMode, KillScope, PostingCaps,
+    QuietAction, QuietHours, SubjectLevel, SubjectPolicy,
+)
 
 import test_gap_templates as templates
 import test_private_approval as private
@@ -73,8 +77,8 @@ async def _attempt(call) -> None:
     """A send or a card may be refused or may wait. It must only not leave."""
     try:
         await call
-    except (PolicyRefused, KillSwitchEngaged):
-        pass
+    except (PolicyRefused, KillSwitchEngaged, CouldNotTell):
+        pass  # CouldNotTell: a rule the governor cannot judge holds the send
 
 
 async def _public_reply(ready, scope) -> list:
@@ -362,3 +366,167 @@ def test_a_send_that_waits_for_the_platform_is_not_reported_unread(ready, caplog
         assert "could not be read" not in caplog.text
 
     run(scenario())
+
+
+# -- finding 8: a setting changed before the handoff is seen ------------------
+
+async def _sql(world, statement: str) -> None:
+    await world.ready.migrator.execute(
+        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+        f"{statement};\nreset kazmax.tenant_id;")
+
+
+def _answers(method: str, value):
+    """Change one organisation rule the governor reads through its policy port."""
+
+    async def change(world) -> None:
+        async def said(*args, **kwargs):
+            del args, kwargs
+            return value(world)
+
+        store = world.governor._moderation if method == "policies" else world.governor._policies
+        setattr(store, method, said)
+
+    return change
+
+
+def _approval(value):
+    async def change(world) -> None:
+        for key in ("governor.private_approval", "governor.public_approval"):
+            await private._set(world, value, key)
+
+    return change
+
+
+async def _circuit_default_closed(world) -> None:
+    await private._set(world, "closed", "governor.circuit.default")
+
+
+async def _circuit_closed(world) -> None:
+    use = "private_message" if world.conversation_id else "mention"
+    await _sql(world, (
+        "insert into governor_circuits (id, tenant_id, account_id, use, mode, members_allowed) "
+        f"values ('{new_id()}', '{world.tenant}', '{world.account_id}', '{use}', "
+        "'closed', false)"))
+
+
+_CHANGES = {
+    "approval-now-required": _approval("required"),
+    "approval-unset": _approval(None),
+    "circuit-default-closed": _circuit_default_closed,
+    "circuit-closed": _circuit_closed,
+    "quiet-hours": _answers("quiet_hours", lambda world: (QuietHours(
+        id=new_id(), weekdays=tuple(range(7)), start=time(0, 0), end=time(23, 59, 59),
+        time_zone="UTC", action=QuietAction.HOLD),)),
+    "blackout": _answers("blackout_periods", lambda world: (BlackoutPeriod(
+        id=new_id(), reason=BlackoutReason.CUSTOM,
+        start=world.now - timedelta(days=1), end=world.now + timedelta(days=1)),)),
+    "posting-cap": _answers("posting_caps", lambda world: PostingCaps(
+        account_id=world.account_id, replies_per_day=1, dms_per_day=1)),
+    "crisis": _answers("crisis_mode", lambda world: CrisisMode(
+        world.workspace, CrisisLevel.ACTIVE)),
+    "subject-forbidden": _answers("subject_policies", lambda world: (SubjectPolicy(
+        id=new_id(), subject="wording", terms=("wording",),
+        level=SubjectLevel.FORBIDDEN),)),
+    "moderation": _answers("policies", lambda world: (object(),)),
+    "option-off": private.repair._v_option_off,
+    "stop-switch": private.repair._v_stop_switch,
+}
+
+
+def _at_the_handoff(world, change) -> None:
+    """Run *change* at the last step of the delivery before the handoff."""
+    real = world.flows._effects.renew
+
+    async def renew(ctx, record):
+        await change(world)
+        return await real(ctx, record)
+
+    world.flows._effects.renew = renew
+
+
+@pytest.mark.parametrize("is_private", [False, True], ids=["public", "private"])
+@pytest.mark.parametrize("name", list(_CHANGES))
+def test_a_setting_changed_before_the_handoff_is_seen(ready, name, is_private) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, is_private, f"set-{name}-{is_private}")
+        _at_the_handoff(world, _CHANGES[name])
+        await _attempt(
+            private._send(world) if is_private
+            else world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id))
+        assert world.sender.sent == []
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("name", ["approval-now-required", "crisis"])
+def test_a_setting_changed_after_the_permit_is_seen(ready, name) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, f"permit-{name}")
+        real = world.governor.permit
+
+        async def permit(ctx, decision_id):
+            found = await real(ctx, decision_id)
+            await _CHANGES[name](world)
+            return found
+
+        world.governor.permit = permit
+        await _attempt(private._send(world))
+        assert world.sender.sent == []
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("change", ["paused", "policy"])
+def test_a_flow_changed_before_the_handoff_is_seen(ready, change) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, f"flow-{change}")
+
+        async def alter(world) -> None:
+            if change == "paused":
+                await _sql(world, "update flows set status = 'paused'")
+            else:
+                policy = new_id()
+                await _sql(world, (
+                    "insert into approval_policies "
+                    "(id, tenant_id, action, required_approvals, priority) values "
+                    f"('{policy}', '{world.tenant}', 'conversations.reply', 1, 0);\n"
+                    "update flows set approval = 'policy', "
+                    f"approval_policy_id = '{policy}'"))
+
+        _at_the_handoff(world, alter)
+        await _attempt(private.repair._route_automatic(world))
+        assert world.sender.sent == []
+
+    run(scenario())
+
+
+def test_the_first_reply_of_a_day_is_not_counted_against_itself(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "limit-one")
+        await _sql(world, (
+            "insert into governor_circuits (id, tenant_id, account_id, use, mode, "
+            f"per_person_per_day) values ('{new_id()}', '{world.tenant}', "
+            f"'{world.account_id}', 'mention', 'open', 1)"))
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert len(world.sender.sent) == 1
+
+    run(scenario())
+
+
+def test_an_approved_reply_whose_words_changed_at_the_handoff_is_not_sent(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, "public-reply", "text-live")
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+
+        async def newer(world) -> None:
+            await world.store.add_version(world.ctx, DraftVersion(
+                id=new_id(), draft_id=world.draft_id, number=2, text="Other words.",
+                language="en", written_at=datetime.now(timezone.utc), by_agent=True))
+
+        _at_the_handoff(world, newer)
+        await private._approve_and_resume(world)
+        assert world.sender.sent == []
+
+    run(scenario())
+

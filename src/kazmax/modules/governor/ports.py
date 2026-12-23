@@ -894,6 +894,14 @@ class GovernorService(Protocol):
         """
         ...
 
+    async def recheck(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind | None,
+        decision_id: DecisionId, *, requires_approval: bool = False,
+        approval_policy_id: ApprovalPolicyId | None = None,
+    ) -> Decision | None:
+        """What can change since the decision, asked again at the handoff. None: send."""
+        ...
+
     async def permit(self, ctx: Context, decision_id: DecisionId) -> Permit:
         """Leave for one allowed action, for seconds; refused for any decision that did not allow it."""
         ...

@@ -547,6 +547,13 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
+decide.check_circuit<decide.recheck|kazmax_tenant_setting_text
+decide.check_feature<decide.recheck|kazmax_option_enabled
+decide.check_feature<decide.recheck|kazmax_profile_read_lock
+decide.check_feature<decide.recheck|profile_modules
+flow_sql.get_flow<loop._changed_meanwhile|flows
+decide.check_approval<decide.recheck|kazmax_action_visibility
+decide.check_approval<decide.recheck|kazmax_tenant_setting_text
 loop._revoked<loop.act|kazmax_dispatch_revoked
 ports.tenant_active<loop._active|kazmax_tenant_active
 ports.tenant_active<composition.draft_reply|kazmax_tenant_active
@@ -772,6 +779,12 @@ _ASK_ASIDE = frozenset("""
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
 _APPROVED_GATE = frozenset("""
+decide.check_circuit<decide.recheck|kazmax_tenant_setting_text
+decide.check_feature<decide.recheck|kazmax_option_enabled
+decide.check_feature<decide.recheck|kazmax_profile_read_lock
+decide.check_feature<decide.recheck|profile_modules
+flow_sql.get_flow<loop._changed_meanwhile|flows
+decide._request_permits<decide.recheck|kazmax_request_permits
 loop._revoked<loop.act|kazmax_dispatch_revoked
 ports.tenant_active<loop._active|kazmax_tenant_active
 ports.tenant_active<composition.engaged_for|kazmax_tenant_active
