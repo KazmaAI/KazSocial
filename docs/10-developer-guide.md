@@ -1169,6 +1169,11 @@ if __name__ == "guide_example":
     demo_results()
 ```
 
+**The idempotency key.** A send's `content.extras["effect_id"]` is the id of its
+row in the effect journal. Give it to the platform as the idempotency key when
+the platform takes one. It is the same on every attempt of one send, and
+another send has another. Return it as the `effect_id` of your `EffectResult`.
+
 **Where a floor or a method reads a stored setting.** Not from `Context`: a
 context carries the tenant, the workspace, the actor, the locale, the trace
 and the permissions, and no settings. With a database, `build_runtime` (and
