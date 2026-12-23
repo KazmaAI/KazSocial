@@ -770,8 +770,13 @@ async def _upsert_conversation(session, ctx, conversation: Conversation) -> Conv
         "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
         "on conflict (tenant_id, account_id, external_id) do update set "
         "last_activity_at = greatest(conv_threads.last_activity_at, excluded.last_activity_at), "
-        "reply_window_ends_at = coalesce("
-        "excluded.reply_window_ends_at, conv_threads.reply_window_ends_at) "
+        # Only a later report moves a stored window: an older message delivered
+        # late, or the same one again, leaves it as it is.
+        "reply_window_ends_at = case "
+        "when conv_threads.reply_window_ends_at is null "
+        "or excluded.last_activity_at > conv_threads.last_activity_at "
+        "then coalesce(excluded.reply_window_ends_at, conv_threads.reply_window_ends_at) "
+        "else conv_threads.reply_window_ends_at end "
         "returning id",
         (
             conversation.id, ctx.tenant_id, conversation.account_id,
@@ -788,8 +793,9 @@ async def upsert_conversation(adapter, ctx, conversation: Conversation) -> Conve
     """One thread per account and external id. A second insert keeps the first row.
 
     Status and visibility stay as stored. Intake must not unblock a thread or
-    change who can see it. A later activity time and a reported window end
-    are recorded.
+    change who can see it. A later activity time is recorded. A reported window
+    end is recorded when the report is later than the stored activity, or when
+    none was stored.
     """
 
     async def work(session):
@@ -1043,8 +1049,10 @@ async def take_reply_token(adapter, ctx, account_id, interaction_id, opener) -> 
             "and interaction_id = %s for update",
             (ctx.tenant_id, account_id, interaction_id),
         )
-        if row is None or row["state"] == "erased":
+        if row is None:
             return NO_REPLY_TOKEN
+        if row["state"] == "erased":
+            return ReplyToken(ReplyTokenState.ERASED)
         if row["state"] == "used":
             return ReplyToken(ReplyTokenState.SPENT)
         if row["state"] == "held" and not row["ended"]:

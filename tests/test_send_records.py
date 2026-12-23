@@ -244,7 +244,8 @@ async def _passes(ready, world, case, count: int) -> None:
 
 async def _make_stale(ready, case) -> None:
     await ready.migrator.execute(
-        "update effect_journal set created_at = now() - interval '5 minutes' "
+        "update effect_journal set created_at = now() - interval '5 minutes', "
+        "started_at = now() - interval '5 minutes' "
         f"where idempotency_key = 'conversations.reply:{case['interaction']}:1'"
     )
 
@@ -542,7 +543,8 @@ async def _clocks_run_out(ready, case) -> None:
         f"where aggregate_id = '{case['request']}' and status = 'pending'"
     )
     await ready.migrator.execute(
-        "update effect_journal set created_at = now() - interval '5 minutes' "
+        "update effect_journal set created_at = now() - interval '5 minutes', "
+        "started_at = now() - interval '5 minutes' "
         f"where idempotency_key = 'conversations.reply:{case['interaction']}:1' "
         "and status in ('pending', 'running')"
     )

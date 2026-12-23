@@ -916,7 +916,7 @@ def test_repeated_waits_are_bounded_from_the_first_attempt(ready) -> None:
         await _due_now(world)
         await world.flows._resume_completed(world.ctx)
         ended = await _run_of(world)
-        assert len(calls) == 2 and ended.status.value == "refused"
+        assert len(calls) == 1 and ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
         assert "longer than a reply may wait" in told, told
 
@@ -948,7 +948,7 @@ def test_automatic_waits_are_bounded_from_the_first_attempt(ready) -> None:
         )
         await repair._route_automatic(world, "flows.answer")
         ended = await _run_of(world)
-        assert len(calls) == 2 and ended.status.value == "refused"
+        assert len(calls) == 1 and ended.status.value == "refused"
         assert world.sender.sent == []
 
     run(scenario())

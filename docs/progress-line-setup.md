@@ -49,8 +49,11 @@ raises `CouldNotTell`):
   `Host.account_open` and `Host.webhook` (deletions and blocks still recorded);
 - the flow's send (`flows/services/loop.py`): `reply_now`, `send_private`, an
   approved publish (before its approval is claimed), the resume of completed
-  runs, the final gate, and once more right before the platform is called,
-  where a suspension records "nothing left" and raises;
+  runs, the final gate, before the reply token is taken and again after it, as
+  the last read before the adapter is called, where a suspension records
+  "nothing left" and raises. A suspension that commits after that read is not
+  seen by that one send: no lock is held across the platform call, so the
+  request may leave, and one that has left cannot be called back;
 - the desk: a press, decision command or link code is refused, and no code is
   issued;
 - the database: `kazmax_member_may` and `kazmax_member_active`

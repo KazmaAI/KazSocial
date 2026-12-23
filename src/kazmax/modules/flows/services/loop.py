@@ -35,7 +35,7 @@ from kazmax.modules.conversations.ports import (
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
     take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
-    PublicationState, ReplyWindow, ThreadStatus, Visibility, action_visibility,
+    PublicationState, ReplyTokenState, ReplyWindow, ThreadStatus, Visibility, action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
 from kazmax.modules.effects.ports import (
@@ -56,9 +56,17 @@ from kazmax.modules.storage.ports import (
 
 logger = logging.getLogger(__name__)
 
+_WAITED_TOO_LONG = (
+    "This reply waited longer than a reply may wait. It was not sent. "
+    "انتظر هذا الرد أطول مما يجوز أن ينتظره رد. لم يُرسل."
+)
+_LEASE_LOST = (
+    "Another check answered for this send before it left. It was not sent. "
+    "أجاب فحص آخر عن هذا الإرسال قبل خروجه. لم يُرسل."
+)
+_SUSPENDED_SEND = "The organisation is suspended. الجهة موقوفة."
 #: What the journal keeps for a send that stopped on a failed read. Nothing left,
 #: and effects 0008 and flows 0007 read the prefix: the same key runs again.
-_SUSPENDED_SEND = "The organisation is suspended. الجهة موقوفة."
 _UNREAD_SEND = (
     "could-not-tell: a read failed, so nothing was sent. "
     "فشلت قراءة، فلم يُرسل شيء."
@@ -239,6 +247,11 @@ def _may_wait(first_attempt: datetime, not_before: datetime) -> bool:
     return until <= _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
 
 
+def _overdue(first_attempt: datetime) -> bool:
+    """True when an attempt that starts now is past the bound from the first one."""
+    return datetime.now(timezone.utc) > _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
+
+
 def _reason(text: str, code: str | None = None) -> tuple[str, str]:
     """English and Arabic for staff, from one two-language message. No message text."""
     found = _ARABIC.search(text or "")
@@ -306,6 +319,18 @@ _PRIVATE_REFUSAL = {
     "runtime.dispatch": (
         "The private conversation has no id. المحادثة الخاصة بلا معرّف."
     ),
+}
+_SOURCE_ERASED = (
+    "The source of this reply was erased, so it is not sent. مُحي مصدر هذا الرد، فلن يُرسل."
+)
+#: What the handoff found, in the words of the send's record.
+_REVOKED = {
+    "deleted": "The interaction was deleted on its network. حُذف التفاعل على شبكته.",
+    "erased": _SOURCE_ERASED,
+    "restricted": _CLOSED_PERSON,
+    "blocked": _PRIVATE_REFUSAL[_BLOCKED],
+    "opted_out": _CLOSED_PERSON,
+    "thread": "The conversation is blocked. المحادثة محظورة.",
 }
 
 
@@ -481,16 +506,12 @@ class FlowService:
                 ctx, interaction, draft, version, flow, action, network_action,
             )
         except PolicyRefused as exc:
-            if exc.policy_id == _BLOCKED:
-                # They blocked the account while the draft was written: staff
-                # hear why nothing was sent.
-                await flow_sql.start_run(self._store, ctx, FlowRun(
-                    id=FlowRunId(new_id()), flow_id=flow.id, action_id=action,
-                    status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
-                    interaction_id=interaction.id, account_id=interaction.account_id,
-                    person_id=interaction.person_id, draft_id=draft.id,
-                ), reason=_refusal_reason(exc))
-                await self._release_inbound(ctx, interaction.id)
+            if exc.policy_id in (_BLOCKED, "runtime.dispatch"):
+                # They blocked the account while the draft was written, or the
+                # send has nowhere to go: staff hear why nothing was sent.
+                await self._keep_refused(
+                    ctx, interaction, draft, flow, action, _refusal_reason(exc),
+                )
             raise
         return run_id
 
@@ -871,7 +892,10 @@ class FlowService:
                     reason=(
                         _reason(result.detail, _BLOCKED)
                         if result.detail == _PRIVATE_REFUSAL[_BLOCKED]
-                        else _reason(result.detail) if result.detail == _WAIT_TOO_LONG
+                        else _reason(result.detail)
+                        if result.detail in (
+                            _WAIT_TOO_LONG, _WAITED_TOO_LONG, *_REVOKED.values(),
+                        )
                         else None
                     ),
                 )
@@ -893,9 +917,19 @@ class FlowService:
             ):
                 await self._record_execution(ctx, decision.approval_request_id)
             return run.id, result
-        await self._finish_waiting(
-            ctx, waiting, decision.id, status, _reason(result.detail),
-        )
+        try:
+            await self._finish_waiting(
+                ctx, waiting, decision.id, status, _reason(result.detail),
+            )
+        except ConfigError as exc:
+            # A network deletion can take the run away while its send is in
+            # flight. The erasing left it to this send, so staff hear from here.
+            if could_not_tell(exc):
+                raise
+            if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
+                await flow_sql.tell_run_gone(
+                    self._store, ctx, _reason(result.detail), waiting.id, result.effect_id,
+                )
         if result.detail == _APPROVER_LEFT:
             await self._close_lapsed(ctx, decision.approval_request_id)
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
@@ -927,16 +961,30 @@ class FlowService:
         except (ConfigError, NotWired) as exc:
             if could_not_tell(exc):
                 raise
-            return FlowRunId(new_id()), EffectResult(
-                Outcome.REFUSED, new_id(), detail=exc.safe_message,
-            )
+            refused = exc
         except PolicyRefused as exc:
             if exc.policy_id != "runtime.dispatch":
                 raise
-            return FlowRunId(new_id()), EffectResult(
-                Outcome.REFUSED, new_id(), detail=exc.safe_message,
-            )
-        return await self._execute(ctx, record)
+            refused = exc
+        else:
+            return await self._execute(ctx, record)
+        # Nothing was sent and no journal was opened: the run says why.
+        run_id = await self._keep_refused(
+            ctx, interaction, draft, flow, flow_action, _reason(refused.safe_message),
+        )
+        return run_id, EffectResult(Outcome.REFUSED, new_id(), detail=refused.safe_message)
+
+    async def _keep_refused(self, ctx, interaction, draft, flow, flow_action: str, reason):
+        """Store a run that ended before any send, and tell staff why."""
+        run_id = FlowRunId(new_id())
+        await flow_sql.start_run(self._store, ctx, FlowRun(
+            id=run_id, flow_id=None if flow is None else flow.id, action_id=flow_action,
+            status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
+            interaction_id=interaction.id, account_id=interaction.account_id,
+            person_id=interaction.person_id, draft_id=draft.id,
+        ), reason=reason)
+        await self._release_inbound(ctx, interaction.id)
+        return run_id
 
     def _waiting_action(self, flow_action: str, draft) -> str | None:
         """The network action a waiting run sends. None when it sends nothing.
@@ -1942,6 +1990,10 @@ class FlowService:
                 template_id=_template_id(version) if record.semantics.private else None,
                 extras={"effect_id": journal.id},
             )
+            # Read now, not when the wait was asked for: a worker that was away
+            # must not send long after the bound.
+            if journal.attempt > 1 and _overdue(journal.created_at):
+                return EffectResult(Outcome.REFUSED, journal.id, detail=_WAITED_TOO_LONG)
             if approval_request_id is not None:
                 # The votes are counted again: a voter may have left since.
                 try:
@@ -1982,6 +2034,7 @@ class FlowService:
             if suspended["value"]:
                 await note(PublicationState.FAILED, None, _SUSPENDED_SEND)
                 raise nothing_left()
+            erased = False
             if role in _ANSWERING_ROLES:
                 # The message's short-lived token, once and only for the send
                 # that answers it. A send of unknown outcome finds it used.
@@ -1996,7 +2049,36 @@ class FlowService:
                         PublicationState.FAILED, None, _UNREAD_SEND,
                     )
                     raise nothing_left() from exc
+                # Erased is not "none": the send stops below, and no other way
+                # of sending is tried.
+                erased = token.state is ReplyTokenState.ERASED
                 content = replace(content, reply_token=token)
+            # Asked last: an attempt that lost its lease may have been answered
+            # as absent, and it does not leave.
+            try:
+                held = await self._effects.renew(ctx, journal)
+            except Exception as exc:
+                await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                raise nothing_left() from exc
+            if not held:
+                await note(PublicationState.FAILED, None, _LEASE_LOST)
+                return EffectResult(Outcome.REFUSED, journal.id, detail=_LEASE_LOST)
+            # The handoff. The reads above took time: what ended the right to
+            # send meanwhile is read once more, and nothing is read after it here.
+            try:
+                revoked = await self._revoked(ctx, record)
+            except Exception as exc:
+                await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                raise nothing_left() from exc
+            if revoked == "suspended":
+                suspended["value"] = True
+                await note(PublicationState.FAILED, None, _SUSPENDED_SEND)
+                raise nothing_left()
+            revoked = revoked or ("erased" if erased else "")
+            if revoked:
+                detail = _REVOKED.get(revoked, _SOURCE_ERASED)
+                await note(PublicationState.FAILED, None, detail)
+                return EffectResult(Outcome.REFUSED, journal.id, detail=detail)
             try:
                 result = await perform_network(
                     adapter, method, role, ctx, permit, interaction, record.audience,
@@ -2058,9 +2140,38 @@ class FlowService:
             raise CouldNotTell("what the send needs")
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
+        elif (
+            owned["value"] and result.outcome in (Outcome.DONE, Outcome.UNKNOWN)
+            and result.detail != IN_FLIGHT_EFFECT
+        ):
+            # An absent answer given while it was leaving released the slot.
+            try:
+                held = await flow_sql.restore_slot(
+                    self._store, ctx, answer_id, interaction.account_id, post_key,
+                    result.effect_id, waiting_run_id,
+                )
+            except Exception as exc:  # the send is over: its outcome still stands
+                logger.warning("An answer slot was not restored: %s", type(exc).__name__)
+            else:
+                if held is None:  # another send holds the key: its run is the record
+                    return answer_id, post_key, result, False, True
+                answer_id = held
         return answer_id, post_key, result, owned["value"], (
             reached["value"] and not owned["value"]
         )
+
+    async def _revoked(self, ctx, record: SendRecord) -> str:
+        """What has ended the right to send, as of one moment. Empty: nothing has."""
+        database = flow_sql._db(self._store)
+        people = list(_person_ids(record.audience, record.interaction.person_id))
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazmax_dispatch_revoked(%s, %s, %s, %s::uuid[])",
+                (ctx.tenant_id, record.interaction.id, record.draft.id, people),
+            )
+
+        return str(await database.transaction(ctx, work) or "")
 
     async def _final_gate(self, ctx, record: SendRecord) -> str | None:
         """The last check before a network call. None means the send may proceed.

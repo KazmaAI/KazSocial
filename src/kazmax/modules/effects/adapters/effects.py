@@ -44,6 +44,9 @@ class PostgresEffectJournal(Adapter, EffectJournalPort):
     async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:
         return await journal_sql.finish(self, ctx, effect_id, result)
 
+    async def renew(self, ctx: Context, effect_id: EffectId, *, attempt: int) -> bool:
+        return await journal_sql.renew(self, ctx, effect_id, attempt=attempt)
+
     async def refuse(self, ctx: Context, effect_id: EffectId, *, detail: str) -> EffectRecord:
         return await journal_sql.refuse(self, ctx, effect_id, detail=detail)
 
