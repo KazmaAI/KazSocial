@@ -138,3 +138,8 @@ The key-prefix request of item 9 was already in the guides.
 
 Holds: the check writes `float`, `Decimal`, `date`, `datetime` and `None` too,
 and any other type is refused naming the file, table and column.
+
+## Reddit 3. The install line used whatever `python` is on PATH
+
+Holds: it names the checkout's `.venv` interpreter, or the one running the
+script.

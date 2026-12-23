@@ -16,7 +16,7 @@ List the module ids and prefixes that are taken:
 
 Install the copy with uv when ``python -m pip`` is missing:
 
-    uv pip install --python python --no-deps river-network
+    uv pip install --python .venv/Scripts/python.exe --no-deps river-network
 """
 
 from __future__ import annotations
@@ -265,11 +265,22 @@ def _utf8_stdio() -> None:
         stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _environment_python() -> str:
+    """The interpreter of this checkout's environment, or the one running this script.
+
+    ``python`` on PATH can be another installation altogether.
+    """
+    for found in (_ROOT / ".venv" / "Scripts" / "python.exe", _ROOT / ".venv" / "bin" / "python"):
+        if found.is_file():
+            return str(found)
+    return sys.executable
+
+
 def _install_line(dest: Path) -> None:
     print(
         "Install with uv when python -m pip is missing. "
         "ثبّت بـ uv عندما لا توجد وحدة pip.\n"
-        f"  uv pip install --python python --no-deps {dest}"
+        f'  uv pip install --python "{_environment_python()}" --no-deps "{dest}"'
     )
 
 

@@ -542,3 +542,22 @@ def test_the_check_writes_ordinary_values_and_names_the_one_it_cannot(monkeypatc
         found = check._module_fixtures(module, {"wharf_rows": {"score"}})
         text = str(found)
         assert all(part in text for part in ("fixtures.ROWS", "wharf_rows", "score", said)), text
+
+
+# -- Reddit 3: the install line names the KazmaX environment --------------------
+
+
+def test_the_install_line_installs_into_the_kazmax_environment(tmp_path: Path) -> None:
+    import subprocess
+
+    done = subprocess.run(
+        [sys.executable, str(_ROOT / "scripts" / "new_module.py"), "network", "wharfline",
+         "--title-ar", "رصيف", "--into", str(tmp_path / "copy")],
+        capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    line = next(one for one in done.stdout.splitlines() if "uv pip install" in one)
+    assert "--python python " not in line, line
+    named = re.search(r'--python "([^"]+)"', line)
+    assert named and Path(named.group(1)).is_file(), line
+    own = _ROOT / ".venv"
+    assert not own.is_dir() or Path(named.group(1)).is_relative_to(own), line
