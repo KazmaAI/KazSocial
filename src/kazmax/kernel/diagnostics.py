@@ -567,6 +567,11 @@ CODES: dict[str, Code] = {
         'Set governor.circuit.default to open in the profile that binds the action.',
         'اضبط governor.circuit.default على open في الملف الذي يربط الإجراء.',
     ),
+    'floor_ignores_a_missing_fact': Code(
+        'قاعدة تقرأ حقيقة مخزنة وتسمح حين لا تكون مخزنة.',
+        'Refuse when the fact is None or empty: not known is not permission.',
+        'ارفض حين تكون الحقيقة None أو فارغة: غير المعروف ليس إذنا.',
+    ),
     'private_approval_unset': Code(
         'للوحدة فعل إرسال خاص، والملف لا يضبط governor.private_approval، فلا يُرسل أبدا.',
         'Set governor.private_approval to required or none in the profile.',

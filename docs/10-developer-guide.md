@@ -883,7 +883,9 @@ it. A profile cannot turn a floor off.
 A floor may read `answered_kind`, `answered_at`, `reply_window_open` and
 `person_blocked` with `getattr(proposed, name, None)`. The core reads them from
 storage, over whatever a caller set. None or empty means not known: a floor
-that needs one refuses.
+that needs one refuses. The module check also shows your floors these facts,
+all known and favourable, then takes one away at a time: a floor that refuses a
+bad value of a fact and allows when the fact is not stored is refused.
 
 When the platform refuses before anything left and names a time, raise
 `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. The

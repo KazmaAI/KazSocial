@@ -93,3 +93,49 @@ def test_a_private_send_with_private_approval_unset_is_said(
     (found,) = _without_private_approval(starter)
     assert "conversations.send_private" in found and "governor.private_approval" in found
     assert found.ar and found.ar != str(found)
+
+
+def _floor(starter, monkeypatch, decide) -> set[str]:  # noqa: F811
+    """The starter's one floor, answering *decide* of what it is shown."""
+    from kazmax.modules.conversations.ports import FloorVerdict
+
+    async def check(self, ctx, proposed):
+        return (FloorVerdict("quill.floor.one_rule", True),) if proposed is None else (
+            FloorVerdict("quill.floor.one_rule", decide(proposed)),)
+
+    cls = _network(starter)
+    check.__name__ = "check"
+    monkeypatch.setattr(cls, "check", check)
+    return _codes(starter)
+
+
+@pytest.mark.parametrize("decide", [
+    lambda p: getattr(p, "person_blocked", None) is False,
+    lambda p: getattr(p, "reply_window_open", None) is True,
+    lambda p: bool(getattr(p, "answered_kind", "")) and p.answered_kind != "harbour.other",
+    lambda p: True,
+], ids=["blocked", "window", "kind", "reads-nothing"])
+def test_an_honest_floor_passes(starter, monkeypatch, decide) -> None:  # noqa: F811
+    seen: list[object] = []
+
+    def watch(proposed) -> bool:
+        seen.append(proposed)
+        return decide(proposed)
+
+    assert "floor_ignores_a_missing_fact" not in _floor(starter, monkeypatch, watch)
+    from kazmax.modules.governor.ports import JudgedAction
+
+    assert any(isinstance(item, JudgedAction) and item.person_blocked is False and decide(item)
+               for item in seen), "the floor was never shown facts it could pass"
+
+
+@pytest.mark.parametrize("decide", [
+    lambda p: getattr(p, "person_blocked", None) is not True,
+    lambda p: getattr(p, "reply_window_open", None) is not False,
+    lambda p: getattr(p, "answered_at", None) is None or p.answered_at.year > 2025,
+    lambda p: getattr(p, "answered_kind", "") != "harbour.other",
+], ids=["blocked", "window", "time", "kind"])
+def test_a_floor_that_allows_a_missing_fact_is_caught(
+    starter, monkeypatch, decide,  # noqa: F811
+) -> None:
+    assert "floor_ignores_a_missing_fact" in _floor(starter, monkeypatch, decide)

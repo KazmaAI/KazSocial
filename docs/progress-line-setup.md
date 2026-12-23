@@ -123,3 +123,7 @@ entry or an `UNBLOCKING_KINDS` kind that is not valid
 
 The module check says when a network profile leaves
 `governor.private_approval` unset and the module has a private send action.
+
+The module check shows each floor the stored facts (`JudgedAction`) and takes
+one away at a time, so a floor that reads a fact and allows its absence is
+refused. It judges no floor that reads none.
