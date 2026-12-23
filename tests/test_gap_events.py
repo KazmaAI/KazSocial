@@ -8,18 +8,26 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+import pytest
 
 import test_inbound_events as inbound
 import test_private_approval as private
 import test_runtime_repair as repair
+from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
     EventEffect,
+    IntakeCursor,
+    IntakeReceive,
+    Interaction,
+    InteractionId,
     PlatformEvent,
     Publication,
     PublicationId,
     PublicationState,
+    Visibility,
 )
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
 
@@ -189,5 +197,109 @@ def test_a_deletion_of_our_own_post_marks_its_publication(ready) -> None:  # noq
         await world.store.set_publication_state(
             world.ctx, late, PublicationState.PUBLISHED, "out-4", "")
         assert (await _found(world, late))[0] == "deleted"
+
+    run(body())
+
+
+# -- D: an opt-out word in a private message is recorded by the core ----------
+
+
+def _private(external: str, text: str, **more):
+    return replace(
+        inbound._message(external, text=text, kind="conversations.private_message", **more),
+        visibility=Visibility.PRIVATE,
+    )
+
+
+async def _tags(ready, world, person: str = "p1") -> str:
+    return await ready.migrator.fetch_text(
+        "select array_to_string(tags, ',') from conv_people "
+        f"where account_id = '{world.account.id}' and external_user_id = '{person}'")
+
+
+@pytest.mark.parametrize("text", [
+    "STOP", "Unsubscribe me please", "إِيقَاف", "توقف، لا أريد", "ｃａｎｃｅｌ",
+])
+def test_an_opt_out_word_in_a_private_message_is_recorded(ready, text) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await inbound._deliver(world, _private("dm1", text))
+        assert await _tags(ready, world) == "never_reply"
+        # The same message again records nothing twice.
+        await inbound._deliver(world, _private("dm1", text))
+        assert await _tags(ready, world) == "never_reply"
+
+    run(body())
+
+
+@pytest.mark.parametrize("item", [
+    _private("dm2", "please do not stop"),
+    _private("dm3", "stopwatch"),
+    inbound._message("m4", text="stop"),
+], ids=["inside-a-sentence", "longer-word", "public"])
+def test_what_is_not_an_opt_out_records_none(ready, item) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await inbound._deliver(world, item)
+        assert await _tags(ready, world) == ""
+
+    run(body())
+
+
+def test_the_organisations_own_words_are_added_and_never_replace_the_floor(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await world.store.add_opt_out_words(world.ctx, ("Basta", "كَفَى", "  "))
+        await world.store.add_opt_out_words(world.ctx, ("basta", "stop"))
+        assert await world.store.opt_out_words(world.ctx) == ("Basta", "stop", "كَفَى")
+        await inbound._deliver(
+            world, _private("a", "BASTA!", person="a"), _private("b", "كفى", person="b"))
+        assert await _tags(ready, world, "a") == "never_reply"
+        assert await _tags(ready, world, "b") == "never_reply"
+        await world.store.remove_opt_out_words(world.ctx, ("basta", "stop"))
+        await inbound._deliver(
+            world, _private("c", "basta", person="c"), _private("d", "stop", person="d"))
+        assert await _tags(ready, world, "c") == ""
+        assert await _tags(ready, world, "d") == "never_reply"
+        # Another organisation has its own list.
+        other, _store = await inbound._org(ready)
+        assert await world.store.opt_out_words(other) == ()
+
+    run(body())
+
+
+def test_an_opt_out_sent_while_the_account_is_not_taking_in_is_still_recorded(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await ready.migrator.execute(
+            f"update conv_accounts set status = 'disconnected' where id = '{world.account.id}'")
+        await inbound._deliver(world, _private("dm5", "stop"), _private("dm6", "hi", person="p2"))
+        assert await _tags(ready, world) == "never_reply"
+        assert await ready.migrator.fetch_text(
+            "select count(*)::text || '|' || (select count(*)::text from conv_people "
+            f"where account_id = '{world.account.id}') from conv_interactions "
+            f"where account_id = '{world.account.id}'") == "0|1"
+
+    run(body())
+
+
+def test_after_an_opt_out_no_private_message_is_sent(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await private._sending_world(ready, True, "gap-optout")
+        store = world.flows._conversations
+        account = await store.get_account(world.ctx, world.account_id)
+        person = await store.get_person(world.ctx, world.person_id)
+        now = datetime.now(timezone.utc)
+        await store.advance_intake(world.ctx, IntakeCursor(
+            id=new_id(), account_id=account.id, stream="gap", receive_via=IntakeReceive.POLLING,
+        ), (Interaction(
+            id=InteractionId(new_id()), account_id=account.id, network=account.network,
+            kind="conversations.private_message", external_id="gap-stop",
+            visibility=Visibility.PRIVATE, occurred_at=now, received_at=now,
+            person_id=person.id, text="stop", text_expires_at=now + timedelta(days=1),
+        ),))
+        with pytest.raises(PolicyRefused):
+            await private._send(world)
+        assert world.sender.sent == []
 
     run(body())

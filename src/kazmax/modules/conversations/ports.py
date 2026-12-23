@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import hashlib
 from abc import abstractmethod
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -105,8 +105,11 @@ PRIVATE_OPT_OUT_WORDS: Final[frozenset[str]] = frozenset({
 })
 
 
-def is_opt_out(text: str) -> bool:
+def is_opt_out(text: str, words: Iterable[str] = ()) -> bool:
     """True when *text* is an opt-out word, or starts with one.
+
+    The words are :data:`PRIVATE_OPT_OUT_WORDS` and *words*, the
+    organisation's own.
 
     Compared after :func:`kazmax.kernel.text.fold`. A sentence that only
     contains the word does not match. The next character must not be a
@@ -115,7 +118,7 @@ def is_opt_out(text: str) -> bool:
     folded = fold(text)
     if not folded:
         return False
-    for word in {fold(item) for item in PRIVATE_OPT_OUT_WORDS}:
+    for word in {fold(item) for item in (*PRIVATE_OPT_OUT_WORDS, *words)}:
         if not word:
             continue
         if folded == word:
@@ -982,6 +985,29 @@ class ConversationStorePort(Port):
         """Record declared events that arrive without an intake, as ``advance_intake`` does."""
 
     @abstractmethod
+    async def honour_reports(
+        self, ctx: Context, account_id: ConnectedAccountId,
+        reports: tuple[ReceivedInteraction, ...],
+    ) -> None:
+        """What must be honoured of messages that are otherwise not taken in.
+
+        A private opt-out word marks its sender, as :meth:`advance_intake`
+        does. No message is stored.
+        """
+
+    @abstractmethod
+    async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
+        """The words this organisation added, sorted. The built-in ones are not listed."""
+
+    @abstractmethod
+    async def add_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        """Add words that stop private messages. A repeat or an empty word changes nothing."""
+
+    @abstractmethod
+    async def remove_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        """Remove words this organisation added. A built-in word still applies."""
+
+    @abstractmethod
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
@@ -1114,6 +1140,10 @@ class ConversationStorePort(Port):
         transaction, so a failed write moves no cursor. A block and an unblock
         take effect by the platform's time: the newer one wins, and a block
         wins a tie.
+
+        A private message that is an opt-out word (:func:`is_opt_out`, with the
+        organisation's words) marks its sender ``never_reply`` in the same
+        transaction, before any work on it can draft.
 
         The returned ids are the stored rows. A repeat keeps the row already
         stored, and its id, and does not open new work when that work is

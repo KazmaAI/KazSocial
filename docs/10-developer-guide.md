@@ -518,8 +518,9 @@ from a platform event to a flow run:
    installed interaction kind, and its visibility is the port's own type. A
    batch that names another account or another network is refused, not half
    stored.
-3. The person is observed with `observe_person`. Intake never writes tags, a
-   restriction, a group or an opt-out.
+3. The person is observed with `observe_person`. Intake writes no tag,
+   restriction or group. The one exception is an opt-out word in a private
+   message (below).
 4. The interaction and its thread are stored: one thread per account and
    external id.
 5. `advance_intake` stores the interactions, a pending work row for each, and
@@ -587,6 +588,15 @@ published changes nothing.
 
 **Our own post deleted.** A `DELETES` event whose `external_id` is the id of
 one of the account's publications also marks that publication `deleted`.
+
+**Opt-out words.** On every network with private messages, the core records
+the opt-out. A private message that is one of `PRIVATE_OPT_OUT_WORDS`, or one
+of the organisation's own words, or starts with one, marks its sender
+`never_reply` in the same transaction that stores it, before anything is
+drafted. The words are compared with `kazmax.kernel.text.fold`. Your adapter
+does nothing: report the message as it arrived, and do not report an opt-out
+as a block. An organisation adds its own words with
+`ConversationStorePort.add_opt_out_words`; it cannot remove the built-in ones.
 
 **Webhook secrets.** Save each account with `webhook_secret_ref`, the vault id
 of its signing secret. In `verify_webhook`, read it with

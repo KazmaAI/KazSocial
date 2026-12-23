@@ -384,8 +384,12 @@ class Host:
         )
 
     async def _forget(self, ctx, account, adapter, received) -> None:
-        """Deletions, blocks and failed sends of a delivery that is otherwise not taken in."""
-        kept = []
+        """What is honoured of a delivery that is otherwise not taken in.
+
+        Deletions, blocks, failed sends, and the opt-out words of this
+        account's private messages.
+        """
+        kept, private = [], []
         for item in received:
             effect = self._effect(adapter, item)
             if effect in (
@@ -393,6 +397,14 @@ class Host:
             ):
                 self._check_names(account, item)
                 kept.append(self._event(effect, item))
+            elif (
+                effect is None and item.visibility is Visibility.PRIVATE
+                and item.external_account_id == account.external_id
+                and str(item.network) == str(account.network)
+            ):
+                private.append(item)
+        if private:
+            await self._conversations.honour_reports(ctx, account.id, tuple(private))
         if kept:
             await self._conversations.apply_events(ctx, account.id, tuple(kept))
 

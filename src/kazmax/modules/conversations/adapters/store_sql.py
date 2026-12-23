@@ -17,6 +17,7 @@ from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.paging import PageOf
 from kazmax.kernel.registry import RegistryKind, require
+from kazmax.kernel.text import fold
 from kazmax.modules.conversations.kinds import require_stored_action
 from kazmax.modules.conversations.ports import (
     AccountStatus,
@@ -29,6 +30,7 @@ from kazmax.modules.conversations.ports import (
     DraftState,
     DraftVersion,
     EventEffect,
+    is_opt_out,
     IntakeBatch,
     IntakeClaim,
     IntakeCursor,
@@ -762,6 +764,111 @@ async def publication_by_external_id(adapter, ctx, account_id, external_id: str)
     return await _db(adapter).transaction(ctx, work)
 
 
+_OPTED_OUT = "never_reply"
+
+
+async def _opt_out_words(session, ctx) -> list[str]:
+    rows = await session.fetch_all(
+        "select word from conv_opt_out_words where tenant_id = %s", (ctx.tenant_id,),
+    )
+    return [str(row["word"]) for row in rows]
+
+
+async def _record_opt_outs(session, ctx, said) -> None:
+    """Mark each person whose private message is an opt-out word.
+
+    *said* holds the stored person's id and the words as they arrived. The
+    database's triggers then erase what was made for that person.
+    """
+    said = [(person, text) for person, text in said if person is not None and text]
+    if not said:
+        return
+    words = await _opt_out_words(session, ctx)
+    for person in sorted({
+        person for person, text in said
+        if isinstance(text, str) and is_opt_out(text, words)
+    }, key=str):
+        await session.execute(
+            "update conv_people set tags = array_append(tags, %s) "
+            "where tenant_id = %s and id = %s and not (%s = any (tags))",
+            (_OPTED_OUT, ctx.tenant_id, person, _OPTED_OUT),
+        )
+
+
+async def honour_reports(adapter, ctx, account_id, reports) -> None:
+    async def work(session):
+        network = await session.fetch_value(
+            "select network from conv_accounts where tenant_id = %s and id = %s for share",
+            (ctx.tenant_id, account_id),
+        )
+        if network is None:
+            raise _missing("account")
+        words = await _opt_out_words(session, ctx)
+        said = []
+        now = datetime.now(timezone.utc)
+        for report in reports:
+            if report.visibility is not Visibility.PRIVATE or not isinstance(report.text, str):
+                continue
+            external = _identifier(report.external_user_id)[0]
+            if not external or not is_opt_out(report.text, words):
+                continue
+            # A person not seen before is stored, so the opt-out is not lost.
+            await session.execute(
+                "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+                "handle, display_name, first_seen, last_seen) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, account_id, external_user_id) do nothing",
+                (new_id(), ctx.tenant_id, account_id, str(network), external,
+                 _label(report.handle) or external, _label(report.display_name), now, now),
+            )
+            person = await session.fetch_value(
+                "select id from conv_people where tenant_id = %s and account_id = %s "
+                "and external_user_id = %s",
+                (ctx.tenant_id, account_id, external),
+            )
+            said.append((person, report.text))
+        await _record_opt_outs(session, ctx, said)
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def opt_out_words(adapter, ctx) -> tuple[str, ...]:
+    async def work(session):
+        return tuple(sorted(await _opt_out_words(session, ctx)))
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def add_opt_out_words(adapter, ctx, words: tuple[str, ...]) -> None:
+    async def work(session):
+        for word in words:
+            word = _clean(word).strip()
+            if not fold(word):
+                continue
+            if len(word) > 100:
+                raise ConfigError(
+                    "An opt-out word is at most 100 characters. "
+                    "كلمة الإيقاف لا تزيد على 100 محرف.")
+            await session.execute(
+                "insert into conv_opt_out_words (id, tenant_id, word, folded) "
+                "values (%s, %s, %s, %s) on conflict (tenant_id, folded) do nothing",
+                (new_id(), ctx.tenant_id, word, fold(word)),
+            )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def remove_opt_out_words(adapter, ctx, words: tuple[str, ...]) -> None:
+    async def work(session):
+        for word in words:
+            await session.execute(
+                "delete from conv_opt_out_words where tenant_id = %s and folded = %s",
+                (ctx.tenant_id, fold(_clean(word).strip())),
+            )
+
+    await _db(adapter).transaction(ctx, work)
+
+
 def _conversation(row: dict) -> Conversation:
     return Conversation(
         id=ConversationId(row["id"]),
@@ -1199,6 +1306,11 @@ async def advance_intake(
                     await _apply_block(
                         session, ctx, cursor.account_id, account_network, item,
                     )
+        # Before the messages are stored, on the words as they arrived.
+        await _record_opt_outs(session, ctx, [
+            (person_ids.get(item.person_id, item.person_id), item.text)
+            for item in interactions if item.visibility is Visibility.PRIVATE
+        ])
         conversation_ids = {
             thread.id: await _upsert_conversation(session, ctx, thread)
             for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id)

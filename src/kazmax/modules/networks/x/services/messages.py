@@ -19,7 +19,6 @@ from kazmax.modules.conversations.ports import (
     NetworkPerson,
     PublicationId,
     Visibility,
-    is_opt_out,
 )
 from kazmax.modules.governor.ports import KillSwitchPort
 from kazmax.modules.effects.ports import EffectJournalPort
@@ -69,8 +68,6 @@ class XDirectMessageService:
             found = await store.find_person(ctx, account.id, str(event.sender))
             if found is not None:
                 tags = found.tags
-            if is_opt_out(event.text) and "never_reply" not in tags:
-                tags = (*tags, "never_reply")
             person = NetworkPerson(
                 id=found.id if found else new_id(), account_id=account.id, network=account.network,
                 external_user_id=str(event.sender), handle=handle or str(event.sender),

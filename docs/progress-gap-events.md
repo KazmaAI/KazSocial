@@ -23,3 +23,27 @@ Holds now:
 
 Not done: the flow run keeps the status `done`, and its answer slot stays, so
 the person is not answered again by itself.
+
+## D. Opt-out words
+
+Was wrong: only `x.network` recorded an opt-out word; a new network recorded
+none.
+
+Holds now:
+
+- `advance_intake` marks the sender of a private opt-out message
+  `never_reply`, in the transaction that stores it, so before any draft. The
+  existing trigger then erases what was made for them.
+- The words are `PRIVATE_OPT_OUT_WORDS` and the organisation's own
+  (`conv_opt_out_words`, `add_opt_out_words`, `remove_opt_out_words`,
+  `opt_out_words`), compared after `fold`.
+- A delivery not taken in (account or module off) still records it
+  (`honour_reports`); no message is stored.
+- `XDirectMessageService.poll` no longer does this itself. The x floor that
+  refuses an outgoing text starting with an opt-out word is unchanged.
+- Migration: conversations `0023`.
+
+Not done: there is no screen, permission check or audit entry for changing the
+organisation's words (the store call is the only way), and the x floor on
+outgoing text reads the built-in words only. Nothing lifts an opt-out; no
+opt-in rule for it exists in the code.

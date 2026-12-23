@@ -138,6 +138,20 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> None:
         self._not_wired()
 
+    async def honour_reports(
+        self, ctx: Context, account_id: ConnectedAccountId, reports: tuple,
+    ) -> None:
+        self._not_wired()
+
+    async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
+        self._not_wired()
+
+    async def add_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        self._not_wired()
+
+    async def remove_opt_out_words(self, ctx: Context, words: tuple[str, ...]) -> None:
+        self._not_wired()
+
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
