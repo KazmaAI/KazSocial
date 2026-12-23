@@ -13,4 +13,4 @@ from __future__ import annotations
 DECISIONS_VERSION = 1
 
 #: The numbers marked **Decided** in docs/04-decisions.md.
-DECIDED: frozenset[int] = frozenset({9, 10, 11, 12})
+DECIDED: frozenset[int] = frozenset({1, 9, 10, 11, 12})
