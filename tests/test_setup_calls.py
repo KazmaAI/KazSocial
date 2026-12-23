@@ -10,11 +10,15 @@ from uuid import uuid4
 import pytest
 
 from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import KazmaXError, NotPermitted, NotWired, PolicyRefused
+from kazmax.kernel.effects import Outcome
+from kazmax.kernel.errors import ConfigError, KazmaXError, NotPermitted, NotWired, PolicyRefused
 from kazmax.kernel.i18n import Bilingual, Locale
 from kazmax.kernel.ids import MemberId, new_id
 from kazmax.kernel.paging import PageRequest
+from kazmax.modules.effects.ports import EffectId
 from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
+from kazmax.modules.networks.x.adapters.network import XNetwork
+from kazmax.modules.networks.x.adapters.simulator import FakeX
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase
 from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 from kazmax.modules.storage.ports import RouteKind
@@ -37,7 +41,7 @@ from kazmax.modules.tenancy.ports import (
     TenantStatus,
 )
 from test_company_path import ready  # noqa: F401  (the module fixture)
-from test_start import run
+from test_start import MemoryVault, run
 
 
 def _stores(ready):
@@ -375,3 +379,57 @@ def test_an_address_is_never_logged_and_one_of_two_creations_wins(ready, caplog)
     with caplog.at_level(logging.DEBUG):
         run(scenario())
     assert "secret.person" not in caplog.text.lower()
+
+
+# -- an adapter is lent what it declares of the runtime --------------------------------
+
+
+def _runtime(ready, **module_config):
+    from kazmax.composition import RuntimeNeeds, build_runtime
+
+    return build_runtime(RuntimeNeeds(
+        database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
+        secrets=MemoryVault({}), models=None, module_config=module_config or None,
+    ))
+
+
+def test_an_adapter_is_lent_only_what_it_declares_before_the_first_call(ready) -> None:
+    async def scenario() -> None:
+        s = _stores(ready)
+        _, ctx, owner = await _organisation(s)
+        workspace = await s.org.create_workspace(owner, "Desk")
+        ctx = ctx.in_workspace(workspace.id)
+        api = FakeX()
+        runtime = _runtime(ready, **{"x.network": {"api": api}})
+        network = runtime.registry.network("x.network")
+        lent = {name: network.config[name] for name in ("store", "journal", "flows")}
+        for name, calls in XNetwork.runtime_needs.items():
+            public = {item for item in dir(lent[name]) if not item.startswith("_")}
+            assert public == set(calls), name
+        assert set(XNetwork.runtime_needs["journal"]) == {"get"}
+        assert not hasattr(lent["journal"], "begin")
+        assert not hasattr(lent["flows"], "create")
+        # An adapter that declares nothing gets nothing new.
+        other = runtime.registry.channel("channel.telegram")
+        assert not {"store", "journal", "flows"} & set(other.config)
+        # The first calls run with nothing patched in afterwards.
+        await api.sim_seed_account(ctx, "madeup")
+        begun = await network.start_connect(ctx, workspace.id, "http://127.0.0.1/back")
+        account = await network.finish_connect(ctx, begun.state, "made-up-code")
+        assert account.handle == "madeup"
+        record = await network.reconcile(ctx, account.id, EffectId(new_id()))
+        assert record.outcome is Outcome.UNKNOWN
+
+    run(scenario())
+
+
+def test_what_the_caller_configured_is_kept_and_an_unknown_need_is_refused(
+    ready, monkeypatch,
+) -> None:
+    mine = object()
+    runtime = _runtime(ready, **{"x.network": {"store": mine}})
+    assert runtime.registry.network("x.network").config["store"] is mine
+    for needs in ({"governor": ("permit",)}, {"journal": ("begin",)}, {"store": "get_account"}):
+        monkeypatch.setattr(XNetwork, "runtime_needs", needs)
+        with pytest.raises(ConfigError):
+            _runtime(ready)

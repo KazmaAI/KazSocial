@@ -45,6 +45,12 @@ class XNetwork(Adapter, NetworkPort):
     """X, behind NetworkPort. The Personal path's methods run; the rest raise NotWired."""
 
     option_id = "x.network"
+    #: What build_runtime lends this adapter, and no more.
+    runtime_needs = {
+        "store": ("save_account", "get_account", "get_person", "get_interaction"),
+        "journal": ("get",),
+        "flows": ("runs_for_interaction",),
+    }
 
     @classmethod
     def for_check(cls) -> dict[str, object]:
