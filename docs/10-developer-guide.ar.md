@@ -210,6 +210,20 @@ python -m venv .clean
 اسم المدخل هو معرّف الوحدة. في قالب الشبكة هذا المعرّف `river.network`.
 يجب أن يطابق `id` في `module.toml`.
 
+**ما يحمله قالب الشبكة وهو عينة فقط.** استبدل كلا منها أو احذفه، وشغل الفحص
+بعد كل حذف:
+
+- تنبيهات ملف التعريف: تحيل إلى `example.com` وتاريخ مختلق. اكتب صفحة المنصة
+  واليوم الذي قرأتها فيه؛
+- `checks.py` و `http_call.py` و `simulator.py`: شيفرة يقتبسها الدليل. والمحول
+  لا يستورد إلا `checks.py`؛
+- `ports.py` (`PlacePort`) و `read_note` و `migrations/0001_notes.sql` والخيار
+  `place.table.notes`: جدول مخزن خاص بك. الوحدة التي لا تخزن محتوى لا تحتاج
+  شيئا منها؛
+- `place.private_note` وخياره: لشبكة فيها رسائل خاصة فقط. والشبكة العلنية وحدها
+  تزيله هنا وفي ترحيلها؛
+- `fixtures.py`: القيم التي يستعملها الفحص، تعيد كتابتها.
+
 ### المعرّفات والبيان والأنواع
 
 البيان هو `module.toml`. `layer` لشبكة أو لقناة موظفين هو 6. اطلب الوحدات التي تستورد منافذها، و`storage` عندما يشير ترحيل إلى `tenants`؛
@@ -910,6 +924,17 @@ KazmaX ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن و
 ما زال لا يستطيع الجزم ولا يكون سببا لإعادة الإرسال أبدا. الإجراء
 لا يبني إذنا. يفحص الإذن الذي مرّره KazmaX بـ `Permit.allows`:
 
+`permit.action` هو معرف الإجراء الذي أطلق. طريقة المحول المربوطة بإجرائك
+وبإجراء مشترك (`place.reply` و `conversations.reply`) تتلقى تصريحا لأيهما جرى،
+فاقبل كل معرف تربطه.
+
+يرسل المحول النص المعتمد ولا يضيف إليه شيئا: لا توقيعا ولا سطر إفصاح ولا
+رابطا. وما تشترطه المنصة في كل رسالة مكانه المسودة، حيث يراه المراجع قبل أن
+يعتمد.
+
+يجوز لـ `reconcile` الموصولة أن تجيب `unknown` كل مرة: هذا هو الجواب الصحيح
+لمنصة لا سبيل فيها للبحث عن إرسال. لا تخمن أبدا من الزمن المنقضي.
+
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
     """The module's action. KazmaX issued the permit and journals the call.
@@ -1010,6 +1035,11 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 تاريخ القراءة وصفحة `https://`. الفحص يرى أن الصفحة سليمة وأن تاريخا مكتوب.
 لا يستطيع أن يثبت أن الصفحة للمنصة نفسها. شخص يؤكد ذلك. وقناة الموظفين تسمي
 معرّف القناة وإجراءاتها العلنية، ولا خيار جدول.
+
+**حين تتعذر قراءة شروط المنصة** (الصفحة ترفض، أو تحتاج دخولا ليس لك)، قل ذلك
+في تنبيه ملف التعريف باللغتين، واحجز كل إجراء يعتمد عليها (`HELD`)، ولا تنشر
+الوحدة. لا تكتبها من الذاكرة أبدا. ولا يميز الفحص تنبيها يقول هذا من تنبيه يسجل
+قراءة.
 
 ### تشغيل الوحدة
 
@@ -1275,8 +1305,9 @@ if __name__ == "guide_example":
 بقيمة `shared=True` عندما يتطلب بيان وحدتك تلك الوحدة. وبعد تطبيق الملف يغيّر
 عضو يحمل `settings.manage` واحدا منها بـ `profiles.settings.change`: وتُرفض
 قيمة خارج تصريحك أو أخف مما يضبطه الملف. القيمة التي لا نوع
-معلن لها ولا حد هي رمز `[A-Za-z0-9_.]+`، فلا تحمل مسافات. يجوز لـ `check` أن
-تنتظر هذا القارئ، وهي قراءتها الوحيدة؛ ولا تنادي خدمة خارجية.
+معلن لها ولا حد هي رمز `[A-Za-z0-9_.]+`، فلا تحمل مسافات. يجوز لـ `check`، طريقة
+القواعد، أن تنتظر هذا القارئ، وأن تقرأ ما تحمله جداولك والمخزن من قبل؛ ولا
+تنادي خدمة خارجية.
 
 الحد الذي يجوز للجهة خفضه إعداد يكون رقم المنصة فيه هو `maximum` و `default`.
 البادئة تعلن `place.reply.max_chars` وتنفّذه قبل أن ترسل:
@@ -1391,7 +1422,10 @@ HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "header
 المحوّل يُبنى بخريطة الإعداد: `SecretStorePort` تحت المفتاح الذي يستخدمه
 التركيب (`secrets` في إثبات وقت التشغيل) و `HttpClientPort` تحت `http`.
 وجدولك الخاص يُقرأ عبر `DatabasePort` تحت المفتاح `database`. حلّل المرجع، ثم `await store.resolve(ctx, ref)`، ثم ناد `reveal` على القيمة.
-أرسل النص في الرأس فقط.
+أرسل النص في الرأس فقط. وحين تأخذ المنصة الرمز في مسار الرابط فاعرف ما
+يحجب: العميل المثبت يحجب مقطع المسار الذي يبدأ بـ `/bot` (`/bot<token>`)،
+ويسقط الاستعلام وبيانات المستخدم من الروابط التي يسجلها. والرمز في أي موضع آخر
+من المسار يسجل كما هو. لا تنشر وحدة تضعه هناك.
 
 ثلاثة أسماء متشابهة. `store.resolve(ctx, ref)` هي الطريقة الوحيدة التي يقرأ
 بها المحول سرا؛ ليس للمخزن `reveal`. و `value.reveal()` طريقة على
@@ -1399,10 +1433,30 @@ HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "header
 مخزن الأسرار: هي للكائن الصغير الذي يقرأ منه محول قاعدة البيانات نص اتصاله،
 قبل أن توجد قاعدة بيانات تحمل خزنة. والمحول لا يناديها أبدا.
 
+**SQL من محولك.** شغله عبر `DatabasePort` في `config["database"]`. الجلسة
+محصورة بالجهة التي في `ctx`. الوسائط `%s`، لا نص يلصق بالجملة، والصف `dict`
+بأسماء الأعمدة:
+
+```python
+async def work(session):
+    row = await session.fetch_one(
+        "select token_ref from place_tokens where account_id = %s", (account_id,))
+    return None if row is None else row["token_ref"]
+
+found = await self.config["database"].transaction(ctx, work)
+```
+
+وللجلسة أيضا `fetch_all` و `execute` التي ترجع عدد الصفوف.
+
 **ماذا ترجع `HttpClientPort.request`.** `OutboundResponse`: `status` (عدد
 صحيح)، و `headers`، و `body` (بايتات)، و `peer_ip`، و `elapsed_ms`. اقرأ
 رؤوس `x-ratelimit-*` منها. المهلة ترفع `ConfigError`؛ أمسكها وأرجع
 `Outcome.UNKNOWN`، لا إعادة.
+
+**`ConfigError` ليس رفضا.** كل استثناء من الإرسال غير `RefusedBeforeEffect`
+يسجل `unknown`، ولا شيء يعيده على غير هدى. حين تعرف أن شيئا لم يغادر الجهاز
+(رمز مفقود، أو قيمة لا يبنى منها طلب) ارفع
+`RefusedBeforeEffect(message, reason=...)`.
 
 ```python runnable
 def demo_response() -> None:
@@ -1451,6 +1505,12 @@ if __name__ == "guide_example":
 و`send_private` ليس إجراء علنيا). `fetch_new` ليس إجراء: اتركه خارجا. وخيار
 الجدول والمساعد الخالص يبقيان خارجا أيضا. قناة الموظفين تذكر معرّف قناتها
 وإجراءاتها العلنية، ولا خيار جدول.
+
+قد يجيب الفحص و `apply_profile` بأن
+`conversations.approval.reply` (أو `.publish`) "غير موصول بعد. تشغيله لا يجعله
+نافذا". هذا عن الخيار نفسه: أما انتظار الرد العلني لشخص فيقرره
+`governor.public_approval`. أبق المعرف في `options_on`، فهو ما يجيز إرسال
+الإجراء المشترك.
 
 **`start_connect` و `finish_connect`.** «حتى» بوابة، لا منع. أبق كليهما
 `NotWired` قبل قراءة صفحة المنصة؛ وعندما تذكر المعاملات، وصّلهما بها. كلمة
@@ -1611,6 +1671,16 @@ python -m kazmax.testing river.network
 - `build_registry(modules, registries, config)` ينشئ كل محوّل مثبّت بذلك
   الإعداد: قاعدة البيانات والخزنة وعميل HTTP وما يحتاجه محوّلك، مثل محاكي.
   ثم ينادي المضيف `registry.network(<network id>)` و `registry.binding(...)`.
+
+علم الخيار في `options.py`؛ الخيار الجديد غير موصول:
+
+```python
+from kazmax.kernel.options import Option, Status
+
+Option("place.reply", "place.network", B("Reply", "رد"),
+       "py:kazmax_place_network.adapters.network:PlaceNetwork.reply",
+       action="place.reply", status=Status.WIRED)
+```
 
 مثال الشبكة العملي يوصّل `fetch_new` بالمحاكي ويستقبل عبر `Host`: المحول يحل
 معرّف الحساب على المنصة، والمؤشر يتقدم.
@@ -2382,6 +2452,18 @@ async def demo(
 `tests/test_empty_to_reply.py` كما هو مطبوع تماما. يحتاج إلى حزمة `kazmax`
 المثبتة وإلى Postgres فيها pgvector. ويستخدم `x.network` المدمجة بمحاكيها في
 الذاكرة، وقناة Telegram المدمجة أمام بديل على 127.0.0.1، وبديلا لنموذج محلي.
+
+ولتحصل على قاعدة كهذه على جهازك بـ Docker (كلمة المرور لهذا الخادم المؤقت
+وحده):
+
+```text
+docker run -d --name kazmax-pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=local-only pgvector/pgvector:pg18
+docker exec kazmax-pg createdb -U postgres kazmax
+```
+
+ونص الاتصال عندئذ
+`host=127.0.0.1 port=5432 dbname=kazmax user=postgres password=local-only`.
+و `docker rm -f kazmax-pg` يزيله.
 
 ضع نص اتصال المالك في ملف، بصيغة الكلمات المفتاحية
 (`host=... port=... dbname=... user=... password=...`)، ثم شغّل

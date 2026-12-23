@@ -149,12 +149,6 @@ script.
 Holds: it prints a line before each long step: each module's code and
 behaviour check, the disposable database, and each deletion proof.
 
-## Reddit 16 and 18. Two messages that said too little
-
-Holds: an event kind that is also an interaction kind is refused with that
-reason. An adapter with no option marked wired still passes, and the check now
-says it cannot send or receive while its methods raise NotWired.
-
 ## Telegram 4. No webhook example from start to stored item
 
 Holds: both guides print `connect_and_receive` (secret into the vault,
@@ -163,3 +157,24 @@ Holds: both guides print `connect_and_receive` (secret into the vault,
 
 Not done: the example reads LINE's account shape; another platform changes the
 network id and reply window.
+
+## Telegram 3, 5, 6, 8, 9, 10, 14, 15, 16 and Reddit 6, 11, 12, 14, 15, 17, 19, 20, 21
+
+Guide text only, both languages: which URL tokens are masked; a `ConfigError`
+from a send is `unknown`, not a refusal; `reconcile` may always say `unknown`;
+SQL from an adapter; a webhook address is registered by hand; how to start a
+Postgres; how to mark an option wired; what in the starter is sample; what to
+do when terms cannot be read; `permit.action`; an adapter adds nothing to the
+approved text; the "not wired yet" notice on an approval option; what `check`
+may read. README now links documents 09 and 10.
+
+Reddit 6 not done in code: the check cannot refuse on "terms not read",
+because a `Notice` has no field for it. It would take a `read` flag on
+`profiles.ports.Notice`, parsed in `profiles/services/profiles.py`, and a
+refusal in `testing/profiles.py` for a wired outward action of that network.
+
+## Reddit 16 and 18. Two messages that said too little
+
+Holds: an event kind that is also an interaction kind is refused with that
+reason. An adapter with no option marked wired still passes, and the check now
+says it cannot send or receive while its methods raise NotWired.

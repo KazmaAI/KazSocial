@@ -233,6 +233,20 @@ files. Then run `python -m kazmax.testing river.network` again.
 The entry point name is the module id. For the network starter that id is
 `river.network`. It must match `id` in `module.toml`.
 
+**What the network starter carries that is only a sample.** Replace or delete
+each, and run the check after every deletion:
+
+- the profile's notices: they cite `example.com` and a made-up date. Write the
+  platform's page and the day you read it;
+- `checks.py`, `http_call.py` and `simulator.py`: code the guide quotes. The
+  adapter imports only `checks.py`;
+- `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql` and the
+  option `place.table.notes`: a stored table of your own. A module that stores
+  no content needs none of them;
+- `place.private_note` and its option: only for a network with private
+  messages. A public-only network removes it here and in its migration;
+- `fixtures.py`: the values the check uses, yours to rewrite.
+
 ### Ids, the manifest, and kinds
 
 The manifest is `module.toml`. `layer` for a network or a staff channel is
@@ -999,6 +1013,17 @@ enters the journal only through
 `unknown` still cannot tell and is never a reason to send again. The action
 does not build a permit. It checks the one KazmaX passed with `Permit.allows`:
 
+`permit.action` is the action id that was dispatched. An adapter method bound to
+your own action and to a shared one (`place.reply` and `conversations.reply`)
+receives a permit for whichever ran, so accept each id you bind.
+
+An adapter sends the approved text and adds nothing to it: no signature, no
+disclosure line, no link. What a platform requires in every message belongs in
+the draft, where the reviewer sees it before approving.
+
+A wired `reconcile` may answer `unknown` every time: that is the right answer
+for a platform with no way to look a send up. Never guess from the time passed.
+
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
     """The module's action. KazmaX issued the permit and journals the call.
@@ -1106,6 +1131,12 @@ is wired. A profile that turns a network on records the platform's terms in
 both languages, with the date they were read and an `https://` page. The
 check can see that the page is well formed and that a date is written. It
 cannot prove the page is the platform's own. A person confirms that.
+
+**When the platform's terms cannot be read** (the page refuses, or needs a
+sign-in you do not have), say so in the profile's notice, in both languages,
+hold every action that depends on them (`HELD`), and do not publish the module.
+Never write them from memory. The check cannot tell a notice that says this
+from one that records a reading.
 
 ### Turning the module on
 
@@ -1391,8 +1422,9 @@ reads its own settings, and one another module declares with `shared=True` when
 your manifest requires that module. After the profile is applied, a member who holds
 `settings.manage` changes one of them with `profiles.settings.change`: a value
 outside your declaration, or looser than the profile sets, is refused. A value with no declared type and no bound
-is a token, `[A-Za-z0-9_.]+`, so it holds no spaces. `check` may await this
-reader, the one read it makes; it still calls no outside service.
+is a token, `[A-Za-z0-9_.]+`, so it holds no spaces. `check`, the floor
+method, may await this reader, and may read what your own tables and the store
+already hold; it calls no outside service.
 
 A limit the organisation may lower is a setting with the platform's number as
 its `maximum` and its `default`. The starter declares `place.reply.max_chars`
@@ -1514,7 +1546,11 @@ config mapping: the `SecretStorePort` under the key the composition uses
 (`secrets` in the runtime proof) and the `HttpClientPort` under `http`. Your own
 table is read through the `DatabasePort` under the key `database`. Parse
 the reference, `await store.resolve(ctx, ref)`, then call `reveal` on the
-value. Send the string only in the header.
+value. Send the string only in the header. Where a platform takes the token in
+the URL path, know what is masked: the pinned client masks a path segment that
+begins `/bot` (`/bot<token>`), and drops the query and any user info from the
+URLs it logs. A token in any other place in a path is logged as it is. Do not
+publish a module that would put one there.
 
 Three names look alike. `store.resolve(ctx, ref)` is the only way an adapter
 reads a secret; the store has no `reveal`. `value.reveal()` is a method of the
@@ -1523,10 +1559,31 @@ the secret store: it belongs to the small object the database adapter reads
 its own connection string from, before there is a database to hold a vault.
 An adapter never calls it.
 
+**SQL from your adapter.** Run it through the `DatabasePort` in
+`config["database"]`. The session is scoped to the organisation in `ctx`.
+Parameters are `%s`, never text joined into the statement, and a row is a
+`dict` by column name:
+
+```python
+async def work(session):
+    row = await session.fetch_one(
+        "select token_ref from place_tokens where account_id = %s", (account_id,))
+    return None if row is None else row["token_ref"]
+
+found = await self.config["database"].transaction(ctx, work)
+```
+
+A session also has `fetch_all` and `execute`, which returns the row count.
+
 **What `HttpClientPort.request` returns.** `OutboundResponse`: `status` (an
 int), `headers`, `body` (bytes), `peer_ip` and `elapsed_ms`. Read the
 `x-ratelimit-*` headers from it. A timeout raises `ConfigError`; catch it and
 return `Outcome.UNKNOWN`, never a retry.
+
+**A `ConfigError` is not a refusal.** An exception from a send other than
+`RefusedBeforeEffect` is recorded as `unknown`, and nothing retries it blindly.
+When you know nothing left the machine (a missing token, a value you cannot
+build a request from), raise `RefusedBeforeEffect(message, reason=...)`.
 
 ```python runnable
 def demo_response() -> None:
@@ -1576,6 +1633,12 @@ If your module sends privately, also list the option that gates that action
 is not a public action). `fetch_new` is not an action: leave it out. A table
 option and a pure helper stay out too. A staff channel lists its channel id
 and its public actions, and no table option.
+
+The check and `apply_profile` may answer that
+`conversations.approval.reply` (or `.publish`) "is not wired yet. Turning it on
+does not put it in force". That is about the option itself: whether a public
+reply waits for a person is `governor.public_approval`. Keep the id in
+`options_on`, because it is what lets the shared action be sent.
 
 **`start_connect` and `finish_connect`.** "Until" is a gate, not a ban. Keep
 both `NotWired` before the platform's page is read; once it states the
@@ -1751,6 +1814,16 @@ to find your adapter, and a binding for the action it dispatches.
   adapter with that config: the database, the vault, the HTTP client, and
   whatever your adapter needs, such as a simulator. The host then calls
   `registry.network(<network id>)` and `registry.binding(...)`.
+
+Mark the option in `options.py`; a new option is a stub:
+
+```python
+from kazmax.kernel.options import Option, Status
+
+Option("place.reply", "place.network", B("Reply", "رد"),
+       "py:kazmax_place_network.adapters.network:PlaceNetwork.reply",
+       action="place.reply", status=Status.WIRED)
+```
 
 The network walkthrough wires `fetch_new` to the simulator and polls through
 `Host`: the adapter resolves the platform account id, and the cursor advances.
@@ -2570,6 +2643,18 @@ person approved. It is kept at
 installed `kazmax` package and a Postgres with pgvector. It uses the built-in
 `x.network` with its in-memory simulator, the built-in Telegram channel
 against a stand-in on 127.0.0.1, and a stand-in for a local model.
+
+To have such a database on your own machine, with Docker (the password is for
+this throwaway server only):
+
+```text
+docker run -d --name kazmax-pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=local-only pgvector/pgvector:pg18
+docker exec kazmax-pg createdb -U postgres kazmax
+```
+
+The connection string is then
+`host=127.0.0.1 port=5432 dbname=kazmax user=postgres password=local-only`.
+`docker rm -f kazmax-pg` removes it.
 
 Put the owner's connection string in a file, in keyword form
 (`host=... port=... dbname=... user=... password=...`), and run

@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -588,6 +589,16 @@ def test_the_check_says_what_it_is_doing_before_each_long_step(monkeypatch, caps
     monkeypatch.setattr(check, "_database", lambda *_: [])
     check._check(())
     assert "Checking wharf.network's code and running it" in said[0], said
+
+
+# -- Telegram 9: the README leads to the developer guide ------------------------
+
+
+def test_the_readme_links_the_developer_guide() -> None:
+    text = (_ROOT / "README.md").read_text(encoding="utf-8")
+    for name in ("docs/09-progress.md", "docs/10-developer-guide.md",
+                 "docs/10-developer-guide.ar.md"):
+        assert f"]({name})" in text and (_ROOT / name).is_file(), name
 
 
 # -- Reddit 16 and 18: say why, and say when nothing is wired -------------------
