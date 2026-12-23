@@ -111,6 +111,10 @@ That file was outside this branch's first brief; it is its own commit.
   the next. A profile applied between the two is not seen.
 - Nothing in a chat app, page or API calls `resolve_by_person` or the setting
   change yet.
+- `test_a_small_pool_drains_every_organisation_once` sometimes sees an item
+  handed twice when many test databases share the machine: the database's clock
+  jumps forward (6.95 s was measured) and the 0.6 s lease ends. `combine` and
+  this branch run at the same moment failed alike (11 and 12 items).
 - `tests/test_send_path.py::test_the_transport_says_not_sent_or_may_have_been_sent`
   fails on this machine, on `0e45131` as well (a 0.2 s time limit in
   `security`).
