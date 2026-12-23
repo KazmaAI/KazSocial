@@ -168,8 +168,10 @@ def test_the_doubles_take_what_the_port_takes() -> None:
 
 _LIMIT_SETTINGS = (
     "from types import SimpleNamespace\n"
+    "from kazmax.kernel.i18n import Bilingual\n"
     "SETTINGS = (SimpleNamespace(\n"
-    "    id='sample.reply.max_chars', default=500, minimum=1, maximum=500),)\n"
+    "    id='sample.reply.max_chars', title=Bilingual('Longest reply', 'أطول رد'),\n"
+    "    default=500, minimum=1, maximum=500),)\n"
 )
 
 
@@ -215,7 +217,10 @@ def _limit_network(tmp_path: Path, package: str, reply: str, extra: str = "") ->
     from kazmax.testing.network import problems
 
     module, installed = outside._load(tmp_path, package, "sample.network")
-    return [str(item) for item in problems(module, installed) if ".reply" in str(item)
+    said = problems(module, installed)
+    # A module the check cannot build is never driven: the test would prove nothing.
+    assert not [item for item in said if "declarations have problems" in str(item)], said
+    return [str(item) for item in said if ".reply" in str(item)
             or " reply " in str(item) or "then refused" in str(item)]
 
 
@@ -251,7 +256,11 @@ def test_two_installed_modules_do_not_share_check_doubles(tmp_path: Path) -> Non
     loud.write_text(loud.read_text(encoding="utf-8").replace(
         '    option_id = "sample.network"\n', '    option_id = "sample.network"\n' + other,
     ), encoding="utf-8")
-    theirs, _all = outside._load(tmp_path, "kx_r4_loud", "sample.network")
+    for path in (tmp_path / "kx_r4_loud").rglob("*"):
+        if path.is_file() and path.suffix in {".py", ".toml", ".sql"}:
+            text = path.read_text(encoding="utf-8").replace("sample", "louder")
+            path.write_text(text.replace("0000000000e1", "0000000000e2"), encoding="utf-8")
+    theirs, _all = outside._load(tmp_path, "kx_r4_loud", "louder.network")
 
     reply = _limited(_REFUSES["raises"], read='self.config["settings"]').replace(
         "        settings = ",
@@ -265,8 +274,9 @@ def test_two_installed_modules_do_not_share_check_doubles(tmp_path: Path) -> Non
     outside._actions(tmp_path, "kx_r4_quiet")
     outside._bodies(tmp_path, "kx_r4_quiet", outside._PORT_FETCH, reply)
     module, installed = outside._load(tmp_path, "kx_r4_quiet", "sample.network")
-    found = [str(item) for item in problems(module, (*installed, theirs))
-             if "wired method" in str(item)]
+    said = [str(item) for item in problems(module, (*installed, theirs))]
+    assert not [item for item in said if "declarations have problems" in item], said
+    found = [item for item in said if "wired method" in item]
     assert found == [], found
 
 
