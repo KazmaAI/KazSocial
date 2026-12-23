@@ -590,3 +590,15 @@ def test_a_deleted_message_keeps_no_digest(ready) -> None:  # noqa: F811
             f"where account_id = '{world.account.id}'") == "true"
 
     run(body())
+
+
+def test_an_opt_out_keeps_no_digest(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, events._private("dm1", "my private words"))
+        await inbound._deliver(world, events._private("dm2", "stop"))
+        assert await ready.migrator.fetch_text(
+            "select bool_and(text_digest is null)::text from conv_interactions "
+            f"where account_id = '{world.account.id}' and external_id = 'dm1'") == "true"
+
+    run(body())
