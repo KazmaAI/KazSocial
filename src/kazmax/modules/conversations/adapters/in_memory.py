@@ -183,6 +183,9 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> Publication | None:
         self._not_wired()
 
+    async def settle_publications(self, ctx: Context, journal, limit: int = 100) -> int:
+        self._not_wired()
+
     async def add_inbox_item(self, ctx: Context, item: InboxItem) -> InboxItemId:
         self._not_wired()
 

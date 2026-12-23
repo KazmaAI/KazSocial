@@ -642,6 +642,7 @@ store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
+store_sql._unsettled<store_sql.settle_publications|conv_publications
 loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
@@ -751,6 +752,7 @@ store_sql.versions<loop._record|conv_draft_versions
 store_sql.versions<loop._resend_cards|conv_draft_versions
 """.split())
 _ASK_ASIDE = frozenset("""
+store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
 _APPROVED_GATE = frozenset("""
 decide._claim_approval<decide.permit|approval_requests
@@ -828,6 +830,7 @@ store_sql.versions<loop._publish_approved|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _APPROVED_ASIDE = frozenset("""
+store_sql._unsettled<store_sql.settle_publications|conv_publications
 host._operational<host.poll|kazmax_option_enabled
 host._operational<host.poll|kazmax_profile_read_lock
 host._operational<host.poll|profile_modules

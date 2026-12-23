@@ -48,6 +48,7 @@ from kazmax.modules.conversations.ports import (
 )
 from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.adapters import store_sql
+from kazmax.modules.effects.ports import EffectRecord
 
 
 class PostgresConversationStore(Adapter, ConversationStorePort):
@@ -184,6 +185,12 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
     ) -> Publication | None:
         self._not_wired()
+
+    async def settle_publications(
+        self, ctx: Context,
+        journal: Callable[[Context, UUID], Awaitable[EffectRecord | None]], limit: int = 100,
+    ) -> int:
+        return await store_sql.settle_publications(self, ctx, journal, limit)
 
     async def add_inbox_item(self, ctx: Context, item: InboxItem) -> InboxItemId:
         self._not_wired()

@@ -40,6 +40,7 @@ from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.i18n import Bilingual as B
 from kazmax.kernel.i18n import Locale
 from kazmax.kernel.ids import MemberId, WorkspaceId
+from kazmax.modules.effects.ports import EffectRecord
 from kazmax.kernel.paging import PageOf, PageRequest
 from kazmax.kernel.permit import Permit
 from kazmax.kernel.base import Port, pure, tenantless
@@ -1029,6 +1030,21 @@ class ConversationStorePort(Port):
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
     ) -> Publication | None:
         """The publication behind a network id, so the account acts only on what it published."""
+
+    @abstractmethod
+    async def settle_publications(
+        self, ctx: Context,
+        journal: Callable[[Context, UUID], Awaitable[EffectRecord | None]], limit: int = 100,
+    ) -> int:
+        """Give pending or unknown publications what the effect journal says.
+
+        For a record that could not be written when its send ended. *journal*
+        reads one effect (``EffectJournalPort.get``); nothing is written to the
+        journal, and an effect still in flight or of unknown outcome is left
+        alone. Looks at no more than *limit* publications, the longest unseen
+        first; returns how many changed. It does not raise, so it cannot stop
+        the reconciliation it runs beside.
+        """
 
     @abstractmethod
     async def add_inbox_item(self, ctx: Context, item: InboxItem) -> InboxItemId:

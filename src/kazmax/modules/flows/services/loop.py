@@ -352,6 +352,7 @@ class FlowService:
 
     async def _lease_reconciliations(self, ctx) -> list:
         """The unsettled sends due to be asked about, leased for their next wait."""
+        await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
 
     async def _give_up_reconciling(self, ctx, effect_id, account_id, network_id) -> None:

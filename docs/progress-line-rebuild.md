@@ -103,3 +103,28 @@ limit.
 - `reconcile` is a stub: an unknown push stays for a person, though LINE's
   retry key would allow a safe repeat.
 - The whole suite and `tests/test_module_template.py` were not run.
+
+## Follow-up: publications whose record was not written
+
+`ConversationStorePort.settle_publications` (conversations, migration
+`0019_publication_repair`) gives a `pending` or `outcome_unknown` publication
+the settled answer of its journal effect. `FlowService._lease_reconciliations`
+calls it, which `Host.reconcile_due` runs for each organisation beside the
+units. A failed read of it holds no send back: it is in the "aside" tables of
+`tests/test_could_not_tell.py`. No SQL joins the two modules: the
+store reads its own table and asks the journal through `EffectJournalPort.get`,
+which it never writes. A pass looks at no more than 100 publications, the
+longest unseen first, writes one per transaction under a row lock, and does not
+raise.
+
+- `done`, `reconciled_done`: published, with the journal's external id.
+- `refused`, `reconciled_absent`: failed. `abandoned`: unknown.
+- `pending`, `running`, `unknown`: left alone. An `unknown` effect is not
+  settled, so its publication can stay `pending` until someone settles it.
+- An earlier attempt under the same effect is `failed`: a later one starts
+  only when the earlier provably did nothing.
+- An external id another publication of the account holds stays with it.
+
+Not done: `publication_by_external_id` is still not wired on Postgres, and a
+platform deletion changes interactions only, never a publication.
+

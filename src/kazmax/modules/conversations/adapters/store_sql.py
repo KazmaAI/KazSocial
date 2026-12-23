@@ -52,6 +52,7 @@ from kazmax.modules.conversations.ports import (
     ThreadStatus,
     Visibility,
 )
+from kazmax.modules.effects.ports import EffectStatus
 
 
 def _db(adapter: object):
@@ -647,6 +648,92 @@ async def set_publication_state(
             raise _missing("publication")
 
     await _db(adapter).transaction(ctx, work)
+
+
+_UNSETTLED = "('pending', 'outcome_unknown')"
+# What each settled journal status says. 'pending', 'running' and 'unknown'
+# say nothing yet.
+_TOLD = {
+    EffectStatus.DONE: PublicationState.PUBLISHED,
+    EffectStatus.RECONCILED_DONE: PublicationState.PUBLISHED,
+    EffectStatus.REFUSED: PublicationState.FAILED,
+    EffectStatus.RECONCILED_ABSENT: PublicationState.FAILED,
+    EffectStatus.ABANDONED: PublicationState.OUTCOME_UNKNOWN,
+}
+
+
+async def _unsettled(session, ctx, limit: int) -> list[dict]:
+    """The publications looked at longest ago, marked as looked at now.
+
+    One whose effect has no answer yet must not keep the others from their turn.
+    """
+    # Materialised: a LIMIT inside "id in (...)" can be run again for each row
+    # and mark more than it says.
+    return await session.fetch_all(
+        "with due as materialized (select id from conv_publications "
+        "where tenant_id = %s and state in " + _UNSETTLED + " and effect_id is not null "
+        "order by updated_at, id limit %s for update skip locked) "
+        "update conv_publications p set state = p.state from due "
+        "where p.tenant_id = %s and p.id = due.id returning p.id, p.effect_id",
+        (ctx.tenant_id, limit, ctx.tenant_id),
+    )
+
+
+async def _settle_publication(session, ctx, publication_id, record) -> bool:
+    """Write the journal's answer on one publication, unless another has."""
+    row = await session.fetch_one(
+        "select account_id, effect_id, state, created_at from conv_publications "
+        "where tenant_id = %s and id = %s and state in " + _UNSETTLED + " for update",
+        (ctx.tenant_id, publication_id),
+    )
+    if row is None:
+        return False
+    # A later attempt under the same effect exists only when this one provably
+    # did nothing. Read after the journal: a later one is recorded before its
+    # send, so before any answer the journal could give for it.
+    later = await session.fetch_value(
+        "select 1 from conv_publications where tenant_id = %s and effect_id = %s "
+        "and (created_at, id) > (%s, %s) limit 1",
+        (ctx.tenant_id, row["effect_id"], row["created_at"], publication_id),
+    )
+    state = PublicationState.FAILED if later else _TOLD[record.status]
+    if state.value == row["state"]:
+        return False
+    published = state is PublicationState.PUBLISHED
+    external = record.external_id if published else None
+    if external is not None and await session.fetch_value(
+        "select 1 from conv_publications where tenant_id = %s and account_id = %s "
+        "and external_id = %s and id <> %s",
+        (ctx.tenant_id, row["account_id"], external, publication_id),
+    ) is not None:
+        external = None  # another publication holds the id; the state still stands
+    await session.execute(
+        "update conv_publications set state = %s, external_id = coalesce(%s, external_id), "
+        "published_at = case when %s then coalesce(published_at, %s, clock_timestamp()) "
+        "else published_at end where tenant_id = %s and id = %s",
+        (state.value, external, published, record.finished_at, ctx.tenant_id, publication_id),
+    )
+    return True
+
+
+async def settle_publications(adapter, ctx, journal, limit: int) -> int:
+    changed = 0
+    try:
+        found = await _db(adapter).transaction(
+            ctx, lambda session: _unsettled(session, ctx, limit))
+    except Exception as exc:  # beside reconciliation: the next pass tries again
+        logger.warning("Publications were not repaired: %s", type(exc).__name__)
+        return 0
+    for row in found:
+        try:
+            record = await journal(ctx, row["effect_id"])
+            if record is None or record.status not in _TOLD:
+                continue
+            changed += await _db(adapter).transaction(
+                ctx, lambda session: _settle_publication(session, ctx, row["id"], record))
+        except Exception as exc:  # one publication never stops the rest
+            logger.warning("A publication was not repaired: %s", type(exc).__name__)
+    return changed
 
 
 async def get_publication(adapter, ctx, publication_id: PublicationId) -> Publication:
