@@ -11,11 +11,13 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
+from kazmax.testing.support import interaction_kinds
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
 _CURSORS = ("harbour-cursor", "ferry-cursor")
@@ -365,6 +367,7 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
             out.append(coded("adapter_option",
             f"{module.id}: adapter option {option_id} is not {entry.id}"))
         actions = _action_problems(module, registries, adapter, out)
+        await _floor_fact_problems(module, adapter, actions, out)
         await _run_drive(reader, module, registries, registry, adapter, entry.id, actions, out)
     return out
 
@@ -388,6 +391,72 @@ async def _run_drive(
     for item in added:
         if item not in out:
             out.append(item)
+
+
+#: For each stored fact a floor may read: a known value it might refuse, and
+#: what the core passes when the fact is not stored.
+_FACTS = (
+    ("person_blocked", lambda now: True, None),
+    ("reply_window_open", lambda now: False, None),
+    ("answered_at", lambda now: now - timedelta(days=400), None),
+    ("answered_kind", lambda now: "harbour.other", ""),
+)
+
+
+async def _floor_fact_problems(
+    module: ModuleInfo, adapter: object, actions: list[tuple[str, str, str]], out: list[str],
+) -> None:
+    """Show the floors what the runtime would, and take one fact away at a time.
+
+    A floor that refuses a fact's bad value has read it, so it must also refuse
+    when that fact is not stored. A floor that reads no fact is not judged, and
+    a check that raises denies, as it does in the governor.
+    """
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+    from kazmax.modules.conversations.ports import (
+        ConnectedAccountId, InteractionId, NetworkPersonId,
+    )
+    from kazmax.modules.governor.ports import JudgedAction
+
+    now = datetime.now(timezone.utc)
+    ctx = Context(
+        tenant_id=TenantId(new_id()), actor=Actor(ActorKind.SYSTEM, new_id()),
+        trace_id="harbour-floors", workspace_id=WorkspaceId(new_id()),
+    )
+    kinds = sorted(interaction_kinds(module)) or ["conversations.mention"]
+
+    async def allowed(proposed: object) -> set[str] | None:
+        try:
+            verdicts = await adapter.check(ctx, proposed)  # type: ignore[attr-defined]
+            return {str(item.floor_id) for item in verdicts if item.allowed}
+        except Exception:  # noqa: BLE001 - the governor denies what it cannot read
+            return None
+
+    ignored: set[tuple[str, str]] = set()
+    for action, _method, _role in actions:
+        for kind in kinds:
+            known = JudgedAction(
+                action, ConnectedAccountId(new_id()), text="Hello from the harbour.",
+                interaction_id=InteractionId(new_id()), person_id=NetworkPersonId(new_id()),
+                answered_kind=kind, answered_at=now, reply_window_open=True,
+                person_blocked=False,
+            )
+            passing = await allowed(known)
+            if passing is None:
+                continue
+            for fact, bad, absent in _FACTS:
+                refused = await allowed(replace(known, **{fact: bad(now)}))
+                missing = await allowed(replace(known, **{fact: absent}))
+                if missing is None:
+                    continue
+                read = passing if refused is None else passing - refused
+                ignored.update((floor_id, fact) for floor_id in read & missing)
+    for floor_id, fact in sorted(ignored):
+        out.append(coded(
+            "floor_ignores_a_missing_fact",
+            f"{module.id}: floor {floor_id} reads {fact} and allows when it is not stored",
+        ))
 
 
 def _executable_actions(module: ModuleInfo, registries: object) -> set[str]:

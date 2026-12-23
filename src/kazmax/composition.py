@@ -67,7 +67,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.agent.services.drafting import DraftingService
 from kazmax.modules.channels.adapters.store_postgres import (
@@ -97,6 +97,7 @@ from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.security.adapters.http import PinnedHttpClient
 from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazmax.modules.storage.ports import tenant_active
 
 
 #: What the runtime lends a network adapter that declares it, and no more.
@@ -154,7 +155,67 @@ def _lend(registry, registries, services: Mapping[str, object]) -> None:
                 adapter.config[name] = _Lent(services[name], tuple(calls))
 
 
+class _Suspended:
+    """What the send path is told while the organisation is suspended."""
+
+    scope = "suspended"
+
+
+class _SwitchesWhileActive:
+    """The stop switch, with the organisation's status asked first.
+
+    The effect service and the approval cards ask it before anything leaves, so
+    a suspension during a run stops the send. A failed read raises, which they
+    take as "could not tell". The governor keeps the plain switch: a suspension
+    keeps work waiting and refuses nothing for good.
+    """
+
+    def __init__(self, switches, database) -> None:
+        self._switches = switches
+        self._database = database
+
+    async def engaged_for(self, ctx, **asked):
+        if not await tenant_active(self._database, ctx):
+            return _Suspended()
+        return await self._switches.engaged_for(ctx, **asked)
+
+
+class _DraftsWhileActive(DraftingService):
+    """No draft is generated for a suspended organisation."""
+
+    def __init__(self, database, models) -> None:
+        super().__init__(None, models)  # type: ignore[arg-type]
+        self._database = database
+
+    async def draft_reply(self, ctx, request):
+        if not await tenant_active(self._database, ctx):
+            raise KillSwitchEngaged("suspended")
+        return await super().draft_reply(ctx, request)
+
+
 _ROLE_NAME = re.compile(r"(?!pg_)[a-z_][a-z0-9_]{0,62}")
+
+#: Tables that belong to no organisation and hold what only the owner reads:
+#: people's addresses, how they sign in and their sessions.
+_OWNER_ONLY = "users, user_identities, user_credentials, user_sessions"
+
+
+def _no_shared_writes(name: str) -> str:
+    """Take every write from each table with no ``tenant_id``.
+
+    Such a table is shared by every organisation: the catalogue of rules and
+    floors, the private kinds, the applied migrations. Only the owner writes
+    one, and a table added later is covered without being named here.
+    """
+    return (
+        "do $$ declare shared regclass; begin for shared in "
+        "select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "where n.nspname = 'public' and c.relkind in ('r', 'p') and not exists ("
+        "select 1 from pg_attribute a where a.attrelid = c.oid "
+        "and a.attname = 'tenant_id' and not a.attisdropped) loop "
+        f"execute format('revoke insert, update, delete on %s from {name}', shared); "
+        "end loop; end $$"
+    )
 
 
 async def prepare_runtime_role(migrations: object, name: str, password: str) -> None:
@@ -163,8 +224,10 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     *migrations* is the migrator connected as the database's owner. The role can
     log in, is no superuser and does not bypass row security. It may read and
     write the tables and call the functions that exist now, so call this again
-    after an upgrade. It may not insert, change or delete an organisation. The
-    owner and a superuser are never turned into it.
+    after an upgrade. A table that belongs to no organisation it may only read,
+    and it has no right at all on users, their identities, credentials and
+    sessions: identity reaches them through narrow functions. The owner and a
+    superuser are never turned into it.
 
     Refusals carry no statement: a statement here holds the password.
     """
@@ -181,21 +244,31 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     state = await migrations.fetch_text(
         "select case when r.rolsuper or r.rolname = current_user or pg_has_role("
         "r.oid, (select relowner from pg_class where oid = 'tenants'::regclass), 'member') "
-        f"then 'owner' else 'role' end from pg_roles r where r.rolname = '{name}'"
+        "then 'owner' when r.rolbypassrls then 'bypass' else 'role' end "
+        f"from pg_roles r where r.rolname = '{name}'"
     )
     if state == "owner":
         raise ConfigError(
             "That role owns the database. The runtime needs its own. "
             "هذا الدور يملك قاعدة البيانات، ووقت التشغيل يحتاج دوره الخاص."
         )
-    change = "alter" if state == "role" else "create"
+    change = "alter" if state in ("role", "bypass") else "create"
+    # Only a superuser may name these attributes on a role that exists, so an
+    # owner who is none names them when there is something to take away, and is
+    # refused if it may not.
+    superuser = await migrations.fetch_text(
+        "select rolsuper from pg_roles where rolname = current_user")
+    attributes = (
+        "" if state == "role" and superuser != "t" else " nosuperuser nobypassrls"
+    )
     try:
         for statement in (
-            f"{change} role {name} login password {quoted} nosuperuser nobypassrls",
+            f"{change} role {name} login password {quoted}{attributes}",
             f"grant usage on schema public to {name}",
             f"grant select, insert, update, delete on all tables in schema public to {name}",
             f"grant execute on all functions in schema public to {name}",
-            f"revoke insert, update, delete on tenants from {name}",
+            _no_shared_writes(name),
+            f"revoke all on {_OWNER_ONLY} from {name}",
         ):
             await migrations.execute(statement)
     except Exception:
@@ -510,8 +583,10 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         policies, None, store, None, moderation, needs.registries,
         needs.database, registry,
     )
-    effects = EffectService(journal, switches, None)  # type: ignore[arg-type]
-    drafting = DraftingService(None, needs.models)  # type: ignore[arg-type]
+    effects = EffectService(  # type: ignore[arg-type]
+        journal, _SwitchesWhileActive(switches, needs.database), None,
+    )
+    drafting = _DraftsWhileActive(needs.database, needs.models)
     holder: list = []
 
     def wake(ctx, account_id=None) -> None:

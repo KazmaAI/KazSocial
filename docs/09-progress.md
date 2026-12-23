@@ -11,8 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 23 Dec 2026, on branch `combine`, where the parallel builders'
-work is merged. 2,833 tests in 25 independent parts. The catalogue is
-2,703 options, 132 wired. Finish line: two clean proof rounds in a row, each
+work is merged. 3,035 tests in 25 independent parts. The catalogue is
+2,704 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
 
@@ -28,14 +28,18 @@ What is merged, each with its own record:
 | `docs/progress-grok-check.md` | The module check, its codes and its hostile inputs |
 | `docs/progress-could-not-tell.md` | A failed read ends nothing, releases nothing and sends nothing |
 | `docs/progress-small-debts.md` | Link-code lifetime, Bluesky rate limits, connection history |
+| `docs/progress-line-approve.md` | Private replies need approval, and a send can wait for its time |
+| `docs/progress-line-inbound.md` | Platform deletions, blocks, reply tokens and a secret for each account |
+| `docs/progress-line-start.md` | From an empty database to one approved reply |
+| `docs/progress-line-setup.md` | Public calls to set up an organisation; a suspended one stops; a narrow runtime role |
+| `docs/progress-line-rebuild.md` | The LINE example without workarounds; publications repaired from the journal |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
 answered, and no HTTP server is included yet.
 
-Under way: private replies need approval by default, platform deletions and
-blocks, a secret for each account, and "from an empty database to one approved
-reply". They come from the outside LINE module's record.
+The findings of the outside LINE module's record are merged. Next, in order:
+row security for `tenant_routes`, then the proof rounds.
 
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
@@ -1131,6 +1135,13 @@ nothing is built. Leave them so until the owner asks.
 
 These are left for the steps named; none of them blocks step 5.
 
+- **`tenant_routes` has no row security:** the runtime's role can read every
+  organisation's route digests, and change or delete another's route.
+- **Our own post deleted on the platform:** the publication is not found
+  (`publication_by_external_id` is not wired), so it stays published.
+- **An effect whose outcome stays unknown:** its publication can stay pending
+  until a person settles the effect.
+
 - **Records not declared yet:** these module tables have no record that
   names them, so the record gate does not check them yet:
   - agent: `agent_runs`, `agent_steps`, `prompts`, `tool_calls`
@@ -1345,6 +1356,12 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **23 Dec 2026**, `line-setup` and `line-rebuild` merged on `combine`. A
+  suspended organisation drafts and sends nothing, the runtime's role reads no
+  list of addresses, the owner need not be a superuser, a reply LINE refuses
+  for its token goes once as a push, and publications are repaired from the
+  effect journal. One check changed: an outside network wired as a whole may
+  leave a method it never uses not wired, with no stub option for it.
 - **23 Dec 2026**, merge of the parallel builders on `combine`. A failed read is
   kept apart from a refusal, a person can settle an unknown send, and the module
   check exits with 3 when Docker is stopped. Next: the LINE findings.

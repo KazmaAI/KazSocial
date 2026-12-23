@@ -23,6 +23,7 @@ from kazmax.kernel.registry import (
     build_registries,
     declarations,
 )
+from kazmax.modules.conversations.ports import action_visibility
 from kazmax.modules.profiles.ports import Notice, Profile
 
 _SAFE = re.compile(r"[A-Za-z0-9_.]+")
@@ -573,8 +574,45 @@ def _profile_report(
             out.append(with_module(module.id, item))
         out.extend(off_bound_actions(module, profile, loaded, registries))
         out.extend(circuit_admits_nobody(module, profile, loaded))
+        out.extend(private_approval_unset(module, profile, loaded, registries))
         notices.extend(profile_notices(profile, loaded, installed, registries))
     return out, notices
+
+
+def private_approval_unset(
+    module: object, profile: Profile, profiles: Mapping[str, Profile], registries: Registries,
+) -> list[Diagnostic]:
+    """A network profile under which its module's private send can never leave.
+
+    An unset ``governor.private_approval`` refuses every private send. A module
+    with no private send action need not set it.
+    """
+    chain, broken = _chain(profile, profiles)
+    if broken:
+        return []
+    named, _options, settings, _inputs = _merged(chain)
+    setting = "governor.private_approval"
+    if setting in settings or not any(
+        item.startswith("networks.") or item.endswith(".network") for item in named
+    ):
+        return []
+    try:
+        kinds = importlib.import_module(f"{getattr(module, 'package', '')}.kinds")
+    except ImportError:
+        return []
+    action = ", ".join(dict.fromkeys(
+        str(item[0]) for item in getattr(kinds, "ACTION_METHODS", ()) or ()
+        if isinstance(item, tuple) and len(item) == 3
+        and action_visibility(registries, str(item[0])) == "private"
+    ))
+    if not action:
+        return []
+    return [note(
+        "private_approval_unset",
+        f"{getattr(module, 'id', '')}: profile '{profile.id}' leaves {setting} unset, "
+        f"so the private action '{action}' can never send.",
+        action=action,
+    )]
 
 
 def circuit_admits_nobody(

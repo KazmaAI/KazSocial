@@ -452,6 +452,8 @@ class _OpenSession:
 
     async def fetch_value(self, sql, args):
         del args
+        if "kazmax_tenant_active" in sql:
+            return True
         if "profile_modules" in sql or "kazmax_option_enabled" in sql:
             return True
         return None

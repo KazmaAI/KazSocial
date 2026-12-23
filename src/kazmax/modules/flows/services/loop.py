@@ -50,12 +50,15 @@ from kazmax.modules.flows.ports import (
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
 from kazmax.modules.governor.ports import UseKind
-from kazmax.modules.storage.ports import CouldNotTell, NotYet, could_not_tell, is_answer
+from kazmax.modules.storage.ports import (
+    CouldNotTell, NotYet, could_not_tell, is_answer, tenant_active,
+)
 
 logger = logging.getLogger(__name__)
 
 #: What the journal keeps for a send that stopped on a failed read. Nothing left,
 #: and effects 0008 and flows 0007 read the prefix: the same key runs again.
+_SUSPENDED_SEND = "The organisation is suspended. الجهة موقوفة."
 _UNREAD_SEND = (
     "could-not-tell: a read failed, so nothing was sent. "
     "فشلت قراءة، فلم يُرسل شيء."
@@ -502,6 +505,7 @@ class FlowService:
         reply asks ``ConversationStorePort.release_interaction_text``. The job
         ``clear_expired_private_text`` still clears rows whose expiry passed.
         """
+        await self._require_active(ctx)
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         self._refuse_closed(await self._closed_person(ctx, interaction))
         await self._refuse_while_waiting(ctx, interaction_id)
@@ -572,6 +576,7 @@ class FlowService:
         ``ApprovalPending`` when a person must approve first. Expired
         private text stays the job ``clear_expired_private_text``.
         """
+        await self._require_active(ctx)
         draft = await self._conversations.get_draft(ctx, draft_id)
         if draft.in_reply_to is None:
             raise PolicyRefused(
@@ -961,6 +966,8 @@ class FlowService:
         answer. The run names the exact request it waits for, and only that
         request may release it.
         """
+        # Before the approval is claimed: a suspension leaves it as it is.
+        await self._require_active(ctx)
         runs = await self._store.runs_for_interaction(ctx, interaction_id)
         waiting = next(
             (run for run in runs if run.status is FlowRunStatus.WAITING_FOR_APPROVAL), None,
@@ -1100,6 +1107,8 @@ class FlowService:
         its cards were sent, and each card's journal key is the request and the
         link, so a card sent before the crash is not sent again.
         """
+        if not await self._active(ctx):
+            return 0
         database = flow_sql._db(self._store)
 
         async def expire(session):
@@ -1896,6 +1905,7 @@ class FlowService:
         reached = {"value": False}
         unread = {"value": False}
         later: list[datetime] = []
+        suspended = {"value": False}
 
         def nothing_left():
             unread["value"] = True
@@ -1963,6 +1973,15 @@ class FlowService:
                 if is_answer(exc):
                     raise
                 raise nothing_left() from exc
+            # Asked last, before anything leaves or a token is used up.
+            try:
+                suspended["value"] = not await self._active(ctx)
+            except Exception as exc:
+                await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                raise nothing_left() from exc
+            if suspended["value"]:
+                await note(PublicationState.FAILED, None, _SUSPENDED_SEND)
+                raise nothing_left()
             if role in _ANSWERING_ROLES:
                 # The message's short-lived token, once and only for the send
                 # that answers it. A send of unknown outcome finds it used.
@@ -2032,6 +2051,8 @@ class FlowService:
                 await self._store.release_answer(
                     ctx, interaction.account_id, post_key, result.effect_id,
                 )
+            if suspended["value"]:
+                raise KillSwitchEngaged("suspended")
             if later:
                 raise NotYet(later[0])
             raise CouldNotTell("what the send needs")
@@ -2050,6 +2071,8 @@ class FlowService:
         opt-out and restriction, and the network floors are read again. A floor
         grants only when it is a real ``FloorVerdict`` and ``allowed is True``.
         """
+        # Raised, not returned as a refusal: the work waits for the organisation.
+        await self._require_active(ctx)
         try:
             fresh = await self._conversations.get_interaction(ctx, record.interaction.id)
         except Exception as exc:
@@ -2073,6 +2096,18 @@ class FlowService:
         if await self._floors_closed(ctx, record):
             return "A network floor refuses this. قاعدة الشبكة ترفض هذا."
         return None
+
+    async def _active(self, ctx) -> bool:
+        """False while the organisation is suspended. A failed read raises.
+
+        A store with no database has no organisation status to read.
+        """
+        database = (getattr(self._store, "config", None) or {}).get("database")
+        return True if database is None else await tenant_active(database, ctx)
+
+    async def _require_active(self, ctx) -> None:
+        if not await self._active(ctx):
+            raise KillSwitchEngaged("suspended")
 
     async def _outward_open(self, ctx, record: SendRecord) -> bool:
         """The feature step again, immediately before the network call."""

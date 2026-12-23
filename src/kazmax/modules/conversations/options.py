@@ -177,7 +177,7 @@ OPTIONS: tuple[Option, ...] = (
            f"{_P}.kinds:ACTION_KINDS", action="conversations.reply"),
     Option("conversations.approval.send_private", _M,
            B("Approval of private messages", "اعتماد الرسائل الخاصة"),
-           f"{_P}.kinds:ACTION_KINDS", action="conversations.send_private"),
+           f"{_P}.kinds:ACTION_KINDS", action="conversations.send_private", status=Status.WIRED),
     Option("conversations.approval.delete", _M, B("Approval of deleting", "اعتماد الحذف"),
            f"{_P}.kinds:ACTION_KINDS", action="conversations.delete"),
     Option("conversations.approval.react", _M, B("Approval of reactions", "اعتماد التفاعل"),

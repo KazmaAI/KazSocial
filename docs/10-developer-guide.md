@@ -559,6 +559,31 @@ the port's type is still refused whole.
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
 
+**Events.** A follow, a block or a deletion is not a message. Declare each such
+kind on your network adapter: `EVENT_EFFECTS = {"yours.block":
+EventEffect.BLOCKS}`, with `NOTHING`, `BLOCKS`, `UNBLOCKS` or `DELETES`, and
+report it from `receive` or `fetch_new` as a `ReceivedInteraction` of that
+kind. An event is stored as no message and starts no draft. For a deletion,
+`external_id` is the deleted message's id. `occurred_at` is the platform's
+time: the newer block or unblock wins. List in `UNBLOCKING_KINDS` the message
+kinds that show the person no longer blocks you. The module check refuses an
+`EVENT_EFFECTS` kind that is not under your prefix or is also an interaction
+kind, a value that is not an `EventEffect`, and an `UNBLOCKING_KINDS` entry
+that is not a declared interaction kind, your own or a shared one.
+
+**Webhook secrets.** Save each account with `webhook_secret_ref`, the vault id
+of its signing secret. In `verify_webhook`, read it with
+`webhook_secret(self.config)`, never `config["secret"]`, and keep it nowhere.
+After a rotation the old secret is accepted until you destroy that version.
+
+**Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
+interaction in `receive`. At a send that answers that message,
+`content.reply_token.state` is `ready` (use `value` once), `expired`, `spent`
+or `none`; choose the platform's other method for the last three. The token is
+taken before your method is called, so a send you refuse before anything left,
+a rate limit included, has used it: its next attempt is given `spent`. Never
+log the value.
+
 A stub does not pretend to be wired:
 
 ```python runnable
@@ -855,6 +880,21 @@ These two methods, and `capabilities`, do not raise `NotWired`. A value
 equal to the maximum in `settings.py` is allowed. A greater value is past
 it. A profile cannot turn a floor off.
 
+A floor may read `answered_kind`, `answered_at`, `reply_window_open` and
+`person_blocked` with `getattr(proposed, name, None)`. The core reads them from
+storage, over whatever a caller set. None or empty means not known: a floor
+that needs one refuses. The module check also shows your floors these facts,
+all known and favourable, then takes one away at a time: a floor that refuses a
+bad value of a fact and allows when the fact is not stored is refused.
+
+When the platform refuses before anything left and names a time, raise
+`RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. The
+reply waits and every gate is asked again. A reply does not wait more than 24
+hours from its first attempt. A module that refuses before anything left
+because a read failed raises `RefusedBeforeEffect(reason="could_not_tell")`,
+and the work is kept. Bookkeeping after a confirmed send never raises: the
+message left, so record what you can and return `DONE`.
+
 Floors come from the platform's own pages. Write the page and the date in
 the declaration notes. A declaration that records its page and date looks like this:
 
@@ -902,7 +942,8 @@ not listed there either. A table option is not an action; leave it out.
 The sample is
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 A profile that turns a network on must set `governor.circuit.default` and
-`governor.public_approval` in that file. The sample uses `open` and
+`governor.public_approval` in that file, and, when the module has a private
+send action, `governor.private_approval`. The sample uses `open` and
 `required`. The allowed circuit values are `open`, `allowlist` and
 `closed`. The allowed approval values are `none` and `required`. The
 circuit says who may use the agent:
@@ -924,9 +965,10 @@ organisation that wants a smaller circle stores a `Circuit` with
 (`kazmax.modules.governor.ports`: `Circuit`, `CircuitId`, `CircuitMode`,
 `UseKind`; one row for each connected account and each use), then sets the
 mode. Adding a module never changes a circuit setting the organisation
-already has. `governor.public_approval` covers public answers only. It does
-not make a person approve a private message: give that flow
-`approval=FlowApproval.POLICY` when a person must. A channel
+already has. `governor.private_approval` is `none` or `required`. It is the
+same rule for a private reply that `governor.public_approval` is for a public
+one. When it is not set, a private send is refused. A flow may require approval
+in addition; no flow removes it. A channel
 profile does not set them: a channel sends cards under the organisation's
 governor settings, which its network profile or the organisation itself
 sets. A profile
@@ -967,20 +1009,38 @@ existing_modules=None, existing_options=None)`. `profiles` is
 returns its text: the service asks for
 `kazmax_tenant_settings_json(<tenant id>)::text` and
 `kazmax_tenant_option_choices_json(<tenant id>)::text`. `write(sql)`
-receives the statement; running it is your step. With a database, both are
-its transaction:
+receives the statement; running it is your step. `add_module` is synchronous:
+both are plain functions, not `async`, and it calls `query(sql).strip()`. With a
+database, open a connection as its owner:
 
-```python
-async def query(sql: str) -> str:
-    async def work(session):
-        return str(await session.fetch_value(sql))
-    return await database.read(ctx, work)
+```python database
+def add_one(owner: str, tenant_id: str, module_id: str) -> None:
+    """Add a module to an organisation that has a profile, as the database's owner."""
+    import json
 
-async def write(sql: str) -> None:
-    async def work(session):
-        await session.execute(sql)
-    await database.transaction(ctx, work)
+    import psycopg
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    modules = find_modules()
+    with psycopg.connect(owner) as connection:  # one transaction for all of it
+
+        def query(sql: str) -> str:
+            value = connection.execute(sql).fetchone()[0]
+            return value if isinstance(value, str) else json.dumps(value)
+
+        add_module(
+            module_id, load_registered(modules), modules, registries_at_start(modules),
+            tenant_id, query, query=query,
+        )
 ```
+
+Inside the runtime, an adapter reads and writes its own tables with
+`database.read(ctx, work)` and `database.transaction(ctx, work)`, where `work`
+takes the session. Both are asynchronous, so they are not what `add_module`
+takes.
 
 The example below fakes `query` with the profile's settings text because it
 runs no SQL. A key the organisation
@@ -1062,6 +1122,13 @@ client under the config key `http`. A stub raises `NotWired` in both cases,
 before it uses the client. A wired method answers; it never raises
 `NotWired`, and a pure method never raises it at all.
 
+**A network marked wired as a whole.** When the adapter's own option is
+`WIRED`, a method your platform has no call for may stay `self._not_wired()`,
+with no stub option of its own. The check refuses that when the method has an
+option of its own, when `ACTION_METHODS` binds it, and for `fetch_new` unless
+the intake is `webhook`. A method left out refuses at run time; it is never
+counted as done.
+
 **The option id on `NotWired`.** It is the adapter class's `option_id`, not
 the id of the method's own option. `self._not_wired()` does this. The
 method's option may still exist, for its status.
@@ -1108,6 +1175,11 @@ def demo_results() -> None:
 if __name__ == "guide_example":
     demo_results()
 ```
+
+**The idempotency key.** A send's `content.extras["effect_id"]` is the id of its
+row in the effect journal. Give it to the platform as the idempotency key when
+the platform takes one. It is the same on every attempt of one send, and
+another send has another. Return it as the `effect_id` of your `EffectResult`.
 
 **Where a floor or a method reads a stored setting.** Not from `Context`: a
 context carries the tenant, the workspace, the actor, the locale, the trace
@@ -1281,6 +1353,16 @@ and its public actions, and no table option.
 **`start_connect` and `finish_connect`.** "Until" is a gate, not a ban. Keep
 both `NotWired` before the platform's page is read; once it states the
 parameters, wire them with those parameters. A password is never a setting.
+
+**A token from the platform's console.** Such a platform has no connect call:
+leave both methods unwired. Put the signing secret and the access token in the
+vault (`SecretStorePort.put`). Save the account yourself, once, with
+`runtime.store.save_account(ctx, ConnectedAccount(...))`, its
+`webhook_secret_ref` set to the signing secret's id and its `external_id` to
+the id the platform sends. Keep the token's reference, never the token, in a
+table of your module, through a port of your own, and resolve it at each send.
+[examples/line](../examples/line) does this: `save_token_ref` in
+[its adapter](../examples/line/kazmax_line_network/adapters/network.py).
 
 **`send_private` and a direct mention.** `conversation_external_id` is the
 external id of the stored conversation (thread): the
@@ -2186,12 +2268,16 @@ that answers it. `press` is the reviewer's chat app: it decides the card.
 `reply_now` asks the governor; a public reply that needs approval stores the
 waiting run, opens the request once and sends each reviewer's card through the
 connection where that reviewer is linked.
+It works for a public and a private draft, a module's own action included, and
+returns an `EffectResult`, or `ApprovalPending` (with the run id) while a
+person must approve. A refusal after the approval is recorded as the
+`flows.run_refused` event with its reason.
 `runtime.worker.pass_once()` runs one worker pass, which resumes the waiting
 run and sends the reply.
 
 To add a module to an organisation that has a profile, give `add_module` the
 organisation's own `query` and `write`: in a test, the profile's settings
-text; with a database, its transaction. A wired send uses the connection's
+text; with a database, the owner's connection, as in section 2. A wired send uses the connection's
 adapter, with the URL from that adapter's config; tests pass a loopback URL.
 
 ### From an empty database to one approved reply
@@ -2209,6 +2295,21 @@ Put the owner's connection string in a file, in keyword form
 `python first_reply.py owner.dsn`. It prints three lines: `linked`,
 `card sent; nothing published yet` and `replied: A made-up answer.`
 
+The owner need not be a superuser. It needs:
+
+- to own the database (the `public` schema then follows);
+- `CREATEROLE`, so that `prepare_runtime_role` can create the runtime's role.
+  A role that someone else created can be prepared only if the owner was
+  granted it `with admin option`, and it must not bypass row security;
+- the `vector` extension. It is not a trusted extension, so unless the owner is
+  a superuser an administrator runs `create extension vector` once in the
+  database, before the first start.
+
+While a migration runs, an owner who is no superuser lifts forced row security
+from its own tables inside that transaction and forces it again before it
+commits, so an upgrade reaches every organisation's rows. It locks those tables
+meanwhile: stop the runtime while you upgrade.
+
 What the steps do, and what to change for a real installation:
 
 1. **Database owner.** `kazmax.start` applies every installed module's
@@ -2217,7 +2318,10 @@ What the steps do, and what to change for a real installation:
    connects as: no superuser, no `bypassrls`, and no right to create an
    organisation. Row security does not hold for the owner, so never run the
    runtime as the owner. Call it again after an upgrade: it grants what exists
-   now.
+   now. A table with no `tenant_id` (one of a module's `global_tables`) is
+   shared by every organisation, so the role may only read it: rows go into it
+   by a migration, as the owner. The role has no right at all on `users` and
+   the sign-in tables; a module reaches a person through identity's calls.
 3. **Database owner.** `PostgresTenantStore.create_tenant`, on the owner's
    connection, creates the organisation, its built-in roles and its first
    member, who holds the `owner` role, in one transaction. Under any other role

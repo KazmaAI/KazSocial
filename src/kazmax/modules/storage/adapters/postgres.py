@@ -885,6 +885,40 @@ class PostgresReadReplicas(Adapter, DatabasePort):
         self._not_wired()
 
 
+async def _lift_forced(conn: object) -> list[object]:
+    """Let an owner who is no superuser reach every row while one migration runs.
+
+    Forced row security binds the owner too, so a statement that changes stored
+    rows would change none, or fail on an unbound organisation. Inside the
+    migration's transaction the owner's own tables stop being forced, and
+    :func:`_force` forces them again before it commits. Every other role keeps
+    row security, and waits on the table's lock. An owner who bypasses row
+    security already needs none of this.
+    """
+    cursor = await conn.execute(  # type: ignore[attr-defined]
+        "select c.oid from pg_class c join pg_roles me on me.rolname = current_user "
+        "where c.relforcerowsecurity and c.relowner = me.oid "
+        "and not (me.rolsuper or me.rolbypassrls) order by c.oid"
+    )
+    forced = [row["oid"] for row in await cursor.fetchall()]
+    await _force(conn, forced, "no force")
+    return forced
+
+
+async def _force(conn: object, tables: list[object], word: str) -> None:
+    """Set *word* row level security on each table. One now gone is skipped."""
+    if not tables:
+        return
+    cursor = await conn.execute(  # type: ignore[attr-defined]
+        "select format('%%I.%%I', n.nspname, c.relname) as name from pg_class c "
+        "join pg_namespace n on n.oid = c.relnamespace where c.oid = any(%s::oid[])",
+        (tables,),
+    )
+    for row in await cursor.fetchall():
+        statement = f"alter table {row['name']} {word} row level security"
+        await conn.execute(statement)  # type: ignore[attr-defined]
+
+
 class PostgresMigrator(Adapter, MigrationPort):
     """Schema migrations for Postgres through psycopg.
 
@@ -995,8 +1029,12 @@ class PostgresMigrator(Adapter, MigrationPort):
         body = item.path.read_text(encoding="utf-8")  # type: ignore[attr-defined]
         await conn.set_autocommit(False)  # type: ignore[attr-defined]
         try:
+            forced = await _lift_forced(conn)
             for statement in sql_statements(body):
                 await conn.execute(statement)  # type: ignore[attr-defined]
+                # A table this statement forced would bind the next one.
+                forced += await _lift_forced(conn)
+            await _force(conn, forced, "force")
             await conn.execute(  # type: ignore[attr-defined]
                 "insert into schema_migrations (id, source, version, name, checksum, applied_by) "
                 "values (gen_random_uuid(), %s, %s, %s, %s, 'kazmax')",

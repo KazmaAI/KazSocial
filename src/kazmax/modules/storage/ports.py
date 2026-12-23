@@ -112,6 +112,25 @@ class NotYet(CouldNotTell):
         self.not_before = not_before
 
 
+async def tenant_active(database: object, ctx: object) -> bool:
+    """Whether the organisation of *ctx* is active, read now.
+
+    False means it is suspended, or no longer there. A failed read raises
+    ``CouldNotTell``: it is never an answer either way.
+    """
+
+    async def work(session):
+        return await session.fetch_value(  # type: ignore[attr-defined]
+            "select kazmax_tenant_active(%s)", (ctx.tenant_id,),
+        )
+
+    try:
+        found = await database.transaction(ctx, work)  # type: ignore[attr-defined]
+    except Exception as exc:
+        raise CouldNotTell("the organisation's status") from exc
+    return found is True
+
+
 #: Driver errors that mean the database did not answer. Named, so this file
 #: imports no driver.
 _DRIVER_SILENCE = frozenset({"OperationalError", "InterfaceError"})

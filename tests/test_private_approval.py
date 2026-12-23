@@ -1186,3 +1186,28 @@ def test_a_suspended_members_press_is_an_ordinary_refusal(ready) -> None:
         ) == "pending 0"
 
     run(scenario())
+
+
+def test_the_private_send_option_is_wired_and_off_it_stops_the_send(ready) -> None:
+    """With it on, ``test_none_lets_the_private_reply_leave`` sends."""
+    from kazmax.kernel.options import Status
+    from kazmax.kernel.registry import RegistryKind
+
+    option_id = "conversations.approval.send_private"
+    option = ready.started.registries.get(RegistryKind.OPTIONS, option_id).value
+    assert option.status is Status.WIRED
+
+    async def scenario() -> None:
+        world = await _private_world(ready, "option-off")
+        await _set(world, "none")
+        await world.ready.migrator.execute(
+            f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+            "update profile_options set enabled = false "
+            f"where tenant_id = '{world.tenant}' and option_id = '{option_id}';\n"
+            "reset kazmax.tenant_id;"
+        )
+        with pytest.raises(PolicyRefused):
+            await _send(world)
+        assert world.sender.sent == []
+
+    run(scenario())

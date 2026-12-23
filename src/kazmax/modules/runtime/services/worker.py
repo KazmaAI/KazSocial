@@ -478,6 +478,11 @@ class RuntimeWorker:
     async def _run_unit(self, ctx, account_id) -> tuple[int, datetime | None]:
         """One bounded unit. Returns what it ran and when it may run again."""
         done = 0
+        active = getattr(self._host, "organisation_active", None)
+        if active is not None and not await active(ctx):
+            # Suspended: nothing is resumed or drained, and it waits. Cleaning
+            # and asking about sends that left run beside the units.
+            return done, self._clock() + timedelta(seconds=_CLOSED_RETRY_S)
         resume = getattr(self._flows, "_resume_completed", None)
         if resume is not None:
             # It sends too, so it has the deadline one intake item has.

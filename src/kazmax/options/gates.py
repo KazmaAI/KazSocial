@@ -459,6 +459,37 @@ def _method_wired(cls: type, name: str, options: dict[str, Option], class_wired:
     return class_wired
 
 
+def _may_leave_out(
+    cls: type, name: str, options: dict[str, Option], raised: str,
+) -> bool:
+    """Whether a network wired by its class option may leave *name* unwritten.
+
+    It may when no option of the method's own says it works, it says so itself
+    with ``NotWired`` for that class option, and the runtime needs it for
+    nothing the module declares: it is no bound action's method, and not the
+    fetch a module that is not on webhooks takes its messages with. At run time
+    such a method refuses; it never passes as done.
+    """
+    from kazmax.modules.conversations.ports import NetworkPort
+
+    anchor = f"py:{cls.__module__}:{cls.__qualname__}.{name}"
+    if (
+        not issubclass(cls, NetworkPort) or raised != getattr(cls, "option_id", "")
+        or any(option.anchor == anchor for option in options.values())
+    ):
+        return False
+    if name == "fetch_new" and _intake_mode(cls) != "webhook":
+        return False
+    try:
+        kinds = importlib.import_module(cls.__module__.split(".adapters.", 1)[0] + ".kinds")
+    except ImportError:
+        return False
+    return not any(
+        isinstance(row, tuple) and len(row) == 3 and row[1] == name
+        for row in getattr(kinds, "ACTION_METHODS", ()) or ()
+    )
+
+
 def _issued(issue: object, *args: object) -> object:
     """A permit from the check factory, or None when this call has no factory."""
     if issue is None:
@@ -1375,7 +1406,10 @@ def stub_problems(
                         out.append(f"{where}.{name}: a pure method raised NotWired")
                     elif not wired and exc.option_id != cls.option_id:
                         out.append(f"{where}.{name}: raised NotWired({exc.option_id})")
-                    elif wired and _outside_adapter(cls):
+                    elif (
+                        wired and _outside_adapter(cls)
+                        and not _may_leave_out(cls, name, options, exc.option_id)
+                    ):
                         out.append(f"{where}.{name}: a wired method raised NotWired")
                 except Exception as exc:  # noqa: BLE001 - reported as a problem
                     if type(exc).__name__ == "OutsideSocket":

@@ -215,7 +215,8 @@ class PostgresTenantStore(Adapter, TenantStore):
 
     async def set_status(self, ctx: Context, status: TenantStatus, reason: str) -> Tenant:
         """Suspend or resume. The database owner only, audited. A suspended
-        organisation's webhooks route nowhere."""
+        organisation's webhooks route nowhere, nothing is drafted or sent for
+        it and its members can change nothing. Stored work waits."""
         if status is TenantStatus.TRIAL or status not in (
             TenantStatus.ACTIVE, TenantStatus.SUSPENDED,
         ):

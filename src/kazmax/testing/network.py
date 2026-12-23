@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from kazmax.kernel.diagnostics import note, with_module
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.sql import module_sql
-from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkPort
+from kazmax.modules.conversations.ports import (
+    EventEffect,
+    NetworkCapabilities,
+    NetworkPort,
+)
 from kazmax.testing.support import (
     adapter_subclasses,
     has_deletion_handler,
@@ -50,6 +54,7 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
             f"{module.id}: no adapter implements NetworkPort"))
     for cls in adapters:
         out.extend(with_module(module.id, item) for item in port_method_problems(cls, NetworkPort))
+        out.extend(_inbound_problems(module, installed, cls))
     sql = module_sql(module.path)
     if _COPY_TYPE.search(sql):
         if not has_deletion_handler(module):
@@ -78,6 +83,49 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
 
     out.extend(network_runtime_problems(module, installed))
     return sorted(out)
+
+
+_KIND = re.compile(r"[a-z0-9_]+(?:\.[a-z0-9_]+)+")
+
+
+def _inbound_problems(
+    module: ModuleInfo, installed: Sequence[ModuleInfo], cls: type,
+) -> list[str]:
+    """``EVENT_EFFECTS`` and ``UNBLOCKING_KINDS`` as the intake will read them.
+
+    A report whose kind is an event is never stored as a message, so an event
+    kind that is also an interaction kind would swallow messages.
+    """
+    shared = set()
+    for other in installed:
+        if other.id == "conversations":
+            shared = interaction_kinds(other)
+    messages = shared | interaction_kinds(module)
+    out: list[str] = []
+    effects = getattr(cls, "EVENT_EFFECTS", {})
+    if not isinstance(effects, Mapping):
+        out.append(note("event_effect", f"{module.id}: EVENT_EFFECTS is not a mapping"))
+        effects = {}
+    for kind, effect in effects.items():
+        if not (
+            isinstance(kind, str) and _KIND.fullmatch(kind) and kind not in messages
+            and any(kind.startswith(prefix) for prefix in module.manifest.prefixes)
+        ):
+            out.append(note("event_effect",
+                f"{module.id}: EVENT_EFFECTS kind {kind!r} is not a valid event kind"))
+        elif not isinstance(effect, EventEffect):
+            out.append(note("event_effect",
+                f"{module.id}: EVENT_EFFECTS {kind} is not an EventEffect"))
+    unblocking = getattr(cls, "UNBLOCKING_KINDS", frozenset())
+    if isinstance(unblocking, str):
+        out.append(note("unblocking_kind",
+            f"{module.id}: UNBLOCKING_KINDS is one string, not a set of kinds"))
+        unblocking = ()
+    for kind in unblocking:
+        if kind not in messages:
+            out.append(note("unblocking_kind",
+                f"{module.id}: UNBLOCKING_KINDS {kind!r} is not a declared interaction kind"))
+    return out
 
 
 _INTAKE = frozenset({"polling", "stream", "webhook"})

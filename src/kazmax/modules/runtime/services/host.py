@@ -17,7 +17,7 @@ from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, Polic
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.security.ports import SecretRef, SecretRefId, SecretValue
-from kazmax.modules.storage.ports import CouldNotTell, could_not_tell
+from kazmax.modules.storage.ports import CouldNotTell, could_not_tell, tenant_active
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, EventEffect, IntakeCursor, IntakeReceive,
     Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId, PlatformEvent,
@@ -262,8 +262,20 @@ class Host:
         # answer one send must not keep the others from being asked.
         return sum(await asyncio.gather(*(ask(row) for row in await lease(ctx))))
 
+    async def organisation_active(self, ctx) -> bool:
+        """False when the organisation is suspended. A failed read raises.
+
+        A store with no database has no organisation status to read.
+        """
+        database = self._database()
+        return True if database is None else await tenant_active(database, ctx)
+
+    def _database(self):
+        config = getattr(self._conversations, "config", None)
+        return config.get("database") if isinstance(config, dict) else None
+
     async def _operational(self, ctx, account) -> bool:
-        """The account is connected and its network module and option are on.
+        """The organisation is active, the account connected, its module and option on.
 
         A missing row is off. ``kept_floors`` does not keep intake running.
         """
@@ -273,11 +285,12 @@ class Host:
         if getattr(account, "status", None) is not AccountStatus.CONNECTED:
             return False
         conversations = self._conversations
-        config = getattr(conversations, "config", None)
-        database = None if not isinstance(config, dict) else config.get("database")
+        database = self._database()
         network_id = str(account.network)
         module_id = module_of(getattr(conversations, "registries", None), network_id)
         if database is None or module_id is None:
+            return False
+        if not await tenant_active(database, ctx):
             return False
         return await operation_open(database, ctx, module_id, network_id)
 
@@ -504,6 +517,9 @@ class Host:
         while handled < max_items:
             if budget_s is not None and (self._clock() - started).total_seconds() >= budget_s:
                 break
+            # A suspended organisation's work is not claimed: it stays stored.
+            if not await self.organisation_active(ctx):
+                break
             claim = await self._conversations.claim_intake_work(
                 ctx, account_id, tuple(skipped), lease_s=lease_s,
             )
@@ -617,6 +633,9 @@ class Host:
         # The state is read again here, not only when the work was claimed: a
         # removal that committed meanwhile wins over this hand.
         if not await self.account_open(ctx, item.account_id):
+            # Suspended since the claim: the work is kept, not finished.
+            if not await self.organisation_active(ctx):
+                raise KillSwitchEngaged("suspended")
             return False
         lookup = getattr(self._flows, "_runs_for_interaction", None)
         if lookup is not None and await lookup(ctx, interaction_id):

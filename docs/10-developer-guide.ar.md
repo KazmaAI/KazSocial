@@ -504,6 +504,28 @@ if __name__ == "guide_example":
 وقت التشغيل هو الذي يبني Host؛ وحدتك لا تبنيه. المحوّل الذي يستخدمه وقت
 التشغيل هو ما يرجه السجل لشبكة الحساب.
 
+**الأحداث.** المتابعة والحظر والحذف ليست رسائل. أعلن كل نوع منها في محوّل
+المنصة: `EVENT_EFFECTS = {"yours.block": EventEffect.BLOCKS}` بإحدى القيم
+`NOTHING` أو `BLOCKS` أو `UNBLOCKS` أو `DELETES`، وأبلغ عنه من `receive` أو
+`fetch_new` في صورة `ReceivedInteraction` من ذلك النوع. لا يُخزَّن الحدث رسالة
+ولا يبدأ مسودة. في الحذف يكون `external_id` معرّف الرسالة المحذوفة.
+و`occurred_at` هو وقت المنصة: الأحدث من الحظر أو إلغائه هو النافذ. ضع في
+`UNBLOCKING_KINDS` أنواع الرسائل التي تدل على أن الشخص لم يعد يحظرك. ويرفض فحص
+الوحدة نوعا في `EVENT_EFFECTS` ليس تحت بادئتك أو هو أيضا نوع تفاعل، وقيمة ليست
+`EventEffect`، وعنصرا في `UNBLOCKING_KINDS` ليس نوع تفاعل معلنا، لك أو مشتركا.
+
+**أسرار خطافات الويب.** احفظ كل حساب مع `webhook_secret_ref`، وهو معرّف سر
+توقيعه في الخزنة. في `verify_webhook` اقرأه بـ `webhook_secret(self.config)` لا
+من `config["secret"]`، ولا تحتفظ به. بعد التدوير يبقى السر القديم مقبولا حتى
+تتلف ذلك الإصدار.
+
+**رموز الرد.** عيّن `reply_token` و`reply_token_expires_at` على التفاعل في
+`receive`. عند الإرسال الذي يرد على تلك الرسالة تكون `content.reply_token.state`
+إحدى: `ready` (استعمل `value` مرة واحدة) أو `expired` أو `spent` أو `none`؛ وفي
+الثلاث الأخيرة اختر طريقة المنصة الأخرى. يُؤخذ الرمز قبل نداء طريقتك، فالإرسال
+الذي ترفضه قبل أن يخرج شيء، ومنه حد المعدل، قد استعمله: ومحاولته التالية تُعطى
+`spent`. لا تسجل القيمة أبدا.
+
 الوهمي لا يدّعي أنه موصول:
 
 ```python runnable
@@ -786,6 +808,20 @@ if __name__ == "guide_example":
 لا ترفعان `NotWired`. قيمة تساوي الحد في `settings.py` مسموحة. القيمة
 الأكبر تجاوز. لا يستطيع الملف إطفاء قاعدة.
 
+للقاعدة أن تقرأ `answered_kind` و `answered_at` و `reply_window_open` و
+`person_blocked` بـ `getattr(proposed, name, None)`. تقرؤها النواة من التخزين،
+فوق ما وضعه المنادي. وغيابها (None أو فارغ) يعني أنها غير معروفة: والقاعدة التي
+تحتاج إحداها ترفض. ويعرض فحص الوحدة على قواعدك هذه الحقائق كلها معروفة
+ومقبولة، ثم ينزع واحدة كل مرة: القاعدة التي ترفض قيمة سيئة لحقيقة وتسمح حين لا
+تكون مخزنة تُرفض.
+
+إذا رفضت المنصة قبل أن يخرج شيء وحدّدت وقتا، فارفع
+`RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. ينتظر الرد
+وتُسأل كل البوابات من جديد. لا ينتظر الرد أكثر من 24 ساعة من محاولته الأولى.
+والوحدة التي ترفض قبل أن يخرج شيء لأن قراءة فشلت ترفع
+`RefusedBeforeEffect(reason="could_not_tell")`، فيبقى العمل. ومسك السجلات بعد
+إرسال مؤكد لا يرفع أبدا: الرسالة خرجت، فسجّل ما تستطيع وأرجع `DONE`.
+
 القواعد تأتي من صفحات المنصة نفسها. اكتب الصفحة والتاريخ في ملاحظات
 التصريح. التصريح الذي يسجّل صفحته وتاريخه هكذا:
 
@@ -828,7 +864,8 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 العينة هي
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 ملف تعريف يشغّل شبكة يجب أن يضبط `governor.circuit.default` و
-`governor.public_approval` في ذلك الملف. العينة تستخدم `open` و
+`governor.public_approval` في ذلك الملف، و`governor.private_approval` أيضا إذا
+كان للوحدة فعل إرسال خاص. العينة تستخدم `open` و
 `required`. قيم الدائرة المسموحة هي `open` و `allowlist` و `closed`.
 قيم الاعتماد المسموحة هي `none` و `required`. والدائرة تحدد من يستخدم
 الوكيل:
@@ -847,9 +884,10 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 بالنداء `runtime.governor.save_circuit(ctx, circuit)`
 (من `kazmax.modules.governor.ports`: `Circuit` و `CircuitId` و `CircuitMode`
 و `UseKind`؛ صف لكل حساب متصل ولكل استخدام)، ثم تضبط الوضع. وإضافة وحدة لا
-تغير أبدا إعداد دائرة ضبطته الجهة من قبل. و `governor.public_approval` يشمل
-الردود العلنية فقط. ولا يلزم شخصا باعتماد رسالة خاصة: امنح ذلك التدفق
-`approval=FlowApproval.POLICY` حين يجب أن يعتمدها شخص. وملف تعريف القناة لا
+تغير أبدا إعداد دائرة ضبطته الجهة من قبل. و `governor.private_approval` قيمته
+`none` أو `required`. وهو للرد الخاص ما يكونه `governor.public_approval` للرد
+العلني. وإذا لم يُضبط يُرفض الإرسال الخاص. ويجوز لتدفق أن يشترط الاعتماد فوق
+ذلك، ولا يرفعه أي تدفق. وملف تعريف القناة لا
 يضبطهما: القناة ترسل البطاقات وفق إعدادات حاكم الجهة، التي يضبطها ملف
 شبكتها أو الجهة نفسها. ملف تعريف لا يشغّل شيئا
 يُرفض. عنوان التواصل المراقب مدخل، `place.contact.email`، معلن
@@ -885,19 +923,36 @@ existing_modules=None, existing_options=None)`. `profiles` هو
 الخدمة تطلب
 `kazmax_tenant_settings_json(<معرّف الجهة>)::text` و
 `kazmax_tenant_option_choices_json(<معرّف الجهة>)::text`. `write(sql)`
-يستلم العبارة؛ تشغيلها خطوتك. ومع قاعدة بيانات، كلاهما معاملة الجهة:
+يستلم العبارة؛ تشغيلها خطوتك. و `add_module` متزامنة: كلتا الدالتين دالة عادية لا `async`، وتنادي
+`query(sql).strip()`. ومع قاعدة بيانات افتح اتصال مالك قاعدة البيانات:
 
-```python
-async def query(sql: str) -> str:
-    async def work(session):
-        return str(await session.fetch_value(sql))
-    return await database.read(ctx, work)
+```python database
+def add_one(owner: str, tenant_id: str, module_id: str) -> None:
+    """Add a module to an organisation that has a profile, as the database's owner."""
+    import json
 
-async def write(sql: str) -> None:
-    async def work(session):
-        await session.execute(sql)
-    await database.transaction(ctx, work)
+    import psycopg
+
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+
+    modules = find_modules()
+    with psycopg.connect(owner) as connection:  # one transaction for all of it
+
+        def query(sql: str) -> str:
+            value = connection.execute(sql).fetchone()[0]
+            return value if isinstance(value, str) else json.dumps(value)
+
+        add_module(
+            module_id, load_registered(modules), modules, registries_at_start(modules),
+            tenant_id, query, query=query,
+        )
 ```
+
+داخل وقت التشغيل يقرأ المحوّل جداوله ويكتبها بـ `database.read(ctx, work)` و
+`database.transaction(ctx, work)`، و `work` دالة تأخذ الجلسة. وكلتاهما غير
+متزامنة، فليستا ما تأخذه `add_module`.
 
 المثال أدناه يزيّف `query` بنص إعدادات الملف لأنه لا يشغّل SQL. مفتاح
 ضبطته الجهة مسبقا لا يُكتب مرة أخرى،
@@ -977,6 +1032,12 @@ if __name__ == "guide_example":
 يرفع `NotWired` في الحالتين، قبل أن يستخدم العميل. الطريقة الموصولة تجيب؛
 لا ترفع `NotWired` أبدا، والطريقة النقية لا ترفعه إطلاقا.
 
+**شبكة موسومة موصولة كلها.** حين يكون خيار المحوّل نفسه `WIRED`، يجوز أن تبقى
+الطريقة التي ليس لمنصتك نداء لها `self._not_wired()`، دون خيار وهمي خاص بها.
+ويرفض الفحص ذلك إذا كان للطريقة خيار خاص، أو ربطها `ACTION_METHODS`، أو كانت
+`fetch_new` ولم يكن الإدخال `webhook`. والطريقة المتروكة ترفض وقت التشغيل، ولا
+تُحسب منجزة أبدا.
+
 **معرّف الخيار في `NotWired`.** هو `option_id` لصنف المحوّل، لا معرّف خيار
 الطريقة نفسها. `self._not_wired()` يفعل ذلك. خيار الطريقة قد يبقى موجودا،
 من أجل حالته.
@@ -1020,6 +1081,11 @@ def demo_results() -> None:
 if __name__ == "guide_example":
     demo_results()
 ```
+
+**مفتاح منع التكرار.** `content.extras["effect_id"]` في الإرسال هو معرّف صفه في
+دفتر الأثر. أعطه المنصة مفتاحا لمنع التكرار إن كانت تأخذ مفتاحا. وهو نفسه في كل
+محاولة للإرسال الواحد، ولإرسال آخر معرّف آخر. وأرجعه `effect_id` في
+`EffectResult`.
 
 **من أين تقرأ القاعدة أو الطريقة إعدادا مخزّنا.** لا من `Context`: السياق
 يحمل الجهة والمساحة والفاعل واللغة والأثر والأذونات، ولا إعدادات. مع قاعدة
@@ -1183,6 +1249,15 @@ if __name__ == "guide_example":
 **`start_connect` و `finish_connect`.** «حتى» بوابة، لا منع. أبق كليهما
 `NotWired` قبل قراءة صفحة المنصة؛ وعندما تذكر المعاملات، وصّلهما بها. كلمة
 المرور ليست إعدادا أبدا.
+
+**رمز من لوحة تحكم المنصة.** مثل هذه المنصة لا نداء ربط فيها: اترك الطريقتين
+غير موصلتين. ضع سر التوقيع ورمز الوصول في الخزنة (`SecretStorePort.put`). واحفظ
+الحساب بنفسك مرة واحدة بـ
+`runtime.store.save_account(ctx, ConnectedAccount(...))`، مع `webhook_secret_ref`
+بمعرّف سر التوقيع و `external_id` بالمعرّف الذي ترسله المنصة. واحفظ مرجع الرمز،
+لا الرمز أبدا، في جدول لوحدتك عبر منفذ خاص بك، وحلّه عند كل إرسال.
+[examples/line](../examples/line) يفعل ذلك: `save_token_ref` في
+[محوّله](../examples/line/kazmax_line_network/adapters/network.py).
 
 **`send_private` وإشارة مباشرة.** `conversation_external_id` هو المعرّف
 الخارجي للمحادثة المخزّنة (الخيط): `ReceivedInteraction.conversation_external_id`
@@ -2034,11 +2109,15 @@ async def demo(
 الحساب الموصل، ومؤشر الاستقبال، والتفاعل الوارد، والمسودة التي ترد عليه. `press`
 تطبيق دردشة المراجع: يحسم البطاقة. `reply_now` يسأل الحاكم؛ والرد العلني الذي
 يحتاج اعتمادا يخزّن التشغيل المنتظر، ويفتح الطلب مرة واحدة، ويرسل بطاقة كل مراجع
-عبر الاتصال الذي هو مرتبط فيه. و`runtime.worker.pass_once()` يشغل مرة واحدة
+عبر الاتصال الذي هو مرتبط فيه. وهو يعمل للمسودة العلنية والخاصة، ومنها أفعال
+الوحدة نفسها، ويُرجع `EffectResult`، أو `ApprovalPending` (ومعه معرّف التشغيل)
+ما دام الاعتماد مطلوبا. وكل رفض بعد الاعتماد يُسجَّل في الحدث `flows.run_refused`
+بسببه. و`runtime.worker.pass_once()` يشغل مرة واحدة
 للعامل، فتستأنف التشغيل المنتظر وترسل الرد.
 
 لإضافة وحدة إلى مؤسسة لها ملف تعريف، أعط `add_module` دالتي `query` و`write`
-الخاصتين بالمؤسسة: في الاختبار نص إعدادات الملف، ومع قاعدة بيانات معاملتها.
+الخاصتين بالمؤسسة: في الاختبار نص إعدادات الملف، ومع قاعدة بيانات اتصال
+المالك كما في القسم 2.
 والإرسال الموصل يستخدم محول الاتصال، بالعنوان من إعدادات ذلك المحول؛
 والاختبارات تمرر عنوان الحلقة المحلية.
 
@@ -2055,6 +2134,19 @@ async def demo(
 `python first_reply.py owner.dsn`. يطبع ثلاثة أسطر: `linked` و
 `card sent; nothing published yet` و `replied: A made-up answer.`
 
+لا يلزم أن يكون المالك مستخدما فائقا. يلزمه:
+
+- أن يملك قاعدة البيانات (ويتبعها مخطط `public`)؛
+- صلاحية `CREATEROLE` حتى ينشئ `prepare_runtime_role` دور وقت التشغيل. الدور
+  الذي أنشأه غيره لا يهيأ إلا إذا مُنح للمالك `with admin option`، ويجب ألا
+  يتجاوز أمن الصفوف؛
+- امتداد `vector`. هو ليس امتدادا موثوقا، فإن لم يكن المالك مستخدما فائقا شغّل
+  مسؤول `create extension vector` مرة واحدة في قاعدة البيانات قبل أول تشغيل.
+
+أثناء تنفيذ الترحيل يرفع المالك غير الفائق إلزام أمن الصفوف عن جداوله داخل
+المعاملة نفسها ثم يلزمه من جديد قبل تثبيتها، فيصل التحديث إلى صفوف كل جهة.
+وتبقى الجداول مقفلة في تلك المدة: أوقف وقت التشغيل أثناء الترقية.
+
 ما تفعله الخطوات، وما تغيره في تثبيت حقيقي:
 
 1. **مالك قاعدة البيانات.** `kazmax.start` يطبق ترحيلات كل وحدة مثبتة ويثبت
@@ -2062,7 +2154,10 @@ async def demo(
 2. **مالك قاعدة البيانات.** `prepare_runtime_role` ينشئ الدور الذي يتصل به وقت
    التشغيل: ليس مستخدما فائقا، وليس له `bypassrls`، ولا يحق له إنشاء جهة. أمن
    الصفوف لا يسري على المالك، فلا تشغّل وقت التشغيل بصفة المالك أبدا. ناده
-   من جديد بعد كل ترقية: فهو يمنح ما هو موجود الآن.
+   من جديد بعد كل ترقية: فهو يمنح ما هو موجود الآن. الجدول الذي بلا
+   `tenant_id` (من `global_tables` لوحدة) تشترك فيه كل الجهات، فلا يملك الدور
+   إلا قراءته: تدخل صفوفه بترحيل، بصفة المالك. وليس للدور أي حق على `users`
+   وجداول تسجيل الدخول؛ تصل الوحدة إلى الشخص عبر نداءات identity.
 3. **مالك قاعدة البيانات.** `PostgresTenantStore.create_tenant`، على اتصال
    المالك، ينشئ الجهة وأدوارها المدمجة وأول أعضائها، وله دور `owner`، في معاملة
    واحدة. وترفض قاعدة البيانات أي دور آخر، ولا يقرأ ذلك الدور إلا الجهة

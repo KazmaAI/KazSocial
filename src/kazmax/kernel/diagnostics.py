@@ -220,6 +220,16 @@ CODES: dict[str, Code] = {
         'Add FLOORS in kinds.py. A profile cannot turn a floor off.',
         'أضف FLOORS في kinds.py. الملف لا يستطيع إيقاف قاعدة.',
     ),
+    'event_effect': Code(
+        'EVENT_EFFECTS غير صالح.',
+        'Map each event kind of your own prefix, which is not an interaction kind, to an EventEffect.',
+        'اربط كل نوع حدث ببادئة وحدتك، وليس نوع تفاعل، بقيمة من EventEffect.',
+    ),
+    'unblocking_kind': Code(
+        'UNBLOCKING_KINDS يسمي نوعا ليس نوع تفاعل معلنا.',
+        'List only declared interaction kinds: your own, or a shared conversations one.',
+        'اذكر أنواع التفاعل المعلنة فقط: أنواعك أو المشتركة من conversations.',
+    ),
     'is_not_an_interaction_kind': Code(
         'نوع خاص غير معلن كنوع تفاعل.',
         'Declare the kind in INTERACTION_KINDS before inserting it.',
@@ -556,6 +566,16 @@ CODES: dict[str, Code] = {
         'دائرة الملف لا تقبل أحدا ممن يكتب، فلا يعمل إجراؤه.',
         'Set governor.circuit.default to open in the profile that binds the action.',
         'اضبط governor.circuit.default على open في الملف الذي يربط الإجراء.',
+    ),
+    'floor_ignores_a_missing_fact': Code(
+        'قاعدة تقرأ حقيقة مخزنة وتسمح حين لا تكون مخزنة.',
+        'Refuse when the fact is None or empty: not known is not permission.',
+        'ارفض حين تكون الحقيقة None أو فارغة: غير المعروف ليس إذنا.',
+    ),
+    'private_approval_unset': Code(
+        'للوحدة فعل إرسال خاص، والملف لا يضبط governor.private_approval، فلا يُرسل أبدا.',
+        'Set governor.private_approval to required or none in the profile.',
+        'اضبط governor.private_approval على required أو none في الملف.',
     ),
     'accepted_a_hostile_webhook': Code(
         'قبل ويب هوك معاديا.',

@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 68 | 6 | 62 |
+| conversations | 68 | 7 | 61 |
 | evals | 41 | 0 | 41 |
 | flows | 21 | 6 | 15 |
 | governor | 161 | 15 | 146 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2704** | **137** | **2567** |
+| **all** | **2704** | **138** | **2566** |
 
 ## core
 
@@ -1958,7 +1958,7 @@ calling it raises `NotWired`.
 | `conversations.approval.react` | Approval of reactions | اعتماد التفاعل | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.reply` | Approval of replies | اعتماد الردود | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.repost` | Approval of reposts | اعتماد إعادة النشر | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
-| `conversations.approval.send_private` | Approval of private messages | اعتماد الرسائل الخاصة | stub | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
+| `conversations.approval.send_private` | Approval of private messages | اعتماد الرسائل الخاصة | wired | `py:kazmax.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.create` |
 | `conversations.draft.delete` | Delete a draft | حذف مسودة | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.delete` |
 | `conversations.draft.edit` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazmax.modules.conversations.services.drafts:DraftService.edit` |
