@@ -6,7 +6,7 @@ Pages are under `https://developers.line.biz/en/`.
 | Rule | Page | What the module does |
 |---|---|---|
 | Webhook: base64 HMAC-SHA256 of the raw body with the channel secret, header `x-line-signature`; no timestamp on the page. Each channel has its own secret; reissuing one ends the old one | docs/messaging-api/verify-webhook-signature/ | `verify_webhook` with the account's `webhook_secret_ref` |
-| Reply token: once, within one minute of the webhook; the limit may change | reference/messaging-api/, "Send reply message" | expiry is the event time plus 60 s, then push |
+| Reply token: once, within one minute of the webhook; the limit may change | reference/messaging-api/, "Send reply message" | expiry is the event time plus 60 s, then push; a 400 "Invalid reply token" sends nothing and goes on as a push after every gate is asked again |
 | Push: friends, joined groups, and users who wrote within 7 days. 200 is returned even to a blocked user, who receives nothing | reference, "Send push message" | floors `answer_only` and `not_blocked`; each message sets the reply window to 7 days |
 | Retry key: `X-Line-Retry-Key`, a UUID, on push and not on reply; 409 means already accepted; kept 24 h | docs/messaging-api/retrying-api-request/ | the journal's effect id on every push |
 | 429 sends nothing; no header names a time; the body's `message` tells a rate limit from a quota | docs/messaging-api/handling-http-429-errors/ | rate limit: wait (the module's choice, 60 s); quota: refused |

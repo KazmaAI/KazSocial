@@ -28,6 +28,8 @@ class LineSimulator:
         self.status = 200
         self.message_text = ""
         self._used: set[str] = set()
+        #: Reply tokens LINE no longer takes, though they were never used.
+        self.lapsed: set[str] = set()
 
     def sign(self, body: bytes, secret: str | None = None) -> dict[str, str]:
         """As LINE signs: base64 HMAC-SHA256 of the raw body, no timestamp."""
@@ -53,7 +55,7 @@ class LineSimulator:
         if self.status != 200:
             return _answer(self.status, {"message": self.message_text})
         if token is not None:
-            if token in self._used:
+            if token in self._used or token in self.lapsed:
                 return _answer(400, {"message": "Invalid reply token"})
             self._used.add(token)
         self.accepted.append(token or sent["to"])

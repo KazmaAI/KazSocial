@@ -489,3 +489,19 @@ def test_a_rate_limit_waits_and_then_sends(loop, world) -> None:
         assert world.sim.accepted.count("Uten") == 1
 
     loop.run(scenario())
+
+
+def test_a_rejected_reply_token_goes_on_as_one_push(loop, world) -> None:
+    async def scenario() -> None:
+        await world.draft_flow()
+        before, accepted = len(world.sim.requests), len(world.sim.accepted)
+        world.sim.lapsed.add("made-up-token-11")  # LINE no longer takes it
+        await world.message(11, "Ueleven")
+        await world.press(await world.card())
+        first, second = await world.sent(before, 2)
+        assert [path(first), path(second)] == ["reply", "push"]
+        assert body(second)["to"] == "Ueleven" and "replyToken" not in body(second)
+        assert body(second)["messages"] == body(first)["messages"]
+        assert world.sim.accepted[accepted:] == ["Ueleven"]
+
+    loop.run(scenario())

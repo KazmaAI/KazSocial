@@ -9,7 +9,7 @@ for an account with no ``webhook_secret_ref``) and ``line_rate_wait_s`` from
 LINE facts are from developers.line.biz, read 2026-12-23:
 
 * reference/messaging-api/ "Send reply message": a reply token is used once,
-  within one minute of the webhook.
+  within one minute of the webhook; a 400 "Invalid reply token" sends nothing.
 * reference/messaging-api/ "Send push message": to a friend, or within 7 days
   of a person's message; ``X-Line-Retry-Key`` is a UUID, on push only; 409 says
   the same key was already accepted.
@@ -64,6 +64,8 @@ PUSH_WINDOW = timedelta(days=7)
 #: LINE names no time to wait after a rate limit; this is the module's choice.
 RATE_WAIT_S = 60
 _RATE_LIMITED = "The API rate limit has been exceeded"
+#: "Send reply message" and "Error messages": an expired or used reply token.
+_BAD_TOKEN = "Invalid reply token"
 _NETWORK = "line.network"
 #: A standby channel takes nothing in, but still honours what withdraws consent.
 _IN_STANDBY = frozenset({"unfollow", "unsend"})
@@ -315,6 +317,13 @@ class LineNetwork(Adapter, NetworkPort, LinePort):
             raise RefusedBeforeEffect(
                 "LINE's rate limit. حد الإرسال في لاين.", reason="rate_limited",
                 not_before=datetime.now(timezone.utc) + timedelta(seconds=wait),
+            )
+        if status == 400 and path == "reply" and data.get("message") == _BAD_TOKEN:
+            # Nothing was sent. The token is spent now, so the rerun pushes, and
+            # every gate is asked again before it does.
+            raise RefusedBeforeEffect(
+                "LINE refused the reply token. رفض لاين رمز الرد.",
+                reason="reply_token_invalid", not_before=datetime.now(timezone.utc),
             )
         if 400 <= status < 500:
             return answer(Outcome.REFUSED, f"{path}: status {status}")

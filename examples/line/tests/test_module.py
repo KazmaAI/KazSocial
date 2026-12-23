@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -121,17 +122,31 @@ def test_a_failed_read_is_could_not_tell() -> None:
     assert sim.requests == []
 
 
-def test_a_server_error_is_unknown_and_a_refused_token_is_not_retried() -> None:
+def test_a_server_error_is_unknown_and_not_retried() -> None:
     sim = line.LineSimulator()
     sim.status = 500
     assert send(adapter_with(sim)).outcome is Outcome.UNKNOWN
     assert len(sim.requests) == 1
-    sim = line.LineSimulator()
-    adapter = adapter_with(sim)
+
+
+def test_only_lines_invalid_reply_token_asks_for_a_rerun_at_once() -> None:
     ready = ReplyToken(ReplyTokenState.READY, "made-up-token")
-    send(adapter, ready)
-    assert send(adapter, ready).outcome is Outcome.REFUSED
-    assert len(sim.requests) == 2
+    sim = line.LineSimulator()
+    sim.lapsed.add("made-up-token")
+    before = datetime.now(timezone.utc)
+    with pytest.raises(RefusedBeforeEffect) as refused:
+        send(adapter_with(sim), ready)
+    assert refused.value.reason == "reply_token_invalid"
+    assert before <= refused.value.not_before <= datetime.now(timezone.utc)
+    assert len(sim.requests) == 1
+    for status, message, token in (
+        (400, "The request body has 1 error(s)", ready),
+        (403, "Invalid reply token", ready),
+        (400, "Invalid reply token", ReplyToken(ReplyTokenState.SPENT)),  # a push
+    ):
+        sim = line.LineSimulator()
+        sim.status, sim.message_text = status, message
+        assert send(adapter_with(sim), token).outcome is Outcome.REFUSED
 
 
 def test_floors() -> None:

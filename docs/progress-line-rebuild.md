@@ -37,8 +37,10 @@ limit.
   arrived on this branch with the rewrite and no database had applied it.
 - The account's reply window is `timed`, 7 days from each message: a push to
   someone who is not a friend is promised only that long.
-- A reply token LINE answers "Invalid reply token" to ends that reply as
-  refused. There is no second request with push.
+- Only LINE's exact 400 "Invalid reply token" on the reply path goes on: it
+  raises `reply_token_invalid` with `not_before` now, so every gate is asked
+  again and the rerun, its token spent, pushes. Any other 4xx is refused.
+  Test: `test_a_rejected_reply_token_goes_on_as_one_push`.
 - LINE names no wait after a 429. The module waits 60 s for the rate-limit
   message (`line_rate_wait_s`), and refuses any other 429, a monthly quota
   among them.
