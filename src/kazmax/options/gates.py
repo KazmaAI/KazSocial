@@ -18,8 +18,12 @@ import sys
 import textwrap
 import traceback
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import nullcontext
+from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from uuid import UUID, uuid4
 
 from kazmax.kernel.diagnostics import note
 from kazmax.kernel.base import is_pure
@@ -496,22 +500,68 @@ class _StandInDatabase:
 
 
 class _StandInVault:
-    """Every reference resolves to one made-up value."""
+    """Every reference resolves to one made-up value, or to what was put or rotated here."""
+
+    def __init__(self) -> None:
+        self._held: dict[object, str] = {}
 
     async def resolve(self, ctx: object, ref: object) -> object:
         from kazmax.modules.security.ports import SecretValue
 
-        del ctx, ref
-        return SecretValue("harbour-made-up-secret")
+        del ctx
+        return SecretValue(self._held.get(getattr(ref, "id", None), "harbour-made-up-secret"))
 
     async def resolve_accepted(self, ctx: object, ref: object) -> tuple[object, ...]:
         return (await self.resolve(ctx, ref),)
 
+    async def put(self, ctx: object, name: str, value: object, *, purpose: str) -> object:
+        from uuid import uuid4
 
-async def _stand_in_account(ctx: object, account_id: object) -> object:
+        from kazmax.modules.security.ports import SecretRef, SecretRefId
+
+        del ctx, name, purpose
+        ref = SecretRef(SecretRefId(uuid4()))
+        self._held[ref.id] = value.reveal()  # type: ignore[attr-defined]
+        return ref
+
+    async def rotate(self, ctx: object, ref: object, value: object) -> object:
+        del ctx
+        self._held[ref.id] = value.reveal()  # type: ignore[attr-defined]
+        return ref
+
+    async def delete(self, ctx: object, ref: object) -> None:
+        del ctx
+        self._held.pop(getattr(ref, "id", None), None)
+
+    async def destroy_version(self, ctx: object, ref: object, version: int) -> None:
+        del ctx, ref, version
+
+    async def seal_value(self, ctx: object, value: object, *, aad: bytes) -> bytes:
+        del ctx, aad
+        return b"sealed:" + value.reveal().encode("utf-8")  # type: ignore[attr-defined]
+
+    async def open_value(self, ctx: object, sealed: bytes, *, aad: bytes) -> object:
+        from kazmax.modules.security.ports import SecretValue
+
+        del ctx, aad
+        return SecretValue(sealed.removeprefix(b"sealed:").decode("utf-8"))
+
+
+#: The network the stand-in rows name when no adapter says which.
+_HARBOUR_NETWORK = "harbour.network"
+
+
+async def _stand_in_account(
+    ctx: object, account_id: object, network: str = _HARBOUR_NETWORK,
+) -> object:
+    """A whole account, as the store returns it: an adapter may read any field."""
+    from kazmax.modules.conversations.ports import AccountStatus, ConnectedAccount
+
     del ctx
-    return SimpleNamespace(
-        id=account_id, external_id="harbour-account", handle="harbour", webhook_secret_ref=None,
+    return ConnectedAccount(
+        id=account_id, workspace_id=uuid4(), network=network,  # type: ignore[arg-type]
+        external_id="harbour-account", handle="harbour", status=AccountStatus.CONNECTED,
+        connected_at=datetime.now(timezone.utc),
     )
 
 
@@ -520,14 +570,32 @@ async def _stand_in_saved(ctx: object, account: object) -> object:
     return account
 
 
-async def _stand_in_person(ctx: object, person_id: object) -> object:
+async def _stand_in_person(
+    ctx: object, person_id: object, network: str = _HARBOUR_NETWORK,
+) -> object:
+    from kazmax.modules.conversations.ports import NetworkPerson
+
     del ctx
-    return SimpleNamespace(id=person_id, external_user_id="person-harbour", handle="harbour")
+    now = datetime.now(timezone.utc)
+    return NetworkPerson(
+        id=person_id, account_id=uuid4(), network=network,  # type: ignore[arg-type]
+        external_user_id="person-harbour", handle="harbour", first_seen=now, last_seen=now,
+    )
 
 
-async def _stand_in_interaction(ctx: object, interaction_id: object) -> object:
+async def _stand_in_interaction(
+    ctx: object, interaction_id: object, network: str = _HARBOUR_NETWORK,
+) -> object:
+    from kazmax.modules.conversations.ports import Interaction, Visibility
+
     del ctx
-    return SimpleNamespace(id=interaction_id, external_id="post-0", text="Hello from the harbour.")
+    now = datetime.now(timezone.utc)
+    return Interaction(
+        id=interaction_id, account_id=uuid4(), network=network,  # type: ignore[arg-type]
+        kind="conversations.mention", external_id="post-0", visibility=Visibility.PUBLIC,
+        occurred_at=now, received_at=now, person_id=uuid4(),
+        text="Hello from the harbour.", language="en",
+    )
 
 
 async def _stand_in_none(ctx: object, item_id: object) -> None:
@@ -539,15 +607,31 @@ async def _stand_in_empty(ctx: object, item_id: object) -> tuple[object, ...]:
     return ()
 
 
+#: The one template the stand-in store no longer has as approved.
+UNAVAILABLE_TEMPLATE = UUID("00000000-0000-7000-8000-0000000000fe")
+
+
+async def _stand_in_template(ctx: object, account_id: object, template_id: object) -> object:
+    from kazmax.modules.conversations.ports import TemplateName
+
+    del ctx, account_id
+    return None if template_id == UNAVAILABLE_TEMPLATE else TemplateName("harbour_template", "en")
+
+
 #: The runtime's services a network may declare in ``runtime_needs``, stood in.
+#: ``tests/test_round5_check.py`` holds it to what the composition lends.
 _LENT = {
     "store": {
         "get_account": _stand_in_account, "save_account": _stand_in_saved,
         "get_person": _stand_in_person, "get_interaction": _stand_in_interaction,
+        "template_name": _stand_in_template,
     },
     "journal": {"get": _stand_in_none},
     "flows": {"runs_for_interaction": _stand_in_empty},
 }
+
+
+_ROWS_OF_A_NETWORK = frozenset({"get_account", "get_person", "get_interaction"})
 
 
 def lent_stand_ins(cls: type) -> dict[str, object]:
@@ -571,7 +655,11 @@ def lent_stand_ins(cls: type) -> dict[str, object]:
     for name, calls in needs.items() if isinstance(needs, Mapping) else ():
         offered = _LENT.get(name, {})
         if not isinstance(calls, str):
-            found[name] = SimpleNamespace(**{c: offered[c] for c in calls if c in offered})
+            network = getattr(cls, "option_id", "") or _HARBOUR_NETWORK
+            found[name] = SimpleNamespace(**{
+                c: partial(offered[c], network=network) if c in _ROWS_OF_A_NETWORK else offered[c]
+                for c in calls if c in offered
+            })
     return found
 
 
@@ -716,6 +804,23 @@ def _check_registries() -> object:
     return registries_at_start(find_modules())
 
 
+def counted(value: object, calls: list[object]) -> None:
+    """Count the requests made through a module's own stand-in, such as its simulator."""
+    request = getattr(value, "request", None)
+    if not inspect.iscoroutinefunction(request):
+        return
+
+    async def seen(*args: object, **kwargs: object) -> object:
+        calls.append(args[-1] if args else kwargs)
+        return await request(*args, **kwargs)
+
+    try:
+        value.request = seen  # type: ignore[attr-defined]
+    except AttributeError:
+        # A stand-in that takes no new attribute cannot be counted.
+        calls.append(None)
+
+
 def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
     """A recording client, plus every safe dependency this module reads.
 
@@ -732,7 +837,12 @@ def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
         found = supply()
         if isinstance(found, dict):
             for key, value in found.items():
-                config.setdefault(key, value)
+                if key == "http" and value is not http:
+                    # The module's own client, such as its simulator: still counted.
+                    counted(value, http.calls)
+                    config[key] = value
+                else:
+                    config.setdefault(key, value)
     for key, value in lent_stand_ins(cls).items():
         config.setdefault(key, value)
     return config
@@ -1294,11 +1404,9 @@ def _signer(cls: type) -> Callable[[bytes], Mapping[str, str]] | None:
 
 
 def _prepare_fixture(method: object, fixture: Mapping[str, object]) -> None:
-    """The fixture's secret and clock, so a body its signer signs is current."""
+    """The fixture's clock, so a body its signer signs is current."""
     when = fixture.get("timestamp")
-    _prepare_webhook(
-        method, str(fixture["secret"]), when if isinstance(when, str) else "", stale=False,
-    )
+    _prepare_webhook(method, when if isinstance(when, str) else "", stale=False)
 
 
 def _signed_fixture(cls: type) -> dict[str, object] | None:
@@ -1411,13 +1519,18 @@ def _invoke(loop: asyncio.AbstractEventLoop, method: object, values: dict[str, o
     return result
 
 
-def _prepare_webhook(method: object, secret: str, timestamp: str, *, stale: bool) -> None:
-    """Put the fixture's secret and clock on the adapter. The clock is the fixture's, or far from it."""
+#: What ``config["secret"]`` holds while a signed webhook is checked. A verifier
+#: that reads the setting finds this, not the account's secret, and refuses.
+_DECOY_SECRET = "made-up-setting-no-account-has"
+
+
+def _prepare_webhook(method: object, timestamp: str, *, stale: bool) -> None:
+    """A secret no account has, and the clock: the fixture's, or far from it."""
     inst = getattr(method, "__self__", None)
     config = getattr(inst, "config", None)
     if not isinstance(config, dict):
         return
-    config["secret"] = secret
+    config["secret"] = _DECOY_SECRET
     if not timestamp:
         return
     try:
@@ -1477,11 +1590,16 @@ def _signed_webhook_problems(
     when = str(timestamp) if has_time else ""
     out: list[str] = []
 
+    from kazmax.modules.conversations.ports import verifying_with
+
     def call(body: bytes, secret: str, headers: dict, *, stale: bool = False) -> object:
-        _prepare_webhook(method, secret, when, stale=stale)
-        return _invoke(loop, method, {
-            "headers": headers, "body": body, "secret": secret, "query": {},
-        })
+        # The secret is given as the runtime gives it: the argument for a staff
+        # channel, webhook_secret for a network. Never the setting.
+        _prepare_webhook(method, when, stale=stale)
+        with verifying_with(secret):
+            return _invoke(loop, method, {
+                "headers": headers, "body": body, "secret": secret, "query": {},
+            })
 
     try:
         accepted = call(body, secret, headers)
@@ -1524,7 +1642,8 @@ def _signed_webhook_problems(
         ))
     expected = found.get("external_id")
     if isinstance(expected, str) and expected:
-        parsed = _parsed_ids(loop, method, headers, body)
+        with verifying_with(secret):
+            parsed = _parsed_ids(loop, method, headers, body)
         if parsed is None or expected not in parsed:
             out.append(note(
                 "did_not_parse_the_signed_event",
@@ -1719,6 +1838,8 @@ def stub_problems(
                             parser = getattr(inst, "receive", None)
                             if parser is None:
                                 parser = getattr(inst, "parse_webhook", None)
+                            from kazmax.modules.conversations.ports import verifying_with
+
                             signed_headers, signer = None, None
                             if _intake_mode(cls) not in {"polling", "stream"} and wired:
                                 fixture = _signed_fixture(cls)
@@ -1739,10 +1860,14 @@ def stub_problems(
                                             f"{where}: no fixtures.sign, so receive was never "
                                             "tried with a signed malformed body",
                                         ))
-                            out.extend(hostile_webhook_problems(
-                                loop, method, parser, where, signed=signed_headers,
-                                issue=issue, sign=signer,
-                            ))
+                            with (
+                                verifying_with(str(fixture["secret"]))
+                                if signer is not None else nullcontext()
+                            ):
+                                out.extend(hostile_webhook_problems(
+                                    loop, method, parser, where, signed=signed_headers,
+                                    issue=issue, sign=signer,
+                                ))
                             intake = _intake_mode(cls)
                             if intake in {"polling", "stream"}:
                                 if _can_accept_webhook(method):

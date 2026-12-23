@@ -14,6 +14,8 @@ import time
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.modules.security.adapters.isolate import OutsideSocket, guard
@@ -171,6 +173,38 @@ def _docker(*args: str) -> subprocess.CompletedProcess[str]:
 def _done(en: str, ar: str) -> None:
     """One step that finished. A skipped step is not printed."""
     print(f"{en} {ar}", flush=True)
+
+
+def _doing(en: str, ar: str) -> None:
+    """A step that is about to start. Some take minutes and print nothing until they end."""
+    print(f"{en} {ar}", flush=True)
+
+
+def _options_of(module: ModuleInfo) -> list[object]:
+    from kazmax.kernel.registry import RegistryKind, declarations
+
+    if not getattr(module, "path", None):
+        return []
+    found, _problems = declarations(module)
+    return [value for kind, value in found if kind is RegistryKind.OPTIONS]
+
+
+def _nothing_wired(module_id: str, options: Sequence[object]) -> str:
+    """A sentence for an adapter with no wired option, such as an untouched starter.
+
+    Its stubs pass the check, so "No problems" alone would read as "it works".
+    """
+    from kazmax.kernel.options import Status
+
+    mine = [item for item in options if ".adapters." in getattr(item, "anchor", "")]
+    if not mine or any(item.status is Status.WIRED for item in mine):  # type: ignore[attr-defined]
+        return ""
+    return (
+        f"No option of the adapter of {module_id} is marked wired. While its methods "
+        "raise NotWired, it can neither send nor receive. "
+        f"لا خيار في محول {module_id} معلم بأنه موصول. وما دامت طرقه ترفع NotWired "
+        "فلا يرسل ولا يستقبل."
+    )
 
 
 def _daemon_stopped(detail: str) -> bool:
@@ -482,6 +516,10 @@ class _Expr:
         self.sql = sql
 
 
+#: What fixtures.ROWS may hold: each is written into the check's insert.
+_ROW_VALUES = (str, int, float, Decimal, date, uuid.UUID, type(None))
+
+
 def _sql_text(value: object) -> str:
     if isinstance(value, _Expr):
         return value.sql
@@ -493,6 +531,12 @@ def _sql_text(value: object) -> str:
         return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
+    if isinstance(value, (float, Decimal)):
+        return "'" + str(value) + "'"
+    if isinstance(value, date):  # a datetime is a date
+        return "'" + value.isoformat() + "'"
+    if value is None:
+        return "null"
     raise TypeError(type(value))
 
 
@@ -600,6 +644,17 @@ def _module_fixtures(
                     f"{module.id}: fixtures.ROWS يسمي العمود {column!r}، وليس في {table}",
                     "Name a column of that table.",
                     "سمِّ عمودا من ذلك الجدول.",
+                )
+            if not isinstance(values[column], _ROW_VALUES):
+                kind = type(values[column]).__name__
+                return _item(
+                    f"{module.id}: fixtures.ROWS[{table!r}][{column!r}] is a {kind}, "
+                    "which the check cannot write",
+                    f"{module.id}: fixtures.ROWS[{table!r}][{column!r}] من النوع {kind}، "
+                    "ولا يستطيع الفحص كتابته",
+                    "Give a str, int, float, Decimal, bool, date, datetime, UUID or None.",
+                    "أعط str أو int أو float أو Decimal أو bool أو date أو datetime "
+                    "أو UUID أو None.",
                 )
         checked[table] = values
     return checked
@@ -760,6 +815,8 @@ def _security(
             ))
         probe_row = _probe_row(table, fixtures.get(table))
         owner_insert = _leak_insert(table, probe_row)
+        # The row placed for the proof, inserted again once that one is gone.
+        same_insert = _leak_insert(table, fixtures.get(table))
         leak_insert = _leak_insert(table, _probe_row(table, fixtures.get(table)))
         script = f"""grant select, insert, update, delete on table {table} to {_ROLE};
 do $$
@@ -811,7 +868,19 @@ begin
   exception
     when others then
       if SQLERRM <> 'owner-inserted' then
-        raise exception 'owner-insert-error: %', SQLERRM;
+        -- A table may hold one row for each organisation or account. Take the
+        -- placed row away, insert it again, and undo both.
+        begin
+          perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+          delete from {table} where tenant_id = '{_TENANT}';
+          {same_insert};
+          raise exception 'owner-inserted';
+        exception
+          when others then
+            if SQLERRM <> 'owner-inserted' then
+              raise exception 'owner-insert-error: %', SQLERRM;
+            end if;
+        end;
       end if;
   end;
   begin
@@ -949,6 +1018,27 @@ end $$;
     return out
 
 
+def _one_row_keys(table: str) -> str:
+    """Drop, in the check's database, each unique key that allows one row only.
+
+    The deletion proof puts a control row beside the row it deletes. A key on
+    nothing but the organisation, workspace or account would refuse that row.
+    Row security was checked with the key in place.
+    """
+    return (
+        "do $$ declare r record; begin for r in select i.indexrelid::regclass as index_name, "
+        "c.conname from pg_index i left join pg_constraint c on c.conindid = i.indexrelid "
+        "and c.conrelid = i.indrelid "
+        f"where i.indrelid = 'public.{table}'::regclass and i.indisunique and not exists ("
+        "select 1 from unnest(i.indkey) as k(n) left join pg_attribute a "
+        "on a.attrelid = i.indrelid and a.attnum = k.n where a.attname is null "
+        "or a.attname not in ('tenant_id', 'workspace_id', 'account_id')) loop "
+        "if r.conname is null then execute format('drop index %s', r.index_name); "
+        f"else execute format('alter table public.{table} drop constraint %I cascade', "
+        "r.conname); end if; end loop; end $$;"
+    )
+
+
 def _prove(
     modules: Sequence[ModuleInfo], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
@@ -965,6 +1055,7 @@ def _prove(
     found: list[Explained] = []
     proved = False
     for module in networks:
+        _doing(f"Proving deletion for {module.id}.", f"يجري إثبات الحذف لـ {module.id}.")
         try:
             if not content_tables(run, module, tuple(_actual(module))):
                 _state["no_copy"].add(module.id)
@@ -973,6 +1064,8 @@ def _prove(
                     f"لا جدول في {module.id} يحمل نسخة من المحتوى، فلا حذف يُثبت.",
                 )
                 continue
+            for table, _columns_of in content_tables(run, module, tuple(_actual(module))):
+                run(_one_row_keys(table))
             problems = prove_deletion(
                 run, module, _TENANT, _account_for(module.id), tables=tuple(_actual(module)),
                 rows=fixtures or {},
@@ -1016,6 +1109,10 @@ def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) ->
     """
     name = _CONTAINER_PREFIX + uuid.uuid4().hex[:12]
     _state["created"] = False
+    _doing(
+        "Starting a disposable PostgreSQL and applying migrations. This can take some minutes.",
+        "يجري تشغيل PostgreSQL مؤقت وتطبيق الترحيلات. قد يستغرق ذلك بضع دقائق.",
+    )
     try:
         return _database_body(name, installed, modules)
     finally:
@@ -1201,7 +1298,14 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
     _state["no_copy"], _state["proved"] = set(), set()
     for module in selected:
         _done(f"Module loaded: {module.id}.", f"تم تحميل الوحدة: {module.id}.")
+        _doing(
+            f"Checking {module.id}'s code and running it against stand-ins.",
+            f"يجري فحص شيفرة {module.id} وتشغيلها أمام بدائل.",
+        )
         out.extend(_contract(module, installed))
+        sentence = _nothing_wired(module.id, _options_of(module))
+        if sentence:
+            print(sentence, flush=True)
         found = profile_problems(module, installed)
         notices = profile_notice_items(module, installed)
         for item in notices:

@@ -51,6 +51,8 @@ what is left behind.
 | [docs/06-architecture.md](docs/06-architecture.md) | Layers, rules, wiring, the data model, events and main flows |
 | [docs/07-conventions.md](docs/07-conventions.md) | How to write a port, an adapter, a service and an option |
 | [docs/08-modules.md](docs/08-modules.md) | Proposal: a small kernel and one module per capability, with X as the first network module |
+| [docs/09-progress.md](docs/09-progress.md) | Where the work is now and where the next agent starts |
+| [docs/10-developer-guide.md](docs/10-developer-guide.md) | Build a network or staff channel module, step by step ([العربية](docs/10-developer-guide.ar.md)) |
 
 ## Working on it
 

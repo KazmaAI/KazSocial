@@ -18,7 +18,8 @@ from pathlib import Path
 from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.options.gates import (
-    StandInSettings, lent_stand_ins, raised_at, recorded_answer, wired_failure,
+    UNAVAILABLE_TEMPLATE, StandInSettings, _other_secret, _signed_fixture, _stand_in_person,
+    counted, lent_stand_ins, raised_at, recorded_answer, wired_failure,
 )
 from kazmax.testing.support import interaction_kinds
 
@@ -99,21 +100,15 @@ async def _also_strict(reader: object, drive: object) -> None:
     await drive()  # type: ignore[operator]
 
 
-def _counted(value: object, calls: list[object]) -> None:
-    """Count the requests made through a module's own stand-in, such as its simulator."""
-    request = getattr(value, "request", None)
-    if not inspect.iscoroutinefunction(request):
+def _take_double(
+    config: dict[str, object], key: str, value: object, calls: list[object],
+) -> None:
+    """Add what ``for_check`` supplies. Its ``http`` takes the check's client's place."""
+    if key == "http" and isinstance(config.get(key), _Http):
+        config[key] = value
+    elif config.setdefault(key, value) is not value:
         return
-
-    async def counted(*args: object, **kwargs: object) -> object:
-        calls.append(args[-1] if args else kwargs)
-        return await request(*args, **kwargs)
-
-    try:
-        value.request = counted  # type: ignore[attr-defined]
-    except AttributeError:
-        # A stand-in that takes no new attribute cannot be counted.
-        calls.append(None)
+    counted(value, calls)
 
 
 def _config_for(
@@ -144,8 +139,7 @@ def _config_for(
                 if not isinstance(found, dict):
                     continue
                 for key, value in found.items():
-                    if config.setdefault(key, value) is value:
-                        _counted(value, calls)
+                    _take_double(config, key, value, calls)
     for module in modules if checked is None else (checked,):
         for port in (NetworkPort, ChannelPort):
             for cls in adapter_subclasses(module, port):
@@ -357,6 +351,7 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
         if option_id != entry.id:
             out.append(coded("adapter_option",
             f"{module.id}: adapter option {option_id} is not {entry.id}"))
+        await _signed_intake(module, registries, registry, adapter, entry.id, out)
         actions = _action_problems(module, registries, adapter, out)
         await _floor_fact_problems(module, adapter, actions, out)
         await _run_drive(
@@ -721,6 +716,12 @@ async def _drive(
                     f"{module.id}: {method} does not complete against its own simulator "
                     f"({covered.outcome.value}): {_where(module, fn)}",
                 ))
+            needs = getattr(type(adapter), "runtime_needs", None) or {}
+            if method == "send_private" and wired and "template_name" in needs.get("store", ()):
+                await _template_sends(
+                    module, guard, method, role, ctx, permit, interaction, content,
+                    conversations, calls, strict, out,
+                )
             bad_permits = (
                 (
                     "wrong action",
@@ -834,22 +835,207 @@ class _Conversations:
         return None
 
     async def get_person(self, ctx: object, person_id: object) -> object:
-        del ctx, person_id
-
-        class _Person:
-            external_user_id = "person-harbour"
-
-        return _Person()
+        return await _stand_in_person(ctx, person_id, str(self._account.network))
 
     async def get_conversation(self, ctx: object, conversation_id: object) -> object:
-        del ctx, conversation_id
+        from kazmax.modules.conversations.ports import Conversation, Visibility
 
-        class _Thread:
-            external_id = "thread-harbour"
-
-        return _Thread()
+        del ctx
+        now = datetime.now(timezone.utc)
+        return Conversation(
+            id=conversation_id, account_id=self._account.id,  # type: ignore[arg-type]
+            network=self._account.network, external_id="thread-harbour",  # type: ignore
+            visibility=Visibility.PRIVATE, started_at=now, last_activity_at=now,
+        )
 
 
 class _Flows:
     async def run(self, ctx: object, interaction_id: object) -> None:
         del ctx, interaction_id
+
+
+class _Hooked(_Conversations):
+    """Two accounts on one webhook address, and what intake stored for them."""
+
+    def __init__(self, accounts: tuple, registries: object) -> None:
+        super().__init__(accounts[0], registries)
+        self.accounts = accounts
+        #: (account id, external id) of each message and event that arrived.
+        self.stored: set[tuple[object, str]] = set()
+
+    async def get_account(self, ctx: object, account_id: object) -> object:
+        del ctx
+        return next(item for item in self.accounts if item.id == account_id)
+
+    async def accounts_at_webhook(self, ctx: object, digest: bytes) -> tuple:
+        del ctx, digest
+        return self.accounts
+
+    async def advance_intake(
+        self, ctx: object, cursor: object, interactions: object, *, people: object = (),
+        conversations: object = (), events: object = (), reply_tokens: object = (),
+    ) -> object:
+        self.stored.update((item.account_id, item.external_id) for item in interactions)  # type: ignore
+        self.stored.update((cursor.account_id, item.external_id) for item in events)  # type: ignore
+        return await super().advance_intake(ctx, cursor, interactions)
+
+    async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
+        del ctx
+        self.stored.update((account_id, item.external_id) for item in events)  # type: ignore
+
+    async def honour_reports(self, ctx: object, account_id: object, reports: object) -> None:
+        del ctx, account_id, reports
+
+
+class _Vault:
+    """Each account's own secret, by its reference."""
+
+    def __init__(self, held: dict) -> None:
+        self._held = held
+
+    async def resolve(self, ctx: object, ref: object) -> object:
+        from kazmax.modules.security.ports import SecretValue
+
+        del ctx
+        return SecretValue(self._held[ref.id])  # type: ignore[attr-defined]
+
+    async def resolve_accepted(self, ctx: object, ref: object) -> tuple[object, ...]:
+        return (await self.resolve(ctx, ref),)
+
+    async def seal_value(self, ctx: object, value: object, *, aad: bytes) -> bytes:
+        """A delivery that carries a reply token has it sealed before it is stored."""
+        del ctx, value, aad
+        return b"sealed"
+
+
+async def _signed_intake(
+    module: ModuleInfo, registries: object, registry: object, adapter: object,
+    network_id: str, out: list[str],
+) -> None:
+    """The module's signed webhook through the runtime's own front door.
+
+    ``fixtures.SIGNED_WEBHOOK`` names the account and the item the body carries.
+    Two accounts share the address. With the fixture's secret on the named one,
+    that item has to reach storage. With the two secrets exchanged, nothing may.
+    """
+    from uuid import uuid4
+
+    from kazmax.kernel.context import Context
+    from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+    from kazmax.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId,
+    )
+    from kazmax.modules.runtime.services.host import Host
+
+    fixture = _signed_fixture(type(adapter))
+    config = getattr(adapter, "config", None)
+    if (
+        fixture is None or not isinstance(config, dict)
+        or registry.intake(network_id) != "webhook"  # type: ignore[attr-defined]
+        or not _method_is_wired(adapter, "verify_webhook", registries)
+    ):
+        return  # a missing fixture is the signature check's own problem
+    said, expected = fixture.get("external_account_id"), fixture.get("external_id")
+    if not (isinstance(said, str) and said and isinstance(expected, str) and expected):
+        out.append(coded(
+            "signed_event_not_stored",
+            f"{module.id}: fixtures.SIGNED_WEBHOOK needs external_account_id and external_id, "
+            "the account and the item its body names",
+        ))
+        return
+    secret = str(fixture["secret"])
+    other = _other_secret(fixture, secret)
+    tenant = TenantId(new_id())
+    workspace = WorkspaceId(new_id())
+    now = datetime.now(timezone.utc)
+
+    def account(external_id: str, ref: object) -> object:
+        return ConnectedAccount(
+            id=ConnectedAccountId(new_id()), workspace_id=workspace,
+            network=NetworkId(network_id), external_id=external_id, handle="harbour",
+            status=AccountStatus.CONNECTED, connected_at=now, webhook_secret_ref=ref,
+        )
+
+    class _Routes:
+        async def resolve(self, kind: object, key: str) -> object:
+            del kind, key
+            return tenant
+
+    async def deliver(named: str, second: str) -> tuple[bool, object]:
+        refs = (uuid4(), uuid4())
+        accounts = (account(said, refs[0]), account(said + "-other", refs[1]))
+        conversations = _Hooked(accounts, registries)
+        saved = dict(config)
+        config["secrets"] = _Vault({refs[0]: named, refs[1]: second})
+        config["secret"] = "made-up-setting-no-account-has"
+        when = fixture.get("timestamp")
+        if isinstance(when, str) and when.isdigit():
+            config["now"] = int(when)
+        try:
+            reply = await Host(registry, conversations, _Flows(), routes=_Routes()).receive_webhook(
+                "harbour-key", "POST", {}, dict(fixture["headers"]), bytes(fixture["body"]),
+            )
+        finally:
+            config.clear()
+            config.update(saved)
+        return (accounts[0].id, expected) in conversations.stored, reply
+
+    stored, reply = await deliver(secret, other)
+    if not stored:
+        out.append(coded(
+            "signed_event_not_stored",
+            f"{module.id}: the signed webhook was answered {reply.status} and {expected} "
+            f"was not stored for account {said}. The item's network, "
+            "external_account_id, kind and visibility must be ones intake accepts",
+        ))
+        return
+    stored, _reply = await deliver(other, secret)
+    if stored:
+        out.append(coded(
+            "another_accounts_secret_was_accepted",
+            f"{module.id}: {expected} was stored for account {said} when only another "
+            "account's secret signed it",
+        ))
+
+
+async def _template_sends(
+    module: ModuleInfo, guard: object, method: str, role: str, ctx: object, permit: object,
+    interaction: object, content: object, conversations: object, calls: list[object],
+    strict: bool, out: list[str],
+) -> None:
+    """Send an approved template, then one the store no longer has as approved.
+
+    The first has to finish. For the second the adapter is told None, and it has
+    to refuse before anything is sent.
+    """
+    from uuid import uuid4
+
+    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
+    from kazmax.modules.flows.services.dispatch import perform_network
+
+    for template_id, approved in ((uuid4(), True), (UNAVAILABLE_TEMPLATE, False)):
+        sent = len(calls)
+        result, failed = None, None
+        try:
+            result = await perform_network(
+                guard, method, role, ctx, permit, interaction,
+                interaction.person_id,  # type: ignore[attr-defined]
+                replace(content, template_id=template_id), conversations,  # type: ignore
+            )
+        except NotWired:
+            return
+        except Exception as exc:  # noqa: BLE001 - a refusal or a fault, told apart below
+            failed = exc
+        done = isinstance(result, EffectResult) and result.outcome is Outcome.DONE
+        if approved and not done and not (strict and isinstance(failed, RefusedBeforeEffect)):
+            out.append(coded(
+                "does_not_complete_against_its_own_simulator",
+                f"{module.id}: {method} does not send an approved template",
+            ))
+        if not approved and (done or len(calls) > sent):
+            out.append(coded(
+                "sent_an_unavailable_template",
+                f"{module.id}: {method} sent a template that template_name no longer returns",
+            ))
+

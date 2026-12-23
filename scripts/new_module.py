@@ -16,7 +16,7 @@ List the module ids and prefixes that are taken:
 
 Install the copy with uv when ``python -m pip`` is missing:
 
-    uv pip install --python python --no-deps river-network
+    uv pip install --python .venv/Scripts/python.exe --no-deps river-network
 """
 
 from __future__ import annotations
@@ -60,6 +60,20 @@ def _default_prefix(kind: str, name: str) -> str:
     if kind == "channel":
         return f"{name}ch."
     return f"{name}."
+
+
+def _table_prefix(prefix: str) -> str:
+    """The table prefix of a module whose id prefix is *prefix*.
+
+    The module id (the prefix and the kind), the collision check, the manifest
+    and the migrations all use what these two say.
+    """
+    table = prefix.replace(".", "_")
+    if _TABLE_PREFIX.fullmatch(table) is None:
+        _fail(
+            f"the prefix {prefix} does not make a valid table prefix. "
+            f"البادئة {prefix} لا تعطي بادئة جداول صالحة.")
+    return table
 
 
 def _check_name(name: str) -> None:
@@ -122,7 +136,7 @@ def _rewrite(
     )
     text = text.replace(f"kazmax-{token}-", f"kazmax-{name}-")
     text = text.replace(f"kazmax_{token}_", f"kazmax_{name}_")
-    text = re.sub(rf"(?<![A-Za-z0-9]){token}_", f"{name}_", text)
+    text = re.sub(rf"(?<![A-Za-z0-9_]){token}_", _table_prefix(prefix), text)
     text = re.sub(rf"(?<![A-Za-z0-9]){token}\.", prefix, text)
     text = re.sub(
         rf"(?<![A-Za-z0-9_-]){token}(?![A-Za-z0-9_-])",
@@ -170,12 +184,15 @@ def _taken() -> list[tuple[str, str, object]]:
 
 def _check_free(kind: str, name: str, prefix: str) -> None:
     """Refuse a copy whose id, prefix or table prefix another module owns."""
-    wanted = f"{name}.{kind}"
+    wanted = prefix + kind
+    # The package and the distribution are named for ``name``, whatever the prefix.
+    package = f"{name}.{kind}"
+    tables = _table_prefix(prefix)
     for module_id, where, manifest in _taken():
-        clash = [f"id {wanted}"] if module_id == wanted else []
+        clash = [f"id {module_id}"] if module_id in (wanted, package) else []
         for label, mine, theirs in (
             ("prefix", prefix, manifest.prefixes),
-            ("table prefix", f"{name}_", manifest.table_prefixes),
+            ("table prefix", tables, manifest.table_prefixes),
         ):
             clash += [
                 f"{label} {mine}" for owned in theirs
@@ -248,11 +265,22 @@ def _utf8_stdio() -> None:
         stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _environment_python() -> str:
+    """The interpreter of this checkout's environment, or the one running this script.
+
+    ``python`` on PATH can be another installation altogether.
+    """
+    for found in (_ROOT / ".venv" / "Scripts" / "python.exe", _ROOT / ".venv" / "bin" / "python"):
+        if found.is_file():
+            return str(found)
+    return sys.executable
+
+
 def _install_line(dest: Path) -> None:
     print(
         "Install with uv when python -m pip is missing. "
         "ثبّت بـ uv عندما لا توجد وحدة pip.\n"
-        f"  uv pip install --python python --no-deps {dest}"
+        f'  uv pip install --python "{_environment_python()}" --no-deps "{dest}"'
     )
 
 

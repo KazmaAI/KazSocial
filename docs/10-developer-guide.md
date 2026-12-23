@@ -82,7 +82,9 @@ python scripts/new_module.py --taken
 `river` is the platform name. `--title-ar` is required. The command
 refuses a title that has no Arabic letter. A network's prefix defaults to
 `river.`. A channel copy's prefix defaults to `riverch.`, so the two do not
-overlap. Every id you register must start with your prefix. The command
+overlap. The module id is the prefix and the kind (`riverch.channel`), and
+its tables start with the prefix too (`riverch_chats`); `--prefix` changes
+both. Every id you register must start with your prefix. The command
 copies the starter and replaces every sample name where it is a whole
 token: `PlacePort`, every class name that holds `Place` (such as
 `SimulatedPlaceNetwork`), `place_`, `place.`, and the bare word `place` in a
@@ -230,6 +232,20 @@ files. Then run `python -m kazmax.testing river.network` again.
 
 The entry point name is the module id. For the network starter that id is
 `river.network`. It must match `id` in `module.toml`.
+
+**What the network starter carries that is only a sample.** Replace or delete
+each, and run the check after every deletion:
+
+- the profile's notices: they cite `example.com` and a made-up date. Write the
+  platform's page and the day you read it;
+- `checks.py`, `http_call.py` and `simulator.py`: code the guide quotes. The
+  adapter imports only `checks.py`;
+- `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql` and the
+  option `place.table.notes`: a stored table of your own. A module that stores
+  no content needs none of them;
+- `place.private_note` and its option: only for a network with private
+  messages. A public-only network removes it here and in its migration;
+- `fixtures.py`: the values the check uses, yours to rewrite.
 
 ### Ids, the manifest, and kinds
 
@@ -655,6 +671,46 @@ and `runtime.host.close_webhook(ctx, account_id)` takes one off. The address is
 closed with its last account. A lost key is replaced by a new `open_webhook`,
 then `join_webhook` for the others.
 
+**Registering the address with the platform** has no port method, no permit
+and no journal entry in KazmaX. An operator pastes the URL into the platform's
+console. If the platform takes it only through an API call, the operator makes
+that call once, outside KazmaX. Do not make it from an adapter.
+
+**A webhook network, end to end.** This runs as printed, with `runtime` from
+`build_runtime` (your adapter's HTTP under `module_config`), `vault` its secret
+store, and `headers` and `body` as the platform sent them.
+`examples/line/tests/test_runtime.py` executes it over the LINE example.
+
+```python webhook-example
+async def connect_and_receive(
+    runtime, vault, ctx, workspace_id, destination, channel_secret, headers, body,
+):
+    """A LINE account from its console values to one stored delivery."""
+    from datetime import datetime, timezone
+
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId, ReplyWindow,
+    )
+    from kazmax.modules.security.ports import SecretValue
+
+    secret = await vault.put(
+        ctx, f"line-secret-{destination}", SecretValue(channel_secret), purpose="network")
+    account = ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=workspace_id,
+        network=NetworkId("line.network"),
+        external_id=destination,          # the account id the platform puts in the body
+        handle="example", status=AccountStatus.CONNECTED,
+        connected_at=datetime.now(timezone.utc),
+        reply_window=ReplyWindow.TIMED,   # NONE when the platform has no window
+        webhook_secret_ref=secret.id,     # the vault id, never the secret
+    )
+    await runtime.store.save_account(ctx, account)
+    key = await runtime.host.open_webhook(ctx, account.id)  # give the platform the URL with it
+    reply = await runtime.host.receive_webhook(key, "POST", {}, headers, body)
+    return account.id, reply.status
+```
+
 **What it answers.** 200: taken, or a challenge answered. 401: an unknown key, a
 closed address, a bad signature, or a challenge nobody answers; they look the
 same. 503: the platform should deliver again. A GET or an empty body is a
@@ -693,7 +749,10 @@ In `send_private` your adapter gets `content.template_id`. Declare
 `runtime_needs = {"store": ("template_name",)}` and call
 `await self.config["store"].template_name(ctx, account_id, content.template_id)`:
 it returns `name` and `language`, or None when the template is no longer
-approved, and then raise `RefusedBeforeEffect`.
+approved, and then raise `RefusedBeforeEffect`. The check lends
+`template_name` and calls a wired `send_private` once with an approved template
+and once with one that returns None: the first must finish, and the second must
+send nothing.
 
 **Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
 interaction in `receive`. At a send that answers that message,
@@ -825,8 +884,9 @@ false, a timestamp, `'{}'`, or the word `check`. A column with a real
 constraint (`state text not null check (state in ('open', 'closed'))`)
 refuses that word. Ship `fixtures.py` beside the package with
 `ROWS = {"<table>": {"<column>": <value>}}`; the check uses those values for
-the insert, the row-security probe and the deletion proof. ROWS supplies
-values only: it never exempts a text column from the deletion proof. The
+the insert, the row-security probe and the deletion proof. A value is a `str`,
+`int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `UUID` or `None`. ROWS
+supplies values only: it never exempts a text column from the deletion proof. The
 proof reads the database catalogue, and a text column is not a content copy
 only when the database itself limits it to a closed set: an enum type or a
 CHECK of literals. A foreign key does not. `id` and `external_id` are ids,
@@ -854,9 +914,16 @@ and the network starter in
 [templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
 The keys are the same for a network: `secret`, `body` (bytes) and `headers`
 are required; `timestamp` or `no_timestamp`; and optionally `wrong_secret`,
-`no_body_binding` and `external_id`. Before each call the check puts the
-fixture's secret in `config["secret"]` and, when there is a timestamp, the
-clock in `config["now"]`: read both from the config, not from a module global.
+`no_body_binding` and `external_id`. A wired webhook network also needs
+`external_id` and `external_account_id`: the item and the account its body
+names. The check puts two accounts on one address and sends the fixture through
+`receive_webhook`: the item must be stored for the named account, and must not
+be when only the other account's secret signed it. The check gives the fixture's secret as
+the runtime does and never in the settings: a network reads it with
+`webhook_secret(self.config)`, a staff channel gets it as the `secret`
+argument. `config["secret"]` holds a value no account has during the check.
+When there is a timestamp the check puts the clock in `config["now"]`: read it
+from the config, not from a module global.
 Built-in wired verifiers are proved the same way. Telegram's fixture is
 `kazmax.modules.channels.telegram.fixtures`. The check asks for
 `SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream
@@ -945,6 +1012,17 @@ enters the journal only through
 `kazmax.modules.effects.ports`: `done` happened, `refused` did not, and
 `unknown` still cannot tell and is never a reason to send again. The action
 does not build a permit. It checks the one KazmaX passed with `Permit.allows`:
+
+`permit.action` is the action id that was dispatched. An adapter method bound to
+your own action and to a shared one (`place.reply` and `conversations.reply`)
+receives a permit for whichever ran, so accept each id you bind.
+
+An adapter sends the approved text and adds nothing to it: no signature, no
+disclosure line, no link. What a platform requires in every message belongs in
+the draft, where the reviewer sees it before approving.
+
+A wired `reconcile` may answer `unknown` every time: that is the right answer
+for a platform with no way to look a send up. Never guess from the time passed.
 
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
@@ -1053,6 +1131,12 @@ is wired. A profile that turns a network on records the platform's terms in
 both languages, with the date they were read and an `https://` page. The
 check can see that the page is well formed and that a date is written. It
 cannot prove the page is the platform's own. A person confirms that.
+
+**When the platform's terms cannot be read** (the page refuses, or needs a
+sign-in you do not have), say so in the profile's notice, in both languages,
+hold every action that depends on them (`HELD`), and do not publish the module.
+Never write them from memory. The check cannot tell a notice that says this
+from one that records a reading.
 
 ### Turning the module on
 
@@ -1338,8 +1422,9 @@ reads its own settings, and one another module declares with `shared=True` when
 your manifest requires that module. After the profile is applied, a member who holds
 `settings.manage` changes one of them with `profiles.settings.change`: a value
 outside your declaration, or looser than the profile sets, is refused. A value with no declared type and no bound
-is a token, `[A-Za-z0-9_.]+`, so it holds no spaces. `check` may await this
-reader, the one read it makes; it still calls no outside service.
+is a token, `[A-Za-z0-9_.]+`, so it holds no spaces. `check`, the floor
+method, may await this reader, and may read what your own tables and the store
+already hold; it calls no outside service.
 
 A limit the organisation may lower is a setting with the platform's number as
 its `maximum` and its `default`. The starter declares `place.reply.max_chars`
@@ -1419,7 +1504,9 @@ dict of the config keys only your module needs, such as
 client that opens no socket and answers status 200), `base_url`
 (`http://127.0.0.1`), `allow_private` (true), `now` (1700000000),
 `timeout_s` (10.0) and `settings` (the stand-in reader). It never replaces
-those with yours. When it runs your methods the check uses your module's
+those with yours, with one exception: an `http` from your `for_check`, such
+as your simulator, takes the client's place, and its requests are counted the
+same way, so it must be an object whose `request` can be wrapped. When it runs your methods the check uses your module's
 `for_check` keys and no other module's; start your keys with your module's
 prefix. It counts the requests made through them too. `build_runtime` does not call `for_check`: at run time your adapter's
 own keys come from `module_config`, and the runtime services you declare
@@ -1431,15 +1518,24 @@ check. Each key your `for_check` does not supply is stood in:
 - `database`: stores nothing. A statement on a table named in `fixtures.ROWS`
   finds that row; any other finds nothing. Declare every column your statement
   asks for: a row that lacks one is not found, as no real row lacks one.
-- `secrets`: every reference resolves to one made-up value.
+- `secrets`: every reference resolves to one made-up value. `put`, `rotate`,
+  `delete`, `destroy_version`, `seal_value` and `open_value` work too, so a
+  token renewal runs; a value put or rotated is what resolves afterwards.
 - `store`, `journal`, `flows`: only the calls your `runtime_needs` declares.
-  The account's `external_id` is `harbour-account`.
+  `get_account`, `get_interaction` and `get_person` answer whole records of
+  their port types, on your network.
 - `http`: status 200. Declare the answer your platform sends in `fixtures.py`:
 
 ```python
 ROWS = {"place_tokens": {"token_ref": "00000000-0000-7000-8000-0000000000aa"}}
 HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "headers": {}}
 ```
+
+A simulator that answers only for ids it knows must know the ids the check
+sends: the account is `harbour-account` (handle `harbour`), a person
+`person-harbour`, a conversation `thread-harbour`, a post `post-0` or `post-1`,
+and any other text argument is its own name followed by `-harbour`, for
+example `in_reply_to_external_id-harbour`.
 
 A port of your own is not lent: supply it from `for_check`.
 
@@ -1450,7 +1546,11 @@ config mapping: the `SecretStorePort` under the key the composition uses
 (`secrets` in the runtime proof) and the `HttpClientPort` under `http`. Your own
 table is read through the `DatabasePort` under the key `database`. Parse
 the reference, `await store.resolve(ctx, ref)`, then call `reveal` on the
-value. Send the string only in the header.
+value. Send the string only in the header. Where a platform takes the token in
+the URL path, know what is masked: the pinned client masks a path segment that
+begins `/bot` (`/bot<token>`), and drops the query and any user info from the
+URLs it logs. A token in any other place in a path is logged as it is. Do not
+publish a module that would put one there.
 
 Three names look alike. `store.resolve(ctx, ref)` is the only way an adapter
 reads a secret; the store has no `reveal`. `value.reveal()` is a method of the
@@ -1459,10 +1559,31 @@ the secret store: it belongs to the small object the database adapter reads
 its own connection string from, before there is a database to hold a vault.
 An adapter never calls it.
 
+**SQL from your adapter.** Run it through the `DatabasePort` in
+`config["database"]`. The session is scoped to the organisation in `ctx`.
+Parameters are `%s`, never text joined into the statement, and a row is a
+`dict` by column name:
+
+```python
+async def work(session):
+    row = await session.fetch_one(
+        "select token_ref from place_tokens where account_id = %s", (account_id,))
+    return None if row is None else row["token_ref"]
+
+found = await self.config["database"].transaction(ctx, work)
+```
+
+A session also has `fetch_all` and `execute`, which returns the row count.
+
 **What `HttpClientPort.request` returns.** `OutboundResponse`: `status` (an
 int), `headers`, `body` (bytes), `peer_ip` and `elapsed_ms`. Read the
 `x-ratelimit-*` headers from it. A timeout raises `ConfigError`; catch it and
 return `Outcome.UNKNOWN`, never a retry.
+
+**A `ConfigError` is not a refusal.** An exception from a send other than
+`RefusedBeforeEffect` is recorded as `unknown`, and nothing retries it blindly.
+When you know nothing left the machine (a missing token, a value you cannot
+build a request from), raise `RefusedBeforeEffect` with a message and a `reason`.
 
 ```python runnable
 def demo_response() -> None:
@@ -1513,6 +1634,12 @@ is not a public action). `fetch_new` is not an action: leave it out. A table
 option and a pure helper stay out too. A staff channel lists its channel id
 and its public actions, and no table option.
 
+The check and `apply_profile` may answer that
+`conversations.approval.reply` (or `.publish`) "is not wired yet. Turning it on
+does not put it in force". That is about the option itself: whether a public
+reply waits for a person is `governor.public_approval`. Keep the id in
+`options_on`, because it is what lets the shared action be sent.
+
 **`start_connect` and `finish_connect`.** "Until" is a gate, not a ban. Keep
 both `NotWired` before the platform's page is read; once it states the
 parameters, wire them with those parameters. A password is never a setting.
@@ -1548,10 +1675,23 @@ from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 flow = Flow(
     id=FlowId(new_id()), name="Answer private messages", status=FlowStatus.ACTIVE,
     trigger_id="flows.interaction", action_id="flows.send_private",
-    approval=FlowApproval.POLICY, network_id="place.network",
-    interaction_kind="place.message",
+    approval=FlowApproval.AUTOMATIC, network_id="place.network",
+    interaction_kind="place.private_note",
 )
 ```
+
+`AUTOMATIC` adds no rule of the flow's own: `governor.private_approval` still
+decides, and the starter's profile sets it to `required`. `FlowApproval.POLICY`
+names one approval policy: an active flow with it and no `approval_policy_id`
+is refused.
+
+`place.private_note` is the private kind the network starter declares, and the
+starter does not send privately yet. Add
+`("conversations.send_private", "send_private", "conversation")` to
+`ACTION_METHODS`, write and wire `send_private`, declare
+`private_messages=True` in `capabilities`, and put
+`conversations.approval.send_private` in your profile's `options_on`.
+[examples/line](../examples/line) is a complete private sender.
 
 **Where the words of a private message are.** In
 `conv_interactions.text`; keep no copy in a table of yours. Without a consent
@@ -1674,6 +1814,16 @@ to find your adapter, and a binding for the action it dispatches.
   adapter with that config: the database, the vault, the HTTP client, and
   whatever your adapter needs, such as a simulator. The host then calls
   `registry.network(<network id>)` and `registry.binding(...)`.
+
+Mark the option in `options.py`; a new option is a stub:
+
+```python
+from kazmax.kernel.options import Option, Status
+
+Option("place.reply", "place.network", B("Reply", "رد"),
+       "py:kazmax_place_network.adapters.network:PlaceNetwork.reply",
+       action="place.reply", status=Status.WIRED)
+```
 
 The network walkthrough wires `fetch_new` to the simulator and polls through
 `Host`: the adapter resolves the platform account id, and the cursor advances.
@@ -2425,19 +2575,33 @@ A press is a decision the desk stores. The worker resumes the waiting run,
 the governor permits, and the send runs. Nothing in your adapter tallies the
 decision or sends the reply.
 
-The example below starts from an empty database and the installed modules and
-reaches one approved, sent reply. It creates the account, the interaction and
-the draft through documented calls only, and it runs exactly as printed:
+The example below goes from an incoming message to one approved, sent reply.
+It is not the first run of an installation: it fails on a database that holds
+only the schema. These rows must be there already:
+
+- the organisation and its first member (`create_tenant`);
+- its profile, with the network, the staff channel and approval on
+  (`apply_profile`);
+- a workspace (`create_workspace`);
+- the reviewer: a member who may approve (`add_member`, `grant`);
+- an active staff connection with its secrets (`create_connection`);
+- the reviewer's chat linked to that connection (`issue_code`, then
+  `/link <code>`).
+
+[scripts/first_reply.py](../scripts/first_reply.py), printed under "From an
+empty database to one approved reply", makes all of them: start there the
+first time. The example creates the account, the interaction and the draft
+through documented calls only, and it runs exactly as printed:
 `tests/test_runtime_repair.py`
-(`test_the_composition_example_in_both_guides_runs`) executes it, with
-simulators for the network and the staff channel.
+(`test_the_composition_example_in_both_guides_runs`) executes it over those
+rows, with simulators for the network and the staff channel.
 
 ```python runtime
 async def demo(
     database, registries, modules, secrets, models, registry,
     ctx, account, cursor, interaction, draft, version, press,
 ) -> None:
-    """From an empty database to one approved, sent reply."""
+    """From one incoming message to one approved, sent reply."""
     from kazmax.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
@@ -2480,6 +2644,18 @@ installed `kazmax` package and a Postgres with pgvector. It uses the built-in
 `x.network` with its in-memory simulator, the built-in Telegram channel
 against a stand-in on 127.0.0.1, and a stand-in for a local model.
 
+To have such a database on your own machine, with Docker (the password is for
+this throwaway server only):
+
+```text
+docker run -d --name kazmax-pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=local-only pgvector/pgvector:pg18
+docker exec kazmax-pg createdb -U postgres kazmax
+```
+
+The connection string is then
+`host=127.0.0.1 port=5432 dbname=kazmax user=postgres password=local-only`.
+`docker rm -f kazmax-pg` removes it.
+
 Put the owner's connection string in a file, in keyword form
 (`host=... port=... dbname=... user=... password=...`), and run
 `python first_reply.py owner.dsn`. It prints three lines: `linked`,
@@ -2512,6 +2688,14 @@ What the steps do, and what to change for a real installation:
    shared by every organisation, so the role may only read it: rows go into it
    by a migration, as the owner. The role has no right at all on `users` and
    the sign-in tables; a module reaches a person through identity's calls.
+
+   It refuses the role, and changes nothing, when the role would still reach
+   more than that: through another role it inherits from or may `SET ROLE`
+   to, by a grant to `public` or on a column, by owning any object, by a
+   default privilege on tables or schemas, with `CREATEROLE`, `REPLICATION` or
+   a predefined `pg_` role, with `CREATE` on a schema or the database, or
+   through a view or foreign table without `security_invoker`. Take that right
+   away, then call it again.
 3. **Database owner.** `PostgresTenantStore.create_tenant`, on the owner's
    connection, creates the organisation, its built-in roles and its first
    member, who holds the `owner` role, in one transaction. Under any other role

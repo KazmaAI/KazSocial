@@ -14,10 +14,12 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 import sys
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -169,7 +171,8 @@ class World:
         ))
 
         key_file.write_bytes(secrets.token_bytes(32))
-        vault = BuiltinVault({"database": database, "master_key_path": str(key_file)})
+        vault = self.vault = BuiltinVault(
+            {"database": database, "master_key_path": str(key_file)})
 
         async def put(name: str, value: str, purpose: str):
             return await vault.put(ctx, name, SecretValue(value), purpose=purpose)
@@ -496,5 +499,32 @@ def test_a_rejected_reply_token_goes_on_as_one_push(loop, world) -> None:
         assert body(second)["to"] == "Ueleven" and "replyToken" not in body(second)
         assert body(second)["messages"] == body(first)["messages"]
         assert world.sim.accepted[accepted:] == ["Ueleven"]
+
+    loop.run(scenario())
+
+
+def test_the_guides_webhook_example_runs_as_printed(loop, world) -> None:
+    """Last: it adds a third account. Both guides print the same block."""
+    docs = Path(__file__).resolve().parents[3] / "docs"
+    printed = [
+        re.findall(r"```python webhook-example\n(.*?)```",
+                   (docs / name).read_text(encoding="utf-8"), re.DOTALL)
+        for name in ("10-developer-guide.md", "10-developer-guide.ar.md")
+    ]
+    assert len(printed[0]) == 1 and printed[0] == printed[1]
+    names: dict = {}
+    exec(printed[0][0], names)  # noqa: S102 - the guide's own block, as printed
+
+    async def scenario() -> None:
+        destination, signing = "Umadeupbot3", "made-up-channel-secret-3"
+        headers, sent = world.sim.webhook(
+            line.message("A made-up question.", now_ms(), 90, user="Uexample"),
+            destination=destination, secret=signing)
+        account_id, status = await names["connect_and_receive"](
+            world.runtime, world.vault, world.ctx, world.ctx.workspace_id,
+            destination, signing, headers, sent)
+        assert status == 200
+        assert await world.runtime.store.interaction_by_external_id(
+            world.ctx, account_id, "made-up-message-90") is not None
 
     loop.run(scenario())

@@ -75,7 +75,9 @@ python scripts/new_module.py --taken
 
 `river` اسم المنصة. `--title-ar` لازم. الأمر يرفض عنوانا بلا حرف عربي.
 بادئة الشبكة في الأصل `river.`. وبادئة نسخة القناة في الأصل `riverch.`،
-فلا تتداخلان. كل معرّف تسجّله يبدأ ببادئتك. الأمر ينسخ
+فلا تتداخلان. ومعرّف الوحدة هو البادئة والنوع (`riverch.channel`)، وجداولها
+تبدأ بالبادئة أيضا (`riverch_chats`)؛ و `--prefix` يغير الاثنين. كل معرّف
+تسجّله يبدأ ببادئتك. الأمر ينسخ
 القالب ويستبدل كل اسم عينة حين يكون رمزا كاملا: `PlacePort`، وكل اسم صنف
 يحوي `Place` (مثل `SimulatedPlaceNetwork`)، و `place_`، و `place.`، والكلمة
 `place` وحدها في مضيف أو مسار. والكلمة الأطول التي تحويه فقط، مثل
@@ -207,6 +209,20 @@ python -m venv .clean
 
 اسم المدخل هو معرّف الوحدة. في قالب الشبكة هذا المعرّف `river.network`.
 يجب أن يطابق `id` في `module.toml`.
+
+**ما يحمله قالب الشبكة وهو عينة فقط.** استبدل كلا منها أو احذفه، وشغل الفحص
+بعد كل حذف:
+
+- تنبيهات ملف التعريف: تحيل إلى `example.com` وتاريخ مختلق. اكتب صفحة المنصة
+  واليوم الذي قرأتها فيه؛
+- `checks.py` و `http_call.py` و `simulator.py`: شيفرة يقتبسها الدليل. والمحول
+  لا يستورد إلا `checks.py`؛
+- `ports.py` (`PlacePort`) و `read_note` و `migrations/0001_notes.sql` والخيار
+  `place.table.notes`: جدول مخزن خاص بك. الوحدة التي لا تخزن محتوى لا تحتاج
+  شيئا منها؛
+- `place.private_note` وخياره: لشبكة فيها رسائل خاصة فقط. والشبكة العلنية وحدها
+  تزيله هنا وفي ترحيلها؛
+- `fixtures.py`: القيم التي يستعملها الفحص، تعيد كتابتها.
 
 ### المعرّفات والبيان والأنواع
 
@@ -587,6 +603,45 @@ async def network_webhook(runtime, key, method, query, headers, body):
 آخر حساب فيه. والمفتاح المفقود يُستبدل بـ `open_webhook` جديد ثم `join_webhook`
 للبقية.
 
+**تسجيل العنوان لدى المنصة** ليس له في KazmaX طريقة منفذ ولا تصريح ولا قيد في
+السجل. يلصق مشغل الرابط في لوحة المنصة. وإن لم تقبله المنصة إلا بنداء API
+فيجريه المشغل مرة واحدة خارج KazmaX. لا تجره من محول.
+
+**شبكة ويب هوك من أولها إلى آخرها.** يعمل هذا كما هو مطبوع، و `runtime` من
+`build_runtime` (وعميل HTTP لمحولك تحت `module_config`)، و `vault` مخزن أسراره،
+و `headers` و `body` كما أرسلتهما المنصة.
+`examples/line/tests/test_runtime.py` ينفذه فوق مثال LINE.
+
+```python webhook-example
+async def connect_and_receive(
+    runtime, vault, ctx, workspace_id, destination, channel_secret, headers, body,
+):
+    """A LINE account from its console values to one stored delivery."""
+    from datetime import datetime, timezone
+
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId, ReplyWindow,
+    )
+    from kazmax.modules.security.ports import SecretValue
+
+    secret = await vault.put(
+        ctx, f"line-secret-{destination}", SecretValue(channel_secret), purpose="network")
+    account = ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=workspace_id,
+        network=NetworkId("line.network"),
+        external_id=destination,          # the account id the platform puts in the body
+        handle="example", status=AccountStatus.CONNECTED,
+        connected_at=datetime.now(timezone.utc),
+        reply_window=ReplyWindow.TIMED,   # NONE when the platform has no window
+        webhook_secret_ref=secret.id,     # the vault id, never the secret
+    )
+    await runtime.store.save_account(ctx, account)
+    key = await runtime.host.open_webhook(ctx, account.id)  # give the platform the URL with it
+    reply = await runtime.host.receive_webhook(key, "POST", {}, headers, body)
+    return account.id, reply.status
+```
+
 **ما يجيب به.** 200: أُخذ التسليم أو أُجيب التحدي. 401: مفتاح مجهول أو عنوان
 مغلق أو توقيع خاطئ أو تحد لا يجيبه أحد؛ وكلها تبدو سواء. 503: على المنصة أن
 تعيد التسليم. طلب GET أو متن فارغ هو تحدٍّ: يذهب إلى `accept_challenge`، وما
@@ -621,7 +676,9 @@ None إن كان فارغا أو لم يطابق. ليس إعدادا ولا ق�
 `runtime_needs = {"store": ("template_name",)}` ونادِ
 `await self.config["store"].template_name(ctx, account_id, content.template_id)`:
 تعيد `name` و`language`، أو None إن لم يعد القالب معتمدا، وحينها ارمِ
-`RefusedBeforeEffect`.
+`RefusedBeforeEffect`. ويعير الفحص `template_name` وينادي `send_private`
+الموصولة مرة بقالب معتمد ومرة بقالب ترجع له None: يجب أن تكتمل الأولى، وألا
+ترسل الثانية شيئا.
 
 **رموز الرد.** عيّن `reply_token` و`reply_token_expires_at` على التفاعل في
 `receive`. عند الإرسال الذي يرد على تلك الرسالة تكون `content.reply_token.state`
@@ -752,7 +809,9 @@ if __name__ == "guide_example":
 (`state text not null check (state in ('open', 'closed'))`)
 يرفض تلك الكلمة. أرفق `fixtures.py` بجانب الحزمة وفيه
 `ROWS = {"<table>": {"<column>": <value>}}`؛ يستخدم الفحص تلك القيم
-للإدراج وفحص أمن الصفوف وإثبات الحذف. ROWS يوفّر القيم فقط: لا يعفي أي عمود
+للإدراج وفحص أمن الصفوف وإثبات الحذف. القيمة `str` أو `int` أو `float` أو
+`Decimal` أو `bool` أو `date` أو `datetime` أو `UUID` أو `None`. ROWS يوفّر
+القيم فقط: لا يعفي أي عمود
 نصي من إثبات الحذف. يقرأ الإثبات فهرس قاعدة البيانات (catalogue)، وكل عمود
 نصي يُعدّ نسخة محتوى، إلا عمودا تحصره قاعدة البيانات نفسها في مجموعة مغلقة:
 نوع enum أو قيد CHECK بقائمة قيم حرفية. المفتاح الأجنبي لا يكفي. و `id` و
@@ -797,9 +856,15 @@ if __name__ == "guide_example":
 [templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
 المفاتيح هي نفسها للشبكة: `secret` و `body` (بايتات) و `headers` مطلوبة؛
 و `timestamp` أو `no_timestamp`؛ واختياريا `wrong_secret` و
-`no_body_binding` و `external_id`. وقبل كل نداء يضع الفحص سر المثال في
-`config["secret"]`، وإن وُجد وقت يضع الساعة في `config["now"]`: اقرأهما من
-الإعدادات، لا من متغير عام في الوحدة.
+`no_body_binding` و `external_id`. وتحتاج شبكة الويب هوك الموصولة أيضا
+`external_id` و `external_account_id`: العنصر والحساب اللذين يسميهما المتن.
+يضع الفحص حسابين على عنوان واحد ويرسل المثال عبر `receive_webhook`: يجب أن
+يُخزَّن العنصر للحساب المسمّى، وألا يُخزَّن حين يوقّعه سر الحساب الآخر وحده.
+ويعطي الفحص سر المثال كما يعطيه وقت التشغيل، لا في
+الإعدادات أبدا: الشبكة تقرأه بـ `webhook_secret(self.config)`، وقناة الموظفين
+تستلمه في الوسيط `secret`. وفي `config["secret"]` أثناء الفحص قيمة لا يملكها أي
+حساب. وإن وُجد وقت يضع الفحص الساعة في `config["now"]`: اقرأها من الإعدادات،
+لا من متغير عام في الوحدة.
 
 جدول المنظمة فيه `tenant_id uuid not null`، وأمن الصفوف مفعّل ومفروض،
 وسياسة واحدة على الإعداد kazmax.tenant_id. العينة هي
@@ -858,6 +923,17 @@ KazmaX ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن و
 `kazmax.modules.effects.ports`: `done` حدث، و`refused` لم يحدث، و`unknown`
 ما زال لا يستطيع الجزم ولا يكون سببا لإعادة الإرسال أبدا. الإجراء
 لا يبني إذنا. يفحص الإذن الذي مرّره KazmaX بـ `Permit.allows`:
+
+`permit.action` هو معرف الإجراء الذي أطلق. طريقة المحول المربوطة بإجرائك
+وبإجراء مشترك (`place.reply` و `conversations.reply`) تتلقى تصريحا لأيهما جرى،
+فاقبل كل معرف تربطه.
+
+يرسل المحول النص المعتمد ولا يضيف إليه شيئا: لا توقيعا ولا سطر إفصاح ولا
+رابطا. وما تشترطه المنصة في كل رسالة مكانه المسودة، حيث يراه المراجع قبل أن
+يعتمد.
+
+يجوز لـ `reconcile` الموصولة أن تجيب `unknown` كل مرة: هذا هو الجواب الصحيح
+لمنصة لا سبيل فيها للبحث عن إرسال. لا تخمن أبدا من الزمن المنقضي.
 
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
@@ -959,6 +1035,11 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 تاريخ القراءة وصفحة `https://`. الفحص يرى أن الصفحة سليمة وأن تاريخا مكتوب.
 لا يستطيع أن يثبت أن الصفحة للمنصة نفسها. شخص يؤكد ذلك. وقناة الموظفين تسمي
 معرّف القناة وإجراءاتها العلنية، ولا خيار جدول.
+
+**حين تتعذر قراءة شروط المنصة** (الصفحة ترفض، أو تحتاج دخولا ليس لك)، قل ذلك
+في تنبيه ملف التعريف باللغتين، واحجز كل إجراء يعتمد عليها (`HELD`)، ولا تنشر
+الوحدة. لا تكتبها من الذاكرة أبدا. ولا يميز الفحص تنبيها يقول هذا من تنبيه يسجل
+قراءة.
 
 ### تشغيل الوحدة
 
@@ -1224,8 +1305,9 @@ if __name__ == "guide_example":
 بقيمة `shared=True` عندما يتطلب بيان وحدتك تلك الوحدة. وبعد تطبيق الملف يغيّر
 عضو يحمل `settings.manage` واحدا منها بـ `profiles.settings.change`: وتُرفض
 قيمة خارج تصريحك أو أخف مما يضبطه الملف. القيمة التي لا نوع
-معلن لها ولا حد هي رمز `[A-Za-z0-9_.]+`، فلا تحمل مسافات. يجوز لـ `check` أن
-تنتظر هذا القارئ، وهي قراءتها الوحيدة؛ ولا تنادي خدمة خارجية.
+معلن لها ولا حد هي رمز `[A-Za-z0-9_.]+`، فلا تحمل مسافات. يجوز لـ `check`، طريقة
+القواعد، أن تنتظر هذا القارئ، وأن تقرأ ما تحمله جداولك والمخزن من قبل؛ ولا
+تنادي خدمة خارجية.
 
 الحد الذي يجوز للجهة خفضه إعداد يكون رقم المنصة فيه هو `maximum` و `default`.
 البادئة تعلن `place.reply.max_chars` وتنفّذه قبل أن ترسل:
@@ -1301,7 +1383,9 @@ if __name__ == "guide_example":
 `{"place.simulator": PlaceSimulator()}`. الفحص يقدم مسبقا `http` (عميل لا
 يفتح مقبسا ويجيب بالحالة 200)، و `base_url` (`http://127.0.0.1`)، و
 `allow_private` (true)، و `now` (1700000000)، و `timeout_s` (10.0)، و
-`settings` (القارئ البديل). ولا يستبدل أيا منها بما تقدمه. وحين يشغّل طرقك
+`settings` (القارئ البديل). ولا يستبدل أيا منها بما تقدمه، باستثناء واحد:
+`http` من `for_check` منك، مثل محاكيك، يحل محل العميل، وتعد طلباته بالطريقة
+نفسها، فيجب أن يكون كائنا يمكن لف `request` فيه. وحين يشغّل طرقك
 يستعمل الفحص مفاتيح `for_check` لوحدتك وحدها لا لأي وحدة أخرى؛ ابدأ مفاتيحك
 ببادئة وحدتك. ويعدّ الطلبات الخارجة عبرها أيضا. و `build_runtime` لا ينادي `for_check`: عند التشغيل تأتي
 مفاتيح محولك من `module_config`، وخدمات وقت التشغيل التي تعلنها تأتي من
@@ -1313,15 +1397,23 @@ if __name__ == "guide_example":
 - `database`: لا يخزن شيئا. الجملة على جدول مسمى في `fixtures.ROWS` تجد ذلك
   الصف، وغيرها لا يجد شيئا. صرّح بكل عمود تطلبه جملتك: الصف الذي ينقصه عمود
   لا يوجد، فلا صف حقيقي ينقصه عمود.
-- `secrets`: كل مرجع يحل إلى قيمة مختلقة واحدة.
+- `secrets`: كل مرجع يحل إلى قيمة مختلقة واحدة. وتعمل أيضا `put` و `rotate`
+  و `delete` و `destroy_version` و `seal_value` و `open_value`، فيجري تجديد
+  الرمز؛ والقيمة التي وضعت أو دورت هي ما يحل بعدها.
 - `store` و `journal` و `flows`: النداءات التي تعلنها `runtime_needs` منك فقط.
-  `external_id` للحساب هو `harbour-account`.
+  `get_account` و `get_interaction` و `get_person` تجيب بسجلات كاملة من أنواع
+  منافذها، على شبكتك.
 - `http`: الحالة 200. صرح في `fixtures.py` بالجواب الذي ترسله منصتك:
 
 ```python
 ROWS = {"place_tokens": {"token_ref": "00000000-0000-7000-8000-0000000000aa"}}
 HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "headers": {}}
 ```
+
+المحاكي الذي لا يجيب إلا عن معرفات يعرفها يجب أن يعرف ما يرسله الفحص:
+الحساب `harbour-account` (المعرف الظاهر `harbour`)، والشخص `person-harbour`،
+والمحادثة `thread-harbour`، والمنشور `post-0` أو `post-1`، وكل وسيطة نصية أخرى
+هي اسمها متبوعا بـ `-harbour`، مثل `in_reply_to_external_id-harbour`.
 
 منفذك الخاص لا يعار: قدمه من `for_check`.
 
@@ -1330,7 +1422,10 @@ HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "header
 المحوّل يُبنى بخريطة الإعداد: `SecretStorePort` تحت المفتاح الذي يستخدمه
 التركيب (`secrets` في إثبات وقت التشغيل) و `HttpClientPort` تحت `http`.
 وجدولك الخاص يُقرأ عبر `DatabasePort` تحت المفتاح `database`. حلّل المرجع، ثم `await store.resolve(ctx, ref)`، ثم ناد `reveal` على القيمة.
-أرسل النص في الرأس فقط.
+أرسل النص في الرأس فقط. وحين تأخذ المنصة الرمز في مسار الرابط فاعرف ما
+يحجب: العميل المثبت يحجب مقطع المسار الذي يبدأ بـ `/bot` (`/bot<token>`)،
+ويسقط الاستعلام وبيانات المستخدم من الروابط التي يسجلها. والرمز في أي موضع آخر
+من المسار يسجل كما هو. لا تنشر وحدة تضعه هناك.
 
 ثلاثة أسماء متشابهة. `store.resolve(ctx, ref)` هي الطريقة الوحيدة التي يقرأ
 بها المحول سرا؛ ليس للمخزن `reveal`. و `value.reveal()` طريقة على
@@ -1338,10 +1433,30 @@ HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "header
 مخزن الأسرار: هي للكائن الصغير الذي يقرأ منه محول قاعدة البيانات نص اتصاله،
 قبل أن توجد قاعدة بيانات تحمل خزنة. والمحول لا يناديها أبدا.
 
+**SQL من محولك.** شغله عبر `DatabasePort` في `config["database"]`. الجلسة
+محصورة بالجهة التي في `ctx`. الوسائط `%s`، لا نص يلصق بالجملة، والصف `dict`
+بأسماء الأعمدة:
+
+```python
+async def work(session):
+    row = await session.fetch_one(
+        "select token_ref from place_tokens where account_id = %s", (account_id,))
+    return None if row is None else row["token_ref"]
+
+found = await self.config["database"].transaction(ctx, work)
+```
+
+وللجلسة أيضا `fetch_all` و `execute` التي ترجع عدد الصفوف.
+
 **ماذا ترجع `HttpClientPort.request`.** `OutboundResponse`: `status` (عدد
 صحيح)، و `headers`، و `body` (بايتات)، و `peer_ip`، و `elapsed_ms`. اقرأ
 رؤوس `x-ratelimit-*` منها. المهلة ترفع `ConfigError`؛ أمسكها وأرجع
 `Outcome.UNKNOWN`، لا إعادة.
+
+**`ConfigError` ليس رفضا.** كل استثناء من الإرسال غير `RefusedBeforeEffect`
+يسجل `unknown`، ولا شيء يعيده على غير هدى. حين تعرف أن شيئا لم يغادر الجهاز
+(رمز مفقود، أو قيمة لا يبنى منها طلب) ارفع
+`RefusedBeforeEffect` برسالة و `reason`.
 
 ```python runnable
 def demo_response() -> None:
@@ -1391,6 +1506,12 @@ if __name__ == "guide_example":
 الجدول والمساعد الخالص يبقيان خارجا أيضا. قناة الموظفين تذكر معرّف قناتها
 وإجراءاتها العلنية، ولا خيار جدول.
 
+قد يجيب الفحص و `apply_profile` بأن
+`conversations.approval.reply` (أو `.publish`) "غير موصول بعد. تشغيله لا يجعله
+نافذا". هذا عن الخيار نفسه: أما انتظار الرد العلني لشخص فيقرره
+`governor.public_approval`. أبق المعرف في `options_on`، فهو ما يجيز إرسال
+الإجراء المشترك.
+
 **`start_connect` و `finish_connect`.** «حتى» بوابة، لا منع. أبق كليهما
 `NotWired` قبل قراءة صفحة المنصة؛ وعندما تذكر المعاملات، وصّلهما بها. كلمة
 المرور ليست إعدادا أبدا.
@@ -1424,10 +1545,21 @@ from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 flow = Flow(
     id=FlowId(new_id()), name="Answer private messages", status=FlowStatus.ACTIVE,
     trigger_id="flows.interaction", action_id="flows.send_private",
-    approval=FlowApproval.POLICY, network_id="place.network",
-    interaction_kind="place.message",
+    approval=FlowApproval.AUTOMATIC, network_id="place.network",
+    interaction_kind="place.private_note",
 )
 ```
+
+`AUTOMATIC` لا يضيف قاعدة خاصة بالتدفق: يبقى القرار لـ
+`governor.private_approval`، وملف القالب يضبطه على `required`. و
+`FlowApproval.POLICY` يسمي سياسة اعتماد واحدة: التدفق النشط بها وبلا
+`approval_policy_id` مرفوض.
+
+`place.private_note` هو النوع الخاص الذي يعلنه قالب الشبكة، والقالب لا يرسل
+خاصا بعد. أضف `("conversations.send_private", "send_private", "conversation")`
+إلى `ACTION_METHODS`، واكتب `send_private` وصلها، وأعلن `private_messages=True`
+في `capabilities`، وضع `conversations.approval.send_private` في `options_on`
+بملف التعريف. و [examples/line](../examples/line) مرسل خاص كامل.
 
 **أين كلمات الرسالة الخاصة.** في `conv_interactions.text`؛ لا تحفظ نسخة في
 جدول لك. بلا سجل موافقة تفرغ KazmaX ذلك العمود حين ينتهي عمل الاستقبال على
@@ -1539,6 +1671,16 @@ python -m kazmax.testing river.network
 - `build_registry(modules, registries, config)` ينشئ كل محوّل مثبّت بذلك
   الإعداد: قاعدة البيانات والخزنة وعميل HTTP وما يحتاجه محوّلك، مثل محاكي.
   ثم ينادي المضيف `registry.network(<network id>)` و `registry.binding(...)`.
+
+علم الخيار في `options.py`؛ الخيار الجديد غير موصول:
+
+```python
+from kazmax.kernel.options import Option, Status
+
+Option("place.reply", "place.network", B("Reply", "رد"),
+       "py:kazmax_place_network.adapters.network:PlaceNetwork.reply",
+       action="place.reply", status=Status.WIRED)
+```
 
 مثال الشبكة العملي يوصّل `fetch_new` بالمحاكي ويستقبل عبر `Host`: المحول يحل
 معرّف الحساب على المنصة، والمؤشر يتقدم.
@@ -2250,17 +2392,29 @@ class PlaceNetwork(Adapter, NetworkPort):
 الضغطة قرار يخزنه المكتب. العامل يستأنف التشغيل المنتظر، والحاكم يأذن، والإرسال
 يحدث. لا شيء في محولك يحسب القرار أو يرسل الرد.
 
-المثال التالي يبدأ من قاعدة بيانات فارغة والوحدات المثبتة ويصل إلى رد واحد معتمد
-ومرسل. ينشئ الحساب والتفاعل والمسودة بنداءات موثقة فقط، ويعمل كما هو مطبوع:
+المثال التالي يمضي من رسالة واردة إلى رد واحد معتمد ومرسل. وهو ليس أول تشغيل
+للتثبيت: يفشل على قاعدة بيانات ليس فيها إلا المخطط. يجب أن تكون هذه الصفوف
+موجودة من قبل:
+
+- الجهة وأول أعضائها (`create_tenant`)؛
+- ملف تعريفها، وفيه الشبكة وقناة الموظفين والاعتماد مشغلة (`apply_profile`)؛
+- مساحة عمل (`create_workspace`)؛
+- المراجع: عضو يحق له الاعتماد (`add_member` و `grant`)؛
+- اتصال موظفين نشط بأسراره (`create_connection`)؛
+- دردشة المراجع مربوطة بذلك الاتصال (`issue_code` ثم `/link <code>`).
+
+[scripts/first_reply.py](../scripts/first_reply.py)، المطبوع تحت عنوان "من قاعدة
+بيانات فارغة إلى رد واحد معتمد"، ينشئها كلها: ابدأ به أول مرة. وينشئ المثال
+الحساب والتفاعل والمسودة بنداءات موثقة فقط، ويعمل كما هو مطبوع:
 `tests/test_runtime_repair.py` (`test_the_composition_example_in_both_guides_runs`)
-ينفذه، مع محاكيات للشبكة وقناة الموظفين.
+ينفذه فوق تلك الصفوف، مع محاكيات للشبكة وقناة الموظفين.
 
 ```python runtime
 async def demo(
     database, registries, modules, secrets, models, registry,
     ctx, account, cursor, interaction, draft, version, press,
 ) -> None:
-    """From an empty database to one approved, sent reply."""
+    """From one incoming message to one approved, sent reply."""
     from kazmax.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
@@ -2299,6 +2453,18 @@ async def demo(
 المثبتة وإلى Postgres فيها pgvector. ويستخدم `x.network` المدمجة بمحاكيها في
 الذاكرة، وقناة Telegram المدمجة أمام بديل على 127.0.0.1، وبديلا لنموذج محلي.
 
+ولتحصل على قاعدة كهذه على جهازك بـ Docker (كلمة المرور لهذا الخادم المؤقت
+وحده):
+
+```text
+docker run -d --name kazmax-pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=local-only pgvector/pgvector:pg18
+docker exec kazmax-pg createdb -U postgres kazmax
+```
+
+ونص الاتصال عندئذ
+`host=127.0.0.1 port=5432 dbname=kazmax user=postgres password=local-only`.
+و `docker rm -f kazmax-pg` يزيله.
+
 ضع نص اتصال المالك في ملف، بصيغة الكلمات المفتاحية
 (`host=... port=... dbname=... user=... password=...`)، ثم شغّل
 `python first_reply.py owner.dsn`. يطبع ثلاثة أسطر: `linked` و
@@ -2328,6 +2494,13 @@ async def demo(
    `tenant_id` (من `global_tables` لوحدة) تشترك فيه كل الجهات، فلا يملك الدور
    إلا قراءته: تدخل صفوفه بترحيل، بصفة المالك. وليس للدور أي حق على `users`
    وجداول تسجيل الدخول؛ تصل الوحدة إلى الشخص عبر نداءات identity.
+
+   ويرفض الدور، ولا يغير شيئا، إذا بقي الدور يصل إلى أكثر من ذلك: عبر دور آخر
+   يرث منه أو يستطيع `SET ROLE` إليه، أو بمنح لـ `public` أو على عمود، أو
+   بملكية أي كائن، أو بصلاحية افتراضية على الجداول أو المخططات، أو بـ
+   `CREATEROLE` أو `REPLICATION` أو دور `pg_` مسبق التعريف، أو بـ `CREATE` على
+   مخطط أو على قاعدة البيانات، أو عبر عرض أو جدول أجنبي بلا `security_invoker`.
+   اسحب ذلك الحق ثم ناده من جديد.
 3. **مالك قاعدة البيانات.** `PostgresTenantStore.create_tenant`، على اتصال
    المالك، ينشئ الجهة وأدوارها المدمجة وأول أعضائها، وله دور `owner`، في معاملة
    واحدة. وترفض قاعدة البيانات أي دور آخر، ولا يقرأ ذلك الدور إلا الجهة

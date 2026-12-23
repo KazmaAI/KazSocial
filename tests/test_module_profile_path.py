@@ -222,6 +222,7 @@ def _webhook_report(starter, monkeypatch, *, sign: bool) -> list:
     from dataclasses import replace
 
     from kazmax.kernel.options import Status
+    from kazmax.modules.conversations.ports import webhook_secret
     from kazmax.options.gates import stub_problems
     from kazmax.testing.permits import _permit_for_check
 
@@ -234,7 +235,7 @@ def _webhook_report(starter, monkeypatch, *, sign: bool) -> list:
     wired[cls.option_id] = replace(wired[cls.option_id], status=Status.WIRED)
 
     async def verify_webhook(self, headers, body):
-        secret, when = self.config.get("secret", ""), headers.get("x-place-timestamp", "")
+        secret, when = webhook_secret(self.config), headers.get("x-place-timestamp", "")
         expected = hmac.new(secret.encode(), when.encode() + b"." + body, hashlib.sha256)
         fresh = abs(int(self.config.get("now", 0)) - int(when or 0)) < 300
         given = headers.get("x-place-signature", "")
