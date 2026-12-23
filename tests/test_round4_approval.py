@@ -494,3 +494,58 @@ def test_an_approved_reply_closes_when_its_approver_left_and_came_back(ready) ->
         assert "an approver left" in told
 
     run(scenario())
+
+
+# -- finding 9: a previous secret that cannot be read is not a destroyed one ----
+
+
+class _ShutForOne(AesGcmEnvelopeCipher):
+    """The real cipher, failing to open the second secret it is asked for.
+
+    The vault reads the current version first and the previous one second.
+    """
+
+    def __init__(self, config, then=None) -> None:
+        super().__init__(config)
+        self.opened = 0
+        self.then = then
+
+    async def open(self, ctx, sealed, *, aad):
+        self.opened += 1
+        if self.opened == 2:
+            if self.then is not None:
+                await self.then()
+            raise ConfigError("The sealed value could not be opened. تعذّر فتح القيمة المختومة.")
+        return await super().open(ctx, sealed, aad=aad)
+
+
+async def _rotated(ready):
+    ctx, _store = await inbound._org(ready)
+    vault = inbound._vault(ready)
+    ref = await vault.put(ctx, "hook", SecretValue("made-old"), purpose="webhook")
+    await vault.rotate(ctx, ref, SecretValue("made-new"))
+    return ctx, vault, ref
+
+
+def test_an_unreadable_previous_secret_is_not_left_out(ready) -> None:
+    async def scenario() -> None:
+        ctx, vault, ref = await _rotated(ready)
+        vault.config["cipher"] = _ShutForOne(vault.config)
+        with pytest.raises(ConfigError):
+            await vault.resolve_accepted(ctx, ref)
+
+    run(scenario())
+
+
+def test_a_previous_secret_destroyed_between_the_reads_is_left_out(ready) -> None:
+    async def scenario() -> None:
+        ctx, vault, ref = await _rotated(ready)
+
+        async def destroy() -> None:
+            await inbound._vault(ready).destroy_version(ctx, ref, 1)
+
+        vault.config["cipher"] = _ShutForOne(vault.config, destroy)
+        accepted = await vault.resolve_accepted(ctx, ref)
+        assert [value.reveal() for value in accepted] == ["made-new"]
+
+    run(scenario())
