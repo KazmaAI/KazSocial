@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -25,6 +26,7 @@ from kazmax.modules.conversations.ports import (
     DraftId,
     DraftState,
     DraftVersion,
+    EventEffect,
     IntakeBatch,
     IntakeClaim,
     IntakeCursor,
@@ -35,10 +37,16 @@ from kazmax.modules.conversations.ports import (
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
+    PlatformEvent,
     Publication,
     PublicationId,
     PublicationState,
+    NO_REPLY_TOKEN,
+    REPLY_TOKEN_MAX_AGE,
+    ReplyToken,
+    ReplyTokenState,
     ReplyWindow,
+    SealedReplyToken,
     ThreadStatus,
     Visibility,
 )
@@ -54,6 +62,8 @@ def _db(adapter: object):
 def _missing(what: str) -> ConfigError:
     return ConfigError(f"The {what} is not stored. غير مخزن: {what}.")
 
+
+logger = logging.getLogger(__name__)
 
 #: The most attempts one intake work row gets before it stays failed.
 _INTAKE_MAX_ATTEMPTS = 8
@@ -193,6 +203,7 @@ def _account(row: dict) -> ConnectedAccount:
         connected_at=row["connected_at"],
         display_name=str(row["display_name"] or ""),
         reply_window=ReplyWindow(str(row["reply_window"])),
+        webhook_secret_ref=row["webhook_secret_ref"],
     )
 
 
@@ -215,6 +226,7 @@ def _person(row: dict) -> NetworkPerson:
         restricted=bool(row["restricted"]),
         subject_key_hash=row["subject_key_hash"],
         deleted_on_network_at=row["deleted_on_network_at"],
+        blocked_us=bool(row["blocked_us"]),
     )
 
 
@@ -289,16 +301,19 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
     async def work(session):
         row = await session.fetch_one(
             "insert into conv_accounts (id, tenant_id, workspace_id, network, reply_window, "
-            "external_id, handle, display_name, status, connected_at) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "external_id, handle, display_name, status, connected_at, webhook_secret_ref) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, network, external_id) do update set "
             "handle = excluded.handle, display_name = excluded.display_name, "
-            "status = excluded.status, reply_window = excluded.reply_window "
+            "status = excluded.status, reply_window = excluded.reply_window, "
+            "webhook_secret_ref = "
+            "coalesce(excluded.webhook_secret_ref, conv_accounts.webhook_secret_ref) "
             "returning id",
             (
                 account.id, ctx.tenant_id, account.workspace_id, str(account.network),
                 account.reply_window.value, account.external_id, account.handle,
                 account.display_name, account.status.value, account.connected_at,
+                account.webhook_secret_ref,
             ),
         )
         return ConnectedAccountId(row["id"])
@@ -715,11 +730,186 @@ def _check_interaction(registries, account_id, account_network: str, item: Inter
     )
 
 
+async def _hold_ids(session, ctx, account_id, external_ids) -> None:
+    """One writer at a time for each message id, until this transaction ends.
+
+    A deletion and its message may arrive on two workers. Without this, each
+    could miss the other's uncommitted row and the words would stay. Taken in
+    one order, before any row is written.
+    """
+    for external in sorted(set(external_ids)):
+        await session.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"kazmax-intake:{ctx.tenant_id}:{account_id}:{external}",),
+        )
+
+
+async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | None) -> int:
+    """Record one content deletion; how many stored messages it cleared now.
+
+    The database's triggers clear the words and close what quotes them. The
+    time is the platform's, never later than the database's clock.
+    """
+    touched = await session.fetch_value(
+        "select count(*) from conv_interactions where tenant_id = %s and account_id = %s "
+        "and external_id = %s and deleted_on_network_at is null",
+        (ctx.tenant_id, account_id, external_id),
+    )
+    await session.execute(
+        "insert into conv_network_deletions "
+        "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
+        "values (%s, %s, %s, %s, 'content', 'deleted', least(%s::timestamptz, now())) "
+        "on conflict (tenant_id, account_id, external_id, subject) do update "
+        "set kind = 'deleted' where conv_network_deletions.kind <> 'deleted'",
+        (new_id(), ctx.tenant_id, account_id, external_id,
+         _time(at) or datetime.now(timezone.utc)),
+    )
+    return int(touched or 0)
+
+
+async def _delete_reported(session, ctx, account_id, events) -> list[str]:
+    """Write the reported deletions, in one order; the ids they name."""
+    deletions = sorted(
+        (_identifier(event.external_id)[0], event.occurred_at)
+        for event in events if event.effect is EventEffect.DELETES
+    )
+    for external, at in deletions:
+        await _tombstone(session, ctx, account_id, external, at)
+    return [external for external, _at in deletions]
+
+
+def _blocking(events) -> list[tuple[str, bool, datetime, PlatformEvent]]:
+    """The blocks and unblocks to apply, ordered by person.
+
+    One that names nobody is dropped. A block with no readable time counts as
+    now; an unblock with none clears nothing.
+    """
+    found = []
+    for event in events:
+        if event.effect not in (EventEffect.BLOCKS, EventEffect.UNBLOCKS):
+            continue
+        blocked = event.effect is EventEffect.BLOCKS
+        external, unreadable = _identifier(event.external_user_id)
+        at = _time(event.occurred_at)
+        if at is None and blocked:
+            at = datetime.now(timezone.utc)
+        if not external or at is None or (unreadable and not blocked):
+            logger.warning("A %s event could not be applied.", event.effect.value)
+            continue
+        found.append((external, blocked, at, event))
+    return sorted(found, key=lambda item: (item[0], item[2], item[1]))
+
+
+async def _apply_block(session, ctx, account_id, network: str, item) -> None:
+    """One block or unblock. The newer time wins; a block wins a tie.
+
+    A person not seen before is stored, so that a later message or an older
+    event does not undo this one.
+    """
+    external, blocked, at, event = item
+    await session.execute(
+        "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+        "handle, display_name, first_seen, last_seen) "
+        "values (%s, %s, %s, %s, %s, %s, %s, least(%s::timestamptz, now()), "
+        "least(%s::timestamptz, now())) "
+        "on conflict (tenant_id, account_id, external_user_id) do nothing",
+        (new_id(), ctx.tenant_id, account_id, network, external,
+         _label(event.handle) or external, _label(event.display_name), at, at),
+    )
+    older = "<=" if blocked else "<"
+    await session.execute(
+        "update conv_people set blocked_us = %s, "
+        "block_changed_at = least(%s::timestamptz, now()) "
+        "where tenant_id = %s and account_id = %s and external_user_id = %s "
+        f"and (block_changed_at is null or block_changed_at {older} "
+        "least(%s::timestamptz, now()))",
+        (blocked, at, ctx.tenant_id, account_id, external, at),
+    )
+
+
+async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ...]) -> None:
+    async def work(session):
+        network = await session.fetch_value(
+            "select network from conv_accounts where tenant_id = %s and id = %s for share",
+            (ctx.tenant_id, account_id),
+        )
+        if network is None:
+            raise _missing("account")
+        await _hold_ids(session, ctx, account_id, [
+            _identifier(event.external_id)[0]
+            for event in events if event.effect is EventEffect.DELETES
+        ])
+        await _delete_reported(session, ctx, account_id, events)
+        for item in _blocking(events):
+            await _apply_block(session, ctx, account_id, str(network), item)
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def mark_content_deleted(adapter, ctx, account_id, external_id: str, at: datetime) -> int:
+    external_id = _identifier(external_id)[0]
+
+    async def work(session):
+        await _hold_ids(session, ctx, account_id, (external_id,))
+        return await _tombstone(session, ctx, account_id, external_id, at)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def _keep_reply_token(session, ctx, account_id, interaction_id, token) -> None:
+    """The first token a message came with. A redelivery brings back no used one.
+
+    One that arrived expired is kept empty, so that the send can say so.
+    """
+    ends = _time(token.expires_at)
+    if ends is None:
+        return
+    await session.execute(
+        "insert into conv_reply_tokens "
+        "(id, tenant_id, account_id, interaction_id, state, sealed, expires_at) "
+        "select %s, %s, %s, %s, "
+        "case when %s::timestamptz > clock_timestamp() then 'held' else 'expired' end, "
+        "case when %s::timestamptz > clock_timestamp() then %s::bytea end, "
+        "least(%s::timestamptz, clock_timestamp() + %s::interval) "
+        "on conflict (tenant_id, interaction_id) do nothing",
+        (token.id, ctx.tenant_id, account_id, interaction_id, ends, ends, token.sealed,
+         ends, REPLY_TOKEN_MAX_AGE),
+    )
+
+
+async def take_reply_token(adapter, ctx, account_id, interaction_id, opener) -> ReplyToken:
+    async def work(session):
+        row = await session.fetch_one(
+            "select id, state, sealed, expires_at <= clock_timestamp() as ended "
+            "from conv_reply_tokens where tenant_id = %s and account_id = %s "
+            "and interaction_id = %s for update",
+            (ctx.tenant_id, account_id, interaction_id),
+        )
+        if row is None or row["state"] == "erased":
+            return NO_REPLY_TOKEN
+        if row["state"] == "used":
+            return ReplyToken(ReplyTokenState.SPENT)
+        if row["state"] == "held" and not row["ended"]:
+            value = await opener(row["id"], bytes(row["sealed"]))
+            after, found = "used", ReplyToken(ReplyTokenState.READY, value)
+        else:
+            after, found = "expired", ReplyToken(ReplyTokenState.EXPIRED)
+        await session.execute(
+            "update conv_reply_tokens set state = %s, sealed = null "
+            "where tenant_id = %s and id = %s and state = 'held'",
+            (after, ctx.tenant_id, row["id"]),
+        )
+        return found
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def advance_intake(
     adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
+    events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
 ):
-    """Store the people, threads, interactions, pending work and cursor.
+    """Store the events, people, threads, interactions, pending work and cursor.
 
     All of it is one transaction: a failure at any step stores none of it.
     Each interaction names the cursor's account, that account's network, the
@@ -760,19 +950,36 @@ async def advance_intake(
                 getattr(adapter, "registries", None), cursor.account_id,
                 account_network, item,
             )
+        await _hold_ids(session, ctx, cursor.account_id, (
+            *(_identifier(event.external_id)[0]
+              for event in events if event.effect is EventEffect.DELETES),
+            *(_identifier(item.external_id)[0] for item in interactions),
+        ))
+        await _delete_reported(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {
             found.id for found, bad in (*cleaned_people, *cleaned_threads) if bad
         }
-        person_ids = {
-            person.id: await _observe_person(session, ctx, person)
-            for person, _bad in sorted(cleaned_people, key=lambda pair: pair[0].external_user_id)
-        }
+        blocks = _blocking(events)
+        person_ids = {}
+        for external in sorted(
+            {person.external_user_id for person, _bad in cleaned_people}
+            | {item[0] for item in blocks}
+        ):
+            for person, _bad in cleaned_people:
+                if person.external_user_id == external:
+                    person_ids[person.id] = await _observe_person(session, ctx, person)
+            for item in blocks:
+                if item[0] == external:
+                    await _apply_block(
+                        session, ctx, cursor.account_id, account_network, item,
+                    )
         conversation_ids = {
             thread.id: await _upsert_conversation(session, ctx, thread)
             for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id)
         }
+        tokens = {token.interaction_id: token for token in reply_tokens}
         stored: list[InteractionId] = []
         immediate: bool | None = None
         for item in interactions:
@@ -801,7 +1008,7 @@ async def advance_intake(
                 ),
             )
             row = await session.fetch_one(
-                "select id from conv_interactions "
+                "select id, deleted_on_network_at from conv_interactions "
                 "where tenant_id = %s and account_id = %s and external_id = %s",
                 (ctx.tenant_id, item.account_id, item.external_id),
             )
@@ -809,15 +1016,20 @@ async def advance_intake(
                 raise _missing("interaction")
             found = InteractionId(row["id"])
             stored.append(found)
-            # An unreadable item is on record and nothing is drafted from it.
+            # An unreadable item is on record and nothing is drafted from it;
+            # nor from one the network deleted before it arrived.
+            status, reason = ("failed", "unreadable_item") if bad else ("pending", "")
+            if row["deleted_on_network_at"] is not None:
+                status, reason = "cancelled", "the content was deleted on its network"
+            elif not bad and item.id in tokens:
+                await _keep_reply_token(session, ctx, item.account_id, found, tokens[item.id])
             await session.execute(
                 "insert into conv_intake_work "
                 "(id, tenant_id, account_id, interaction_id, status, queued_at, last_error) "
                 "values (%s, %s, %s, %s, %s, clock_timestamp(), %s) "
                 "on conflict (tenant_id, interaction_id) do nothing",
                 (
-                    new_id(), ctx.tenant_id, item.account_id, found,
-                    "failed" if bad else "pending", "unreadable_item" if bad else "",
+                    new_id(), ctx.tenant_id, item.account_id, found, status, reason,
                 ),
             )
         await session.execute(
@@ -991,6 +1203,11 @@ async def clear_expired_private_text(adapter, ctx) -> int:
     async def work(session):
         found = await session.fetch_value(
             "select kazmax_clear_expired_private_text(%s)", (ctx.tenant_id,),
+        )
+        await session.execute(
+            "update conv_reply_tokens set state = 'expired', sealed = null "
+            "where tenant_id = %s and state = 'held' and expires_at <= clock_timestamp()",
+            (ctx.tenant_id,),
         )
         return int(found or 0)
 

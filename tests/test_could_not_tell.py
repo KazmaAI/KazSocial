@@ -591,6 +591,7 @@ rule_sql.quiet_hours<decide.check_quota|quiet_hours
 rule_sql.subject_policies<decide.check_subject|subject_policies
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
+store_sql._hold_ids<store_sql.advance_intake|?
 store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql._retained_private<store_sql.advance_intake|kazmax_private_text_max_age
 store_sql.advance_intake<host._keep|conv_accounts
@@ -697,6 +698,7 @@ rule_sql.subject_policies<decide.check_subject|subject_policies
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
 store_postgres.card_recipients<desk._links|channel_links
+store_sql._hold_ids<store_sql.advance_intake|?
 store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql.advance_intake<host._keep|conv_accounts
 store_sql.advance_intake<host._keep|conv_interactions

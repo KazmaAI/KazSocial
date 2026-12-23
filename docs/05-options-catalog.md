@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 67 | 6 | 61 |
+| conversations | 68 | 6 | 62 |
 | evals | 41 | 0 | 41 |
 | flows | 21 | 6 | 15 |
 | governor | 161 | 15 | 146 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2703** | **132** | **2571** |
+| **all** | **2704** | **132** | **2572** |
 
 ## core
 
@@ -2012,6 +2012,7 @@ calling it raises `NotWired`.
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.private_kinds` | Table: private interaction kinds | جدول: أنواع التفاعل الخاص | stub | `table:conv_private_kinds` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
+| `conversations.table.reply_tokens` | Table: reply tokens | جدول: رموز الرد | stub | `table:conv_reply_tokens` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
 | `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.archive` |
 | `conversations.thread.block` | Block a conversation | حظر محادثة | stub | `py:kazmax.modules.conversations.services.private:ThreadService.block` |
