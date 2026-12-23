@@ -549,3 +549,77 @@ def test_a_previous_secret_destroyed_between_the_reads_is_left_out(ready) -> Non
         assert [value.reveal() for value in accepted] == ["made-new"]
 
     run(scenario())
+
+
+# -- finding 10: a chat platform that is switched off ---------------------------
+
+
+def test_a_switched_off_platform_does_not_hold_the_others(ready) -> None:
+    from kazmax.composition import DeskDirectory
+
+    async def scenario() -> None:
+        world = await repair._card_world(ready)
+        tenant = repair._RESUME_TENANT
+        teams, secret = await repair._second_channel(ready, "channel.teams", "teams")
+        second = await repair._reviewer(ready, tenant, "second")
+        await repair._link_member(ready, second, teams, "teams-user", "chat-teams")
+        telegram = repair._PressCards(ready.vault, "chat-resume", "staff-resume", "hook-secret")
+        teams_app = repair._PressCards(ready.vault, "chat-teams", "teams-user", secret)
+        directory = DeskDirectory(
+            ready.app, world.store,
+            repair._Channels({"channel.telegram": telegram, "channel.teams": teams_app}),
+            world.governor._open_request, world.governor._mark_executed,
+            registries=ready.started.registries, effects=world.flows._effects,
+        )
+        case = await repair._waiting_card_run(ready, world, "off-1", "The wording.")
+        interaction = await world.store.get_interaction(world.ctx, case.interaction)
+        draft = await world.store.get_draft(world.ctx, case.draft)
+        version = (await world.store.versions(world.ctx, case.draft))[-1]
+
+        async def switch(option: str, on: bool) -> None:
+            await ready.migrator.execute(
+                f"select set_config('kazmax.tenant_id', '{tenant}', false);\n"
+                "delete from profile_options "
+                f"where tenant_id = '{tenant}' and option_id = '{option}';\n"
+                "insert into profile_options (id, tenant_id, option_id, enabled) values "
+                f"('{new_id()}', '{tenant}', '{option}', {str(on).lower()});\n"
+                "reset kazmax.tenant_id;")
+
+        async def open_it():
+            return await directory.open_request(world.ctx, interaction, draft, version)
+
+        async def send_it():
+            return await directory.send_card(
+                world.ctx, interaction, case.request, draft, version)
+
+        await switch("channel.telegram", False)
+        assert str((await directory.desk_for(world.ctx)).connection.id) == str(teams)
+        assert await open_it() == case.request
+        delivered = await send_it()
+        assert [item.outcome for item in delivered] == [Outcome.DONE]
+        assert telegram.cards == [] and len(teams_app.cards) == 1
+
+        # Nothing open: the same refusal as before, so the run waits.
+        await switch("channel.teams", False)
+        for call in (open_it, send_it):
+            with pytest.raises(PolicyRefused) as refused:
+                await call()
+            assert refused.value.policy_id == "channels.desk"
+
+        # Only the open desk has nobody to ask: not said as asked.
+        await switch("channel.teams", True)
+        await ready.migrator.execute(
+            f"update channel_links set revoked_at = now() where connection_id = '{teams}'")
+        with pytest.raises(PolicyRefused):
+            await send_it()
+
+        # A desk that cannot be read is not a desk that is off.
+        async def unread(ctx):
+            raise CouldNotTell("the connection")
+
+        directory.desks[str(world.connection)]._open = unread
+        for call in (open_it, send_it):
+            with pytest.raises(CouldNotTell):
+                await call()
+
+    run(scenario())
