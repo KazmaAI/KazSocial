@@ -16,6 +16,7 @@ from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
     AccountStatus,
+    FetchResult,
     IntakeCursor,
     IntakeReceive,
     Interaction,
@@ -380,5 +381,41 @@ def test_joins_and_closes_at_once_leave_no_account_without_a_route(ready) -> Non
             for name in names:
                 await world.host.close_webhook(world.ctx, world.accounts[name].id)
             assert await world.routes.list_routes(world.ctx) == []
+
+    run(body())
+
+
+# -- 12: an opt-out fetched while the account is being disabled ----------------
+
+
+@pytest.mark.parametrize("moment", ["during the fetch", "before the write"])
+def test_a_poll_disabled_meanwhile_still_honours_an_opt_out(ready, moment) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready, "polling")
+        items = (events._private("dm1", "stop"), inbound._message("m2", person="p2"))
+
+        async def disconnect():
+            await ready.migrator.execute(
+                f"update conv_accounts set status = 'disconnected' where id = '{world.account.id}'")
+
+        if moment == "during the fetch":
+            async def fetch_new(ctx, account_id, cursor):
+                await disconnect()
+                return FetchResult(interactions=items, cursor="next")
+
+            world.adapter.fetch_new = fetch_new
+        else:
+            world.adapter.items = items
+            advance = world.store.advance_intake
+
+            async def late(*args, **kwargs):
+                await disconnect()
+                return await advance(*args, **kwargs)
+
+            world.store.advance_intake = late
+        assert await world.host.poll(world.ctx, world.account.id) == 0
+        assert await events._tags(ready, world) == "never_reply"
+        assert await _all_text(ready, world) == ""
+        assert await world.store.intake_cursor(world.ctx, world.account.id, "intake") is None
 
     run(body())
