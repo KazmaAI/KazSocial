@@ -6,7 +6,9 @@ The organisation's ``governor.private_approval`` is read as
 
 from __future__ import annotations
 
+import tomllib
 from dataclasses import fields, replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -489,5 +491,68 @@ def test_an_approved_send_rerun_gives_the_adapter_the_same_id(ready) -> None:
         assert len(given) == 2 and given[0] == given[1]
         assert (await _run_of(world)).status.value == "done"
         assert await _journal(world) == f"{given[0]} 2"
+
+    run(scenario())
+
+
+# -- a new organisation, whose circuit admits whoever wrote -------------------
+
+
+def _starter_settings() -> dict:
+    """The governor settings the network starter's own profile declares."""
+    path = (
+        Path(__file__).resolve().parents[1] / "templates" / "network"
+        / "kazmax_place_network" / "profiles" / "place.profile.toml"
+    )
+    return tomllib.loads(path.read_text(encoding="utf-8"))["settings"]
+
+
+async def _store_settings(world, settings: dict) -> None:
+    for key, value in settings.items():
+        await world.ready.migrator.execute(
+            f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+            "insert into tenant_settings (id, tenant_id, key, value) values "
+            f"""('{new_id()}', '{world.tenant}', '{key}', '"{value}"') """
+            "on conflict (tenant_id, key) do update set value = excluded.value;\n"
+            "reset kazmax.tenant_id;"
+        )
+
+
+@pytest.mark.parametrize("profile", ["starter", "profiles.company"])
+def test_a_private_message_to_a_new_organisation_waits_for_a_person(
+    ready, monkeypatch, profile,
+) -> None:
+    """With an open circuit and an automatic flow, only the approval holds it."""
+    if profile == "profiles.company":
+        real = repair.apply_profile
+
+        def company(_personal, profiles, *rest):
+            real(profiles[profile], profiles, *rest)
+
+        monkeypatch.setattr(repair, "apply_profile", company)
+
+    async def scenario() -> None:
+        world = await repair._matrix_world(
+            ready, private=True, action=_SEND, label=f"neworg-{profile[-5:]}",
+        )
+        if profile == "starter":
+            declared = _starter_settings()
+            assert declared["governor.circuit.default"] == "open"
+            await _store_settings(world, declared)
+        else:
+            # The company profile keeps its own approvals; only the circuit opens.
+            await _store_settings(world, {"governor.circuit.default": "open"})
+        world.desk = _Desk(world)
+        world.flows._approvals = world.desk
+
+        await repair._route_automatic(world, "flows.send_private")
+        assert world.sender.sent == []
+        run_ = await _run_of(world)
+        assert run_.status.value == "waiting_for_approval"
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == [], "sent before anyone approved"
+
+        await _approve_and_resume(world)
+        assert len(world.sender.sent) == 1
 
     run(scenario())
