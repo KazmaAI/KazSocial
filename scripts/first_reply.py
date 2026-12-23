@@ -155,19 +155,19 @@ async def main(owner: str, key_file: Path) -> None:
     bot = await vault.put(ctx, "chat-bot-token", SecretValue(BOT_TOKEN), purpose="channel")
     hook = await vault.put(ctx, "chat-webhook", SecretValue(HOOK_SECRET), purpose="channel")
 
-    # 6. The runtime, and each adapter's own address. A real deployment puts the
-    #    platform's host here, such as https://api.telegram.org.
+    # 6. The runtime, and each adapter's own configuration. A real deployment
+    #    puts the platform's host here, such as https://api.telegram.org.
     http = PinnedHttpClient()
+    api = FakeX()
     runtime = build_runtime(RuntimeNeeds(
         database=database, registries=started.registries, modules=started.modules,
         secrets=vault, http=http, allow_private=True, idle_s=0.2,
         models=OllamaProvider({"base_url": stand, "model": "local", "http": http}),
+        module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
     ))
-    runtime.registry.channel("channel.telegram").config.update({"base_url": stand})
     network = runtime.registry.network("x.network")
-    api = FakeX()
     network.config.update({
-        "api": api, "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
+        "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
     })
 
     # 7. The staff connection, and the reviewer linked through it.

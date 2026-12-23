@@ -2053,8 +2053,19 @@ await runtime.stop()           # nothing stays open or claimed
 `http` defaults to the pinned HTTP client, and `registry` to an adapter
 registry built from the modules. `clock`, `allow_private` and `lease_s` are
 the worker's clock, the local-address flag for the adapters, and the claim
-lease. Passing `registry` lets you configure an adapter before the runtime is
-built.
+lease.
+
+`module_config` is each adapter's own configuration: `endpoint`, `base_url`,
+`secret`, `now`, `http`, and anything else your adapter reads. Its keys are a
+module id or a network or channel id, such as `"channel.telegram"`; the
+adapter id wins over the module id. A platform's real host address goes there,
+as `base_url` (or the key your adapter reads). An adapter gets the shared
+mapping (`database`, `http`, `secrets`, `allow_private`, `settings`) and its
+own entries only, so one module's secret never reaches another. A key that
+names no installed module or adapter is refused, and `settings` cannot be
+replaced. `build_registry(modules, registries, config,
+module_config=...)` takes the same mapping. Passing a built `registry` is the
+other way to configure an adapter; give one or the other, not both.
 
 You own the database, the HTTP client and the registries you pass in: close
 them when you are done. The runtime owns only the worker's task, and `stop`
@@ -2154,8 +2165,8 @@ What the steps do, and what to change for a real installation:
    temporary folder because its database is thrown away with it. A database
    connection string is not read through the vault: your own class answers
    `reveal_connection`.
-6. `build_runtime` builds the runtime. Each adapter has its own address in its
-   config: put the platform's real host there.
+6. `build_runtime` builds the runtime. `module_config` gives each adapter its
+   own configuration: put the platform's real host there.
 7. `runtime.connections.create_connection` stores the staff connection and
    returns its webhook key once. `desk.issue_code` gives a member a code; the
    member sends `/link <code>` to the bot, and `runtime.channels
@@ -2329,19 +2340,19 @@ async def main(owner: str, key_file: Path) -> None:
     bot = await vault.put(ctx, "chat-bot-token", SecretValue(BOT_TOKEN), purpose="channel")
     hook = await vault.put(ctx, "chat-webhook", SecretValue(HOOK_SECRET), purpose="channel")
 
-    # 6. The runtime, and each adapter's own address. A real deployment puts the
-    #    platform's host here, such as https://api.telegram.org.
+    # 6. The runtime, and each adapter's own configuration. A real deployment
+    #    puts the platform's host here, such as https://api.telegram.org.
     http = PinnedHttpClient()
+    api = FakeX()
     runtime = build_runtime(RuntimeNeeds(
         database=database, registries=started.registries, modules=started.modules,
         secrets=vault, http=http, allow_private=True, idle_s=0.2,
         models=OllamaProvider({"base_url": stand, "model": "local", "http": http}),
+        module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
     ))
-    runtime.registry.channel("channel.telegram").config.update({"base_url": stand})
     network = runtime.registry.network("x.network")
-    api = FakeX()
     network.config.update({
-        "api": api, "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
+        "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
     })
 
     # 7. The staff connection, and the reviewer linked through it.

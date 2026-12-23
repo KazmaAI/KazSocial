@@ -43,3 +43,15 @@ LINE module's record (`examples/line/STUCK.md` on branch `outside-line`).
 - networks.x and runtime: `x.network` needs `store`, `journal` and `flows`
   in its config, which exist only after `build_runtime`, so the script sets
   them on the built adapter.
+
+## 3. Each adapter's own configuration (STUCK 15)
+
+- `RuntimeNeeds.module_config` and `build_registry(..., module_config=)`: by
+  module id, or by network or channel id, which wins. Refused: a key that
+  names nothing installed, an entry that replaces `settings`, and
+  `module_config` given with a built `registry`. The shared mapping is as
+  before, so existing modules are unchanged.
+- Keys by adapter as well as module because the built-in chat adapters all
+  belong to the one module `channels`.
+- Not isolated: the module check still merges every module's `for_check` into
+  one mapping. It holds stand-ins only.

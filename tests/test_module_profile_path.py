@@ -80,3 +80,71 @@ def test_a_profile_that_admits_no_author_is_refused_and_names_the_setting(
         assert "governor.circuit.default" in text, text
     for text in (str(item), item.ar):
         assert circuit in text and f"{NAME}.profile" in text and "conversations.reply" in text
+
+
+def _built(module_config):
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+    from kazmax.modules.runtime.services.registry import build_registry
+
+    modules = find_modules()
+    return build_registry(
+        modules, registries_at_start(modules), {"http": "shared", "base_url": "shared-url"},
+        module_config=module_config,
+    )
+
+
+def test_each_adapter_gets_its_own_configuration_and_no_other() -> None:
+    registry = _built({
+        "channel.telegram": {"base_url": "https://chat.example", "secret": "made-up-one"},
+        "x.network": {"secret": "made-up-two", "api": "made-up-api"},
+    })
+    chat = registry.channel("channel.telegram").config
+    network = registry.network("x.network").config
+    assert chat["base_url"] == "https://chat.example" and chat["secret"] == "made-up-one"
+    assert "api" not in chat
+    assert network["secret"] == "made-up-two" and network["base_url"] == "shared-url"
+    assert chat["http"] == network["http"] == "shared"
+    other = registry.channel("channel.discord").config
+    assert "secret" not in other and "api" not in other and other["base_url"] == "shared-url"
+
+
+def test_a_module_id_configures_every_adapter_of_that_module_and_the_adapter_id_wins() -> None:
+    registry = _built({
+        "channels": {"timeout_s": 5, "base_url": "module-url"},
+        "channel.telegram": {"base_url": "adapter-url"},
+    })
+    assert registry.channel("channel.telegram").config["base_url"] == "adapter-url"
+    assert registry.channel("channel.telegram").config["timeout_s"] == 5
+    assert registry.channel("channel.discord").config["base_url"] == "module-url"
+    assert "timeout_s" not in registry.network("x.network").config
+
+
+@pytest.mark.parametrize("wrong", [
+    {"made.up": {"base_url": "x"}},
+    {"x.network": {"settings": object()}},
+])
+def test_a_configuration_that_reaches_nothing_or_replaces_the_settings_is_refused(wrong) -> None:
+    from kazmax.kernel.errors import ConfigError
+
+    with pytest.raises(ConfigError) as caught:
+        _built(wrong)
+    assert next(iter(wrong)) in str(caught.value)
+
+
+def test_build_runtime_takes_the_same_configuration_and_refuses_it_with_a_registry() -> None:
+    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazmax.kernel.errors import ConfigError
+    from kazmax.kernel.loader import find_modules
+    from kazmax.kernel.registry import registries_at_start
+
+    modules = find_modules()
+    needs = dict(
+        database=object(), registries=registries_at_start(modules), modules=modules,
+        models=object(), secrets=object(), http=object(),
+        module_config={"channel.telegram": {"base_url": "https://chat.example"}},
+    )
+    runtime = build_runtime(RuntimeNeeds(**needs))
+    assert runtime.registry.channel("channel.telegram").config["base_url"] == "https://chat.example"
+    with pytest.raises(ConfigError):
+        build_runtime(RuntimeNeeds(**needs, registry=runtime.registry))

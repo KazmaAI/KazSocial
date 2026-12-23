@@ -1913,7 +1913,18 @@ await runtime.stop()           # لا يبقى شيء مفتوحا أو محجو
 
 `http` افتراضيا عميل HTTP المثبت، و`registry` سجل محولات مبني من الوحدات.
 `clock` و`allow_private` و`lease_s` هي ساعة العامل وعلم العناوين المحلية
-للمحولات ومدة حجز المهمة. تمرير `registry` يتيح ضبط محول قبل بناء زمن التشغيل.
+للمحولات ومدة حجز المهمة.
+
+`module_config` إعدادات كل محول الخاصة: `endpoint` و `base_url` و `secret`
+و `now` و `http`، وكل ما يقرؤه محولك غيرها. مفاتيحه معرّف وحدة أو معرّف شبكة
+أو قناة، مثل `"channel.telegram"`؛ ومعرّف المحول يغلب معرّف الوحدة. وعنوان
+المضيف الحقيقي للمنصة يوضع هناك، باسم `base_url` (أو المفتاح الذي يقرؤه
+محولك). يحصل المحول على الإعدادات المشتركة (`database` و `http` و `secrets`
+و `allow_private` و `settings`) وعلى مدخلاته هو فقط، فلا يصل سر وحدة إلى
+أخرى أبدا. والمفتاح الذي لا يسمي وحدة أو محولا مثبتا يُرفض، ولا يمكن
+استبدال `settings`. و `build_registry(modules, registries, config,
+module_config=...)` يأخذ الخريطة نفسها. وتمرير `registry` مبني هو الطريقة
+الأخرى لضبط محول؛ أعط هذا أو ذاك، لا الاثنين.
 
 أنت تملك قاعدة البيانات وعميل HTTP والسجلات التي تمررها: أغلقها عندما تنتهي.
 وزمن التشغيل لا يملك إلا مهمة العامل، و`stop` ينهيها.
@@ -2001,8 +2012,8 @@ async def demo(
    في قاعدة البيانات ولا في المستودع. والسكربت ينشئ ملفا جديدا في مجلد مؤقت
    لأن قاعدة بياناته تُرمى معه. ونص اتصال قاعدة البيانات لا يُقرأ من الخزنة:
    صنفك أنت يجيب `reveal_connection`.
-6. `build_runtime` يبني وقت التشغيل. لكل محول عنوانه في إعداداته: ضع هناك مضيف
-   المنصة الحقيقي.
+6. `build_runtime` يبني وقت التشغيل. `module_config` يعطي كل محول إعداداته
+   الخاصة: ضع هناك مضيف المنصة الحقيقي.
 7. `runtime.connections.create_connection` يحفظ اتصال الموظفين ويرجع مفتاح
    خطاف الويب مرة واحدة. `desk.issue_code` يعطي العضو رمزا؛ يرسل العضو
    `/link <code>` إلى البوت، و `runtime.channels.receive_webhook` يستلم تلك
@@ -2175,19 +2186,19 @@ async def main(owner: str, key_file: Path) -> None:
     bot = await vault.put(ctx, "chat-bot-token", SecretValue(BOT_TOKEN), purpose="channel")
     hook = await vault.put(ctx, "chat-webhook", SecretValue(HOOK_SECRET), purpose="channel")
 
-    # 6. The runtime, and each adapter's own address. A real deployment puts the
-    #    platform's host here, such as https://api.telegram.org.
+    # 6. The runtime, and each adapter's own configuration. A real deployment
+    #    puts the platform's host here, such as https://api.telegram.org.
     http = PinnedHttpClient()
+    api = FakeX()
     runtime = build_runtime(RuntimeNeeds(
         database=database, registries=started.registries, modules=started.modules,
         secrets=vault, http=http, allow_private=True, idle_s=0.2,
         models=OllamaProvider({"base_url": stand, "model": "local", "http": http}),
+        module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
     ))
-    runtime.registry.channel("channel.telegram").config.update({"base_url": stand})
     network = runtime.registry.network("x.network")
-    api = FakeX()
     network.config.update({
-        "api": api, "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
+        "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
     })
 
     # 7. The staff connection, and the reviewer linked through it.
