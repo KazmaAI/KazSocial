@@ -62,6 +62,7 @@ task, and ``stop`` ends it. A start that fails leaves nothing running.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -151,6 +152,56 @@ def _lend(registry, registries, services: Mapping[str, object]) -> None:
             current = adapter.config.get(name)
             if current is None or isinstance(current, _Lent):
                 adapter.config[name] = _Lent(services[name], tuple(calls))
+
+
+_ROLE_NAME = re.compile(r"(?!pg_)[a-z_][a-z0-9_]{0,62}")
+
+
+async def prepare_runtime_role(migrations: object, name: str, password: str) -> None:
+    """Create, or update, the database role the runtime connects as.
+
+    *migrations* is the migrator connected as the database's owner. The role can
+    log in, is no superuser and does not bypass row security. It may read and
+    write the tables and call the functions that exist now, so call this again
+    after an upgrade. It may not insert, change or delete an organisation. The
+    owner and a superuser are never turned into it.
+
+    Refusals carry no statement: a statement here holds the password.
+    """
+    if _ROLE_NAME.fullmatch(name) is None:
+        raise ConfigError(
+            "A role name is a-z, 0-9 and _, and does not start with pg_. "
+            "اسم الدور من a-z و0-9 و_ ولا يبدأ بـ pg_."
+        )
+    if not password or "\\" in password or "\0" in password:
+        raise ConfigError(
+            "The password is empty or holds a backslash. كلمة المرور فارغة أو فيها شرطة مائلة."
+        )
+    quoted = "'" + password.replace("'", "''") + "'"
+    state = await migrations.fetch_text(
+        "select case when r.rolsuper or r.rolname = current_user or pg_has_role("
+        "r.oid, (select relowner from pg_class where oid = 'tenants'::regclass), 'member') "
+        f"then 'owner' else 'role' end from pg_roles r where r.rolname = '{name}'"
+    )
+    if state == "owner":
+        raise ConfigError(
+            "That role owns the database. The runtime needs its own. "
+            "هذا الدور يملك قاعدة البيانات، ووقت التشغيل يحتاج دوره الخاص."
+        )
+    change = "alter" if state == "role" else "create"
+    try:
+        for statement in (
+            f"{change} role {name} login password {quoted} nosuperuser nobypassrls",
+            f"grant usage on schema public to {name}",
+            f"grant select, insert, update, delete on all tables in schema public to {name}",
+            f"grant execute on all functions in schema public to {name}",
+            f"revoke insert, update, delete on tenants from {name}",
+        ):
+            await migrations.execute(statement)
+    except Exception:
+        raise ConfigError(
+            "The runtime's role could not be prepared. تعذر إعداد دور وقت التشغيل."
+        ) from None
 
 
 @dataclass(frozen=True, slots=True)

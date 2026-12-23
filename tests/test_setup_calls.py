@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import logging
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
 
+import psycopg
 import pytest
+from psycopg.conninfo import make_conninfo
 
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import Outcome
@@ -433,3 +437,87 @@ def test_what_the_caller_configured_is_kept_and_an_unknown_need_is_refused(
         monkeypatch.setattr(XNetwork, "runtime_needs", needs)
         with pytest.raises(ConfigError):
             _runtime(ready)
+
+
+# -- the runtime's role, and the whole path -------------------------------------------
+
+
+def test_the_runtime_role_is_prepared_by_a_public_call(ready) -> None:
+    from kazmax.composition import prepare_runtime_role
+
+    async def scenario() -> None:
+        name = f"kazmax_r_{uuid4().hex[:8]}"
+        for _ in range(2):  # a second call only changes the password
+            await prepare_runtime_role(ready.migrator, name, "it's made up")
+        assert await ready.migrator.fetch_text(
+            "select rolsuper::text || rolbypassrls::text || rolcanlogin::text "
+            f"from pg_roles where rolname = '{name}'") == "falsefalsetrue"
+        assert await ready.migrator.fetch_text(
+            f"select has_table_privilege('{name}', 'tenants', 'insert')::text "
+            f"|| has_table_privilege('{name}', 'members', 'insert')::text") == "falsetrue"
+        owner = await ready.migrator.fetch_text("select current_user")
+        for bad, password in ((owner, "x"), ("a; drop table users", "x"), (name, "a\\b")):
+            with pytest.raises(ConfigError) as refused:
+                await prepare_runtime_role(ready.migrator, bad, password)
+            assert refused.value.__cause__ is None
+        assert await ready.migrator.fetch_text(
+            f"select rolsuper::text from pg_roles where rolname = '{owner}'") == "true"
+
+    run(scenario())
+
+
+def test_a_reviewer_suspended_after_the_card_cannot_approve(ready, tmp_path, monkeypatch) -> None:
+    """The printed script, with the reviewer suspended between the card and the press."""
+    spec = importlib.util.spec_from_file_location(
+        "first_reply_suspended", Path(__file__).resolve().parents[1] / "scripts" / "first_reply.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    name = f"kazmax_test_suspend_{uuid4().hex[:8]}"
+    admin = ready.migrator.config["secrets"]
+    seen: dict[str, object] = {}
+    built, waited = script.build_runtime, script.until
+
+    def build(needs):
+        seen["runtime"], seen["database"] = built(needs), needs.database
+        seen["api"] = needs.module_config["x.network"]["api"]
+        return seen["runtime"]
+
+    async def until(found):
+        press = await waited(found)
+
+        async def ids(session):
+            return await session.fetch_all(
+                "select m.tenant_id, m.id, r.key from members m join member_roles g "
+                "on g.member_id = m.id join roles r on r.id = g.role_id")
+
+        for tenant in await seen["database"].tenant_ids():
+            ctx = _system(tenant)
+            rows = await seen["database"].transaction(ctx, ids)
+            held = {row["key"]: row["id"] for row in rows}
+            await PostgresMemberStore({"database": seen["database"]}).set_member_status(
+                _as(ctx, held["owner"]), held["reviewer"], MemberStatus.SUSPENDED, "made up")
+            seen["ctx"] = ctx
+        return press
+
+    monkeypatch.setattr(script, "build_runtime", build)
+    monkeypatch.setattr(script, "until", until)
+
+    async def scenario() -> None:
+        dsn = await admin.reveal_connection(ready.migrator.config["dsn_ref"])
+        await ready.migrator.execute(f"create database {name}")
+        try:
+            with pytest.raises(psycopg.errors.RaiseException, match="the member is not active"):
+                await script.main(make_conninfo(dsn, dbname=name), tmp_path / "master.key")
+
+            async def account(session):
+                return await session.fetch_value("select id from conv_accounts")
+
+            ctx = seen["ctx"]
+            found = await seen["database"].transaction(ctx, account)
+            await asyncio.sleep(2)  # several of the worker's idle checks
+            assert await seen["api"].sim_published(ctx, found) == ()
+        finally:
+            await seen["runtime"].stop()
+            await ready.migrator.execute(f"drop database {name} with (force)")
+
+    run(scenario())
