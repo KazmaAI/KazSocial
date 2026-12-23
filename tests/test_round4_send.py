@@ -4,6 +4,7 @@ never recorded as absent."""
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -13,6 +14,8 @@ import test_runtime_repair as repair
 from test_private_approval import ready, run  # noqa: F401
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.ids import new_id
+from kazmax.modules.conversations.ports import Conversation, ConversationId, Visibility
 from kazmax.modules.effects.ports import EffectIntent, EffectStatus, delivery_is_stale
 from kazmax.modules.effects.services import service as effect_service
 from test_reply_record_failures import _failing_record
@@ -262,5 +265,40 @@ def test_a_private_send_with_nowhere_to_go_leaves_a_refused_run(ready) -> None: 
         with pytest.raises(PolicyRefused):
             await repair._route_automatic(world, "flows.send_private")
         assert await _refused_runs(world) == "1:1"
+
+    run(scenario())
+
+
+# 14. An older or repeated report does not move a newer reply window.
+
+def test_only_a_later_report_moves_the_reply_window(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-window")
+        store = world.flows._conversations
+        account = await store.get_account(world.ctx, world.account_id)
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+
+        def thread(at: int, window: int | None) -> Conversation:
+            return Conversation(
+                id=ConversationId(new_id()), account_id=world.account_id,
+                network=account.network, external_id="r4-thread",
+                visibility=Visibility.PRIVATE, started_at=now,
+                last_activity_at=now + timedelta(hours=at),
+                reply_window_ends_at=None if window is None else now + timedelta(days=window),
+            )
+
+        async def after(at: int, window: int | None) -> int | None:
+            found = await store.upsert_conversation(world.ctx, thread(at, window))
+            ends = (await store.get_conversation(world.ctx, found)).reply_window_ends_at
+            return None if ends is None else round((ends - now) / timedelta(days=1))
+
+        assert await after(0, None) is None
+        assert await after(-1, 2) == 2  # nothing was stored: the one report is kept
+        assert await after(5, 7) == 7
+        assert await after(1, 6) == 7  # an older message, delivered late
+        assert await after(5, 9) == 7  # the same message again
+        assert await after(6, None) == 7  # a later one that states no window
+        assert await after(3, 8) == 7  # older than the last, newer than the window's
+        assert await after(8, 1) == 1  # a later one may shorten it
 
     run(scenario())

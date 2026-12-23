@@ -984,7 +984,11 @@ class ConversationStorePort(Port):
 
     @abstractmethod
     async def upsert_conversation(self, ctx: Context, conversation: Conversation) -> ConversationId:
-        """Add a conversation, or move its last activity on."""
+        """Add a conversation, or move its last activity on.
+
+        A stored reply window changes only for a report later than the stored
+        activity.
+        """
 
     @abstractmethod
     async def get_conversation(self, ctx: Context, conversation_id: ConversationId) -> Conversation:
