@@ -49,6 +49,9 @@ reproduced by a failing test first; all eight were real. Tests are in
   an unset public setting permitting. It now sets `none`, and also checks that
   unset does not permit.
 
+- `tests/test_could_not_tell.py`: one line in its table. The card insert now
+  returns the stored id (6), a new read, and nothing is sent while it fails.
+
 ## Not done
 
 - A removed and returned reviewer cannot vote again on a request they voted on

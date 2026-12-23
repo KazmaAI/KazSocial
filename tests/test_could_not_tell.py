@@ -668,6 +668,7 @@ decide.check_circuit<decide.decide|kazmax_tenant_setting_text
 decide.check_feature<decide.decide|kazmax_option_enabled
 decide.check_feature<decide.decide|kazmax_profile_read_lock
 decide.check_feature<decide.decide|profile_modules
+desk._insert_card<desk.act|channel_approval_cards
 desk._may_review<desk.send_card|kazmax_member_may_review
 desk._open<desk._require_open|channel_connections
 desk._open<desk._require_open|kazmax_option_enabled
