@@ -1747,6 +1747,11 @@ async def clear_expired_private_text(adapter, ctx) -> int:
             "where tenant_id = %s and state = 'held' and expires_at <= clock_timestamp()",
             (ctx.tenant_id,),
         )
+        await session.execute(
+            "delete from conv_delivery_reports where tenant_id = %s "
+            "and reported_at < now() - %s::interval",
+            (ctx.tenant_id, _REPORT_KEPT),
+        )
         return int(found or 0)
 
     return await _db(adapter).transaction(ctx, work)

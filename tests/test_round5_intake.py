@@ -419,3 +419,23 @@ def test_a_poll_disabled_meanwhile_still_honours_an_opt_out(ready, moment) -> No
         assert await world.store.intake_cursor(world.ctx, world.account.id, "intake") is None
 
     run(body())
+
+
+# -- 13: a delivery report has its 30 days -------------------------------------
+
+
+def test_an_old_delivery_report_marks_nothing_and_is_removed(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, events._failed("late-1"), events._failed("late-2"))
+        await ready.migrator.execute(
+            "update conv_delivery_reports set reported_at = now() - interval '31 days' "
+            f"where account_id = '{world.account.id}'")
+        sent = await events._publication(world, "late-1")
+        assert await events._found(world, sent) == ("published", "")
+        await world.store.clear_expired_private_text(world.ctx)
+        assert await ready.migrator.fetch_text(
+            "select count(*)::text from conv_delivery_reports "
+            f"where account_id = '{world.account.id}'") == "0"
+
+    run(body())
