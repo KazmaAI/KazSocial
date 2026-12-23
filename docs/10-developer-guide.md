@@ -1347,6 +1347,16 @@ and its public actions, and no table option.
 both `NotWired` before the platform's page is read; once it states the
 parameters, wire them with those parameters. A password is never a setting.
 
+**A token from the platform's console.** Such a platform has no connect call:
+leave both methods unwired. Put the signing secret and the access token in the
+vault (`SecretStorePort.put`). Save the account yourself, once, with
+`runtime.store.save_account(ctx, ConnectedAccount(...))`, its
+`webhook_secret_ref` set to the signing secret's id and its `external_id` to
+the id the platform sends. Keep the token's reference, never the token, in a
+table of your module, through a port of your own, and resolve it at each send.
+[examples/line](../examples/line) does this: `save_token_ref` in
+[its adapter](../examples/line/kazmax_line_network/adapters/network.py).
+
 **`send_private` and a direct mention.** `conversation_external_id` is the
 external id of the stored conversation (thread): the
 `ReceivedInteraction.conversation_external_id` you reported at intake. It is

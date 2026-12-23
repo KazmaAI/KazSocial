@@ -1244,6 +1244,15 @@ if __name__ == "guide_example":
 `NotWired` قبل قراءة صفحة المنصة؛ وعندما تذكر المعاملات، وصّلهما بها. كلمة
 المرور ليست إعدادا أبدا.
 
+**رمز من لوحة تحكم المنصة.** مثل هذه المنصة لا نداء ربط فيها: اترك الطريقتين
+غير موصلتين. ضع سر التوقيع ورمز الوصول في الخزنة (`SecretStorePort.put`). واحفظ
+الحساب بنفسك مرة واحدة بـ
+`runtime.store.save_account(ctx, ConnectedAccount(...))`، مع `webhook_secret_ref`
+بمعرّف سر التوقيع و `external_id` بالمعرّف الذي ترسله المنصة. واحفظ مرجع الرمز،
+لا الرمز أبدا، في جدول لوحدتك عبر منفذ خاص بك، وحلّه عند كل إرسال.
+[examples/line](../examples/line) يفعل ذلك: `save_token_ref` في
+[محوّله](../examples/line/kazmax_line_network/adapters/network.py).
+
 **`send_private` وإشارة مباشرة.** `conversation_external_id` هو المعرّف
 الخارجي للمحادثة المخزّنة (الخيط): `ReceivedInteraction.conversation_external_id`
 الذي أبلغت به عند الإدخال. ليس معرّف الحالة الأصل، وليس `in_reply_to_id`.
