@@ -457,11 +457,15 @@ class RuntimeWorker:
                     self._progress.set()
             if resume is not None:
                 done = await resume
+        except asyncio.CancelledError:
+            if resume is not None:
+                resume.cancel()
+            raise
         finally:
             if resume is not None:
-                if not resume.done():
-                    resume.cancel()
-                # Read whatever it ended with, so nothing is left unretrieved.
+                # A failure here does not cut off a send that is under way: the
+                # resume has its own deadline. Whatever it ended with is read,
+                # so nothing is left unretrieved.
                 await asyncio.gather(resume, return_exceptions=True)
         organisation.failures = 0
         if organisation.retry_at is not None and organisation.retry_at <= now:

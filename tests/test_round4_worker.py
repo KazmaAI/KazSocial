@@ -327,3 +327,24 @@ def test_a_resume_that_could_not_read_the_organisation_takes_nothing_in(answer) 
         assert worker._organisations[str(ctx.tenant_id)].retry_at is not None
 
     run(scenario)
+
+
+def test_a_failed_due_read_does_not_cut_off_a_send_that_is_under_way() -> None:
+    async def scenario() -> None:
+        host, ctx, sent = _Host(), _ctx(), []
+
+        def unreadable():
+            raise CouldNotTell("the due accounts")
+
+        class Slow:
+            async def _resume_completed(self, ctx) -> int:
+                await asyncio.sleep(0.2)  # longer than intake waits for it
+                sent.append(ctx)
+                return 1
+
+        host.due[str(ctx.tenant_id)] = unreadable
+        worker = RuntimeWorker(host, Slow(), organisations=(ctx,))
+        await worker.pass_once()
+        assert sent == [ctx]
+
+    run(scenario)
