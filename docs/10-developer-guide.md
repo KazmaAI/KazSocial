@@ -1431,7 +1431,9 @@ dict of the config keys only your module needs, such as
 client that opens no socket and answers status 200), `base_url`
 (`http://127.0.0.1`), `allow_private` (true), `now` (1700000000),
 `timeout_s` (10.0) and `settings` (the stand-in reader). It never replaces
-those with yours. When it runs your methods the check uses your module's
+those with yours, with one exception: an `http` from your `for_check`, such
+as your simulator, takes the client's place, and its requests are counted the
+same way, so it must be an object whose `request` can be wrapped. When it runs your methods the check uses your module's
 `for_check` keys and no other module's; start your keys with your module's
 prefix. It counts the requests made through them too. `build_runtime` does not call `for_check`: at run time your adapter's
 own keys come from `module_config`, and the runtime services you declare
@@ -1443,15 +1445,24 @@ check. Each key your `for_check` does not supply is stood in:
 - `database`: stores nothing. A statement on a table named in `fixtures.ROWS`
   finds that row; any other finds nothing. Declare every column your statement
   asks for: a row that lacks one is not found, as no real row lacks one.
-- `secrets`: every reference resolves to one made-up value.
+- `secrets`: every reference resolves to one made-up value. `put`, `rotate`,
+  `delete`, `destroy_version`, `seal_value` and `open_value` work too, so a
+  token renewal runs; a value put or rotated is what resolves afterwards.
 - `store`, `journal`, `flows`: only the calls your `runtime_needs` declares.
-  The account's `external_id` is `harbour-account`.
+  `get_account`, `get_interaction` and `get_person` answer whole records of
+  their port types, on your network.
 - `http`: status 200. Declare the answer your platform sends in `fixtures.py`:
 
 ```python
 ROWS = {"place_tokens": {"token_ref": "00000000-0000-7000-8000-0000000000aa"}}
 HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "headers": {}}
 ```
+
+A simulator that answers only for ids it knows must know the ids the check
+sends: the account is `harbour-account` (handle `harbour`), a person
+`person-harbour`, a conversation `thread-harbour`, a post `post-0` or `post-1`,
+and any other text argument is its own name followed by `-harbour`, for
+example `in_reply_to_external_id-harbour`.
 
 A port of your own is not lent: supply it from `for_check`.
 

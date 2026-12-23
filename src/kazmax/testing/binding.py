@@ -18,8 +18,8 @@ from pathlib import Path
 from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.options.gates import (
-    UNAVAILABLE_TEMPLATE, StandInSettings, _other_secret, _signed_fixture, lent_stand_ins,
-    raised_at, recorded_answer, wired_failure,
+    UNAVAILABLE_TEMPLATE, StandInSettings, _other_secret, _signed_fixture, _stand_in_person,
+    counted, lent_stand_ins, raised_at, recorded_answer, wired_failure,
 )
 from kazmax.testing.support import interaction_kinds
 
@@ -100,21 +100,15 @@ async def _also_strict(reader: object, drive: object) -> None:
     await drive()  # type: ignore[operator]
 
 
-def _counted(value: object, calls: list[object]) -> None:
-    """Count the requests made through a module's own stand-in, such as its simulator."""
-    request = getattr(value, "request", None)
-    if not inspect.iscoroutinefunction(request):
+def _take_double(
+    config: dict[str, object], key: str, value: object, calls: list[object],
+) -> None:
+    """Add what ``for_check`` supplies. Its ``http`` takes the check's client's place."""
+    if key == "http" and isinstance(config.get(key), _Http):
+        config[key] = value
+    elif config.setdefault(key, value) is not value:
         return
-
-    async def counted(*args: object, **kwargs: object) -> object:
-        calls.append(args[-1] if args else kwargs)
-        return await request(*args, **kwargs)
-
-    try:
-        value.request = counted  # type: ignore[attr-defined]
-    except AttributeError:
-        # A stand-in that takes no new attribute cannot be counted.
-        calls.append(None)
+    counted(value, calls)
 
 
 def _config_for(
@@ -145,8 +139,7 @@ def _config_for(
                 if not isinstance(found, dict):
                     continue
                 for key, value in found.items():
-                    if config.setdefault(key, value) is value:
-                        _counted(value, calls)
+                    _take_double(config, key, value, calls)
     for module in modules if checked is None else (checked,):
         for port in (NetworkPort, ChannelPort):
             for cls in adapter_subclasses(module, port):
@@ -842,20 +835,18 @@ class _Conversations:
         return None
 
     async def get_person(self, ctx: object, person_id: object) -> object:
-        del ctx, person_id
-
-        class _Person:
-            external_user_id = "person-harbour"
-
-        return _Person()
+        return await _stand_in_person(ctx, person_id, str(self._account.network))
 
     async def get_conversation(self, ctx: object, conversation_id: object) -> object:
-        del ctx, conversation_id
+        from kazmax.modules.conversations.ports import Conversation, Visibility
 
-        class _Thread:
-            external_id = "thread-harbour"
-
-        return _Thread()
+        del ctx
+        now = datetime.now(timezone.utc)
+        return Conversation(
+            id=conversation_id, account_id=self._account.id,  # type: ignore[arg-type]
+            network=self._account.network, external_id="thread-harbour",  # type: ignore
+            visibility=Visibility.PRIVATE, started_at=now, last_activity_at=now,
+        )
 
 
 class _Flows:

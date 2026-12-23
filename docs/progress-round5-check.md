@@ -122,3 +122,14 @@ Not done, for set S (flows' files): creating an active `POLICY` flow with no
 instead of a plain sentence.
 
 Looked at: the other printed flows in both guides.
+
+## Reddit 1, 9, 10. The check's stand-ins were too thin
+
+Wrong: a module's own `http` from `for_check` was ignored; the stand-in vault
+only resolved; `get_account` lacked most fields (`connected_at`).
+
+Holds: the module's `http` takes the client's place and is counted; the vault
+keeps what is put or rotated; account, person, interaction and thread are the
+ports' own dataclasses. Both guides name the ids the check sends.
+
+The key-prefix request of item 9 was already in the guides.

@@ -444,3 +444,78 @@ def test_the_printed_private_flow_is_stored(resume_ready, guide: str) -> None:  
         await PostgresFlowStore({"database": resume_ready.app}).create_flow(world.ctx, flow)
 
     run(scenario())
+
+
+# -- Reddit 1, 9, 10: the check's stand-ins ------------------------------------
+
+
+def test_a_modules_own_http_is_the_one_the_check_uses_and_counts() -> None:
+    from kazmax.options.gates import _adapter_config, _RecordingHttp
+
+    class Simulated:
+        asked: list = []
+
+        async def request(self, ctx, request):
+            self.asked.append(request)
+            return "answer"
+
+    mine = Simulated()
+
+    class Adapter:
+        @classmethod
+        def for_check(cls):
+            return {"http": mine}
+
+    recording = _RecordingHttp()
+    config = _adapter_config(Adapter, recording)  # type: ignore[arg-type]
+    assert config["http"] is mine
+    assert run(config["http"].request(None, "made-up")) == "answer"
+    assert recording.calls == ["made-up"]
+
+
+def test_the_runtime_drive_uses_the_modules_own_http() -> None:
+    from kazmax.testing.binding import _config_for
+
+    class Simulated:
+        async def request(self, ctx, request):
+            return "answer"
+
+    calls: list = []
+    config = _config_for((), calls=calls)
+    assert "http" in config
+    from kazmax.testing.binding import _take_double
+
+    mine = Simulated()
+    _take_double(config, "http", mine, calls)
+    assert config["http"] is mine
+    assert run(config["http"].request(None, "made-up")) == "answer" and calls == ["made-up"]
+
+
+def test_the_stand_ins_are_the_ports_own_types() -> None:
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.conversations.ports import ConnectedAccount, Interaction, NetworkPerson
+    from kazmax.options.gates import _LENT
+
+    store = _LENT["store"]
+    account = run(store["get_account"](None, new_id()))
+    assert isinstance(account, ConnectedAccount) and account.connected_at.tzinfo
+    assert account.external_id == "harbour-account" and account.webhook_secret_ref is None
+    assert isinstance(run(store["get_person"](None, new_id())), NetworkPerson)
+    assert isinstance(run(store["get_interaction"](None, new_id())), Interaction)
+
+
+def test_the_stand_in_vault_can_keep_and_drop_a_renewed_token() -> None:
+    from kazmax.modules.security.ports import SecretValue
+    from kazmax.options.gates import _StandInVault
+
+    async def scenario() -> None:
+        vault = _StandInVault()
+        ref = await vault.put(None, "made-up", SecretValue("new-token"), purpose="made-up")
+        assert (await vault.resolve(None, ref)).reveal() == "new-token"
+        renewed = await vault.rotate(None, ref, SecretValue("newer-token"))
+        assert (await vault.resolve(None, renewed)).reveal() == "newer-token"
+        sealed = await vault.seal_value(None, SecretValue("kept"), aad=b"a")
+        assert (await vault.open_value(None, sealed, aad=b"a")).reveal() == "kept"
+        await vault.delete(None, ref)
+
+    run(scenario())
