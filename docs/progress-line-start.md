@@ -19,3 +19,27 @@ LINE module's record (`examples/line/STUCK.md` on branch `outside-line`).
   off.
 - `examples/mastodon` is unchanged: its `kinds.py` binds no
   `ACTION_METHODS`, so the rule does not apply.
+
+## 2. From an empty database to one approved reply (STUCK 3, 8 in part)
+
+- `scripts/first_reply.py`, printed whole in both guides (`python script`
+  fence). `tests/test_empty_to_reply.py` checks both guides print it and runs
+  the printed text against a new database, the built-in `x.network` simulator,
+  a stand-in chat app and a stand-in model.
+- Writing it found that the built-in Telegram channel could not work with the
+  built-in vault: it called `reveal`, which `SecretStorePort` does not have.
+  It now calls `resolve` when the store has it (`channels` is not listed for
+  any builder). A store with only `reveal` still works.
+- The brief's names `SealingVault` and `LocalKeyManager` do not exist. The
+  script uses `BuiltinVault.put` with `master_key_path`.
+- The script uses `runtime.start()`, not one `worker.pass_once()`: a pass runs
+  one unit an organisation, and a webhook's wake can be that unit.
+
+## Needed from others
+
+- tenancy and identity: public writes for an organisation, workspace, user,
+  member, role and role grant. The script and both guides mark that raw SQL
+  temporary.
+- networks.x and runtime: `x.network` needs `store`, `journal` and `flows`
+  in its config, which exist only after `build_runtime`, so the script sets
+  them on the built adapter.
