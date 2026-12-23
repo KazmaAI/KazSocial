@@ -376,7 +376,12 @@ class KillSwitchPort(Port):
         scope_id: UUID | None = None,
         action: str | None = None,
     ) -> KillSwitch:
-        """Stop everything in a scope now."""
+        """Stop everything in a scope now.
+
+        An ``ACTION_TYPE`` switch names one action: an action's id, or
+        ``channel.card`` for approval cards. No other scope takes one. A switch
+        that could never be found is refused.
+        """
 
     @abstractmethod
     async def release(self, ctx: Context, switch_id: KillSwitchId, reason: str) -> KillSwitch:

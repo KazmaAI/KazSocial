@@ -159,35 +159,61 @@ def _switch(row: dict) -> KillSwitch:
         engaged_by=row["engaged_by"],
         at=row["engaged_at"] or row["created_at"],
         scope_id=row["scope_id"],
+        action=row.get("action") or None,
     )
 
 
+#: The scopes that cover the whole organisation: their row is the organisation's.
+_ORGANISATION_SCOPES = (KillScope.TENANT, KillScope.AUTONOMOUS, KillScope.ACTION_TYPE)
+_NO_SCOPE_ROW = (
+    "The stop switch needs the row it covers. مفتاح الإيقاف يحتاج إلى نطاقه."
+)
+_BAD_ACTION = (
+    "The stop switch needs one known action, and only an action switch names one. "
+    "مفتاح الإيقاف يحتاج إجراء معروفا واحدا، ولا يسمّيه إلا مفتاح الإجراء."
+)
+
+
 def _scope_id(ctx, scope: KillScope, scope_id):
-    if scope_id is not None:
-        return scope_id
-    if scope in (KillScope.TENANT, KillScope.AUTONOMOUS):
+    """The row the switch covers. A switch that could never be found is refused."""
+    if scope in _ORGANISATION_SCOPES:
+        if scope_id is not None and str(scope_id) != str(ctx.tenant_id):
+            raise ConfigError(_NO_SCOPE_ROW)
         return ctx.tenant_id
-    raise ConfigError("The stop switch needs the row it covers. مفتاح الإيقاف يحتاج إلى نطاقه.")
+    if scope_id is None:
+        raise ConfigError(_NO_SCOPE_ROW)
+    return scope_id
 
 
 async def engage(adapter, ctx, scope: KillScope, reason: str, *, scope_id=None, action=None):
-    del action
     covered = _scope_id(ctx, scope, scope_id)
+    named = str(action or "")
+    if (scope is KillScope.ACTION_TYPE) != bool(named):
+        raise ConfigError(_BAD_ACTION)
     now = datetime.now(timezone.utc)
     switch_id = new_id()
 
     async def work(session):
         row = await session.fetch_one(
-            "insert into kill_switches (id, tenant_id, scope, scope_id, engaged, reason, engaged_at) "
-            "values (%s, %s, %s, %s, true, %s, %s) "
+            "insert into kill_switches "
+            "(id, tenant_id, scope, scope_id, action, engaged, reason, engaged_at) "
+            "values (%s, %s, %s, %s, %s, true, %s, %s) "
             "on conflict (tenant_id, scope, scope_id) do update set "
             "engaged = true, reason = excluded.reason, engaged_at = excluded.engaged_at "
             "returning *",
-            (switch_id, ctx.tenant_id, scope.value, covered, reason, now),
+            (switch_id, ctx.tenant_id, scope.value, covered, named, reason, now),
         )
         return _switch(row)
 
-    return await _db(adapter).transaction(ctx, work)
+    try:
+        return await _db(adapter).transaction(ctx, work)
+    except Exception as exc:  # the database's own word on what can never be found
+        said = str(exc)
+        if "kazmax stop switch" in said:
+            raise ConfigError(_BAD_ACTION) from exc
+        if "_there" in said and "kill_switches" in said:
+            raise ConfigError(_NO_SCOPE_ROW) from exc
+        raise
 
 
 async def release(adapter, ctx, switch_id, reason: str) -> KillSwitch:
@@ -207,17 +233,18 @@ async def release(adapter, ctx, switch_id, reason: str) -> KillSwitch:
 
 
 async def engaged_for(adapter, ctx, *, workspace_id, account_id, action, autonomous: bool):
-    del action
+    """The engaged switch that covers this action. The organisation is the row's own."""
 
     async def work(session):
         row = await session.fetch_one(
-            "select * from kill_switches where engaged and ("
-            "(scope = 'tenant' and scope_id = %s) or "
+            "select * from kill_switches where engaged and tenant_id = %s and ("
+            "scope = 'tenant' or "
             "(scope = 'workspace' and scope_id = %s) or "
             "(scope = 'account' and scope_id = %s) or "
-            "(scope = 'autonomous' and %s and scope_id = %s)"
+            "(scope = 'action_type' and action in ('', %s)) or "
+            "(scope = 'autonomous' and %s)"
             ") limit 1",
-            (ctx.tenant_id, workspace_id, account_id, autonomous, ctx.tenant_id),
+            (ctx.tenant_id, workspace_id, account_id, str(action), autonomous),
         )
         return None if row is None else _switch(row)
 
