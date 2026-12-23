@@ -760,6 +760,8 @@ def _security(
             ))
         probe_row = _probe_row(table, fixtures.get(table))
         owner_insert = _leak_insert(table, probe_row)
+        # The row placed for the proof, inserted again once that one is gone.
+        same_insert = _leak_insert(table, fixtures.get(table))
         leak_insert = _leak_insert(table, _probe_row(table, fixtures.get(table)))
         script = f"""grant select, insert, update, delete on table {table} to {_ROLE};
 do $$
@@ -811,7 +813,19 @@ begin
   exception
     when others then
       if SQLERRM <> 'owner-inserted' then
-        raise exception 'owner-insert-error: %', SQLERRM;
+        -- A table may hold one row for each organisation or account. Take the
+        -- placed row away, insert it again, and undo both.
+        begin
+          perform set_config('kazmax.tenant_id', '{_TENANT}', true);
+          delete from {table} where tenant_id = '{_TENANT}';
+          {same_insert};
+          raise exception 'owner-inserted';
+        exception
+          when others then
+            if SQLERRM <> 'owner-inserted' then
+              raise exception 'owner-insert-error: %', SQLERRM;
+            end if;
+        end;
       end if;
   end;
   begin
@@ -949,6 +963,27 @@ end $$;
     return out
 
 
+def _one_row_keys(table: str) -> str:
+    """Drop, in the check's database, each unique key that allows one row only.
+
+    The deletion proof puts a control row beside the row it deletes. A key on
+    nothing but the organisation, workspace or account would refuse that row.
+    Row security was checked with the key in place.
+    """
+    return (
+        "do $$ declare r record; begin for r in select i.indexrelid::regclass as index_name, "
+        "c.conname from pg_index i left join pg_constraint c on c.conindid = i.indexrelid "
+        "and c.conrelid = i.indrelid "
+        f"where i.indrelid = 'public.{table}'::regclass and i.indisunique and not exists ("
+        "select 1 from unnest(i.indkey) as k(n) left join pg_attribute a "
+        "on a.attrelid = i.indrelid and a.attnum = k.n where a.attname is null "
+        "or a.attname not in ('tenant_id', 'workspace_id', 'account_id')) loop "
+        "if r.conname is null then execute format('drop index %s', r.index_name); "
+        f"else execute format('alter table public.{table} drop constraint %I cascade', "
+        "r.conname); end if; end loop; end $$;"
+    )
+
+
 def _prove(
     modules: Sequence[ModuleInfo], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
@@ -973,6 +1008,8 @@ def _prove(
                     f"لا جدول في {module.id} يحمل نسخة من المحتوى، فلا حذف يُثبت.",
                 )
                 continue
+            for table, _columns_of in content_tables(run, module, tuple(_actual(module))):
+                run(_one_row_keys(table))
             problems = prove_deletion(
                 run, module, _TENANT, _account_for(module.id), tables=tuple(_actual(module)),
                 rows=fixtures or {},

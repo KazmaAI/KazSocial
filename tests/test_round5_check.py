@@ -283,3 +283,56 @@ def test_a_module_that_resolves_templates_is_not_refused(tmp_path: Path) -> None
 def test_a_module_that_sends_an_unavailable_template_is_refused(tmp_path: Path) -> None:
     found = _templated(tmp_path, "kx_r5_tpl_wrong", checks=False)
     assert "sent_an_unavailable_template" in _codes(found), found
+
+
+# -- finding 17: a table that holds one row for each organisation ---------------
+
+_ONE_ROW = """
+create table wharf_setup (
+    tenant_id uuid not null primary key references tenants (id),
+    mode text not null check (mode in ('slow', 'fast'))
+);
+alter table wharf_setup enable row level security;
+alter table wharf_setup force row level security;
+create policy wharf_setup_tenant on wharf_setup
+    using (tenant_id = current_setting('kazmax.tenant_id')::uuid)
+    with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+"""
+
+
+def test_a_one_row_table_for_each_organisation_passes(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    copy = tmp_path / "wharf-network"
+    subprocess.run(
+        [sys.executable, str(root / "scripts" / "new_module.py"), "network", "wharf",
+         "--title-ar", "رصيف", "--into", str(copy)],
+        check=True, capture_output=True, cwd=root,
+    )
+    package = copy / "kazmax_wharf_network"
+    sql = package / "migrations" / "0001_notes.sql"
+    text = sql.read_text(encoding="utf-8")
+    assert "    unique (tenant_id, id)\n" in text
+    # The content table holds one row for each organisation too.
+    text = text.replace(
+        "    unique (tenant_id, id)\n", "    unique (tenant_id, id),\n    unique (tenant_id)\n")
+    sql.write_text(text + _ONE_ROW, encoding="utf-8")
+    with (package / "fixtures.py").open("a", encoding="utf-8") as out:
+        out.write("\nROWS = {'wharf_setup': {'mode': 'fast'}}\n")
+    info = tmp_path / "site" / "kazmax_wharf_network-0.1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: kazmax-wharf-network\nVersion: 0.1.0\n", encoding="utf-8")
+    (info / "entry_points.txt").write_text(
+        "[kazmax.modules]\nwharf.network = kazmax_wharf_network\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONUTF8": "1",
+           "PYTHONPATH": os.pathsep.join([str(info.parent), str(copy)])}
+    done = subprocess.run(
+        [sys.executable, "-m", "kazmax.testing", "wharf.network"], cwd=root, env=env,
+        capture_output=True, check=False, timeout=900,
+    )
+    out = done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace")
+    assert done.returncode == 0 and "No problems." in out, out[-4000:]

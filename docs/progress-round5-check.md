@@ -72,3 +72,16 @@ to finish, and with an unavailable one, after which nothing may be sent.
 Looked at: every entry of both catalogues (`store`, `journal`, `flows`); the
 others matched. If set S changes `template_name`, the stand-in here has to
 change with it.
+
+## 17. A one-row-per-organisation table failed the isolation check
+
+Holds: when the second insert for the same organisation is refused, the probe
+takes the placed row away, inserts it again and undoes both. The deletion proof
+drops, in its own disposable database and after row security was checked, each
+unique key on nothing but `tenant_id`, `workspace_id` and `account_id`, because
+it needs a control row beside the row it deletes.
+
+Looked at: the reassignment and the write for another organisation (row security
+refuses both before any key is checked; no change). The text rule
+`tenant_id uuid not null` still has to be written, as the guide says, also on a
+primary key.
