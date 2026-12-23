@@ -5,7 +5,7 @@ The conv_* tables of this module, under row-level security; psycopg, imported in
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 from uuid import UUID
 
@@ -43,6 +43,8 @@ from kazmax.modules.conversations.ports import (
     Publication,
     PublicationId,
     PublicationState,
+    ReplyToken,
+    SealedReplyToken,
 )
 from kazmax.kernel.base import Adapter
 from kazmax.modules.conversations.adapters import store_sql
@@ -121,6 +123,12 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self, ctx: Context, person_id: NetworkPersonId, kinds: frozenset[str],
     ) -> int:
         return await store_sql.person_interactions(self, ctx, person_id, kinds)
+
+    async def take_reply_token(
+        self, ctx: Context, account_id: ConnectedAccountId, interaction_id: InteractionId,
+        opener: Callable[[UUID, bytes], Awaitable[str]],
+    ) -> ReplyToken:
+        return await store_sql.take_reply_token(self, ctx, account_id, interaction_id, opener)
 
     async def apply_events(
         self, ctx: Context, account_id: ConnectedAccountId, events: tuple[PlatformEvent, ...],
@@ -201,11 +209,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
-        events: tuple[PlatformEvent, ...] = (),
+        events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
     ) -> IntakeBatch:
         return await store_sql.advance_intake(
             self, ctx, cursor, interactions, people=people, conversations=conversations,
-            events=events,
+            events=events, reply_tokens=reply_tokens,
         )
 
     async def claim_intake_work(

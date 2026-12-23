@@ -6,8 +6,10 @@ kinds, as a module does; nothing is guessed from a kind's name.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -26,10 +28,13 @@ from kazmax.modules.conversations.ports import (
     EventEffect,
     FetchResult,
     NetworkId,
+    OutgoingContent,
     ReceivedInteraction,
+    ReplyTokenState,
     Visibility,
     webhook_secret,
 )
+from kazmax.modules.conversations.services.reply_tokens import take_reply_token
 from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
 from kazmax.modules.runtime.services.host import Host
 from kazmax.modules.security.adapters.vault import BuiltinVault
@@ -564,5 +569,155 @@ def test_saving_an_account_again_keeps_its_secret_reference(ready) -> None:
         world = await _signed_world(ready, adapter, "made-secret")
         saved = await _account(world.ctx, world.store)
         assert saved.webhook_secret_ref == world.ref.id
+
+    run(body())
+
+
+# -- item 4: a short-lived reply token survives a restart ----------------------
+
+
+_TOKEN = "made-reply-token-7f3a"
+
+
+def _with_token(external: str, *, seconds: float = 60, token: str = _TOKEN, **more):
+    return _message(
+        external, reply_token=token,
+        reply_token_expires_at=datetime.now(timezone.utc) + timedelta(seconds=seconds), **more,
+    )
+
+
+async def _token_world(ready):
+    world = await _world(ready)
+    world.adapter.config = {"secrets": _vault(ready)}
+    return world
+
+
+async def _interaction_id(ready, world, external: str):
+    return UUID(await ready.migrator.fetch_text(
+        f"select id::text from conv_interactions where {_where(world, external)}"))
+
+
+async def _take(ready, world, external: str, *, account=None):
+    """As a send does it, with a store and a vault built afresh, as after a restart."""
+    store = PostgresConversationStore({"database": ready.app}, registries=ready.started.registries)
+    return await take_reply_token(
+        store, _vault(ready), world.ctx, account or world.account.id,
+        await _interaction_id(ready, world, external),
+    )
+
+
+async def _row(ready, world, external: str) -> str:
+    return await ready.migrator.fetch_text(
+        "select t.state || '|' || (t.sealed is not null)::text from conv_reply_tokens t "
+        "join conv_interactions i on i.id = t.interaction_id "
+        f"where i.account_id = '{world.account.id}' and i.external_id = '{external}'")
+
+
+def test_a_token_is_kept_sealed_and_taken_once(ready) -> None:
+    async def body() -> None:
+        world = await _token_world(ready)
+        report = _with_token("m1")
+        assert _TOKEN not in repr(report)
+        await _deliver(world, report)
+        assert await _row(ready, world, "m1") == "held|true"
+        for table in ("conv_reply_tokens", "conv_interactions", "domain_events", "secret_refs"):
+            assert await ready.migrator.fetch_text(
+                f"select count(*)::text from {table} t where t::text like '%{_TOKEN}%' "
+                f"or t::text like '%{_TOKEN.encode().hex()}%'") == "0", table
+        token = await _take(ready, world, "m1")
+        assert (token.state, token.value) == (ReplyTokenState.READY, _TOKEN)
+        assert _TOKEN not in repr(token)
+        assert _TOKEN not in repr(OutgoingContent(text="hi", language="en", reply_token=token))
+        assert await _row(ready, world, "m1") == "used|false"
+        # A send with an unknown outcome, and any later one, finds it used; a
+        # redelivery does not bring it back.
+        await _deliver(world, report)
+        again = await _take(ready, world, "m1")
+        assert (again.state, again.value) == (ReplyTokenState.SPENT, "")
+
+    run(body())
+
+
+def test_no_token_and_an_expired_one_are_told_apart(ready) -> None:
+    async def body() -> None:
+        world = await _token_world(ready)
+        await _deliver(
+            world, _message("plain"), _with_token("late", seconds=-5), _with_token("soon"),
+            _with_token("swept"), _message("forever", reply_token=_TOKEN),
+        )
+        assert (await _take(ready, world, "plain")).state is ReplyTokenState.NONE
+        assert (await _take(ready, world, "forever")).state is ReplyTokenState.NONE
+        assert await _row(ready, world, "late") == "expired|false"
+        assert (await _take(ready, world, "late")).state is ReplyTokenState.EXPIRED
+        await ready.migrator.execute(
+            "update conv_reply_tokens set expires_at = now() - interval '1 second' "
+            f"where account_id = '{world.account.id}'")
+        assert (await _take(ready, world, "soon")).state is ReplyTokenState.EXPIRED
+        assert await _row(ready, world, "soon") == "expired|false"
+        await world.store.clear_expired_private_text(world.ctx)
+        assert await _row(ready, world, "swept") == "expired|false"
+
+    run(body())
+
+
+def test_a_token_is_erased_with_its_message_or_person(ready) -> None:
+    async def body() -> None:
+        world = await _token_world(ready)
+        await _deliver(
+            world, _with_token("deleted", person="p1"), _with_token("erased", person="p2"),
+            _with_token("opted", person="p3"), _with_token("removed", person="p4"),
+        )
+        await _deliver(world, _unsend("deleted"))
+        await ready.migrator.execute(
+            "insert into conv_network_deletions (id, tenant_id, account_id, external_id, "
+            f"subject, kind, network_at) values ('{new_id()}', '{world.ctx.tenant_id}', "
+            f"'{world.account.id}', 'p2', 'person', 'deleted', now())")
+        await ready.migrator.execute(
+            "update conv_people set tags = array['never_reply'] "
+            f"where account_id = '{world.account.id}' and external_user_id = 'p3'")
+        await ready.migrator.execute(
+            "delete from conv_people "
+            f"where account_id = '{world.account.id}' and external_user_id = 'p4'")
+        for external in ("deleted", "erased", "opted", "removed"):
+            assert await _row(ready, world, external) == "erased|false", external
+            assert (await _take(ready, world, external)).state is ReplyTokenState.NONE
+        # Deleted before it arrived: the token is never stored.
+        await _deliver(world, _unsend("first"))
+        await _deliver(world, _with_token("first"))
+        assert await _row(ready, world, "first") == ""
+
+    run(body())
+
+
+def test_a_token_is_taken_by_its_own_account_and_by_one_send(ready) -> None:
+    async def body() -> None:
+        world, other = await _token_world(ready), await _token_world(ready)
+        await _deliver(world, _with_token("m1"))
+        interaction = await _interaction_id(ready, world, "m1")
+        # Another organisation, and this organisation naming another account.
+        for ctx in (other.ctx, world.ctx):
+            found = await take_reply_token(
+                world.store, _vault(ready), ctx, other.account.id, interaction,
+            )
+            assert found.state is ReplyTokenState.NONE
+        with pytest.raises(Exception):
+            # Unsealing failed: the token stays for a send that can read it.
+            await take_reply_token(world.store, None, world.ctx, world.account.id, interaction)
+        both = await asyncio.gather(_take(ready, world, "m1"), _take(ready, world, "m1"))
+        assert sorted(item.state.value for item in both) == ["ready", "spent"]
+
+    run(body())
+
+
+def test_a_private_message_keeps_its_token_after_the_intake_releases_its_words(ready) -> None:
+    async def body() -> None:
+        world = await _token_world(ready)
+        await _deliver(world, replace(
+            _with_token("dm", kind="conversations.private_message"),
+            visibility=Visibility.PRIVATE, conversation_external_id="thread-1",
+        ))
+        await _drain(world)
+        assert len(world.flows.ran) == 1
+        assert (await _take(ready, world, "dm")).state is ReplyTokenState.READY
 
     run(body())

@@ -758,6 +758,18 @@ class SecretStorePort(Port):
         """
         return (await self.resolve(ctx, ref),)
 
+    async def seal_value(self, ctx: Context, value: SecretValue, *, aad: bytes) -> bytes:
+        """Seal a short-lived value that another table keeps and erases.
+
+        No secret row is made. *aad* binds it to that row. A vault that cannot
+        seal is not wired for it.
+        """
+        self._not_wired()
+
+    async def open_value(self, ctx: Context, sealed: bytes, *, aad: bytes) -> SecretValue:
+        """Unseal what :meth:`seal_value` returned for the same *aad*."""
+        self._not_wired()
+
     @abstractmethod
     async def rotate(self, ctx: Context, ref: SecretRef, value: SecretValue) -> SecretRef:
         """Store a new version; the previous one stays readable until destroyed."""

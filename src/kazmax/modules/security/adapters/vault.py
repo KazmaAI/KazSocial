@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import base64
+import json
+from uuid import UUID
+
 from kazmax.kernel.context import Context
 from kazmax.kernel.base import Adapter
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.ids import new_id
 from kazmax.modules.security.ports import (
-    KeyId, KeyPurpose, SecretMeta, SecretRef, SecretRefId,
+    KeyId, KeyPurpose, Sealed, SecretMeta, SecretRef, SecretRefId,
     SecretStorePort, SecretValue, WrappedKey,
 )
 
@@ -107,8 +111,6 @@ class BuiltinVault(Adapter, SecretStorePort):
             raise ConfigError(
                 "The vault has no such secret. الخزنة لا تحوي هذا السر.",
             )
-        from kazmax.modules.security.ports import Sealed
-
         sealed = Sealed(
             algorithm=str(row["algorithm"]), nonce=row["nonce"], ciphertext=row["ciphertext"],
             wrapped_key=WrappedKey(
@@ -143,6 +145,35 @@ class BuiltinVault(Adapter, SecretStorePort):
         except ConfigError:
             return (current,)  # destroyed between the two reads
         return (current, older)
+
+    async def seal_value(self, ctx: Context, value: SecretValue, *, aad: bytes) -> bytes:
+        async def work(session):
+            del session  # held for the key's lock, as in ``put``
+            sealed = await self._cipher().seal(
+                ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
+                aad=b"kazmax-value:" + aad,
+            )
+            parts = [
+                sealed.algorithm, sealed.nonce, sealed.ciphertext, sealed.wrapped_key.ciphertext,
+            ]
+            return json.dumps([
+                parts[0], *(base64.b64encode(part).decode() for part in parts[1:]),
+                str(sealed.wrapped_key.key_id), sealed.wrapped_key.version,
+            ]).encode()
+
+        return await self._database().transaction(ctx, work)
+
+    async def open_value(self, ctx: Context, sealed: bytes, *, aad: bytes) -> SecretValue:
+        algorithm, nonce, ciphertext, wrapped, key_id, version = json.loads(sealed)
+        envelope = Sealed(
+            algorithm=algorithm, nonce=base64.b64decode(nonce),
+            ciphertext=base64.b64decode(ciphertext),
+            wrapped_key=WrappedKey(
+                KeyId(UUID(key_id)), int(version), base64.b64decode(wrapped),
+            ),
+        )
+        raw = await self._cipher().open(ctx, envelope, aad=b"kazmax-value:" + aad)
+        return SecretValue(raw.decode())
 
     async def rotate(self, ctx: Context, ref: SecretRef, value: SecretValue) -> SecretRef:
         async def work(session):

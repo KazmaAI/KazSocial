@@ -22,11 +22,11 @@ from __future__ import annotations
 
 import hashlib
 from abc import abstractmethod
-from collections.abc import Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any, ClassVar, Final, NewType
@@ -193,6 +193,28 @@ class EventEffect(StrEnum):
     UNBLOCKS = "unblocks"
     #: The content named by ``external_id`` was deleted on the network.
     DELETES = "deletes"
+
+
+class ReplyTokenState(StrEnum):
+    """What a send finds where a short-lived reply token would be."""
+
+    #: The platform gave none for this message, or the message was erased.
+    NONE = "none"
+    #: The token is in ``value``. It is handed over this once.
+    READY = "ready"
+    #: There was one and its time has passed.
+    EXPIRED = "expired"
+    #: A send already took it, whatever came of that send.
+    SPENT = "spent"
+
+
+#: The longest a reply token is kept, whatever expiry the platform states.
+REPLY_TOKEN_MAX_AGE: Final = timedelta(hours=24)
+
+
+def reply_token_aad(tenant_id: object, token_id: object) -> bytes:
+    """What a sealed reply token is bound to: its organisation and its row."""
+    return f"kazmax-reply-token:{tenant_id}:{token_id}".encode()
 
 
 class DeletionKind(StrEnum):
@@ -650,6 +672,33 @@ class ConnectStart:
 
 
 @dataclass(frozen=True, slots=True)
+class ReplyToken:
+    """A platform's short-lived token for answering one message.
+
+    ``value`` is a secret: pass it to the platform call and nowhere else.
+    """
+
+    state: ReplyTokenState
+    value: str = field(default="", repr=False)
+
+
+NO_REPLY_TOKEN: Final = ReplyToken(ReplyTokenState.NONE)
+
+
+@dataclass(frozen=True, slots=True)
+class SealedReplyToken:
+    """A token on its way to the store, already sealed.
+
+    ``interaction_id`` is the id the intake batch gave the message.
+    """
+
+    id: UUID
+    interaction_id: InteractionId
+    expires_at: datetime
+    sealed: bytes = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class ReceivedInteraction:
     """An interaction as the network reported it, before it is stored or linked to a person."""
 
@@ -669,6 +718,10 @@ class ReceivedInteraction:
     #: When the platform's reply window for this conversation ends. None means
     #: it reported none; the account's ``reply_window`` still applies.
     reply_window_ends_at: datetime | None = None
+    #: A token for answering this message, and when it stops working. The Host
+    #: seals it; a token without an expiry is not kept.
+    reply_token: str = field(default="", repr=False)
+    reply_token_expires_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -732,6 +785,9 @@ class OutgoingContent:
     #: A template the network approved, when the send is not free-form.
     template_id: MessageTemplateId | None = None
     extras: Mapping[str, Any] = field(default_factory=dict)
+    #: The answered message's reply token. An adapter reads ``state`` to tell
+    #: no token from an expired one and choose its other method.
+    reply_token: ReplyToken = NO_REPLY_TOKEN
 
 
 @dataclass(frozen=True, slots=True)
@@ -885,6 +941,17 @@ class ConversationStorePort(Port):
         """How many interactions of *kinds* (all when empty) a person had: "you summoned me 11 times"."""
 
     @abstractmethod
+    async def take_reply_token(
+        self, ctx: Context, account_id: ConnectedAccountId, interaction_id: InteractionId,
+        opener: Callable[[UUID, bytes], Awaitable[str]],
+    ) -> ReplyToken:
+        """The reply token of one message, at most once.
+
+        *opener* unseals it, given the token's id and the sealed bytes. The row
+        is erased in the same transaction, before anything is sent.
+        """
+
+    @abstractmethod
     async def apply_events(
         self, ctx: Context, account_id: ConnectedAccountId, events: tuple[PlatformEvent, ...],
     ) -> None:
@@ -995,7 +1062,7 @@ class ConversationStorePort(Port):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
-        events: tuple[PlatformEvent, ...] = (),
+        events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
     ) -> IntakeBatch:
         """Store *events*, *people*, *conversations*, *interactions*, their pending work and *cursor*
         in one transaction.
@@ -1276,6 +1343,12 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         InboxStatus.ESCALATED: B("Escalated", "مُصعّد"),
         InboxStatus.HANDLED: B("Handled", "تمت معالجته"),
         InboxStatus.IGNORED: B("Ignored", "تم تجاهله"),
+    },
+    ReplyTokenState: {
+        ReplyTokenState.NONE: B("No token", "لا رمز"),
+        ReplyTokenState.READY: B("Ready", "جاهز"),
+        ReplyTokenState.EXPIRED: B("Expired", "منتهي الصلاحية"),
+        ReplyTokenState.SPENT: B("Already used", "استُعمل"),
     },
     EventEffect: {
         EventEffect.NOTHING: B("Keeps nothing", "لا يحفظ شيئًا"),

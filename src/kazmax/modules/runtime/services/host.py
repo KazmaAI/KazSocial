@@ -16,12 +16,12 @@ from datetime import datetime, timezone
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
-from kazmax.modules.security.ports import SecretRef, SecretRefId
+from kazmax.modules.security.ports import SecretRef, SecretRefId, SecretValue
 from kazmax.modules.storage.ports import CouldNotTell, could_not_tell
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, EventEffect, IntakeCursor, IntakeReceive,
     Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId, PlatformEvent,
-    Visibility, verifying_with,
+    SealedReplyToken, Visibility, reply_token_aad, verifying_with,
 )
 
 _STREAM = "intake"
@@ -412,15 +412,43 @@ class Host:
                 person_id=person_id, conversation_id=conversation_id, text=item.text,
                 language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
             ))
+        tokens = await self._sealed_tokens(ctx, adapter, zip(received, stored))
         cursor_id = new_id() if previous is None else previous.id
         await self._conversations.advance_intake(ctx, IntakeCursor(
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
         ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
-            **({"events": tuple(events)} if events else {}))
+            **({"events": tuple(events)} if events else {}),
+            **({"reply_tokens": tokens} if tokens else {}))
         if self._wake is not None:
             self._wake(ctx, account.id)
         return 0
+
+    async def _sealed_tokens(self, ctx, adapter, pairs) -> tuple:
+        """Seal each reply token before it reaches storage. None is stored in clear.
+
+        A token that cannot be sealed is dropped, and the message is still
+        taken in: the send then finds none and uses the platform's other way.
+        A read that failed raises, so the platform's report is read again.
+        """
+        vault = getattr(adapter, "config", {}).get("secrets")
+        found = []
+        for report, interaction in pairs:
+            value, ends = report.reply_token, report.reply_token_expires_at
+            if not value or not isinstance(ends, datetime):
+                continue
+            token_id = new_id()
+            try:
+                sealed = await vault.seal_value(
+                    ctx, SecretValue(str(value)), aad=reply_token_aad(ctx.tenant_id, token_id),
+                )
+            except Exception as exc:
+                if could_not_tell(exc):
+                    raise
+                logger.warning("A reply token was not kept: %s", type(exc).__name__)
+                continue
+            found.append(SealedReplyToken(token_id, interaction.id, ends, sealed))
+        return tuple(found)
 
     async def account_open(self, ctx, account_id) -> bool:
         """The account is connected and its module and option are on, read again now."""

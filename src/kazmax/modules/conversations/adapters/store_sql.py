@@ -41,7 +41,12 @@ from kazmax.modules.conversations.ports import (
     Publication,
     PublicationId,
     PublicationState,
+    NO_REPLY_TOKEN,
+    REPLY_TOKEN_MAX_AGE,
+    ReplyToken,
+    ReplyTokenState,
     ReplyWindow,
+    SealedReplyToken,
     ThreadStatus,
     Visibility,
 )
@@ -851,10 +856,58 @@ async def mark_content_deleted(adapter, ctx, account_id, external_id: str, at: d
     return await _db(adapter).transaction(ctx, work)
 
 
+async def _keep_reply_token(session, ctx, account_id, interaction_id, token) -> None:
+    """The first token a message came with. A redelivery brings back no used one.
+
+    One that arrived expired is kept empty, so that the send can say so.
+    """
+    ends = _time(token.expires_at)
+    if ends is None:
+        return
+    await session.execute(
+        "insert into conv_reply_tokens "
+        "(id, tenant_id, account_id, interaction_id, state, sealed, expires_at) "
+        "select %s, %s, %s, %s, "
+        "case when %s::timestamptz > clock_timestamp() then 'held' else 'expired' end, "
+        "case when %s::timestamptz > clock_timestamp() then %s::bytea end, "
+        "least(%s::timestamptz, clock_timestamp() + %s::interval) "
+        "on conflict (tenant_id, interaction_id) do nothing",
+        (token.id, ctx.tenant_id, account_id, interaction_id, ends, ends, token.sealed,
+         ends, REPLY_TOKEN_MAX_AGE),
+    )
+
+
+async def take_reply_token(adapter, ctx, account_id, interaction_id, opener) -> ReplyToken:
+    async def work(session):
+        row = await session.fetch_one(
+            "select id, state, sealed, expires_at <= clock_timestamp() as ended "
+            "from conv_reply_tokens where tenant_id = %s and account_id = %s "
+            "and interaction_id = %s for update",
+            (ctx.tenant_id, account_id, interaction_id),
+        )
+        if row is None or row["state"] == "erased":
+            return NO_REPLY_TOKEN
+        if row["state"] == "used":
+            return ReplyToken(ReplyTokenState.SPENT)
+        if row["state"] == "held" and not row["ended"]:
+            value = await opener(row["id"], bytes(row["sealed"]))
+            after, found = "used", ReplyToken(ReplyTokenState.READY, value)
+        else:
+            after, found = "expired", ReplyToken(ReplyTokenState.EXPIRED)
+        await session.execute(
+            "update conv_reply_tokens set state = %s, sealed = null "
+            "where tenant_id = %s and id = %s and state = 'held'",
+            (after, ctx.tenant_id, row["id"]),
+        )
+        return found
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def advance_intake(
     adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
-    events: tuple[PlatformEvent, ...] = (),
+    events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
 ):
     """Store the events, people, threads, interactions, pending work and cursor.
 
@@ -926,6 +979,7 @@ async def advance_intake(
             thread.id: await _upsert_conversation(session, ctx, thread)
             for thread, _bad in sorted(cleaned_threads, key=lambda pair: pair[0].external_id)
         }
+        tokens = {token.interaction_id: token for token in reply_tokens}
         stored: list[InteractionId] = []
         immediate: bool | None = None
         for item in interactions:
@@ -967,6 +1021,8 @@ async def advance_intake(
             status, reason = ("failed", "unreadable_item") if bad else ("pending", "")
             if row["deleted_on_network_at"] is not None:
                 status, reason = "cancelled", "the content was deleted on its network"
+            elif not bad and item.id in tokens:
+                await _keep_reply_token(session, ctx, item.account_id, found, tokens[item.id])
             await session.execute(
                 "insert into conv_intake_work "
                 "(id, tenant_id, account_id, interaction_id, status, queued_at, last_error) "
@@ -1147,6 +1203,11 @@ async def clear_expired_private_text(adapter, ctx) -> int:
     async def work(session):
         found = await session.fetch_value(
             "select kazmax_clear_expired_private_text(%s)", (ctx.tenant_id,),
+        )
+        await session.execute(
+            "update conv_reply_tokens set state = 'expired', sealed = null "
+            "where tenant_id = %s and state = 'held' and expires_at <= clock_timestamp()",
+            (ctx.tenant_id,),
         )
         return int(found or 0)
 

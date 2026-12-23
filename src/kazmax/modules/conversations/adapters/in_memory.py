@@ -122,6 +122,12 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> int:
         self._not_wired()
 
+    async def take_reply_token(
+        self, ctx: Context, account_id: ConnectedAccountId, interaction_id: InteractionId,
+        opener,
+    ):
+        self._not_wired()
+
     async def apply_events(
         self, ctx: Context, account_id: ConnectedAccountId, events: tuple[PlatformEvent, ...],
     ) -> None:
@@ -200,7 +206,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
-        *, events: tuple[PlatformEvent, ...] = (),
+        *, events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple = (),
     ) -> IntakeBatch:
         self._not_wired()
 
