@@ -795,7 +795,7 @@ def test_the_printed_private_flow_sends_the_private_action(guide: str) -> None:
     exec(blocks[0], names)  # noqa: S102 - the guide's own block, as printed
     flow = names["flow"]
     assert _NETWORK_ACTION[flow.action_id] == "conversations.send_private"
-    assert flow.interaction_kind == "place.message"
+    assert flow.interaction_kind == "place.private_note"
     for said in ("flows.visibility", "conv_interactions.text", "text_expires_at",
                  "EventEffect.DELETES", "conv_network_deletions"):
         assert said in text, said

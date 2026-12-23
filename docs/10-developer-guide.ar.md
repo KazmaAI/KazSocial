@@ -1434,10 +1434,21 @@ from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 flow = Flow(
     id=FlowId(new_id()), name="Answer private messages", status=FlowStatus.ACTIVE,
     trigger_id="flows.interaction", action_id="flows.send_private",
-    approval=FlowApproval.POLICY, network_id="place.network",
-    interaction_kind="place.message",
+    approval=FlowApproval.AUTOMATIC, network_id="place.network",
+    interaction_kind="place.private_note",
 )
 ```
+
+`AUTOMATIC` لا يضيف قاعدة خاصة بالتدفق: يبقى القرار لـ
+`governor.private_approval`، وملف القالب يضبطه على `required`. و
+`FlowApproval.POLICY` يسمي سياسة اعتماد واحدة: التدفق النشط بها وبلا
+`approval_policy_id` مرفوض.
+
+`place.private_note` هو النوع الخاص الذي يعلنه قالب الشبكة، والقالب لا يرسل
+خاصا بعد. أضف `("conversations.send_private", "send_private", "conversation")`
+إلى `ACTION_METHODS`، واكتب `send_private` وصلها، وأعلن `private_messages=True`
+في `capabilities`، وضع `conversations.approval.send_private` في `options_on`
+بملف التعريف. و [examples/line](../examples/line) مرسل خاص كامل.
 
 **أين كلمات الرسالة الخاصة.** في `conv_interactions.text`؛ لا تحفظ نسخة في
 جدول لك. بلا سجل موافقة تفرغ KazmaX ذلك العمود حين ينتهي عمل الاستقبال على

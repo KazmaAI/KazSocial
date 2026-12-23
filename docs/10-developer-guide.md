@@ -1560,10 +1560,23 @@ from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 flow = Flow(
     id=FlowId(new_id()), name="Answer private messages", status=FlowStatus.ACTIVE,
     trigger_id="flows.interaction", action_id="flows.send_private",
-    approval=FlowApproval.POLICY, network_id="place.network",
-    interaction_kind="place.message",
+    approval=FlowApproval.AUTOMATIC, network_id="place.network",
+    interaction_kind="place.private_note",
 )
 ```
+
+`AUTOMATIC` adds no rule of the flow's own: `governor.private_approval` still
+decides, and the starter's profile sets it to `required`. `FlowApproval.POLICY`
+names one approval policy: an active flow with it and no `approval_policy_id`
+is refused.
+
+`place.private_note` is the private kind the network starter declares, and the
+starter does not send privately yet. Add
+`("conversations.send_private", "send_private", "conversation")` to
+`ACTION_METHODS`, write and wire `send_private`, declare
+`private_messages=True` in `capabilities`, and put
+`conversations.approval.send_private` in your profile's `options_on`.
+[examples/line](../examples/line) is a complete private sender.
 
 **Where the words of a private message are.** In
 `conv_interactions.text`; keep no copy in a table of yours. Without a consent

@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
 import test_outside_conformance as outside
+from test_runtime_repair import ready as resume_ready  # noqa: F401 - a fixture
 from test_setup_calls import ready  # noqa: F401 - the fixture
 from test_start import run
 
@@ -403,3 +405,42 @@ def test_the_short_example_lists_the_rows_it_needs(guide: str, claim: str) -> No
     for needed in ("create_tenant", "apply_profile", "create_workspace", "create_connection",
                    "issue_code", "scripts/first_reply.py"):
         assert needed in before, needed
+
+
+# -- finding 20 and Telegram 2: the printed private flow -------------------------
+
+
+def _private_flow(guide: str):
+    text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
+    blocks = [block for block in re.findall(r"```python\n(.*?)```", text, re.DOTALL)
+              if 'action_id="flows.send_private"' in block]
+    assert len(blocks) == 1
+    names: dict[str, object] = {}
+    exec(blocks[0], names)  # noqa: S102 - the guide's own block, as printed
+    return names["flow"], text
+
+
+@pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
+def test_the_printed_private_flow_fits_the_network_starter(guide: str) -> None:
+    flow, text = _private_flow(guide)
+    kinds = (_ROOT / "templates" / "network" / "kazmax_place_network" / "kinds.py").read_text(
+        encoding="utf-8")
+    assert f'Declaration("{flow.interaction_kind}"' in kinds
+    for needed in ('("conversations.send_private", "send_private", "conversation")',
+                   "`conversations.approval.send_private`"):
+        assert needed in text, needed
+
+
+@pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
+def test_the_printed_private_flow_is_stored(resume_ready, guide: str) -> None:  # noqa: F811
+    from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
+
+    flow, _text = _private_flow(guide)
+
+    async def scenario() -> None:
+        import test_runtime_repair as repair
+
+        world = await repair._resume_org(resume_ready, hold=False)
+        await PostgresFlowStore({"database": resume_ready.app}).create_flow(world.ctx, flow)
+
+    run(scenario())

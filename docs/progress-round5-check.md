@@ -104,3 +104,21 @@ printed block changed with them.
 
 Looked at: the other "empty database" claim, the full script's, which
 `tests/test_empty_to_reply.py` runs on an empty one.
+
+## 20 and Telegram 2. The printed private flow did not run or match the starter
+
+Wrong: it named `place.message`, which the starter does not declare, and an
+active `POLICY` flow with no policy, which the database refuses
+(`flows_check`).
+
+Holds: it names `place.private_note`, uses `AUTOMATIC` (the private approval
+setting still decides), and both guides say what the starter still lacks to
+send privately. Tests run the printed block into the database.
+
+Test changed: `test_round4_check.py` expected `place.message`.
+
+Not done, for set S (flows' files): creating an active `POLICY` flow with no
+`approval_policy_id` still answers with the database's `CheckViolation`
+instead of a plain sentence.
+
+Looked at: the other printed flows in both guides.
