@@ -902,6 +902,11 @@ class _Vault:
     async def resolve_accepted(self, ctx: object, ref: object) -> tuple[object, ...]:
         return (await self.resolve(ctx, ref),)
 
+    async def seal_value(self, ctx: object, value: object, *, aad: bytes) -> bytes:
+        """A delivery that carries a reply token has it sealed before it is stored."""
+        del ctx, value, aad
+        return b"sealed"
+
 
 async def _signed_intake(
     module: ModuleInfo, registries: object, registry: object, adapter: object,

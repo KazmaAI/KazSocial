@@ -178,3 +178,9 @@ refusal in `testing/profiles.py` for a wired outward action of that network.
 Holds: an event kind that is also an interaction kind is refused with that
 reason. An adapter with no option marked wired still passes, and the check now
 says it cannot send or receive while its methods raise NotWired.
+
+## Finding 15, follow-up. The LINE check logged an error while passing
+
+The intake the check drives had no `seal_value`, so a delivery with a reply
+token logged "A reply token was not kept: AttributeError". The stand-in vault
+now seals.

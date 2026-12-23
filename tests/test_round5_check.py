@@ -631,3 +631,14 @@ def test_the_check_says_when_nothing_can_send_or_receive(kind: str, noted: bool)
     options = [SimpleNamespace(status=Status.WIRED, anchor=anchors[1]),
                SimpleNamespace(status=status, anchor=anchors[0])]
     assert bool(_nothing_wired("made.network", options)) is noted
+
+
+# -- finding 15, follow-up: the check's intake seals a reply token ---------------
+
+
+def test_the_intake_the_check_drives_can_seal_a_reply_token() -> None:
+    from kazmax.modules.security.ports import SecretValue
+    from kazmax.testing.binding import _Vault
+
+    sealed = run(_Vault({}).seal_value(None, SecretValue("made-up-token"), aad=b"a"))
+    assert isinstance(sealed, bytes) and sealed
