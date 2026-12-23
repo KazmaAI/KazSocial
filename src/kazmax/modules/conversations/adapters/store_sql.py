@@ -1510,11 +1510,14 @@ async def advance_intake(
                         session, ctx, cursor.account_id, account_network, item,
                     )
         # Before the messages are stored, on the words as they arrived.
-        private_kinds = {
-            row["kind"] for row in await session.fetch_all(
-                "select kind from conv_private_kinds", (),
-            )
-        }
+        # Only a public report can be of the wrong visibility for its kind.
+        private_kinds = set()
+        if any(item.visibility is Visibility.PUBLIC for item in interactions):
+            private_kinds = {
+                row["kind"] for row in await session.fetch_all(
+                    "select kind from conv_private_kinds", (),
+                )
+            }
         await _record_opt_outs(session, ctx, [
             (person_ids.get(item.person_id, item.person_id), item.text)
             for item in interactions
