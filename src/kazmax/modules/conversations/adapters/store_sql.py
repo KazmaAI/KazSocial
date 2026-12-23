@@ -748,6 +748,20 @@ async def get_publication(adapter, ctx, publication_id: PublicationId) -> Public
     return await _db(adapter).transaction(ctx, work)
 
 
+async def publication_by_external_id(adapter, ctx, account_id, external_id: str):
+    external_id = _identifier(external_id)[0]
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select * from conv_publications where tenant_id = %s and account_id = %s "
+            "and external_id = %s",
+            (ctx.tenant_id, account_id, external_id),
+        )
+        return None if row is None else _publication(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 def _conversation(row: dict) -> Conversation:
     return Conversation(
         id=ConversationId(row["id"]),
@@ -942,6 +956,52 @@ async def _delete_reported(session, ctx, account_id, events) -> list[str]:
     return [external for external, _at in deletions]
 
 
+#: How long a failed-delivery report waits for a publication with its id.
+_REPORT_KEPT = "30 days"
+
+
+def _undelivered(events) -> list[tuple[str, str]]:
+    """The ids reported undelivered, in one order, each with the platform's reason."""
+    found: dict[str, str] = {}
+    for event in events:
+        if event.effect is EventEffect.DELIVERY_FAILED:
+            external = _identifier(event.external_id)[0]
+            if external:
+                found.setdefault(external, _label(event.detail)[:500])
+    return sorted(found.items())
+
+
+async def _report_undelivered(session, ctx, account_id, events) -> None:
+    """Keep each report; the database's triggers apply it to its publication.
+
+    A repeat changes nothing. One for an id we never published is dropped
+    after a while.
+    """
+    reports = _undelivered(events)
+    if not reports:
+        return
+    await session.execute(
+        "delete from conv_delivery_reports where tenant_id = %s and account_id = %s "
+        "and reported_at < now() - %s::interval",
+        (ctx.tenant_id, account_id, _REPORT_KEPT),
+    )
+    for external, reason in reports:
+        await session.execute(
+            "insert into conv_delivery_reports (id, tenant_id, account_id, external_id, reason) "
+            "values (%s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, account_id, external_id) do nothing",
+            (new_id(), ctx.tenant_id, account_id, external, reason),
+        )
+
+
+def _held_by(events) -> list[str]:
+    """The ids an event names that another writer may be writing now."""
+    return [
+        _identifier(event.external_id)[0] for event in events
+        if event.effect in (EventEffect.DELETES, EventEffect.DELIVERY_FAILED)
+    ]
+
+
 def _blocking(events) -> list[tuple[str, bool, datetime, PlatformEvent]]:
     """The blocks and unblocks to apply, ordered by person.
 
@@ -999,11 +1059,9 @@ async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ..
         )
         if network is None:
             raise _missing("account")
-        await _hold_ids(session, ctx, account_id, [
-            _identifier(event.external_id)[0]
-            for event in events if event.effect is EventEffect.DELETES
-        ])
+        await _hold_ids(session, ctx, account_id, _held_by(events))
         await _delete_reported(session, ctx, account_id, events)
+        await _report_undelivered(session, ctx, account_id, events)
         for item in _blocking(events):
             await _apply_block(session, ctx, account_id, str(network), item)
 
@@ -1117,11 +1175,11 @@ async def advance_intake(
                 account_network, item,
             )
         await _hold_ids(session, ctx, cursor.account_id, (
-            *(_identifier(event.external_id)[0]
-              for event in events if event.effect is EventEffect.DELETES),
+            *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
         ))
         await _delete_reported(session, ctx, cursor.account_id, events)
+        await _report_undelivered(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {

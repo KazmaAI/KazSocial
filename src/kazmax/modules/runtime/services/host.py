@@ -380,14 +380,17 @@ class Host:
             effect=effect, external_id=item.external_id, occurred_at=item.occurred_at,
             external_user_id=item.external_user_id, handle=item.handle,
             display_name=item.display_name,
+            detail=item.text if effect is EventEffect.DELIVERY_FAILED else "",
         )
 
     async def _forget(self, ctx, account, adapter, received) -> None:
-        """Only the deletions and blocks of a delivery that is otherwise not taken in."""
+        """Deletions, blocks and failed sends of a delivery that is otherwise not taken in."""
         kept = []
         for item in received:
             effect = self._effect(adapter, item)
-            if effect in (EventEffect.DELETES, EventEffect.BLOCKS):
+            if effect in (
+                EventEffect.DELETES, EventEffect.BLOCKS, EventEffect.DELIVERY_FAILED,
+            ):
                 self._check_names(account, item)
                 kept.append(self._event(effect, item))
         if kept:

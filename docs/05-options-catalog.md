@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 3 | 32 |
 | plugins | 11 | 4 | 7 |
-| conversations | 68 | 7 | 61 |
+| conversations | 69 | 7 | 62 |
 | evals | 41 | 0 | 41 |
 | flows | 21 | 6 | 15 |
 | governor | 161 | 15 | 146 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2704** | **138** | **2566** |
+| **all** | **2705** | **138** | **2567** |
 
 ## core
 
@@ -1999,6 +1999,7 @@ calling it raises `NotWired`.
 | `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | wired | `py:kazmax.modules.conversations.adapters.postgres:PostgresConversationStore` |
 | `conversations.store_contract` | The shared store of every network's conversations | المخزن المشترك لمحادثات كل المنصات | wired | `py:kazmax.modules.conversations.ports:ConversationStorePort` |
 | `conversations.table.accounts` | Table: connected accounts | جدول: الحسابات المرتبطة | stub | `table:conv_accounts` |
+| `conversations.table.delivery_reports` | Table: failed delivery reports | جدول: بلاغات تعذّر التسليم | stub | `table:conv_delivery_reports` |
 | `conversations.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:conv_draft_versions` |
 | `conversations.table.drafts` | Table: drafts | جدول: المسودات | stub | `table:conv_drafts` |
 | `conversations.table.handles` | Table: handle history | جدول: سجل المعرّفات | stub | `table:conv_handles` |

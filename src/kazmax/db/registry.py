@@ -166,6 +166,7 @@ TABLES: dict[str, TableInfo] = {
     "conv_intake_cursors": _t("conversations", D.CONNECTED_ACCOUNTS),
     "conv_intake_work": _t("conversations", D.CONNECTED_ACCOUNTS),
     "conv_reply_tokens": _t("conversations", D.CONNECTED_ACCOUNTS),
+    "conv_delivery_reports": _t("conversations", D.CONNECTED_ACCOUNTS),
     "conv_private_kinds": _g("conversations", D.SYSTEM),
     "conv_network_deletions": _t("conversations", D.NETWORK_CONTENT, True),
     "conv_message_templates": _t("conversations", D.NETWORK_CONTENT),

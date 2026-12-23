@@ -563,7 +563,7 @@ uses is the one the registry returns for the account's network.
 
 **Events.** A follow, a block or a deletion is not a message. Declare each such
 kind on your network adapter: `EVENT_EFFECTS = {"yours.block":
-EventEffect.BLOCKS}`, with `NOTHING`, `BLOCKS`, `UNBLOCKS` or `DELETES`, and
+EventEffect.BLOCKS}`, with `NOTHING`, `BLOCKS`, `UNBLOCKS`, `DELETES` or `DELIVERY_FAILED`, and
 report it from `receive` or `fetch_new` as a `ReceivedInteraction` of that
 kind. An event is stored as no message and starts no draft. For a deletion,
 `external_id` is the deleted message's id. `occurred_at` is the platform's
@@ -572,6 +572,21 @@ kinds that show the person no longer blocks you. The module check refuses an
 `EVENT_EFFECTS` kind that is not under your prefix or is also an interaction
 kind, a value that is not an `EventEffect`, and an `UNBLOCKING_KINDS` entry
 that is not a declared interaction kind, your own or a shared one.
+
+**A delivery that failed after you accepted it.** Some platforms accept a send
+and report later that it was not delivered. Declare a kind with
+`EventEffect.DELIVERY_FAILED` and report it from `receive` or `fetch_new`:
+`external_id` is the id your send returned, and `text` is the platform's
+reason. The core finds the publication by account and that id, marks it
+`failed` with the reason (cut to 500 characters), and tells staff with
+`flows.run_refused`. It never sends again. The effect journal keeps `done`,
+because the platform did accept the send. A repeated report changes nothing.
+A report that arrives before the publication has its id is kept for up to 30
+days and applied when the id is written. A report for an id we never
+published changes nothing.
+
+**Our own post deleted.** A `DELETES` event whose `external_id` is the id of
+one of the account's publications also marks that publication `deleted`.
 
 **Webhook secrets.** Save each account with `webhook_secret_ref`, the vault id
 of its signing secret. In `verify_webhook`, read it with

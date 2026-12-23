@@ -184,7 +184,7 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def publication_by_external_id(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
     ) -> Publication | None:
-        self._not_wired()
+        return await store_sql.publication_by_external_id(self, ctx, account_id, external_id)
 
     async def settle_publications(
         self, ctx: Context,

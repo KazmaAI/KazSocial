@@ -193,8 +193,14 @@ class EventEffect(StrEnum):
     BLOCKS = "blocks"
     #: That person no longer blocks it.
     UNBLOCKS = "unblocks"
-    #: The content named by ``external_id`` was deleted on the network.
+    #: The content named by ``external_id`` was deleted on the network. A
+    #: publication with that id is marked deleted.
     DELETES = "deletes"
+    #: The platform accepted the send of the publication whose id is
+    #: ``external_id``, and now says it was not delivered. ``text`` on the
+    #: report is the platform's reason. The publication is marked failed, staff
+    #: are told, and nothing is sent again.
+    DELIVERY_FAILED = "delivery_failed"
 
 
 class ReplyTokenState(StrEnum):
@@ -742,6 +748,8 @@ class PlatformEvent:
     external_user_id: str = ""
     handle: str = ""
     display_name: str = ""
+    #: For a failed delivery, the platform's reason.
+    detail: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1412,6 +1420,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         EventEffect.BLOCKS: B("Blocks the account", "يحظر الحساب"),
         EventEffect.UNBLOCKS: B("Unblocks the account", "يلغي حظر الحساب"),
         EventEffect.DELETES: B("Deletes a message", "يحذف رسالة"),
+        EventEffect.DELIVERY_FAILED: B("Marks a send undelivered", "يعلّم إرسالا بأنه لم يصل"),
     },
     DeletionKind: {
         DeletionKind.CONTENT: B("Content", "محتوى"),
