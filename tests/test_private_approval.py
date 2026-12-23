@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.profiles.services.profiles import change_refusal, load_registered
@@ -131,3 +132,144 @@ def test_a_profile_may_tighten_the_setting_and_never_loosen_it(ready) -> None:
     assert refusal("profiles.personal", "required") is None
     assert refusal("profiles.personal", "none") is None
     assert refusal("profiles.personal", "sometimes") is not None
+
+
+class _Desk:
+    """The least a desk does: the governor's own request, and no card to deliver."""
+
+    def __init__(self, world) -> None:
+        self.world = world
+        self.requests: list = []
+
+    async def open_request(self, ctx, interaction, draft, version, proposed, *, policy_id=None):
+        del interaction
+        request = await self.world.governor._open_request(
+            ctx, proposed, draft.id, version.number, policy_id,
+        )
+        self.requests.append(request)
+        return request
+
+    async def send_card(self, ctx, interaction, request_id, draft, version):
+        del ctx, interaction, request_id, draft, version
+        return []
+
+    async def mark_sent(self, ctx, request_id):
+        await self.world.governor._mark_executed(ctx, request_id)
+
+
+#: name -> (private world, draft action, an outside module's action)
+_ACTIONS = {
+    "public-reply": (False, "conversations.reply", False),
+    "private-reply": (True, _SEND, False),
+    "module-public": (False, "placeext.like", True),
+    "module-private": (True, "placeext.note", True),
+}
+
+
+async def _asking_world(ready, name: str, label: str = ""):
+    private, action, outside = _ACTIONS[name]
+    world = await repair._matrix_world(
+        ready, private=private, action=action, outside=outside, label=label or name,
+    )
+    await _set(world, "required")
+    await _set(world, "required", "governor.public_approval")
+    world.desk = _Desk(world)
+    world.flows._approvals = world.desk
+    return world
+
+
+async def _run_of(world):
+    (found,) = await world.flows._store.runs_for_interaction(world.ctx, world.interaction.id)
+    return found
+
+
+async def _approve_and_resume(world, change=None) -> None:
+    """A person approves; *change* happens; then the worker resumes."""
+    (request,) = world.desk.requests
+    await repair._matrix_approve(world, request)
+    if change is not None:
+        await change(world)
+    await world.flows._resume_completed(world.ctx)
+
+
+async def _told(world, run_id) -> list[str]:
+    found = await world.ready.migrator.fetch_text(
+        "select coalesce(string_agg(payload->>'reason_en' || ' | ' || (payload->>'reason_ar'), "
+        "chr(10)), '') from domain_events where event_type = 'flows.run_refused' "
+        f"and aggregate_id = '{run_id}'"
+    )
+    return [line for line in str(found or "").split("\n") if line]
+
+
+@pytest.mark.parametrize("name", list(_ACTIONS))
+def test_reply_now_sends_what_was_approved(ready, name) -> None:
+    """One call. The draft's action chooses the path, at first and at the resume."""
+
+    async def scenario() -> None:
+        world = await _asking_world(ready, name)
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert world.sender.sent == []
+        await _approve_and_resume(world)
+        assert world.sender.sent == ["First wording."]
+        assert (await _run_of(world)).status.value == "done"
+
+    run(scenario())
+
+
+def test_a_run_stored_as_a_public_answer_still_sends_its_private_draft(ready) -> None:
+    """A run that waited before this repair names ``flows.answer``."""
+
+    async def scenario() -> None:
+        world = await _asking_world(ready, "private-reply", "legacy")
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        await world.ready.migrator.execute(
+            "update flow_runs set action_id = 'flows.answer' "
+            f"where interaction_id = '{world.interaction.id}'"
+        )
+        await _approve_and_resume(world)
+        assert world.sender.sent == ["First wording."]
+
+    run(scenario())
+
+
+async def _network_refuses(world) -> None:
+    async def send_private(ctx, permit, account_id, person, content):
+        del ctx, permit, account_id, person
+        return EffectResult(
+            Outcome.REFUSED, content.extras["effect_id"], detail="The platform said no. رفضت المنصة.",
+        )
+
+    world.sender.send_private = send_private
+
+
+#: What happens between the approval and the resume, and what staff then read.
+_AFTER = {
+    "restricted": (repair._v_restricted, "restricted"),
+    # An opt-out also empties the draft, which staff hear first (flows 0009), once.
+    "opted_out": (repair._v_opted_out, "erased"),
+    "floor": (repair._v_floor_refused, "governor refused"),
+    "option_off": (repair._v_option_off, "x.network"),
+    "stop_switch": (repair._v_stop_switch, "stop-all switch"),
+    "network": (_network_refuses, "platform said no"),
+}
+
+
+@pytest.mark.parametrize("name", list(_AFTER))
+def test_a_refusal_after_the_approval_is_told_to_staff(ready, name) -> None:
+    change, words = _AFTER[name]
+
+    async def scenario() -> None:
+        world = await _asking_world(ready, "private-reply", f"after-{name}")
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        await _approve_and_resume(world, change)
+        waiting = await _run_of(world)
+        assert world.sender.sent == []
+        assert waiting.status.value == "refused"
+        told = await _told(world, waiting.id)
+        assert len(told) == 1, told
+        english, arabic = told[0].split(" | ")
+        assert english and any("\u0600" <= letter <= "\u06ff" for letter in arabic)
+        if name != "option_off":
+            assert words in english, told
+
+    run(scenario())

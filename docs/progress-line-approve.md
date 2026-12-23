@@ -23,3 +23,16 @@ The finding numbers are those of `examples/line/STUCK.md` on branch `outside-lin
   `test_public_actions_come_from_the_registry_function` now sets the setting
   to `none`; `test_could_not_tell.py`, the private table gained the read of
   the setting. No X, Slack, Bluesky, Discord or Mastodon test changed.
+
+## Item 2 (finding 4): `reply_now` works for a private action
+
+- The draft's own action, and its declared visibility, choose the path at
+  first and at the resume. `reply_now` records a private reply as
+  `flows.send_private`. A run stored before this as `flows.answer` with a
+  private draft still sends it. A module's own action works without being a
+  flow action.
+- `send_private` now refuses a draft whose action is not private. It used to
+  send a public action for a public interaction.
+- A refused or failed end of a waiting run records `flows.run_refused` with an
+  English and Arabic reason and the policy id, in the same transaction, once
+  per run. Where an adapter refuses, its own detail is the reason.
