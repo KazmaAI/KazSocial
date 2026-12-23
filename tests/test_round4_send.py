@@ -14,6 +14,7 @@ from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.modules.effects.ports import EffectIntent, EffectStatus, delivery_is_stale
 from kazmax.modules.effects.services import service as effect_service
+from test_reply_record_failures import _failing_record
 
 
 async def _value(world, sql: str) -> str:
@@ -188,5 +189,39 @@ def test_an_approved_reply_answered_absent_while_leaving_ends_as_sent(ready) -> 
             f"select string_agg(status, ',') from flow_runs where {where}")) == "done"
         assert await _value(world, (
             f"select string_agg(state, ',') from conv_publications where {where}")) == "published"
+
+    run(scenario())
+
+
+# 5. An answer about an effect settles one publication, its last attempt's.
+
+@pytest.mark.parametrize("earlier", ["failed", "pending"])
+@pytest.mark.parametrize("external", ["ext-r4", None], ids=["id", "no-id"])
+def test_an_answer_settles_the_last_attempt_only(ready, earlier, external) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, f"r4-attempts-{earlier}-{external}")
+        _failing_record(world, 9)
+        sent = await private._send(world)
+        where = f"account_id = '{world.account_id}'"
+        await world.ready.migrator.execute(
+            f"update effect_journal set status = 'unknown', external_id = null "
+            f"where id = '{sent.effect_id}'")
+        await world.ready.migrator.execute(
+            "insert into conv_publications (id, tenant_id, account_id, action, state, "
+            "effect_id, created_at) select "
+            f"'{uuid4()}', tenant_id, account_id, action, '{earlier}', effect_id, "
+            f"created_at - interval '1 minute' from conv_publications where {where}")
+        account = await world.flows._conversations.get_account(world.ctx, world.account_id)
+        await world.flows._apply_reconciliation(
+            world.ctx, sent.effect_id, world.account_id, str(account.network),
+            EffectResult(Outcome.DONE, sent.effect_id, external_id=external), checked_by="test",
+        )
+        assert await _value(world, (
+            "select string_agg(state || ':' || coalesce(external_id, '-'), ',' "
+            f"order by created_at) from conv_publications where {where}"
+        )) == f"failed:-,published:{external or '-'}"
+        assert await _value(world, (
+            f"select status from effect_journal where id = '{sent.effect_id}'"
+        )) == "reconciled_done"
 
     run(scenario())
