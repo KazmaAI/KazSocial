@@ -47,7 +47,6 @@ out of `receive_webhook`, not a clean answer to the chat app.
 
 ## Not done
 
-- `users` is global and the runtime's role can still read every address in it.
 - Invitations, org units, updating or deleting a role or workspace, and the
   other user methods are still stubs.
 
@@ -80,3 +79,28 @@ reports its deletions when polling resumes.
 Tests changed: `test_could_not_tell.py` (the new reads have a decision),
 `test_runtime_worker.py` and `test_guide_answers_slack_c.py` (their fake
 databases answer the status read).
+
+## Tables that belong to no organisation
+
+The runtime's role (`prepare_runtime_role`) now has no right on `users`,
+`user_identities`, `user_credentials` and `user_sessions`, and may only read
+every other table without `tenant_id`, one added later included. Identity goes
+through `kazmax_create_user`, `kazmax_find_user` and `kazmax_user_usable`,
+which run as the owner and list nothing. Run `prepare_runtime_role` again after
+upgrading.
+
+The judgement, table by table:
+
+- `users`, the three sign-in tables: addresses and credentials. Closed.
+- `profile_locks`, `profile_module_requires`, `profile_module_catalog`,
+  `setting_bounds`, `public_actions`, `profile_rule_installs`: the floors and
+  rules. The role could call `kazmax_install_rules` and loosen them. Read only.
+- `conv_private_kinds`, `schema_migrations`: read only.
+- `tenants`: row security (0003) and read only.
+- `tenant_routes`: has `tenant_id` but no row security, so the role reads every
+  organisation's route digests and can write or delete another's route. **Not
+  changed:** a route is read before an organisation is bound, so it needs
+  narrow functions of its own, like `users`.
+
+The functions that run as the owner now name `pg_temp` last: a caller's
+temporary table answered for the real one (reproduced on `tenants`).

@@ -195,6 +195,28 @@ class _DraftsWhileActive(DraftingService):
 
 _ROLE_NAME = re.compile(r"(?!pg_)[a-z_][a-z0-9_]{0,62}")
 
+#: Tables that belong to no organisation and hold what only the owner reads:
+#: people's addresses, how they sign in and their sessions.
+_OWNER_ONLY = "users, user_identities, user_credentials, user_sessions"
+
+
+def _no_shared_writes(name: str) -> str:
+    """Take every write from each table with no ``tenant_id``.
+
+    Such a table is shared by every organisation: the catalogue of rules and
+    floors, the private kinds, the applied migrations. Only the owner writes
+    one, and a table added later is covered without being named here.
+    """
+    return (
+        "do $$ declare shared regclass; begin for shared in "
+        "select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "where n.nspname = 'public' and c.relkind in ('r', 'p') and not exists ("
+        "select 1 from pg_attribute a where a.attrelid = c.oid "
+        "and a.attname = 'tenant_id' and not a.attisdropped) loop "
+        f"execute format('revoke insert, update, delete on %s from {name}', shared); "
+        "end loop; end $$"
+    )
+
 
 async def prepare_runtime_role(migrations: object, name: str, password: str) -> None:
     """Create, or update, the database role the runtime connects as.
@@ -202,8 +224,10 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     *migrations* is the migrator connected as the database's owner. The role can
     log in, is no superuser and does not bypass row security. It may read and
     write the tables and call the functions that exist now, so call this again
-    after an upgrade. It may not insert, change or delete an organisation. The
-    owner and a superuser are never turned into it.
+    after an upgrade. A table that belongs to no organisation it may only read,
+    and it has no right at all on users, their identities, credentials and
+    sessions: identity reaches them through narrow functions. The owner and a
+    superuser are never turned into it.
 
     Refusals carry no statement: a statement here holds the password.
     """
@@ -234,7 +258,8 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
             f"grant usage on schema public to {name}",
             f"grant select, insert, update, delete on all tables in schema public to {name}",
             f"grant execute on all functions in schema public to {name}",
-            f"revoke insert, update, delete on tenants from {name}",
+            _no_shared_writes(name),
+            f"revoke all on {_OWNER_ONLY} from {name}",
         ):
             await migrations.execute(statement)
     except Exception:

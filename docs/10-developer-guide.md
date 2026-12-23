@@ -2217,7 +2217,10 @@ What the steps do, and what to change for a real installation:
    connects as: no superuser, no `bypassrls`, and no right to create an
    organisation. Row security does not hold for the owner, so never run the
    runtime as the owner. Call it again after an upgrade: it grants what exists
-   now.
+   now. A table with no `tenant_id` (one of a module's `global_tables`) is
+   shared by every organisation, so the role may only read it: rows go into it
+   by a migration, as the owner. The role has no right at all on `users` and
+   the sign-in tables; a module reaches a person through identity's calls.
 3. **Database owner.** `PostgresTenantStore.create_tenant`, on the owner's
    connection, creates the organisation, its built-in roles and its first
    member, who holds the `owner` role, in one transaction. Under any other role

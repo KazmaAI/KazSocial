@@ -804,6 +804,108 @@ def test_cleaning_and_asking_go_on_while_suspended(ready, tmp_path) -> None:
     run(scenario())
 
 
+# -- what the runtime's role can reach without an organisation -------------------------
+
+
+class _Connection:
+    def __init__(self, dsn: str) -> None:
+        self.dsn = dsn
+
+    async def reveal_connection(self, ref: str) -> str:
+        return self.dsn
+
+
+async def _prepared(ready):
+    """A role made by the public call, and the database as that role."""
+    from kazmax.composition import prepare_runtime_role
+
+    name = f"kazmax_n_{uuid4().hex[:8]}"
+    await prepare_runtime_role(ready.migrator, name, "made-up-password")
+    admin = await ready.migrator.config["secrets"].reveal_connection(
+        ready.migrator.config["dsn_ref"])
+    dsn = make_conninfo(admin, user=name, password="made-up-password")
+    return name, PostgresDatabase({"dsn_ref": "secret://role", "secrets": _Connection(dsn)})
+
+
+def test_the_runtime_role_reads_no_address_and_identity_still_works(ready) -> None:
+    async def scenario() -> None:
+        s = _stores(ready)
+        tenant, ctx, owner = await _organisation(s)
+        _, database = await _prepared(ready)
+
+        async def listing(session):
+            return await session.fetch_all("select email from users")
+
+        with pytest.raises(Exception, match="permission denied"):
+            await database.transaction(ctx, listing)
+        users = PostgresUserStore({"database": database})
+        email = f"n-{uuid4().hex[:12]}@Example.test"
+        made = await users.create_user(email, "lee", Locale.EN)
+        assert (await users.find_by_email(email.upper())).id == made.id
+        assert (await users.get_user(made.id)).email == email
+        member = await PostgresMemberStore({"database": database}).add_member(
+            owner, made.id, email=email, display_name="lee")
+        assert member.user_id == made.id
+
+    run(scenario())
+
+
+def test_the_runtime_role_writes_no_table_without_an_organisation(ready) -> None:
+    """Every such table is shared by all: the rules, the floors, the migrations."""
+
+    async def scenario() -> None:
+        name, _ = await _prepared(ready)
+        tables = (
+            "select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+            "where n.nspname = 'public' and c.relkind in ('r', 'p') and not exists ("
+            "select 1 from pg_attribute a where a.attrelid = c.oid "
+            "and a.attname = 'tenant_id' and not a.attisdropped)"
+        )
+        written = await ready.migrator.fetch_text(
+            "select coalesce(string_agg(t.oid::regclass::text, ',' order by 1), '') "
+            f"from ({tables}) t where has_table_privilege('{name}', t.oid, 'insert') "
+            f"or has_table_privilege('{name}', t.oid, 'update') "
+            f"or has_table_privilege('{name}', t.oid, 'delete')")
+        assert written == ""
+        unread = await ready.migrator.fetch_text(
+            "select coalesce(string_agg(t.oid::regclass::text, ','), '') "
+            f"from ({tables}) t where not has_table_privilege('{name}', t.oid, 'select')")
+        assert sorted(unread.split(",")) == [
+            "user_credentials", "user_identities", "user_sessions", "users"]
+
+    run(scenario())
+
+
+def test_a_temporary_table_does_not_answer_for_the_real_one(ready) -> None:
+    """A function that runs as the owner must not read what its caller made up."""
+
+    async def scenario() -> None:
+        _, database = await _prepared(ready)
+        ctx = _system(uuid4())
+
+        async def work(session):
+            await session.execute("create temp table tenants (id uuid, status text)")
+            await session.execute(
+                "create temp table users (id uuid, email text, display_name text, locale text, "
+                "status text, email_verified_at timestamptz, created_at timestamptz, "
+                "email_folded text)")
+            await session.execute(
+                "insert into pg_temp.tenants values (%s, 'active')", (ctx.tenant_id,))
+            await session.execute(
+                "insert into pg_temp.users (id, email_folded) values (%s, 'x')", (uuid4(),))
+            active = await session.fetch_value(
+                "select kazmax_tenant_active(%s)", (ctx.tenant_id,))
+            found = await session.fetch_value(
+                "select count(*) from kazmax_find_user(null, 'x')")
+            await session.execute("drop table pg_temp.tenants")
+            await session.execute("drop table pg_temp.users")
+            return active, found
+
+        assert await database.transaction(ctx, work) == (False, 0)
+
+    run(scenario())
+
+
 def test_a_reviewer_suspended_after_the_card_cannot_approve(ready, tmp_path, monkeypatch) -> None:
     """The printed script, with the reviewer suspended between the card and the press."""
     spec = importlib.util.spec_from_file_location(
