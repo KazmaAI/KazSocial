@@ -139,3 +139,21 @@ def test_a_floor_that_allows_a_missing_fact_is_caught(
     starter, monkeypatch, decide,  # noqa: F811
 ) -> None:
     assert "floor_ignores_a_missing_fact" in _floor(starter, monkeypatch, decide)
+
+
+@pytest.mark.parametrize("sql, kept", [
+    ("-- the text of a note is not kept\ncreate table quill_a (n bigint);", False),
+    ("/* text /* nested */ jsonb */ create table quill_a (n bigint);", False),
+    ("do $$ begin -- varchar\n null; end $$;", False),
+    ("create table quill_a (body text);", True),
+    ("-- a note\nalter table quill_a add column body jsonb; -- no more", True),
+    ("create table quill_a (mark bytea default '--'::bytea, body text);", True),
+    ("comment on table quill_a is '/*';\ncreate table quill_b (body text); -- */", True),
+], ids=["line", "block", "in-a-body", "column", "added", "dashes-in-a-string", "star-in-a-string"])
+def test_a_comment_is_not_a_column(tmp_path, sql, kept) -> None:
+    from kazmax.kernel.sql import module_sql
+    from kazmax.testing.network import _COPY_TYPE
+
+    (tmp_path / "migrations").mkdir()
+    (tmp_path / "migrations" / "0001_quill.sql").write_text(sql, encoding="utf-8")
+    assert bool(_COPY_TYPE.search(module_sql(tmp_path))) is kept
