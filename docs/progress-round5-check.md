@@ -154,3 +154,12 @@ behaviour check, the disposable database, and each deletion proof.
 Holds: an event kind that is also an interaction kind is refused with that
 reason. An adapter with no option marked wired still passes, and the check now
 says it cannot send or receive while its methods raise NotWired.
+
+## Telegram 4. No webhook example from start to stored item
+
+Holds: both guides print `connect_and_receive` (secret into the vault,
+`save_account` with the reference, `open_webhook`, `receive_webhook`), and
+`examples/line/tests/test_runtime.py` runs it as printed.
+
+Not done: the example reads LINE's account shape; another platform changes the
+network id and reply window.

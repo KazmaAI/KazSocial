@@ -589,6 +589,45 @@ async def network_webhook(runtime, key, method, query, headers, body):
 آخر حساب فيه. والمفتاح المفقود يُستبدل بـ `open_webhook` جديد ثم `join_webhook`
 للبقية.
 
+**تسجيل العنوان لدى المنصة** ليس له في KazmaX طريقة منفذ ولا تصريح ولا قيد في
+السجل. يلصق مشغل الرابط في لوحة المنصة. وإن لم تقبله المنصة إلا بنداء API
+فيجريه المشغل مرة واحدة خارج KazmaX. لا تجره من محول.
+
+**شبكة ويب هوك من أولها إلى آخرها.** يعمل هذا كما هو مطبوع، و `runtime` من
+`build_runtime` (وعميل HTTP لمحولك تحت `module_config`)، و `vault` مخزن أسراره،
+و `headers` و `body` كما أرسلتهما المنصة.
+`examples/line/tests/test_runtime.py` ينفذه فوق مثال LINE.
+
+```python webhook-example
+async def connect_and_receive(
+    runtime, vault, ctx, workspace_id, destination, channel_secret, headers, body,
+):
+    """A LINE account from its console values to one stored delivery."""
+    from datetime import datetime, timezone
+
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId, ReplyWindow,
+    )
+    from kazmax.modules.security.ports import SecretValue
+
+    secret = await vault.put(
+        ctx, f"line-secret-{destination}", SecretValue(channel_secret), purpose="network")
+    account = ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=workspace_id,
+        network=NetworkId("line.network"),
+        external_id=destination,          # the account id the platform puts in the body
+        handle="example", status=AccountStatus.CONNECTED,
+        connected_at=datetime.now(timezone.utc),
+        reply_window=ReplyWindow.TIMED,   # NONE when the platform has no window
+        webhook_secret_ref=secret.id,     # the vault id, never the secret
+    )
+    await runtime.store.save_account(ctx, account)
+    key = await runtime.host.open_webhook(ctx, account.id)  # give the platform the URL with it
+    reply = await runtime.host.receive_webhook(key, "POST", {}, headers, body)
+    return account.id, reply.status
+```
+
 **ما يجيب به.** 200: أُخذ التسليم أو أُجيب التحدي. 401: مفتاح مجهول أو عنوان
 مغلق أو توقيع خاطئ أو تحد لا يجيبه أحد؛ وكلها تبدو سواء. 503: على المنصة أن
 تعيد التسليم. طلب GET أو متن فارغ هو تحدٍّ: يذهب إلى `accept_challenge`، وما

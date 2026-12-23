@@ -657,6 +657,46 @@ and `runtime.host.close_webhook(ctx, account_id)` takes one off. The address is
 closed with its last account. A lost key is replaced by a new `open_webhook`,
 then `join_webhook` for the others.
 
+**Registering the address with the platform** has no port method, no permit
+and no journal entry in KazmaX. An operator pastes the URL into the platform's
+console. If the platform takes it only through an API call, the operator makes
+that call once, outside KazmaX. Do not make it from an adapter.
+
+**A webhook network, end to end.** This runs as printed, with `runtime` from
+`build_runtime` (your adapter's HTTP under `module_config`), `vault` its secret
+store, and `headers` and `body` as the platform sent them.
+`examples/line/tests/test_runtime.py` executes it over the LINE example.
+
+```python webhook-example
+async def connect_and_receive(
+    runtime, vault, ctx, workspace_id, destination, channel_secret, headers, body,
+):
+    """A LINE account from its console values to one stored delivery."""
+    from datetime import datetime, timezone
+
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId, ReplyWindow,
+    )
+    from kazmax.modules.security.ports import SecretValue
+
+    secret = await vault.put(
+        ctx, f"line-secret-{destination}", SecretValue(channel_secret), purpose="network")
+    account = ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=workspace_id,
+        network=NetworkId("line.network"),
+        external_id=destination,          # the account id the platform puts in the body
+        handle="example", status=AccountStatus.CONNECTED,
+        connected_at=datetime.now(timezone.utc),
+        reply_window=ReplyWindow.TIMED,   # NONE when the platform has no window
+        webhook_secret_ref=secret.id,     # the vault id, never the secret
+    )
+    await runtime.store.save_account(ctx, account)
+    key = await runtime.host.open_webhook(ctx, account.id)  # give the platform the URL with it
+    reply = await runtime.host.receive_webhook(key, "POST", {}, headers, body)
+    return account.id, reply.status
+```
+
 **What it answers.** 200: taken, or a challenge answered. 401: an unknown key, a
 closed address, a bad signature, or a challenge nobody answers; they look the
 same. 503: the platform should deliver again. A GET or an empty body is a
