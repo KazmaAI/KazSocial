@@ -629,6 +629,8 @@ waiting approval that answered the old ones, so none of them is sent, and
 hands the message to the flows again. A message that was already answered gets
 no second reply. An edit of a message that is not stored is a new message. An
 older edit, one by another person and one of a deleted message change nothing.
+An edit with the same words supersedes nothing, also after the stored private
+words are gone: the core keeps a salted digest of them, not the words.
 While the account or module is off, an edit clears the old words and the
 answers drafted for them, and stores no new words.
 

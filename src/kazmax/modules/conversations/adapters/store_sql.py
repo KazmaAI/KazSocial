@@ -7,6 +7,7 @@ A method the path does not call stays on the class and raises NotWired.
 from __future__ import annotations
 
 import hashlib
+import secrets
 import json
 import logging
 from dataclasses import replace
@@ -833,11 +834,28 @@ async def _supersede(session, ctx, interaction_id) -> None:
 
 async def _stored_message(session, ctx, account_id, external_id: str):
     return await session.fetch_one(
-        "select id, text, kind, visibility, edited_at, person_id, deleted_on_network_at, "
+        "select id, text, text_digest, kind, visibility, edited_at, person_id, deleted_on_network_at, "
         "received_at, consent_record_id from conv_interactions "
         "where tenant_id = %s and account_id = %s and external_id = %s for update",
         (ctx.tenant_id, account_id, external_id),
     )
+
+
+def _word_digest(text: str, salt: bytes | None = None) -> bytes | None:
+    """A salted digest of *text*: the salt, then the SHA-256. None for no words."""
+    if not text:
+        return None
+    salt = secrets.token_bytes(16) if salt is None else salt
+    return salt + hashlib.sha256(salt + text.encode("utf-8", "surrogatepass")).digest()
+
+
+def _same_words(row, text: str) -> bool:
+    """Whether *text* is what the message last said, also once its words are gone."""
+    stored = row["text_digest"]
+    if stored is None:
+        return text == row["text"]
+    stored = bytes(stored)
+    return _word_digest(text, stored[:16]) == stored
 
 
 def _same_message(row, item: Interaction) -> bool:
@@ -853,7 +871,7 @@ async def _withdraw(session, ctx, interaction_id, edited_at) -> None:
     """The stored words go, and what was drafted and waiting for them. None come in."""
     await session.execute(
         "update conv_interactions set text = '', text_expires_at = null, edited_at = %s, "
-        "revision = revision + 1 where tenant_id = %s and id = %s",
+        "revision = revision + 1, text_digest = null where tenant_id = %s and id = %s",
         (edited_at, ctx.tenant_id, interaction_id),
     )
     await _supersede(session, ctx, interaction_id)
@@ -897,7 +915,7 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
         logger.warning("An edit of another kind or visibility kept no words.")
         await _withdraw(session, ctx, found, item.edited_at)
         return found
-    if not bad and item.text == row["text"]:
+    if not bad and _same_words(row, item.text):
         await session.execute(
             "update conv_interactions set edited_at = %s where tenant_id = %s and id = %s",
             (item.edited_at, ctx.tenant_id, found),
@@ -915,9 +933,10 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
         text, expires = "", None
     await session.execute(
         "update conv_interactions set text = %s, text_expires_at = %s, language = %s, "
-        "edited_at = %s, revision = revision + 1, source_erased_at = null "
-        "where tenant_id = %s and id = %s",
-        (text, expires, item.language, item.edited_at, ctx.tenant_id, found),
+        "edited_at = %s, revision = revision + 1, source_erased_at = null, "
+        "text_digest = %s where tenant_id = %s and id = %s",
+        (text, expires, item.language, item.edited_at, _word_digest(item.text),
+         ctx.tenant_id, found),
     )
     await _supersede(session, ctx, found)
     if token is not None:
@@ -959,6 +978,17 @@ async def _retract(session, ctx, account_id, report) -> None:
         (ctx.tenant_id, row["person_id"]),
     )
     if author is not None and author != _identifier(report.external_user_id)[0]:
+        return
+    text, bad = _message(report.text)
+    if (
+        not bad and text and report.kind == row["kind"]
+        and getattr(report.visibility, "value", None) == row["visibility"]
+        and _same_words(row, text)
+    ):
+        await session.execute(
+            "update conv_interactions set edited_at = %s where tenant_id = %s and id = %s",
+            (edited_at, ctx.tenant_id, row["id"]),
+        )
         return
     await _withdraw(session, ctx, row["id"], edited_at)
 
@@ -1514,14 +1544,15 @@ async def advance_intake(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
                 "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
                 "text, consent_record_id, text_expires_at, language, in_reply_to_external_id, "
-                "edited_at) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "edited_at, text_digest) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "on conflict (tenant_id, account_id, external_id) do nothing",
                 (
                     item.id, ctx.tenant_id, item.account_id, str(item.network), item.kind,
                     item.external_id, item.visibility.value, item.occurred_at, item.received_at,
                     item.person_id, item.conversation_id, text, item.consent_record_id,
                     expires, item.language, item.in_reply_to_external_id, item.edited_at,
+                    _word_digest(item.text),
                 ),
             )
             row = await session.fetch_one(

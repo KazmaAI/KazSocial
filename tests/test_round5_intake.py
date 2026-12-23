@@ -470,7 +470,8 @@ def test_an_item_naming_no_account_goes_to_the_one_that_verified(ready) -> None:
             "from conv_interactions i join conv_accounts a on a.id = i.account_id "
             f"where i.tenant_id = '{world.ctx.tenant_id}'") == "m1:two"
         assert await world.host.webhook(
-            world.ctx, world.accounts["one"].id, webhooks._signed("s1", b'[{"id":"m3"}]'),
+            world.ctx, world.accounts["one"].id,
+            {"x-made": webhooks._signed("s1", b'[{"id":"m3"}]')["X-Made"]},
             b'[{"id":"m3"}]') == 0
         assert await webhooks._stored(ready, world, "m3") == 1
 
@@ -541,5 +542,51 @@ def test_a_command_opts_out_and_a_cancelled_order_does_not(ready) -> None:  # no
             events._private("b", "/stop@some_bot", person="b"))
         assert await events._tags(ready, world, "a") == ""
         assert await events._tags(ready, world, "b") == "never_reply"
+
+    run(body())
+
+
+# -- added 17: an edit that changes no word ------------------------------------
+
+
+@pytest.mark.parametrize("taken_in", [True, False])
+def test_an_edit_of_the_same_words_supersedes_nothing(ready, taken_in) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, events._private("dm1", "where is my parcel"))
+        claim = await world.store.claim_intake_work(world.ctx, world.account.id, ())
+        draft = await _drafted(ready, world, "dm1")
+        # The card waits; the temporary words are released.
+        assert await world.store.finish_intake_work(world.ctx, claim)
+        assert await _all_text(ready, world) == "private:"
+        if not taken_in:
+            await ready.migrator.execute(
+                f"update conv_accounts set status = 'disconnected' where id = '{world.account.id}'")
+        await inbound._deliver(world, _private_edit("dm1", "where is my parcel"))
+        state = (
+            "select d.state || '|' || (d.superseded_at is null)::text || '|' || w.status "
+            "|| '|' || i.revision::text from conv_drafts d "
+            "join conv_intake_work w on w.interaction_id = d.in_reply_to_id "
+            "join conv_interactions i on i.id = d.in_reply_to_id "
+            f"where d.id = '{draft}'")
+        assert await ready.migrator.fetch_text(state) == "drafting|true|done|0"
+        assert await _all_text(ready, world) == "private:"
+        assert "parcel" not in await ready.migrator.fetch_text(
+            "select encode(text_digest, 'escape') from conv_interactions "
+            f"where account_id = '{world.account.id}'")
+        await inbound._deliver(world, _private_edit("dm1", "where is my other parcel"))
+        assert (await ready.migrator.fetch_text(state)).startswith("discarded|false|")
+
+    run(body())
+
+
+def test_a_deleted_message_keeps_no_digest(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, inbound._message("m1", text="words"))
+        await inbound._deliver(world, inbound._unsend("m1"))
+        assert await ready.migrator.fetch_text(
+            "select (text_digest is null)::text from conv_interactions "
+            f"where account_id = '{world.account.id}'") == "true"
 
     run(body())
