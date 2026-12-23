@@ -411,3 +411,87 @@ def test_a_table_with_content_still_needs_the_handler(
 ) -> None:
     found = _storing(tmp_path, "kx_r4_copy", columns, after)
     assert {"no_on_network_deletion", "no_sql_trigger"} <= found, found
+
+
+def _line():
+    """The LINE example's adapter module and simulator, from its own folder."""
+    import sys
+
+    folder = str(_ROOT / "examples" / "line")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    from kazmax_line_network import simulator
+    from kazmax_line_network.adapters.network import LineNetwork
+
+    return LineNetwork, simulator
+
+
+def _received(*events: dict) -> tuple:
+    import asyncio
+
+    network, simulator = _line()
+    headers, body = simulator.LineSimulator().webhook(*events)
+    return asyncio.run(network().receive(headers, body))
+
+
+_AT = 1_700_000_000_000
+_MALFORMED = [
+    ("message", "type", []),
+    ("message", "type", {}),
+    ("message", "mode", ["standby"]),
+    ("message", "timestamp", "1700000000000"),
+    ("message", "timestamp", True),
+    ("message", "replyToken", 7),
+    ("message", "webhookEventId", None),
+    ("message", "source", ["user"]),
+]
+
+
+@pytest.mark.parametrize("builder, field, value", _MALFORMED)
+def test_a_wrongly_typed_line_event_is_dropped_alone(builder: str, field: str, value) -> None:
+    _network_cls, simulator = _line()
+    bad = getattr(simulator, builder)("made up", _AT, number=7)
+    bad[field] = value
+    if field == "webhookEventId":
+        bad = simulator.follow(_AT, number=7)
+        bad[field] = 7
+    found = _received(bad, simulator.unsend("made-up-message-1", _AT))
+    assert [item.kind for item in found] == ["line.unsend"], found
+
+
+@pytest.mark.parametrize("value", [None, 7, ["made up"], {"a": 1}])
+def test_a_line_message_whose_text_is_not_text_is_no_message(value) -> None:
+    _network_cls, simulator = _line()
+    bad = simulator.message("made up", _AT, number=7)
+    bad["message"]["text"] = value
+    assert _received(bad) == ()
+
+
+def test_the_signed_line_fixture_carries_malformed_events_beside_good_ones() -> None:
+    import asyncio
+    import json
+
+    network, _simulator = _line()
+    from kazmax_line_network.fixtures import SIGNED_WEBHOOK
+
+    events = json.loads(SIGNED_WEBHOOK["body"])["events"]
+    found = asyncio.run(network().receive(SIGNED_WEBHOOK["headers"], SIGNED_WEBHOOK["body"]))
+    assert len(events) > len(found) == 1
+    assert found[0].external_id == SIGNED_WEBHOOK["external_id"]
+
+
+@pytest.mark.parametrize("field, value", [("kind", 0), ("kind", []), ("handle", False)])
+def test_a_wrongly_typed_bluesky_row_is_no_item(field: str, value) -> None:
+    import sys
+
+    folder = str(_ROOT / "examples" / "bluesky")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    from kazmax_bluesky_network.adapters.network import _readable
+
+    row = {
+        "external_account_id": "made-up-account", "external_id": "made-up-1",
+        "external_user_id": "made-up-user", "text": "made up",
+    }
+    assert _readable(row) and _readable({**row, "kind": None})
+    assert not _readable({**row, field: value})

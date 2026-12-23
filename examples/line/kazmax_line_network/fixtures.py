@@ -5,7 +5,13 @@ from __future__ import annotations
 from kazmax_line_network.simulator import LineSimulator, message
 
 _SIM = LineSimulator("made-up-channel-secret")
-_HEADERS, _BODY = _SIM.webhook(message("made up", 1_700_000_000_000))
+#: Two events with a field of the wrong type travel with the good one. Each is
+#: dropped alone, and the check still reads the good one.
+_NO_TEXT = message("made up", 1_700_000_000_000, number=2)
+_NO_TEXT["message"]["text"] = 7
+_NO_KIND = message("made up", 1_700_000_000_000, number=3)
+_NO_KIND["type"] = []
+_HEADERS, _BODY = _SIM.webhook(_NO_TEXT, message("made up", 1_700_000_000_000), _NO_KIND)
 
 
 def sign(body: bytes) -> dict[str, str]:

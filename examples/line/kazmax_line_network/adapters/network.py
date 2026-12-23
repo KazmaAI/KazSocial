@@ -97,16 +97,31 @@ def _text(value: object) -> str:
 
 
 def _when(event: dict) -> datetime | None:
+    """LINE sends milliseconds as a whole number."""
+    stamp = event.get("timestamp")
+    if type(stamp) is not int:
+        return None
     try:
-        return datetime.fromtimestamp(int(event["timestamp"]) / 1000, timezone.utc)
-    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return datetime.fromtimestamp(stamp / 1000, timezone.utc)
+    except (ValueError, OverflowError, OSError):
         return None
 
 
+def _standby(mode: object) -> bool:
+    """A standby channel, or a mode that does not say: a wrong type is not active."""
+    return mode == "standby" or not isinstance(mode, str | None)
+
+
 def _interaction(destination: str, event: dict) -> ReceivedInteraction | None:
-    """One report of a webhook event: a message, or a declared event."""
+    """One report of a webhook event: a message, or a declared event.
+
+    A field of the wrong type gives nothing, and only for its own event: the
+    others of the same delivery, an unsend among them, are still read.
+    """
     user, at, kind = _user(event), _when(event), event.get("type")
-    if not user or at is None or (event.get("mode") == "standby" and kind not in _IN_STANDBY):
+    if not isinstance(kind, str) or not user or at is None:
+        return None
+    if kind not in _IN_STANDBY and _standby(event.get("mode")):
         return None
     extra: dict[str, object] = {}
     if kind == "message":
@@ -114,10 +129,12 @@ def _interaction(destination: str, event: dict) -> ReceivedInteraction | None:
         if not isinstance(message, dict) or message.get("type") != "text":
             return None
         name, external = "line.message", _text(message.get("id"))
-        extra["text"] = _text(message.get("text"))
+        text, token = message.get("text"), event.get("replyToken")
+        if not isinstance(text, str) or not isinstance(token, str | None):
+            return None
+        extra["text"] = text
         extra["conversation_external_id"] = user
         extra["reply_window_ends_at"] = at + PUSH_WINDOW
-        token = _text(event.get("replyToken"))
         if token:
             extra["reply_token"] = token
             extra["reply_token_expires_at"] = at + REPLY_TOKEN_LIFE

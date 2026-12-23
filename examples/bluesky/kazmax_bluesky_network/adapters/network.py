@@ -126,7 +126,7 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
                 handle=row.get("handle") or "",
             ))
         found = payload.get("cursor")
-        if not isinstance(found, str | int) or found == "":
+        if not isinstance(found, str | int) or isinstance(found, bool) or found == "":
             return FetchResult(tuple(items), None)
         return FetchResult(tuple(items), str(found))
 
@@ -196,7 +196,7 @@ def _readable(row: object) -> bool:
         return False
     if not isinstance(row.get("text"), str):
         return False
-    return all(isinstance(row.get(name) or "", str) for name in ("kind", "handle"))
+    return all(isinstance(row.get(name), str | None) for name in ("kind", "handle"))
 
 
 def _covers(ctx, permit, account_id) -> bool:
