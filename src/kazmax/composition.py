@@ -244,17 +244,26 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     state = await migrations.fetch_text(
         "select case when r.rolsuper or r.rolname = current_user or pg_has_role("
         "r.oid, (select relowner from pg_class where oid = 'tenants'::regclass), 'member') "
-        f"then 'owner' else 'role' end from pg_roles r where r.rolname = '{name}'"
+        "then 'owner' when r.rolbypassrls then 'bypass' else 'role' end "
+        f"from pg_roles r where r.rolname = '{name}'"
     )
     if state == "owner":
         raise ConfigError(
             "That role owns the database. The runtime needs its own. "
             "هذا الدور يملك قاعدة البيانات، ووقت التشغيل يحتاج دوره الخاص."
         )
-    change = "alter" if state == "role" else "create"
+    change = "alter" if state in ("role", "bypass") else "create"
+    # Only a superuser may name these attributes on a role that exists, so an
+    # owner who is none names them when there is something to take away, and is
+    # refused if it may not.
+    superuser = await migrations.fetch_text(
+        "select rolsuper from pg_roles where rolname = current_user")
+    attributes = (
+        "" if state == "role" and superuser != "t" else " nosuperuser nobypassrls"
+    )
     try:
         for statement in (
-            f"{change} role {name} login password {quoted} nosuperuser nobypassrls",
+            f"{change} role {name} login password {quoted}{attributes}",
             f"grant usage on schema public to {name}",
             f"grant select, insert, update, delete on all tables in schema public to {name}",
             f"grant execute on all functions in schema public to {name}",

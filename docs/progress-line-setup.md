@@ -92,3 +92,23 @@ The judgement, table by table:
 
 The functions that run as the owner now name `pg_temp` last: a caller's
 temporary table answered for the real one (reproduced on `tenants`).
+
+## An owner who is no superuser
+
+Proved with an owner that has only `CREATEROLE` (`test_owner_without_superuser.py`):
+migrate, `create_tenant`, `create_user`, `prepare_runtime_role` twice, the
+profile functions, and `scripts/first_reply.py`. What failed and was fixed:
+
+- A migration's own statements (a foreign key's check, an update) met forced
+  row security: they failed, or would change no row. The migration now lifts
+  `force` from the owner's tables inside its transaction and restores it. Other
+  roles keep row security. An owner who bypasses it is unaffected.
+- `prepare_runtime_role` a second time named `nosuperuser` on an existing role,
+  which only a superuser may.
+- `apply_profile`, `add_module`, `remove_module` and the settings reads ran
+  with no organisation bound. They now bind the one they are given, only when
+  none is bound (storage 0005, tenancy 0008, profiles 0020).
+
+The vector extension is not trusted: an administrator creates it once.
+Not done: the runtime-role SQL producers for single settings and options are
+unchanged, since the runtime runs them bound.

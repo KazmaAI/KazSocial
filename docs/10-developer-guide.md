@@ -2209,6 +2209,21 @@ Put the owner's connection string in a file, in keyword form
 `python first_reply.py owner.dsn`. It prints three lines: `linked`,
 `card sent; nothing published yet` and `replied: A made-up answer.`
 
+The owner need not be a superuser. It needs:
+
+- to own the database (the `public` schema then follows);
+- `CREATEROLE`, so that `prepare_runtime_role` can create the runtime's role.
+  A role that someone else created can be prepared only if the owner was
+  granted it `with admin option`, and it must not bypass row security;
+- the `vector` extension. It is not a trusted extension, so unless the owner is
+  a superuser an administrator runs `create extension vector` once in the
+  database, before the first start.
+
+While a migration runs, an owner who is no superuser lifts forced row security
+from its own tables inside that transaction and forces it again before it
+commits, so an upgrade reaches every organisation's rows. It locks those tables
+meanwhile: stop the runtime while you upgrade.
+
 What the steps do, and what to change for a real installation:
 
 1. **Database owner.** `kazmax.start` applies every installed module's
