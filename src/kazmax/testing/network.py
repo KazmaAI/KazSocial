@@ -30,10 +30,86 @@ _DELETION_TRIGGER = re.compile(
 # and the statement only sets kind. Kind must be in the column list, or the
 # trigger must fire for every column.
 _COPY_TYPE = re.compile(r"\b(?:text|varchar|jsonb?|bytea)\b", re.IGNORECASE)
+#: What can hold no content, by the deletion proof's own reading of the catalogue
+#: (``kazmax.testing.deletion``): the two ids, and a text column the table
+#: itself limits to a list of literals.
+_IDS = frozenset({"id", "external_id"})
+_LITERAL = r"'(?:[^']|'')*'"
+_CLOSED = (
+    rf"check\s*\(\s*(\w+)\s*(?:=\s*{_LITERAL}|in\s*\(\s*{_LITERAL}(?:\s*,\s*{_LITERAL})*"
+    r"\s*\))\s*\)"
+)
+_TABLE_CHECK = re.compile(rf"\s*(?:constraint\s+\w+\s+)?{_CLOSED}\s*", re.IGNORECASE)
+_TEXT_COLUMN = re.compile(
+    r"\s*(\w+)\s+(?:text|varchar|character\s+varying)\b(?:\s*\(\s*\d+\s*\))?(?!\s*(?:\[|array\b))",
+    re.IGNORECASE,
+)
+_TABLE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?\w+\s*\(", re.IGNORECASE)
+_PIECE = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[(),]""")
+#: A later statement may undo what the table said, so nothing is taken as closed.
+_UNDOES = re.compile(r"\b(?:drop\s+(?:constraint|column)|alter\s+column)\b", re.IGNORECASE)
 _UPDATE_OF = re.compile(
     r"\bupdate\s+of\s+(?P<cols>.*?)\bon\s+conv_network_deletions\b",
     re.IGNORECASE | re.DOTALL,
 )
+
+
+def _items(sql: str, start: int) -> tuple[list[str], int] | None:
+    """A table's columns and constraints from *start*, and where its list ends."""
+    depth, last, found = 1, start, []
+    for piece in _PIECE.finditer(sql, start):
+        mark = piece.group()
+        if mark == "(":
+            depth += 1
+        elif mark == ")":
+            depth -= 1
+            if not depth:
+                found.append(sql[last:piece.start()])
+                return found, piece.start()
+        elif mark == "," and depth == 1:
+            found.append(sql[last:piece.start()])
+            last = piece.end()
+    return None
+
+
+def _may_hold(items: list[str]) -> list[str]:
+    """The items of one table that may still say it keeps content."""
+    closed = {
+        match.group(1).lower() for item in items
+        if (match := _TABLE_CHECK.fullmatch(item)) is not None
+    }
+    kept: list[str] = []
+    for item in items:
+        words = item.split(maxsplit=1)
+        if _TABLE_CHECK.fullmatch(item) or (words and words[0].lower() in _IDS):
+            continue
+        column = _TEXT_COLUMN.match(item)
+        if column is not None:
+            name = column.group(1).lower()
+            inline = re.finditer(_CLOSED, item, re.IGNORECASE)
+            if name in closed or any(found.group(1).lower() == name for found in inline):
+                continue
+        kept.append(item)
+    return kept
+
+
+def _keeps_copy(sql: str) -> bool:
+    """Whether the migrations name a column that may hold a copy of content.
+
+    Anything this cannot read as content-free counts as a copy.
+    """
+    if _UNDOES.search(sql):
+        return bool(_COPY_TYPE.search(sql))
+    out, at = [], 0
+    while table := _TABLE.search(sql, at):
+        read = _items(sql, table.end())
+        if read is None:
+            break
+        out.append(sql[at:table.end()])
+        out.append(",".join(_may_hold(read[0])))
+        at = read[1]
+    out.append(sql[at:])
+    return bool(_COPY_TYPE.search("".join(out)))
 
 
 def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) -> list[str]:
@@ -56,7 +132,7 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
         out.extend(with_module(module.id, item) for item in port_method_problems(cls, NetworkPort))
         out.extend(_inbound_problems(module, installed, cls))
     sql = module_sql(module.path)
-    if _COPY_TYPE.search(sql):
+    if _keeps_copy(sql):
         if not has_deletion_handler(module):
             out.append(note("no_on_network_deletion", f"{module.id}: no on_network_deletion"))
         if not _DELETION_TRIGGER.search(sql):

@@ -351,3 +351,63 @@ def test_the_starter_reply_keeps_its_limit_when_wired(tmp_path: Path) -> None:
         if any(part in str(item) for part in (".reply:", " reply ", "within_reply_limit"))
     ]
     assert not [item for item in said if "NotWired" in item or "complete" in item], said
+
+
+_DELETION_CODES = {"no_on_network_deletion", "no_sql_trigger", "does_not_fire_on_kind"}
+
+
+def _storing(tmp_path: Path, package: str, columns: str, after: str = "") -> set[str]:
+    """A network with one table of *columns*, no trigger and no handler."""
+    from kazmax.testing.network import problems
+
+    outside._network(tmp_path, package)
+    (tmp_path / package / "migrations" / "0001_sample.sql").write_text(
+        "create table sample_notes (\n    id uuid primary key,\n"
+        "    tenant_id uuid not null,\n    " + columns + "\n);\n" + after,
+        encoding="utf-8",
+    )
+    kinds = tmp_path / package / "kinds.py"
+    text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(
+        text.split("async def on_network_deletion")[0]
+        + "NETWORKS" + text.split("NETWORKS", 1)[1],
+        encoding="utf-8",
+    )
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    return {getattr(item, "code", "") for item in problems(module, installed)} & _DELETION_CODES
+
+
+@pytest.mark.parametrize("columns", [
+    "state text not null check (state in ('open', 'closed'))",
+    "state text not null default 'open' check (state = 'open')",
+    "state varchar(8),\n    check (state in ('open', 'closed'))",
+    "state text,\n    constraint sample_state check (state in ('a,b', ')'))",
+    "external_id text not null, seen boolean not null",
+], ids=["in-list", "equals", "table-check", "commas-in-literals", "external-id"])
+def test_a_table_with_no_content_needs_no_deletion_handler(tmp_path: Path, columns: str) -> None:
+    assert _storing(tmp_path, "kx_r4_meta", columns) == set()
+
+
+@pytest.mark.parametrize("columns, after", [
+    ("body text", ""),
+    ("body jsonb", ""),
+    ("state text check (state in ('open', 'closed')), body text", ""),
+    ("state text check (state in ('open') or true)", ""),
+    ("state text check (state in ('open') and state <> 'x')", ""),
+    ("state text check (state <> 'x')", ""),
+    ("state text, other text check (state in ('open'))", ""),
+    ("state text[] check (state = '{}')", ""),
+    ("state text check (state in ('open'))", "alter table sample_notes add column body text;"),
+    (
+        "state text constraint sample_state check (state in ('open'))",
+        "alter table sample_notes drop constraint sample_state;",
+    ),
+], ids=[
+    "text", "json", "beside-a-closed-one", "or", "and", "not-equal", "another-column",
+    "array", "added-later", "check-dropped",
+])
+def test_a_table_with_content_still_needs_the_handler(
+    tmp_path: Path, columns: str, after: str,
+) -> None:
+    found = _storing(tmp_path, "kx_r4_copy", columns, after)
+    assert {"no_on_network_deletion", "no_sql_trigger"} <= found, found

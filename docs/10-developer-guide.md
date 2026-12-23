@@ -708,8 +708,12 @@ refuses that word. Ship `fixtures.py` beside the package with
 the insert, the row-security probe and the deletion proof. ROWS supplies
 values only: it never exempts a text column from the deletion proof. The
 proof reads the database catalogue, and a text column is not a content copy
-only when the database itself limits it to a closed set: an enum type, a
-foreign key, or a CHECK of literals. A content column with a format
+only when the database itself limits it to a closed set: an enum type or a
+CHECK of literals. A foreign key does not. `id` and `external_id` are ids,
+not copies. A module whose tables hold no content copy needs no
+`on_network_deletion` and no deletion trigger. Write the CHECK in the
+`create table`, as `check (state in ('open', 'closed'))`: the check reads it
+there. A content column with a format
 constraint (a length or a pattern) is proved with the value ROWS gives.
 When in doubt, the column is a content copy, and a tombstone must clear it.
 
