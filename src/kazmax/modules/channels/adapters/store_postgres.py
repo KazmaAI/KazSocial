@@ -346,8 +346,11 @@ class PostgresChannelStore(Adapter, ChannelStore):
 
 #: A sender may try this many codes in one window. The next attempt is refused.
 ATTEMPT_LIMIT = 5
-#: A code lasts this long. After that, redeeming it burns it.
+#: The longest a code lasts. After that, redeeming it burns it. A channel
+#: module may declare a shorter life, never a longer one.
 CODE_TTL = timedelta(minutes=15)
+#: The end of the setting a channel module declares for a link code's life.
+CODE_MINUTES_SUFFIX = ".link.code_minutes"
 #: Attempts older than this window are forgotten, and a verified link clears them.
 ATTEMPT_WINDOW = timedelta(minutes=15)
 
@@ -363,6 +366,49 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
 
     option_id = "channel.links.postgres"
 
+    async def _code_ttl(self, ctx: Context, kind: str) -> timedelta:
+        """The code's life: the channel module's declared setting, at most ``CODE_TTL``.
+
+        The setting is the one the module owning ``kind`` declares, whose id
+        ends with ``CODE_MINUTES_SUFFIX``. It is read through the organisation's
+        settings reader (``SettingReader``), never from the settings table. A
+        module that declares none, or a store with no module information,
+        keeps ``CODE_TTL``. A declared setting that cannot be read, or that is
+        not a positive whole number of minutes, refuses to make a code.
+        """
+        from kazmax.kernel.registry import RegistryKind
+        from kazmax.modules.profiles.ports import module_of
+
+        registries = self.config.get("registries")
+        module_id = module_of(registries, str(kind))
+        if module_id is None:
+            return CODE_TTL
+        declared = [
+            entry.id for entry in getattr(registries, "entries", ())
+            if entry.kind is RegistryKind.SETTINGS and entry.module == module_id
+            and entry.id.endswith(CODE_MINUTES_SUFFIX)
+        ]
+        if not declared:
+            return CODE_TTL
+        if len(declared) > 1:
+            raise ConfigError(
+                "The channel module declares more than one link-code lifetime. "
+                "وحدة القناة تعلن أكثر من مدة لرمز الربط.",
+            )
+        reader = self.config.get("settings")
+        if reader is None:
+            raise ConfigError(
+                "The link-code lifetime is declared but cannot be read here. "
+                "مدة رمز الربط معلنة لكن لا يمكن قراءتها هنا.",
+            )
+        value = await reader.value(ctx, declared[0])  # type: ignore[attr-defined]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ConfigError(
+                "The link-code lifetime is not a positive whole number of minutes. "
+                "مدة رمز الربط ليست عددا صحيحا موجبا من الدقائق.",
+            )
+        return min(timedelta(minutes=value), CODE_TTL)
+
     async def issue_code(
         self, ctx: Context, member_id: MemberId, kind: str, connection_id: ChannelConnectionId,
     ) -> LinkCode:
@@ -371,9 +417,9 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
         code = secrets.token_hex(4)
         digest = hashlib.sha256(code.encode()).digest()
         link_id = new_id()
-        expires = datetime.now(timezone.utc) + CODE_TTL
 
         async def work(session):
+            expires = datetime.now(timezone.utc) + await self._code_ttl(ctx, kind)
             await session.execute(
                 "update channel_links set revoked_at = now(), verification_code_hash = null "
                 "where member_id = %s and connection_id = %s and verified_at is null "
@@ -386,8 +432,9 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
                 "values (%s, %s, %s, %s, %s, %s, %s)",
                 (link_id, ctx.tenant_id, member_id, connection_id, f"pending-{link_id}", digest, expires),
             )
+            return expires
 
-        await self._db().transaction(ctx, work)
+        expires = await self._db().transaction(ctx, work)
         return LinkCode(code=code, kind=str(kind), expires_at=expires)
 
     async def redeem_code(
