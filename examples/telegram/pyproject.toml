@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kazmax-telegram-network"
+version = "0.1.0"
+description = "A KazmaX network module for the Telegram Bot API."
+requires-python = ">=3.12"
+dependencies = ["kazmax"]
+
+[project.entry-points."kazmax.modules"]
+"telegram.network" = "kazmax_telegram_network"
+
+[tool.setuptools.packages.find]
+include = ["kazmax_telegram_network*"]
+
+[tool.setuptools.package-data]
+kazmax_telegram_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

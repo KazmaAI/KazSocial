@@ -1,0 +1,9 @@
+id = "telegram.network"
+version = "0.1.0"
+title_en = "Telegram"
+title_ar = "تيليغرام"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "conversations", "security"]
+prefixes = ["telegram."]
+table_prefixes = ["telegram_"]
