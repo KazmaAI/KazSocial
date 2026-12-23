@@ -268,7 +268,7 @@ def test_two_installed_modules_do_not_share_check_doubles(tmp_path: Path) -> Non
 
     reply = _limited(_REFUSES["raises"], read='self.config["settings"]').replace(
         "        settings = ",
-        '        if "api" in self.config or "database" in self.config:\n'
+        '        if "api" in self.config or type(self.config["database"]) is object:\n'
         "            raise RuntimeError('another module reached this one')\n"
         "        settings = ",
     )
@@ -317,8 +317,9 @@ def test_a_module_gets_its_own_doubles_and_no_others(tmp_path: Path) -> None:
         '        return {"database": object()}\n\n',
     ), encoding="utf-8")
     theirs, _all = outside._load(tmp_path, "kx_r4_theirs", "sample.network")
-    assert "database" not in _config_for((*installed, theirs), checked=module)
-    assert "database" in _config_for((*installed, theirs), checked=theirs)
+    both = (*installed, theirs)
+    assert type(_config_for(both, checked=module).get("database")) is not object
+    assert type(_config_for(both, checked=theirs)["database"]) is object
 
 
 def test_the_starter_reply_keeps_its_limit_when_wired(tmp_path: Path) -> None:
@@ -597,3 +598,108 @@ def test_the_printed_example_adds_the_network_starter(boss, guide: str, monkeypa
     run(check())
     for name in [name for name in sys.modules if name.startswith("kazmax_place_network")]:
         del sys.modules[name]
+
+
+_STORED_SEND = (
+    "        from uuid import uuid4\n"
+    "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+    "        from datetime import datetime, timezone\n"
+    "        import json\n"
+    "        if not permit.allows(\n"
+    '            ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),\n'
+    "            datetime.now(timezone.utc),\n"
+    "        ):\n"
+    "            return EffectResult(Outcome.REFUSED, uuid4())\n"
+    "        async def work(session):\n"
+    "            return await session.fetch_all(\n"
+    '                "select access_token_ref from sample_notes where account_id = %s",\n'
+    "                (account_id,))\n"
+    '        rows = await self.config["database"].transaction(ctx, work)\n'
+    "        if not rows:\n"
+    "            return EffectResult(Outcome.REFUSED, uuid4())\n"
+    '        token = await self.config["secrets"].resolve(ctx, rows[0]["access_token_ref"])\n'
+    "        assert token.reveal()\n"
+    '        found = await self.config["store"].get_account(ctx, account_id)\n'
+    '        response = await self.config["http"].request(ctx, found.external_id)\n'
+    '        sent = json.loads(response.body)["messages"][0]["id"]\n'
+    "        return EffectResult(Outcome.DONE, uuid4(), external_id=sent)\n"
+)
+_STORED_FIXTURES = (
+    'ROWS = {"sample_notes": {"access_token_ref": "00000000-0000-7000-8000-0000000000aa"}}\n'
+    'HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up-sent"}]}}\n'
+)
+_NEEDS = '    runtime_needs = {"store": ("get_account",)}\n'
+
+
+def _stored(tmp_path: Path, package: str, *, needs: str = _NEEDS) -> list:
+    from kazmax.testing.network import problems
+
+    outside._network(tmp_path, package)
+    (tmp_path / package / "fixtures.py").write_text(_STORED_FIXTURES, encoding="utf-8")
+    outside._wire(tmp_path, package)
+    outside._actions(tmp_path, package)
+    outside._bodies(tmp_path, package, outside._PORT_FETCH, _STORED_SEND)
+    adapter = tmp_path / package / "adapters" / "network.py"
+    adapter.write_text(adapter.read_text(encoding="utf-8").replace(
+        '    option_id = "sample.network"\n', '    option_id = "sample.network"\n' + needs,
+    ), encoding="utf-8")
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    return [item for item in problems(module, installed)
+            if "declarations have problems" in str(item) or "reply" in str(item)]
+
+
+def test_a_wired_send_completes_with_no_hook_for_the_check(tmp_path: Path) -> None:
+    """Database, secrets, a lent store and a declared answer are all stood in."""
+    assert _stored(tmp_path, "kx_r4_stored") == []
+
+
+def test_a_service_the_adapter_never_declared_is_not_lent(tmp_path: Path) -> None:
+    found = _stored(tmp_path, "kx_r4_undeclared", needs="")
+    assert any("key 'store'" in str(item) for item in found), found
+
+
+def test_a_raising_wired_method_names_the_key_the_file_and_the_line(tmp_path: Path) -> None:
+    from kazmax.testing.check import explain
+
+    found = _stored(tmp_path, "kx_r4_where", needs="")
+    adapter = tmp_path / "kx_r4_where" / "adapters" / "network.py"
+    line = 1 + next(
+        number for number, text in enumerate(adapter.read_text(encoding="utf-8").splitlines())
+        if 'self.config["store"]' in text)
+    said = [explain(item) for item in found if "a wired method raised" in str(item)]
+    assert said, found
+    for item in said:
+        assert item.code == "wired_method_raised"
+        for text in (item.en, item.ar):
+            assert "'store'" in text and "kx_r4_where/adapters/network.py" in text, text
+        assert f"line {line}" in item.en and f"السطر {line}" in item.ar, (item.en, item.ar)
+        assert "fixtures.ROWS" in item.do_en and "fixtures.ROWS" in item.do_ar
+
+
+def test_a_setting_with_a_maximum_and_no_default_answers_the_maximum() -> None:
+    """A limit a profile sets is a number under the check, not None."""
+    from types import SimpleNamespace
+
+    from kazmax.options.gates import StandInSettings
+
+    reader = StandInSettings(())
+    reader._default, reader._strict = {}, {}
+    source = SimpleNamespace(SETTINGS=(
+        SimpleNamespace(id="kx.limit", minimum=0, maximum=50),))
+    import sys
+    sys.modules["kx_r4_limits.settings"] = source
+    sys.modules["kx_r4_limits"] = SimpleNamespace(__path__=[])
+    try:
+        reader._read_package("kx_r4_limits")
+    finally:
+        del sys.modules["kx_r4_limits.settings"], sys.modules["kx_r4_limits"]
+    assert run(reader.value(None, "kx.limit")) == 50
+    reader.use_strictest()
+    assert run(reader.value(None, "kx.limit")) == 0
+
+
+def test_only_a_network_or_channel_adapter_is_lent_anything() -> None:
+    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+    from kazmax.options.gates import lent_stand_ins
+
+    assert lent_stand_ins(PostgresTenantRoutes) == {}

@@ -216,6 +216,15 @@ CODES: dict[str, Code] = {
         'Refuse before any request. A refusal says that nothing was sent.',
         'ارفض قبل أي طلب. الرفض يعني أن شيئا لم يُرسل.',
     ),
+    'wired_method_raised': Code(
+        'رفعت طريقة موصولة خطأ: {detail}.',
+        "Open the line named above. The check lends the adapter what the runtime lends: "
+        "config['database'], answering from fixtures.ROWS; config['secrets']; config['http'], "
+        "answering fixtures.HTTP_ANSWER; and the calls in runtime_needs.",
+        "افتح السطر المسمى أعلاه. يعير الفحص المحوّل ما يعيره وقت التشغيل: "
+        "config['database'] ويجيب من fixtures.ROWS، و config['secrets']، و config['http'] "
+        "ويجيب بـ fixtures.HTTP_ANSWER، والنداءات المعلنة في runtime_needs.",
+    ),
     'no_sql_trigger': Code(
         'لا محفّز SQL على conv_network_deletions.',
         'Add a trigger on conv_network_deletions in the migration.',
@@ -845,8 +854,9 @@ def note(code: str, en: str, **fields: str) -> Diagnostic:
     """The problem *en*, with the Arabic and the remedy stored for *code*."""
     spec = CODES[code]
     named = {key: str(value) for key, value in fields.items()}
+    ar = spec.ar.replace("{detail}", named["detail"]) if "detail" in named else spec.ar
     return Diagnostic(
-        en, code, spec.ar, spec.do_en, spec.do_ar, named,
+        en, code, ar, spec.do_en, spec.do_ar, named,
     )
 
 

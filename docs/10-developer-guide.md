@@ -1276,8 +1276,9 @@ if __name__ == "guide_example":
     demo_setting_limit()
 ```
 
-The module check calls a wired method with no database. It puts a stand-in
-reader in `config["settings"]`. The reader answers each declared `default`,
+The module check has no runtime behind it. It puts a stand-in
+reader in `config["settings"]`. The reader answers each declared `default`
+(its `maximum` when it declares no default, as a profile would set it),
 and the check calls the wired methods again with the strictest value of
 each bounded setting (its `minimum`, or its `maximum` when it has no
 minimum). At the strictest value a method may refuse, by returning
@@ -1303,6 +1304,23 @@ those with yours. When it runs your methods the check uses your module's
 prefix. It counts the requests made through them too. `build_runtime` does not call `for_check`: at run time your adapter's
 own keys come from `module_config`, and the runtime services you declare
 come from `runtime_needs` (the supported composition, below).
+
+**What the check lends.** A network or channel adapter needs no code for the
+check. Each key your `for_check` does not supply is stood in:
+
+- `database`: stores nothing. A statement on a table named in `fixtures.ROWS`
+  finds that row; any other finds nothing.
+- `secrets`: every reference resolves to one made-up value.
+- `store`, `journal`, `flows`: only the calls your `runtime_needs` declares.
+  The account's `external_id` is `harbour-account`.
+- `http`: status 200. Declare the answer your platform sends in `fixtures.py`:
+
+```python
+ROWS = {"place_tokens": {"token_ref": "00000000-0000-7000-8000-0000000000aa"}}
+HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "headers": {}}
+```
+
+A port of your own is not lent: supply it from `for_check`.
 
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the

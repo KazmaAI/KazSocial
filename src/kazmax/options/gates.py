@@ -11,13 +11,15 @@ import ast
 import asyncio
 import importlib
 import inspect
+import json
 import pkgutil
 import re
 import sys
 import textwrap
+import traceback
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 from kazmax.kernel.diagnostics import note
 from kazmax.kernel.base import is_pure
@@ -296,8 +298,10 @@ def _decision_problems(cls: type, name: str, value: object) -> list[str]:
 class StandInSettings:
     """The settings reader both module checks give an adapter as ``config["settings"]``.
 
-    It answers each declared default, and after ``use_strictest`` the strictest
-    declared number of each bounded setting.
+    It answers each declared default. A setting with a maximum and no default
+    answers that maximum, as a profile that sets it would. After
+    ``use_strictest`` it answers the strictest declared number of each bounded
+    setting.
     """
 
     def __init__(self, packages: Iterable[str]) -> None:
@@ -316,7 +320,9 @@ class StandInSettings:
             setting_id = getattr(item, "id", None)
             if not isinstance(setting_id, str):
                 continue
-            self._default[setting_id] = getattr(item, "default", None)
+            default = getattr(item, "default", None)
+            top = getattr(item, "maximum", None)
+            self._default[setting_id] = top if default is None and type(top) is int else default
             for bound in (getattr(item, "minimum", None), getattr(item, "maximum", None)):
                 if type(bound) is int:
                     self._strict[setting_id] = bound
@@ -357,8 +363,19 @@ def _settings_reader(cls: type) -> StandInSettings:
     )))
 
 
+def _fixtures_of(package: str) -> ModuleType | None:
+    """The module's optional ``fixtures.py``."""
+    try:
+        return importlib.import_module(f"{package}.fixtures")
+    except Exception:  # noqa: BLE001 - the database stage reports a broken fixtures.py
+        return None
+
+
 class _Recorded:
-    """A successful JSON answer. It opens no socket."""
+    """The answer to every request: the module's ``HTTP_ANSWER``, or a success.
+
+    It opens no socket.
+    """
 
     status = 200
     body = (
@@ -366,17 +383,193 @@ class _Recorded:
         b'"result":{"message_id":"1"},"items":[]}'
     )
 
+    def __init__(self, package: str = "", body: bytes | None = None) -> None:
+        self.headers: dict[str, str] = {}
+        if body is not None:
+            self.body = body
+        declared = getattr(_fixtures_of(package), "HTTP_ANSWER", None) if package else None
+        if isinstance(declared, dict):
+            status, sent = declared.get("status", 200), declared.get("body")
+            if type(status) is int:
+                self.status = status
+            if isinstance(sent, dict | list):
+                self.body = json.dumps(sent).encode("utf-8")
+            elif isinstance(sent, str | bytes):
+                self.body = sent.encode("utf-8") if isinstance(sent, str) else sent
+            headers = declared.get("headers")
+            if isinstance(headers, dict):
+                self.headers = {str(key): str(value) for key, value in headers.items()}
+        self.status_code = self.status
+
+
+def recorded_answer(package: str, body: bytes) -> _Recorded:
+    """The answer both checks give *package*; *body* when it declares none."""
+    return _Recorded(package, body)
+
 
 class _RecordingHttp:
     """Records requests. A stub must not call it before raising NotWired."""
 
-    def __init__(self) -> None:
+    def __init__(self, package: str = "") -> None:
         self.calls: list[object] = []
+        self._package = package
 
     async def request(self, ctx: object, request: object) -> _Recorded:
         del ctx
         self.calls.append(request)
-        return _Recorded()
+        return _Recorded(self._package)
+
+
+class _StandInSession:
+    """A session over the rows ``fixtures.ROWS`` declares. Nothing is stored.
+
+    A statement that names a declared table finds that row. Any other finds
+    nothing, as an empty database would.
+    """
+
+    def __init__(self, rows: Mapping[str, object]) -> None:
+        self._rows = rows
+
+    def _row(self, sql: str) -> dict[str, object] | None:
+        for table, row in self._rows.items():
+            named = rf"\b(?:from|into|update|join)\s+{re.escape(str(table))}\b"
+            if isinstance(row, dict) and re.search(named, sql, re.IGNORECASE):
+                return dict(row)
+        return None
+
+    async def execute(self, sql: str, args: object = ()) -> None:
+        del sql, args
+
+    async def fetch_one(self, sql: str, args: object = ()) -> dict[str, object] | None:
+        del args
+        return self._row(sql)
+
+    async def fetch_all(self, sql: str, args: object = ()) -> list[dict[str, object]]:
+        del args
+        row = self._row(sql)
+        return [] if row is None else [row]
+
+    async def fetch_value(self, sql: str, args: object = ()) -> object:
+        del args
+        row = self._row(sql)
+        asked = re.match(r"\s*select\s+(\w+)", sql, re.IGNORECASE)
+        return None if row is None or asked is None else row.get(asked.group(1))
+
+
+class _StandInDatabase:
+    def __init__(self, rows: Mapping[str, object]) -> None:
+        self._rows = rows
+
+    async def transaction(self, ctx: object, work: Callable) -> object:
+        del ctx
+        return await work(_StandInSession(self._rows))
+
+    read = transaction
+
+
+class _StandInVault:
+    """Every reference resolves to one made-up value."""
+
+    async def resolve(self, ctx: object, ref: object) -> object:
+        from kazmax.modules.security.ports import SecretValue
+
+        del ctx, ref
+        return SecretValue("harbour-made-up-secret")
+
+    async def resolve_accepted(self, ctx: object, ref: object) -> tuple[object, ...]:
+        return (await self.resolve(ctx, ref),)
+
+
+async def _stand_in_account(ctx: object, account_id: object) -> object:
+    del ctx
+    return SimpleNamespace(
+        id=account_id, external_id="harbour-account", handle="harbour", webhook_secret_ref=None,
+    )
+
+
+async def _stand_in_saved(ctx: object, account: object) -> object:
+    del ctx
+    return account
+
+
+async def _stand_in_person(ctx: object, person_id: object) -> object:
+    del ctx
+    return SimpleNamespace(id=person_id, external_user_id="person-harbour", handle="harbour")
+
+
+async def _stand_in_interaction(ctx: object, interaction_id: object) -> object:
+    del ctx
+    return SimpleNamespace(id=interaction_id, external_id="post-0", text="Hello from the harbour.")
+
+
+async def _stand_in_none(ctx: object, item_id: object) -> None:
+    del ctx, item_id
+
+
+async def _stand_in_empty(ctx: object, item_id: object) -> tuple[object, ...]:
+    del ctx, item_id
+    return ()
+
+
+#: The runtime's services a network may declare in ``runtime_needs``, stood in.
+_LENT = {
+    "store": {
+        "get_account": _stand_in_account, "save_account": _stand_in_saved,
+        "get_person": _stand_in_person, "get_interaction": _stand_in_interaction,
+    },
+    "journal": {"get": _stand_in_none},
+    "flows": {"runs_for_interaction": _stand_in_empty},
+}
+
+
+def lent_stand_ins(cls: type) -> dict[str, object]:
+    """What the runtime would give this adapter, as stand-ins with no store behind.
+
+    ``database`` and ``secrets`` for every adapter, and each call its class
+    declares in ``runtime_needs``. A call it does not declare is absent, as at
+    run time. An adapter of no network and no channel is lent nothing.
+    """
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.modules.conversations.ports import NetworkPort
+
+    if not issubclass(cls, (NetworkPort, ChannelPort)):
+        return {}
+    rows = getattr(_fixtures_of(cls.__module__.split(".adapters.", 1)[0]), "ROWS", None)
+    found: dict[str, object] = {
+        "database": _StandInDatabase(rows if isinstance(rows, dict) else {}),
+        "secrets": _StandInVault(),
+    }
+    needs = getattr(cls, "runtime_needs", None)
+    for name, calls in needs.items() if isinstance(needs, Mapping) else ():
+        offered = _LENT.get(name, {})
+        if not isinstance(calls, str):
+            found[name] = SimpleNamespace(**{c: offered[c] for c in calls if c in offered})
+    return found
+
+
+def raised_at(cls: type, exc: BaseException) -> tuple[str, str]:
+    """What was raised and where in the module's own files, in English and Arabic."""
+    package = sys.modules.get(cls.__module__.split(".adapters.", 1)[0])
+    folder = Path(getattr(package, "__file__", "") or ".").parent
+    frames = traceback.extract_tb(exc.__traceback__)
+    own = [f for f in frames if package is not None and Path(f.filename).is_relative_to(folder)]
+    name = type(exc).__name__
+    en, ar = name, name
+    key = exc.args[0] if isinstance(exc, KeyError) and exc.args else None
+    if isinstance(key, str) and re.fullmatch(r"[\w.\-]{1,60}", key):
+        en, ar = f"{en}, key '{key}'", f"{ar}، المفتاح '{key}'"
+    if frames:
+        frame = (own or frames)[-1]
+        path = Path(frame.filename)
+        shown = (path.relative_to(folder.parent) if own else Path(path.name)).as_posix()
+        en, ar = f"{en}, at {shown} line {frame.lineno}", f"{ar}، في {shown} السطر {frame.lineno}"
+    return en, ar
+
+
+def wired_failure(where: str, cls: type, exc: BaseException) -> str:
+    """The problem of a wired method that raised, naming the line to open."""
+    en, ar = raised_at(cls, exc)
+    return note("wired_method_raised", f"{where}: a wired method raised {en}", detail=ar)
 
 
 #: Config values that keep a send on the loopback address and do not open a store.
@@ -512,6 +705,8 @@ def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
         if isinstance(found, dict):
             for key, value in found.items():
                 config.setdefault(key, value)
+    for key, value in lent_stand_ins(cls).items():
+        config.setdefault(key, value)
     return config
 
 
@@ -1430,7 +1625,7 @@ def stub_problems(
                 continue
             class_wired = opt.status is Status.WIRED
             where = f"{cls.__module__}:{cls.__qualname__}"
-            http = _RecordingHttp()
+            http = _RecordingHttp(cls.__module__.split(".adapters.", 1)[0])
             try:
                 inst = cls(_adapter_config(cls, http), registries=registries)
             except TypeError:
@@ -1485,7 +1680,7 @@ def stub_problems(
                     if not wired or marked:
                         out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
                     elif _outside_adapter(cls):
-                        out.append(f"{where}.{name}: a wired method raised {type(exc).__name__}")
+                        out.append(wired_failure(f"{where}.{name}", cls, exc))
                 else:
                     if http.calls and (not wired or marked):
                         out.append(f"{where}.{name}: sent from a stub")

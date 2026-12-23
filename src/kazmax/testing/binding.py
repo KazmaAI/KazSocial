@@ -17,7 +17,9 @@ from pathlib import Path
 
 from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
-from kazmax.options.gates import StandInSettings
+from kazmax.options.gates import (
+    StandInSettings, lent_stand_ins, raised_at, recorded_answer, wired_failure,
+)
 from kazmax.testing.support import interaction_kinds
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
@@ -58,24 +60,19 @@ def _role_fits(role: str, names: tuple[str, ...]) -> bool:
 class _Http:
     """A client that never opens a socket. The adapter may call it, and each call is counted."""
 
-    def __init__(self, calls: list[object] | None = None) -> None:
+    def __init__(self, calls: list[object] | None = None, package: str = "") -> None:
         self.calls = [] if calls is None else calls
+        self._package = package
 
     async def request(self, ctx: object, request: object) -> object:
         del ctx
         self.calls.append(request)
-
-        class _Answer:
-            status = 200
-            status_code = 200
-            body = b'{"items":[],"external_id":"harbour-1"}'
-
-        return _Answer()
+        return recorded_answer(self._package, b'{"items":[],"external_id":"harbour-1"}')
 
 
-def _config(calls: list[object] | None = None) -> dict[str, object]:
+def _config(calls: list[object] | None = None, package: str = "") -> dict[str, object]:
     return {
-        "http": _Http(calls),
+        "http": _Http(calls, package),
         "base_url": "http://127.0.0.1",
         "allow_private": True,
         "now": 1_700_000_000,
@@ -135,7 +132,7 @@ def _config_for(
     from kazmax.testing.support import adapter_subclasses
 
     calls = [] if calls is None else calls
-    config = _config(calls)
+    config = _config(calls, "" if checked is None else checked.package)
     config["settings"] = reader if reader is not None else _StandInSettings(modules)
     for module in modules if checked is None else (checked,):
         for port in (NetworkPort, ChannelPort):
@@ -149,6 +146,11 @@ def _config_for(
                 for key, value in found.items():
                     if config.setdefault(key, value) is value:
                         _counted(value, calls)
+    for module in modules if checked is None else (checked,):
+        for port in (NetworkPort, ChannelPort):
+            for cls in adapter_subclasses(module, port):
+                for key, value in lent_stand_ins(cls).items():
+                    config.setdefault(key, value)
     return config
 
 
@@ -534,9 +536,11 @@ def _method_is_wired(adapter: object, name: str, registries: object) -> bool:
     return _method_wired(cls, name, options, class_wired)
 
 
-def _wired_failure(module_id: str, action: str, method: str, exc: BaseException) -> str:
-    """One line naming the action, the method and the exception."""
-    return f"{module_id}: {action} {method} a wired method raised {type(exc).__name__}"
+def _wired_failure(
+    module_id: str, action: str, method: str, exc: BaseException, cls: type,
+) -> str:
+    """One line naming the action, the method, the exception and its place."""
+    return wired_failure(f"{module_id}: {action} {method}", cls, exc)
 
 
 def _where(module: ModuleInfo, method: object) -> str:
@@ -639,7 +643,7 @@ async def _drive(
                 out.append(coded(
                     "intake_did_not_complete",
                     f"{module.id}: the intake did not complete: {entry} "
-                    f"or what it returned raised {type(exc).__name__}",
+                    f"or what it returned raised {raised_at(type(adapter), exc)[0]}",
                 ))
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
@@ -679,23 +683,23 @@ async def _drive(
                 )
             except NotWired as exc:
                 if wired:
-                    out.append(_wired_failure(module.id, action, method, exc))
+                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
             except RefusedBeforeEffect as exc:
                 refused = True
                 # At the strictest setting, keeping it may mean refusing the sample text.
                 if wired and not strict:
-                    out.append(_wired_failure(module.id, action, method, exc))
+                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
             except PolicyRefused as exc:
                 if getattr(exc, "policy_id", "") == "runtime.dispatch":
                     out.append(coded("is_not_on_the_adapter", f"{module.id}: {method} is not on the adapter"))
                 elif wired:
-                    out.append(_wired_failure(module.id, action, method, exc))
+                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
             except TypeError as exc:
                 if wired:
-                    out.append(_wired_failure(module.id, action, method, exc))
+                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
             except Exception as exc:
                 if wired:
-                    out.append(_wired_failure(module.id, action, method, exc))
+                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
             # At the strictest setting a refusal keeps the limit, however it is
             # said, and only while nothing was written to the platform.
             refused = refused or (
