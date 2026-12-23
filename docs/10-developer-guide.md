@@ -623,6 +623,11 @@ older edit, one by another person and one of a deleted message change nothing.
 While the account or module is off, an edit clears the old words and the
 answers drafted for them, and stores no new words.
 
+**An edit must name the same message.** An edit whose `kind` or `visibility`
+differs from the stored message stores nothing of it: the old words are
+cleared, their drafts are superseded and nothing is queued. Give every message
+of the platform its own `external_id`, private ones too.
+
 **Webhook secrets.** Save each account with `webhook_secret_ref`, the vault id
 of its signing secret. In `verify_webhook`, read it with
 `webhook_secret(self.config)`, never `config["secret"]`, and keep it nowhere.

@@ -833,10 +833,40 @@ async def _supersede(session, ctx, interaction_id) -> None:
 
 async def _stored_message(session, ctx, account_id, external_id: str):
     return await session.fetch_one(
-        "select id, text, visibility, edited_at, person_id, deleted_on_network_at, "
+        "select id, text, kind, visibility, edited_at, person_id, deleted_on_network_at, "
         "received_at, consent_record_id from conv_interactions "
         "where tenant_id = %s and account_id = %s and external_id = %s for update",
         (ctx.tenant_id, account_id, external_id),
+    )
+
+
+def _same_message(row, item: Interaction) -> bool:
+    """Whether a report is of the stored message: the same kind, seen by the same people.
+
+    An id a platform used for a public and a private message, or an edit that
+    moves a message between them, is not that message.
+    """
+    return item.kind == row["kind"] and item.visibility.value == row["visibility"]
+
+
+async def _withdraw(session, ctx, interaction_id, edited_at) -> None:
+    """The stored words go, and what was drafted and waiting for them. None come in."""
+    await session.execute(
+        "update conv_interactions set text = '', text_expires_at = null, edited_at = %s, "
+        "revision = revision + 1 where tenant_id = %s and id = %s",
+        (edited_at, ctx.tenant_id, interaction_id),
+    )
+    await _supersede(session, ctx, interaction_id)
+    await session.execute(
+        "delete from conv_reply_tokens where tenant_id = %s and interaction_id = %s",
+        (ctx.tenant_id, interaction_id),
+    )
+    await session.execute(
+        "update conv_intake_work set status = 'cancelled', claimed_at = null, "
+        "claim_token = null, claim_expires_at = null, next_attempt_at = null, "
+        "last_error = 'the message was edited' "
+        "where tenant_id = %s and interaction_id = %s and status <> 'done'",
+        (ctx.tenant_id, interaction_id),
     )
 
 
@@ -862,6 +892,10 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
         return found
     if row["person_id"] is not None and item.person_id != row["person_id"]:
         logger.warning("An edit by another person was not applied.")
+        return found
+    if not _same_message(row, item):
+        logger.warning("An edit of another kind or visibility kept no words.")
+        await _withdraw(session, ctx, found, item.edited_at)
         return found
     if not bad and item.text == row["text"]:
         await session.execute(
@@ -926,19 +960,7 @@ async def _retract(session, ctx, account_id, report) -> None:
     )
     if author is not None and author != _identifier(report.external_user_id)[0]:
         return
-    await session.execute(
-        "update conv_interactions set text = '', text_expires_at = null, edited_at = %s, "
-        "revision = revision + 1 where tenant_id = %s and id = %s",
-        (edited_at, ctx.tenant_id, row["id"]),
-    )
-    await _supersede(session, ctx, row["id"])
-    await session.execute(
-        "update conv_intake_work set status = 'cancelled', claimed_at = null, "
-        "claim_token = null, claim_expires_at = null, next_attempt_at = null, "
-        "last_error = 'the message was edited' "
-        "where tenant_id = %s and interaction_id = %s and status <> 'done'",
-        (ctx.tenant_id, row["id"]),
-    )
+    await _withdraw(session, ctx, row["id"], edited_at)
 
 
 async def honour_reports(adapter, ctx, account_id, reports) -> None:
@@ -1503,7 +1525,7 @@ async def advance_intake(
                 ),
             )
             row = await session.fetch_one(
-                "select id, deleted_on_network_at from conv_interactions "
+                "select id, deleted_on_network_at, kind, visibility from conv_interactions "
                 "where tenant_id = %s and account_id = %s and external_id = %s",
                 (ctx.tenant_id, item.account_id, item.external_id),
             )
@@ -1516,7 +1538,7 @@ async def advance_intake(
             status, reason = ("failed", "unreadable_item") if bad else ("pending", "")
             if row["deleted_on_network_at"] is not None:
                 status, reason = "cancelled", "the content was deleted on its network"
-            elif not bad and item.id in tokens:
+            elif not bad and item.id in tokens and _same_message(row, item):
                 await _keep_reply_token(session, ctx, item.account_id, found, tokens[item.id])
             await session.execute(
                 "insert into conv_intake_work "

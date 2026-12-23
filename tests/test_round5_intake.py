@@ -5,14 +5,22 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 import test_gap_events as events
 import test_inbound_events as inbound
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
     AccountStatus,
+    IntakeCursor,
+    IntakeReceive,
+    Interaction,
+    InteractionId,
     Publication,
     PublicationId,
     PublicationState,
+    SealedReplyToken,
+    Visibility,
 )
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
 
@@ -108,5 +116,84 @@ def test_an_erased_drafts_publication_takes_no_words_back(ready) -> None:  # noq
         await world.store.set_publication_state(
             world.ctx, publication.id, PublicationState.FAILED, None, "the words that were sent")
         assert await events._found(world, publication.id) == ("failed", "")
+
+    run(body())
+
+
+# -- 5: an edit that disagrees with the stored message -------------------------
+
+
+async def _all_text(ready, world) -> str:
+    return await ready.migrator.fetch_text(
+        "select coalesce(string_agg(visibility || ':' || text, ',' order by external_id), '') "
+        f"from conv_interactions where account_id = '{world.account.id}'")
+
+
+async def _drafted(ready, world, external: str):
+    interaction = await world.store.interaction_by_external_id(
+        world.ctx, world.account.id, external)
+    draft = new_id()
+    await ready.migrator.execute(
+        "insert into conv_drafts (id, tenant_id, account_id, action, in_reply_to_id) values "
+        f"('{draft}', '{world.ctx.tenant_id}', '{world.account.id}', 'conversations.reply', "
+        f"'{interaction.id}')")
+    return draft
+
+
+@pytest.mark.parametrize("change", [
+    {"visibility": Visibility.PRIVATE, "kind": "conversations.private_message"},
+    {"visibility": Visibility.PRIVATE},
+    {"kind": "conversations.public_reply"},
+], ids=["private-message", "private", "other-kind"])
+@pytest.mark.parametrize("mode", ["webhook", "polling"])
+def test_an_edit_that_disagrees_clears_the_words_and_stores_none(ready, mode, change) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready, mode)
+
+        async def take(item):
+            world.adapter.items = (item,)
+            if mode == "webhook":
+                await inbound._deliver(world, item)
+            else:
+                await world.host.poll(world.ctx, world.account.id)
+
+        await take(inbound._message("m1", text="public words"))
+        draft = await _drafted(ready, world, "m1")
+        await take(replace(events._edit("m1", "my secret address"), **change))
+        assert await _all_text(ready, world) == "public:"
+        assert await ready.migrator.fetch_text(
+            f"select state || '|' || (superseded_at is not null)::text from conv_drafts "
+            f"where id = '{draft}'") == "discarded|true"
+        assert await ready.migrator.fetch_text(
+            "select w.status from conv_intake_work w join conv_interactions i "
+            f"on i.id = w.interaction_id where i.account_id = '{world.account.id}'") == "cancelled"
+        # An older edit that agrees does not bring words back.
+        await take(events._edit(
+            "m1", "older words", at=datetime.now(timezone.utc) - timedelta(minutes=1)))
+        assert await _all_text(ready, world) == "public:"
+
+    run(body())
+
+
+def test_a_private_token_is_not_kept_on_a_public_message_of_the_same_id(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, inbound._message("m1", text="public words"))
+        now = datetime.now(timezone.utc)
+        item = Interaction(
+            id=InteractionId(new_id()), account_id=world.account.id,
+            network=world.account.network, kind="conversations.private_message",
+            external_id="m1", visibility=Visibility.PRIVATE, occurred_at=now, received_at=now,
+            text="private words", text_expires_at=now + timedelta(days=1))
+        await world.store.advance_intake(
+            world.ctx, IntakeCursor(
+                id=new_id(), account_id=world.account.id, stream="token",
+                receive_via=IntakeReceive.WEBHOOK),
+            (item,), reply_tokens=(SealedReplyToken(
+                new_id(), item.id, now + timedelta(minutes=5), b"sealed"),))
+        assert await _all_text(ready, world) == "public:public words"
+        assert await ready.migrator.fetch_text(
+            "select count(*)::text from conv_reply_tokens "
+            f"where account_id = '{world.account.id}'") == "0"
 
     run(body())

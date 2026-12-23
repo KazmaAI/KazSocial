@@ -1215,6 +1215,8 @@ class ConversationStorePort(Port):
         replaces the stored words, when the edit is newer than the last one and
         by the same person: the drafts made for the old words are superseded
         and the work runs again. One that is not stored is a new message.
+        An edit whose kind or visibility differs from the stored message stores
+        no word: the old words are cleared and their drafts superseded.
 
         A private message that is an opt-out word (:func:`is_opt_out`, with the
         organisation's words) marks its sender ``never_reply`` in the same
