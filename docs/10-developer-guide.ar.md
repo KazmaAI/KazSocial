@@ -822,7 +822,7 @@ if __name__ == "guide_example":
 `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. ينتظر الرد
 وتُسأل كل البوابات من جديد. لا ينتظر الرد أكثر من 24 ساعة من محاولته الأولى.
 والوحدة التي ترفض قبل أن يخرج شيء لأن قراءة فشلت ترفع
-`RefusedBeforeEffect(reason="could_not_tell")`، فيبقى العمل. ومسك السجلات بعد
+`RefusedBeforeEffect("The read failed. تعذّرت القراءة.", reason="could_not_tell")`، فيبقى العمل. ومسك السجلات بعد
 إرسال مؤكد لا يرفع أبدا: الرسالة خرجت، فسجّل ما تستطيع وأرجع `DONE`.
 
 القواعد تأتي من صفحات المنصة نفسها. اكتب الصفحة والتاريخ في ملاحظات

@@ -895,7 +895,7 @@ When the platform refuses before anything left and names a time, raise
 `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. The
 reply waits and every gate is asked again. A reply does not wait more than 24
 hours from its first attempt. A module that refuses before anything left
-because a read failed raises `RefusedBeforeEffect(reason="could_not_tell")`,
+because a read failed raises `RefusedBeforeEffect("The read failed. تعذّرت القراءة.", reason="could_not_tell")`,
 and the work is kept. Bookkeeping after a confirmed send never raises: the
 message left, so record what you can and return `DONE`.
 
