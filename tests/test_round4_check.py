@@ -703,3 +703,41 @@ def test_only_a_network_or_channel_adapter_is_lent_anything() -> None:
     from kazmax.options.gates import lent_stand_ins
 
     assert lent_stand_ins(PostgresTenantRoutes) == {}
+
+
+def _whole_check(tmp_path: Path, package: str, monkeypatch, closed: bool) -> list:
+    """``check`` of a sample network with no trigger; *closed* limits its text."""
+    from kazmax.kernel import loader
+    from kazmax.testing.check import check
+
+    outside._network(tmp_path, package, trigger=True)
+    if closed:
+        sql = tmp_path / package / "migrations" / "0001_sample.sql"
+        sql.write_text(
+            sql.read_text(encoding="utf-8")
+            + "alter table sample_notes add check (body in ('', 'seen'));\n",
+            encoding="utf-8",
+        )
+    module, _installed = outside._load(tmp_path, package, "sample.network")
+    monkeypatch.setattr(loader, "find_plugins", lambda eps=None: (module,))
+    return [item for item in check(["sample.network"])
+            if item.code in ("no_sql_trigger", "no_on_network_deletion",
+                             "does_not_fire_on_kind")]
+
+
+def test_a_module_with_no_copy_is_not_asked_for_a_trigger(
+    tmp_path: Path, monkeypatch, capsys,
+) -> None:
+    found = _whole_check(tmp_path, "kx_r4_nocopy", monkeypatch, closed=True)
+    said = capsys.readouterr().out
+    assert found == [], (found, said)
+    assert "No table of sample.network holds a copy" in said and "لا جدول في" in said, said
+    assert "Deletion behaviour proved" not in said, said
+
+
+def test_a_module_with_a_copy_and_no_trigger_is_still_refused(
+    tmp_path: Path, monkeypatch, capsys,
+) -> None:
+    found = _whole_check(tmp_path, "kx_r4_copy", monkeypatch, closed=False)
+    assert any(item.code == "no_sql_trigger" for item in found), found
+    assert "Deletion behaviour proved" not in capsys.readouterr().out

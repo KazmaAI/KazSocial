@@ -22,7 +22,7 @@ _IMAGE = "pgvector/pgvector:pg18"
 #: The exit code when Docker is stopped: the module was not refused, and it was not checked.
 DID_NOT_RUN = 3
 _CONTAINER_PREFIX = "kazmax-module-check-"
-_state = {"container": "", "notice": ""}
+_state = {"container": "", "notice": "", "no_copy": set(), "proved": set()}
 _DOCKER_STOPPED = (
     "Docker is stopped, so this check did not run. "
     "Docker متوقف، لذا لم يُنفَّذ هذا الفحص."
@@ -953,7 +953,7 @@ def _prove(
     modules: Sequence[ModuleInfo], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
     """Kind-only deletion clears the copy. A lift writes nothing back."""
-    from kazmax.testing.deletion import prove_deletion
+    from kazmax.testing.deletion import content_tables, prove_deletion
 
     networks = [module for module in modules if _kind(module) == "network"]
     if not networks:
@@ -963,8 +963,16 @@ def _prove(
         return _psql(_DATABASE, sql)
 
     found: list[Explained] = []
+    proved = False
     for module in networks:
         try:
+            if not content_tables(run, module, tuple(_actual(module))):
+                _state["no_copy"].add(module.id)
+                _done(
+                    f"No table of {module.id} holds a copy of content; no deletion to prove.",
+                    f"لا جدول في {module.id} يحمل نسخة من المحتوى، فلا حذف يُثبت.",
+                )
+                continue
             problems = prove_deletion(
                 run, module, _TENANT, _account_for(module.id), tables=tuple(_actual(module)),
                 rows=fixtures or {},
@@ -977,10 +985,27 @@ def _prove(
                 "أصلح الترحيل. تحديث kind فقط يجب أن يمسح النسخة.",
             )]
         found.extend(explain(item) for item in problems)
+        if not problems:
+            _state["proved"].add(module.id)
+            proved = True
     if found:
         return found
-    _done("Deletion behaviour proved.", "أُثبت سلوك الحذف.")
+    if proved:
+        _done("Deletion behaviour proved.", "أُثبت سلوك الحذف.")
     return []
+
+
+def _answered_by_the_database(item: Explained) -> bool:
+    """A reading of the migration text that the applied schema has already answered.
+
+    Where no table holds a copy, nothing needs a handler or a trigger. Where the
+    deletion was proved, a trigger is there and fires, however it was written.
+    """
+    trigger = item.code in ("no_sql_trigger", "does_not_fire_on_kind")
+    for module_id in _state["no_copy"]:
+        if (trigger or item.code == "no_on_network_deletion") and item.en.startswith(module_id + ":"):
+            return True
+    return trigger and any(item.en.startswith(m + ":") for m in _state["proved"])
 
 
 def _database(installed: Sequence[ModuleInfo], modules: Sequence[ModuleInfo]) -> list[Explained]:
@@ -1173,6 +1198,7 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
     selected, compared = modules_under_check(plugins, wanted)
     installed = tuple(find_builtin()) + compared
     out: list[Explained] = []
+    _state["no_copy"], _state["proved"] = set(), set()
     for module in selected:
         _done(f"Module loaded: {module.id}.", f"تم تحميل الوحدة: {module.id}.")
         out.extend(_contract(module, installed))
@@ -1185,7 +1211,7 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
         else:
             _done("Profiles validated.", "تم التحقق من ملفات التعريف.")
     out.extend(_database(installed, selected))
-    return out
+    return [item for item in out if not _answered_by_the_database(item)]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
