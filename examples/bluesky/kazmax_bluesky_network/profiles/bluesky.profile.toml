@@ -21,6 +21,7 @@ options_on = [
 
 [settings]
 "governor.public_approval" = "required"
+"governor.private_approval" = "required"
 "governor.circuit.default" = "open"
 "bluesky.write.points_per_hour" = 5000
 "bluesky.write.points_per_day" = 35000

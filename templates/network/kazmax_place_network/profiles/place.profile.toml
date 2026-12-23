@@ -29,6 +29,7 @@ inputs = ["place.contact.email"]
 
 [settings]
 "governor.public_approval" = "required"
+"governor.private_approval" = "required"
 "governor.circuit.default" = "open"
 
 [[notices]]

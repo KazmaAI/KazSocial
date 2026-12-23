@@ -234,10 +234,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def release_intake_work(
         self, ctx: Context, claim: IntakeClaim, *, retry: bool = True, error: str = "",
-        keep: bool = False,
+        keep: bool = False, not_before: datetime | None = None,
     ) -> IntakeWorkStatus | None:
         return await store_sql.release_intake_work(
             self, ctx, claim, retry=retry, error=error, keep=keep,
+            not_before=not_before,
         )
 
     async def due_intake_accounts(self, ctx: Context) -> tuple[ConnectedAccountId, ...]:

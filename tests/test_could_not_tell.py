@@ -547,6 +547,7 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
 decide.check_approval<decide.decide|kazmax_action_visibility
+decide.check_approval<decide.decide|kazmax_tenant_setting_text
 decide.check_circuit<decide.decide|kazmax_tenant_setting_text
 decide.check_feature<decide.decide|kazmax_option_enabled
 decide.check_feature<decide.decide|kazmax_profile_read_lock
@@ -607,10 +608,13 @@ store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
 store_sql.get_account<decide.check_quota|conv_accounts
 store_sql.get_account<decide.check_stop_all|conv_accounts
+store_sql.get_account<decide.with_facts|conv_accounts
 store_sql.get_account<host.account_open|conv_accounts
 store_sql.get_account<host.poll|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<loop.match|conv_accounts
+store_sql.get_interaction<decide._stored|conv_interactions
+store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
 store_sql.get_interaction<host._hand|conv_interactions
 store_sql.get_interaction<host._hand|kazmax_read_interaction_text
 store_sql.get_interaction<loop._final_gate|conv_interactions
@@ -622,6 +626,7 @@ store_sql.get_interaction<loop.run|kazmax_read_interaction_text
 store_sql.get_interaction<network._asked|conv_interactions
 store_sql.get_interaction<network._asked|kazmax_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
+store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<dispatch.network_target|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
@@ -633,6 +638,7 @@ store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.record_publication<loop.act|conv_drafts
 store_sql.release_interaction_text<host.drain|kazmax_release_interaction_text
 store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
+store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
@@ -714,12 +720,15 @@ store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
 store_sql.get_account<decide.check_quota|conv_accounts
 store_sql.get_account<decide.check_stop_all|conv_accounts
+store_sql.get_account<decide.with_facts|conv_accounts
 store_sql.get_account<host.account_open|conv_accounts
 store_sql.get_account<host.poll|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<loop.match|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._resend_cards|conv_drafts
+store_sql.get_interaction<decide._stored|conv_interactions
+store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
 store_sql.get_interaction<host._hand|conv_interactions
 store_sql.get_interaction<host._hand|kazmax_read_interaction_text
 store_sql.get_interaction<loop.match|conv_interactions
@@ -729,6 +738,7 @@ store_sql.get_interaction<loop.run|kazmax_read_interaction_text
 store_sql.get_interaction<network._check|conv_interactions
 store_sql.get_interaction<network._check|kazmax_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
+store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
 store_sql.get_person<loop._record|conv_people
@@ -755,16 +765,19 @@ decide.check_feature<loop._outward_open|kazmax_profile_read_lock
 decide.check_feature<loop._outward_open|profile_modules
 flow_sql.claim_delivery<loop.slot|flow_runs
 flow_sql.claim_delivery<loop.slot|kazmax_claim_delivery
-flow_sql.finish_waiting<loop._execute_route|flow_runs
+flow_sql.finish_waiting<loop._finish_waiting|flow_runs
 flow_sql.get_flow<loop._waiting_flow|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
 flow_sql.runs_for_interaction<loop._publish_approved|flow_runs
+flow_sql.runs_for_interaction<loop._waiting_run|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
 flow_sql.waiting_runs_without_cards<loop._drain_cards|flow_runs
 flow_sql.waiting_state<loop._waiting|flow_runs
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
+loop._approval_lapsed<loop._end_if_lapsed|kazmax_approval_lapsed
+loop._approval_lapsed<loop.act|kazmax_approval_lapsed
 loop._dispatch_completion<loop._resume_completed|kazmax_dispatch_approval_completion
 loop._lease_completion<loop._resume_completed|kazmax_lease_approval_completion
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at
@@ -790,9 +803,12 @@ store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
 store_sql.get_account<decide.check_quota|conv_accounts
 store_sql.get_account<decide.check_stop_all|conv_accounts
+store_sql.get_account<decide.with_facts|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._publish_approved|conv_drafts
+store_sql.get_interaction<decide._stored|conv_interactions
+store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
 store_sql.get_interaction<loop._final_gate|conv_interactions
 store_sql.get_interaction<loop._final_gate|kazmax_read_interaction_text
 store_sql.get_interaction<loop._publish_approved|conv_interactions
@@ -800,12 +816,14 @@ store_sql.get_interaction<loop._publish_approved|kazmax_read_interaction_text
 store_sql.get_interaction<network._check|conv_interactions
 store_sql.get_interaction<network._check|kazmax_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
+store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<loop._person_closed|conv_people
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.record_publication<loop.act|conv_drafts
 store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
+store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._publish_approved|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
 """.split())

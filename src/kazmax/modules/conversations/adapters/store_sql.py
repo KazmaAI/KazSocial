@@ -1122,7 +1122,7 @@ async def finish_intake_work(adapter, ctx, claim: IntakeClaim) -> bool:
 
 async def release_intake_work(
     adapter, ctx, claim: IntakeClaim, *, retry: bool = True, error: str = "",
-    keep: bool = False,
+    keep: bool = False, not_before: datetime | None = None,
 ) -> IntakeWorkStatus | None:
     """Give the claimed row back, only while this token holds it.
 
@@ -1158,10 +1158,12 @@ async def release_intake_work(
             "claimed_at = null, "
             "claim_token = null, claim_expires_at = null, "
             "next_attempt_at = case when %s::float8 is null then null "
-            "else clock_timestamp() + make_interval(secs => %s::float8) end, "
+            "else greatest(clock_timestamp() + make_interval(secs => %s::float8), "
+            "%s::timestamptz) end, "
             "last_error = %s where tenant_id = %s and interaction_id = %s "
             "and claim_token = %s and status = 'claimed'",
-            (status.value, attempts, unread, delay, delay, error, ctx.tenant_id,
+            (status.value, attempts, unread, delay, delay,
+             not_before if keep else None, error, ctx.tenant_id,
              claim.interaction_id, claim.token),
         )
         return status

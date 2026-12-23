@@ -13,7 +13,7 @@ The database is a required dependency. A profile's missing setting is a refusal 
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -25,8 +25,8 @@ from kazmax.kernel.permit import Permit
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.text import fold
 from kazmax.modules.conversations.ports import (
-    ConversationStorePort, NetworkPort, ProposedAction, action_visibility, content_digest,
-    floor_gap, floor_verdict_problem, network_floors,
+    ConversationStorePort, NetworkPort, ProposedAction, ReplyWindow, action_visibility,
+    content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
 from kazmax.modules.governor.kinds import require_action
 from kazmax.modules.governor.ports import (
@@ -39,6 +39,7 @@ from kazmax.modules.governor.ports import (
     Decision,
     DecisionId,
     DecisionLogPort,
+    JudgedAction,
     KillSwitchPort,
     Outcome,
     PolicyStorePort,
@@ -48,7 +49,7 @@ from kazmax.modules.governor.ports import (
 )
 from kazmax.modules.governor.services.subjects import SubjectPolicyService
 from kazmax.modules.profiles.ports import SettingRefused
-from kazmax.modules.storage.ports import could_not_tell
+from kazmax.modules.storage.ports import could_not_tell, is_answer
 from kazmax.modules.moderation.ports import ModerationStage, ModerationStorePort
 
 _MODES = {CircuitMode.OPEN.value, CircuitMode.ALLOWLIST.value, CircuitMode.CLOSED.value}
@@ -61,6 +62,11 @@ def _policy_scope_refused(exc: BaseException) -> bool:
         "the required approval policy does not apply" in text
         or "approval policies conflict" in text
     )
+#: Per stored visibility: the setting, and its name in English and Arabic.
+_APPROVAL_SETTINGS = {
+    "public": ("governor.public_approval", "Public", "العلن"),
+    "private": ("governor.private_approval", "Private", "الخاص"),
+}
 _NO_DATABASE = (
     "The database is not configured.",
     "قاعدة البيانات غير مهيأة.",
@@ -292,7 +298,7 @@ class Governor:
             account = await self._people.get_account(ctx, proposed.account_id)
             declared = network_floors(self._registries, str(account.network))
             network = self._network_for(str(account.network))
-            verdicts = tuple(await network.check(ctx, proposed))
+            verdicts = tuple(await network.check(ctx, await self.with_facts(ctx, proposed)))
             if declared is None:
                 return self._deny(
                     ctx, proposed, None, CheckStep.NETWORK_FLOOR,
@@ -327,6 +333,74 @@ class Governor:
                 "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
             )
         return None
+
+    async def with_facts(self, ctx: Context, proposed: ProposedAction) -> ProposedAction:
+        """*proposed* as a floor sees it: with what storage says about it.
+
+        Every fact is read here and replaces what the caller passed. A fact
+        that is not stored stays None. A read that did not happen raises, so
+        the floors are not asked and nothing is permitted.
+        """
+        if not isinstance(proposed, ProposedAction):
+            return proposed
+        if (
+            proposed.interaction_id is None and proposed.person_id is None
+            and not isinstance(proposed, JudgedAction)
+        ):
+            return proposed  # nothing is stored to read, and nothing was claimed
+        account = await self._people.get_account(ctx, proposed.account_id)
+        interaction = await self._stored(ctx, "get_interaction", proposed.interaction_id)
+        thread = await self._stored(
+            ctx, "get_conversation", getattr(interaction, "conversation_id", None),
+        )
+        blocked = None
+        for person_id in {proposed.person_id, getattr(interaction, "person_id", None)} - {None}:
+            person = await self._stored(ctx, "get_person", person_id)
+            if person is None:
+                blocked = None
+                break
+            blocked = bool(blocked) or person.blocked_us
+        return JudgedAction(
+            **{item.name: getattr(proposed, item.name) for item in fields(ProposedAction)},
+            answered_kind=str(getattr(interaction, "kind", "") or ""),
+            answered_at=getattr(interaction, "occurred_at", None),
+            reply_window_open=(
+                None if interaction is None
+                else await self._window_open(ctx, account, thread)
+            ),
+            person_blocked=blocked,
+        )
+
+    async def _stored(self, ctx: Context, read: str, item_id):
+        """One stored row, or None when there is none to read."""
+        method = getattr(self._people, read, None)
+        if item_id is None or method is None:
+            return None
+        try:
+            return await method(ctx, item_id)
+        except Exception as exc:
+            if not is_answer(exc):
+                raise
+            return None
+
+    async def _window_open(self, ctx: Context, account, thread) -> bool | None:
+        """The private reply window, read as the send path reads it. None when unknown."""
+        window = getattr(account, "reply_window", ReplyWindow.UNKNOWN)
+        if window is ReplyWindow.TIMED:
+            ends = getattr(thread, "reply_window_ends_at", None)
+            return ends is not None and datetime.now(timezone.utc) < ends
+        if window is ReplyWindow.NONE:
+            return True
+        capabilities = getattr(self._network_for(str(account.network)), "capabilities", None)
+        if capabilities is None:
+            return None
+        try:
+            found = await capabilities(ctx, account.id)
+        except Exception as exc:
+            if not is_answer(exc):
+                raise
+            return None
+        return True if getattr(found, "reply_window", None) is False else None
 
     async def _effective_circuit(
         self, ctx: Context, account_id, use: UseKind,
@@ -634,21 +708,22 @@ class Governor:
                 "The stored visibility does not match the registry.",
                 "الظهور المخزّن لا يطابق السجل.",
             )
-        if stored == "private":
-            return None
+        # A public and a private action each have their own setting, read the
+        # same way. A setting that is not there is never a permission.
+        key, name, ar_name = _APPROVAL_SETTINGS[stored]
         try:
-            setting = await self._setting(ctx, "governor.public_approval")
+            setting = await self._setting(ctx, key)
         except _NoDatabase:
             return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
         except Exception:
             return self._unread(
                 ctx, proposed, None, CheckStep.APPROVAL,
-                "Public approval could not be read.", "تعذّر قراءة اعتماد العلن.",
+                f"{name} approval could not be read.", f"تعذّر قراءة اعتماد {ar_name}.",
             )
         if setting is None:
             return self._deny(
                 ctx, proposed, None, CheckStep.APPROVAL,
-                "Public approval is not set.", "اعتماد العلن غير مضبوط.",
+                f"{name} approval is not set.", f"اعتماد {ar_name} غير مضبوط.",
             )
         if setting == "none":
             return None
@@ -675,7 +750,7 @@ class Governor:
             )
         return self._deny(
             ctx, proposed, None, CheckStep.APPROVAL,
-            "Public approval is not a known value.", "قيمة اعتماد العلن غير معروفة.",
+            f"{name} approval is not a known value.", f"قيمة اعتماد {ar_name} غير معروفة.",
         )
 
     async def _open_request(
@@ -694,6 +769,11 @@ class Governor:
         account = await self._people.get_account(ctx, proposed.account_id)
         request_id = new_id()
         now = datetime.now(timezone.utc)
+        summary = (
+            "A private reply is waiting."
+            if action_visibility(self._registries, proposed.action) == "private"
+            else "A public reply is waiting."
+        )
 
         async def work(session):
             try:
@@ -727,7 +807,7 @@ class Governor:
                 (
                     request_id, ctx.tenant_id, policy_id, account.workspace_id,
                     proposed.interaction_id, draft_id, version, required,
-                    now + timedelta(seconds=seconds), "A public reply is waiting.",
+                    now + timedelta(seconds=seconds), summary,
                     proposed.action, content_digest(proposed.text), proposed.account_id,
                 ),
             )
@@ -764,7 +844,7 @@ class Governor:
                     (
                         request_id, ctx.tenant_id, policy_id, account.workspace_id,
                         proposed.interaction_id, draft_id, version, required,
-                        now + timedelta(seconds=seconds), "A public reply is waiting.",
+                        now + timedelta(seconds=seconds), summary,
                         proposed.action, content_digest(proposed.text), proposed.account_id,
                     ),
                 )

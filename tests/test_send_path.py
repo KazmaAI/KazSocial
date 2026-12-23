@@ -241,7 +241,7 @@ async def _transport_outcomes() -> None:
 
     async def silent(reader, writer):
         await reader.read(65536)
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(3)
         writer.close()
 
     server, port = await _serve(silent)
@@ -249,7 +249,7 @@ async def _transport_outcomes() -> None:
         with pytest.raises(DeliveryUnknown):
             await client.request(None, OutboundRequest(  # type: ignore[arg-type]
                 "POST", f"http://127.0.0.1:{port}/send", allow_http=True,
-                allow_private=True, body=b"hello", timeout_s=0.2,
+                allow_private=True, body=b"hello", timeout_s=1.5,
             ))
         closed_port = port
     finally:

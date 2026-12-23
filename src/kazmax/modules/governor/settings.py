@@ -30,6 +30,13 @@ SETTINGS: tuple[Setting, ...] = (
         choices=("none", "required"),
     ),
     Setting(
+        "governor.private_approval",
+        Bilingual("Approval of a private action", "اعتماد الفعل الخاص"),
+        "none, or required. Required does not waive a floor.",
+        value_type="token",
+        choices=("none", "required"),
+    ),
+    Setting(
         "governor.circuit.default",
         Bilingual("Default circuit", "الدائرة الافتراضية"),
         "open, allowlist or closed.",

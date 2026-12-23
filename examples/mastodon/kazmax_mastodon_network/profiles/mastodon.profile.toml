@@ -22,6 +22,7 @@ inputs = ["mastodon.contact.email"]
 
 [settings]
 "governor.public_approval" = "required"
+"governor.private_approval" = "required"
 "governor.circuit.default" = "closed"
 
 [[notices]]
