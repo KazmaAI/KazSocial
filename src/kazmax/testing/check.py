@@ -14,6 +14,8 @@ import time
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.modules.security.adapters.isolate import OutsideSocket, guard
@@ -482,6 +484,10 @@ class _Expr:
         self.sql = sql
 
 
+#: What fixtures.ROWS may hold: each is written into the check's insert.
+_ROW_VALUES = (str, int, float, Decimal, date, uuid.UUID, type(None))
+
+
 def _sql_text(value: object) -> str:
     if isinstance(value, _Expr):
         return value.sql
@@ -493,6 +499,12 @@ def _sql_text(value: object) -> str:
         return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
+    if isinstance(value, (float, Decimal)):
+        return "'" + str(value) + "'"
+    if isinstance(value, date):  # a datetime is a date
+        return "'" + value.isoformat() + "'"
+    if value is None:
+        return "null"
     raise TypeError(type(value))
 
 
@@ -600,6 +612,17 @@ def _module_fixtures(
                     f"{module.id}: fixtures.ROWS يسمي العمود {column!r}، وليس في {table}",
                     "Name a column of that table.",
                     "سمِّ عمودا من ذلك الجدول.",
+                )
+            if not isinstance(values[column], _ROW_VALUES):
+                kind = type(values[column]).__name__
+                return _item(
+                    f"{module.id}: fixtures.ROWS[{table!r}][{column!r}] is a {kind}, "
+                    "which the check cannot write",
+                    f"{module.id}: fixtures.ROWS[{table!r}][{column!r}] من النوع {kind}، "
+                    "ولا يستطيع الفحص كتابته",
+                    "Give a str, int, float, Decimal, bool, date, datetime, UUID or None.",
+                    "أعط str أو int أو float أو Decimal أو bool أو date أو datetime "
+                    "أو UUID أو None.",
                 )
         checked[table] = values
     return checked

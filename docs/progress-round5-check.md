@@ -133,3 +133,8 @@ keeps what is put or rotated; account, person, interaction and thread are the
 ports' own dataclasses. Both guides name the ids the check sends.
 
 The key-prefix request of item 9 was already in the guides.
+
+## Reddit 2. A float in `fixtures.ROWS` stopped the check with a bare TypeError
+
+Holds: the check writes `float`, `Decimal`, `date`, `datetime` and `None` too,
+and any other type is refused naming the file, table and column.

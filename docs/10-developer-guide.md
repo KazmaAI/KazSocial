@@ -830,8 +830,9 @@ false, a timestamp, `'{}'`, or the word `check`. A column with a real
 constraint (`state text not null check (state in ('open', 'closed'))`)
 refuses that word. Ship `fixtures.py` beside the package with
 `ROWS = {"<table>": {"<column>": <value>}}`; the check uses those values for
-the insert, the row-security probe and the deletion proof. ROWS supplies
-values only: it never exempts a text column from the deletion proof. The
+the insert, the row-security probe and the deletion proof. A value is a `str`,
+`int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `UUID` or `None`. ROWS
+supplies values only: it never exempts a text column from the deletion proof. The
 proof reads the database catalogue, and a text column is not a content copy
 only when the database itself limits it to a closed set: an enum type or a
 CHECK of literals. A foreign key does not. `id` and `external_id` are ids,

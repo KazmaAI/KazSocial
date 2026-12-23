@@ -519,3 +519,26 @@ def test_the_stand_in_vault_can_keep_and_drop_a_renewed_token() -> None:
         await vault.delete(None, ref)
 
     run(scenario())
+
+
+# -- Reddit 2: a value in ROWS that the check cannot write ----------------------
+
+
+def test_the_check_writes_ordinary_values_and_names_the_one_it_cannot(monkeypatch) -> None:
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from kazmax.testing import check
+
+    when = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    assert check._sql_text(1.5) == "'1.5'" and check._sql_text(None) == "null"
+    assert check._sql_text(when) == "'2026-01-02T00:00:00+00:00'"
+
+    module = SimpleNamespace(id="wharf.network", package="made_up_wharf")
+    for value, said in (((1, 2), "tuple"), (b"x", "bytes")):
+        fixtures = SimpleNamespace(ROWS={"wharf_rows": {"score": value}})
+        monkeypatch.setitem(sys.modules, "made_up_wharf.fixtures", fixtures)
+        monkeypatch.setitem(sys.modules, "made_up_wharf", SimpleNamespace())
+        found = check._module_fixtures(module, {"wharf_rows": {"score"}})
+        text = str(found)
+        assert all(part in text for part in ("fixtures.ROWS", "wharf_rows", "score", said)), text
