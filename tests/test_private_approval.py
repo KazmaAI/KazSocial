@@ -13,9 +13,11 @@ import pytest
 
 from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
 from kazmax.modules.flows.ports import ApprovalPending
 from kazmax.modules.governor.ports import JudgedAction
+from kazmax.modules.profiles.ports import SettingRefused
 from kazmax.modules.profiles.services.profiles import change_refusal, load_registered
 from kazmax.modules.storage.ports import CouldNotTell
 
@@ -403,5 +405,89 @@ def test_an_unread_fact_is_not_a_permission(ready) -> None:
         world.store.get_conversation = broken
         decision = await world.governor.decide(world.ctx, record.proposed())
         assert decision.unread and seen.proposals == []
+
+    run(scenario())
+
+
+# -- the effect id an adapter is given (finding 17) --------------------------
+
+
+def _ids(world, *, unread_once: bool) -> list:
+    """Every effect id the adapter is given. The first send may stop unread."""
+    given: list = []
+    send = world.sender.send_private
+
+    async def recording(ctx, permit, account_id, person, content):
+        given.append(content.extras["effect_id"])
+        if unread_once and len(given) == 1:
+            raise SettingRefused(
+                Bilingual("Could not read.", "تعذّرت القراءة."), reason="setting_unreadable",
+            )
+        return await send(ctx, permit, account_id, person, content)
+
+    world.sender.send_private = recording
+    return given
+
+
+async def _journal(world) -> str:
+    """Each journal row of this send: its id and attempt."""
+    return str(await world.ready.migrator.fetch_text(
+        "select string_agg(id::text || ' ' || attempt::text, ',') from effect_journal "
+        f"where idempotency_key = '{_SEND}:{world.interaction.id}:1'"
+    ))
+
+
+def test_a_rerun_after_could_not_tell_gives_the_adapter_the_same_id(ready) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, "rerun")
+        await _set(world, "none")
+        given = _ids(world, unread_once=True)
+        with pytest.raises(CouldNotTell):
+            await _send(world)
+        assert (await _send(world)).outcome is Outcome.DONE
+        assert len(given) == 2 and given[0] == given[1]
+        assert await _journal(world) == f"{given[0]} 2"
+
+    run(scenario())
+
+
+def test_a_send_stopped_before_the_adapter_keeps_its_id_for_the_rerun(ready) -> None:
+    async def scenario() -> None:
+        world = await _private_world(ready, "rerun-early")
+        await _set(world, "none")
+        given = _ids(world, unread_once=False)
+        record = world.store.record_publication
+
+        async def broken(ctx, publication):
+            world.store.record_publication = record
+            raise ConnectionError("no answer")
+
+        world.store.record_publication = broken
+        with pytest.raises(CouldNotTell):
+            await _send(world)
+        first = await _journal(world)
+        assert given == []
+        await _send(world)
+        assert await _journal(world) == f"{given[0]} 2"
+        assert first == f"{given[0]} 1"
+
+    run(scenario())
+
+
+def test_an_approved_send_rerun_gives_the_adapter_the_same_id(ready) -> None:
+    async def scenario() -> None:
+        world = await _asking_world(ready, "private-reply", "rerun-approved")
+        given = _ids(world, unread_once=True)
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        await _approve_and_resume(world)
+        assert len(given) == 1 and (await _run_of(world)).status.value == "waiting_for_approval"
+        await world.ready.migrator.execute(
+            "update domain_events set next_attempt_at = now() "
+            f"where aggregate_id = '{world.desk.requests[0]}'"
+        )
+        await world.flows._resume_completed(world.ctx)
+        assert len(given) == 2 and given[0] == given[1]
+        assert (await _run_of(world)).status.value == "done"
+        assert await _journal(world) == f"{given[0]} 2"
 
     run(scenario())

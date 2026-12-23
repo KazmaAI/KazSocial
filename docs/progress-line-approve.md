@@ -66,3 +66,71 @@ The finding numbers are those of `examples/line/STUCK.md` on branch `outside-lin
 - `tests/test_could_not_tell.py`: the three send tables gained the four reads;
   the approved table's `finish_waiting` line now names `_finish_waiting`
   (items 2 and 3 moved that read, and left the table behind them).
+
+## Item 5 (finding 17): the adapter already has the journal's id
+
+Did not reproduce; nothing in `src/` changed. `FlowService._deliver`, the one
+caller of the network dispatch, sets `content.extras["effect_id"]` to the
+journal row's id. After a "could not tell" the same row runs again (flows 0007),
+so the adapter is given the same id and its retry key holds. Three new tests
+pin it: a first try and its rerun, a send stopped before the adapter was
+called, and an approved send resumed by the worker. The field stays in
+`extras`: a typed field would go in `conversations/ports.py`, which is not this
+builder's file.
+
+## Needed from others
+
+- start: add `"governor.private_approval" = "required"` to
+  `templates/network`'s and `examples/bluesky`'s and `examples/mastodon`'s
+  profiles. Without it their private sends are refused.
+- start: decide whether `governor.private_approval` joins `_GOVERNOR_SETTINGS`
+  (`profiles/services/profiles.py`, `testing/profiles.py` and a profiles
+  migration like 0017's `add_module` check), so a profile that turns a network
+  on must set it. Until then an unset value refuses at send time only.
+- start: the module check builds a plain `ProposedAction`
+  (`options/gates.py`), so a floor that requires a fact refuses there. It
+  should pass a `JudgedAction` with the facts a floor's passing case needs.
+- inbound: nothing to change for the seam. When `NetworkPerson.blocked_us`
+  lands, the `getattr` calls in `flows/services/loop.py` and
+  `governor/services/decide.py` read it.
+
+## For the guides
+
+English, where the guide lists a profile's governor settings:
+
+> `governor.private_approval` is `none` or `required`. It is the same rule for a
+> private reply that `governor.public_approval` is for a public one. When it is
+> not set, a private send is refused. A flow may require approval in addition;
+> no flow removes it.
+
+Arabic:
+
+> `governor.private_approval` قيمته `none` أو `required`. وهو للرد الخاص ما
+> يكونه `governor.public_approval` للرد العلني. وإذا لم يُضبط يُرفض الإرسال
+> الخاص. ويجوز لتدفق أن يشترط الاعتماد فوق ذلك، ولا يرفعه أي تدفق.
+
+English, under floors:
+
+> A floor may read `answered_kind`, `answered_at`, `reply_window_open` and
+> `person_blocked` with `getattr(proposed, name, None)`. The core reads them
+> from storage. None or empty means not known: a floor that needs one refuses.
+
+Arabic:
+
+> للقاعدة الأرضية أن تقرأ `answered_kind` و `answered_at` و `reply_window_open`
+> و `person_blocked` بـ `getattr(proposed, name, None)`. تقرؤها النواة من
+> التخزين. وغيابها (None أو فارغ) يعني أنها غير معروفة: والقاعدة التي تحتاج
+> إحداها ترفض.
+
+English, where the guide shows `reply_now`:
+
+> `reply_now` works for a public and a private draft, a module's own action
+> included. It returns an `EffectResult`, or `ApprovalPending` (with the run id)
+> while a person must approve. A refusal after the approval is recorded as the
+> `flows.run_refused` event with its reason.
+
+Arabic:
+
+> يعمل `reply_now` للمسودة العلنية والخاصة، ومنها أفعال الوحدة نفسها. ويُرجع
+> `EffectResult`، أو `ApprovalPending` (ومعه معرّف التشغيل) ما دام الاعتماد
+> مطلوبا. وكل رفض بعد الاعتماد يُسجَّل في الحدث `flows.run_refused` بسببه.
