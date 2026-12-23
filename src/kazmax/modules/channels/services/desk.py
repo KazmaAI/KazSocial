@@ -161,6 +161,17 @@ def is_link_request(message) -> bool:
     return link_code(message) is not None
 
 
+#: A press that is not counted. Fixed words: nothing of the database's.
+_NOT_ACTIVE = (
+    "Your decision was not counted: your membership is not active. "
+    "لم يُحتسب قرارك: عضويتك غير نشطة."
+)
+_MAY_NOT_DECIDE = (
+    "Your decision was not counted: you may not decide this request now. "
+    "لم يُحتسب قرارك: لا يمكنك البت في هذا الطلب الآن."
+)
+
+
 def _require_text(version) -> None:
     """A draft erased with its source has no text: no request and no card for it."""
     if not str(version.text).strip():
@@ -537,8 +548,8 @@ class ApprovalDesk:
             if link is None:
                 return
             card = await session.fetch_one(
-                "select link_id, member_id, status, expires_at, channel "
-                "from channel_approval_cards where id = %s",
+                "select link_id, member_id, status, expires_at, channel, "
+                "approval_request_id from channel_approval_cards where id = %s",
                 (card_id,),
             )
             same = (
@@ -556,13 +567,26 @@ class ApprovalDesk:
                     (card_id, link["id"]),
                 )
                 return
+            # The rule the database would enforce, asked first: a member who may
+            # not decide gets a refusal, not the database's own error.
+            blocked = await session.fetch_value(
+                "select kazmax_approval_block(%s, %s, %s)",
+                (ctx.tenant_id, link["member_id"], card["approval_request_id"]),
+            )
+            if blocked is not None:
+                return str(blocked)
             await session.execute(
                 "update channel_approval_cards set status = %s where id = %s and link_id = %s "
                 "and channel = %s",
                 (status, card_id, link["id"], card["channel"]),
             )
 
-        await self._database.transaction(ctx, work)
+        blocked = await self._database.transaction(ctx, work)
+        if blocked is not None:
+            raise PolicyRefused(
+                _NOT_ACTIVE if blocked == "the member is not active" else _MAY_NOT_DECIDE,
+                policy_id="approval.member",
+            )
 
     async def _may_review(self, ctx, member_id, request_id) -> bool:
         """True only when this member may decide this request.

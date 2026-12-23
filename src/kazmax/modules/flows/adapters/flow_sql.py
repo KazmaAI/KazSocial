@@ -115,9 +115,13 @@ async def list_flows(adapter, ctx, *, status: FlowStatus | None = None) -> list[
     return await _db(adapter).transaction(ctx, work)
 
 
-async def start_run(adapter, ctx, run: FlowRun) -> FlowRunId:
+async def start_run(adapter, ctx, run: FlowRun, *, reason=None) -> FlowRunId:
+    """*reason*, English and Arabic, is told to staff with a refused run."""
+
     async def work(session):
         await _insert_run(session, ctx, run)
+        if reason is not None:
+            await tell_staff(session, ctx, "flows.run_refused", reason, run_id=run.id)
         return run.id
 
     return await _db(adapter).transaction(ctx, work)

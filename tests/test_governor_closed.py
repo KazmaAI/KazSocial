@@ -333,7 +333,7 @@ def test_public_actions_come_from_the_registry_function() -> None:
     decision = _run(governor.check_approval(_ctx(), _proposed(uuid4(), action="x.quote")))
     assert decision is not None and decision.outcome is Outcome.ASK
     assert any("kazmax_action_visibility" in sql for sql in database.sqls)
-    private = _Db({"visibility": "private"})
+    private = _Db({"visibility": "private", "governor.private_approval": "none"})
     governor = _governor(
         database=private, registries=_Reg(public=(), private=("conversations.reply",)),
     )

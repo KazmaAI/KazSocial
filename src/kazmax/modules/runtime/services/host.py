@@ -573,6 +573,7 @@ class Host:
                 await self._settle(hand)
                 await self._give_back(
                     ctx, claim, error=type(exc).__name__, keep=could_not_tell(exc),
+                    not_before=getattr(exc, "not_before", None),
                 )
                 skipped.add(interaction_id)
                 continue
@@ -614,9 +615,12 @@ class Host:
 
     async def _give_back(
         self, ctx, claim, *, retry: bool = True, error: str = "", keep: bool = False,
+        not_before=None,
     ) -> None:
         """Release a claim this drain still owns. A token that no longer holds is no error."""
         kept = {"keep": True} if keep else {}
+        if keep and not_before is not None:
+            kept["not_before"] = not_before
         await self._conversations.release_intake_work(
             ctx, claim, retry=retry, error=error, **kept,
         )

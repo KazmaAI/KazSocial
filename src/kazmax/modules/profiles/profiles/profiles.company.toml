@@ -24,3 +24,4 @@ options_on = [
 [settings]
 # Approvals, in Telegram or Teams. The floors still run.
 "governor.public_approval" = "required"
+"governor.private_approval" = "required"

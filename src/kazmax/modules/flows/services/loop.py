@@ -12,6 +12,7 @@ import hashlib
 import inspect
 import json
 import logging
+import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
@@ -19,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from kazmax.kernel.context import Context
 from kazmax.kernel.registry import RegistryKind
-from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazmax.kernel.errors import (
     ConfigError, DeliveryNotStarted, DeliveryUnknown, KillSwitchEngaged, NotWired,
     PolicyRefused, RefusedBeforeEffect, not_wired,
@@ -32,6 +33,7 @@ from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
     ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort, Draft, DraftBrief,
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
+    take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
     PublicationState, ReplyWindow, ThreadStatus, Visibility, action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
@@ -43,12 +45,12 @@ from kazmax.modules.flows.adapters import flow_sql
 from kazmax.modules.flows.kinds import require_flow_action
 from kazmax.modules.flows.services.dispatch import network_target, perform_network
 from kazmax.modules.flows.ports import (
-    AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus,
+    ApprovalPending, AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus,
     FlowStatus, FlowStorePort, LimitScope,
 )
 from kazmax.modules.governor.ports import Outcome as GovernorOutcome
 from kazmax.modules.governor.ports import UseKind
-from kazmax.modules.storage.ports import CouldNotTell, could_not_tell, is_answer
+from kazmax.modules.storage.ports import CouldNotTell, NotYet, could_not_tell, is_answer
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,25 @@ logger = logging.getLogger(__name__)
 _UNREAD_SEND = (
     "could-not-tell: a read failed, so nothing was sent. "
     "فشلت قراءة، فلم يُرسل شيء."
+)
+
+#: The journal's detail for a send a platform asked to wait. The same prefix as
+#: above, so the next delivery claims the same row again.
+_NOT_YET = (
+    "could-not-tell: the platform asked to wait, so nothing was sent. "
+    "طلبت المنصة الانتظار، فلم يُرسل شيء."
+)
+_WAIT_TOO_LONG = (
+    "The platform asks to wait longer than a reply may wait. "
+    "تطلب المنصة انتظارا أطول مما يجوز أن ينتظره رد."
+)
+_EXPIRED_WHILE_WAITING = (
+    "The approval expired while the reply waited. انتهت صلاحية الاعتماد أثناء انتظار الرد."
+)
+
+_APPROVER_LEFT = (
+    "An approver is no longer active, so the approval no longer counts. "
+    "لم يعد أحد المعتمدين نشطا، فلم يعد الاعتماد محتسبا."
 )
 
 #: A chat connection that is off, or that could not be read: the desk answers
@@ -202,7 +223,67 @@ _APPROVAL_RETRY = frozenset({"approval", "approval.request"})
 _KEEP_WAITING = _APPROVAL_RETRY | {"governor.permit", "approval.closed"}
 #: Request states after which its waiting run can never send.
 _CLOSED_REQUESTS = frozenset({"rejected", "changes_requested", "expired", "cancelled"})
+_ARABIC = re.compile("[\u0600-\u06ff]")
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+
+
+def _may_wait(first_attempt: datetime, not_before: datetime) -> bool:
+    """True when waiting until then stays inside the bound from the first attempt."""
+    until = max(_aware(not_before), datetime.now(timezone.utc))
+    return until <= _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
+
+
+def _reason(text: str, code: str | None = None) -> tuple[str, str]:
+    """English and Arabic for staff, from one two-language message. No message text."""
+    found = _ARABIC.search(text or "")
+    english = (text or "")[: None if found is None else found.start()].strip()
+    arabic = "" if found is None else text[found.start():].strip()
+    english = english or "The approved send was refused."
+    arabic = arabic or "رُفض الإرسال المعتمد."
+    if code:
+        english, arabic = f"{english} [{code}]", f"{arabic} [{code}]"
+    return english, arabic
+
+
+def _refusal_reason(exc: PolicyRefused) -> tuple[str, str]:
+    if exc.policy_id == "approval.withdrawn":
+        return flow_sql.WITHDRAWN
+    return _reason(exc.safe_message, exc.policy_id)
+
+
+_NOT_SENDABLE = (
+    "The waiting run names no action that sends this draft.",
+    "التشغيل المنتظر لا يسمّي إجراء يرسل هذه المسودة.",
+)
+_NOT_THIS_APPROVAL = (
+    "The approval on record is not the one this run waited for.",
+    "الاعتماد المسجّل ليس الذي انتظره هذا التشغيل.",
+)
+_NO_APPROVED_TEXT = (
+    "The approval names no text that can be sent.",
+    "الاعتماد لا يسمّي نصا يمكن إرساله.",
+)
+_ALREADY_REFUSED = (
+    "The send this run waited for was refused or failed.",
+    "الإرسال الذي انتظره هذا التشغيل رُفض أو فشل.",
+)
+_GAVE_UP = (
+    "The approved reply could not be sent after several tries.",
+    "تعذّر إرسال الرد المعتمد بعد عدة محاولات.",
+)
+
+#: The action roles that answer a message or its sender.
+_ANSWERING_ROLES = frozenset({"in_reply_to", "person", "conversation"})
+
+_CLOSED_PERSON = "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد."
+_BLOCKED = "conversations.person.blocked"
 _PRIVATE_REFUSAL = {
+    _BLOCKED: (
+        "This person blocked the account. حظر هذا الشخص الحساب."
+    ),
     "flows.send_private": (
         "The private send does not match this person and account. "
         "الإرسال الخاص لا يطابق هذا الشخص وهذا الحساب."
@@ -391,18 +472,32 @@ class FlowService:
             language=output.language or "en", written_at=now, by_agent=True,
         )
         await self._conversations.create_draft(ctx, draft, version)
-        run_id, _result = await self._send(
-            ctx, interaction, draft, version, flow, action, network_action,
-        )
+        try:
+            run_id, _result = await self._send(
+                ctx, interaction, draft, version, flow, action, network_action,
+            )
+        except PolicyRefused as exc:
+            if exc.policy_id == _BLOCKED:
+                # They blocked the account while the draft was written: staff
+                # hear why nothing was sent.
+                await flow_sql.start_run(self._store, ctx, FlowRun(
+                    id=FlowRunId(new_id()), flow_id=flow.id, action_id=action,
+                    status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
+                    interaction_id=interaction.id, account_id=interaction.account_id,
+                    person_id=interaction.person_id, draft_id=draft.id,
+                ), reason=_refusal_reason(exc))
+                await self._release_inbound(ctx, interaction.id)
+            raise
         return run_id
 
     async def reply_now(
         self, ctx: Context, interaction_id: InteractionId, draft_id: DraftId,
-    ) -> EffectResult:
+    ) -> EffectResult | ApprovalPending:
         """Send *draft_id* as the reply to this interaction.
 
         An approved template is copied into the draft before this call, so the
-        method names the draft. The result is what the network did. A handled
+        method names the draft. The result is what the network did, or
+        ``ApprovalPending`` when a person must approve first. A handled
         reply asks ``ConversationStorePort.release_interaction_text``. The job
         ``clear_expired_private_text`` still clears rows whose expiry passed.
         """
@@ -414,7 +509,10 @@ class FlowService:
         matched = await self.match(ctx, interaction_id)
         flow = await self._store.get_flow(ctx, matched[0]) if matched else None
         record = await self._record(
-            ctx, interaction, draft, version, flow, draft.action, flow_action="flows.answer",
+            ctx, interaction, draft, version, flow, draft.action,
+            flow_action=(
+                "flows.send_private" if self._private_action(draft.action) else "flows.answer"
+            ),
         )
         _run_id, result = await self._execute(ctx, record)
         return result
@@ -466,16 +564,22 @@ class FlowService:
     async def send_private(
         self, ctx: Context, account_id: ConnectedAccountId, person_id: NetworkPersonId,
         draft_id: DraftId,
-    ) -> EffectResult:
+    ) -> EffectResult | ApprovalPending:
         """Send *draft_id* to this person, after a permit, only if they wrote first.
 
-        The wording is the draft. The result is what the network did. Expired
+        The wording is the draft. The result is what the network did, or
+        ``ApprovalPending`` when a person must approve first. Expired
         private text stays the job ``clear_expired_private_text``.
         """
         draft = await self._conversations.get_draft(ctx, draft_id)
         if draft.in_reply_to is None:
             raise PolicyRefused(
                 "A private send names the message it answers. الإرسال الخاص يسمّي الرسالة التي يرد عليها.",
+                policy_id="flows.send_private",
+            )
+        if not self._private_action(draft.action):
+            raise PolicyRefused(
+                "This draft is not a private message. هذه المسودة ليست رسالة خاصة.",
                 policy_id="flows.send_private",
             )
         interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
@@ -622,7 +726,7 @@ class FlowService:
 
     async def _execute(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
-    ) -> tuple[FlowRunId, EffectResult | None]:
+    ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
         """The only place a send is decided, permitted, claimed, dispatched and settled.
 
         Every route hands its record here. It asks the governor, waits when the
@@ -641,14 +745,13 @@ class FlowService:
             if waiting is None or exc.policy_id in _KEEP_WAITING:
                 raise
             await self._end_waiting(
-                ctx, waiting, FlowRunStatus.REFUSED,
-                reason=flow_sql.WITHDRAWN if exc.policy_id == "approval.withdrawn" else None,
+                ctx, waiting, FlowRunStatus.REFUSED, reason=_refusal_reason(exc),
             )
             raise
 
     async def _execute_route(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
-    ) -> tuple[FlowRunId, EffectResult | None]:
+    ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
         self._refuse_public(record)
         if record.semantics.private:
             self._refuse_private(await self._private_problem(ctx, record))
@@ -686,8 +789,11 @@ class FlowService:
                 decision.step.value if decision.step else "governor.decide"
             )
             if waiting is not None:
+                said = decision.reason
                 raise PolicyRefused(
-                    "The governor refused this. رفض الضابط هذا.", policy_id=floor,
+                    "The governor refused this. رفض الضابط هذا." if said is None
+                    else f"{said.en} {said.ar}",
+                    policy_id=floor,
                 )
             await self._store.start_run(ctx, FlowRun(
                 id=FlowRunId(new_id()), flow_id=None if record.flow is None else record.flow.id,
@@ -723,6 +829,7 @@ class FlowService:
         _require_bound_permit(permit, record)
         answer_id, post_key, result, owned, stored = await self._deliver(
             ctx, record, permit, waiting_run_id=None if waiting is None else waiting.id,
+            approval_request_id=None if waiting is None else decision.approval_request_id,
         )
         if stored:
             # Another delivery claimed this slot and journal; its run is the
@@ -753,7 +860,15 @@ class FlowService:
                     await self._store.release_answer(
                         ctx, record.interaction.account_id, post_key, result.effect_id,
                     )
-                await self._store.start_run(ctx, run)
+                await flow_sql.start_run(
+                    self._store, ctx, run,
+                    reason=(
+                        _reason(result.detail, _BLOCKED)
+                        if result.detail == _PRIVATE_REFUSAL[_BLOCKED]
+                        else _reason(result.detail) if result.detail == _WAIT_TOO_LONG
+                        else None
+                    ),
+                )
                 await self._release_inbound(ctx, record.interaction.id)
                 return run.id, result
             run = FlowRun(
@@ -772,7 +887,11 @@ class FlowService:
             ):
                 await self._record_execution(ctx, decision.approval_request_id)
             return run.id, result
-        await self._store.finish_waiting(ctx, waiting.id, decision.id, status)
+        await self._finish_waiting(
+            ctx, waiting, decision.id, status, _reason(result.detail),
+        )
+        if result.detail == _APPROVER_LEFT:
+            await self._close_lapsed(ctx, decision.approval_request_id)
         if status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED):
             await self._store.release_answer(
                 ctx, record.interaction.account_id, post_key,
@@ -813,6 +932,25 @@ class FlowService:
             )
         return await self._execute(ctx, record)
 
+    def _waiting_action(self, flow_action: str, draft) -> str | None:
+        """The network action a waiting run sends. None when it sends nothing.
+
+        A shared flow action says only that a reply waits. What was approved is
+        the draft's own action, a module's own included, and its declared
+        visibility. A run that names a private send never sends a public one.
+        A module's own flow action stays its own network action.
+        """
+        named = _network_action_for(self._registries, flow_action)
+        if named is None or flow_action not in _NETWORK_ACTION:
+            return named
+        action = str(getattr(draft, "action", "") or "")
+        visibility = action_visibility(self._registries, action)
+        if visibility is None or (
+            flow_action == "flows.send_private" and visibility != "private"
+        ):
+            return None
+        return action
+
     async def _publish_approved(self, ctx: Context, interaction_id: InteractionId) -> EffectResult:
         """Send the reply that an approved request now permits. One send.
 
@@ -837,7 +975,7 @@ class FlowService:
             flow = await self._waiting_flow(ctx, waiting, state)
             draft = await self._conversations.get_draft(ctx, waiting.draft_id)
             version = (await self._conversations.versions(ctx, waiting.draft_id))[-1]
-            network_action = _network_action_for(self._registries, str(waiting.action_id))
+            network_action = self._waiting_action(str(waiting.action_id), draft)
             if network_action is None:
                 raise PolicyRefused(
                     "This flow action is not sent from here. هذا الإجراء لا يُرسل من هنا.",
@@ -852,7 +990,9 @@ class FlowService:
             return result
         except PolicyRefused as exc:
             if exc.policy_id not in _KEEP_WAITING:
-                await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+                await self._end_waiting(
+                    ctx, waiting, FlowRunStatus.REFUSED, reason=_refusal_reason(exc),
+                )
             raise
 
     async def _latest_request(self, ctx, record: SendRecord):
@@ -985,14 +1125,22 @@ class FlowService:
                 if not could_not_tell(exc):
                     raise
                 logger.warning("An approval completion could not be read: %s", type(exc).__name__)
-                await self._defer_completion(ctx, database, event["id"])
+                await self._defer_completion(
+                    ctx, database, event["id"], getattr(exc, "not_before", None),
+                )
         return done
 
-    async def _defer_completion(self, ctx, database, event_id) -> None:
+    async def _defer_completion(self, ctx, database, event_id, not_before=None) -> None:
         """The approved reply stays approved and waits. The attempt is not counted."""
 
         async def work(session):
-            await session.execute("select kazmax_defer_approval_completion(%s)", (event_id,))
+            if not_before is None:
+                await session.execute("select kazmax_defer_approval_completion(%s)", (event_id,))
+            else:
+                await session.execute(
+                    "select kazmax_defer_approval_completion_until(%s, %s)",
+                    (event_id, not_before),
+                )
 
         await database.transaction(ctx, work)
 
@@ -1049,7 +1197,9 @@ class FlowService:
                 await self._card_fault(ctx, waiting, exc)
                 return False
             logger.warning("A waiting run is refused: %s", exc.policy_id)
-            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+            await self._end_waiting(
+                ctx, waiting, FlowRunStatus.REFUSED, reason=_refusal_reason(exc),
+            )
             return False
         except KillSwitchEngaged as exc:
             logger.warning("A card waits for the stop switch to clear: %s", exc.scope)
@@ -1101,9 +1251,9 @@ class FlowService:
         version = versions[-1]
         state = await self._waiting(ctx, waiting)
         flow = await self._waiting_flow(ctx, waiting, state)
-        network_action = _network_action_for(self._registries, str(waiting.action_id))
+        network_action = self._waiting_action(str(waiting.action_id), draft)
         if network_action is None:
-            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
+            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED, reason=_NOT_SENDABLE)
             return
         record = await self._record(
             ctx, interaction, draft, version, flow, network_action,
@@ -1138,7 +1288,10 @@ class FlowService:
             interaction_id = InteractionId(UUID(str(subject)))
             run = await self._waiting_run(ctx, interaction_id, payload)
             if run is not None:
-                await self._end_waiting(ctx, run, FlowRunStatus.FAILED)
+                await self._end_waiting(
+                    ctx, run, FlowRunStatus.FAILED,
+                    reason=_GAVE_UP if str(payload.get("status")) == "approved" else None,
+                )
 
         async def work(session):
             await session.execute(
@@ -1188,7 +1341,40 @@ class FlowService:
             await self._refuse_waiting(ctx, interaction_id, payload)
         return True
 
+    async def _approval_lapsed(self, ctx, request_id) -> bool:
+        return await self._sql_true(ctx, "select kazmax_approval_lapsed(%s)", (request_id,))
+
+    async def _close_lapsed(self, ctx, request_id) -> None:
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            await session.execute("select kazmax_close_lapsed_approval(%s)", (request_id,))
+
+        await database.transaction(ctx, work)
+
+    async def _end_if_lapsed(self, ctx, run, request_id) -> bool:
+        """End a waiting run whose approval no longer counts, and say why.
+
+        A run whose send may have left is not ended here: the journal settles it.
+        """
+        if run is None or not await self._approval_lapsed(ctx, request_id):
+            return False
+        state = await self._waiting(ctx, run)
+        if str(state.request_id) != str(request_id):
+            return False
+        held = None if run.answer_id is None else await flow_sql.held_effect(
+            self._store, ctx, run.answer_id,
+        )
+        if held is not None and held[1] not in ("refused", "failed", "reconciled_absent"):
+            return False
+        await self._end_waiting(ctx, run, FlowRunStatus.REFUSED, reason=_reason(_APPROVER_LEFT))
+        await self._close_lapsed(ctx, request_id)
+        return True
+
     async def _resume_approved(self, ctx, interaction_id, payload, request_id) -> bool:
+        waiting = await self._waiting_run(ctx, interaction_id, payload)
+        if await self._end_if_lapsed(ctx, waiting, request_id):
+            return True
         try:
             result = await self._publish_approved(ctx, interaction_id)
         except PolicyRefused as exc:
@@ -1216,9 +1402,10 @@ class FlowService:
         if run is None or run.draft_id is None:
             return await self._run_already_settled(ctx, interaction_id, payload)
         state = await self._waiting(ctx, run)
-        network_action = _network_action_for(self._registries, str(run.action_id))
+        draft = await self._conversations.get_draft(ctx, run.draft_id)
+        network_action = self._waiting_action(str(run.action_id), draft)
         if network_action is None:
-            await self._refuse_waiting(ctx, interaction_id, payload)
+            await self._end_waiting(ctx, run, FlowRunStatus.REFUSED, reason=_NOT_SENDABLE)
             return True
         if self._governor is None:
             return False
@@ -1235,12 +1422,16 @@ class FlowService:
             state.request_id is None or decision.approval_request_id is None
             or str(decision.approval_request_id) != str(state.request_id)
         ):
-            await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
+            await self._end_waiting(
+                ctx, run, FlowRunStatus.REFUSED, reason=_NOT_THIS_APPROVAL,
+            )
             return True
         if state.policy_id is not None:
             stored_policy = await self._request_policy(ctx, state.request_id)
             if stored_policy is None or str(stored_policy) != str(state.policy_id):
-                await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
+                await self._end_waiting(
+                    ctx, run, FlowRunStatus.REFUSED, reason=_NOT_THIS_APPROVAL,
+                )
                 return True
         try:
             flow = await self._waiting_flow(ctx, run, state)
@@ -1250,7 +1441,7 @@ class FlowService:
             decision.draft_id != run.draft_id or decision.draft_version is None
             or not decision.content_digest
         ):
-            await self._end_waiting(ctx, run, FlowRunStatus.FAILED)
+            await self._end_waiting(ctx, run, FlowRunStatus.FAILED, reason=_NO_APPROVED_TEXT)
             return True
         key = f"{network_action}:{interaction_id}:{decision.draft_version}"
         effect = await self._effect_status(ctx, key)
@@ -1261,12 +1452,14 @@ class FlowService:
             (item for item in versions if item.number == decision.draft_version), None,
         )
         if version is None or content_digest(version.text) != decision.content_digest:
-            await self._end_waiting(ctx, run, FlowRunStatus.REFUSED)
+            await self._end_waiting(
+                ctx, run, FlowRunStatus.REFUSED, reason=flow_sql.WITHDRAWN,
+            )
             return True
         if not await self._request_claimed(ctx, request_id):
+            await self._end_if_lapsed(ctx, run, request_id)
             return True
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
-        draft = await self._conversations.get_draft(ctx, run.draft_id)
         try:
             record = await self._record(
                 ctx, interaction, draft, version, flow, network_action,
@@ -1276,7 +1469,10 @@ class FlowService:
         except PolicyRefused as exc:
             await self._end_waiting(
                 ctx, run, FlowRunStatus.REFUSED,
-                reason=flow_sql.WITHDRAWN if exc.policy_id == "approval.superseded" else None,
+                reason=(
+                    flow_sql.WITHDRAWN if exc.policy_id == "approval.superseded"
+                    else _refusal_reason(exc)
+                ),
             )
             return True
         try:
@@ -1286,6 +1482,9 @@ class FlowService:
         except ConfigError as exc:
             if could_not_tell(exc):
                 raise
+            await self._end_waiting(
+                ctx, run, FlowRunStatus.REFUSED, reason=_reason(exc.safe_message),
+            )
             return True
         return True
 
@@ -1308,12 +1507,7 @@ class FlowService:
             elif state == "unknown":
                 status = FlowRunStatus.UNKNOWN
         try:
-            if reason is not None and status is FlowRunStatus.REFUSED:
-                await flow_sql.finish_waiting(
-                    self._store, ctx, run.id, run.decision_id, status, reason=reason,
-                )
-            else:
-                await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
+            await self._finish_waiting(ctx, run, run.decision_id, status, reason)
         except ConfigError as exc:
             if could_not_tell(exc):
                 raise
@@ -1325,6 +1519,34 @@ class FlowService:
             await self._store.release_answer(
                 ctx, run.account_id, post_key, waiting_run_id=run.id,
             )
+
+    async def _finish_waiting(self, ctx, run, decision_id, status, reason) -> None:
+        """Settle a waiting run. A refused or failed one tells staff why, atomically.
+
+        A run whose source was erased was told in the erasing transaction
+        (flows 0009), so it is not told again.
+        """
+        if (
+            reason is not None and status in (FlowRunStatus.REFUSED, FlowRunStatus.FAILED)
+            and not await self._source_erased(ctx, run.draft_id)
+        ):
+            await flow_sql.finish_waiting(
+                self._store, ctx, run.id, decision_id, status, reason=reason,
+            )
+        else:
+            await self._store.finish_waiting(ctx, run.id, decision_id, status)
+
+    async def _source_erased(self, ctx, draft_id) -> bool:
+        """True when the draft's text was emptied. A draft that cannot be read is not."""
+        if draft_id is None:
+            return False
+        try:
+            versions = await self._conversations.versions(ctx, draft_id)
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("the draft") from exc
+            return False
+        return bool(versions) and versions[-1].text == ""
 
     async def _refuse_waiting(self, ctx, interaction_id, payload) -> None:
         run = await self._waiting_run(ctx, interaction_id, payload)
@@ -1358,26 +1580,34 @@ class FlowService:
                 flow is None or flow.status is not FlowStatus.ACTIVE
                 or flow.approval_policy_id != state.policy_id
             ):
-                await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
-                raise PolicyRefused(
+                stale = PolicyRefused(
                     "The flow that asked for this approval changed. "
                     "تغيّر التدفق الذي طلب الاعتماد.",
                     policy_id="approval.stale",
                 )
+                await self._end_waiting(
+                    ctx, waiting, FlowRunStatus.REFUSED, reason=_refusal_reason(stale),
+                )
+                raise stale
         elif state.policy_id is not None:
-            await self._end_waiting(ctx, waiting, FlowRunStatus.REFUSED)
-            raise PolicyRefused(
+            gone = PolicyRefused(
                 "The flow that asked for this approval is gone. "
                 "ذهب التدفق الذي طلب الاعتماد.",
                 policy_id="approval.stale",
             )
+            await self._end_waiting(
+                ctx, waiting, FlowRunStatus.REFUSED, reason=_refusal_reason(gone),
+            )
+            raise gone
         return flow
 
     async def _settle_waiting_from_result(self, ctx, run, decision, result) -> None:
         """Settle a waiting run from an outcome another delivery already stored."""
         status = _settled_status(result)
         try:
-            await self._store.finish_waiting(ctx, run.id, decision.id, status)
+            await self._finish_waiting(
+                ctx, run, decision.id, status, _reason(result.detail),
+            )
         except ConfigError as exc:
             if could_not_tell(exc):
                 raise
@@ -1410,7 +1640,9 @@ class FlowService:
         else:
             status = FlowRunStatus.FAILED
         try:
-            await self._store.finish_waiting(ctx, run.id, run.decision_id, status)
+            await self._finish_waiting(
+                ctx, run, run.decision_id, status, _ALREADY_REFUSED,
+            )
         except ConfigError as exc:
             if could_not_tell(exc):
                 raise
@@ -1527,7 +1759,7 @@ class FlowService:
         )
         if waiting is not None:
             await self._resend_cards(ctx, record, waiting, await self._waiting(ctx, waiting))
-            return waiting.id, None
+            return waiting.id, ApprovalPending(waiting.id)
         run_id = FlowRunId(new_id())
         answer = FlowAnswer(
             id=new_id(), account_id=record.interaction.account_id,
@@ -1546,11 +1778,11 @@ class FlowService:
         except PolicyRefused as exc:
             if exc.policy_id == _DESK_CLOSED:
                 await self._card_fault(ctx, stored, exc)
-                return run_id, None
+                return run_id, ApprovalPending(run_id)
             # No desk, no draft or no policy: the run is refused, not left silent.
             await self._end_waiting(ctx, stored, FlowRunStatus.REFUSED)
             raise
-        return run_id, None
+        return run_id, ApprovalPending(run_id)
 
     async def _resend_cards(
         self, ctx, record: SendRecord, waiting, state: Waiting,
@@ -1609,7 +1841,9 @@ class FlowService:
         await self._store.mark_cards_sent(ctx, waiting.id, note=note)
         await self._release_inbound(ctx, record.interaction.id)
 
-    async def _deliver(self, ctx, record: SendRecord, permit, *, waiting_run_id=None):
+    async def _deliver(
+        self, ctx, record: SendRecord, permit, *, waiting_run_id=None, approval_request_id=None,
+    ):
         """Claim, gate, dispatch and record one send. Returns what this call owns.
 
         ``owned`` is true only when this call claimed the answer slot and the
@@ -1660,6 +1894,7 @@ class FlowService:
         owned = {"value": False}
         reached = {"value": False}
         unread = {"value": False}
+        later: list[datetime] = []
 
         def nothing_left():
             unread["value"] = True
@@ -1674,12 +1909,48 @@ class FlowService:
             owned["value"] = bool(won)
             return won, existing
 
+        unwritten: list[tuple] = []
+
+        async def note(state, external_id, detail) -> None:
+            """Write what became of this send on its own record. It never raises.
+
+            What the network did is already known here. A record that could not
+            be written must not turn it into an unknown outcome.
+            """
+            try:
+                await self._conversations.set_publication_state(
+                    ctx, publication_id, state, external_id, detail,
+                )
+            except Exception as exc:
+                logger.warning("A publication was not updated: %s", type(exc).__name__)
+                unwritten.append((state, external_id, detail))
+
         async def act(journal):
             content = OutgoingContent(
                 text=version.text, language=version.language,
                 template_id=_template_id(version) if record.semantics.private else None,
                 extras={"effect_id": journal.id},
             )
+            if approval_request_id is not None:
+                # The votes are counted again: a voter may have left since.
+                try:
+                    lapsed = await self._approval_lapsed(ctx, approval_request_id)
+                except Exception as exc:
+                    raise nothing_left() from exc
+                if lapsed:
+                    return EffectResult(Outcome.REFUSED, journal.id, detail=_APPROVER_LEFT)
+            if approval_request_id is not None and journal.attempt > 1:
+                # This send waited. An approval that expired meanwhile ends it.
+                try:
+                    expired = await self._sql_true(
+                        ctx, "select kazmax_approval_expired(%s)", (approval_request_id,),
+                    )
+                except Exception as exc:
+                    raise nothing_left() from exc
+                if expired:
+                    return EffectResult(
+                        Outcome.REFUSED, journal.id, detail=_EXPIRED_WHILE_WAITING,
+                    )
             try:
                 await self._conversations.record_publication(ctx, Publication(
                     id=publication_id, account_id=interaction.account_id,
@@ -1691,17 +1962,41 @@ class FlowService:
                 if is_answer(exc):
                     raise
                 raise nothing_left() from exc
+            if role in _ANSWERING_ROLES:
+                # The message's short-lived token, once and only for the send
+                # that answers it. A send of unknown outcome finds it used.
+                try:
+                    token = await take_reply_token(
+                        self._conversations,
+                        (getattr(adapter, "config", None) or {}).get("secrets"), ctx,
+                        interaction.account_id, interaction.id,
+                    )
+                except Exception as exc:
+                    await note(
+                        PublicationState.FAILED, None, _UNREAD_SEND,
+                    )
+                    raise nothing_left() from exc
+                content = replace(content, reply_token=token)
             try:
                 result = await perform_network(
                     adapter, method, role, ctx, permit, interaction, record.audience,
                     content, self._conversations, target=target,
                 )
             except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
-                await self._conversations.set_publication_state(
-                    ctx, publication_id, PublicationState.FAILED, None, exc.safe_message,
+                await note(
+                    PublicationState.FAILED, None, exc.safe_message,
                 )
                 if could_not_tell(exc):
                     raise nothing_left() from exc
+                not_before = getattr(exc, "not_before", None)
+                if isinstance(not_before, datetime):
+                    if not _may_wait(journal.created_at, not_before):
+                        return EffectResult(
+                            Outcome.REFUSED, journal.id, detail=_WAIT_TOO_LONG,
+                        )
+                    later.append(_aware(not_before))
+                    unread["value"] = True
+                    raise RefusedBeforeEffect(_NOT_YET, reason="could_not_tell") from exc
                 return EffectResult(Outcome.REFUSED, journal.id, detail=exc.safe_message)
             except Exception as exc:
                 detail = (
@@ -1709,8 +2004,8 @@ class FlowService:
                         exc, (DeliveryUnknown, ConfigError, PolicyRefused, NotWired),
                     ) else "The outcome is unknown. النتيجة غير معروفة."
                 )
-                await self._conversations.set_publication_state(
-                    ctx, publication_id, PublicationState.OUTCOME_UNKNOWN, None, detail,
+                await note(
+                    PublicationState.OUTCOME_UNKNOWN, None, detail,
                 )
                 return EffectResult(Outcome.UNKNOWN, journal.id, detail=detail)
             if result.outcome is Outcome.DONE:
@@ -1719,14 +2014,16 @@ class FlowService:
                 state = PublicationState.OUTCOME_UNKNOWN
             else:
                 state = PublicationState.FAILED
-            await self._conversations.set_publication_state(
-                ctx, publication_id, state, result.external_id, result.detail,
+            await note(
+                state, result.external_id, result.detail,
             )
             return result
 
         result = await self._effects.perform(
             ctx, intent, act, autonomous=True, slot=slot, permit=permit,
         )
+        if unwritten:
+            await note(*unwritten[0])  # once more, now that the journal has the outcome
         if unread["value"]:
             # The journal row is refused and reusable. An automatic send holds
             # no slot; a waiting run keeps its own.
@@ -1734,6 +2031,8 @@ class FlowService:
                 await self._store.release_answer(
                     ctx, interaction.account_id, post_key, result.effect_id,
                 )
+            if later:
+                raise NotYet(later[0])
             raise CouldNotTell("what the send needs")
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
@@ -1767,11 +2066,9 @@ class FlowService:
                     problem, "The private send is not allowed. الإرسال الخاص غير مسموح.",
                 )
         for person_id in _person_ids(record.audience, record.interaction.person_id):
-            if await self._person_closed(ctx, person_id):
-                return (
-                    "This person opted out or is restricted. "
-                    "هذا الشخص أوقف الرسائل أو مقيّد."
-                )
+            closed = await self._person_closed(ctx, person_id)
+            if closed:
+                return _PRIVATE_REFUSAL.get(closed, _CLOSED_PERSON)
         if await self._floors_closed(ctx, record):
             return "A network floor refuses this. قاعدة الشبكة ترفض هذا."
         return None
@@ -1797,7 +2094,11 @@ class FlowService:
             check = getattr(adapter, "check", None)
             if check is None:
                 return True
-            verdicts = tuple(await check(ctx, record.proposed()))
+            proposed = record.proposed()
+            facts = getattr(self._governor, "_with_facts", None)
+            if facts is not None:
+                proposed = await facts(ctx, proposed)
+            verdicts = tuple(await check(ctx, proposed))
             declared = network_floors(self._registries, str(record.account.network))
             if declared is None or floor_gap(declared, verdicts, self._registries) is not None:
                 return True
@@ -2093,6 +2394,8 @@ class FlowService:
             raise CouldNotTell("the person") from exc
         if getattr(person, "restricted", False):
             return "conversations.person.restricted"
+        if person.blocked_us:
+            return _BLOCKED
         if "never_reply" in tuple(getattr(person, "tags", ()) or ()):
             return "conversations.floor.private_opt_out"
         return None
@@ -2102,8 +2405,7 @@ class FlowService:
         if not policy_id:
             return
         raise PolicyRefused(
-            "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد.",
-            policy_id=policy_id,
+            _PRIVATE_REFUSAL.get(policy_id, _CLOSED_PERSON), policy_id=policy_id,
         )
 
     def _prepare_dispatch(self, record: SendRecord):

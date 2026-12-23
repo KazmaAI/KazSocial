@@ -96,6 +96,22 @@ class CouldNotTell(KazmaXError):
         )
 
 
+class NotYet(CouldNotTell):
+    """Nothing left, and it may be tried again from ``not_before``.
+
+    Every caller that keeps work it could not read keeps this one too, and
+    waits until that time.
+    """
+
+    def __init__(self, not_before: datetime) -> None:
+        KazmaXError.__init__(
+            self,
+            "The platform asks to wait. It will be tried again. "
+            "طلبت المنصة الانتظار. ستُعاد المحاولة.",
+        )
+        self.not_before = not_before
+
+
 async def tenant_active(database: object, ctx: object) -> bool:
     """Whether the organisation of *ctx* is active, read now.
 

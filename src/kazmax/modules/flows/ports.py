@@ -125,6 +125,18 @@ class FlowRun:
 
 
 @dataclass(frozen=True, slots=True)
+class ApprovalPending:
+    """Nothing was sent. The run waits for a person to approve it.
+
+    A send method returns this instead of an ``EffectResult``. It has no
+    ``outcome``, so it cannot be read as sent, refused or unknown. When the
+    approval arrives the worker sends, and the run holds the outcome.
+    """
+
+    run_id: FlowRunId
+
+
+@dataclass(frozen=True, slots=True)
 class FlowAnswer:
     """``flow_answers``: the answer slot that survives retention of the interaction."""
 
