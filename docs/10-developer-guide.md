@@ -2512,6 +2512,14 @@ What the steps do, and what to change for a real installation:
    shared by every organisation, so the role may only read it: rows go into it
    by a migration, as the owner. The role has no right at all on `users` and
    the sign-in tables; a module reaches a person through identity's calls.
+
+   It refuses the role, and changes nothing, when the role would still reach
+   more than that: through another role it inherits from or may `SET ROLE`
+   to, by a grant to `public` or on a column, by owning any object, by a
+   default privilege on tables or schemas, with `CREATEROLE`, `REPLICATION` or
+   a predefined `pg_` role, with `CREATE` on a schema or the database, or
+   through a view or foreign table without `security_invoker`. Take that right
+   away, then call it again.
 3. **Database owner.** `PostgresTenantStore.create_tenant`, on the owner's
    connection, creates the organisation, its built-in roles and its first
    member, who holds the `owner` role, in one transaction. Under any other role

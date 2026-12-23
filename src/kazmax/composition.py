@@ -223,19 +223,60 @@ def _no_shared_writes(name: str) -> str:
 def _still_narrow(name: str) -> str:
     """Fail when the role would still reach what it must not.
 
-    A revoke takes back only what was granted to the role itself. A right it
-    holds through another role stays, so the rights in effect are asked.
+    A revoke takes back only what was granted to the role itself. PostgreSQL
+    gives a role more than that: through another role it inherits from or may
+    ``set role`` to, to everyone, on single columns, by owning an object, and by
+    default privileges on tables made later. So every role this one is a member
+    of, itself included, is asked in turn. A view or a foreign table reads with
+    rights of its own, so any reach to one is too much.
     """
     owner_only = ", ".join(f"'{table.strip()}'" for table in _OWNER_ONLY.split(","))
+    member = f"pg_has_role('{name}', r.oid, 'member')"
+    shared = (
+        "not exists (select 1 from pg_attribute a where a.attrelid = c.oid "
+        "and a.attname = 'tenant_id' and not a.attisdropped)"
+    )
+    own_schema = (
+        "n.nspname not in ('pg_catalog', 'information_schema') "
+        "and not starts_with(n.nspname, 'pg_toast') and not starts_with(n.nspname, 'pg_temp')"
+    )
+    reaches = (
+        # An attribute or a predefined role that no grant on a table shows.
+        f"select 1 from pg_roles r where {member} and (r.rolsuper or r.rolbypassrls "
+        "or r.rolcreaterole or r.rolreplication or starts_with(r.rolname, 'pg_'))",
+        # Ownership of anything: an owner grants to itself and lifts row security.
+        f"select 1 from pg_roles r join pg_shdepend d on d.refobjid = r.oid where {member} "
+        "and d.refclassid = 'pg_authid'::regclass and d.deptype = 'o' and d.dbid in "
+        "(0, (select oid from pg_database where datname = current_database()))",
+        # A table or a schema made later would be granted before the next call here.
+        "select 1 from pg_default_acl d cross join lateral aclexplode(d.defaclacl) x "
+        "where d.defaclobjtype in ('r', 'n') and case when x.grantee = 0 then true "
+        f"else pg_has_role('{name}', x.grantee, 'member') end",
+        f"select 1 from pg_roles r where {member} "
+        "and has_database_privilege(r.oid, current_database(), 'create')",
+        f"select 1 from pg_roles r cross join pg_namespace n where {member} "
+        f"and {own_schema} and has_schema_privilege(r.oid, n.oid, 'create')",
+        "select 1 from pg_roles r cross join pg_class c "
+        f"join pg_namespace n on n.oid = c.relnamespace where {member} and ("
+        "n.nspname = 'public' and c.relkind in ('r', 'p') and ("
+        "has_table_privilege(r.oid, c.oid, 'truncate, trigger') "
+        f"or (c.relname in ({owner_only}) and ("
+        "has_table_privilege(r.oid, c.oid, 'select, insert, update, delete, references') "
+        "or has_any_column_privilege(r.oid, c.oid, 'select, insert, update, references'))) "
+        f"or ({shared} and ("
+        "has_table_privilege(r.oid, c.oid, 'insert, update, delete') "
+        "or has_any_column_privilege(r.oid, c.oid, 'insert, update')))) "
+        f"or {own_schema} and c.relkind in ('v', 'm', 'f') "
+        "and not exists (select 1 from pg_depend e where e.classid = 'pg_class'::regclass "
+        "and e.objid = c.oid and e.deptype = 'e') "
+        "and not coalesce((select o.option_value::boolean from pg_options_to_table("
+        "c.reloptions) o where o.option_name = 'security_invoker'), false) "
+        "and (has_table_privilege(r.oid, c.oid, 'select, insert, update, delete') "
+        "or has_any_column_privilege(r.oid, c.oid, 'select, insert, update')))",
+    )
+    found = " or ".join(f"exists ({query})" for query in reaches)
     return (
-        "do $$ begin if exists ("
-        "select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace "
-        "where n.nspname = 'public' and c.relkind in ('r', 'p') and ("
-        f"(c.relname in ({owner_only}) and has_table_privilege('{name}', c.oid, "
-        "'select, insert, update, delete, truncate')) or (not exists ("
-        "select 1 from pg_attribute a where a.attrelid = c.oid "
-        "and a.attname = 'tenant_id' and not a.attisdropped) "
-        f"and has_table_privilege('{name}', c.oid, 'insert, update, delete, truncate')))) "
+        f"do $$ begin if {found} "
         "then raise exception 'the runtime role reaches too much'; end if; end $$"
     )
 
