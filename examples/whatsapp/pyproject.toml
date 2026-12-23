@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kazmax-whatsapp-network"
+version = "0.1.0"
+description = "KazmaX network module for the WhatsApp Business Platform (Cloud API)."
+requires-python = ">=3.12"
+dependencies = ["kazmax"]
+
+[project.entry-points."kazmax.modules"]
+"wacloud.network" = "kazmax_whatsapp_network"
+
+[tool.setuptools.packages.find]
+include = ["kazmax_whatsapp_network*"]
+
+[tool.setuptools.package-data]
+kazmax_whatsapp_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

@@ -1,0 +1,30 @@
+id = "wacloud.profile"
+version = "1"
+title_en = "Whatsapp"
+title_ar = "واتساب"
+
+modules = ["wacloud.network", "governor", "flows", "agent", "channels", "models"]
+
+options_on = [
+    "wacloud.network",
+    "conversations.approval.send_private",
+    "model.provider.ollama",
+]
+
+# The path to a person that WhatsApp's policy requires.
+inputs = ["wacloud.contact.email"]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.private_approval" = "required"
+"governor.circuit.default" = "open"
+
+[[notices]]
+en = "WhatsApp's messaging policy, read on 23 December 2026: opt-in before contact, free-form replies only for 24 hours after the person wrote, honour opt-out, give a clear path to a person, and do not build profiles from message data."
+ar = "سياسة المراسلة في واتساب، قُرئت في 23 ديسمبر 2026: الموافقة قبل التواصل، والرد الحر خلال 24 ساعة فقط بعد رسالة الشخص، واحترام طلب الإيقاف، وتوفير طريق واضح إلى إنسان، وعدم بناء ملفات عن الأشخاص من بيانات الرسائل."
+source = "https://whatsappbusiness.com/policy/"
+
+[[notices]]
+en = "Platform terms, read on 23 December 2026: platform data must not train or improve AI models (your own fine-tune for your exclusive use is the one exception), and general AI assistant providers may not use the platform."
+ar = "شروط المنصة، قُرئت في 23 ديسمبر 2026: لا يجوز استعمال بيانات المنصة لتدريب نماذج الذكاء الاصطناعي أو تحسينها (الاستثناء الوحيد ضبط دقيق لاستعمالكم الحصري)، ولا يجوز لمقدمي المساعدات العامة استعمال المنصة."
+source = "https://www.facebook.com/legal/Meta-Terms-for-WhatsApp-Business-Platform"
