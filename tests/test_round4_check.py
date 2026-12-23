@@ -94,3 +94,73 @@ def test_a_send_after_the_permit_is_not_reported(tmp_path: Path) -> None:
     )
     found = _replying(tmp_path, "kx_r4_good", reply)
     assert not [item for item in found if "permit" in str(item)], found
+
+
+def _fetching(account: str, *, kind: str = "sample.private_note") -> str:
+    """A wired fetch_new that returns one correctly typed interaction."""
+    return (
+        "        from datetime import datetime, timezone\n"
+        "        from kazmax.modules.conversations.ports import (\n"
+        "            FetchResult, ReceivedInteraction, Visibility,\n"
+        "        )\n"
+        "        return FetchResult((ReceivedInteraction(\n"
+        f'            network=NetworkId("sample.network"), external_account_id="{account}",\n'
+        f'            kind="{kind}", external_id="made-up-1", external_user_id="made-up-user",\n'
+        "            occurred_at=datetime.now(timezone.utc), visibility=Visibility.PRIVATE,\n"
+        '            text="made up", conversation_external_id="made-up-thread",\n'
+        '        ),), "made-up-cursor")\n'
+    )
+
+
+def _polling(tmp_path: Path, package: str, fetch: str) -> list:
+    from kazmax.testing.network import problems
+
+    outside._network(tmp_path, package)
+    outside._wire(tmp_path, package)
+    outside._actions(tmp_path, package)
+    outside._bodies(tmp_path, package, fetch, outside._PORT_REPLY)
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    return [str(item) for item in problems(module, installed)]
+
+
+def test_a_correct_polled_interaction_completes_the_intake(tmp_path: Path, monkeypatch) -> None:
+    from kazmax.testing import binding
+
+    stored: list = []
+    real = binding._Conversations.advance_intake
+
+    async def advance(self, ctx, cursor, interactions, **more):
+        batch = await real(self, ctx, cursor, interactions, **more)
+        stored.append(batch)
+        return batch
+
+    monkeypatch.setattr(binding._Conversations, "advance_intake", advance)
+    found = _polling(tmp_path, "kx_r4_intake", _fetching("harbour-account"))
+    assert not [item for item in found if "intake" in item or "fetch_new" in item], found
+    assert stored and len(stored[0].interaction_ids) == 1
+
+
+@pytest.mark.parametrize("fetch, raised", [
+    (_fetching("another-account"), "PolicyRefused"),
+    (_fetching("harbour-account", kind="sample.not_declared"), "UnregisteredInteraction"),
+    ("        raise ValueError('made up')\n", "ValueError"),
+], ids=["wrong-account", "wrong-kind", "raises"])
+def test_an_intake_that_fails_is_reported(tmp_path: Path, fetch: str, raised: str) -> None:
+    package = "kx_r4_intake_" + raised.lower()
+    found = _polling(tmp_path, package, fetch)
+    failed = [item for item in found if "intake did not complete" in item]
+    assert len(failed) == 1, found
+    if raised != "UnregisteredInteraction":
+        assert raised in failed[0], failed
+
+
+def test_the_doubles_take_what_the_port_takes() -> None:
+    """The check's conversation double accepts every argument of the real intake."""
+    import inspect
+
+    from kazmax.modules.conversations.ports import ConversationStorePort
+    from kazmax.testing.binding import _Conversations
+
+    real = inspect.signature(ConversationStorePort.advance_intake).parameters
+    double = inspect.signature(_Conversations.advance_intake).parameters
+    assert set(real) == set(double)

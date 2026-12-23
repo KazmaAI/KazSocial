@@ -205,6 +205,12 @@ CODES: dict[str, Code] = {
         'Check the permit with Permit.allows before any request, and send nothing when it refuses.',
         'تحقق من التصريح بـ Permit.allows قبل أي طلب، ولا ترسل شيئا حين يرفض.',
     ),
+    'intake_did_not_complete': Code(
+        'لم يكتمل الاستقبال.',
+        'Run the intake against your simulator and fix what it raises. Name this account and '
+        'network, and a declared interaction kind.',
+        'شغّل الاستقبال على المحاكي وأصلح ما يرفعه. سمّ هذا الحساب وهذه الشبكة ونوع تفاعل معلنا.',
+    ),
     'no_sql_trigger': Code(
         'لا محفّز SQL على conv_network_deletions.',
         'Add a trigger on conv_network_deletions in the migration.',

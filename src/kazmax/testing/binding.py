@@ -655,6 +655,8 @@ async def _drive(
     if mode != "webhook" and (fetch is None or not _binds(fetch, (ctx, account.id, None))):
         out.append(coded("intake_call",
             f"{module.id}: fetch_new does not accept the intake call"))
+    entry = "receive" if mode == "webhook" else "fetch_new"
+    takes = _method_is_wired(adapter, entry, registries)
     for variant in (0, 1):
         conversations.variant = variant
         try:
@@ -668,10 +670,15 @@ async def _drive(
                 await host.poll(ctx, account.id)
         except NotWired:
             pass
-        except Exception:
-            # An unwired fetch may raise NotWired, which is handled above.
-            # The drive still runs the module's own actions.
-            pass
+        except Exception as exc:
+            # A wired intake has to finish. At the strictest setting, keeping
+            # it may mean refusing to fetch. The actions are still driven.
+            if takes and not (strict and isinstance(exc, RefusedBeforeEffect)):
+                out.append(coded(
+                    "intake_did_not_complete",
+                    f"{module.id}: the intake did not complete: {entry} "
+                    f"or what it returned raised {type(exc).__name__}",
+                ))
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
             kind="note", external_id=f"post-{variant}", visibility=Visibility.PUBLIC,
@@ -823,9 +830,18 @@ class _Conversations:
         del ctx
         return conversation.id  # type: ignore[attr-defined]
 
-    async def advance_intake(self, ctx: object, cursor: object, interactions: object) -> tuple[object, ...]:
-        del ctx, cursor
-        return tuple(item.id for item in interactions)  # type: ignore[attr-defined]
+    async def advance_intake(
+        self, ctx: object, cursor: object, interactions: object, *, people: object = (),
+        conversations: object = (), events: object = (), reply_tokens: object = (),
+    ) -> object:
+        """The port's own signature and result. Nothing is stored."""
+        from kazmax.modules.conversations.ports import IntakeBatch
+
+        del ctx, people, conversations, events, reply_tokens
+        return IntakeBatch(cursor, tuple(item.id for item in interactions))  # type: ignore
+
+    async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
+        del ctx, account_id, events
 
     async def claim_intake_work(
         self, ctx: object, account_id: object, skip: object, *, lease_s: object = 60.0,
