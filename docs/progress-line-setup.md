@@ -131,3 +131,15 @@ refused. It judges no floor that reads none.
 A network whose class option is wired may leave a method as `_not_wired()`
 without a stub option, unless the method has its own option, is bound in
 `ACTION_METHODS`, or is the fetch of a module that is not on webhooks.
+
+## Found by the LINE rebuild
+
+- The printed `add_module` example is synchronous now and a test runs it from
+  both guides.
+- Both guides name `content.extras["effect_id"]` as the idempotency key and say
+  what a platform with console tokens does.
+- The module check reads migrations without their comments.
+- `conversations.approval.send_private` is marked wired: the governor refuses
+  the send while it is off (`test_private_approval.py`).
+  `conversations.approval.reply` and `.publish` are still marked stubs and were
+  left for their owner.
