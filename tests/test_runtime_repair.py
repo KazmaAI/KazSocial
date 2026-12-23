@@ -3696,11 +3696,11 @@ async def _private_window(ready: SimpleNamespace) -> None:
     own_template = new_id()
     await ready.migrator.execute(
         "insert into conv_message_templates (id, tenant_id, account_id, network, external_id, "
-        "name, language, status, approved_at) values "
+        "name, language, status, approved_at, body) values "
         f"('{foreign_template}', '{_DM_TENANT}', '{foreign_account}', 'x.network', "
-        f"'tpl-foreign-{uuid4().hex[:6]}', 'other', 'en', 'approved', now()), "
+        f"'tpl-foreign-{uuid4().hex[:6]}', 'other', 'en', 'approved', now(), 'late'), "
         f"('{own_template}', '{_DM_TENANT}', '{account_id}', 'x.network', "
-        f"'tpl-own-{uuid4().hex[:6]}', 'own', 'en', 'approved', now())"
+        f"'tpl-own-{uuid4().hex[:6]}', 'own', 'en', 'approved', now(), 'late')"
     )
     await world.store.add_version(world.ctx, DraftVersion(
         id=new_id(), draft_id=closed_draft, number=2, text="late", language="en",

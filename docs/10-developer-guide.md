@@ -628,6 +628,73 @@ of its signing secret. In `verify_webhook`, read it with
 `webhook_secret(self.config)`, never `config["secret"]`, and keep it nowhere.
 After a rotation the old secret is accepted until you destroy that version.
 
+**A network's webhook address.** A platform reaches your adapter through one
+call, `runtime.host.receive_webhook(key, method, query, headers, body)`. No web
+server comes with KazmaX: any framework calls it from one route, such as
+`/webhooks/network/{key}`. `key` is the last part of the path, `query` a mapping
+of the query string, `headers` a mapping of the request headers and `body` the
+raw bytes, unchanged. Answer with the status, headers and body it returns. It
+does not raise for a delivery. Limit the body size in your server.
+
+```python webhook
+async def open_address(runtime, ctx, account_id) -> str:
+    """Once per address. The key is returned here only: give the platform the URL that holds it."""
+    return await runtime.host.open_webhook(ctx, account_id)
+
+
+async def network_webhook(runtime, key, method, query, headers, body):
+    """Call this from your framework's one route, for GET and POST."""
+    reply = await runtime.host.receive_webhook(key, method, query, headers, body)
+    return reply.status, dict(reply.headers), reply.body
+```
+
+**The key.** `runtime.host.open_webhook(ctx, account_id)` makes it, once; only
+its digest is stored. `runtime.host.join_webhook(ctx, account_id, key)` serves
+another account of the same organisation and platform from the same address,
+and `runtime.host.close_webhook(ctx, account_id)` takes one off. The address is
+closed with its last account. A lost key is replaced by a new `open_webhook`,
+then `join_webhook` for the others.
+
+**What it answers.** 200: taken, or a challenge answered. 401: an unknown key, a
+closed address, a bad signature, or a challenge nobody answers; they look the
+same. 503: the platform should deliver again. A GET or an empty body is a
+challenge: it goes to `accept_challenge`, and what you return is the body.
+Anything else is a delivery: `verify_webhook` runs with the secret of each
+account of the address, and `receive` once. Each item goes to the account its
+`external_account_id` names, when that account's secret signed the body. A
+platform that puts several accounts in one body needs nothing more from you. An
+item naming any other account, or one that is switched off, is dropped and
+counted in `reply.dropped`; it never costs the others. Header names reach your
+adapter in lower case through this call. An organisation that is suspended is
+answered 401, as for a staff channel.
+
+**The challenge's secret.** A platform that sends a verify token with its
+challenge is compared with a secret of the account: put it in the vault and save
+the account with `webhook_challenge_ref`, the secret's id. In `accept_challenge`
+read it with `challenge_secret(self.config)` (from
+`kazmax.modules.conversations.ports`), compare with `hmac.compare_digest`, and
+return None when it is empty or does not match. It is never a setting or a
+`module_config` value. A platform whose challenge is answered by signing the
+query reads `webhook_secret(self.config)` there, as `verify_webhook` does.
+
+**A template outside the reply window.** A platform that lets a reviewed
+template pass a closed window declares `approved_templates=True`. Record each
+one the platform approved with `runtime.store.record_template(ctx,
+MessageTemplateRecord(...))`: the account, its `network`, the platform's
+template id as `external_id`, `name`, `language`, `status` and `body`, the
+approved wording exactly. Recording it again changes it. Staff make the draft
+with `runtime.flow.draft_template(ctx, interaction_id, template_id)` and send it
+with `runtime.flow.send_private(ctx, account_id, person_id, draft_id)`. It is a
+private send like any other: opt-out, floors, approval and one reply per message
+all hold, and only the window does not close it. It goes only while the draft
+says the recorded wording. A template with parameters is not supported.
+
+In `send_private` your adapter gets `content.template_id`. Declare
+`runtime_needs = {"store": ("template_name",)}` and call
+`await self.config["store"].template_name(ctx, account_id, content.template_id)`:
+it returns `name` and `language`, or None when the template is no longer
+approved, and then raise `RefusedBeforeEffect`.
+
 **Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
 interaction in `receive`. At a send that answers that message,
 `content.reply_token.state` is `ready` (use `value` once), `expired`, `spent`
@@ -2328,7 +2395,7 @@ class PlaceNetwork(Adapter, NetworkPort):
 ```
 
 Each name becomes `self.config[name]`. `store` lends `save_account`,
-`get_account`, `get_person` and `get_interaction`; `journal` lends `get`;
+`get_account`, `get_person`, `get_interaction` and `template_name`; `journal` lends `get`;
 `flows` lends `runs_for_interaction`. Any other name or call stops the build.
 A value you gave in `module_config` under the same name is kept. An adapter
 that declares nothing gets nothing new.

@@ -570,7 +570,7 @@ flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
 flow_sql.runs_for_interaction<loop._runs_for_interaction|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
-flow_sql.waiting_runs_without_cards<loop._drain_cards|flow_runs
+flow_sql.waiting_runs_without_cards<loop.look|flow_runs
 host._operational<host.account_open|kazmax_option_enabled
 host._operational<host.account_open|kazmax_profile_read_lock
 host._operational<host.account_open|profile_modules
@@ -579,12 +579,12 @@ host._operational<host.poll|kazmax_profile_read_lock
 host._operational<host.poll|profile_modules
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
-loop._lease_completion<loop._resume_completed|kazmax_lease_approval_completion
+flow_sql.due_completions<loop.look|kazmax_due_approval_completions
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_expiry
 loop._private_problem<loop._execute_route|kazmax_private_send_allowed
 loop._private_problem<loop._final_gate|kazmax_private_send_allowed
-loop.expire<loop._resume_completed|kazmax_expire_due_approvals
+loop.expire<loop.look|kazmax_expire_due_approvals
 network._label<network._check|x_account_details
 network._posts_remaining<network._quota|x_quota_ledger
 network._posts_remaining<network.capabilities|x_quota_ledger
@@ -652,7 +652,7 @@ store_sql.versions<loop._record|conv_draft_versions
 _PRIVATE_ASIDE = frozenset("""
 flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
-loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
+loop._record_due_executions<loop.look|kazmax_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _ASK_GATE = frozenset("""
@@ -691,7 +691,7 @@ flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
 flow_sql.runs_for_interaction<loop._runs_for_interaction|flow_runs
 flow_sql.runs_for_interaction<loop._wait|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
-flow_sql.waiting_runs_without_cards<loop._drain_cards|flow_runs
+flow_sql.waiting_runs_without_cards<loop.look|flow_runs
 host._operational<host.account_open|kazmax_option_enabled
 host._operational<host.account_open|kazmax_profile_read_lock
 host._operational<host.account_open|profile_modules
@@ -701,11 +701,11 @@ host._operational<host.poll|profile_modules
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
 loop._latest_request<loop._adopt_request|kazmax_latest_request
-loop._lease_completion<loop._resume_completed|kazmax_lease_approval_completion
+flow_sql.due_completions<loop.look|kazmax_due_approval_completions
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_expiry
-loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
-loop.expire<loop._resume_completed|kazmax_expire_due_approvals
+loop._record_due_executions<loop.look|kazmax_record_due_executions
+loop.expire<loop.look|kazmax_expire_due_approvals
 network._label<network._check|x_account_details
 network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
@@ -793,18 +793,19 @@ flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
 flow_sql.runs_for_interaction<loop._publish_approved|flow_runs
 flow_sql.runs_for_interaction<loop._waiting_run|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
-flow_sql.waiting_runs_without_cards<loop._drain_cards|flow_runs
+flow_sql.waiting_runs_without_cards<loop.look|flow_runs
 flow_sql.waiting_state<loop._waiting|flow_runs
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
 loop._approval_lapsed<loop._end_if_lapsed|kazmax_approval_lapsed
 loop._approval_lapsed<loop.act|kazmax_approval_lapsed
-loop._dispatch_completion<loop._resume_completed|kazmax_dispatch_approval_completion
-loop._lease_completion<loop._resume_completed|kazmax_lease_approval_completion
+loop._dispatch_completion<loop._complete_leased|kazmax_dispatch_approval_completion
+flow_sql.due_completions<loop.look|kazmax_due_approval_completions
+loop._lease_completion<loop._complete_leased|kazmax_lease_completion_of
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at
 loop._next_resume_at<host.next_work_at|kazmax_next_approval_expiry
 loop._request_state<loop._adopt_request|kazmax_request_state
-loop.expire<loop._resume_completed|kazmax_expire_due_approvals
+loop.expire<loop.look|kazmax_expire_due_approvals
 network._label<network._check|x_account_details
 network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
@@ -855,7 +856,7 @@ ports.tenant_active<host._operational|kazmax_tenant_active
 host._operational<host.poll|kazmax_option_enabled
 host._operational<host.poll|kazmax_profile_read_lock
 host._operational<host.poll|profile_modules
-loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
+loop._record_due_executions<loop.look|kazmax_record_due_executions
 store_sql.advance_intake<host._keep|conv_accounts
 store_sql.advance_intake<host._keep|kazmax_option_enabled
 store_sql.advance_intake<host._keep|kazmax_profile_read_lock

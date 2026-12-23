@@ -266,6 +266,9 @@ class ConnectedAccount:
     #: The vault reference of this account's webhook signing secret. Saving an
     #: account without one keeps the stored one.
     webhook_secret_ref: UUID | None = None
+    #: The vault reference of the secret this account's webhook challenge is
+    #: compared with (a verify token). Saving without one keeps the stored one.
+    webhook_challenge_ref: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -382,6 +385,17 @@ class MessageTemplateRecord:
     language: str
     status: TemplateStatus
     approved_at: datetime | None = None
+    #: The wording the platform approved, exactly. A draft that names this
+    #: template is sent only when it says this.
+    body: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateName:
+    """What an adapter needs to send an approved template, and nothing more."""
+
+    name: str
+    language: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -885,6 +899,43 @@ class ConversationStorePort(Port):
         """Record what the network says about the account."""
 
     @abstractmethod
+    async def set_webhook_address(
+        self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
+    ) -> bytes | None:
+        """Serve this account from the webhook address whose key has *digest*, or from none.
+
+        Returns the digest it had before. Saving the account does not change it.
+        """
+
+    @abstractmethod
+    async def accounts_at_webhook(
+        self, ctx: Context, digest: bytes,
+    ) -> tuple[ConnectedAccount, ...]:
+        """The accounts served by this webhook address, oldest first, whatever their status."""
+
+    @abstractmethod
+    async def record_template(
+        self, ctx: Context, record: MessageTemplateRecord,
+    ) -> MessageTemplateId:
+        """Record a template the platform reviewed, or its new status or wording.
+
+        The account and the platform's template id name it; recording it again
+        changes it. An approved one needs its exact wording.
+        """
+
+    @abstractmethod
+    async def get_template(
+        self, ctx: Context, template_id: MessageTemplateId,
+    ) -> MessageTemplateRecord:
+        """One recorded template."""
+
+    @abstractmethod
+    async def template_name(
+        self, ctx: Context, account_id: ConnectedAccountId, template_id: MessageTemplateId,
+    ) -> TemplateName | None:
+        """The name and language of this account's approved template, or None."""
+
+    @abstractmethod
     async def find_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
     ) -> NetworkPerson | None:
@@ -1274,6 +1325,30 @@ def verifying_with(secret: str) -> Iterator[None]:
         _WEBHOOK_SECRET.reset(token)
 
 
+_CHALLENGE_SECRET: ContextVar[str] = ContextVar("kazmax_challenge_secret", default="")
+
+
+def challenge_secret(config: Mapping[str, object]) -> str:
+    """The secret a webhook challenge is compared with; ``accept_challenge`` reads it here.
+
+    It is the connected account's ``webhook_challenge_ref``, inside that one
+    call and nowhere else, and empty when the account stores none. There is no
+    fallback to *config*: it is never a setting. An empty one matches nothing.
+    """
+    del config
+    return _CHALLENGE_SECRET.get()
+
+
+@contextmanager
+def answering_with(secret: str) -> Iterator[None]:
+    """For the caller of ``accept_challenge``: the account's challenge secret."""
+    token = _CHALLENGE_SECRET.set(secret)
+    try:
+        yield
+    finally:
+        _CHALLENGE_SECRET.reset(token)
+
+
 class NetworkPort(Port):
     """The contract every public network implements.
 
@@ -1342,7 +1417,9 @@ class NetworkPort(Port):
     async def accept_challenge(self, query: Mapping[str, str]) -> str | None:
         """Echo a subscription challenge, or None when the request is not one.
 
-        Runs before the organisation is known. The echo is computed from the query.
+        The echo is computed from the query. A platform that sends a verify token
+        is compared with :func:`challenge_secret`, the account's own; an empty
+        one never matches. A signed echo uses :func:`webhook_secret`.
         """
 
     @pure

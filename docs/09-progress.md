@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 23 Dec 2026, on branch `combine`, where the parallel builders'
-work is merged. 3,191 tests in 28 independent parts. The catalogue is
+work is merged. 3,248 tests in 28 independent parts. The catalogue is
 2,704 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
@@ -35,6 +35,8 @@ What is merged, each with its own record:
 | `docs/progress-line-rebuild.md` | The LINE example without workarounds; publications repaired from the journal |
 | `docs/progress-round4-send.md` | An attempt's lease, one settlement for each send, and a last read before the handoff |
 | `docs/progress-round4-approval.md` | Approvals follow the present setting and membership; the runtime role changes in one step |
+| `docs/progress-gap-events.md` | A delivery that fails after it was accepted, opt-out words for every network, edited messages |
+| `docs/progress-gap-webhook.md` | One way in for a network's webhook, its challenge secret, templates, approvals of several accounts at once |
 | `docs/progress-round4-check.md` | The module check refuses a send before a bad permit is refused, runs a wired intake to its end, and names the failing line |
 | `docs/progress-round4-worker.md` | A hanging platform or organisation holds up no other |
 
@@ -43,10 +45,10 @@ came from `modules-step-5`. A webhook body is verified before anything in it is
 answered, and no HTTP server is included yet.
 
 The fourth outside review found 23 problems, and the fixes of all 23 are
-merged. An outside developer built a WhatsApp module from the guide alone. What it
-showed the core lacks is being built: a way in for network webhooks, a delivery
-that fails after it was accepted, templates, opt-out words and edited messages.
-Then the next proof round.
+merged. An outside developer built a WhatsApp module from the guide alone, and the
+core gaps it showed are closed: see the two `progress-gap` records. Next: the
+fifth proof round (an outside review, and outside modules for Telegram and
+Reddit), then its repairs. No round has been clean yet.
 
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
@@ -1142,8 +1144,13 @@ nothing is built. Leave them so until the owner asks.
 
 These are left for the steps named; none of them blocks step 5.
 
-- **Our own post deleted on the platform:** the publication is not found
-  (`publication_by_external_id` is not wired), so it stays published.
+- **Templates with parameters**, and a screen or flow that sends a template.
+- **A suspended organisation's network webhook** is answered 401, so a deletion
+  the platform reports meanwhile is not recorded by that path.
+- **An organisation's own opt-out words** have store calls only: no screen, no
+  permission and no audit entry.
+- **The record gate's column reader** stops at the first comma inside a check
+  list, so it does not see columns added to `conv_drafts` after `0011`.
 - **An effect whose outcome stays unknown:** its publication can stay pending
   until a person settles the effect.
 
@@ -1361,6 +1368,9 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **23 Dec 2026**, the gaps of the outside WhatsApp module: `gap-events` and
+  `gap-webhook` merged on `combine`; the second's conversations migrations are
+  renumbered `0025` to `0028`.
 - **23 Dec 2026**, the fourth outside review: `fix-send`, `fix-approval`,
   `fix-worker`, `fix-check` and the row security of `tenant_routes` merged on `combine`. Each
   finding was reproduced first. What each leaves open is in its record.

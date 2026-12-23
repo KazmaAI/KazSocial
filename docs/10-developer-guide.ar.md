@@ -561,6 +561,68 @@ if __name__ == "guide_example":
 من `config["secret"]`، ولا تحتفظ به. بعد التدوير يبقى السر القديم مقبولا حتى
 تتلف ذلك الإصدار.
 
+**عنوان خطاف الويب للشبكة.** تصل المنصة إلى محولك بنداء واحد:
+`runtime.host.receive_webhook(key, method, query, headers, body)`. لا يأتي مع
+KazmaX خادم ويب: يناديه أي إطار عمل من مسار واحد، مثل `/webhooks/network/{key}`.
+`key` هو آخر جزء من المسار، و`query` خريطة سلسلة الاستعلام، و`headers` خريطة
+ترويسات الطلب، و`body` البايتات الخام كما هي. أجب بالحالة والترويسات والمتن التي
+يعيدها. ولا يرمي استثناء عند التسليم. ضع حدا لحجم المتن في خادمك.
+
+```python webhook
+async def open_address(runtime, ctx, account_id) -> str:
+    """Once per address. The key is returned here only: give the platform the URL that holds it."""
+    return await runtime.host.open_webhook(ctx, account_id)
+
+
+async def network_webhook(runtime, key, method, query, headers, body):
+    """Call this from your framework's one route, for GET and POST."""
+    reply = await runtime.host.receive_webhook(key, method, query, headers, body)
+    return reply.status, dict(reply.headers), reply.body
+```
+
+**المفتاح.** ينشئه `runtime.host.open_webhook(ctx, account_id)` مرة واحدة، ولا
+تُحفظ إلا بصمته. و`runtime.host.join_webhook(ctx, account_id, key)` يخدم حسابا
+آخر للجهة نفسها على المنصة نفسها من العنوان ذاته، و
+`runtime.host.close_webhook(ctx, account_id)` يزيل حسابا منه. يُغلق العنوان مع
+آخر حساب فيه. والمفتاح المفقود يُستبدل بـ `open_webhook` جديد ثم `join_webhook`
+للبقية.
+
+**ما يجيب به.** 200: أُخذ التسليم أو أُجيب التحدي. 401: مفتاح مجهول أو عنوان
+مغلق أو توقيع خاطئ أو تحد لا يجيبه أحد؛ وكلها تبدو سواء. 503: على المنصة أن
+تعيد التسليم. طلب GET أو متن فارغ هو تحدٍّ: يذهب إلى `accept_challenge`، وما
+تعيده هو المتن. وما سواه تسليم: يعمل `verify_webhook` بسر كل حساب في العنوان،
+و`receive` مرة واحدة. يذهب كل عنصر إلى الحساب الذي يسميه
+`external_account_id`، إن كان سر ذلك الحساب قد وقّع المتن. والمنصة التي تضع عدة
+حسابات في متن واحد لا تحتاج منك شيئا آخر. والعنصر الذي يسمي أي حساب آخر، أو
+حسابا متوقفا، يُسقط ويُحصى في `reply.dropped`، ولا يُضيّع غيره. تصل أسماء
+الترويسات إلى محولك بأحرف صغيرة عبر هذا النداء. والجهة الموقوفة تُجاب بـ 401،
+كما في قناة الموظفين.
+
+**سر التحدي.** المنصة التي ترسل رمز تحقق مع تحديها تُقارن بسر يخص الحساب:
+ضعه في الخزنة واحفظ الحساب مع `webhook_challenge_ref`، وهو معرّف السر. في
+`accept_challenge` اقرأه بـ `challenge_secret(self.config)` (من
+`kazmax.modules.conversations.ports`)، وقارن بـ `hmac.compare_digest`، وأعد
+None إن كان فارغا أو لم يطابق. ليس إعدادا ولا قيمة في `module_config` أبدا.
+والمنصة التي يُجاب تحديها بتوقيع الاستعلام تقرأ هناك `webhook_secret(self.config)`
+كما يفعل `verify_webhook`.
+
+**قالب خارج مهلة الرد.** المنصة التي تسمح لقالب مراجَع بتجاوز مهلة مغلقة تعلن
+`approved_templates=True`. سجّل كل قالب اعتمدته المنصة بـ
+`runtime.store.record_template(ctx, MessageTemplateRecord(...))`: الحساب،
+و`network`، ومعرّف القالب لدى المنصة في `external_id`، و`name` و`language`
+و`status` و`body`، وهو النص المعتمد بحروفه. وتسجيله ثانية يغيّره. ينشئ الموظف
+المسودة بـ `runtime.flow.draft_template(ctx, interaction_id, template_id)`
+ويرسلها بـ `runtime.flow.send_private(ctx, account_id, person_id, draft_id)`.
+هو إرسال خاص كأي إرسال خاص: إلغاء الاشتراك والقواعد والاعتماد ورد واحد لكل
+رسالة كلها قائمة، والمهلة وحدها لا تمنعه. ولا يخرج إلا والمسودة تقول النص
+المسجل. القالب ذو المعاملات غير مدعوم.
+
+في `send_private` يصل محولك `content.template_id`. أعلن
+`runtime_needs = {"store": ("template_name",)}` ونادِ
+`await self.config["store"].template_name(ctx, account_id, content.template_id)`:
+تعيد `name` و`language`، أو None إن لم يعد القالب معتمدا، وحينها ارمِ
+`RefusedBeforeEffect`.
+
 **رموز الرد.** عيّن `reply_token` و`reply_token_expires_at` على التفاعل في
 `receive`. عند الإرسال الذي يرد على تلك الرسالة تكون `content.reply_token.state`
 إحدى: `ready` (استعمل `value` مرة واحدة) أو `expired` أو `spent` أو `none`؛ وفي
@@ -2163,7 +2225,7 @@ class PlaceNetwork(Adapter, NetworkPort):
 ```
 
 كل اسم يصير `self.config[name]`. `store` يعير `save_account` و `get_account` و
-`get_person` و `get_interaction`؛ و `journal` يعير `get`؛ و `flows` يعير
+`get_person` و `get_interaction` و `template_name`؛ و `journal` يعير `get`؛ و `flows` يعير
 `runs_for_interaction`. وأي اسم أو استدعاء آخر يوقف البناء. والقيمة التي
 أعطيتها في `module_config` بالاسم نفسه تبقى. والمحول الذي لا يعلن شيئا لا
 يحصل على شيء جديد.
