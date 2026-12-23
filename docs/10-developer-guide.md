@@ -1176,6 +1176,14 @@ hold every action that depends on them (`HELD`), and do not publish the module.
 Never write them from memory. The check cannot tell a notice that says this
 from one that records a reading.
 
+**Quiet hours that hold.** A `HOLD` answer is not a refusal. The reply waits,
+and `Decision.not_before` says when the quiet hours end. It is then decided
+again and sent once, if everything still permits it; an approved reply keeps
+its approval and uses up no attempt. The wait has the bound of a platform's
+"not before" (`kernel.effects.MAX_DEFER_S`), counted from the first hold; past
+it the reply ends refused, and staff are told. Quiet hours set to skip or to
+draft only still refuse.
+
 ### Turning the module on
 
 A profile shipped with the module turns on the module id and each public

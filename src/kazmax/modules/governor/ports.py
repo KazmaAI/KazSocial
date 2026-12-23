@@ -856,6 +856,8 @@ class Decision:
     #: True for a deny because a read failed. It permits nothing and it is not a
     #: no: the caller keeps the work and asks again.
     unread: bool = False
+    #: For HOLD: when to ask again. The caller keeps the work until then.
+    not_before: datetime | None = None
 
 
 class CircuitStorePort(Port):

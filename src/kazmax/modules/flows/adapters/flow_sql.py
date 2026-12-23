@@ -292,6 +292,22 @@ async def waiting_runs_without_cards(
     return await _db(adapter).transaction(ctx, work)
 
 
+async def held_since(adapter, ctx, interaction_id, until) -> datetime:
+    """Keep when this reply was first held. See :meth:`FlowStorePort.held_since`."""
+
+    async def work(session):
+        return await session.fetch_value(
+            "insert into flow_holds as held (tenant_id, interaction_id, held_until) "
+            "values (%s, %s, %s) on conflict (tenant_id, interaction_id) do update set "
+            "held_since = case when now() > held.held_until + interval '1 hour' "
+            "then now() else held.held_since end, held_until = excluded.held_until "
+            "returning held_since",
+            (ctx.tenant_id, interaction_id, until),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def next_card_attempt_at(adapter, ctx) -> datetime | None:
     """When the earliest unsent card is due, or None. A run with no stored time is due now."""
 

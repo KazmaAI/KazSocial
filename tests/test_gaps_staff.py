@@ -7,12 +7,14 @@ from datetime import datetime, timezone
 import pytest
 
 import test_runtime_repair as repair
+import test_private_approval as private
 import test_text_survival as survival
 import test_approved_then_erased as erased
-from kazmax.kernel.errors import RefusedBeforeEffect
+from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
 from kazmax.modules.channels.ports import SentMessage
 from kazmax.modules.governor.ports import KillScope
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazmax.modules.storage.ports import NotYet
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 _QUOTE = survival._QUOTE
@@ -332,3 +334,192 @@ def test_the_discord_example_replaces_its_card() -> None:
     (request,) = calls
     assert request.method == "PATCH" and request.url.endswith("/messages/msg-7")
     assert json.loads(request.body)["components"] == []
+
+
+# -- D3: a reply quiet hours hold waits, and is sent once after them ----------
+
+def _quiet_rows(action):
+    from datetime import time
+
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.governor.ports import QuietHours
+
+    return (QuietHours(
+        id=new_id(), weekdays=tuple(range(7)), start=time(0, 0),
+        end=time(23, 59, 59), time_zone="UTC", action=action),)
+
+
+class _Quiet:
+    """The governor's rules, with quiet hours this test turns on and off."""
+
+    def __init__(self, world) -> None:
+        self.rows: tuple = ()
+        real = world.governor._policies
+
+        class _Policies:
+            def __getattr__(inner, name):
+                return getattr(real, name)
+
+            async def quiet_hours(inner, ctx):
+                del ctx
+                return self.rows
+
+        world.governor._policies = _Policies()
+
+    def begin(self, action=None) -> None:
+        from kazmax.modules.governor.ports import QuietAction
+
+        self.rows = _quiet_rows(action or QuietAction.HOLD)
+
+    def end(self) -> None:
+        self.rows = ()
+
+
+async def _runs(ready, world) -> str:
+    return await ready.migrator.fetch_text(
+        "select coalesce(string_agg(status, ',' order by created_at), '') from flow_runs "
+        f"where tenant_id = '{world.tenant}'")
+
+
+async def _wake_completions(ready) -> None:
+    await ready.migrator.execute(
+        "update domain_events set next_attempt_at = null where status = 'pending'")
+
+
+@pytest.mark.parametrize("is_private", [False, True], ids=["public", "private"])
+def test_an_automatic_reply_waits_out_the_quiet_hours(ready, is_private) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, is_private, f"quiet-auto-{is_private}")
+        quiet = _Quiet(world)
+        quiet.begin()
+        action = "flows.send_private" if is_private else "flows.answer"
+        with pytest.raises(NotYet) as held:
+            await repair._route_automatic(world, action)
+        assert held.value.not_before > datetime.now(timezone.utc)
+        assert world.sender.sent == [] and await _runs(ready, world) == ""
+        quiet.end()
+        await repair._route_automatic(world, action)
+        assert len(world.sender.sent) == 1
+
+    run(scenario())
+
+
+def test_an_approved_reply_waits_and_is_sent_once(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, "public-reply", "quiet-approved")
+        quiet = _Quiet(world)
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        quiet.begin()
+        await private._approve_and_resume(world)
+        # However often it is looked at, a held reply uses up no attempt.
+        for _ in range(15):
+            await _wake_completions(ready)
+            await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == []
+        assert await _runs(ready, world) == "waiting_for_approval"
+        assert await ready.migrator.fetch_text(
+            "select count(*)::text from domain_events where status = 'pending' "
+            f"and tenant_id = '{world.tenant}' and next_attempt_at > now() "
+            "and event_type = 'approvals.decided' and attempts = 0") == "1"
+        quiet.end()
+        await _wake_completions(ready)
+        await world.flows._resume_completed(world.ctx)
+        await world.flows._resume_completed(world.ctx)
+        assert len(world.sender.sent) == 1
+        assert await _runs(ready, world) == "done"
+
+    run(scenario())
+
+
+def test_quiet_hours_that_refuse_still_end_the_reply(ready) -> None:  # noqa: F811
+    from kazmax.modules.governor.ports import QuietAction
+
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "quiet-deny")
+        _Quiet(world).begin(QuietAction.SKIP)
+        with pytest.raises(PolicyRefused):
+            await repair._route_automatic(world, "flows.answer")
+        assert world.sender.sent == [] and await _runs(ready, world) == "refused"
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("approved", [False, True], ids=["automatic", "approved"])
+def test_a_reply_held_past_the_bound_ends_with_a_record(ready, approved) -> None:  # noqa: F811
+    async def scenario() -> None:
+        if approved:
+            world = await private._asking_world(ready, "public-reply", "quiet-long-approved")
+        else:
+            world = await private._sending_world(ready, False, "quiet-long")
+        quiet = _Quiet(world)
+        if approved:
+            await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        quiet.begin()
+        if approved:
+            await private._approve_and_resume(world)
+        else:
+            with pytest.raises(NotYet):
+                await repair._route_automatic(world, "flows.answer")
+        await ready.migrator.execute(
+            "update flow_holds set held_since = now() - interval '2 days' "
+            f"where tenant_id = '{world.tenant}'")
+        if approved:
+            await _wake_completions(ready)
+            await world.flows._resume_completed(world.ctx)
+        else:
+            with pytest.raises(PolicyRefused):
+                await repair._route_automatic(world, "flows.answer")
+        assert world.sender.sent == []
+        assert await _runs(ready, world) == "refused"
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("approved", [False, True], ids=["automatic", "approved"])
+def test_quiet_hours_that_begin_at_the_handoff_hold_it(ready, approved) -> None:  # noqa: F811
+    async def scenario() -> None:
+        label = f"quiet-handoff-{approved}"
+        world = await (
+            private._asking_world(ready, "public-reply", label) if approved
+            else private._sending_world(ready, False, label))
+        quiet = _Quiet(world)
+        real = world.flows._effects.renew
+
+        async def renew(ctx, record):
+            quiet.begin()
+            return await real(ctx, record)
+
+        world.flows._effects.renew = renew
+        if approved:
+            await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+            await private._approve_and_resume(world)
+        else:
+            with pytest.raises(NotYet):
+                await repair._route_automatic(world, "flows.answer")
+        assert world.sender.sent == []
+        world.flows._effects.renew = real
+        quiet.end()
+        if approved:
+            await _wake_completions(ready)
+            await world.flows._resume_completed(world.ctx)
+        else:
+            await repair._route_automatic(world, "flows.answer")
+        assert len(world.sender.sent) == 1
+        assert await _runs(ready, world) == "done"
+
+    run(scenario())
+
+
+def test_quiet_hours_over_midnight_end_the_next_morning() -> None:
+    from datetime import time
+
+    from kazmax.kernel.ids import new_id
+    from kazmax.modules.governor.ports import QuietHours
+    from kazmax.modules.governor.services.decide import _quiet_ends
+
+    night = QuietHours(id=new_id(), weekdays=tuple(range(7)), start=time(22, 0),
+                       end=time(7, 0), time_zone="Asia/Kuwait")
+    evening = datetime(2026, 3, 1, 20, 0, tzinfo=timezone.utc)  # 23:00 in Kuwait
+    assert _quiet_ends((night,), None, evening) == datetime(2026, 3, 2, 4, 0, tzinfo=timezone.utc)
+    early = datetime(2026, 3, 1, 2, 0, tzinfo=timezone.utc)  # 05:00
+    assert _quiet_ends((night,), None, early) == datetime(2026, 3, 1, 4, 0, tzinfo=timezone.utc)

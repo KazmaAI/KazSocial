@@ -83,6 +83,15 @@ _WAIT_TOO_LONG = (
     "The platform asks to wait longer than a reply may wait. "
     "تطلب المنصة انتظارا أطول مما يجوز أن ينتظره رد."
 )
+#: The journal's detail for a send quiet hours hold at the handoff.
+_HELD = (
+    "could-not-tell: quiet hours began, so nothing was sent. It waits. "
+    "بدأت ساعات الهدوء، فلم يُرسل شيء. إنه ينتظر."
+)
+_HELD_TOO_LONG = (
+    "Quiet hours would hold this longer than a reply may wait. It was not sent. "
+    "ستؤجّل ساعات الهدوء هذا الرد أطول مما يجوز أن ينتظره. لم يُرسل."
+)
 _EXPIRED_WHILE_WAITING = (
     "The approval expired while the reply waited. انتهت صلاحية الاعتماد أثناء انتظار الرد."
 )
@@ -896,6 +905,15 @@ class FlowService:
                     policy_id="approval",
                 )
             return await self._wait(ctx, record, decision)
+        held_too_long = False
+        if decision.outcome is GovernorOutcome.HOLD and decision.not_before is not None:
+            since = await self._store.held_since(
+                ctx, record.interaction.id, decision.not_before,
+            )
+            if _may_wait(since, decision.not_before):
+                # Nothing is recorded as ended: the work, or the approval, waits.
+                raise NotYet(decision.not_before)
+            held_too_long = True
         if decision.outcome is not GovernorOutcome.ALLOW:
             floor = decision.floor_ids[0] if decision.floor_ids else (
                 decision.step.value if decision.step else "governor.decide"
@@ -903,7 +921,8 @@ class FlowService:
             if waiting is not None:
                 said = decision.reason
                 raise PolicyRefused(
-                    "The governor refused this. رفض الضابط هذا." if said is None
+                    _HELD_TOO_LONG if held_too_long
+                    else "The governor refused this. رفض الضابط هذا." if said is None
                     else f"{said.en} {said.ar}",
                     policy_id=floor,
                 )
@@ -980,6 +999,7 @@ class FlowService:
                         else _reason(result.detail)
                         if result.detail in (
                             _WAIT_TOO_LONG, _WAITED_TOO_LONG, _CHANGED_MEANWHILE,
+                            _HELD_TOO_LONG,
                             *_REVOKED.values(),
                         )
                         else None
@@ -2305,6 +2325,15 @@ class FlowService:
             # approval this send needs and the flow that sends it.
             try:
                 changed = await self._changed_meanwhile(ctx, record, permit.decision_id)
+            except NotYet as exc:
+                # Quiet hours began on the way. It waits, within the same bound.
+                if not _may_wait(journal.created_at, exc.not_before):
+                    await note(PublicationState.FAILED, None, _HELD_TOO_LONG)
+                    return EffectResult(Outcome.REFUSED, journal.id, detail=_HELD_TOO_LONG)
+                await note(PublicationState.FAILED, None, _HELD)
+                later.append(exc.not_before)
+                unread["value"] = True
+                raise RefusedBeforeEffect(_HELD, reason="could_not_tell") from exc
             except Exception as exc:
                 await note(PublicationState.FAILED, None, _UNREAD_SEND)
                 raise nothing_left() from exc
@@ -2442,6 +2471,8 @@ class FlowService:
             return ""
         if found.unread:
             raise CouldNotTell("what the governor needs")
+        if found.outcome is GovernorOutcome.HOLD and found.not_before is not None:
+            raise NotYet(found.not_before)
         if found.step is CheckStep.STOP_ALL:
             return _STOPPED
         return _CHANGED_MEANWHILE

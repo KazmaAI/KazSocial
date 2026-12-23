@@ -62,6 +62,7 @@ def _decision(row: dict) -> Decision:
         draft_version=row["draft_version"],
         content_digest=str(row["content_digest"] or ""),
         unread=bool(row["unread"]),
+        not_before=row["not_before"],
     )
 
 
@@ -73,8 +74,8 @@ async def record_decision(adapter, ctx, decision: Decision) -> DecisionId:
         await session.execute(
             "insert into governor_decisions (id, tenant_id, action, account_id, outcome, "
             "decided_at, step, reason_en, reason_ar, use, interaction_id, person_id, "
-            "approval_request_id, floor_ids, draft_id, draft_version, content_digest, unread) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "approval_request_id, floor_ids, draft_id, draft_version, content_digest, unread, not_before) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 decision.id, ctx.tenant_id, decision.action, decision.account_id,
                 decision.outcome.value, decision.decided_at,
@@ -82,7 +83,7 @@ async def record_decision(adapter, ctx, decision: Decision) -> DecisionId:
                 decision.use.value if decision.use else None, decision.interaction_id,
                 decision.person_id, decision.approval_request_id, list(decision.floor_ids),
                 decision.draft_id, decision.draft_version, decision.content_digest,
-                decision.unread,
+                decision.unread, decision.not_before,
             ),
         )
         return decision.id

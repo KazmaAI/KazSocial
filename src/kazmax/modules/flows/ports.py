@@ -223,6 +223,15 @@ class FlowStorePort(Port):
         """Waiting runs whose cards are not all sent and whose next attempt is due."""
 
     @abstractmethod
+    async def held_since(
+        self, ctx: Context, interaction_id: InteractionId, until: datetime,
+    ) -> datetime:
+        """Note that quiet hours hold this reply until *until*. Returns since when.
+
+        A hold that follows the last one directly keeps its first time.
+        """
+
+    @abstractmethod
     async def next_card_attempt_at(self, ctx: Context) -> datetime | None:
         """When the earliest unsent card is due, or None. A run with no stored time is due now."""
 

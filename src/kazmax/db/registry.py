@@ -244,6 +244,7 @@ TABLES: dict[str, TableInfo] = {
     "flow_runs": _t("flows", D.FLOWS, True),
     "flow_answers": _t("flows", D.FLOWS, True),
     "flow_reconciliations": _t("flows", D.FLOWS),
+    "flow_holds": _t("flows", D.FLOWS),
     "plugin_installations": _t("plugins", D.PLUGINS),
     "backup_runs": _t("operations", D.BACKUPS),
 }
