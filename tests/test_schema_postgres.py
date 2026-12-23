@@ -3842,9 +3842,18 @@ def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> Non
                 <> 0 then
                 raise exception 'auto-decision';
             end if;
+            -- No person gave this approval, so it counts only while the
+            -- organisation says none (governor 0020). Unset does not permit.
+            if kazmax_request_permits('{_TENANT}', '{request_auto}') is not false then
+                raise exception 'auto-permitted-unset';
+            end if;
+            insert into tenant_settings (id, tenant_id, key, value)
+                values (gen_random_uuid(), '{_TENANT}', 'governor.public_approval', '"none"');
             if kazmax_request_permits('{_TENANT}', '{request_auto}') is not true then
                 raise exception 'auto-refused';
             end if;
+            delete from tenant_settings
+                where tenant_id = '{_TENANT}' and key = 'governor.public_approval';
         end $$;
         update conv_drafts set current_version = 2 where id = '{draft_auto}';
         select case

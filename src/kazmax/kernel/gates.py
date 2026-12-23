@@ -44,8 +44,8 @@ _PERMIT_CLASS_MODULE: Final = "kazmax.kernel.permit"
 _CREATE = "creates a Permit; only governor may"
 _OBTAINS = "obtains a Permit from the check factory; only governor may"
 _PUBLIC_PERMIT = "a public function returns a new Permit; only governor may"
-#: Global tables that may name a tenant: the tenants, and the routes to them.
-TENANT_NAMING_GLOBALS: Final = frozenset({"tenants", "tenant_routes"})
+#: Global tables that may name a tenant: the tenants.
+TENANT_NAMING_GLOBALS: Final = frozenset({"tenants"})
 
 _MIGRATION_NAME = re.compile(r"(\d{4})_[a-z0-9_]+\.sql")
 _REFERENCES = re.compile(r"\breferences\s+([a-z_][a-z0-9_]*)", re.IGNORECASE)

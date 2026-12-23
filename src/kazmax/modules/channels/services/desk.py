@@ -475,8 +475,17 @@ class ApprovalDesk:
         )
 
         async def act(record):
-            card_id = new_id()
-            await self._insert_card(ctx, request_id, link, draft.id, version.number, card_id)
+            # The stored card's id: a retry finds the row of the first try, and
+            # its buttons must name that row.
+            card_id = await self._insert_card(
+                ctx, request_id, link, draft.id, version.number, new_id(),
+            )
+            if card_id is None:
+                # Closed for good: nothing is sent and it is not tried again.
+                return EffectResult(
+                    Outcome.REFUSED, record.id,
+                    detail="The card for this request is closed. بطاقة هذا الطلب مغلقة.",
+                )
             connection = self._connection()
             card = approval_card(
                 text, card_id, _locale(connection.default_locale),
@@ -607,7 +616,16 @@ class ApprovalDesk:
         connection = self._connection()
         return await self._store.card_recipients(ctx, connection.id)
 
-    async def _insert_card(self, ctx, request_id, link, draft_id, number, card_id) -> None:
+    async def _insert_card(
+        self, ctx, request_id, link, draft_id, number, card_id,
+    ) -> str | None:
+        """Store this link's card, or reuse the open one, and return its id.
+
+        A card is stored before it is sent, so a try that failed left one. It is
+        reused while nobody has decided it, for the same version, and its day
+        starts again with this send. None when the stored one is closed.
+        """
+
         async def work(session):
             # The same transaction that writes the card rechecks the connection,
             # its module and its option under the connection's lock: a removal
@@ -617,11 +635,15 @@ class ApprovalDesk:
                     "The channel is switched off. القناة متوقفة.", reason="channel_closed",
                 )
             channel_id = self._connection().adapter
-            await session.execute(
-                "insert into channel_approval_cards (id, tenant_id, approval_request_id, link_id, "
+            return await session.fetch_value(
+                "insert into channel_approval_cards as card "
+                "(id, tenant_id, approval_request_id, link_id, "
                 "member_id, draft_id, draft_version, channel, expires_at) "
                 "values (%s, %s, %s, %s, %s, %s, %s, %s, now() + interval '1 day') "
-                "on conflict (tenant_id, approval_request_id, link_id) do nothing",
+                "on conflict (tenant_id, approval_request_id, link_id) do update "
+                "set expires_at = excluded.expires_at "
+                "where card.status = 'pending' and card.draft_version = excluded.draft_version "
+                "returning card.id",
                 (
                     card_id, ctx.tenant_id, request_id, link.id, link.member_id,
                     draft_id, number, channel_id,
@@ -629,7 +651,7 @@ class ApprovalDesk:
             )
 
         try:
-            await self._database.transaction(ctx, work)
+            stored = await self._database.transaction(ctx, work)
         except RefusedBeforeEffect:
             raise
         except Exception as exc:
@@ -640,6 +662,7 @@ class ApprovalDesk:
                 "The channel could not be read. تعذّرت قراءة القناة.",
                 reason="channel_unreadable",
             ) from exc
+        return None if stored is None else str(stored)
 
     async def _open_in(self, session, ctx: Context) -> bool:
         """The connection is active and its module and option are on, in this transaction."""

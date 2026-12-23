@@ -49,8 +49,11 @@ raises `CouldNotTell`):
   `Host.account_open` and `Host.webhook` (deletions and blocks still recorded);
 - the flow's send (`flows/services/loop.py`): `reply_now`, `send_private`, an
   approved publish (before its approval is claimed), the resume of completed
-  runs, the final gate, and once more right before the platform is called,
-  where a suspension records "nothing left" and raises;
+  runs, the final gate, before the reply token is taken and again after it, as
+  the last read before the adapter is called, where a suspension records
+  "nothing left" and raises. A suspension that commits after that read is not
+  seen by that one send: no lock is held across the platform call, so the
+  request may leave, and one that has left cannot be called back;
 - the desk: a press, decision command or link code is refused, and no code is
   issued;
 - the database: `kazmax_member_may` and `kazmax_member_active`
@@ -85,10 +88,21 @@ The judgement, table by table:
   rules. The role could call `kazmax_install_rules` and loosen them. Read only.
 - `conv_private_kinds`, `schema_migrations`: read only.
 - `tenants`: row security (0003) and read only.
-- `tenant_routes`: has `tenant_id` but no row security, so the role reads every
-  organisation's route digests and can write or delete another's route. **Not
-  changed:** a route is read before an organisation is bound, so it needs
-  narrow functions of its own, like `users`.
+- `tenant_routes`: has `tenant_id` and had no row security. **Changed**
+  (`storage/migrations/0006_tenant_routes_isolation.sql`): row security is
+  enabled and forced with the tenant policy, so an organisation reads and
+  changes only its own routes, and an unbound statement is an error, as on
+  every tenant table. Before an organisation is bound `resolve` calls
+  `kazmax_route_tenant`, which runs as the owner and answers one key with the
+  id of its active organisation. Forced row security binds the owner too, so
+  the owner alone has a second policy that reads the one row whose kind and
+  key the function named. `add` still refuses a key another organisation
+  holds, without naming it. The table left every list of global tables; only
+  `tenants` may now be global and name a tenant.
+  `tests/test_tenant_routes.py` asks the migrated database for any table with
+  a `tenant_id` and no forced row security and policy; there is none other.
+  Changed tests: `test_platform_schema.py` (the table is no longer global;
+  the check that it had no row security now requires it).
 
 The functions that run as the owner now name `pg_temp` last: a caller's
 temporary table answered for the real one (reproduced on `tenants`).

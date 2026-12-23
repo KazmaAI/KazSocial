@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
@@ -18,7 +19,7 @@ from typing import Protocol
 from uuid import UUID
 
 from kazmax.kernel.context import ActorKind, Context
-from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.effects import IN_FLIGHT_S, EffectResult, Outcome
 from kazmax.kernel.errors import (
     ConfigError, DeliveryNotStarted, KillSwitchEngaged, NotPermitted, PolicyRefused,
     RefusedBeforeEffect, not_wired,
@@ -33,6 +34,9 @@ from kazmax.modules.effects.ports import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: How often a running action renews its lease. Well inside the lease itself.
+LEASE_RENEW_S = IN_FLIGHT_S / 4
 
 
 def _account_of(target: str):
@@ -192,8 +196,13 @@ class EffectService:
                 return _unchosen(claim)
             claim = retried
         record = claim.record
+        lease = asyncio.create_task(self._hold_lease(ctx, record))
         try:
-            result = await action(record)
+            try:
+                result = await action(record)
+            finally:
+                lease.cancel()
+                await asyncio.gather(lease, return_exceptions=True)
         except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
             detail = exc.safe_message
             await self._journal.refuse(ctx, record.id, detail=detail)
@@ -206,6 +215,20 @@ class EffectService:
             result = EffectResult(result.outcome, record.id, result.external_id, result.detail)
         finished = await self._journal.finish(ctx, record.id, result)
         return _result_of(finished)
+
+    async def renew(self, ctx: Context, record: EffectRecord) -> bool:
+        """Renew this attempt's lease. False when the attempt no longer holds it."""
+        return await self._journal.renew(ctx, record.id, attempt=record.attempt)
+
+    async def _hold_lease(self, ctx: Context, record: EffectRecord) -> None:
+        """Keep a live action from being taken for an abandoned one."""
+        while True:
+            await asyncio.sleep(LEASE_RENEW_S)
+            try:
+                if not await self.renew(ctx, record):
+                    return
+            except Exception as exc:  # the next turn tries again
+                logger.warning("A delivery lease was not renewed: %s", type(exc).__name__)
 
     async def dispatch_pending(self, ctx: Context, actions: dict[str, Action], *, limit: int = 100) -> int:
         """Run deferred intents whose transaction committed (the effect outbox)."""

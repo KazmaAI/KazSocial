@@ -472,11 +472,13 @@ if __name__ == "guide_example":
 organisation is known. The router reads the key from the request (the hashed
 path segment, the chat app's id) and calls `TenantRoutesPort.resolve(kind, key)`
 on `PostgresTenantRoutes`. It then builds the `Context` from the organisation
-that call names. An unknown key is refused, never guessed. `tenant_routes` is
-the only global table that names a tenant, so it carries no row security, and
-`resolve` is `@tenantless`: it runs through the port's tenantless
-transaction. `add` refuses a key that already routes to another organisation.
-Only the organisation a key routes to may remove it.
+that call names. An unknown key is refused, never guessed. `tenant_routes` has
+forced row security: an organisation reads and changes only its own routes.
+`resolve` is `@tenantless`: it runs through the port's tenantless transaction
+and calls `kazmax_route_tenant`, which answers one key with the id of its
+active organisation and lists nothing. `add` refuses a key that already routes
+to another organisation, without saying which. Only the organisation a key
+routes to may remove it.
 
 
 A missing header is not an empty secret. The network starter returns false
@@ -595,7 +597,8 @@ interaction in `receive`. At a send that answers that message,
 or `none`; choose the platform's other method for the last three. The token is
 taken before your method is called, so a send you refuse before anything left,
 a rate limit included, has used it: its next attempt is given `spent`. Never
-log the value.
+log the value. A message that was deleted or erased is not handed to your method
+at all.
 
 A stub does not pretend to be wired:
 
@@ -2570,9 +2573,13 @@ async def main(owner: str, key_file: Path) -> None:
     started = await start(migrator, migrator)
 
     # 2. The role the runtime uses. Row security holds only for a role like this.
+    #    A role belongs to the whole Postgres server, so this example makes one of
+    #    its own and never changes another installation's. Drop it when you are
+    #    done. A real installation keeps one name and one password.
+    role = f"kazmax_example_{secrets.token_hex(8)}"
     password = secrets.token_hex(16)
-    await prepare_runtime_role(migrator, "kazmax_app", password)
-    connections.values["secret://app"] = f"{owner} user=kazmax_app password={password}"
+    await prepare_runtime_role(migrator, role, password)
+    connections.values["secret://app"] = f"{owner} user={role} password={password}"
     database = PostgresDatabase({"dsn_ref": "secret://app", "secrets": connections})
 
     # 3. The organisation and its first member, who owns it. Only the database's

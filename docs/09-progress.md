@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 23 Dec 2026, on branch `combine`, where the parallel builders'
-work is merged. 3,035 tests in 25 independent parts. The catalogue is
+work is merged. 3,113 tests in 25 independent parts. The catalogue is
 2,704 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
@@ -33,13 +33,20 @@ What is merged, each with its own record:
 | `docs/progress-line-start.md` | From an empty database to one approved reply |
 | `docs/progress-line-setup.md` | Public calls to set up an organisation; a suspended one stops; a narrow runtime role |
 | `docs/progress-line-rebuild.md` | The LINE example without workarounds; publications repaired from the journal |
+| `docs/progress-round4-send.md` | An attempt's lease, one settlement for each send, and a last read before the handoff |
+| `docs/progress-round4-approval.md` | Approvals follow the present setting and membership; the runtime role changes in one step |
+| `docs/progress-round4-worker.md` | A hanging platform or organisation holds up no other |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
 answered, and no HTTP server is included yet.
 
-The findings of the outside LINE module's record are merged. Next, in order:
-row security for `tenant_routes`, then the proof rounds.
+The fourth outside review found 23 problems. Those of the send path, the
+approvals and the worker are merged; the module check and the guides are under
+way. An outside developer built a WhatsApp module from the guide alone. What it
+showed the core lacks is being built: a way in for network webhooks, a delivery
+that fails after it was accepted, templates, opt-out words and edited messages.
+Then the next proof round.
 
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
@@ -1135,8 +1142,6 @@ nothing is built. Leave them so until the owner asks.
 
 These are left for the steps named; none of them blocks step 5.
 
-- **`tenant_routes` has no row security:** the runtime's role can read every
-  organisation's route digests, and change or delete another's route.
 - **Our own post deleted on the platform:** the publication is not found
   (`publication_by_external_id` is not wired), so it stays published.
 - **An effect whose outcome stays unknown:** its publication can stay pending
@@ -1356,6 +1361,9 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **23 Dec 2026**, the fourth outside review: `fix-send`, `fix-approval`,
+  `fix-worker` and the row security of `tenant_routes` merged on `combine`. Each
+  finding was reproduced first. What each leaves open is in its record.
 - **23 Dec 2026**, `line-setup` and `line-rebuild` merged on `combine`. A
   suspended organisation drafts and sends nothing, the runtime's role reads no
   list of addresses, the owner need not be a superuser, a reply LINE refuses

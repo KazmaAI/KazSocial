@@ -218,6 +218,26 @@ def _no_shared_writes(name: str) -> str:
     )
 
 
+def _still_narrow(name: str) -> str:
+    """Fail when the role would still reach what it must not.
+
+    A revoke takes back only what was granted to the role itself. A right it
+    holds through another role stays, so the rights in effect are asked.
+    """
+    owner_only = ", ".join(f"'{table.strip()}'" for table in _OWNER_ONLY.split(","))
+    return (
+        "do $$ begin if exists ("
+        "select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "where n.nspname = 'public' and c.relkind in ('r', 'p') and ("
+        f"(c.relname in ({owner_only}) and has_table_privilege('{name}', c.oid, "
+        "'select, insert, update, delete, truncate')) or (not exists ("
+        "select 1 from pg_attribute a where a.attrelid = c.oid "
+        "and a.attname = 'tenant_id' and not a.attisdropped) "
+        f"and has_table_privilege('{name}', c.oid, 'insert, update, delete, truncate')))) "
+        "then raise exception 'the runtime role reaches too much'; end if; end $$"
+    )
+
+
 async def prepare_runtime_role(migrations: object, name: str, password: str) -> None:
     """Create, or update, the database role the runtime connects as.
 
@@ -227,7 +247,8 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     after an upgrade. A table that belongs to no organisation it may only read,
     and it has no right at all on users, their identities, credentials and
     sessions: identity reaches them through narrow functions. The owner and a
-    superuser are never turned into it.
+    superuser are never turned into it. The whole change is one transaction, and
+    a role that would still reach those tables through another role is refused.
 
     Refusals carry no statement: a statement here holds the password.
     """
@@ -261,19 +282,26 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
     attributes = (
         "" if state == "role" and superuser != "t" else " nosuperuser nobypassrls"
     )
+    # One transaction: the grant on every table is never seen without what takes
+    # the shared and the owner's tables back, and a change that stops in the
+    # middle leaves the role as it was.
+    statements = (
+        "begin",
+        f"{change} role {name} login password {quoted}{attributes}",
+        f"grant usage on schema public to {name}",
+        f"grant select, insert, update, delete on all tables in schema public to {name}",
+        f"grant execute on all functions in schema public to {name}",
+        _no_shared_writes(name),
+        f"revoke all on {_OWNER_ONLY} from {name}",
+        _still_narrow(name),
+        "commit",
+    )
     try:
-        for statement in (
-            f"{change} role {name} login password {quoted}{attributes}",
-            f"grant usage on schema public to {name}",
-            f"grant select, insert, update, delete on all tables in schema public to {name}",
-            f"grant execute on all functions in schema public to {name}",
-            _no_shared_writes(name),
-            f"revoke all on {_OWNER_ONLY} from {name}",
-        ):
-            await migrations.execute(statement)
+        await migrations.execute(";\n".join(statements))
     except Exception:
         raise ConfigError(
-            "The runtime's role could not be prepared. تعذر إعداد دور وقت التشغيل."
+            "The runtime's role could not be prepared, and nothing was changed. "
+            "تعذر إعداد دور وقت التشغيل، ولم يتغير شيء."
         ) from None
 
 
@@ -413,28 +441,34 @@ class DeskDirectory:
         """The one desk that serves this organisation and account, or a refusal.
 
         Used to open a request. Sending its cards uses every desk
-        (:meth:`send_card`): the request names no single connection.
+        (:meth:`send_card`): the request names no single connection. A desk
+        that is switched off is passed over for the next one that may serve
+        the account. When none is on, the first is returned and refuses as
+        closed. A desk that cannot be read raises: it is not one that is off.
         """
         desks = {str(desk.connection.id): desk for desk in await self._stored(ctx)}
         workspace = None
         if account_id is not None and self._conversations is not None:
             account = await self._conversations.get_account(ctx, account_id)
             workspace = account.workspace_id
-        exact = {
-            key: desk for key, desk in desks.items()
+        # The connection whose workspace is the request's own, then one that
+        # names no workspace and so serves every one of its organisation. The
+        # first stored is the same answer every time.
+        exact = [
+            desk for desk in desks.values()
             if workspace is not None and desk.connection.workspace_id == workspace
-        }
-        if exact:
-            # The connection whose workspace is the request's own.
-            return next(iter(exact.values()))
-        general = {
-            key: desk for key, desk in desks.items() if desk.connection.workspace_id is None
-        }
-        matching = general if general or workspace is not None else desks
+        ]
+        general = [desk for desk in desks.values() if desk.connection.workspace_id is None]
+        matching = exact + general
+        if not matching and workspace is None:
+            matching = list(desks.values())
+        # With one there is nothing to choose: it refuses for itself.
+        if len(matching) > 1:
+            for desk in matching:
+                if await desk._open(ctx):
+                    return desk
         if matching:
-            # A connection that names no workspace serves every one of its
-            # organisation; the first stored is the same answer every time.
-            return next(iter(matching.values()))
+            return matching[0]
         raise PolicyRefused(
             "No approval desk serves this request. لا مكتب اعتماد يخدم هذا الطلب.",
             policy_id="approval.desk",
@@ -459,8 +493,10 @@ class DeskDirectory:
         Every active connection of the organisation is asked, in stored
         order. A reviewer linked on a connection receives the card there;
         the request-and-link journal key means a second call sends nothing
-        twice. One connection that cannot send refuses the call, so no
-        reviewer is skipped in silence.
+        twice. A connection that is switched off is passed over. One that
+        cannot be read, or cannot send, refuses the call, and so does a call
+        that passed one over and reached nobody: no reviewer is skipped in
+        silence.
         """
         desks = await self._stored(ctx)
         if not desks:
@@ -469,9 +505,17 @@ class DeskDirectory:
                 policy_id="approval.desk",
             )
         delivered = []
+        off = 0
         for desk in desks:
+            if len(desks) > 1 and not await desk._open(ctx):
+                off += 1
+                continue
             delivered.extend(
                 await desk.send_card(ctx, interaction, request_id, draft, version)
+            )
+        if off and not delivered:
+            raise PolicyRefused(
+                "The channel is switched off. القناة متوقفة.", policy_id="channels.desk",
             )
         return tuple(delivered)
 

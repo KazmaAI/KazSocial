@@ -200,8 +200,10 @@ class EventEffect(StrEnum):
 class ReplyTokenState(StrEnum):
     """What a send finds where a short-lived reply token would be."""
 
-    #: The platform gave none for this message, or the message was erased.
+    #: The platform gave none for this message.
     NONE = "none"
+    #: The message was deleted or erased. Nothing is sent, by any way.
+    ERASED = "erased"
     #: The token is in ``value``. It is handed over this once.
     READY = "ready"
     #: There was one and its time has passed.
@@ -984,7 +986,11 @@ class ConversationStorePort(Port):
 
     @abstractmethod
     async def upsert_conversation(self, ctx: Context, conversation: Conversation) -> ConversationId:
-        """Add a conversation, or move its last activity on."""
+        """Add a conversation, or move its last activity on.
+
+        A stored reply window changes only for a report later than the stored
+        activity.
+        """
 
     @abstractmethod
     async def get_conversation(self, ctx: Context, conversation_id: ConversationId) -> Conversation:

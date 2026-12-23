@@ -104,17 +104,19 @@ class EffectRecord:
     finished_at: datetime | None = None
     external_id: str | None = None
     detail: str = ""
+    #: When the current attempt started, or last renewed its lease.
+    started_at: datetime | None = None
 
 
 def delivery_is_stale(record: EffectRecord, *, now: datetime | None = None) -> bool:
-    """True when an in-flight row is old enough that its worker is gone.
+    """True when the current attempt's lease is over, so its worker is gone.
 
     It lives here, beside the record it reads, so every module that holds an
     effect can ask without importing another module's services.
     """
     from kazmax.kernel.effects import IN_FLIGHT_S
 
-    started = record.created_at
+    started = record.started_at or record.created_at
     if started.tzinfo is None:
         started = started.replace(tzinfo=timezone.utc)
     clock = now or datetime.now(timezone.utc)
@@ -210,7 +212,15 @@ class EffectJournalPort(Port):
 
     @abstractmethod
     async def finish(self, ctx: Context, effect_id: EffectId, result: EffectResult) -> EffectRecord:
-        """Record the outcome the action returned."""
+        """Record the outcome the action returned.
+
+        A done or unknown outcome also replaces an absent answer given while
+        the action still ran: what may have left is never recorded as absent.
+        """
+
+    async def renew(self, ctx: Context, effect_id: EffectId, *, attempt: int) -> bool:
+        """Renew the lease of a running attempt. False when it is no longer held."""
+        return True
 
     @abstractmethod
     async def refuse(self, ctx: Context, effect_id: EffectId, *, detail: str) -> EffectRecord:

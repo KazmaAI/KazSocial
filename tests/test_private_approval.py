@@ -916,7 +916,7 @@ def test_repeated_waits_are_bounded_from_the_first_attempt(ready) -> None:
         await _due_now(world)
         await world.flows._resume_completed(world.ctx)
         ended = await _run_of(world)
-        assert len(calls) == 2 and ended.status.value == "refused"
+        assert len(calls) == 1 and ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
         assert "longer than a reply may wait" in told, told
 
@@ -948,7 +948,7 @@ def test_automatic_waits_are_bounded_from_the_first_attempt(ready) -> None:
         )
         await repair._route_automatic(world, "flows.answer")
         ended = await _run_of(world)
-        assert len(calls) == 2 and ended.status.value == "refused"
+        assert len(calls) == 1 and ended.status.value == "refused"
         assert world.sender.sent == []
 
     run(scenario())
@@ -1050,7 +1050,7 @@ def test_an_approved_unsent_reply_closes_when_its_approver_leaves(ready, status)
         ended = await _run_of(world)
         assert world.sender.sent == [] and ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
-        assert "no longer active" in told and "لم يعد" in told
+        assert "an approver left" in told and "لم يعد" in told
         assert await _request_row(world, world.request) == "cancelled 1 false"
 
     run(scenario())
@@ -1080,7 +1080,7 @@ def test_the_final_gate_stops_a_reply_whose_approver_just_left(ready) -> None:
         ended = await _run_of(world)
         assert world.sender.sent == [] and ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
-        assert "no longer active" in told
+        assert "an approver left" in told
 
     run(scenario())
 

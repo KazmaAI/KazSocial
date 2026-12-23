@@ -434,10 +434,11 @@ if __name__ == "guide_example":
 الموجّه المفتاح من الطلب (جزء المسار المجزّأ، ومعرّف تطبيق المحادثة)
 وينادي `TenantRoutesPort.resolve(kind, key)` على `PostgresTenantRoutes`.
 ثم يبني `Context` من الجهة التي يسميها النداء. المفتاح غير المعروف يُرفض،
-ولا يُخمَّن. `tenant_routes` الجدول العام الوحيد الذي يسمي جهة، فلا يحمل
-أمن صفوف، و`resolve` عليها `@tenantless`: تعمل عبر معاملة المنفذ بلا
-جهة. `add` يرفض مفتاحا موجها إلى جهة أخرى. الجهة التي يوجَّه إليها
-المفتاح وحدها تحذفه.
+ولا يُخمَّن. على `tenant_routes` أمن صفوف مفروض: الجهة تقرأ توجيهاتها
+وحدها وتغيرها وحدها. `resolve` عليها `@tenantless`: تعمل عبر معاملة المنفذ
+بلا جهة وتنادي `kazmax_route_tenant`، التي تجيب عن مفتاح واحد بمعرّف
+جهته النشطة ولا تسرد شيئا. `add` يرفض مفتاحا موجها إلى جهة أخرى دون أن
+يسميها. الجهة التي يوجَّه إليها المفتاح وحدها تحذفه.
 
 
 الرأس الناقص ليس سرا فارغا. قالب الشبكة يرجع false عندما يغيب رأسه،
@@ -536,7 +537,8 @@ if __name__ == "guide_example":
 إحدى: `ready` (استعمل `value` مرة واحدة) أو `expired` أو `spent` أو `none`؛ وفي
 الثلاث الأخيرة اختر طريقة المنصة الأخرى. يُؤخذ الرمز قبل نداء طريقتك، فالإرسال
 الذي ترفضه قبل أن يخرج شيء، ومنه حد المعدل، قد استعمله: ومحاولته التالية تُعطى
-`spent`. لا تسجل القيمة أبدا.
+`spent`. لا تسجل القيمة أبدا. والرسالة المحذوفة أو الممحوة
+لا تصل إلى دالتك أصلا.
 
 الوهمي لا يدّعي أنه موصول:
 
@@ -2393,9 +2395,13 @@ async def main(owner: str, key_file: Path) -> None:
     started = await start(migrator, migrator)
 
     # 2. The role the runtime uses. Row security holds only for a role like this.
+    #    A role belongs to the whole Postgres server, so this example makes one of
+    #    its own and never changes another installation's. Drop it when you are
+    #    done. A real installation keeps one name and one password.
+    role = f"kazmax_example_{secrets.token_hex(8)}"
     password = secrets.token_hex(16)
-    await prepare_runtime_role(migrator, "kazmax_app", password)
-    connections.values["secret://app"] = f"{owner} user=kazmax_app password={password}"
+    await prepare_runtime_role(migrator, role, password)
+    connections.values["secret://app"] = f"{owner} user={role} password={password}"
     database = PostgresDatabase({"dsn_ref": "secret://app", "secrets": connections})
 
     # 3. The organisation and its first member, who owns it. Only the database's
