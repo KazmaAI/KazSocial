@@ -13,7 +13,7 @@ import test_private_approval as private
 import test_runtime_repair as repair
 from test_private_approval import ready, run  # noqa: F401
 from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.errors import KillSwitchEngaged, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import Conversation, ConversationId, Visibility
 from kazmax.modules.storage.ports import NotYet
@@ -341,5 +341,127 @@ def test_an_approved_retry_started_past_the_bound_does_not_leave(ready) -> None:
         assert ended.status.value == "refused"
         (told,) = await private._told(world, ended.id)
         assert "longer than a reply may wait" in told, told
+
+    run(scenario())
+
+
+# 4. What ends the right to send stops it at the handoff.
+
+async def _unsent_at_source(world) -> None:
+    await world.flows._conversations.mark_content_deleted(
+        world.ctx, world.account_id, world.interaction.external_id, datetime.now(timezone.utc))
+
+
+async def _source_erased(world) -> None:
+    await world.ready.migrator.execute(
+        "update conv_interactions set source_erased_at = now() "
+        f"where id = '{world.interaction.id}'")
+
+
+def _person(column: str, value: str):
+    async def change(world) -> None:
+        await world.ready.migrator.execute(
+            f"update conv_people set {column} = {value} where id = '{world.person_id}'")
+
+    return change
+
+
+async def _suspend(world, status: str = "suspended") -> None:
+    await world.ready.migrator.execute(
+        f"update tenants set status = '{status}' where id = '{world.tenant}'")
+
+
+_REVOCATIONS = {
+    "deleted": (_unsent_at_source, ("deleted on its network", "was erased")),
+    "erased": (_source_erased, ("was erased",)),
+    "blocked": (_person("blocked_us", "true"), ("blocked the account",)),
+    "restricted": (_person("restricted", "true"), ("opted out or is restricted",)),
+    "opted_out": (_person("tags", "'{never_reply}'"), ("opted out or is restricted",)),
+}
+
+
+def _while_the_token_is_taken(world, change, *, before: bool) -> None:
+    """*change* commits after the last gate, just before or after the token is taken."""
+    store = world.flows._conversations
+    take = store.take_reply_token
+
+    async def changing(*args):
+        if before:
+            await change(world)
+        found = await take(*args)
+        if not before:
+            await change(world)
+        return found
+
+    store.take_reply_token = changing
+
+
+@pytest.mark.parametrize("before", [True, False], ids=["before-take", "after-take"])
+@pytest.mark.parametrize("name", list(_REVOCATIONS))
+def test_a_revoked_reply_does_not_leave(ready, name, before) -> None:  # noqa: F811
+    change, words = _REVOCATIONS[name]
+
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, f"r4-{name}-{before}")
+        await private._hold_token(world)
+        _vault, seen = private._tokens(world)
+        _while_the_token_is_taken(world, change, before=before)
+        result = await private._send(world)
+        assert seen == [] and world.sender.sent == []
+        assert result.outcome is Outcome.REFUSED
+        where = f"account_id = '{world.account_id}'"
+        assert await _value(world, (
+            f"select string_agg(state, ',') from conv_publications where {where}")) == "failed"
+        ended = await private._run_of(world)
+        assert ended.status.value == "refused"
+        (told,) = await private._told(world, ended.id)
+        assert any(said in told for said in words), told
+
+    run(scenario())
+
+
+def test_a_suspension_during_the_token_read_holds_the_reply(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-suspend")
+        await private._hold_token(world)
+        _vault, seen = private._tokens(world)
+        _while_the_token_is_taken(world, _suspend, before=False)
+        try:
+            with pytest.raises(KillSwitchEngaged):
+                await private._send(world)
+            assert seen == [] and world.sender.sent == []
+        finally:
+            await _suspend(world, "active")
+
+    run(scenario())
+
+
+def test_an_approved_reply_erased_during_the_token_read_does_not_leave(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, "private-reply", "r4-approved-erased")
+        await private._hold_token(world)
+        _vault, seen = private._tokens(world)
+        _while_the_token_is_taken(world, _unsent_at_source, before=True)
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        run_id = (await private._run_of(world)).id
+        await private._approve_and_resume(world)  # raised when the run was gone
+        assert seen == [] and world.sender.sent == []
+        assert "deleted on its network" in " ".join(await private._told(world, run_id))
+        assert await _value(world, (
+            "select string_agg(status, ',') from domain_events "
+            f"where aggregate_id = '{world.desk.requests[0]}' "
+            "and event_type = 'approvals.decided'")) == "dispatched"
+
+    run(scenario())
+
+
+def test_an_erased_token_is_not_read_as_none(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-erased-token")
+        await private._hold_token(world)
+        await _unsent_at_source(world)
+        found = await world.flows._conversations.take_reply_token(
+            world.ctx, world.account_id, world.interaction.id, None)
+        assert found.state.value == "erased" and found.value == ""
 
     run(scenario())

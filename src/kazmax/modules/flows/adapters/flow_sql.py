@@ -487,6 +487,17 @@ async def tell_staff(session, ctx, event_type: str, reason, *, run_id=None, effe
     )
 
 
+async def tell_run_gone(adapter, ctx, reason, run_id, effect_id) -> None:
+    """Tell staff why a send ended whose run is no longer stored."""
+
+    async def work(session):
+        await tell_staff(
+            session, ctx, "flows.run_refused", reason, run_id=run_id, effect_id=effect_id,
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
 async def _runs_of_effect(session, ctx, effect_id) -> list[dict]:
     return await session.fetch_all(
         "select run.id, run.interaction_id from flow_runs run "

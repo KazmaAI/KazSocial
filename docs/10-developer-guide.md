@@ -582,7 +582,8 @@ interaction in `receive`. At a send that answers that message,
 or `none`; choose the platform's other method for the last three. The token is
 taken before your method is called, so a send you refuse before anything left,
 a rate limit included, has used it: its next attempt is given `spent`. Never
-log the value.
+log the value. A message that was deleted or erased is not handed to your method
+at all.
 
 A stub does not pretend to be wired:
 

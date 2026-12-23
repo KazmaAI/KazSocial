@@ -1049,8 +1049,10 @@ async def take_reply_token(adapter, ctx, account_id, interaction_id, opener) -> 
             "and interaction_id = %s for update",
             (ctx.tenant_id, account_id, interaction_id),
         )
-        if row is None or row["state"] == "erased":
+        if row is None:
             return NO_REPLY_TOKEN
+        if row["state"] == "erased":
+            return ReplyToken(ReplyTokenState.ERASED)
         if row["state"] == "used":
             return ReplyToken(ReplyTokenState.SPENT)
         if row["state"] == "held" and not row["ended"]:

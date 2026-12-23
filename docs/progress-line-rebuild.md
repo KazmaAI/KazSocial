@@ -52,7 +52,7 @@ limit.
 
 | # | Item | Now | Proof, or what is left |
 |---|---|---|---|
-| 1 | Unsend not honoured | gone | `test_an_unsend_erases_and_nothing_is_sent` |
+| 1 | Unsend not honoured | gone, but for the gap under "What an unsend or block cannot stop" | `test_an_unsend_erases_and_nothing_is_sent` |
 | 2 | Wired send needs `for_check` | gone (guide names it) | `test_the_module_check_passes` (root test). Left to do by hand: a stand-in `database` and `secrets`, shaped like the sessions the adapter calls |
 | 3 | No way to a running system | gone | `World.build`: `start`, `prepare_runtime_role`, tenancy and vault calls, `build_runtime`. See new findings A and B |
 | 4 | `reply_now` fails for a private module action | gone | `test_reply_now_with_the_modules_own_action` |
@@ -67,10 +67,20 @@ limit.
 | 13 | Network `SIGNED_WEBHOOK` keys | gone | guide and starter; `test_the_module_check_passes` |
 | 14 | Floors see no state | **partly there** | A block is seen (`test_floors` in `test_module.py`). "Storage needs a notice" still cannot be a floor: a floor is shown no fact about notices, so it stays a profile notice |
 | 15 | One config mapping for all | gone | `module_config` in `World.build` |
-| 16 | Follow and unfollow mean nothing | gone | `test_a_block_stops_an_approved_reply_and_a_follow_lifts_it` |
+| 16 | Follow and unfollow mean nothing | gone, with the same gap | `test_a_block_stops_an_approved_reply_and_a_follow_lifts_it` |
 | 17 | Adapter lacks the effect id | gone | `test_an_expired_token_uses_push`, `test_a_rate_limit_waits_and_then_sends`. It is `content.extras["effect_id"]`, untyped, and neither guide mentions it |
 | 18 | `@pure` `receive` had to keep state | gone | the adapter has no attribute of its own |
 | 19 | `reply_now` returns `None` | gone | `test_reply_now_with_the_modules_own_action` asserts `ApprovalPending` |
+
+## What an unsend or block cannot stop
+
+An unsend, erasure, block, opt-out, restriction or suspension is read once more
+after the reply token is taken, in one statement
+(`kazmax_dispatch_revoked`, `tests/test_round4_send.py`). An erased token stops
+the send and does not fall back to a push. No lock is held across the platform
+call, so one that commits after that read is not seen: while the adapter reads
+its own access token and writes the request, and while the request travels. A
+request that has left cannot be called back.
 
 ## Found while rebuilding, not fixed (core and guides are not this builder's)
 
