@@ -627,6 +627,24 @@ return None when it is empty or does not match. It is never a setting or a
 `module_config` value. A platform whose challenge is answered by signing the
 query reads `webhook_secret(self.config)` there, as `verify_webhook` does.
 
+**A template outside the reply window.** A platform that lets a reviewed
+template pass a closed window declares `approved_templates=True`. Record each
+one the platform approved with `runtime.store.record_template(ctx,
+MessageTemplateRecord(...))`: the account, its `network`, the platform's
+template id as `external_id`, `name`, `language`, `status` and `body`, the
+approved wording exactly. Recording it again changes it. Staff make the draft
+with `runtime.flow.draft_template(ctx, interaction_id, template_id)` and send it
+with `runtime.flow.send_private(ctx, account_id, person_id, draft_id)`. It is a
+private send like any other: opt-out, floors, approval and one reply per message
+all hold, and only the window does not close it. It goes only while the draft
+says the recorded wording. A template with parameters is not supported.
+
+In `send_private` your adapter gets `content.template_id`. Declare
+`runtime_needs = {"store": ("template_name",)}` and call
+`await self.config["store"].template_name(ctx, account_id, content.template_id)`:
+it returns `name` and `language`, or None when the template is no longer
+approved, and then raise `RefusedBeforeEffect`.
+
 **Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
 interaction in `receive`. At a send that answers that message,
 `content.reply_token.state` is `ready` (use `value` once), `expired`, `spent`
@@ -2257,7 +2275,7 @@ class PlaceNetwork(Adapter, NetworkPort):
 ```
 
 Each name becomes `self.config[name]`. `store` lends `save_account`,
-`get_account`, `get_person` and `get_interaction`; `journal` lends `get`;
+`get_account`, `get_person`, `get_interaction` and `template_name`; `journal` lends `get`;
 `flows` lends `runs_for_interaction`. Any other name or call stops the build.
 A value you gave in `module_config` under the same name is kept. An adapter
 that declares nothing gets nothing new.

@@ -54,3 +54,23 @@ and decides the new one (`kazmax_due_approval_completions`) as a gate.
 **Not done.** As many hanging accounts as the bound still make the others wait
 for a deadline. Two processes may run two approvals of one account at once, as
 before. At most 1000 due completions are seen at a time.
+
+## F. No call recorded a template
+
+**What was wrong.** Only a row written by hand could be a template, an adapter
+got its id and could not learn its name or language, and nothing tied the words
+a person approved to the words the platform would send.
+
+**What holds now.** `record_template` records one with its approved wording
+(conversations 0025). `FlowService.draft_template` makes the draft and
+`send_private` sends it: opt-out, floors, approval and one reply per message
+hold, and only the window does not close it. It goes only while the draft says
+the recorded wording. An adapter declares `template_name` in `runtime_needs` and
+gets the name and language of an approved template of that account.
+
+Stricter than before: a template with no recorded wording sends nothing. Changed
+test: `test_runtime_repair.py` records the wording of its two hand-written
+templates, and `test_conversations.py` names the option of `draft_template`.
+
+**Not done.** Templates with parameters. No API route or screen. No flow sends a
+template by itself. A module floor is not told that an action is a template.

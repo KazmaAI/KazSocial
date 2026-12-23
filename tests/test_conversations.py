@@ -113,6 +113,7 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "quote_now": "flows.quote_now",
         "reply_private": "flows.reply_private",
         "send_private": "flows.send_private",
+        "draft_template": "flows.draft_template",
     })
     _each_method_raises_its_option(PeopleService(None), PeopleService, {  # type: ignore[arg-type]
         "subject_digest": "conversations.people.subject_digest",

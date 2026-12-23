@@ -42,14 +42,14 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | conversations | 68 | 7 | 61 |
 | evals | 41 | 0 | 41 |
-| flows | 21 | 6 | 15 |
+| flows | 22 | 7 | 15 |
 | governor | 161 | 15 | 146 |
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2704** | **138** | **2566** |
+| **all** | **2705** | **139** | **2566** |
 
 ## core
 
@@ -2075,6 +2075,7 @@ calling it raises `NotWired`.
 | `flows.create` | Create a flow | إنشاء تدفق | wired | `py:kazmax.modules.flows.services.loop:FlowService.create` |
 | `flows.deletion.answer` | Drop the answer slot when the post is deleted | إسقاط خانة الإجابة عند حذف المنشور | stub | `py:kazmax.modules.flows.kinds:on_network_deletion` |
 | `flows.draft_from_brief` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_from_brief` |
+| `flows.draft_template` | Draft a private message from an approved template | إعداد مسودة رسالة خاصة من قالب معتمد | wired | `py:kazmax.modules.flows.services.loop:FlowService.draft_template` |
 | `flows.draft_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_thread` |
 | `flows.draft_variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazmax.modules.flows.services.loop:FlowService.draft_variants` |
 | `flows.match` | Match flows to an interaction | مطابقة التدفقات لتفاعل | wired | `py:kazmax.modules.flows.services.loop:FlowService.match` |

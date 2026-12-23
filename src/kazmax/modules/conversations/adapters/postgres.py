@@ -36,6 +36,9 @@ from kazmax.modules.conversations.ports import (
     IntakeWorkStatus,
     Interaction,
     InteractionId,
+    MessageTemplateId,
+    MessageTemplateRecord,
+    TemplateName,
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
@@ -47,7 +50,7 @@ from kazmax.modules.conversations.ports import (
     SealedReplyToken,
 )
 from kazmax.kernel.base import Adapter
-from kazmax.modules.conversations.adapters import store_accounts, store_sql
+from kazmax.modules.conversations.adapters import store_accounts, store_sql, store_templates
 from kazmax.modules.effects.ports import EffectRecord
 
 
@@ -81,6 +84,21 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self, ctx: Context, digest: bytes,
     ) -> tuple[ConnectedAccount, ...]:
         return await store_accounts.accounts_at_webhook(self, ctx, digest)
+
+    async def record_template(
+        self, ctx: Context, record: MessageTemplateRecord,
+    ) -> MessageTemplateId:
+        return await store_templates.record_template(self, ctx, record)
+
+    async def get_template(
+        self, ctx: Context, template_id: MessageTemplateId,
+    ) -> MessageTemplateRecord:
+        return await store_templates.get_template(self, ctx, template_id)
+
+    async def template_name(
+        self, ctx: Context, account_id: ConnectedAccountId, template_id: MessageTemplateId,
+    ) -> TemplateName | None:
+        return await store_templates.template_name(self, ctx, account_id, template_id)
 
     async def find_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,

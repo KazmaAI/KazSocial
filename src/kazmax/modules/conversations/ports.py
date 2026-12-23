@@ -373,6 +373,17 @@ class MessageTemplateRecord:
     language: str
     status: TemplateStatus
     approved_at: datetime | None = None
+    #: The wording the platform approved, exactly. A draft that names this
+    #: template is sent only when it says this.
+    body: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateName:
+    """What an adapter needs to send an approved template, and nothing more."""
+
+    name: str
+    language: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -881,6 +892,28 @@ class ConversationStorePort(Port):
         self, ctx: Context, digest: bytes,
     ) -> tuple[ConnectedAccount, ...]:
         """The accounts served by this webhook address, oldest first, whatever their status."""
+
+    @abstractmethod
+    async def record_template(
+        self, ctx: Context, record: MessageTemplateRecord,
+    ) -> MessageTemplateId:
+        """Record a template the platform reviewed, or its new status or wording.
+
+        The account and the platform's template id name it; recording it again
+        changes it. An approved one needs its exact wording.
+        """
+
+    @abstractmethod
+    async def get_template(
+        self, ctx: Context, template_id: MessageTemplateId,
+    ) -> MessageTemplateRecord:
+        """One recorded template."""
+
+    @abstractmethod
+    async def template_name(
+        self, ctx: Context, account_id: ConnectedAccountId, template_id: MessageTemplateId,
+    ) -> TemplateName | None:
+        """The name and language of this account's approved template, or None."""
 
     @abstractmethod
     async def find_person(

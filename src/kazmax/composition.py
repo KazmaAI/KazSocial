@@ -40,8 +40,8 @@ returns::
     runtime_needs = {"journal": ("get",), "store": ("get_account",)}
 
 Each entry becomes ``config[name]``, an object with only the named methods.
-``store`` lends ``save_account``, ``get_account``, ``get_person`` and
-``get_interaction``; ``journal`` lends ``get``; ``flows`` lends
+``store`` lends ``save_account``, ``get_account``, ``get_person``,
+``get_interaction`` and ``template_name``; ``journal`` lends ``get``; ``flows`` lends
 ``runs_for_interaction``. Any other name stops the build. A value the caller
 gave in ``module_config`` is kept. An adapter that declares nothing gets
 nothing new.
@@ -104,7 +104,9 @@ from kazmax.modules.storage.ports import tenant_active
 #: Sending stays with the runtime: nothing here writes the journal, a flow or
 #: a decision.
 _LENDABLE: dict[str, tuple[str, ...]] = {
-    "store": ("save_account", "get_account", "get_person", "get_interaction"),
+    "store": (
+        "save_account", "get_account", "get_person", "get_interaction", "template_name",
+    ),
     "journal": ("get",),
     "flows": ("runs_for_interaction",),
 }

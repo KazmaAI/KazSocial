@@ -565,6 +565,23 @@ None إن كان فارغا أو لم يطابق. ليس إعدادا ولا ق�
 والمنصة التي يُجاب تحديها بتوقيع الاستعلام تقرأ هناك `webhook_secret(self.config)`
 كما يفعل `verify_webhook`.
 
+**قالب خارج مهلة الرد.** المنصة التي تسمح لقالب مراجَع بتجاوز مهلة مغلقة تعلن
+`approved_templates=True`. سجّل كل قالب اعتمدته المنصة بـ
+`runtime.store.record_template(ctx, MessageTemplateRecord(...))`: الحساب،
+و`network`، ومعرّف القالب لدى المنصة في `external_id`، و`name` و`language`
+و`status` و`body`، وهو النص المعتمد بحروفه. وتسجيله ثانية يغيّره. ينشئ الموظف
+المسودة بـ `runtime.flow.draft_template(ctx, interaction_id, template_id)`
+ويرسلها بـ `runtime.flow.send_private(ctx, account_id, person_id, draft_id)`.
+هو إرسال خاص كأي إرسال خاص: إلغاء الاشتراك والقواعد والاعتماد ورد واحد لكل
+رسالة كلها قائمة، والمهلة وحدها لا تمنعه. ولا يخرج إلا والمسودة تقول النص
+المسجل. القالب ذو المعاملات غير مدعوم.
+
+في `send_private` يصل محولك `content.template_id`. أعلن
+`runtime_needs = {"store": ("template_name",)}` ونادِ
+`await self.config["store"].template_name(ctx, account_id, content.template_id)`:
+تعيد `name` و`language`، أو None إن لم يعد القالب معتمدا، وحينها ارمِ
+`RefusedBeforeEffect`.
+
 **رموز الرد.** عيّن `reply_token` و`reply_token_expires_at` على التفاعل في
 `receive`. عند الإرسال الذي يرد على تلك الرسالة تكون `content.reply_token.state`
 إحدى: `ready` (استعمل `value` مرة واحدة) أو `expired` أو `spent` أو `none`؛ وفي
@@ -2102,7 +2119,7 @@ class PlaceNetwork(Adapter, NetworkPort):
 ```
 
 كل اسم يصير `self.config[name]`. `store` يعير `save_account` و `get_account` و
-`get_person` و `get_interaction`؛ و `journal` يعير `get`؛ و `flows` يعير
+`get_person` و `get_interaction` و `template_name`؛ و `journal` يعير `get`؛ و `flows` يعير
 `runs_for_interaction`. وأي اسم أو استدعاء آخر يوقف البناء. والقيمة التي
 أعطيتها في `module_config` بالاسم نفسه تبقى. والمحول الذي لا يعلن شيئا لا
 يحصل على شيء جديد.

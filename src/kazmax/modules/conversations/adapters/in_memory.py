@@ -36,6 +36,9 @@ from kazmax.modules.conversations.ports import (
     IntakeWorkStatus,
     Interaction,
     InteractionId,
+    MessageTemplateId,
+    MessageTemplateRecord,
+    TemplateName,
     NetworkId,
     NetworkPerson,
     NetworkPersonId,
@@ -77,6 +80,21 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def set_account_status(
         self, ctx: Context, account_id: ConnectedAccountId, status: AccountStatus,
     ) -> None:
+        self._not_wired()
+
+    async def record_template(
+        self, ctx: Context, record: MessageTemplateRecord,
+    ) -> MessageTemplateId:
+        self._not_wired()
+
+    async def get_template(
+        self, ctx: Context, template_id: MessageTemplateId,
+    ) -> MessageTemplateRecord:
+        self._not_wired()
+
+    async def template_name(
+        self, ctx: Context, account_id: ConnectedAccountId, template_id: MessageTemplateId,
+    ) -> TemplateName | None:
         self._not_wired()
 
     async def find_person(

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from kazmax.kernel.context import Context
+from kazmax.kernel.context import ActorKind, Context
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazmax.kernel.errors import (
@@ -35,7 +35,8 @@ from kazmax.modules.conversations.ports import (
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
     take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
-    PublicationState, ReplyTokenState, ReplyWindow, ThreadStatus, Visibility, action_visibility,
+    PublicationState, ReplyTokenState, ReplyWindow, TemplateStatus,
+    ThreadStatus, Visibility, action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
 from kazmax.modules.effects.ports import (
@@ -599,6 +600,43 @@ class FlowService:
         interaction the draft answers.
         """
         not_wired("flows.reply_private")
+
+    async def draft_template(
+        self, ctx: Context, interaction_id: InteractionId, template_id: MessageTemplateId,
+    ) -> DraftId:
+        """A draft that answers this private message with an approved template.
+
+        Its text is the template's recorded wording. Send it with
+        :meth:`send_private`, which holds it to the floors, the opt-out and
+        approval of any private send; only the reply window does not close it.
+        """
+        await self._require_active(ctx)
+        interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        self._refuse_closed(await self._closed_person(ctx, interaction))
+        template = await self._conversations.get_template(ctx, template_id)
+        if (
+            interaction.visibility is not Visibility.PRIVATE
+            or template.account_id != interaction.account_id
+            or template.status is not TemplateStatus.APPROVED
+            or not template.body
+        ):
+            raise PolicyRefused(
+                "This template does not answer this message. هذا القالب لا يرد على هذه الرسالة.",
+                policy_id="flows.send_private",
+            )
+        now = datetime.now(timezone.utc)
+        member = ctx.actor.id if ctx.actor.kind is ActorKind.MEMBER else None
+        draft = Draft(
+            id=DraftId(new_id()), account_id=interaction.account_id,
+            action=_DRAFT_ACTION[Visibility.PRIVATE], state=DraftState.DRAFTING,
+            created_at=now, in_reply_to=interaction.id,
+            conversation_id=interaction.conversation_id, created_by=member,
+        )
+        return await self._conversations.create_draft(ctx, draft, DraftVersion(
+            id=new_id(), draft_id=draft.id, number=1, text=template.body,
+            language=template.language, written_at=now, written_by=member,
+            extras={"template_id": str(template.id)},
+        ))
 
     async def send_private(
         self, ctx: Context, account_id: ConnectedAccountId, person_id: NetworkPersonId,
@@ -2579,8 +2617,8 @@ class FlowService:
         status = None
         if template is not None:
             if not await self._sql_true(
-                ctx, "select kazmax_template_send_allowed(%s, %s, %s)",
-                (ctx.tenant_id, account.id, template),
+                ctx, "select kazmax_template_send_allowed(%s, %s, %s, %s)",
+                (ctx.tenant_id, account.id, template, version.text),
             ):
                 return "conversations.floor.reply_window"
             status = "approved"
