@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 23 Dec 2026, on branch `combine`, where the parallel builders'
-work is merged. 3,113 tests in 25 independent parts. The catalogue is
+work is merged. 3,181 tests in 28 independent parts. The catalogue is
 2,704 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
@@ -35,15 +35,15 @@ What is merged, each with its own record:
 | `docs/progress-line-rebuild.md` | The LINE example without workarounds; publications repaired from the journal |
 | `docs/progress-round4-send.md` | An attempt's lease, one settlement for each send, and a last read before the handoff |
 | `docs/progress-round4-approval.md` | Approvals follow the present setting and membership; the runtime role changes in one step |
+| `docs/progress-round4-check.md` | The module check refuses a send before a bad permit is refused, runs a wired intake to its end, and names the failing line |
 | `docs/progress-round4-worker.md` | A hanging platform or organisation holds up no other |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
 answered, and no HTTP server is included yet.
 
-The fourth outside review found 23 problems. Those of the send path, the
-approvals and the worker are merged; the module check and the guides are under
-way. An outside developer built a WhatsApp module from the guide alone. What it
+The fourth outside review found 23 problems, and the fixes of all 23 are
+merged. An outside developer built a WhatsApp module from the guide alone. What it
 showed the core lacks is being built: a way in for network webhooks, a delivery
 that fails after it was accepted, templates, opt-out words and edited messages.
 Then the next proof round.
@@ -1362,7 +1362,7 @@ the connection, so the webhook route is tenant-bound end to end.
 ## Log
 
 - **23 Dec 2026**, the fourth outside review: `fix-send`, `fix-approval`,
-  `fix-worker` and the row security of `tenant_routes` merged on `combine`. Each
+  `fix-worker`, `fix-check` and the row security of `tenant_routes` merged on `combine`. Each
   finding was reproduced first. What each leaves open is in its record.
 - **23 Dec 2026**, `line-setup` and `line-rebuild` merged on `combine`. A
   suspended organisation drafts and sends nothing, the runtime's role reads no
