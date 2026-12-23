@@ -588,3 +588,35 @@ def test_the_check_says_what_it_is_doing_before_each_long_step(monkeypatch, caps
     monkeypatch.setattr(check, "_database", lambda *_: [])
     check._check(())
     assert "Checking wharf.network's code and running it" in said[0], said
+
+
+# -- Reddit 16 and 18: say why, and say when nothing is wired -------------------
+
+
+def test_an_event_kind_that_is_a_message_kind_says_so(tmp_path: Path) -> None:
+    from kazmax.testing.network import _inbound_problems
+
+    outside._network(tmp_path, "kx_r5_events")
+    module, installed = outside._load(tmp_path, "kx_r5_events", "sample.network")
+
+    class Adapter:
+        EVENT_EFFECTS = {"sample.private_note": None, "other.thing": None}
+
+    said = [str(item) for item in _inbound_problems(module, installed, Adapter)]
+    assert any("sample.private_note" in item and "also an interaction kind" in item
+               for item in said), said
+    assert not any("other.thing" in item and "also" in item for item in said), said
+
+
+@pytest.mark.parametrize("kind, noted", [("stub", True), ("wired", False)])
+def test_the_check_says_when_nothing_can_send_or_receive(kind: str, noted: bool) -> None:
+    from types import SimpleNamespace
+
+    from kazmax.kernel.options import Status
+    from kazmax.testing.check import _nothing_wired
+
+    status = Status.STUB if kind == "stub" else Status.WIRED
+    anchors = ("py:made_up.adapters.network:Net", "py:made_up.kinds:PUBLIC_ACTIONS")
+    options = [SimpleNamespace(status=Status.WIRED, anchor=anchors[1]),
+               SimpleNamespace(status=status, anchor=anchors[0])]
+    assert bool(_nothing_wired("made.network", options)) is noted

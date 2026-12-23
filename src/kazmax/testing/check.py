@@ -180,6 +180,33 @@ def _doing(en: str, ar: str) -> None:
     print(f"{en} {ar}", flush=True)
 
 
+def _options_of(module: ModuleInfo) -> list[object]:
+    from kazmax.kernel.registry import RegistryKind, declarations
+
+    if not getattr(module, "path", None):
+        return []
+    found, _problems = declarations(module)
+    return [value for kind, value in found if kind is RegistryKind.OPTIONS]
+
+
+def _nothing_wired(module_id: str, options: Sequence[object]) -> str:
+    """A sentence for an adapter with no wired option, such as an untouched starter.
+
+    Its stubs pass the check, so "No problems" alone would read as "it works".
+    """
+    from kazmax.kernel.options import Status
+
+    mine = [item for item in options if ".adapters." in getattr(item, "anchor", "")]
+    if not mine or any(item.status is Status.WIRED for item in mine):  # type: ignore[attr-defined]
+        return ""
+    return (
+        f"No option of the adapter of {module_id} is marked wired. While its methods "
+        "raise NotWired, it can neither send nor receive. "
+        f"لا خيار في محول {module_id} معلم بأنه موصول. وما دامت طرقه ترفع NotWired "
+        "فلا يرسل ولا يستقبل."
+    )
+
+
 def _daemon_stopped(detail: str) -> bool:
     """True when the Docker daemon is not running. A missing image is not this."""
     text = detail.lower()
@@ -1276,6 +1303,9 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
             f"يجري فحص شيفرة {module.id} وتشغيلها أمام بدائل.",
         )
         out.extend(_contract(module, installed))
+        sentence = _nothing_wired(module.id, _options_of(module))
+        if sentence:
+            print(sentence, flush=True)
         found = profile_problems(module, installed)
         notices = profile_notice_items(module, installed)
         for item in notices:

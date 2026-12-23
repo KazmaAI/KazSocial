@@ -148,3 +148,9 @@ script.
 
 Holds: it prints a line before each long step: each module's code and
 behaviour check, the disposable database, and each deletion proof.
+
+## Reddit 16 and 18. Two messages that said too little
+
+Holds: an event kind that is also an interaction kind is refused with that
+reason. An adapter with no option marked wired still passes, and the check now
+says it cannot send or receive while its methods raise NotWired.

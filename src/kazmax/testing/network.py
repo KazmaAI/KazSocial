@@ -187,8 +187,12 @@ def _inbound_problems(
             isinstance(kind, str) and _KIND.fullmatch(kind) and kind not in messages
             and any(kind.startswith(prefix) for prefix in module.manifest.prefixes)
         ):
+            why = (
+                ", because it is also an interaction kind: a report of an event kind "
+                "is never stored as a message" if kind in messages else ""
+            )
             out.append(note("event_effect",
-                f"{module.id}: EVENT_EFFECTS kind {kind!r} is not a valid event kind"))
+                f"{module.id}: EVENT_EFFECTS kind {kind!r} is not a valid event kind{why}"))
         elif not isinstance(effect, EventEffect):
             out.append(note("event_effect",
                 f"{module.id}: EVENT_EFFECTS {kind} is not an EventEffect"))
