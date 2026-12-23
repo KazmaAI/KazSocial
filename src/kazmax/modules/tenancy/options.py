@@ -669,18 +669,21 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Many organisations in one database', 'عدة جهات في قاعدة بيانات واحدة'),
         'py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresTenantStore',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.store.org',
         _M,
         B('Organisation tree and workspaces in Postgres', 'الهيكل التنظيمي ومساحات العمل في Postgres'),
         'py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresOrgStore',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.store.members',
         _M,
         B('Members and invitations in Postgres', 'الأعضاء والدعوات في Postgres'),
         'py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresMemberStore',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.store.settings',
@@ -760,6 +763,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Roles and grants in Postgres', 'الأدوار والصلاحيات الممنوحة في Postgres'),
         'py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresRoleStore',
+        status=Status.WIRED,
     ),
     Option(
         'authz.store.governance',

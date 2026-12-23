@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from collections.abc import Mapping
+from dataclasses import replace
+from datetime import datetime, timezone
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.kernel.i18n import Bilingual
+from kazmax.kernel.ids import MemberId, new_id
+from kazmax.modules.tenancy.adapters.calls import acting_member, change, missing, read
+from kazmax.modules.tenancy.services.permissions import OPERATOR_PERMISSIONS, PERMISSIONS
 from kazmax.modules.tenancy.ports import (
     AccessGovernancePort,
     AccessReview,
@@ -16,15 +23,38 @@ from kazmax.modules.tenancy.ports import (
     FourEyesRuleId,
     GrantId,
     Principal,
+    PrincipalKind,
     Role,
     RoleGrant,
     RoleId,
     RoleStore,
     Scope,
+    ScopeKind,
     SeparationRule,
     SeparationRuleId,
 )
 from kazmax.kernel.base import Adapter
+
+_KEY = re.compile(r"[a-z][a-z0-9_]{1,62}")
+_ROLES = (
+    "select r.id, r.key, r.name_en, r.name_ar, r.description_en, r.description_ar, r.builtin, "
+    "coalesce(array_agg(p.permission) filter (where p.permission is not null), '{}') "
+    "as permissions from roles r left join role_permissions p "
+    "on p.tenant_id = r.tenant_id and p.role_id = r.id where r.tenant_id = %s "
+)
+
+
+def _role(row: Mapping[str, object]) -> Role:
+    described = row["description_en"] and row["description_ar"]
+    return Role(
+        id=RoleId(row["id"]), key=str(row["key"]),
+        title=Bilingual(str(row["name_en"]), str(row["name_ar"])),
+        permissions=frozenset(row["permissions"]), builtin=bool(row["builtin"]),
+        description=(
+            Bilingual(str(row["description_en"]), str(row["description_ar"]))
+            if described else None
+        ),
+    )
 
 
 class PostgresRoleStore(Adapter, RoleStore):
@@ -34,19 +64,29 @@ class PostgresRoleStore(Adapter, RoleStore):
     principal_id or directory_group), its scope (scope_kind, scope_id) and its
     conditions; a unique index refuses a duplicate grant.
 
-    Stub: every method raises ``NotWired`` until it is wired.
+    A grant is to a member, for the whole organisation or one workspace, with
+    no condition: the database decides no other yet, so another is refused
+    with ``NotWired``. Changing and deleting a role, and the grants on a scope,
+    are not wired.
     """
 
     option_id = "authz.store.roles"
 
     async def list_roles(self, ctx: Context) -> tuple[Role, ...]:
-        self._not_wired()
+        rows = await read(self, ctx, _ROLES + "group by r.id order by r.key", (ctx.tenant_id,))
+        return tuple(_role(row) for row in rows)
 
     async def get_role(self, ctx: Context, role_id: RoleId) -> Role:
-        self._not_wired()
+        rows = await read(
+            self, ctx, _ROLES + "and r.id = %s group by r.id", (ctx.tenant_id, role_id))
+        if not rows:
+            raise missing()
+        return _role(rows[0])
 
     async def role_by_key(self, ctx: Context, key: str) -> Role | None:
-        self._not_wired()
+        rows = await read(
+            self, ctx, _ROLES + "and r.key = %s group by r.id", (ctx.tenant_id, key))
+        return _role(rows[0]) if rows else None
 
     async def create_role(
         self,
@@ -57,7 +97,38 @@ class PostgresRoleStore(Adapter, RoleStore):
         *,
         description: Bilingual | None = None,
     ) -> Role:
-        self._not_wired()
+        actor = acting_member(ctx, "role.manage")
+        unknown = permissions - (frozenset(PERMISSIONS) - OPERATOR_PERMISSIONS)
+        if unknown:
+            raise PolicyRefused(
+                "An unknown permission, or one only the operator holds. "
+                "صلاحية غير معروفة أو خاصة بمشغّل المنصّة.",
+                policy_id="authz.permission",
+            )
+        if _KEY.fullmatch(key) is None or not permissions:
+            raise ConfigError(
+                "A role needs a key of a-z, 0-9 and _, and a permission. "
+                "الدور يحتاج مفتاحًا من a-z و0-9 و_ وصلاحية."
+            )
+        role = RoleId(new_id())
+        wanted = sorted(permissions)
+
+        async def work(session):
+            await session.execute(
+                "select kazmax_create_role(%s, %s, %s, %s, %s, %s, %s, %s, %s::text[], %s)",
+                (
+                    ctx.tenant_id, actor, role, key, title.en, title.ar,
+                    None if description is None else description.en,
+                    None if description is None else description.ar,
+                    wanted, ctx.trace_id,
+                ),
+            )
+
+        await change(self, ctx, "role.manage", work)
+        return Role(
+            id=role, key=key, title=title, permissions=frozenset(wanted),
+            description=description,
+        )
 
     async def update_role(
         self,
@@ -74,13 +145,59 @@ class PostgresRoleStore(Adapter, RoleStore):
         self._not_wired()
 
     async def grant(self, ctx: Context, grant: RoleGrant) -> RoleGrant:
-        self._not_wired()
+        actor = acting_member(ctx, "role.assign")
+        if (
+            grant.principal.kind is not PrincipalKind.MEMBER or grant.conditions
+            or grant.scope.kind not in (ScopeKind.TENANT, ScopeKind.WORKSPACE)
+        ):
+            self._not_wired()
+        if (grant.scope.kind is ScopeKind.TENANT) != (grant.scope.id is None):
+            raise ConfigError("A workspace grant names a workspace. منح المساحة يسمي مساحة.")
+        if grant.expires_at is not None and (
+            grant.expires_at.tzinfo is None or grant.expires_at <= datetime.now(timezone.utc)
+        ):
+            raise ConfigError("A grant ends at a later time with a zone. ينتهي المنح في وقت لاحق.")
+
+        async def work(session):
+            await session.execute(
+                "select kazmax_grant_role(%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    ctx.tenant_id, actor, grant.id, grant.principal.id, grant.role_id,
+                    grant.scope.kind.value, grant.scope.id, grant.expires_at, ctx.trace_id,
+                ),
+            )
+
+        await change(self, ctx, "role.assign", work)
+        return replace(grant, granted_by=MemberId(actor))
 
     async def revoke(self, ctx: Context, grant_id: GrantId) -> None:
-        self._not_wired()
+        actor = acting_member(ctx, "role.assign")
+
+        async def work(session):
+            await session.execute(
+                "select kazmax_revoke_grant(%s, %s, %s, %s)",
+                (ctx.tenant_id, actor, grant_id, ctx.trace_id),
+            )
+
+        await change(self, ctx, "role.assign", work)
 
     async def grants_of(self, ctx: Context, principal: Principal) -> tuple[RoleGrant, ...]:
-        self._not_wired()
+        if principal.kind is not PrincipalKind.MEMBER:
+            self._not_wired()
+        rows = await read(
+            self, ctx,
+            "select id, role_id, scope_kind, scope_id, expires_at, granted_by from member_roles "
+            "where tenant_id = %s and principal_kind = 'member' and member_id = %s order by id",
+            (ctx.tenant_id, principal.id),
+        )
+        return tuple(
+            RoleGrant(
+                id=GrantId(row["id"]), principal=principal, role_id=RoleId(row["role_id"]),
+                scope=Scope(ScopeKind(row["scope_kind"]), row["scope_id"]),
+                expires_at=row["expires_at"], granted_by=row["granted_by"],
+            )
+            for row in rows
+        )
 
     async def grants_on(self, ctx: Context, scope: Scope) -> tuple[RoleGrant, ...]:
         self._not_wired()

@@ -21,11 +21,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from kazmax import start
-from kazmax.composition import RuntimeNeeds, build_runtime
+from kazmax.composition import RuntimeNeeds, build_runtime, prepare_runtime_role
 from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import new_id
 from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
 from kazmax.modules.models.adapters.ollama import OllamaProvider
 from kazmax.modules.networks.x.adapters.simulator import FakeX
 from kazmax.modules.networks.x.ports import XPostRef
@@ -35,6 +37,22 @@ from kazmax.modules.security.adapters.http import PinnedHttpClient
 from kazmax.modules.security.adapters.vault import BuiltinVault
 from kazmax.modules.security.ports import SecretValue
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+from kazmax.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
+from kazmax.modules.tenancy.adapters.tenancy_postgres import (
+    PostgresMemberStore,
+    PostgresOrgStore,
+    PostgresTenantStore,
+)
+from kazmax.modules.tenancy.ports import (
+    GrantId,
+    Principal,
+    PrincipalKind,
+    RoleGrant,
+    Scope,
+    ScopeKind,
+    TenantKind,
+    TenantRequest,
+)
 
 HOOK_SECRET = "made-up-webhook-secret"
 BOT_TOKEN = "made-up-bot-token"
@@ -104,50 +122,50 @@ async def main(owner: str, key_file: Path) -> None:
 
     # 2. The role the runtime uses. Row security holds only for a role like this.
     password = secrets.token_hex(16)
-    exists = await migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'")
-    change = "alter" if exists == "1" else "create"
-    for statement in (
-        f"{change} role kazmax_app login password '{password}' nosuperuser nobypassrls",
-        "grant usage on schema public to kazmax_app",
-        "grant select, insert, update, delete on all tables in schema public to kazmax_app",
-        "grant execute on all functions in schema public to kazmax_app",
-    ):
-        await migrator.execute(statement)
+    await prepare_runtime_role(migrator, "kazmax_app", password)
     connections.values["secret://app"] = f"{owner} user=kazmax_app password={password}"
     database = PostgresDatabase({"dsn_ref": "secret://app", "secrets": connections})
 
-    # 3. TEMPORARY, raw SQL: no public call writes these rows yet.
-    tenant, workspace, user, member, role = (uuid4() for _ in range(5))
-    for statement in (
-        "insert into tenants (id, slug, name_en, name_ar, kind) values "
-        f"('{tenant}', 'made-up', 'Made Up Co', 'شركة وهمية', 'company')",
-        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
-        f"('{workspace}', '{tenant}', 'main', 'Main', 'الرئيسي')",
-        "insert into users (id, email, email_folded) values "
-        f"('{user}', 'reviewer@example.test', 'reviewer@example.test')",
-        "insert into members (id, tenant_id, user_id, status) values "
-        f"('{member}', '{tenant}', '{user}', 'active')",
-        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
-        f"('{role}', '{tenant}', 'reviewer', 'Reviewer', 'المراجع')",
-        "insert into role_permissions (id, tenant_id, role_id, permission) values "
-        f"('{uuid4()}', '{tenant}', '{role}', 'approval.decide')",
-        "insert into member_roles (id, tenant_id, member_id, role_id) values "
-        f"('{uuid4()}', '{tenant}', '{member}', '{role}')",
-    ):
-        await migrator.execute(statement)
+    # 3. The organisation and its first member, who owns it. Only the database's
+    #    owner may create one.
+    tenants = PostgresTenantStore({
+        "database": PostgresDatabase({"dsn_ref": "secret://owner", "secrets": connections}),
+    })
+    tenant = await tenants.create_tenant(TenantRequest(
+        name="Made Up Co", name_ar="شركة وهمية", slug="made-up", kind=TenantKind.COMPANY,
+        owner_email="owner@example.test",
+    ))
 
     # 4. The organisation's profile: which modules and options are on.
     profiles = load_registered(started.modules)
     written: list[str] = []
     apply_profile(
         profiles["profiles.company"], profiles, started.modules, started.registries,
-        str(tenant), written.append,
+        str(tenant.id), written.append,
     )
     await migrator.execute(written[0])
+
+    # From here the runtime's role does everything. The owner adds a workspace
+    # and a second person, who reviews.
+    stores = {"database": database}
+    users, members = PostgresUserStore(stores), PostgresMemberStore(stores)
+    org, roles = PostgresOrgStore(stores), PostgresRoleStore(stores)
     ctx = Context(
-        tenant_id=TenantId(tenant), actor=Actor(ActorKind.SYSTEM, uuid4()),
-        trace_id="first-reply", workspace_id=WorkspaceId(workspace),
-    )
+        tenant_id=tenant.id, actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="first-reply")
+    person = await users.find_by_email("owner@example.test")
+    first = await members.member_for_user(ctx, person.id)
+    admin = Context(
+        tenant_id=tenant.id, actor=Actor(ActorKind.MEMBER, first.id), trace_id="first-reply")
+    workspace = await org.create_workspace(admin, "Main", name_ar="الرئيسي")
+    ctx = ctx.in_workspace(workspace.id)
+    person = await users.create_user("reviewer@example.test", "Reviewer", Locale.EN)
+    member = await members.add_member(
+        admin, person.id, email=person.email, display_name="Reviewer")
+    reviewer = await roles.role_by_key(ctx, "reviewer")
+    await roles.grant(admin, RoleGrant(
+        id=GrantId(new_id()), principal=Principal(PrincipalKind.MEMBER, member.id),
+        role_id=reviewer.id, scope=Scope(ScopeKind.TENANT),
+    ))
 
     # 5. Secrets, sealed in the database under a key that stays in a local file.
     key_file.write_bytes(secrets.token_bytes(32))
@@ -166,9 +184,6 @@ async def main(owner: str, key_file: Path) -> None:
         module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
     ))
     network = runtime.registry.network("x.network")
-    network.config.update({
-        "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
-    })
 
     # 7. The staff connection, and the reviewer linked through it.
     connection = await runtime.connections.create_connection(ctx, ChannelConnection(
@@ -178,7 +193,7 @@ async def main(owner: str, key_file: Path) -> None:
     ))
     webhook_key = connection.settings["webhook_key"]  # shown once: put it in the webhook URL
     desk = await runtime.directory.desk_for(ctx)
-    code = await desk.issue_code(ctx, member)
+    code = await desk.issue_code(ctx, member.id)
     person = {"id": REVIEWER, "is_bot": False, "first_name": "Reviewer"}
     room = {"id": REVIEWER, "type": "private"}
     await runtime.channels.receive_webhook(webhook_key, *_split(chat_update(1, message={

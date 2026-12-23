@@ -4,28 +4,86 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from kazmax.kernel.errors import ConfigError, PolicyRefused
 from kazmax.kernel.i18n import Locale
-from kazmax.kernel.ids import TenantId, UserId
-from kazmax.kernel.base import Adapter
+from kazmax.kernel.ids import TenantId, UserId, new_id
+from kazmax.kernel.base import Adapter, tenantless
+from kazmax.kernel.text import fold
 from kazmax.modules.identity.ports import ExternalIdentity, User, UserStore
+
+_NOT_AN_ADDRESS = "That is not an email address. هذا ليس عنوان بريد."
+
+
+def _address(email: str) -> tuple[str, str]:
+    """The address as given and as it is compared. A refusal does not repeat it."""
+    given = email.strip()
+    local, at, domain = given.rpartition("@")
+    if not (local and at and domain) or any(part.isspace() for part in given):
+        raise ConfigError(_NOT_AN_ADDRESS)
+    return given, fold(given)
 
 
 class PostgresUserStore(Adapter, UserStore):
     """Users and their linked provider identities, in users and user_identities.
 
-    Stub: every method raises ``NotWired`` until it is wired.
+    A person is created and looked up by id or by folded address, before any
+    organisation is known. The rest raises ``NotWired``. No address is logged.
     """
 
     option_id = "identity.store.users"
 
+    @tenantless
     async def get_user(self, user_id: UserId) -> User | None:
-        self._not_wired()
+        return await self._find(user_id, None)
 
+    @tenantless
     async def find_by_email(self, email: str) -> User | None:
-        self._not_wired()
+        _, folded = _address(email)
+        return await self._find(None, folded)
 
+    @tenantless
     async def create_user(self, email: str, display_name: str, locale: Locale) -> User:
-        self._not_wired()
+        given, folded = _address(email)
+        user = UserId(new_id())
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazmax_create_user(%s, %s, %s, %s, %s)",
+                (user, given, folded, display_name, locale.value),
+            )
+
+        if await self._database().dispatcher_transaction(work) is not True:
+            raise PolicyRefused(
+                "A person with that address already exists. يوجد شخص بهذا العنوان.",
+                policy_id="identity.user_exists",
+            )
+        created = await self._find(user, None)
+        assert created is not None
+        return created
+
+    def _database(self):
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError("The users have no database. المستخدمون بلا قاعدة بيانات.")
+        return database
+
+    async def _find(self, user_id: UserId | None, folded: str | None) -> User | None:
+        async def work(session):
+            return await session.fetch_one(
+                "select id, email, display_name, locale, status, email_verified, created_at "
+                "from kazmax_find_user(%s, %s)",
+                (user_id, folded),
+            )
+
+        row = await self._database().dispatcher_transaction(work)
+        if row is None:
+            return None
+        return User(
+            id=UserId(row["id"]), email=str(row["email"]),
+            display_name=str(row["display_name"] or ""),
+            email_verified=bool(row["email_verified"]), locale=Locale(row["locale"]),
+            disabled=row["status"] != "active", created_at=row["created_at"],
+        )
 
     async def update_user(self, user_id: UserId, changes: Mapping[str, object]) -> User:
         self._not_wired()

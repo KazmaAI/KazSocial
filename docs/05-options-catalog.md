@@ -12,8 +12,8 @@ calling it raises `NotWired`.
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
-| tenancy | 139 | 15 | 124 |
-| identity | 146 | 0 | 146 |
+| tenancy | 139 | 19 | 120 |
+| identity | 146 | 1 | 145 |
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2704** | **132** | **2572** |
+| **all** | **2704** | **137** | **2567** |
 
 ## core
 
@@ -119,7 +119,7 @@ calling it raises `NotWired`.
 | `authz.scope.workspace` | Roles per workspace | أدوار لكل مساحة عمل | stub | `py:kazmax.modules.tenancy.ports:ScopeKind.WORKSPACE` |
 | `authz.separation_of_duties` | Separation of duties | الفصل بين المهام | stub | `py:kazmax.modules.identity.services.access:AuthzService.check_separation` |
 | `authz.store.governance` | Access governance records in Postgres | سجلات حوكمة الوصول في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresAccessGovernance` |
-| `authz.store.roles` | Roles and grants in Postgres | الأدوار والصلاحيات الممنوحة في Postgres | stub | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresRoleStore` |
+| `authz.store.roles` | Roles and grants in Postgres | الأدوار والصلاحيات الممنوحة في Postgres | wired | `py:kazmax.modules.tenancy.adapters.authz_postgres:PostgresRoleStore` |
 | `authz.table.access_review_items` | Table: access review items | جدول: بنود مراجعات الصلاحيات | stub | `table:access_review_items` |
 | `authz.table.access_reviews` | Table: access reviews | جدول: مراجعات الصلاحيات | stub | `table:access_reviews` |
 | `authz.table.role_elevations` | Table: temporary elevations | جدول: الصلاحيات المرفوعة مؤقتًا | stub | `table:role_elevations` |
@@ -141,7 +141,7 @@ calling it raises `NotWired`.
 | `tenancy.flags.openfeature` | Feature switches through OpenFeature | مفاتيح الميزات عبر OpenFeature | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:OpenFeatureFlags` |
 | `tenancy.flags.set` | Turn features on and off, with gradual roll-out | تشغيل الميزات وإيقافها مع إطلاق تدريجي | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.set_feature` |
 | `tenancy.flags.unleash` | Feature switches through Unleash | مفاتيح الميزات عبر Unleash | stub | `py:kazmax.modules.tenancy.adapters.tenancy_flags:UnleashFlags` |
-| `tenancy.hosting.multi_tenant` | Many organisations in one database | عدة جهات في قاعدة بيانات واحدة | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresTenantStore` |
+| `tenancy.hosting.multi_tenant` | Many organisations in one database | عدة جهات في قاعدة بيانات واحدة | wired | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresTenantStore` |
 | `tenancy.hosting.silo` | One database per organisation | قاعدة بيانات مستقلة لكل جهة | stub | `py:kazmax.modules.tenancy.adapters.tenancy_silo:SiloTenantStore` |
 | `tenancy.hosting.single_tenant` | One organisation, self-hosted | جهة واحدة باستضافة ذاتية | stub | `py:kazmax.modules.tenancy.adapters.tenancy_single:SingleTenantStore` |
 | `tenancy.invitations.accept` | Accept an invitation | قبول دعوة | stub | `py:kazmax.modules.tenancy.services.members:MemberService.accept_invitation` |
@@ -184,8 +184,8 @@ calling it raises `NotWired`.
 | `tenancy.settings.import` | Import settings | استيراد الإعدادات | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.import_settings` |
 | `tenancy.settings.tenant` | Organisation settings | إعدادات الجهة | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.update_tenant_settings` |
 | `tenancy.settings.workspace` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazmax.modules.tenancy.services.settings:SettingsService.update_workspace_settings` |
-| `tenancy.store.members` | Members and invitations in Postgres | الأعضاء والدعوات في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresMemberStore` |
-| `tenancy.store.org` | Organisation tree and workspaces in Postgres | الهيكل التنظيمي ومساحات العمل في Postgres | stub | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresOrgStore` |
+| `tenancy.store.members` | Members and invitations in Postgres | الأعضاء والدعوات في Postgres | wired | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresMemberStore` |
+| `tenancy.store.org` | Organisation tree and workspaces in Postgres | الهيكل التنظيمي ومساحات العمل في Postgres | wired | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresOrgStore` |
 | `tenancy.store.settings` | Settings and preferences in Postgres | الإعدادات والتفضيلات في Postgres | wired | `py:kazmax.modules.tenancy.adapters.tenancy_postgres:PostgresSettingsStore` |
 | `tenancy.table.feature_flags` | Table: feature switches | جدول: مفاتيح الميزات | stub | `table:feature_flags` |
 | `tenancy.table.invitations` | Table: invitations and join requests | جدول: الدعوات وطلبات الانضمام | stub | `table:invitations` |
@@ -352,7 +352,7 @@ calling it raises `NotWired`.
 | `identity.sso.test` | Test a sign-in connection | اختبار اتصال الدخول | stub | `py:kazmax.modules.identity.services.sso:SsoService.test_connection` |
 | `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | stub | `py:kazmax.modules.identity.adapters.policies_postgres:PostgresAccessPolicies` |
 | `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | stub | `py:kazmax.modules.identity.adapters.machine_postgres:PostgresMachineAccess` |
-| `identity.store.users` | Users and linked identities in Postgres | المستخدمون والهويات المرتبطة في Postgres | stub | `py:kazmax.modules.identity.adapters.users_postgres:PostgresUserStore` |
+| `identity.store.users` | Users and linked identities in Postgres | المستخدمون والهويات المرتبطة في Postgres | wired | `py:kazmax.modules.identity.adapters.users_postgres:PostgresUserStore` |
 | `identity.table.api_keys` | Table: API keys | جدول: مفاتيح الواجهة البرمجية | stub | `table:api_keys` |
 | `identity.table.ip_allowlists` | Table: IP allowlists | جدول: قوائم العناوين المسموحة | stub | `table:ip_allowlists` |
 | `identity.table.mfa_policies` | Table: two-step sign-in policies | جدول: سياسات التحقق بخطوتين | stub | `table:mfa_policies` |

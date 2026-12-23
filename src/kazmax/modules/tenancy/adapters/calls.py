@@ -1,0 +1,69 @@
+"""One transaction of the tenancy stores, with the database's refusals said plainly."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+
+from kazmax.kernel.context import ActorKind, Context
+from kazmax.kernel.errors import ConfigError, NotPermitted, PolicyRefused
+
+#: The refusals the functions of 0005_membership raise, as a policy id and a sentence.
+_REFUSALS = {
+    "KZ001": (
+        "tenancy.last_administrator",
+        "The last administrator stays. لا يمكن إزالة آخر مسؤول.",
+    ),
+    "KZ002": (
+        "tenancy.not_found",
+        "What was named does not exist, or cannot be used. المطلوب غير موجود أو لا يمكن استخدامه.",
+    ),
+    "KZ003": ("tenancy.already_there", "That is already there. هذا موجود بالفعل."),
+}
+
+
+def database_of(adapter):
+    found = adapter.config.get("database")
+    if found is None:
+        raise ConfigError("The store has no database. المخزن بلا قاعدة بيانات.")
+    return found
+
+
+def acting_member(ctx: Context, permission: str):
+    """The member making a change. Nothing else changes members, roles or grants."""
+    if ctx.actor.kind is not ActorKind.MEMBER:
+        raise NotPermitted(permission)
+    return ctx.actor.id
+
+
+def refusal(exc: BaseException, permission: str) -> Exception | None:
+    """The error to raise for a database refusal, or None for any other failure."""
+    state = getattr(exc, "sqlstate", None)
+    if state == "42501":
+        named = getattr(getattr(exc, "diag", None), "message_detail", None)
+        return NotPermitted(named or permission)
+    found = _REFUSALS.get(state or "")
+    if found is None:
+        return None
+    return PolicyRefused(found[1], policy_id=found[0])
+
+
+async def change(adapter, ctx: Context, permission: str, work: Callable[..., Awaitable]):
+    """Run *work* in one transaction. A refusal carries no statement and no value."""
+    try:
+        return await database_of(adapter).transaction(ctx, work)
+    except Exception as exc:
+        said = refusal(exc, permission)
+        if said is None:
+            raise
+        raise said from None
+
+
+async def read(adapter, ctx: Context, sql: str, params: tuple) -> list[dict[str, object]]:
+    async def work(session):
+        return await session.fetch_all(sql, params)
+
+    return await database_of(adapter).transaction(ctx, work)
+
+
+def missing() -> PolicyRefused:
+    return PolicyRefused(_REFUSALS["KZ002"][1], policy_id=_REFUSALS["KZ002"][0])

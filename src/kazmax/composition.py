@@ -32,6 +32,19 @@ What the caller supplies:
   platform's real host in ``base_url``. It cannot be given with ``registry``.
 * ``registry``: an adapter registry already built and configured. One is
   built from the modules when it is omitted.
+
+A network adapter that needs one of the runtime's own services says so on its
+class, and :func:`build_runtime` lends it those calls and no others before it
+returns::
+
+    runtime_needs = {"journal": ("get",), "store": ("get_account",)}
+
+Each entry becomes ``config[name]``, an object with only the named methods.
+``store`` lends ``save_account``, ``get_account``, ``get_person`` and
+``get_interaction``; ``journal`` lends ``get``; ``flows`` lends
+``runs_for_interaction``. Any other name stops the build. A value the caller
+gave in ``module_config`` is kept. An adapter that declares nothing gets
+nothing new.
 * ``connections``: chat connections to seed before storage is read. The desks
   are found per request by the organisation and the connection it names, and
   storage is read each time, so a connection added or disabled while running
@@ -49,11 +62,13 @@ task, and ``stop`` ends it. A start that fails leaves nothing running.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.registry import RegistryKind
 from kazmax.modules.agent.services.drafting import DraftingService
 from kazmax.modules.channels.adapters.store_postgres import (
     PostgresChannelLinks,
@@ -82,6 +97,111 @@ from kazmax.modules.runtime.services.registry import build_registry
 from kazmax.modules.runtime.services.worker import RuntimeWorker
 from kazmax.modules.security.adapters.http import PinnedHttpClient
 from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+
+
+#: What the runtime lends a network adapter that declares it, and no more.
+#: Sending stays with the runtime: nothing here writes the journal, a flow or
+#: a decision.
+_LENDABLE: dict[str, tuple[str, ...]] = {
+    "store": ("save_account", "get_account", "get_person", "get_interaction"),
+    "journal": ("get",),
+    "flows": ("runs_for_interaction",),
+}
+
+
+class _Lent:
+    """The declared calls of one of the runtime's services, and nothing else."""
+
+    def __init__(self, service: object, calls: Sequence[str]) -> None:
+        for name in calls:
+            setattr(self, name, _forward(getattr(service, name)))
+
+
+def _forward(method):
+    async def call(*args, **kwargs):
+        return await method(*args, **kwargs)
+
+    return call
+
+
+def _lend(registry, registries, services: Mapping[str, object]) -> None:
+    """Give each network adapter what its class declares it needs.
+
+    A declaration that asks for more than is lent is a refusal to build, not a
+    quiet gap that would show at the first call.
+    """
+    for entry in registries.entries:
+        if entry.kind is not RegistryKind.NETWORKS:
+            continue
+        try:
+            adapter = registry.network(entry.id)
+        except ConfigError:
+            continue
+        needs = getattr(type(adapter), "runtime_needs", None)
+        if needs is None:
+            continue
+        for name, calls in needs.items():
+            if (
+                name not in _LENDABLE or isinstance(calls, str)
+                or not set(calls) <= set(_LENDABLE[name])
+            ):
+                raise ConfigError(
+                    f"'{entry.id}' declares a need the runtime does not lend: {name}. "
+                    f"'{entry.id}' يعلن حاجة لا يعيرها وقت التشغيل: {name}."
+                )
+            current = adapter.config.get(name)
+            if current is None or isinstance(current, _Lent):
+                adapter.config[name] = _Lent(services[name], tuple(calls))
+
+
+_ROLE_NAME = re.compile(r"(?!pg_)[a-z_][a-z0-9_]{0,62}")
+
+
+async def prepare_runtime_role(migrations: object, name: str, password: str) -> None:
+    """Create, or update, the database role the runtime connects as.
+
+    *migrations* is the migrator connected as the database's owner. The role can
+    log in, is no superuser and does not bypass row security. It may read and
+    write the tables and call the functions that exist now, so call this again
+    after an upgrade. It may not insert, change or delete an organisation. The
+    owner and a superuser are never turned into it.
+
+    Refusals carry no statement: a statement here holds the password.
+    """
+    if _ROLE_NAME.fullmatch(name) is None:
+        raise ConfigError(
+            "A role name is a-z, 0-9 and _, and does not start with pg_. "
+            "اسم الدور من a-z و0-9 و_ ولا يبدأ بـ pg_."
+        )
+    if not password or "\\" in password or "\0" in password:
+        raise ConfigError(
+            "The password is empty or holds a backslash. كلمة المرور فارغة أو فيها شرطة مائلة."
+        )
+    quoted = "'" + password.replace("'", "''") + "'"
+    state = await migrations.fetch_text(
+        "select case when r.rolsuper or r.rolname = current_user or pg_has_role("
+        "r.oid, (select relowner from pg_class where oid = 'tenants'::regclass), 'member') "
+        f"then 'owner' else 'role' end from pg_roles r where r.rolname = '{name}'"
+    )
+    if state == "owner":
+        raise ConfigError(
+            "That role owns the database. The runtime needs its own. "
+            "هذا الدور يملك قاعدة البيانات، ووقت التشغيل يحتاج دوره الخاص."
+        )
+    change = "alter" if state == "role" else "create"
+    try:
+        for statement in (
+            f"{change} role {name} login password {quoted} nosuperuser nobypassrls",
+            f"grant usage on schema public to {name}",
+            f"grant select, insert, update, delete on all tables in schema public to {name}",
+            f"grant execute on all functions in schema public to {name}",
+            f"revoke insert, update, delete on tenants from {name}",
+        ):
+            await migrations.execute(statement)
+    except Exception:
+        raise ConfigError(
+            "The runtime's role could not be prepared. تعذر إعداد دور وقت التشغيل."
+        ) from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -379,6 +499,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
+    _lend(registry, needs.registries, {"store": store, "journal": journal, "flows": flow_store})
     switches = PostgresKillSwitch(config)
     policies = needs.policies if needs.policies is not None else PostgresPolicyStore(config)
     moderation = (

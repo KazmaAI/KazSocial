@@ -1205,7 +1205,8 @@ client that opens no socket and answers status 200), `base_url`
 those with yours. The check puts every installed module's `for_check` keys in
 one mapping and the first one wins, so start your keys with your module's
 prefix. `build_runtime` does not call `for_check`: at run time your adapter's
-own keys come from `module_config`.
+own keys come from `module_config`, and the runtime services you declare
+come from `runtime_needs` (the supported composition, below).
 
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the
@@ -2112,6 +2113,21 @@ replaced. `build_registry(modules, registries, config,
 module_config=...)` takes the same mapping. Passing a built `registry` is the
 other way to configure an adapter; give one or the other, not both.
 
+A network adapter that needs one of the runtime's own services does not take
+it from `module_config`. It says so on its class, and `build_runtime` lends it
+those calls and no others before it returns:
+
+```python
+class PlaceNetwork(Adapter, NetworkPort):
+    runtime_needs = {"store": ("save_account", "get_account"), "journal": ("get",)}
+```
+
+Each name becomes `self.config[name]`. `store` lends `save_account`,
+`get_account`, `get_person` and `get_interaction`; `journal` lends `get`;
+`flows` lends `runs_for_interaction`. Any other name or call stops the build.
+A value you gave in `module_config` under the same name is kept. An adapter
+that declares nothing gets nothing new.
+
 You own the database, the HTTP client and the registries you pass in: close
 them when you are done. The runtime owns only the worker's task, and `stop`
 ends it.
@@ -2195,23 +2211,39 @@ Put the owner's connection string in a file, in keyword form
 
 What the steps do, and what to change for a real installation:
 
-1. `kazmax.start` applies every installed module's migrations and installs the
-   rules. Run it as the owner of the database.
-2. The runtime connects as a role with no superuser and no `bypassrls`: row
-   security does not hold for the owner.
-3. **Temporary raw SQL.** No public call creates an organisation, a workspace,
-   a user, a member, a role or a role grant yet. Do not build on these
-   statements: they go when the tenancy and identity stores are wired.
-4. `apply_profile` turns modules and options on. To add your module to an
-   organisation that already has a profile, call `add_module`.
-5. `BuiltinVault.put` seals a secret in the database under the key in the
-   master key file (32 random bytes). Keep that file, back it up, and never
-   put it in the database or the repository. The script makes a new one in a
-   temporary folder because its database is thrown away with it. A database
-   connection string is not read through the vault: your own class answers
-   `reveal_connection`.
-6. `build_runtime` builds the runtime. `module_config` gives each adapter its
-   own configuration: put the platform's real host there.
+1. **Database owner.** `kazmax.start` applies every installed module's
+   migrations and installs the rules.
+2. **Database owner.** `prepare_runtime_role` creates the role the runtime
+   connects as: no superuser, no `bypassrls`, and no right to create an
+   organisation. Row security does not hold for the owner, so never run the
+   runtime as the owner. Call it again after an upgrade: it grants what exists
+   now.
+3. **Database owner.** `PostgresTenantStore.create_tenant`, on the owner's
+   connection, creates the organisation, its built-in roles and its first
+   member, who holds the `owner` role, in one transaction. Under any other role
+   the database refuses, and that role reads only the organisation it is bound
+   to. `set_status` is the owner's too.
+4. **Database owner.** `apply_profile` turns modules and options on. To add
+   your module to an organisation that already has a profile, call
+   `add_module`.
+
+   Then **the runtime's role, as the organisation's first member:**
+   `create_workspace`, `create_user`, `add_member` and `grant`. Each change
+   names the acting member, who must hold the permission for it, and is audited
+   in the same transaction. Nobody grants a permission they do not hold. The
+   last active administrator cannot be suspended, removed or lose the grant. A
+   suspended member holds nothing from that moment, and a press on a card they
+   already have is refused.
+5. **Runtime's role.** `BuiltinVault.put` seals a secret in the database under
+   the key in the master key file (32 random bytes). Keep that file, back it
+   up, and never put it in the database or the repository. The script makes a
+   new one in a temporary folder because its database is thrown away with it. A
+   database connection string is not read through the vault: your own class
+   answers `reveal_connection`.
+6. **Runtime's role,** as every step from here. `build_runtime` builds the
+   runtime. `module_config` gives each adapter its own configuration: put the
+   platform's real host there. What an adapter declares in `runtime_needs` is
+   lent to it before this call returns.
 7. `runtime.connections.create_connection` stores the staff connection and
    returns its webhook key once. `desk.issue_code` gives a member a code; the
    member sends `/link <code>` to the bot, and `runtime.channels
@@ -2221,7 +2253,8 @@ What the steps do, and what to change for a real installation:
 9. `runtime.start()` starts the one worker. A message comes in, the flow
    drafts, the governor asks, and the card goes to the reviewer. Nothing is
    published yet.
-10. One press, and the worker publishes the reply.
+10. **The reviewer** presses once, and the worker publishes the reply.
+
 
 For your own network, replace the `x.network` lines: give your adapter its
 simulator in its config, connect its account, and receive through
@@ -2251,11 +2284,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from kazmax import start
-from kazmax.composition import RuntimeNeeds, build_runtime
+from kazmax.composition import RuntimeNeeds, build_runtime, prepare_runtime_role
 from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+from kazmax.kernel.i18n import Locale
+from kazmax.kernel.ids import new_id
 from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
 from kazmax.modules.models.adapters.ollama import OllamaProvider
 from kazmax.modules.networks.x.adapters.simulator import FakeX
 from kazmax.modules.networks.x.ports import XPostRef
@@ -2265,6 +2300,22 @@ from kazmax.modules.security.adapters.http import PinnedHttpClient
 from kazmax.modules.security.adapters.vault import BuiltinVault
 from kazmax.modules.security.ports import SecretValue
 from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+from kazmax.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
+from kazmax.modules.tenancy.adapters.tenancy_postgres import (
+    PostgresMemberStore,
+    PostgresOrgStore,
+    PostgresTenantStore,
+)
+from kazmax.modules.tenancy.ports import (
+    GrantId,
+    Principal,
+    PrincipalKind,
+    RoleGrant,
+    Scope,
+    ScopeKind,
+    TenantKind,
+    TenantRequest,
+)
 
 HOOK_SECRET = "made-up-webhook-secret"
 BOT_TOKEN = "made-up-bot-token"
@@ -2334,50 +2385,50 @@ async def main(owner: str, key_file: Path) -> None:
 
     # 2. The role the runtime uses. Row security holds only for a role like this.
     password = secrets.token_hex(16)
-    exists = await migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'")
-    change = "alter" if exists == "1" else "create"
-    for statement in (
-        f"{change} role kazmax_app login password '{password}' nosuperuser nobypassrls",
-        "grant usage on schema public to kazmax_app",
-        "grant select, insert, update, delete on all tables in schema public to kazmax_app",
-        "grant execute on all functions in schema public to kazmax_app",
-    ):
-        await migrator.execute(statement)
+    await prepare_runtime_role(migrator, "kazmax_app", password)
     connections.values["secret://app"] = f"{owner} user=kazmax_app password={password}"
     database = PostgresDatabase({"dsn_ref": "secret://app", "secrets": connections})
 
-    # 3. TEMPORARY, raw SQL: no public call writes these rows yet.
-    tenant, workspace, user, member, role = (uuid4() for _ in range(5))
-    for statement in (
-        "insert into tenants (id, slug, name_en, name_ar, kind) values "
-        f"('{tenant}', 'made-up', 'Made Up Co', 'شركة وهمية', 'company')",
-        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
-        f"('{workspace}', '{tenant}', 'main', 'Main', 'الرئيسي')",
-        "insert into users (id, email, email_folded) values "
-        f"('{user}', 'reviewer@example.test', 'reviewer@example.test')",
-        "insert into members (id, tenant_id, user_id, status) values "
-        f"('{member}', '{tenant}', '{user}', 'active')",
-        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
-        f"('{role}', '{tenant}', 'reviewer', 'Reviewer', 'المراجع')",
-        "insert into role_permissions (id, tenant_id, role_id, permission) values "
-        f"('{uuid4()}', '{tenant}', '{role}', 'approval.decide')",
-        "insert into member_roles (id, tenant_id, member_id, role_id) values "
-        f"('{uuid4()}', '{tenant}', '{member}', '{role}')",
-    ):
-        await migrator.execute(statement)
+    # 3. The organisation and its first member, who owns it. Only the database's
+    #    owner may create one.
+    tenants = PostgresTenantStore({
+        "database": PostgresDatabase({"dsn_ref": "secret://owner", "secrets": connections}),
+    })
+    tenant = await tenants.create_tenant(TenantRequest(
+        name="Made Up Co", name_ar="شركة وهمية", slug="made-up", kind=TenantKind.COMPANY,
+        owner_email="owner@example.test",
+    ))
 
     # 4. The organisation's profile: which modules and options are on.
     profiles = load_registered(started.modules)
     written: list[str] = []
     apply_profile(
         profiles["profiles.company"], profiles, started.modules, started.registries,
-        str(tenant), written.append,
+        str(tenant.id), written.append,
     )
     await migrator.execute(written[0])
+
+    # From here the runtime's role does everything. The owner adds a workspace
+    # and a second person, who reviews.
+    stores = {"database": database}
+    users, members = PostgresUserStore(stores), PostgresMemberStore(stores)
+    org, roles = PostgresOrgStore(stores), PostgresRoleStore(stores)
     ctx = Context(
-        tenant_id=TenantId(tenant), actor=Actor(ActorKind.SYSTEM, uuid4()),
-        trace_id="first-reply", workspace_id=WorkspaceId(workspace),
-    )
+        tenant_id=tenant.id, actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="first-reply")
+    person = await users.find_by_email("owner@example.test")
+    first = await members.member_for_user(ctx, person.id)
+    admin = Context(
+        tenant_id=tenant.id, actor=Actor(ActorKind.MEMBER, first.id), trace_id="first-reply")
+    workspace = await org.create_workspace(admin, "Main", name_ar="الرئيسي")
+    ctx = ctx.in_workspace(workspace.id)
+    person = await users.create_user("reviewer@example.test", "Reviewer", Locale.EN)
+    member = await members.add_member(
+        admin, person.id, email=person.email, display_name="Reviewer")
+    reviewer = await roles.role_by_key(ctx, "reviewer")
+    await roles.grant(admin, RoleGrant(
+        id=GrantId(new_id()), principal=Principal(PrincipalKind.MEMBER, member.id),
+        role_id=reviewer.id, scope=Scope(ScopeKind.TENANT),
+    ))
 
     # 5. Secrets, sealed in the database under a key that stays in a local file.
     key_file.write_bytes(secrets.token_bytes(32))
@@ -2396,9 +2447,6 @@ async def main(owner: str, key_file: Path) -> None:
         module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
     ))
     network = runtime.registry.network("x.network")
-    network.config.update({
-        "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
-    })
 
     # 7. The staff connection, and the reviewer linked through it.
     connection = await runtime.connections.create_connection(ctx, ChannelConnection(
@@ -2408,7 +2456,7 @@ async def main(owner: str, key_file: Path) -> None:
     ))
     webhook_key = connection.settings["webhook_key"]  # shown once: put it in the webhook URL
     desk = await runtime.directory.desk_for(ctx)
-    code = await desk.issue_code(ctx, member)
+    code = await desk.issue_code(ctx, member.id)
     person = {"id": REVIEWER, "is_bot": False, "first_name": "Reviewer"}
     room = {"id": REVIEWER, "type": "private"}
     await runtime.channels.receive_webhook(webhook_key, *_split(chat_update(1, message={
