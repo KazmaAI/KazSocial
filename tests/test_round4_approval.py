@@ -455,3 +455,42 @@ def test_a_suspension_before_a_claimed_send_is_recovered_ends_nothing(ready) -> 
         assert (await approval._run_of(world)).status.value == "done"
 
     run(scenario())
+
+
+# -- finding 8: a reviewer who was removed and invited again --------------------
+
+
+async def _removed_and_back(world, member) -> None:
+    """What removal and ``kazmax_add_member`` do to the member's row."""
+    await world.ready.migrator.execute(
+        f"delete from member_roles where member_id = '{member}';\n"
+        f"update members set status = 'removed', removed_at = now() where id = '{member}'"
+    )
+    await world.ready.migrator.execute(
+        "update members set status = 'active', joined_at = now(), removed_at = null "
+        f"where id = '{member}'")
+
+
+def test_a_returned_reviewers_old_vote_does_not_count(ready) -> None:
+    async def scenario() -> None:
+        world = await approval._asked(ready, "returned-pending", needed=2)
+        first, second = [await approval._member(world, n) for n in ("a", "b")]
+        await approval._vote(world, world.request, first)
+        await _removed_and_back(world, first)
+        await approval._vote(world, world.request, second)
+        assert await approval._request_row(world, world.request) == "pending 1 false"
+
+    run(scenario())
+
+
+def test_an_approved_reply_closes_when_its_approver_left_and_came_back(ready) -> None:
+    async def scenario() -> None:
+        world = await _approved(ready, "returned-approved")
+        await _removed_and_back(world, world.member)
+        await world.flows._resume_completed(world.ctx)
+        ended = await approval._run_of(world)
+        assert world.sender.sent == [] and ended.status.value == "refused"
+        (told,) = await approval._told(world, ended.id)
+        assert "an approver left" in told
+
+    run(scenario())
