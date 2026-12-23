@@ -630,7 +630,6 @@ store_sql._opt_out_words<store_sql._record_opt_outs|conv_opt_out_words
 store_sql._retained_private<store_sql.advance_intake|kazmax_private_text_max_age
 store_sql.advance_intake<host._keep|conv_accounts
 store_sql.advance_intake<host._keep|conv_interactions
-store_sql.advance_intake<host._keep|conv_private_kinds
 store_sql.advance_intake<host._keep|kazmax_option_enabled
 store_sql.advance_intake<host._keep|kazmax_profile_read_lock
 store_sql.advance_intake<host._keep|profile_modules
