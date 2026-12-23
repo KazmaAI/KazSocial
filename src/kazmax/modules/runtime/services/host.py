@@ -16,10 +16,12 @@ from datetime import datetime, timezone
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
-from kazmax.modules.storage.ports import could_not_tell
+from kazmax.modules.security.ports import SecretRef, SecretRefId, SecretValue
+from kazmax.modules.storage.ports import CouldNotTell, could_not_tell
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, Conversation, ConversationId, IntakeCursor, IntakeReceive, Interaction,
-    InteractionId, NetworkId, NetworkPerson, NetworkPersonId, Visibility,
+    ConnectedAccountId, Conversation, ConversationId, EventEffect, IntakeCursor, IntakeReceive,
+    Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId, PlatformEvent,
+    SealedReplyToken, Visibility, reply_token_aad, verifying_with,
 )
 
 _STREAM = "intake"
@@ -101,23 +103,64 @@ class Host:
                 "This network does not receive webhooks. هذه الشبكة لا تستقبل خطافات.",
                 policy_id="runtime.intake",
             )
-        if not await self._operational(ctx, account):
-            return 0
+        operational = await self._operational(ctx, account)
         adapter = self._registry.network(str(account.network))
-        if not await adapter.verify_webhook(headers, body):
+        if not await self._verified(ctx, account, adapter, headers, body):
             return 0
         received = await adapter.receive(headers, body)
-        if not await self._operational(
-            ctx, await self._conversations.get_account(ctx, account.id),
-        ):
-            # Removed or disabled while the webhook was awaited: store nothing.
+        if operational:
+            # Read again: removed or disabled while the webhook was awaited.
+            operational = await self._operational(
+                ctx, await self._conversations.get_account(ctx, account.id),
+            )
+        if not operational:
+            # Nothing is taken in, but a deletion is still honoured: the
+            # platform is told the delivery arrived, so it is not sent again.
+            await self._forget(ctx, account, adapter, received)
             return 0
         previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
-        last = received[-1].external_id if received else (None if previous is None else previous.cursor)
+        messages = [item for item in received if self._effect(adapter, item) is None]
+        last = messages[-1].external_id if messages else (
+            None if previous is None else previous.cursor
+        )
         kept = await self._keep(
             ctx, account, received, last, IntakeReceive.WEBHOOK, previous,
         )
         return kept
+
+    async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
+        """The network's check, against this account's secret when it stores one.
+
+        Each value the vault accepts is tried in turn, newest first.
+        """
+        if account.webhook_secret_ref is None:
+            return await adapter.verify_webhook(headers, body)
+        for secret in await self._webhook_secrets(ctx, account, adapter):
+            with verifying_with(secret):
+                if await adapter.verify_webhook(headers, body) is True:
+                    return True
+        return False
+
+    async def _webhook_secrets(self, ctx, account, adapter) -> tuple[str, ...]:
+        """Read now, and kept by nobody: a rotation needs no restart.
+
+        A secret that cannot be read is not a forged delivery. It raises, so
+        the platform is asked to deliver again.
+        """
+        vault = getattr(adapter, "config", {}).get("secrets")
+        try:
+            ref = SecretRef(SecretRefId(account.webhook_secret_ref))
+            accepted = getattr(vault, "resolve_accepted", None)
+            values = (
+                await accepted(ctx, ref) if accepted is not None
+                else (await vault.resolve(ctx, ref),)
+            )
+            found = tuple(value.reveal() for value in values if value.reveal())
+        except Exception as exc:
+            raise CouldNotTell("the webhook secret") from exc
+        if not found:
+            raise CouldNotTell("the webhook secret")
+        return found
 
     async def settle(self, ctx, network_id: str, account_id, effect_id):
         """Ask the network that owns this effect, then record that answer. Not a retry.
@@ -244,12 +287,11 @@ class Host:
             raise NotWired("runtime.intake.stream")
         return mode
 
-    def _check_received(self, account, item) -> None:
-        """One report names this account, this account's network, and a registered kind.
+    def _check_names(self, account, item) -> None:
+        """One report names this account and this account's network.
 
         A report for another account is refused, not skipped, so a batch that
-        disagrees with itself is not half stored. The visibility must be the
-        port's own type: a plain string would store private text as public.
+        disagrees with itself is not half stored.
         """
         if item.external_account_id != account.external_id:
             raise PolicyRefused(
@@ -261,6 +303,14 @@ class Host:
                 "This interaction names another network. هذا التفاعل يخص شبكة أخرى.",
                 policy_id="runtime.intake",
             )
+
+    def _check_received(self, account, item) -> None:
+        """A message also has a registered kind of this network and a visibility.
+
+        The visibility must be the port's own type: a plain string would store
+        private text as public.
+        """
+        self._check_names(account, item)
         if not isinstance(item.visibility, Visibility):
             raise PolicyRefused(
                 "This interaction has no valid visibility. هذا التفاعل بلا ظهور صالح.",
@@ -288,10 +338,52 @@ class Host:
                 policy_id="runtime.intake",
             )
 
+    @staticmethod
+    def _effect(adapter, item) -> EventEffect | None:
+        """What the network declared this report's kind does, or None for a message."""
+        return getattr(adapter, "EVENT_EFFECTS", {}).get(item.kind)
+
+    def _split(self, account, adapter, received) -> tuple[list, list]:
+        """The messages, and the declared events. Every report names this account."""
+        messages, events = [], []
+        for item in received:
+            effect = self._effect(adapter, item)
+            if effect is None:
+                self._check_received(account, item)
+                messages.append(item)
+                continue
+            self._check_names(account, item)
+            events.append(self._event(effect, item))
+        unblocking = getattr(adapter, "UNBLOCKING_KINDS", frozenset())
+        events.extend(
+            self._event(EventEffect.UNBLOCKS, item)
+            for item in messages if item.kind in unblocking
+        )
+        return messages, events
+
+    @staticmethod
+    def _event(effect: EventEffect, item) -> PlatformEvent:
+        return PlatformEvent(
+            effect=effect, external_id=item.external_id, occurred_at=item.occurred_at,
+            external_user_id=item.external_user_id, handle=item.handle,
+            display_name=item.display_name,
+        )
+
+    async def _forget(self, ctx, account, adapter, received) -> None:
+        """Only the deletions and blocks of a delivery that is otherwise not taken in."""
+        kept = []
+        for item in received:
+            effect = self._effect(adapter, item)
+            if effect in (EventEffect.DELETES, EventEffect.BLOCKS):
+                self._check_names(account, item)
+                kept.append(self._event(effect, item))
+        if kept:
+            await self._conversations.apply_events(ctx, account.id, tuple(kept))
+
     async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
         now = self._clock()
-        for item in received:
-            self._check_received(account, item)
+        adapter = self._registry.network(str(account.network))
+        received, events = self._split(account, adapter, received)
         people: list[NetworkPerson] = []
         conversations: list[Conversation] = []
         stored = []
@@ -320,14 +412,43 @@ class Host:
                 person_id=person_id, conversation_id=conversation_id, text=item.text,
                 language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
             ))
+        tokens = await self._sealed_tokens(ctx, adapter, zip(received, stored))
         cursor_id = new_id() if previous is None else previous.id
         await self._conversations.advance_intake(ctx, IntakeCursor(
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
-        ), tuple(stored), people=tuple(people), conversations=tuple(conversations))
+        ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
+            **({"events": tuple(events)} if events else {}),
+            **({"reply_tokens": tokens} if tokens else {}))
         if self._wake is not None:
             self._wake(ctx, account.id)
         return 0
+
+    async def _sealed_tokens(self, ctx, adapter, pairs) -> tuple:
+        """Seal each reply token before it reaches storage. None is stored in clear.
+
+        A token that cannot be sealed is dropped, and the message is still
+        taken in: the send then finds none and uses the platform's other way.
+        A read that failed raises, so the platform's report is read again.
+        """
+        vault = getattr(adapter, "config", {}).get("secrets")
+        found = []
+        for report, interaction in pairs:
+            value, ends = report.reply_token, report.reply_token_expires_at
+            if not value or not isinstance(ends, datetime):
+                continue
+            token_id = new_id()
+            try:
+                sealed = await vault.seal_value(
+                    ctx, SecretValue(str(value)), aad=reply_token_aad(ctx.tenant_id, token_id),
+                )
+            except Exception as exc:
+                if could_not_tell(exc):
+                    raise
+                logger.warning("A reply token was not kept: %s", type(exc).__name__)
+                continue
+            found.append(SealedReplyToken(token_id, interaction.id, ends, sealed))
+        return tuple(found)
 
     async def account_open(self, ctx, account_id) -> bool:
         """The account is connected and its module and option are on, read again now."""
@@ -498,7 +619,9 @@ class Host:
             return False
         if item.person_id is not None:
             person = await self._conversations.get_person(ctx, item.person_id)
-            if person.restricted or "never_reply" in person.tags:
+            if person.restricted or "never_reply" in person.tags or (
+                getattr(person, "blocked_us", False)
+            ):
                 return False
         await self._flows.run(ctx, item.id)
         return True

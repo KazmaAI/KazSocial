@@ -552,6 +552,36 @@ CODES: dict[str, Code] = {
         'Turn that action\'s option on in the profile that binds it.',
         'شغّل خيار ذلك الإجراء في الملف الذي يربطه.',
     ),
+    'circuit_admits_nobody': Code(
+        'دائرة الملف لا تقبل أحدا ممن يكتب، فلا يعمل إجراؤه.',
+        'Set governor.circuit.default to open in the profile that binds the action.',
+        'اضبط governor.circuit.default على open في الملف الذي يربط الإجراء.',
+    ),
+    'accepted_a_hostile_webhook': Code(
+        'قبل ويب هوك معاديا.',
+        'Answer false for a body or a header that carries no valid signature.',
+        'أجب false لجسم أو ترويسة بلا توقيع صحيح.',
+    ),
+    'parsed_a_malformed_signed_body': Code(
+        'حلّل جسما تالفا موقّعا.',
+        'Return an empty read or raise a typed refusal for a body of the wrong shape.',
+        'أرجع قراءة فارغة أو ارفع رفضا مصنفا لجسم بشكل خاطئ.',
+    ),
+    'no_webhook_signer': Code(
+        'لا توجد fixtures.sign، فلم يُجرَّب receive بجسم تالف موقّع.',
+        'Add fixtures.sign(body) that returns the headers your platform would send.',
+        'أضف fixtures.sign(body) التي ترجع الترويسات التي ترسلها منصتك.',
+    ),
+    'webhook_signer_failed': Code(
+        'رفعت fixtures.sign استثناء.',
+        'Make fixtures.sign sign any bytes, including bytes that are not UTF-8.',
+        'اجعل fixtures.sign توقّع أي بايتات، منها ما ليس UTF-8.',
+    ),
+    'names_no_timestamp': Code(
+        'المثال لا يذكر وقتا ولا يقول إن المنصة لا ترسله.',
+        'Give SIGNED_WEBHOOK a timestamp, or no_timestamp with the https page.',
+        'أعط SIGNED_WEBHOOK وقتا، أو no_timestamp بصفحة https.',
+    ),
     'webhook_arbitrary': Code(
         'جسم موقّع تالف رفع استثناء غير مقصود.',
         'After a valid signature, raise a typed refusal or return an empty read.',

@@ -8,9 +8,30 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
+from datetime import datetime
 
 from kazmax.kernel.base import Port
 from kazmax.kernel.context import Context
+from kazmax.kernel.errors import RefusedBeforeEffect
+
+
+class RateLimited(RefusedBeforeEffect):
+    """The next request would pass a rate limit, so it does not leave.
+
+    ``retry_at`` is when it may be tried again: the end of the window that is
+    full, or the moment the platform's own headers said.
+    """
+
+    code = "bluesky_rate_limited"
+
+    def __init__(self, retry_at: datetime) -> None:
+        self.retry_at = retry_at
+        when = retry_at.isoformat()
+        super().__init__(
+            f"Bluesky's rate limit is reached. Try again after {when}. "
+            f"بلغت حد معدل بلوسكاي. أعد المحاولة بعد {when}.",
+            reason="rate_limited",
+        )
 
 
 @dataclass(frozen=True, slots=True)

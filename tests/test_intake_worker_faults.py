@@ -763,25 +763,46 @@ async def _stored_work(ready, database, organisations: int, items: int) -> list:
 
 @pytest.mark.parametrize("size", [1, 2])
 def test_a_small_pool_drains_every_organisation_once(ready, size) -> None:
+    """Each item is held until its lease was renewed beside it, and runs once.
+
+    The lease is long, so a busy machine or a database clock that jumps cannot
+    end it. The renewal is waited for, not guessed from a sleep: a pool that
+    leaves it no connection fails here.
+    """
+
     async def scenario() -> None:
         database = _pooled(ready, size)
         try:
             organisations = await _stored_work(ready, database, organisations=4, items=3)
             store = organisations[0][1]
             ran: Counter = Counter()
+            renewed: dict = {}
+
+            class _Renewals:
+                def __getattr__(self, name):
+                    return getattr(store, name)
+
+                async def renew_intake_work(self, ctx, claim, *, lease_s):
+                    held = await store.renew_intake_work(ctx, claim, lease_s=60.0)
+                    if held:
+                        renewed.setdefault(claim.interaction_id, asyncio.Event()).set()
+                    return held
+
+            class _QuickRenewal(Host):
+                async def _renew(self, ctx, claim, lease_s, lost):
+                    await super()._renew(ctx, claim, 0.6, lost)
 
             class _Reads:
                 async def run(self, ctx, interaction_id):
                     ran[interaction_id] += 1
                     await store.get_interaction(ctx, interaction_id)
-                    # Long enough for the lease to be renewed beside it.
-                    await asyncio.sleep(0.4)
+                    await renewed.setdefault(interaction_id, asyncio.Event()).wait()
                     await store.get_interaction(ctx, interaction_id)
 
             worker = RuntimeWorker(
-                Host(SimpleNamespace(), store, _Reads()), _NoFlows(),
+                _QuickRenewal(SimpleNamespace(), _Renewals(), _Reads()), _NoFlows(),
                 organisations=[ctx for ctx, _s, _a in organisations],
-                max_units=database.pool_limit, lease_s=0.6, idle_s=1,
+                max_units=database.pool_limit, lease_s=60.0, idle_s=1,
             )
             worker.start()
             try:
@@ -791,6 +812,7 @@ def test_a_small_pool_drains_every_organisation_once(ready, size) -> None:
             finally:
                 await worker.stop()
             assert len(ran) == 12 and set(ran.values()) == {1}, ran
+            assert set(renewed) == set(ran)
         finally:
             await database.close()
 

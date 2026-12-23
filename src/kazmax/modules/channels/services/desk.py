@@ -184,6 +184,7 @@ class ApprovalDesk:
         self._adapters = adapters
         self._registries = registries
         self._effects = effects
+        self._given_links = links
         self._store = links if links is not None else PostgresChannelLinks({"database": database})
         self._wake = wake
         self._cards_changed = None
@@ -204,11 +205,34 @@ class ApprovalDesk:
             )
         self._bound = value
 
+    def _issue_store(self, connection: ChannelConnection) -> PostgresChannelLinks:
+        """The store that issues a code: the injected one, or one that can read the module's setting.
+
+        The channel adapter carries its own module-scoped settings reader, so the
+        declared link-code lifetime reaches the store. A store built here without
+        one keeps the store's upper bound when the module declares no setting.
+        """
+        if self._given_links is not None:
+            return self._given_links
+        channel = (
+            self._adapters.channel(str(connection.adapter))
+            if self._adapters is not None
+            else self._channel
+        )
+        settings = getattr(channel, "config", {}).get("settings")
+        return PostgresChannelLinks({
+            "database": self._database,
+            "registries": self._registries,
+            "settings": settings,
+        })
+
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
         await self._require_open(ctx)
         connection = self._connection()
-        issued = await self._store.issue_code(ctx, member_id, connection.kind, connection.id)
+        issued = await self._issue_store(connection).issue_code(
+            ctx, member_id, connection.kind, connection.id,
+        )
         return issued.code
 
     async def handshake(self, headers, query, body):

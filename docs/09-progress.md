@@ -10,21 +10,32 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 23 Dec 2026, on branch `modules-step-5`.
-The review of 7ac0185 to 3ae48c2 is repaired (t15b14). The vault reads the
-master key file as exactly its bytes, resolves only the current version of a
-secret, rotates under one transaction, and keeps a key version a live secret
-still uses. The channel store keeps every declared field of a connection and
-reads a webhook key through `tenant_routes` to its organisation and
-connection; `ChannelService.receive_webhook` is wired, and the Slack example
-proves a signed press approves a draft and one simulated reply is delivered.
-2,480 tests; all pass except the two migration-numbering gate tests
-(`test_conformance`, `test_kernel_gates`), red until the concurrent branch's
-channels migrations 0007 and 0008 merge (see "For the merge").
-*Last updated 22 Dec 2026, on branch `grok-check`.
-2,501 tests, all passed. The catalogue is 2,700 options, 123 wired.
-The review round is in `docs/progress-grok-check.md`, and the settlement
-table names the tests.
+*Last updated 23 Dec 2026, on branch `combine`, where the parallel builders'
+work is merged. 2,833 tests in 25 independent parts. The catalogue is
+2,703 options, 132 wired. Finish line: two clean proof rounds in a row, each
+an outside builder with the guide alone and an outside review. The count is
+zero.*
+
+What is merged, each with its own record:
+
+| Record | What |
+|---|---|
+| `docs/progress-send-records.md` | One send path keeps what it sent and what it could not learn |
+| `docs/progress-fix-intake.md` | Intake keeps a message until it is answered |
+| `docs/progress-fix-privacy.md` | Private text is cleared, and outbound requests are pinned |
+| `docs/progress-org-settings.md` | An organisation's settings reach the modules |
+| `docs/progress-guide-answers.md` | The guide answers what outside builders asked |
+| `docs/progress-grok-check.md` | The module check, its codes and its hostile inputs |
+| `docs/progress-could-not-tell.md` | A failed read ends nothing, releases nothing and sends nothing |
+| `docs/progress-small-debts.md` | Link-code lifetime, Bluesky rate limits, connection history |
+
+The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
+came from `modules-step-5`. A webhook body is verified before anything in it is
+answered, and no HTTP server is included yet.
+
+Under way: private replies need approval by default, platform deletions and
+blocks, a secret for each account, and "from an empty database to one approved
+reply". They come from the outside LINE module's record.
 
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
@@ -1334,6 +1345,9 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **23 Dec 2026**, merge of the parallel builders on `combine`. A failed read is
+  kept apart from a refusal, a person can settle an unknown send, and the module
+  check exits with 3 when Docker is stopped. Next: the LINE findings.
 - **23 Dec 2026**, step 15 part B, the review of 7ac0185 to 3ae48c2 (t15b14), parts 1 and 2. Part 1, each with a test that failed first: the master key file is read as exactly its 32 bytes, one trailing newline of a longer file dropped and any whitespace byte inside kept (`test_a_master_key_file_is_read_as_exactly_its_bytes`); a list prefix is literal text, `%` and `_` included (`test_a_list_prefix_is_not_a_pattern`); `resolve` reads `current_version` and refuses a destroyed current version or a deleted reference instead of falling back to an older one (`test_a_destroyed_current_version_is_not_resolved_from_an_older_one`); `rotate` locks and writes in one transaction, and `_active` serialises first uses and rotations with an advisory lock, so two at once give two versions in order, never a raw unique violation (`test_two_rotations_at_once_give_two_versions`, `test_two_first_uses_of_the_master_key_make_one_active_key`; two connections read before either writes); `retire_version` refuses while an undestroyed secret uses the key (`test_a_key_live_secrets_need_is_not_retired`); the connection store keeps every declared field in migration `0009_connection_fields.sql` - the adapter option id, settings, `mention_gated`, `groups_allowed`, `linked_only`, `default_locale` and every named secret reference - and the composition reads a stored connection through the store's own reader (`test_every_declared_connection_field_is_kept`, `test_the_runtime_reads_a_stored_connection_through_the_store_reader`); the connection test is named for what it proves (`test_a_connection_is_saved_read_and_logged`); the composition passes `master_key_path` to the vault it builds and to the adapters (`test_the_declared_master_key_path_builds_the_vault`). Part 2: `create_connection` makes a webhook key (or takes one), stores only its digest in `tenant_routes` and `webhook_path_hash`, returns the raw key once in settings, and `delete_connection` removes the route; `route` resolves the digest to its organisation (an active one only, `PostgresTenantRoutes.resolve`) and reads the connection bound to it, refusing a disabled connection or a channel module or option that is off; `ChannelService.receive_webhook` routes, answers a handshake as the adapter does, then hands the request to its connection's desk, with one refusal for an unknown key, a bad signature and a stale timestamp, and an error, never a success, for a database fault (`test_a_connection_routes_by_its_webhook_digest_and_leaves_with_it`, `test_an_unrouted_webhook_is_refused`, `test_a_failed_route_raises`, `test_a_failed_desk_read_raises`). The Slack example proves it end to end through the composition: a signed press arrives by the route, approves the draft, and one simulated reply is delivered; a replay changes nothing, organisation A's key never reaches B, a wrong secret is refused with the same answer, and a handshake is echoed (`test_a_slack_press_routes_approves_and_replies_once`). The desk's failed reads raise - the connection status, the webhook secret, the reviewer check - and a missing or malformed secret is a named refusal (`test_a_failed_connection_read_is_not_a_closed_channel`, `test_a_failed_secret_read_raises`, `test_a_missing_secret_refuses_by_name`, `test_a_failed_reviewer_read_raises`). Changed test, for a tightening: `test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store` now expects a named refusal for a malformed reference instead of a silent drop; `test_every_declared_connection_field_is_kept` reads settings without the once-returned key. The channels migrations are `0009` and `0010` (the concurrent branch has `0007` and `0008`); the numbering gate is red until they merge. The catalogue is regenerated.
 
   What both guides should say, English and Arabic (the guides are not edited here):

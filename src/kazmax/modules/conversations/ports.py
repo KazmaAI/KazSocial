@@ -22,11 +22,14 @@ from __future__ import annotations
 
 import hashlib
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Any, Final, NewType
+from types import MappingProxyType
+from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
@@ -175,6 +178,45 @@ class IntakeWorkStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class EventEffect(StrEnum):
+    """What a platform event does. A network declares it for each event kind.
+
+    An event is not something to answer: it starts no draft and creates no
+    intake work.
+    """
+
+    #: Nothing is kept: a follow or an unfollow, for example.
+    NOTHING = "nothing"
+    #: The person in ``external_user_id`` blocked the account.
+    BLOCKS = "blocks"
+    #: That person no longer blocks it.
+    UNBLOCKS = "unblocks"
+    #: The content named by ``external_id`` was deleted on the network.
+    DELETES = "deletes"
+
+
+class ReplyTokenState(StrEnum):
+    """What a send finds where a short-lived reply token would be."""
+
+    #: The platform gave none for this message, or the message was erased.
+    NONE = "none"
+    #: The token is in ``value``. It is handed over this once.
+    READY = "ready"
+    #: There was one and its time has passed.
+    EXPIRED = "expired"
+    #: A send already took it, whatever came of that send.
+    SPENT = "spent"
+
+
+#: The longest a reply token is kept, whatever expiry the platform states.
+REPLY_TOKEN_MAX_AGE: Final = timedelta(hours=24)
+
+
+def reply_token_aad(tenant_id: object, token_id: object) -> bytes:
+    """What a sealed reply token is bound to: its organisation and its row."""
+    return f"kazmax-reply-token:{tenant_id}:{token_id}".encode()
+
+
 class DeletionKind(StrEnum):
     CONTENT = "content"  # a post or message was deleted, hidden or withheld
     PERSON = "person"  # an account was deleted, suspended or made private
@@ -208,6 +250,9 @@ class ConnectedAccount:
     connected_at: datetime
     display_name: str = ""
     reply_window: ReplyWindow = ReplyWindow.UNKNOWN
+    #: The vault reference of this account's webhook signing secret. Saving an
+    #: account without one keeps the stored one.
+    webhook_secret_ref: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +278,9 @@ class NetworkPerson:
     #: Keyed HMAC of the network and ``external_user_id``. Null is not valid consent.
     subject_key_hash: bytes | None = None
     deleted_on_network_at: datetime | None = None
+    #: The person blocked the account, by the newest event the platform timed.
+    #: The store keeps it; saving a person does not change it.
+    blocked_us: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -624,6 +672,33 @@ class ConnectStart:
 
 
 @dataclass(frozen=True, slots=True)
+class ReplyToken:
+    """A platform's short-lived token for answering one message.
+
+    ``value`` is a secret: pass it to the platform call and nowhere else.
+    """
+
+    state: ReplyTokenState
+    value: str = field(default="", repr=False)
+
+
+NO_REPLY_TOKEN: Final = ReplyToken(ReplyTokenState.NONE)
+
+
+@dataclass(frozen=True, slots=True)
+class SealedReplyToken:
+    """A token on its way to the store, already sealed.
+
+    ``interaction_id`` is the id the intake batch gave the message.
+    """
+
+    id: UUID
+    interaction_id: InteractionId
+    expires_at: datetime
+    sealed: bytes = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class ReceivedInteraction:
     """An interaction as the network reported it, before it is stored or linked to a person."""
 
@@ -643,6 +718,26 @@ class ReceivedInteraction:
     #: When the platform's reply window for this conversation ends. None means
     #: it reported none; the account's ``reply_window`` still applies.
     reply_window_ends_at: datetime | None = None
+    #: A token for answering this message, and when it stops working. The Host
+    #: seals it; a token without an expiry is not kept.
+    reply_token: str = field(default="", repr=False)
+    reply_token_expires_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformEvent:
+    """One declared event, as the Host hands it to the store.
+
+    ``external_id`` is what the event is about: for a deletion, the id of the
+    deleted message.
+    """
+
+    effect: EventEffect
+    external_id: str
+    occurred_at: datetime
+    external_user_id: str = ""
+    handle: str = ""
+    display_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -690,6 +785,9 @@ class OutgoingContent:
     #: A template the network approved, when the send is not free-form.
     template_id: MessageTemplateId | None = None
     extras: Mapping[str, Any] = field(default_factory=dict)
+    #: The answered message's reply token. An adapter reads ``state`` to tell
+    #: no token from an expired one and choose its other method.
+    reply_token: ReplyToken = NO_REPLY_TOKEN
 
 
 @dataclass(frozen=True, slots=True)
@@ -843,10 +941,32 @@ class ConversationStorePort(Port):
         """How many interactions of *kinds* (all when empty) a person had: "you summoned me 11 times"."""
 
     @abstractmethod
+    async def take_reply_token(
+        self, ctx: Context, account_id: ConnectedAccountId, interaction_id: InteractionId,
+        opener: Callable[[UUID, bytes], Awaitable[str]],
+    ) -> ReplyToken:
+        """The reply token of one message, at most once.
+
+        *opener* unseals it, given the token's id and the sealed bytes. The row
+        is erased in the same transaction, before anything is sent.
+        """
+
+    @abstractmethod
+    async def apply_events(
+        self, ctx: Context, account_id: ConnectedAccountId, events: tuple[PlatformEvent, ...],
+    ) -> None:
+        """Record declared events that arrive without an intake, as ``advance_intake`` does."""
+
+    @abstractmethod
     async def mark_content_deleted(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str, at: datetime,
     ) -> int:
-        """Content was deleted or hidden on the network; how many stored items it touched."""
+        """Content was deleted on the network; how many stored items it touched.
+
+        The tombstone is written even when nothing is stored under the id, so a
+        message that arrives later is stored without its words. The same
+        deletion again changes nothing.
+        """
 
     @abstractmethod
     async def upsert_conversation(self, ctx: Context, conversation: Conversation) -> ConversationId:
@@ -942,9 +1062,15 @@ class ConversationStorePort(Port):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
+        events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
     ) -> IntakeBatch:
-        """Store *people*, *conversations*, *interactions*, their pending work and *cursor*
+        """Store *events*, *people*, *conversations*, *interactions*, their pending work and *cursor*
         in one transaction.
+
+        A deletion among *events* is written as a tombstone in this same
+        transaction, so a failed write moves no cursor. A block and an unblock
+        take effect by the platform's time: the newer one wins, and a block
+        wins a tie.
 
         The returned ids are the stored rows. A repeat keeps the row already
         stored, and its id, and does not open new work when that work is
@@ -1012,6 +1138,32 @@ class ConversationStorePort(Port):
         """When the earliest stored retry or claim lease is due, or None."""
 
 
+_WEBHOOK_SECRET: ContextVar[str | None] = ContextVar("kazmax_webhook_secret", default=None)
+
+
+def webhook_secret(config: Mapping[str, object]) -> str:
+    """The signing secret of the delivery being verified; a verifier reads it here.
+
+    For a connected account that stores its own secret this is that account's,
+    inside the one ``verify_webhook`` call and nowhere else. Otherwise it is
+    ``config["secret"]``, or empty. Keep it in no attribute and no log.
+    """
+    given = _WEBHOOK_SECRET.get()
+    if given is not None:
+        return given
+    return str(config.get("secret", "") or "")
+
+
+@contextmanager
+def verifying_with(secret: str) -> Iterator[None]:
+    """For the caller of ``verify_webhook``: the secret that one call checks against."""
+    token = _WEBHOOK_SECRET.set(secret)
+    try:
+        yield
+    finally:
+        _WEBHOOK_SECRET.reset(token)
+
+
 class NetworkPort(Port):
     """The contract every public network implements.
 
@@ -1022,7 +1174,18 @@ class NetworkPort(Port):
     Every method that acts on the network takes a :class:`Permit`; the network
     module checks it covers the action, and records the action in the effect
     journal before sending it.
+
+    A platform reports what is not a message, such as a follow, a block or a
+    deletion, through the same ``receive`` and ``fetch_new``: a
+    :class:`ReceivedInteraction` whose ``kind`` is a key of
+    :attr:`EVENT_EFFECTS`. For a deletion its ``external_id`` is the id of the
+    deleted message.
     """
+
+    #: The kinds this network reports that are events, and what each does.
+    EVENT_EFFECTS: ClassVar[Mapping[str, EventEffect]] = MappingProxyType({})
+    #: Interaction kinds whose newer message shows the person no longer blocks.
+    UNBLOCKING_KINDS: ClassVar[frozenset[str]] = frozenset()
 
     @pure
     @abstractmethod
@@ -1058,7 +1221,9 @@ class NetworkPort(Port):
         """Whether a webhook really comes from the network, before the organisation is known.
 
         A signature check uses the secret and the body. It does not call the network.
-        An empty secret or a signature that cannot be proved is false.
+        An empty secret or a signature that cannot be proved is false. The secret
+        is :func:`webhook_secret`, which is the connected account's own when it
+        stores one.
         """
 
     @pure
@@ -1178,6 +1343,18 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         InboxStatus.ESCALATED: B("Escalated", "مُصعّد"),
         InboxStatus.HANDLED: B("Handled", "تمت معالجته"),
         InboxStatus.IGNORED: B("Ignored", "تم تجاهله"),
+    },
+    ReplyTokenState: {
+        ReplyTokenState.NONE: B("No token", "لا رمز"),
+        ReplyTokenState.READY: B("Ready", "جاهز"),
+        ReplyTokenState.EXPIRED: B("Expired", "منتهي الصلاحية"),
+        ReplyTokenState.SPENT: B("Already used", "استُعمل"),
+    },
+    EventEffect: {
+        EventEffect.NOTHING: B("Keeps nothing", "لا يحفظ شيئًا"),
+        EventEffect.BLOCKS: B("Blocks the account", "يحظر الحساب"),
+        EventEffect.UNBLOCKS: B("Unblocks the account", "يلغي حظر الحساب"),
+        EventEffect.DELETES: B("Deletes a message", "يحذف رسالة"),
     },
     DeletionKind: {
         DeletionKind.CONTENT: B("Content", "محتوى"),

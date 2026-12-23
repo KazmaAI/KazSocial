@@ -21,7 +21,8 @@ options_on = [
 
 [settings]
 "governor.public_approval" = "required"
-"governor.circuit.default" = "closed"
+"governor.private_approval" = "required"
+"governor.circuit.default" = "open"
 "bluesky.write.points_per_hour" = 5000
 "bluesky.write.points_per_day" = 35000
 "bluesky.api.requests_per_5_min" = 3000
@@ -35,4 +36,9 @@ options_on = [
 [[notices]]
 en = "Bluesky's terms were read on 17 December 2026. Floors stay on. App-password sign-in stays off."
 ar = "قُرئت شروط بلوسكاي في 17 ديسمبر 2026. القواعد تبقى مضاءة. دخول كلمة مرور التطبيق يبقى متوقفا."
+source = "https://bsky.network/docs/developer-guidelines/"
+
+[[notices]]
+en = "The circuit is open: anyone who writes and is not blocklisted can get an answer, after a person approves it. Set governor.circuit.default to allowlist or closed only after you list the people it admits. Bluesky's page was read on 17 December 2026: act only for people who asked."
+ar = "الدائرة مفتوحة: كل من يكتب وليس في قائمة الحجب يمكن أن يتلقى ردا، بعد أن يعتمده شخص. لا تضبط governor.circuit.default على allowlist أو closed إلا بعد أن تسمّي من تقبلهم. قُرئت صفحة بلوسكاي في 17 ديسمبر 2026: لا تتصرف إلا لمن طلب."
 source = "https://bsky.network/docs/developer-guidelines/"

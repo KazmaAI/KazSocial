@@ -235,6 +235,15 @@ if __name__ == "guide_example":
 ليس نوع إجراء: ما وصل ليس الإجراء الذي يرسل. يرفض الفحص إجراء علنيا ليس
 نوع إجراء، ومعرّفا هو نوع تفاعل ونوع إجراء معا.
 
+`PRIVATE_ACTIONS` بالشكل نفسه الذي لـ `PUBLIC_ACTIONS`، للإجراء الذي يذهب
+إلى شخص واحد. لكل إجراء ظهور واحد بالضبط: الإجراء الذي يجوز لتدفق أن يسميه
+(في `FLOW_ACTIONS` و `ACTION_KINDS`) يكون في `PUBLIC_ACTIONS` أو في
+`PRIVATE_ACTIONS`، ولا يكون في الاثنين، والفحص يرفضه غير ذلك. والإجراء الذي
+لا ظهور له يُرفض حين يُطلب إرساله. و `conversations.send_private` معلن خاصا
+من قبل: الوحدة التي تربطه في `ACTION_METHODS` لا تعلن شيئا آخر. أما إجراؤها
+الخاص بها، مثل `place.whisper`، فيوضع في `ACTION_KINDS` و `PRIVATE_ACTIONS`
+و `ACTION_METHODS`.
+
 ### الخيارات والإعدادات والمنافذ
 
 `options.py` هو `Option` واحد لكل قدرة. العنوان `Bilingual`. الرابط هو
@@ -644,6 +653,24 @@ if __name__ == "guide_example":
 والجسم غير الموقّع لا يُحلَّل. وبعد توقيع صحيح، الجسم التالف رفض مصنّف
 أو قراءة فارغة، لا استثناء اعتباطيا.
 
+**توقيع أجسام أخرى.** يجوز أن يعرّف `fixtures.py` أيضا
+`sign(body: bytes) -> dict[str, str]`: الترويسات التي ترسلها منصتك مع ذلك
+الجسم، موقّعة بـ `secret` و `timestamp` الخاصين بالمثال. يستخدمها الفحص ليسلم
+`receive` أجساما تالفة وموقّعة توقيعا صحيحا؛ فترويسات المثال موقّعة لجسم
+واحد فقط، ولذلك يرفضها التحقق الصحيح مع أي جسم آخر. ويجب أن توقّع أي بايتات،
+منها ما ليس UTF-8. وهي مطلوبة حين يكون خيار الشبكة موصولا ويكون `INTAKE`
+قيمته `webhook`، واختيارية لقناة الموظفين. وفي `fixtures.py` الخاص بالبادئة
+الشبكية مثال عليها.
+
+وحدة الشبكة تضعه في `fixtures.py` الخاص بها أيضا؛ والبادئة الشبكية تشحن
+مثالا في
+[templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
+المفاتيح هي نفسها للشبكة: `secret` و `body` (بايتات) و `headers` مطلوبة؛
+و `timestamp` أو `no_timestamp`؛ واختياريا `wrong_secret` و
+`no_body_binding` و `external_id`. وقبل كل نداء يضع الفحص سر المثال في
+`config["secret"]`، وإن وُجد وقت يضع الساعة في `config["now"]`: اقرأهما من
+الإعدادات، لا من متغير عام في الوحدة.
+
 جدول المنظمة فيه `tenant_id uuid not null`، وأمن الصفوف مفعّل ومفروض،
 وسياسة واحدة على الإعداد kazmax.tenant_id. العينة هي
 [templates/network/kazmax_place_network/migrations/0001_notes.sql](../templates/network/kazmax_place_network/migrations/0001_notes.sql).
@@ -801,9 +828,28 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 العينة هي
 [templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
 ملف تعريف يشغّل شبكة يجب أن يضبط `governor.circuit.default` و
-`governor.public_approval` في ذلك الملف. العينة تستخدم `closed` و
+`governor.public_approval` في ذلك الملف. العينة تستخدم `open` و
 `required`. قيم الدائرة المسموحة هي `open` و `allowlist` و `closed`.
-قيم الاعتماد المسموحة هي `none` و `required`. وملف تعريف القناة لا
+قيم الاعتماد المسموحة هي `none` و `required`. والدائرة تحدد من يستخدم
+الوكيل:
+
+- `open`: كل من كتب، إلا من في قائمة الحجب. ويجوز لصف دائرة أن يضيف حدا
+  يوميا لكل شخص.
+- `allowlist`: الأشخاص ووسوم الأشخاص الذين يسميهم صف دائرة فقط. وبلا صف
+  لا تقبل أحدا.
+- `closed`: مثلها، ويجوز أيضا لعضو في الجهة أن يستخدمها إذا سمح الصف
+  بالأعضاء. ومن كتب على الشبكة ليس عضوا، فبلا صف لا تجيب أحدا ممن كتب.
+
+ملف التعريف لا يستطيع أن يسرد أشخاصا، فالجهة الجديدة التي تطبّق ملفا بدائرة
+`allowlist` أو `closed` لا تستطيع الرد أبدا. وفحص الوحدة يرفض مثل هذا الملف
+حين يربط `ACTION_METHODS` ردا (`in_reply_to` أو `person` أو `conversation`)،
+ويسمي `governor.circuit.default`. والجهة التي تريد دائرة أضيق تحفظ `Circuit`
+بالنداء `runtime.governor.save_circuit(ctx, circuit)`
+(من `kazmax.modules.governor.ports`: `Circuit` و `CircuitId` و `CircuitMode`
+و `UseKind`؛ صف لكل حساب متصل ولكل استخدام)، ثم تضبط الوضع. وإضافة وحدة لا
+تغير أبدا إعداد دائرة ضبطته الجهة من قبل. و `governor.public_approval` يشمل
+الردود العلنية فقط. ولا يلزم شخصا باعتماد رسالة خاصة: امنح ذلك التدفق
+`approval=FlowApproval.POLICY` حين يجب أن يعتمدها شخص. وملف تعريف القناة لا
 يضبطهما: القناة ترسل البطاقات وفق إعدادات حاكم الجهة، التي يضبطها ملف
 شبكتها أو الجهة نفسها. ملف تعريف لا يشغّل شيئا
 يُرفض. عنوان التواصل المراقب مدخل، `place.contact.email`، معلن
@@ -1057,12 +1103,28 @@ if __name__ == "guide_example":
 `maximum` إن لم يكن له حد أدنى). ما زال `for_check` يستطيع تقديم مفاتيح
 أخرى، مثل محاك.
 
+**`for_check`.** `@classmethod` اختيارية على المحول ترجع قاموسا بمفاتيح
+الإعداد التي تحتاجها وحدتك وحدها، مثل
+`{"place.simulator": PlaceSimulator()}`. الفحص يقدم مسبقا `http` (عميل لا
+يفتح مقبسا ويجيب بالحالة 200)، و `base_url` (`http://127.0.0.1`)، و
+`allow_private` (true)، و `now` (1700000000)، و `timeout_s` (10.0)، و
+`settings` (القارئ البديل). ولا يستبدل أيا منها بما تقدمه. ويضع الفحص مفاتيح
+`for_check` لكل وحدة مثبتة في خريطة واحدة، والأول يغلب، فابدأ مفاتيحك
+ببادئة وحدتك. و `build_runtime` لا ينادي `for_check`: عند التشغيل تأتي
+مفاتيح محولك من `module_config`.
+
 **مرجع رمز الوصول.** الحساب المتصل لا يحمل رمزا؛ الشبكة تحفظ الرموز في
 الخزنة. جدول وحدتك الخاص، بمفتاح الحساب، يحمل مرجع `secret://<uuid>`.
 المحوّل يُبنى بخريطة الإعداد: `SecretStorePort` تحت المفتاح الذي يستخدمه
 التركيب (`secrets` في إثبات وقت التشغيل) و `HttpClientPort` تحت `http`.
 وجدولك الخاص يُقرأ عبر `DatabasePort` تحت المفتاح `database`. حلّل المرجع، ثم `await store.resolve(ctx, ref)`، ثم ناد `reveal` على القيمة.
 أرسل النص في الرأس فقط.
+
+ثلاثة أسماء متشابهة. `store.resolve(ctx, ref)` هي الطريقة الوحيدة التي يقرأ
+بها المحول سرا؛ ليس للمخزن `reveal`. و `value.reveal()` طريقة على
+`SecretValue` التي ترجعها `resolve`. أما `reveal_connection(ref)` فليست من
+مخزن الأسرار: هي للكائن الصغير الذي يقرأ منه محول قاعدة البيانات نص اتصاله،
+قبل أن توجد قاعدة بيانات تحمل خزنة. والمحول لا يناديها أبدا.
 
 **ماذا ترجع `HttpClientPort.request`.** `OutboundResponse`: `status` (عدد
 صحيح)، و `headers`، و `body` (بايتات)، و `peer_ip`، و `elapsed_ms`. اقرأ
@@ -1894,7 +1956,18 @@ await runtime.stop()           # لا يبقى شيء مفتوحا أو محجو
 
 `http` افتراضيا عميل HTTP المثبت، و`registry` سجل محولات مبني من الوحدات.
 `clock` و`allow_private` و`lease_s` هي ساعة العامل وعلم العناوين المحلية
-للمحولات ومدة حجز المهمة. تمرير `registry` يتيح ضبط محول قبل بناء زمن التشغيل.
+للمحولات ومدة حجز المهمة.
+
+`module_config` إعدادات كل محول الخاصة: `endpoint` و `base_url` و `secret`
+و `now` و `http`، وكل ما يقرؤه محولك غيرها. مفاتيحه معرّف وحدة أو معرّف شبكة
+أو قناة، مثل `"channel.telegram"`؛ ومعرّف المحول يغلب معرّف الوحدة. وعنوان
+المضيف الحقيقي للمنصة يوضع هناك، باسم `base_url` (أو المفتاح الذي يقرؤه
+محولك). يحصل المحول على الإعدادات المشتركة (`database` و `http` و `secrets`
+و `allow_private` و `settings`) وعلى مدخلاته هو فقط، فلا يصل سر وحدة إلى
+أخرى أبدا. والمفتاح الذي لا يسمي وحدة أو محولا مثبتا يُرفض، ولا يمكن
+استبدال `settings`. و `build_registry(modules, registries, config,
+module_config=...)` يأخذ الخريطة نفسها. وتمرير `registry` مبني هو الطريقة
+الأخرى لضبط محول؛ أعط هذا أو ذاك، لا الاثنين.
 
 أنت تملك قاعدة البيانات وعميل HTTP والسجلات التي تمررها: أغلقها عندما تنتهي.
 وزمن التشغيل لا يملك إلا مهمة العامل، و`stop` ينهيها.
@@ -1952,6 +2025,302 @@ async def demo(
 الخاصتين بالمؤسسة: في الاختبار نص إعدادات الملف، ومع قاعدة بيانات معاملتها.
 والإرسال الموصل يستخدم محول الاتصال، بالعنوان من إعدادات ذلك المحول؛
 والاختبارات تمرر عنوان الحلقة المحلية.
+
+### من قاعدة بيانات فارغة إلى رد واحد معتمد
+
+السكربت أدناه هو الطريق كله من Postgres فارغة إلى رد واحد اعتمده شخص. وهو
+محفوظ في [scripts/first_reply.py](../scripts/first_reply.py)، ويشغّله
+`tests/test_empty_to_reply.py` كما هو مطبوع تماما. يحتاج إلى حزمة `kazmax`
+المثبتة وإلى Postgres فيها pgvector. ويستخدم `x.network` المدمجة بمحاكيها في
+الذاكرة، وقناة Telegram المدمجة أمام بديل على 127.0.0.1، وبديلا لنموذج محلي.
+
+ضع نص اتصال المالك في ملف، بصيغة الكلمات المفتاحية
+(`host=... port=... dbname=... user=... password=...`)، ثم شغّل
+`python first_reply.py owner.dsn`. يطبع ثلاثة أسطر: `linked` و
+`card sent; nothing published yet` و `replied: A made-up answer.`
+
+ما تفعله الخطوات، وما تغيره في تثبيت حقيقي:
+
+1. `kazmax.start` يطبق ترحيلات كل وحدة مثبتة ويثبت القواعد. شغّله بصفة مالك
+   قاعدة البيانات.
+2. يتصل وقت التشغيل بدور ليس مستخدما فائقا وليس له `bypassrls`: أمن الصفوف لا
+   يسري على المالك.
+3. **SQL خام مؤقت.** لا يوجد بعد استدعاء علني ينشئ جهة أو مساحة عمل أو
+   مستخدما أو عضوا أو دورا أو منحة دور. لا تبنِ على هذه العبارات: ستزول حين
+   تُوصَل مخازن الجهات والهوية.
+4. `apply_profile` يشغّل الوحدات والخيارات. لإضافة وحدتك إلى جهة لها ملف
+   تعريف ناد `add_module`.
+5. `BuiltinVault.put` يختم السر في قاعدة البيانات بالمفتاح الذي في ملف المفتاح
+   الرئيسي (32 بايتا عشوائيا). احتفظ بذلك الملف وانسخه احتياطيا، ولا تضعه أبدا
+   في قاعدة البيانات ولا في المستودع. والسكربت ينشئ ملفا جديدا في مجلد مؤقت
+   لأن قاعدة بياناته تُرمى معه. ونص اتصال قاعدة البيانات لا يُقرأ من الخزنة:
+   صنفك أنت يجيب `reveal_connection`.
+6. `build_runtime` يبني وقت التشغيل. `module_config` يعطي كل محول إعداداته
+   الخاصة: ضع هناك مضيف المنصة الحقيقي.
+7. `runtime.connections.create_connection` يحفظ اتصال الموظفين ويرجع مفتاح
+   خطاف الويب مرة واحدة. `desk.issue_code` يعطي العضو رمزا؛ يرسل العضو
+   `/link <code>` إلى البوت، و `runtime.channels.receive_webhook` يستلم تلك
+   الرسالة وكل ضغطة زر بعدها.
+8. `start_connect` و `finish_connect` يحفظان حساب الشبكة.
+   و `runtime.flow.create` يحفظ تدفقا واحدا.
+9. `runtime.start()` يشغّل العامل الوحيد. تدخل رسالة، فيكتب التدفق مسودة،
+   ويطلب الحاكم الاعتماد، وتذهب البطاقة إلى المراجع. لم يُنشر شيء بعد.
+10. ضغطة واحدة، فينشر العامل الرد.
+
+لشبكتك أنت، استبدل أسطر `x.network`: أعط محولك محاكيه في إعداداته، واربط
+حسابه، واستقبل عبر `runtime.host.poll` أو `runtime.host.webhook` بدل خدمة
+الإشارات.
+
+```python script
+"""From an empty database to one approved reply.
+
+Run it as:  python first_reply.py owner.dsn
+
+``owner.dsn`` is a file that holds one libpq connection string in keyword form
+(``host=... port=... dbname=... user=... password=...``) for the owner of an
+empty Postgres database that has pgvector. The network, the chat app and the
+model are simulators on this machine. Nothing leaves it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import secrets
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from uuid import uuid4
+
+from kazmax import start
+from kazmax.composition import RuntimeNeeds, build_runtime
+from kazmax.kernel.context import Actor, ActorKind, Context
+from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
+from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazmax.modules.models.adapters.ollama import OllamaProvider
+from kazmax.modules.networks.x.adapters.simulator import FakeX
+from kazmax.modules.networks.x.ports import XPostRef
+from kazmax.modules.networks.x.services.mentions import XMentionService
+from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazmax.modules.security.adapters.vault import BuiltinVault
+from kazmax.modules.security.ports import SecretValue
+from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+
+HOOK_SECRET = "made-up-webhook-secret"
+BOT_TOKEN = "made-up-bot-token"
+REVIEWER = 4242
+
+
+class Connections:
+    """Where the database connection strings are kept. Replace it with yours."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    async def reveal_connection(self, ref: str) -> str:
+        return self.values[ref]
+
+
+class Stand(BaseHTTPRequestHandler):
+    """The chat app and the local model, on 127.0.0.1."""
+
+    cards: list[dict] = []
+
+    def do_POST(self) -> None:  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/chat":
+            answer = {"message": {"role": "assistant", "content": "A made-up answer."},
+                      "done": True}
+        else:
+            Stand.cards.append(body)
+            answer = {"ok": True, "result": {"message_id": len(Stand.cards)}}
+        data = json.dumps(answer).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, fmt: str, *args: object) -> None:
+        del fmt, args
+
+
+def chat_update(number: int, **payload: object) -> tuple[dict[str, str], bytes]:
+    """One signed update from the chat app."""
+    headers = {"x-telegram-bot-api-secret-token": HOOK_SECRET}
+    return headers, json.dumps({"update_id": number, **payload}).encode()
+
+
+async def until(found):
+    """Wait, at most thirty seconds, for *found* to answer."""
+    for _ in range(300):
+        value = found()
+        if value:
+            return value
+        await asyncio.sleep(0.1)
+    raise TimeoutError("The approval card did not arrive.")
+
+
+async def main(owner: str, key_file: Path) -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Stand)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    stand = f"http://127.0.0.1:{server.server_address[1]}"
+
+    # 1. The database: migrations and rules, as the owner.
+    connections = Connections()
+    connections.values["secret://owner"] = owner
+    migrator = PostgresMigrator({"dsn_ref": "secret://owner", "secrets": connections})
+    started = await start(migrator, migrator)
+
+    # 2. The role the runtime uses. Row security holds only for a role like this.
+    password = secrets.token_hex(16)
+    exists = await migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'")
+    change = "alter" if exists == "1" else "create"
+    for statement in (
+        f"{change} role kazmax_app login password '{password}' nosuperuser nobypassrls",
+        "grant usage on schema public to kazmax_app",
+        "grant select, insert, update, delete on all tables in schema public to kazmax_app",
+        "grant execute on all functions in schema public to kazmax_app",
+    ):
+        await migrator.execute(statement)
+    connections.values["secret://app"] = f"{owner} user=kazmax_app password={password}"
+    database = PostgresDatabase({"dsn_ref": "secret://app", "secrets": connections})
+
+    # 3. TEMPORARY, raw SQL: no public call writes these rows yet.
+    tenant, workspace, user, member, role = (uuid4() for _ in range(5))
+    for statement in (
+        "insert into tenants (id, slug, name_en, name_ar, kind) values "
+        f"('{tenant}', 'made-up', 'Made Up Co', 'شركة وهمية', 'company')",
+        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+        f"('{workspace}', '{tenant}', 'main', 'Main', 'الرئيسي')",
+        "insert into users (id, email, email_folded) values "
+        f"('{user}', 'reviewer@example.test', 'reviewer@example.test')",
+        "insert into members (id, tenant_id, user_id, status) values "
+        f"('{member}', '{tenant}', '{user}', 'active')",
+        "insert into roles (id, tenant_id, key, name_en, name_ar) values "
+        f"('{role}', '{tenant}', 'reviewer', 'Reviewer', 'المراجع')",
+        "insert into role_permissions (id, tenant_id, role_id, permission) values "
+        f"('{uuid4()}', '{tenant}', '{role}', 'approval.decide')",
+        "insert into member_roles (id, tenant_id, member_id, role_id) values "
+        f"('{uuid4()}', '{tenant}', '{member}', '{role}')",
+    ):
+        await migrator.execute(statement)
+
+    # 4. The organisation's profile: which modules and options are on.
+    profiles = load_registered(started.modules)
+    written: list[str] = []
+    apply_profile(
+        profiles["profiles.company"], profiles, started.modules, started.registries,
+        str(tenant), written.append,
+    )
+    await migrator.execute(written[0])
+    ctx = Context(
+        tenant_id=TenantId(tenant), actor=Actor(ActorKind.SYSTEM, uuid4()),
+        trace_id="first-reply", workspace_id=WorkspaceId(workspace),
+    )
+
+    # 5. Secrets, sealed in the database under a key that stays in a local file.
+    key_file.write_bytes(secrets.token_bytes(32))
+    vault = BuiltinVault({"database": database, "master_key_path": str(key_file)})
+    bot = await vault.put(ctx, "chat-bot-token", SecretValue(BOT_TOKEN), purpose="channel")
+    hook = await vault.put(ctx, "chat-webhook", SecretValue(HOOK_SECRET), purpose="channel")
+
+    # 6. The runtime, and each adapter's own configuration. A real deployment
+    #    puts the platform's host here, such as https://api.telegram.org.
+    http = PinnedHttpClient()
+    api = FakeX()
+    runtime = build_runtime(RuntimeNeeds(
+        database=database, registries=started.registries, modules=started.modules,
+        secrets=vault, http=http, allow_private=True, idle_s=0.2,
+        models=OllamaProvider({"base_url": stand, "model": "local", "http": http}),
+        module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
+    ))
+    network = runtime.registry.network("x.network")
+    network.config.update({
+        "store": runtime.store, "journal": runtime.journal, "flows": runtime.flows,
+    })
+
+    # 7. The staff connection, and the reviewer linked through it.
+    connection = await runtime.connections.create_connection(ctx, ChannelConnection(
+        id=ChannelConnectionId(new_id()), kind="channel.telegram", name="staff",
+        adapter="channel.telegram", enabled=True,
+        secret_refs={"bot_token": bot.uri(), "webhook_secret": hook.uri()},
+    ))
+    webhook_key = connection.settings["webhook_key"]  # shown once: put it in the webhook URL
+    desk = await runtime.directory.desk_for(ctx)
+    code = await desk.issue_code(ctx, member)
+    person = {"id": REVIEWER, "is_bot": False, "first_name": "Reviewer"}
+    room = {"id": REVIEWER, "type": "private"}
+    await runtime.channels.receive_webhook(webhook_key, *_split(chat_update(1, message={
+        "message_id": 1, "date": 0, "chat": room, "from": person, "text": f"/link {code}",
+    })))
+    print("linked")
+
+    # 8. The network account and one flow.
+    await api.sim_seed_account(ctx, "madeup")
+    begun = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
+    account = await network.finish_connect(ctx, begun.state, "made-up-code")
+    await runtime.flow.create(ctx, Flow(
+        id=FlowId(new_id()), name="Answer people", status=FlowStatus.ACTIVE,
+        trigger_id="flows.interaction", action_id="flows.answer",
+        approval=FlowApproval.AUTOMATIC, network_id="x.network",
+    ))
+
+    # 9. Start the worker. One message in: the flow drafts, the governor asks,
+    #    and a card goes to the reviewer.
+    await runtime.start()
+    post = await api.sim_inject_post(ctx, "sam", "A made-up post.")
+    await api.sim_inject_mention(
+        ctx, account.id, "nina", "Please help, @madeup.", in_reply_to=XPostRef(str(post.id)))
+    mentions = XMentionService(api, None, None, None, None, None, None, runtime.store)
+    await mentions.poll(ctx, account.id)
+
+    def approve_button() -> str | None:
+        return next((
+            button["callback_data"]
+            for card in Stand.cards if "reply_markup" in card
+            for row in card["reply_markup"]["inline_keyboard"]
+            for button in row if button["callback_data"].startswith("approve:")
+        ), None)
+
+    press = await until(approve_button)
+    assert await api.sim_published(ctx, account.id) == (), "sent before a person approved"
+    print("card sent; nothing published yet")
+
+    # 10. One press, one reply.
+    await runtime.channels.receive_webhook(webhook_key, *_split(chat_update(2, callback_query={
+        "id": "made-up-press", "from": person, "data": press,
+        "message": {"message_id": 2, "chat": room, "date": 0},
+    })))
+    for _ in range(300):
+        published = await api.sim_published(ctx, account.id)
+        if published:
+            break
+        await asyncio.sleep(0.1)
+    await runtime.stop()
+    assert len(published) == 1, published
+    print(f"replied: {published[0].text}")
+    server.shutdown()
+
+
+def _split(update: tuple[dict[str, str], bytes]) -> tuple[dict[str, str], dict[str, str], bytes]:
+    """receive_webhook takes the headers, the query and the body."""
+    headers, body = update
+    return headers, {}, body
+
+
+if __name__ == "__main__":
+    factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    with tempfile.TemporaryDirectory() as folder:
+        asyncio.run(
+            main(Path(sys.argv[1]).read_text(encoding="utf-8").strip(), Path(folder) / "master.key"),
+            loop_factory=factory,
+        )
+```
 
 ## 6. النشر والإصدارات والعقود المجمدة
 

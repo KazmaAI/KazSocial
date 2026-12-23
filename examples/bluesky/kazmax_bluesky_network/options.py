@@ -109,4 +109,7 @@ OPTIONS = (
         "يبقى دخول كلمة مرور التطبيق متوقفا", f"{_KINDS}:HELD"),
     Option("bluesky.table.notes", _AREA, B("Stored notes", "ملاحظات مخزنة"),
            "table:bluesky_notes"),
+    Option("bluesky.table.rate_counts", _AREA, B("Rate-limit counts", "عدادات حدود المعدل"),
+           "table:bluesky_rate_counts",
+           notes="Per account and window, shared by every process."),
 )

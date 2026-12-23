@@ -5,7 +5,11 @@ title_ar = "مكان"
 
 # Naming the module turns on the modules it requires.
 # A network profile sets the governor circuit and the public approval.
-# The starter uses the closed circuit and required approval.
+# The circuit says who may use the agent. A profile cannot list people, so
+# "closed" or "allowlist" here would answer nobody, and the module check
+# refuses it. "open" answers anyone who wrote and is not blocklisted, and every
+# public answer still waits for a person. An organisation that wants a smaller
+# circle lists its people first, then sets "allowlist" or "closed".
 # The path needs the flow engine, the agent that drafts, a staff channel and a
 # model. A local model is on; an outside one is not.
 modules = ["place.network", "governor", "flows", "agent", "channels", "models"]
@@ -25,7 +29,13 @@ inputs = ["place.contact.email"]
 
 [settings]
 "governor.public_approval" = "required"
-"governor.circuit.default" = "closed"
+"governor.private_approval" = "required"
+"governor.circuit.default" = "open"
+
+[[notices]]
+en = "The circuit is open: anyone who writes and is not blocklisted can get an answer, after a person approves it. Set governor.circuit.default to allowlist or closed only after you list the people it admits."
+ar = "الدائرة مفتوحة: كل من يكتب وليس في قائمة الحجب يمكن أن يتلقى ردا، بعد أن يعتمده شخص. لا تضبط governor.circuit.default على allowlist أو closed إلا بعد أن تسمّي من تقبلهم."
+source = "https://example.com/network-terms"
 
 [[notices]]
 en = "Read the network's current terms before you turn a public action on. Read on 17 December 2026. Replace this page with the platform's, and confirm it yourself."
