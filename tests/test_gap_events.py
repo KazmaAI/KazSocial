@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -29,6 +30,8 @@ from kazmax.modules.conversations.ports import (
     PublicationState,
     Visibility,
 )
+from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazmax.modules.runtime.services.host import Host
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
 
 
@@ -301,5 +304,193 @@ def test_after_an_opt_out_no_private_message_is_sent(ready) -> None:  # noqa: F8
         with pytest.raises(PolicyRefused):
             await private._send(world)
         assert world.sender.sent == []
+
+    run(body())
+
+
+# -- E: an edited message ------------------------------------------------------
+
+
+def _edit(external: str, text: str, *, at=None, **more):
+    return inbound._message(
+        external, text=text, edited_at=at or datetime.now(timezone.utc), **more)
+
+
+async def _words(ready, world, external: str) -> str:
+    return await ready.migrator.fetch_text(
+        "select i.text || '|' || i.revision::text || '|' || w.status from conv_interactions i "
+        "join conv_intake_work w on w.interaction_id = i.id "
+        f"where i.account_id = '{world.account.id}' and i.external_id = '{external}'")
+
+
+def test_an_edit_replaces_the_words_and_queues_the_message_again(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await inbound._deliver(world, inbound._message("m1", text="old words"))
+        await inbound._drain(world)
+        assert await _words(ready, world, "m1") == "old words|0|done"
+        first = datetime.now(timezone.utc)
+        await inbound._deliver(world, _edit("m1", "new words", at=first))
+        assert await _words(ready, world, "m1") == "new words|1|pending"
+        await inbound._drain(world)
+        assert len(world.flows.ran) == 2
+        # The same edit again, an older one and one by another person change nothing.
+        for item in (
+            _edit("m1", "new words", at=first),
+            _edit("m1", "older words", at=first - timedelta(seconds=5)),
+            _edit("m1", "not theirs", person="p9"),
+        ):
+            await inbound._deliver(world, item)
+            assert await _words(ready, world, "m1") == "new words|1|done"
+        # A later edit of the same words answers nothing again.
+        await inbound._deliver(world, _edit("m1", "new words"))
+        assert await _words(ready, world, "m1") == "new words|1|done"
+
+    run(body())
+
+
+def test_an_edit_of_an_unknown_message_is_a_new_message(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await inbound._deliver(world, _edit("m2", "final words"))
+        assert await _words(ready, world, "m2") == "final words|0|pending"
+        # The original arriving late does not bring the old words back.
+        await inbound._deliver(world, inbound._message("m2", text="first words"))
+        assert await _words(ready, world, "m2") == "final words|0|pending"
+
+    run(body())
+
+
+def test_an_edit_while_the_work_is_claimed_runs_it_again_afterwards(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await inbound._deliver(world, inbound._message("m3", text="old words"))
+        claim = await world.store.claim_intake_work(world.ctx, world.account.id, ())
+        await inbound._deliver(world, _edit("m3", "new words"))
+        assert await _words(ready, world, "m3") == "new words|1|claimed"
+        assert await world.store.claim_intake_work(world.ctx, world.account.id, ()) is None
+        assert await world.store.finish_intake_work(world.ctx, claim)
+        assert await _words(ready, world, "m3") == "new words|1|pending"
+        claim = await world.store.claim_intake_work(world.ctx, world.account.id, ())
+        assert await world.store.finish_intake_work(world.ctx, claim)
+        assert await _words(ready, world, "m3") == "new words|1|done"
+
+    run(body())
+
+
+def test_an_edit_not_taken_in_keeps_no_words(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await _world(ready)
+        await inbound._deliver(world, inbound._message("m4", text="old words"))
+        await ready.migrator.execute(
+            f"update conv_accounts set status = 'disconnected' where id = '{world.account.id}'")
+        await inbound._deliver(world, _edit("m4", "new words"))
+        assert await _words(ready, world, "m4") == "|1|cancelled"
+
+    run(body())
+
+
+async def _edit_in(world, text: str) -> None:
+    """The person edits the message of a matrix world."""
+    store = world.flows._conversations
+    original = await store.get_interaction(world.ctx, world.interaction.id)
+    now = datetime.now(timezone.utc)
+    await store.advance_intake(world.ctx, IntakeCursor(
+        id=new_id(), account_id=original.account_id, stream="gap",
+        receive_via=IntakeReceive.POLLING,
+    ), (replace(
+        original, id=InteractionId(new_id()), text=text, edited_at=now, received_at=now,
+        text_expires_at=None if original.visibility is Visibility.PUBLIC
+        else now + timedelta(days=1),
+    ),))
+
+
+@pytest.mark.parametrize("name", ["public-reply", "private-reply"])
+def test_an_edit_supersedes_a_waiting_approval_and_answers_again(ready, name) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await private._asking_world(ready, name, f"gap-edit-{name}")
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        old = await private._run_of(world)
+        (request,) = world.desk.requests
+        await repair._matrix_approve(world, request)
+        await _edit_in(world, "Other words.")
+        # Approved, but for words that are gone: never sent.
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == []
+        assert await ready.migrator.fetch_text(
+            "select state || '|' || (superseded_at is not null)::text from conv_drafts "
+            f"where id = '{world.draft_id}'") == "discarded|true"
+        assert (await private._run_of(world)).status.value == "refused"
+        assert len(await private._told(world, old.id)) == 1
+        with pytest.raises(PolicyRefused):
+            await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        # The new words are drafted, approved and sent once.
+        await repair._route_automatic(
+            world, "flows.send_private" if name == "private-reply" else "flows.answer")
+        (_first, second) = world.desk.requests
+        world.label += "-again"
+        await repair._matrix_approve(world, second)
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["A drafted reply."]
+
+    run(body())
+
+
+def test_an_edit_while_the_draft_is_written_sends_nothing_from_it(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await private._sending_world(ready, False, "gap-edit-racing")
+        drafting = world.flows._drafting
+
+        class _Edits:
+            async def draft_reply(self, ctx, request):
+                world.flows._drafting = drafting
+                await _edit_in(world, "Other words.")
+                return await drafting.draft_reply(ctx, request)
+
+        world.flows._drafting = _Edits()
+        await repair._route_automatic(world, "flows.answer")
+        assert world.sender.sent == []
+        # The refused answer holds nothing: the new words are answered.
+        await world.flows.run(world.ctx, world.interaction.id)
+        assert world.sender.sent == ["A drafted reply."]
+
+    run(body())
+
+
+def test_an_edit_of_an_answered_message_gets_no_second_reply(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await private._sending_world(ready, False, "gap-edit-answered")
+        await repair._route_automatic(world, "flows.answer")
+        await _edit_in(world, "Other words.")
+        await world.flows.run(world.ctx, world.interaction.id)
+        assert world.sender.sent == ["A drafted reply."]
+
+    run(body())
+
+
+def test_the_worker_hands_an_edited_message_to_the_flows_again(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await private._asking_world(ready, "public-reply", "gap-edit-worker")
+        await world.flows._store.create_flow(world.ctx, Flow(
+            id=FlowId(new_id()), name="answer", status=FlowStatus.ACTIVE,
+            trigger_id="flows.interaction", action_id="flows.answer",
+            approval=FlowApproval.AUTOMATIC,
+        ))
+        host = Host(SimpleNamespace(), world.flows._conversations, world.flows)
+        await host.drain(world.ctx, world.account_id, budget_s=None)
+        assert len(world.desk.requests) == 1
+        await _edit_in(world, "Other words.")
+        await host.drain(world.ctx, world.account_id, budget_s=None)
+        assert len(world.desk.requests) == 2
+        # Claimed again with nothing changed, it starts nothing more.
+        await ready.migrator.execute(
+            "update conv_intake_work set status = 'pending' "
+            f"where interaction_id = '{world.interaction.id}'")
+        await host.drain(world.ctx, world.account_id, budget_s=None)
+        assert len(world.desk.requests) == 2
+        world.label += "-again"
+        await repair._matrix_approve(world, world.desk.requests[1])
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["A drafted reply."]
 
     run(body())

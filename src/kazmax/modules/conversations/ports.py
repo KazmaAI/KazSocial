@@ -348,6 +348,9 @@ class Interaction:
     language: str | None = None
     in_reply_to_external_id: str | None = None
     deleted_on_network_at: datetime | None = None
+    #: When the person last changed the words, and how many times.
+    edited_at: datetime | None = None
+    revision: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,6 +433,9 @@ class DraftVersion:
     #: Fields only one network has, such as a poll's choices.
     extras: Mapping[str, Any] = field(default_factory=dict)
     note: str = ""
+    #: The revision of the message's words it was written from. None: the draft's,
+    #: or the live one.
+    source_revision: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -735,6 +741,9 @@ class ReceivedInteraction:
     #: seals it; a token without an expiry is not kept.
     reply_token: str = field(default="", repr=False)
     reply_token_expires_at: datetime | None = None
+    #: Set when this reports that the person edited the message with this
+    #: ``external_id``: the time of the edit, with the new words in ``text``.
+    edited_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -992,7 +1001,8 @@ class ConversationStorePort(Port):
         """What must be honoured of messages that are otherwise not taken in.
 
         A private opt-out word marks its sender, as :meth:`advance_intake`
-        does. No message is stored.
+        does. An edit of a stored message clears the old words and supersedes
+        what was drafted for them. No message and no new word is stored.
         """
 
     @abstractmethod
@@ -1140,6 +1150,11 @@ class ConversationStorePort(Port):
         transaction, so a failed write moves no cursor. A block and an unblock
         take effect by the platform's time: the newer one wins, and a block
         wins a tie.
+
+        An interaction with ``edited_at`` whose ``external_id`` is stored
+        replaces the stored words, when the edit is newer than the last one and
+        by the same person: the drafts made for the old words are superseded
+        and the work runs again. One that is not stored is a new message.
 
         A private message that is an opt-out word (:func:`is_opt_out`, with the
         organisation's words) marks its sender ``never_reply`` in the same

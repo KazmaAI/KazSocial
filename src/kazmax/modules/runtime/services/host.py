@@ -19,7 +19,8 @@ from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.security.ports import SecretRef, SecretRefId, SecretValue
 from kazmax.modules.storage.ports import CouldNotTell, could_not_tell, tenant_active
 from kazmax.modules.conversations.ports import (
-    ConnectedAccountId, Conversation, ConversationId, EventEffect, IntakeCursor, IntakeReceive,
+    ConnectedAccountId, Conversation, ConversationId, DraftState, EventEffect, IntakeCursor,
+    IntakeReceive,
     Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId, PlatformEvent,
     SealedReplyToken, Visibility, reply_token_aad, verifying_with,
 )
@@ -386,10 +387,10 @@ class Host:
     async def _forget(self, ctx, account, adapter, received) -> None:
         """What is honoured of a delivery that is otherwise not taken in.
 
-        Deletions, blocks, failed sends, and the opt-out words of this
-        account's private messages.
+        Deletions, blocks, failed sends, the opt-out words of this account's
+        private messages, and that a message of this account was edited.
         """
-        kept, private = [], []
+        kept, said = [], []
         for item in received:
             effect = self._effect(adapter, item)
             if effect in (
@@ -398,13 +399,14 @@ class Host:
                 self._check_names(account, item)
                 kept.append(self._event(effect, item))
             elif (
-                effect is None and item.visibility is Visibility.PRIVATE
+                effect is None
+                and (item.visibility is Visibility.PRIVATE or item.edited_at is not None)
                 and item.external_account_id == account.external_id
                 and str(item.network) == str(account.network)
             ):
-                private.append(item)
-        if private:
-            await self._conversations.honour_reports(ctx, account.id, tuple(private))
+                said.append(item)
+        if said:
+            await self._conversations.honour_reports(ctx, account.id, tuple(said))
         if kept:
             await self._conversations.apply_events(ctx, account.id, tuple(kept))
 
@@ -439,6 +441,7 @@ class Host:
                 visibility=item.visibility, occurred_at=item.occurred_at, received_at=now,
                 person_id=person_id, conversation_id=conversation_id, text=item.text,
                 language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
+                edited_at=item.edited_at,
             ))
         tokens = await self._sealed_tokens(ctx, adapter, zip(received, stored))
         cursor_id = new_id() if previous is None else previous.id
@@ -653,8 +656,18 @@ class Host:
                 raise KillSwitchEngaged("suspended")
             return False
         lookup = getattr(self._flows, "_runs_for_interaction", None)
-        if lookup is not None and await lookup(ctx, interaction_id):
-            return False
+        if lookup is not None:
+            runs = await lookup(ctx, interaction_id)
+            if runs and getattr(item, "revision", 0):
+                # Edited since: only a run for the words as they are now stops
+                # another. ``run`` itself refuses a second reply.
+                runs = [
+                    run for run in runs if run.draft_id is not None and (
+                        await self._conversations.get_draft(ctx, run.draft_id)
+                    ).state is not DraftState.DISCARDED
+                ]
+            if runs:
+                return False
         if item.person_id is not None:
             person = await self._conversations.get_person(ctx, item.person_id)
             if person.restricted or "never_reply" in person.tags or (

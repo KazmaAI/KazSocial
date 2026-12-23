@@ -47,3 +47,44 @@ Not done: there is no screen, permission check or audit entry for changing the
 organisation's words (the store call is the only way), and the x floor on
 outgoing text reads the built-in words only. Nothing lifts an opt-out; no
 opt-in rule for it exists in the code.
+
+## E. Edited messages
+
+Was wrong: no event could say it. An adapter had to report a deletion and a
+new message.
+
+Holds now:
+
+- `ReceivedInteraction.edited_at` reports an edit of the message with that
+  `external_id`. The stored words are replaced and `revision` goes up.
+- Every draft for the old words is superseded: discarded, never sent. A
+  pending or approved, unclaimed approval is superseded, the waiting run is
+  refused and its answer slot freed, and staff are told. The handoff reads it
+  too (`kazmax_dispatch_revoked`: `edited`). A draft written from the old words
+  after the edit arrived is superseded as it is stored.
+- The work is queued again; work already claimed runs again when its claim
+  ends. A message already answered (a run done or unknown) gets no second
+  reply. A send for edited words has its own journal key (`:e<revision>`).
+- An edit of an unknown message is a new message. An older edit, one by
+  another person and one of a deleted message change nothing.
+- An edit not taken in (account or module off) clears the words and the
+  answers, and stores no new words.
+- Migrations: conversations `0024`, flows `0012`, governor `0023` (one trigger
+  in the governor's module, for its own table).
+
+Not done:
+
+- An old private message past the time its words may be kept is cleared and
+  not answered again.
+- A send already handed to the platform when the edit arrives goes out.
+- If the edit arrives between the draft and the request for approval, that
+  attempt ends with a database error in the log and the work runs again.
+- A send that was refused for an edit frees the answer slot as any refused
+  send does; a draft made by a staff member for the old words is superseded
+  too.
+
+The revision a text was written from is stored on the draft version
+(`DraftVersion.source_revision`), not on `Draft`: the record gate cannot read
+columns added to `conv_drafts` after `0011` (its column reader stops at the
+first comma inside that file's check list). `conv_drafts.superseded_at` is
+read by the database and, in the flows, as the draft's `discarded` state.
