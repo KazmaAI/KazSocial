@@ -680,7 +680,7 @@ def test_a_token_is_erased_with_its_message_or_person(ready) -> None:
             f"where account_id = '{world.account.id}' and external_user_id = 'p4'")
         for external in ("deleted", "erased", "opted", "removed"):
             assert await _row(ready, world, external) == "erased|false", external
-            assert (await _take(ready, world, external)).state is ReplyTokenState.NONE
+            assert (await _take(ready, world, external)).state is ReplyTokenState.ERASED
         # Deleted before it arrived: the token is never stored.
         await _deliver(world, _unsend("first"))
         await _deliver(world, _with_token("first"))
