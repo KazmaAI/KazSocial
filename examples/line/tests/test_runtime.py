@@ -262,16 +262,9 @@ class World:
         await self.runtime.host.webhook(self.ctx, target.id, headers, sent)
 
     async def stored(self, external_id: str, account: str = "one"):
-        """The stored interaction, or None. The store has no public lookup by platform id."""
-        async def work(session):
-            return await session.fetch_all(
-                "select id from conv_interactions where account_id = %s and external_id = %s",
-                (self.accounts[account].id, external_id))
-
-        rows = await self.database.transaction(self.ctx, work)
-        if not rows:
-            return None
-        return await self.runtime.store.get_interaction(self.ctx, rows[0]["id"])
+        """The stored interaction, or None."""
+        return await self.runtime.store.interaction_by_external_id(
+            self.ctx, self.accounts[account].id, external_id)
 
     async def message(self, number: int, user: str, account: str = "one", age_s: float = 0):
         """Deliver one text message and return the stored interaction."""

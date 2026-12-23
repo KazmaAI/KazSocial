@@ -78,9 +78,13 @@ limit.
   both are its transaction" and show `async def query`. `add_module` is not
   async and calls `query(sql).strip()`, so an async `query` fails. Read the two
   texts first and pass a plain function (`World.build`).
-- **B. There is no public way to find a message by the platform's id.**
-  `ConversationStorePort.interactions` raises `NotWired` on Postgres. The test
-  selects the id with SQL to check what was stored.
+- **B. There was no public way to find a message by the platform's id.**
+  Repaired: `ConversationStorePort.interactions` is wired on Postgres (pages of
+  at most 200, newest first by the platform's time, migration
+  `0018_interaction_listing`) and the port has `interaction_by_external_id`.
+  Both clear words whose time has passed before returning them. The in-memory
+  store stays a stub. The path test uses the new method, no SQL. Neither
+  method is in the guides' generated contract tables.
 - **C. The module check reads SQL comments.** A migration whose comment holds
   the word `text` is taken to keep content, and `no_sql_trigger` and
   `no_on_network_deletion` are reported. Reword the comment.

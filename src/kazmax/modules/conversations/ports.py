@@ -933,7 +933,19 @@ class ConversationStorePort(Port):
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
         kinds: frozenset[str],
     ) -> PageOf[Interaction]:
-        """Interactions of *account_id*, newest first; all kinds when *kinds* is empty."""
+        """Interactions of *account_id*, newest first; all kinds when *kinds* is empty.
+
+        Words that were erased, or whose time has passed, are never returned.
+        """
+
+    @abstractmethod
+    async def interaction_by_external_id(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> Interaction | None:
+        """The interaction of *account_id* with the platform's id, or none.
+
+        Its words are returned under the same rule as :meth:`interactions`.
+        """
 
     @abstractmethod
     async def person_interactions(

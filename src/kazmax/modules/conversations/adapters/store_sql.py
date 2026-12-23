@@ -11,9 +11,11 @@ import json
 import logging
 from dataclasses import replace
 from datetime import datetime, timezone
+from uuid import UUID
 
 from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
+from kazmax.kernel.paging import PageOf
 from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.conversations.kinds import require_stored_action
 from kazmax.modules.conversations.ports import (
@@ -461,6 +463,75 @@ async def get_interaction(adapter, ctx, interaction_id: InteractionId) -> Intera
         if row is None:
             raise _missing("interaction")
         return _interaction(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+#: The most interactions one page holds, whatever the request asks for.
+_MOST_PER_PAGE = 200
+
+
+def _position(cursor: str) -> tuple[datetime, UUID]:
+    """Where the page after *cursor* starts."""
+    try:
+        at, found = cursor.split("|")
+        return datetime.fromisoformat(at), UUID(found)
+    except ValueError:
+        raise ConfigError("That page cursor is not one. مؤشر الصفحة غير صالح.") from None
+
+
+async def _read_interactions(session, ctx, ids: list) -> list[Interaction]:
+    """These interactions, each without words whose time has passed, newest first."""
+    if not ids:
+        return []
+    await session.execute(
+        "select kazmax_read_interaction_text(%s, found) from unnest(%s::uuid[]) as found",
+        (ctx.tenant_id, ids),
+    )
+    rows = await session.fetch_all(
+        "select * from conv_interactions where tenant_id = %s and id = any(%s) "
+        "order by occurred_at desc, id desc",
+        (ctx.tenant_id, ids),
+    )
+    return [_interaction(row) for row in rows]
+
+
+async def interactions(adapter, ctx, account_id, page, kinds: frozenset[str]):
+    size = max(1, min(int(page.limit), _MOST_PER_PAGE))
+    where = ["tenant_id = %s", "account_id = %s"]
+    values: list = [ctx.tenant_id, account_id]
+    if kinds:
+        where.append("kind = any(%s)")
+        values.append(sorted(kinds))
+    if page.cursor is not None:
+        where.append("(occurred_at, id) < (%s, %s)")
+        values.extend(_position(page.cursor))
+
+    async def work(session):
+        found = await session.fetch_all(
+            "select id from conv_interactions where " + " and ".join(where)
+            + " order by occurred_at desc, id desc limit %s",
+            (*values, size + 1),
+        )
+        return await _read_interactions(
+            session, ctx, [row["id"] for row in found[:size]]), len(found) > size
+
+    items, more = await _db(adapter).transaction(ctx, work)
+    after = f"{items[-1].occurred_at.isoformat()}|{items[-1].id}" if more and items else None
+    return PageOf(items=tuple(items), next_cursor=after)
+
+
+async def interaction_by_external_id(adapter, ctx, account_id, external_id: str):
+    external_id = _identifier(external_id)[0]
+
+    async def work(session):
+        found = await session.fetch_value(
+            "select id from conv_interactions "
+            "where tenant_id = %s and account_id = %s and external_id = %s",
+            (ctx.tenant_id, account_id, external_id),
+        )
+        items = await _read_interactions(session, ctx, [] if found is None else [found])
+        return items[0] if items else None
 
     return await _db(adapter).transaction(ctx, work)
 

@@ -117,7 +117,12 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def interactions(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, kinds: frozenset[str],
     ) -> PageOf[Interaction]:
-        self._not_wired()
+        return await store_sql.interactions(self, ctx, account_id, page, kinds)
+
+    async def interaction_by_external_id(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> Interaction | None:
+        return await store_sql.interaction_by_external_id(self, ctx, account_id, external_id)
 
     async def person_interactions(
         self, ctx: Context, person_id: NetworkPersonId, kinds: frozenset[str],

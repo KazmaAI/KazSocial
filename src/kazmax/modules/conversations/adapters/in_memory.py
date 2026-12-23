@@ -117,6 +117,11 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> PageOf[Interaction]:
         self._not_wired()
 
+    async def interaction_by_external_id(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> Interaction | None:
+        self._not_wired()
+
     async def person_interactions(
         self, ctx: Context, person_id: NetworkPersonId, kinds: frozenset[str],
     ) -> int:
