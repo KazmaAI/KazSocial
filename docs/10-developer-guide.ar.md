@@ -927,10 +927,15 @@ existing_modules=None, existing_options=None)`. `profiles` هو
 `kazmax_tenant_settings_json(<معرّف الجهة>)::text` و
 `kazmax_tenant_option_choices_json(<معرّف الجهة>)::text`. `write(sql)`
 يستلم العبارة؛ تشغيلها خطوتك. و `add_module` متزامنة: كلتا الدالتين دالة عادية لا `async`، وتنادي
-`query(sql).strip()`. ومع قاعدة بيانات افتح اتصال مالك قاعدة البيانات:
+`query(sql).strip()`. والملف الذي يعلن `inputs` يحتاج كل واحد منها في
+`supplied`، وإلا رُفض النداء. ملف بداية الشبكة يطلب `place.contact.email`
+(ببادئة نسختك مكان `place.`)، و `add_place` أدناه يمرره. ومع قاعدة بيانات افتح
+اتصال مالك قاعدة البيانات:
 
 ```python database
-def add_one(owner: str, tenant_id: str, module_id: str) -> None:
+def add_one(
+    owner: str, tenant_id: str, module_id: str, supplied: dict[str, object] | None = None,
+) -> None:
     """Add a module to an organisation that has a profile, as the database's owner."""
     import json
 
@@ -949,8 +954,13 @@ def add_one(owner: str, tenant_id: str, module_id: str) -> None:
 
         add_module(
             module_id, load_registered(modules), modules, registries_at_start(modules),
-            tenant_id, query, query=query,
+            tenant_id, query, query=query, supplied=supplied,
         )
+
+
+def add_place(owner: str, tenant_id: str) -> None:
+    """The network starter's profile asks for one value, a contact address."""
+    add_one(owner, tenant_id, "place.network", {"place.contact.email": "ops@example.com"})
 ```
 
 داخل وقت التشغيل يقرأ المحوّل جداوله ويكتبها بـ `database.read(ctx, work)` و

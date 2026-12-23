@@ -6,11 +6,15 @@ Made-up words only. The outside modules are built by the helpers of
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
 import test_outside_conformance as outside
+from test_owner_without_superuser import _OWNER, boss  # noqa: F401 - the fixture
+from test_start import run
 
 _ROOT = Path(__file__).resolve().parents[1]
 
@@ -505,3 +509,91 @@ def test_a_wrongly_typed_bluesky_row_is_no_item(field: str, value) -> None:
     }
     assert _readable(row) and _readable({**row, "kind": None})
     assert not _readable({**row, field: value})
+
+
+_GUIDES = ["10-developer-guide.md", "10-developer-guide.ar.md"]
+
+
+@pytest.mark.parametrize("guide", _GUIDES)
+def test_every_printed_retry_refusal_can_be_raised(guide: str) -> None:
+    """Each ``RefusedBeforeEffect(...)`` a guide quotes in a sentence runs as printed."""
+    from datetime import datetime, timezone
+
+    from kazmax.kernel.errors import RefusedBeforeEffect
+
+    text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
+    quoted = [
+        " ".join(item.split())
+        for item in re.findall(r"(?<!`)`(RefusedBeforeEffect\([^`]*\))`(?!`)", text)
+    ]
+    assert len(quoted) == 2, quoted
+    for call in quoted:
+        scope = {
+            "RefusedBeforeEffect": RefusedBeforeEffect,
+            "message": "Too many. كثير.", "when": datetime.now(timezone.utc),
+        }
+        found = eval(call, scope)  # noqa: S307 - the guide's own words
+        assert isinstance(found, RefusedBeforeEffect), call
+        assert str(found), call
+        if "could_not_tell" in call:
+            assert re.search("[A-Za-z]", str(found)) and re.search("[ء-ي]", str(found)), call
+
+
+@pytest.mark.parametrize("guide", _GUIDES)
+def test_the_printed_example_adds_the_network_starter(boss, guide: str, monkeypatch) -> None:  # noqa: F811
+    """``add_place``, as printed, turns the starter network on with its contact address."""
+    import sys
+
+    from kazmax import start
+    from kazmax.kernel import loader
+    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+    from kazmax.modules.tenancy.adapters.tenancy_postgres import PostgresTenantStore
+    from kazmax.modules.tenancy.ports import TenantKind, TenantRequest
+
+    starter = str(_ROOT / "templates" / "network")
+    monkeypatch.setattr(sys, "path", [*sys.path, starter])
+    plugin = loader.find_plugins([outside._Entry("place.network", "kazmax_place_network")])
+    everything = tuple(loader.find_builtin()) + plugin
+    monkeypatch.setattr(loader, "find_modules", lambda *args, **kwargs: everything)
+
+    text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
+    (block,) = re.findall(r"```python database\n(.*?)```", text, re.DOTALL)
+    scope: dict[str, object] = {"__name__": "guide_example"}
+    exec(block, scope)
+
+    async def ready() -> str:
+        migrator = PostgresMigrator({"dsn_ref": _OWNER, "secrets": boss.vault})
+        started = await start(migrator, migrator)
+        tenants = PostgresTenantStore({
+            "database": PostgresDatabase({"dsn_ref": _OWNER, "secrets": boss.vault}),
+        })
+        slug = "guide-" + uuid4().hex[:8]
+        tenant = await tenants.create_tenant(TenantRequest(
+            name="Guide Co", name_ar="شركة الدليل", slug=slug, kind=TenantKind.COMPANY,
+            owner_email=f"{slug}@boss.example.test",
+        ))
+        profiles = load_registered(started.modules)
+        written: list[str] = []
+        apply_profile(
+            profiles["profiles.company"], profiles, started.modules, started.registries,
+            str(tenant.id), written.append,
+        )
+        await migrator.execute(written[0])
+        return str(tenant.id)
+
+    tenant = run(ready())
+    scope["add_place"](boss.owner, tenant)
+
+    async def check() -> None:
+        import psycopg
+
+        async with await psycopg.AsyncConnection.connect(boss.owner) as conn:
+            await conn.execute("select set_config('kazmax.tenant_id', %s, false)", (tenant,))
+            row = await (await conn.execute(
+                "select enabled from profile_modules where module_id = 'place.network'")).fetchone()
+            assert row is not None and row[0] is True
+
+    run(check())
+    for name in [name for name in sys.modules if name.startswith("kazmax_place_network")]:
+        del sys.modules[name]

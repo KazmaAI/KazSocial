@@ -1014,11 +1014,16 @@ returns its text: the service asks for
 `kazmax_tenant_settings_json(<tenant id>)::text` and
 `kazmax_tenant_option_choices_json(<tenant id>)::text`. `write(sql)`
 receives the statement; running it is your step. `add_module` is synchronous:
-both are plain functions, not `async`, and it calls `query(sql).strip()`. With a
+both are plain functions, not `async`, and it calls `query(sql).strip()`. A
+profile that declares `inputs` needs each of them in `supplied`, or the call
+refuses. The network starter's profile asks for `place.contact.email` (your
+copy's prefix in place of `place.`), which `add_place` below passes. With a
 database, open a connection as its owner:
 
 ```python database
-def add_one(owner: str, tenant_id: str, module_id: str) -> None:
+def add_one(
+    owner: str, tenant_id: str, module_id: str, supplied: dict[str, object] | None = None,
+) -> None:
     """Add a module to an organisation that has a profile, as the database's owner."""
     import json
 
@@ -1037,8 +1042,13 @@ def add_one(owner: str, tenant_id: str, module_id: str) -> None:
 
         add_module(
             module_id, load_registered(modules), modules, registries_at_start(modules),
-            tenant_id, query, query=query,
+            tenant_id, query, query=query, supplied=supplied,
         )
+
+
+def add_place(owner: str, tenant_id: str) -> None:
+    """The network starter's profile asks for one value, a contact address."""
+    add_one(owner, tenant_id, "place.network", {"place.contact.email": "ops@example.com"})
 ```
 
 Inside the runtime, an adapter reads and writes its own tables with
