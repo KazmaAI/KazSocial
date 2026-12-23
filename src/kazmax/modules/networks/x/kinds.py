@@ -76,7 +76,8 @@ FLOORS = (
     Declaration("x.floor.no_uninvited_mention", B("No uninvited mention", "لا إشارة بدون دعوة")),
     Declaration("x.floor.private_after_contact", B("A private message only after they wrote",
                                                    "رسالة خاصة فقط بعد أن يكتب الشخص"),
-                "The opt-out words are conversations.floor.private_opt_out. "
+                "The send answers a private message that person sent. An earlier one is no "
+                "permission. The opt-out words are conversations.floor.private_opt_out. "
                 "They apply to every network that has private messages."),
     Declaration("x.floor.user_initiated_like", B("A like is done by the signed-in person",
                                                  "الإعجاب يفعله الشخص المسجّل"),
@@ -87,6 +88,9 @@ FLOORS = (
     Declaration("x.floor.user_initiated_list", B("A list change is done by the signed-in person",
                                                  "تغيير القائمة يفعله الشخص المسجّل"),
                 "No bulk or indiscriminate list change."),
+    Declaration("x.floor.user_initiated_hide", B("Hiding a reply is done by the signed-in person",
+                                                 "إخفاء الرد يفعله الشخص المسجّل"),
+                "No automated hiding of replies."),
     Declaration("x.floor.automated_label", B("The account is labelled as automated",
                                              "الحساب موسوم بأنه آلي"),
                 "Passes only when the stored label is present. Unknown is not a label."),

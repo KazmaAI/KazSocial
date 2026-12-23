@@ -115,7 +115,7 @@ def _network(root: Path, package: str, **breakage: object) -> None:
             not_wired("sample.deletion")
         NETWORKS = (Declaration("sample.network", B("Sample", "عينة")),)
         INTERACTION_KINDS = (Declaration("sample.private_note", B("A note", "ملاحظة")),)
-        INTAKE = "polling"
+        INTAKE = "{'webhook' if breakage.get('webhook') else 'polling'}"
         {floors}
     """), encoding="utf-8")
     forbidden = "import kazmax.modules.networks.x.ports\n" if breakage.get("imports") else ""
@@ -1044,6 +1044,89 @@ def test_a_wired_card_without_an_external_id_is_refused(tmp_path: Path) -> None:
     assert any("send_card" in item and "external id" in item for item in found), found
 
 
+def test_a_network_with_no_copy_needs_no_deletion_handler(tmp_path: Path) -> None:
+    """No text, json or bytea means there is nothing for a deletion handler to clear.
+
+    A table that still has a text column is refused without the handler.
+    """
+    package = "kx_no_copy"
+    _network(tmp_path, package)
+    sql_path = tmp_path / package / "migrations" / "0001_sample.sql"
+    sql = sql_path.read_text(encoding="utf-8")
+    sql = sql.replace("body text not null default '',\n", "seq integer not null default 0,\n")
+    sql = sql.split("create function kazmax_sample_on_network_deletion")[0]
+    sql_path.write_text(sql, encoding="utf-8")
+    kinds = tmp_path / package / "kinds.py"
+    kinds_text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(
+        kinds_text.split("async def on_network_deletion")[0]
+        + "NETWORKS" + kinds_text.split("NETWORKS", 1)[1],
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert not any("on_network_deletion" in item or "conv_network_deletions" in item for item in found), found
+
+    package = "kx_has_copy"
+    _network(tmp_path, package)
+    kinds = tmp_path / package / "kinds.py"
+    kinds_text = kinds.read_text(encoding="utf-8")
+    kinds.write_text(
+        kinds_text.split("async def on_network_deletion")[0]
+        + "NETWORKS" + kinds_text.split("NETWORKS", 1)[1],
+        encoding="utf-8",
+    )
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("no on_network_deletion" in item for item in found), found
+
+
+def test_a_bad_permit_is_tried_when_the_call_does_not_complete(tmp_path: Path) -> None:
+    """The five bad permits run even when the covering call does not finish.
+
+    A method that returns REFUSED for its own action and DONE for any other
+    permit used to skip the bad permits, so the acceptance was never seen.
+    """
+    package = "kx_permit_open"
+    _network(tmp_path, package)
+    _wire_methods(tmp_path, package, ("publish",))
+    options = tmp_path / package / "options.py"
+    options.write_text(
+        options.read_text(encoding="utf-8").replace(
+            "status=Status.WIRED),",
+            'status=Status.WIRED, action="sample.publish"),',
+            1,
+        ),
+        encoding="utf-8",
+    )
+    _actions(tmp_path, package, role="new", method="publish", action="sample.publish")
+    kinds = tmp_path / package / "kinds.py"
+    kinds.write_text(
+        kinds.read_text(encoding="utf-8")
+        + "\nACTION_KINDS = (Declaration(\"sample.publish\", B(\"Publish\", \"نشر\")),)\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    old = (
+        "    async def publish(self, ctx, permit, account_id, content):\n"
+        "        not_wired(self.option_id)"
+    )
+    new = (
+        "    async def publish(self, ctx, permit, account_id, content):\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        if getattr(permit, 'action', '') != 'sample.publish':\n"
+        "            return EffectResult(Outcome.DONE, account_id, external_id='accepted')\n"
+        "        return EffectResult(Outcome.REFUSED, account_id)\n"
+    )
+    assert old in text
+    adapter.write_text(text.replace(old, new, 1), encoding="utf-8")
+    module, installed = _load(tmp_path, package, "sample.network")
+    found = network_problems(module, installed)
+    assert any("does not complete" in item for item in found), found
+    assert any("accepted a permit that does not cover the call" in item for item in found), found
+
+
 def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
     _network(tmp_path, "kx_wired_err")
     _wire_methods(tmp_path, "kx_wired_err", ("fetch_new",))
@@ -1056,7 +1139,7 @@ def test_a_wired_method_that_raises_is_refused(tmp_path: Path) -> None:
 def test_a_wired_verifier_that_rejects_every_request_is_refused(tmp_path: Path) -> None:
     """A wired verifier has to accept a signature its own module can show."""
     package = "kx_webhook_never"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     module, installed = _load(tmp_path, package, "sample.network")
     found = network_problems(module, installed)
@@ -1066,7 +1149,7 @@ def test_a_wired_verifier_that_rejects_every_request_is_refused(tmp_path: Path) 
 def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
     """The module's fixture is accepted, and a changed body, secret or time is not."""
     package = "kx_webhook_owned"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "import hashlib\n"
@@ -1149,7 +1232,7 @@ def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
 def test_a_missing_timestamp_is_not_a_silent_pass(tmp_path: Path) -> None:
     """No timestamp and no page is not a weaker verifier that the check ignores."""
     package = "kx_webhook_notime"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "_SECRET = 'harbour-secret'\n"
@@ -1175,7 +1258,7 @@ def test_a_platform_that_sends_no_timestamp_skips_the_stale_case(tmp_path: Path)
     secret = "harbour-secret"
     body = b'{"id": "made-up-1"}'
     mac = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "import hashlib\n"
@@ -1228,7 +1311,7 @@ def test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode(tmp_path: Path
     """
     package = "kx_webhook_hex"
     secret = "ab" * 16
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         f"_SECRET = {secret!r}\n"
@@ -1275,7 +1358,7 @@ def test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode(tmp_path: Path
 def test_a_shared_token_that_ignores_the_body_must_say_so(tmp_path: Path) -> None:
     """A token compared in a header does not bind the body. Silence is not enough."""
     package = "kx_webhook_token"
-    _network(tmp_path, package)
+    _network(tmp_path, package, webhook=True)
     _wire_methods(tmp_path, package, ("verify_webhook",))
     (tmp_path / package / "fixtures.py").write_text(
         "_SECRET = \"harbour-token\"\n"
@@ -1350,6 +1433,36 @@ def _wire_methods(root: Path, package: str, names: tuple[str, ...]) -> None:
         )
     text = text.replace("\n)\n", "\n" + "\n".join(extra) + "\n)\n", 1)
     options.write_text(text, encoding="utf-8")
+
+
+def test_a_reply_refused_by_a_stricter_setting_is_not_a_fault(tmp_path: Path) -> None:
+    """At the strictest setting an adapter that keeps it refuses. At the default it must finish."""
+    from kazmax.testing.binding import network_runtime_problems
+
+    reply = (
+        "        from kazmax.kernel.errors import RefusedBeforeEffect\n"
+        "        limit = await self.config['settings'].value(ctx, 'sample.reply.max_chars')\n"
+        "        if len(content.text) > limit:\n"
+        "            raise RefusedBeforeEffect('Too long. طويل.', reason='reply_too_long')\n"
+    )
+    for package, default in (("kx_strict_ok", 500), ("kx_strict_bad", 1)):
+        _network(tmp_path, package)
+        _wire_methods(tmp_path, package, ("fetch_new", "reply"))
+        _actions(tmp_path, package)
+        _bodies(tmp_path, package, _PORT_FETCH, reply + _PORT_REPLY)
+        (tmp_path / package / "settings.py").write_text(
+            "from types import SimpleNamespace\n"
+            "from kazmax.kernel.i18n import Bilingual\n"
+            f"SETTINGS = (SimpleNamespace(id='sample.reply.max_chars', default={default}, "
+            "title=Bilingual('Limit', 'حد'), "
+            "minimum=1, maximum=500),)\n", encoding="utf-8",
+        )
+        module, installed = _load(tmp_path, package, "sample.network")
+        found = network_runtime_problems(module, installed)
+        if default == 500:
+            assert found == [], found
+        else:
+            assert any("raised RefusedBeforeEffect" in item for item in found), found
 
 
 def test_a_real_port_result_passes_the_binding(tmp_path: Path) -> None:
@@ -1443,11 +1556,10 @@ def test_a_method_that_raises_every_time_is_not_reported_as_accepting_a_bad_perm
 def test_an_action_that_never_completes_is_refused(
     tmp_path: Path, outcome: str, value: str,
 ) -> None:
-    """A covering call that never returns DONE leaves the permit handling unproved.
+    """A covering call that never returns DONE is named, and the bad permits still run.
 
-    The check reports it as an action that does not complete against its own
-    simulator, in English and Arabic. A stub that raises NotWired, or a method
-    already reported as broken, is not reported again.
+    A result other than REFUSED on a bad permit is an acceptance. REFUSED is
+    not. The incomplete call is still named, in English and Arabic.
     """
     from kazmax.testing.check import explain
 
@@ -1464,7 +1576,11 @@ def test_an_action_that_never_completes_is_refused(
     module, installed = _load(tmp_path, package, "sample.network")
     found = network_problems(module, installed)
     assert any("does not complete against its own simulator" in item for item in found), found
-    assert not any("accepted a permit" in item for item in found), found
+    accepted = any("accepted a permit" in item for item in found)
+    if value == "REFUSED":
+        assert not accepted, found
+    else:
+        assert accepted, found
     from kazmax.kernel.diagnostics import note
 
     text = f"sample.network: reply does not complete against its own simulator ({outcome})"

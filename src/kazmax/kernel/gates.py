@@ -156,15 +156,43 @@ def _crypto_int(node: ast.AST) -> int | None:
     return None
 
 
-def _crypto_call(node: ast.Call) -> tuple[str, str]:
-    func = node.func
-    if isinstance(func, ast.Name):
-        return func.id, ""
-    if isinstance(func, ast.Attribute):
-        base = func.value
-        if isinstance(base, ast.Name):
-            return base.id, func.attr
+def _crypto_bindings(tree: ast.AST) -> dict[str, tuple[str, str]]:
+    """Local name to ``(module, attribute)``. An alias is the same name."""
+    found: dict[str, tuple[str, str]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root = alias.name.split(".", 1)[0]
+                found[alias.asname or root] = (root, "")
+        elif isinstance(node, ast.ImportFrom) and node.module and node.names:
+            module = node.module
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                found[alias.asname or alias.name] = (module, alias.name)
+    return found
+
+
+def _crypto_target(node: ast.AST, bindings: Mapping[str, tuple[str, str]]) -> tuple[str, str]:
+    """``(module, attribute)`` after imports and aliases. Attribute may be empty."""
+    if isinstance(node, ast.Name):
+        return bindings.get(node.id, (node.id, ""))
+    if isinstance(node, ast.Attribute):
+        base, attr = _crypto_target(node.value, bindings)
+        if attr:
+            return base, attr
+        return base, node.attr
     return "", ""
+
+
+def _crypto_digest(node: ast.AST, bindings: Mapping[str, tuple[str, str]]) -> str:
+    """The hash name passed to ``hmac.new``, or ''."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    _base, attr = _crypto_target(node, bindings)
+    if _crypto_target(node, bindings)[0] == "hashlib":
+        return attr
+    return ""
 
 
 def _crypto_primitive(node: ast.AST) -> bool:
@@ -190,26 +218,44 @@ def _crypto_primitive(node: ast.AST) -> bool:
 
 def _crypto_in_tree(tree: ast.AST, where: str) -> list[str]:
     found: list[str] = []
+    bindings = _crypto_bindings(tree)
 
     def add(line: int, detail: str) -> None:
         found.append(f"hand-written cryptography: {where}:{line} {detail}")
 
+    def forbidden_hash(node: ast.AST) -> str:
+        base, attr = _crypto_target(node, bindings)
+        if base == "hashlib" and attr in _CRYPTO_HASHES:
+            return attr
+        return ""
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
-            base, attr = _crypto_call(node)
+            base, attr = _crypto_target(node.func, bindings)
             if (base, attr) in {("pow", ""), ("builtins", "pow")} and len(node.args) == 3:
                 add(node.lineno, "pow with a modulus")
             elif base == "hmac" and attr == "digest":
                 add(node.lineno, "hmac.digest")
-        elif isinstance(node, ast.Attribute):
-            owner = node.value
-            if isinstance(owner, ast.Name) and owner.id == "hashlib" and node.attr in _CRYPTO_HASHES:
-                add(node.lineno, f"hashlib.{node.attr}")
+            elif base == "hmac" and attr == "new" and len(node.args) >= 3:
+                digest = _crypto_digest(node.args[2], bindings)
+                if digest in _CRYPTO_HASHES:
+                    add(node.lineno, f"hmac.new {digest}")
+            named = forbidden_hash(node.func)
+            if named:
+                add(node.lineno, f"hashlib.{named}")
+        elif isinstance(node, (ast.Attribute, ast.Name)):
+            named = forbidden_hash(node)
+            if named:
+                add(node.lineno, f"hashlib.{named}")
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
-            base = _crypto_int(node.left)
+            base_int = _crypto_int(node.left)
             exponent = _crypto_int(node.right)
-            if base is not None and exponent is not None and exponent >= 64:
+            if base_int is not None and exponent is not None and exponent >= 64:
                 add(node.lineno, f"power {exponent}")
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.LShift):
+            amount = _crypto_int(node.right)
+            if amount is not None and amount >= 64:
+                add(node.lineno, f"shift {amount}")
         elif isinstance(node, ast.Constant) and type(node.value) is int:
             if node.value.bit_length() > 64:
                 add(node.lineno, "integer wider than 64 bits")
@@ -233,7 +279,8 @@ def crypto_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                 continue
             if modname == _SECURITY_ADAPTERS or modname.startswith(_SECURITY_ADAPTERS + "."):
                 continue
-            if "tests" in path.parts:
+            relative = path.relative_to(module.path)
+            if "tests" in relative.parts:
                 continue
             try:
                 tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -333,6 +380,80 @@ def import_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                 elif eager and dep in man.optional:
                     out.append(f"{modname}:{line} imports {name} at import time, but {dep} is optional")
     return sorted(out)
+
+
+def option_requires_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """An option ``requires`` a module the manifest does not require.
+
+    The report names ``options.py`` and the line of that requirement.
+    """
+    known = {module.id for module in modules}
+    out: list[str] = []
+    for module in modules:
+        path = module.path / "options.py"
+        if not path.is_file():
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        allowed = set(module.manifest.requires) | {module.id}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.keyword) or node.arg != "requires":
+                continue
+            value = node.value
+            elts = value.elts if isinstance(value, (ast.Tuple, ast.List)) else []
+            for elt in elts:
+                if not isinstance(elt, ast.Constant) or not isinstance(elt.value, str):
+                    continue
+                name = elt.value
+                if name in known and name not in allowed:
+                    out.append(
+                        f"{module.package}.options.py:{elt.lineno} requires {name}, "
+                        "which the manifest does not require"
+                    )
+    return sorted(out)
+
+
+def _names_other_adapters(target: str, own: str, others: Sequence[str]) -> bool:
+    if ".adapters" not in target:
+        return False
+    if target == own or target.startswith(own + "."):
+        return False
+    return any(target == other or target.startswith(other + ".") for other in others)
+
+
+def adapter_import_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """A method that imports another module's adapters, with the file and the line."""
+    packages = [module.package for module in modules]
+    out: list[str] = []
+    for module in modules:
+        others = [name for name in packages if name != module.package]
+        for modname, path, _is_package in module_files(module, modules):
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except (OSError, SyntaxError):
+                continue
+            for node in ast.walk(tree):
+                target = ""
+                line = 0
+                if isinstance(node, ast.Call) and node.args:
+                    func = node.func
+                    called = isinstance(func, ast.Attribute) and func.attr == "import_module"
+                    called = called or (isinstance(func, ast.Name) and func.id == "__import__")
+                    arg = node.args[0]
+                    if called and isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        target, line = arg.value, node.lineno
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    target, line = node.module, node.lineno
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if _names_other_adapters(alias.name, module.package, others):
+                            out.append(f"{modname}:{alias.lineno} imports {alias.name}")
+                    continue
+                if target and _names_other_adapters(target, module.package, others):
+                    out.append(f"{modname}:{line} imports {target}")
+    return sorted(set(out))
 
 
 # -- rule 9: outside packages and SDKs ------------------------------------------
@@ -461,7 +582,8 @@ def timeout_files_under(roots: Sequence[Path]) -> dict[str, str]:
         for path in sorted(root.rglob("*.py")):
             if any(part == "__pycache__" or "egg-info" in part for part in path.parts):
                 continue
-            if "adapters" in path.parts or path.name == "http_call.py":
+            relative = path.relative_to(root)
+            if "adapters" in relative.parts or path.name == "http_call.py":
                 files[path.as_posix()] = path.read_text(encoding="utf-8")
     return files
 
@@ -1009,6 +1131,19 @@ def _record_tables(cls: type) -> list[str]:
     return _BACKTICKED.findall(first)
 
 
+def _bare_table_name(first: str) -> str | None:
+    """A table name the first line states without two backticks on each side."""
+    if _BACKTICKED.search(first):
+        return None
+    quoted = re.match(r"""^['\"]([a-z][a-z0-9_]*)['\"]""", first)
+    if quoted is not None and "_" in quoted.group(1):
+        return quoted.group(1)
+    lead = re.match(r"^([a-z][a-z0-9_]*)\b", first)
+    if lead is not None and "_" in lead.group(1):
+        return lead.group(1)
+    return None
+
+
 def _record_field_problems(module: ModuleInfo, cls: type, table: str, body: str) -> list[str]:
     out = []
     columns = _split_columns(body)
@@ -1048,9 +1183,10 @@ def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
     """Each port record has a column for every field, and each enum field the values of its check.
 
     A record is a dataclass in the module's ``ports.py`` whose docstring's first
-    line names a table in double backquotes; ``__columns__`` maps a field to a
-    column of another name, or to a tuple of columns that hold it together,
-    and a field ``x`` may also be stored as ``x_id``.
+    line names a table in double backquotes. A first line that names a table in
+    prose or in quotation marks, and a column map with no table, are refused.
+    ``__columns__`` maps a field to a column of another name, or to a tuple of
+    columns that hold it together, and a field ``x`` may also be stored as ``x_id``.
     """
     owners = table_owners(modules)
     out = []
@@ -1064,7 +1200,21 @@ def record_problems(modules: Sequence[ModuleInfo]) -> list[str]:
                    and cls.__module__ == ports.__name__]
         for cls in records:
             fields = {field.name for field in dataclasses.fields(cls)}
-            for table in _record_tables(cls):
+            tables = _record_tables(cls)
+            if not tables:
+                if getattr(cls, "__columns__", None):
+                    out.append(f"{module.id}: {cls.__name__} maps columns and names no table")
+                else:
+                    doc = cls.__dict__.get("__doc__") or ""
+                    first = doc.strip().splitlines()[0].strip() if doc.strip() else ""
+                    bare = _bare_table_name(first)
+                    if bare is not None:
+                        out.append(
+                            f"{module.id}: {cls.__name__} names {bare} "
+                            "without the table annotation"
+                        )
+                continue
+            for table in tables:
                 if table in fields:
                     continue
                 if table in bodies:

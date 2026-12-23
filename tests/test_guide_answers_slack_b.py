@@ -16,6 +16,7 @@ from uuid import uuid4
 
 import pytest
 
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.ids import TenantId
 from kazmax.kernel.loader import find_builtin, find_plugins
@@ -106,8 +107,8 @@ class _Chat:
         return ()
 
 
-def _deliver(reference: str, plain: str) -> tuple[_Chat, _Vault]:
-    """One webhook through ApprovalDesk.receive."""
+def _deliver(reference: str, plain: str, refused: str = "") -> tuple[_Chat, _Vault]:
+    """One webhook through ApprovalDesk.receive, which refuses by name when *refused* is given."""
     vault = _Vault(plain)
     chat = _Chat(vault)
     registries = Registries((
@@ -121,7 +122,11 @@ def _deliver(reference: str, plain: str) -> tuple[_Chat, _Vault]:
     ctx = Context(
         tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="slack-b",
     )
-    asyncio.run(desk.receive(ctx, {}, b"{}"))
+    if refused:
+        with pytest.raises(ConfigError, match=refused):
+            asyncio.run(desk.receive(ctx, {}, b"{}"))
+    else:
+        asyncio.run(desk.receive(ctx, {}, b"{}"))
     return chat, vault
 
 
@@ -151,10 +156,10 @@ def test_slack_22_verify_webhook_receives_the_resolved_secret() -> None:
     assert chat.calls[0] == ("verify_webhook", "made-up-signing-value")
 
     # A value that is not a vault reference never reaches the adapter.
-    chat, vault = _deliver("made-up-signing-value", "unused")
+    chat, vault = _deliver("made-up-signing-value", "unused", "not a secret:// reference")
     assert (chat.calls, vault.asked) == ([], [])
     # Nor does a reference that resolves to a blank.
-    chat, _ = _deliver(reference, "  ")
+    chat, _ = _deliver(reference, "  ", "secret is empty")
     assert chat.calls == []
 
     parameters = [n for n in inspect.signature(ChannelPort.verify_webhook).parameters if n != "self"]
@@ -237,24 +242,58 @@ def _says(*tokens: str, en: tuple[str, ...] = (), ar: tuple[str, ...] = ()) -> N
             assert token in section, (language, token)
 
 
-def test_slack_14_the_webhook_route_is_not_wired_and_the_guides_say_so() -> None:
-    from kazmax.kernel.errors import NotWired
+def test_slack_14_the_webhook_route_verifies_before_it_answers() -> None:
+    """The route works. A body is verified before a ping is answered; a query has no body."""
+    from types import SimpleNamespace
+
+    from kazmax.modules.channels.ports import WebhookReply
     from kazmax.modules.channels.services.service import ChannelService
 
-    with pytest.raises(NotWired):
-        asyncio.run(ChannelService.receive_webhook(None, "key", {}, {}, b""))
-    # Nothing in the product calls a channel's handshake.
-    source = ROOT / "src" / "kazmax"
-    callers = [
-        path.name for path in source.rglob("*.py")
-        if ".handshake(" in path.read_text(encoding="utf-8") and "def handshake" not in
-        path.read_text(encoding="utf-8")
-    ]
-    assert callers == [], callers
+    calls: list[str] = []
+
+    class Desk:
+        signed = True
+
+        async def verified(self, ctx, headers, body):
+            calls.append("verified")
+            return self.signed
+
+        async def handshake(self, headers, query, body):
+            calls.append("handshake")
+            return WebhookReply(200, b"pong") if body == b"ping" or query else None
+
+        async def receive(self, ctx, headers, body):
+            calls.append("receive")
+            return self.signed
+
+    async def route(key):
+        return (TenantId(uuid4()), object()) if key == "key" else None
+
+    async def for_connection(ctx, connection):
+        return desk
+
+    desk = Desk()
+    service = ChannelService(
+        SimpleNamespace(route=route), None, None, {},  # type: ignore[arg-type]
+        desks=SimpleNamespace(for_connection=for_connection),
+    )
+
+    def ask(key, query, body):
+        calls.clear()
+        return asyncio.run(service.receive_webhook(key, {}, query, body)), list(calls)
+
+    assert ask("key", {}, b"ping") == (WebhookReply(200, b"pong"), ["verified", "handshake"])
+    assert ask("key", {"challenge": "1"}, b"")[1] == ["handshake"]
+    assert ask("key", {}, b"press")[1] == ["verified", "handshake", "receive"]
+    desk.signed = False
+    refused = ask("key", {}, b"ping")
+    assert refused[0].status == 401 and refused[1] == ["verified"]
+    assert ask("other", {}, b"ping") == (refused[0], [])
     _says(
-        "`ChannelService.receive_webhook`", "`NotWired`", "`hooks/channels/{webhook_key}`",
-        en=("The webhook route is not wired yet", "a ping is not answered today"),
-        ar=("ومسار الخطاف لم يُوصَّل بعد", "فلا تُجاب النبضة اليوم"),
+        "`ChannelService.receive_webhook`", "`hooks/channels/{webhook_key}`",
+        '`settings["webhook_key"]`', "`runtime.channels`",
+        en=("A request with a body is verified first", "has no server yet"),
+        ar=("الطلب الذي له متن يُتحقق منه أولا", "ولا خادم له بعد"),
     )
 
 

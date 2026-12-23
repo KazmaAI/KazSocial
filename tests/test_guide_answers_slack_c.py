@@ -478,13 +478,16 @@ def test_a_notice_is_what_the_guides_say(tmp_path: Path) -> None:
     registries = Registries((
         Registered(RegistryKind.NETWORKS, "place.network", "place.network", None),
     ))
-    good = Notice(B("Read the terms.", "اقرأ الشروط."), "docs/terms.md")
-    no_source = Notice(B("Read the terms.", "اقرأ الشروط."), "")
+    dated = B("Read on 16 December 2026.", "قُرئت في 16 ديسمبر 2026.")
+    good = Notice(dated, "https://place.example/terms")
+    no_source = Notice(dated, "")
+    no_date = Notice(B("Read the terms.", "اقرأ الشروط."), "https://place.example/terms")
+    not_a_page = Notice(dated, "docs/terms.md")
 
     def refused(*notices) -> bool:
         return bool(_terms_sentences(notices, {"place.network"}, registries))
 
-    assert refused() and refused(no_source)
+    assert refused() and refused(no_source) and refused(no_date) and refused(not_a_page)
     assert not refused(good) and not refused(no_source, good)
     assert not _terms_sentences((), set(), registries)  # no network, no rule
     with pytest.raises(ValueError):

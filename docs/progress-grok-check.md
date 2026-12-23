@@ -545,48 +545,290 @@ no problem. No honest file was refused, so no rule was narrowed.
 `test_hand_written_cryptography_is_refused`. The check maps a line that
 starts with `hand-written cryptography` to one bilingual remedy.
 
+### Review round — a conditional check does not exempt a column
+
+`_probe_forms` used to update one row. A private row made `token` look
+forced when a public row stored ordinary words. A column is exempt only
+when a validated check's text forces it on every row and Postgres refuses
+plain text under that constraint's name, on every row. A length limit, a
+NOT VALID check, and a check that lets one row through leave the column a
+copy. The definition and the probe both have to say yes. Third 26, Codex
+20 and Second 27 stay partly: this hole is closed, and each still has
+another missing half.
+
+`test_a_conditional_check_does_not_exempt_one_row` failed first: the probe
+returned `{'token'}`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — imported cryptography and a constant shift
+
+`crypto_problems` resolves imports and aliases, so `from hashlib import
+sha512`, `import hashlib as h` and `from hmac import digest` are the same
+as the dotted calls. `hmac.new` with the digest `"sha512"` is refused.
+SHA-256, including the string `"sha256"`, stays allowed. A constant `<<`
+of 64 or more is the same field size as `2 ** n`. A directory named
+`tests` exempts a file only when it is under the module. The request
+window's adapter scan uses the path relative to the root it was given.
+The merge note in docs/09 says the same. No installed file was refused.
+
+`test_hand_written_cryptography_is_refused` failed first on
+`sample_crypto.alias`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a stub the profile turns on is a notice
+
+Nothing already said this. `examine` and `apply_profile` add a notice,
+code `option_not_wired`, in English and Arabic, for every option the
+profile turns on that is still a stub. The module check prints the same
+notice and does not refuse the profile. Every built-in profile goes
+through that path. Both guides say the capability is not in force.
+
+`test_an_unwired_option_is_a_notice_not_a_refusal` failed first: `Notice`
+had no code.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Each names its unwired options and still
+reports no problems. Mastodon failed it for the same reasons, and names
+its unwired options first.
+
+### Review round — a bad permit is tried when the call does not finish
+
+The five bad permits run after the covering call, including when that call
+returns something other than done. The incomplete call is still named.
+
+`test_a_bad_permit_is_tried_when_the_call_does_not_complete` failed first
+with only "does not complete". Codex 6 is settled.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — json and bytea are copies
+
+A json, jsonb or bytea column is a copy. A boolean is not. Second 27 is
+settled. Third 26 names the conditional-check proof as well.
+
+`test_json_and_bytea_are_content_copies`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — no copy means no deletion handler
+
+A network whose SQL has no text, varchar, json, jsonb or bytea column is
+not asked for `on_network_deletion` or the deletion trigger. A text column
+still is. Codex 20 is settled.
+
+`test_a_network_with_no_copy_needs_no_deletion_handler` failed first with
+"no on_network_deletion".
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — terms are an https page and a date
+
+A network profile's notice needs both languages, a day and a year, and an
+`https://` page. The check cannot prove the page is the platform's. Both
+guides say a person confirms it. Codex 32 and Third 37 are settled.
+
+`test_terms_need_an_https_page_and_a_date` and
+`test_a_profile_that_uses_a_network_must_turn_its_option_on`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a network with no floors is refused
+
+The governor refuses a network that declares no floors, as the module
+check already does. A floor from a module that owns no network may still
+be answered. That is the shared opt-out. Codex 4 is settled.
+
+`test_a_network_that_declares_no_floors_is_refused` failed first: the
+governor returned no decision. A declared floor with a true verdict still
+allows, and a refusal keeps that floor's id.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a record names its table in two backticks
+
+A first line that names a table in prose or in quotation marks is refused,
+and so is a column map with no table. A value type that names no table is
+not a record. Codex 31 is settled.
+
+`test_a_record_without_the_table_annotation_is_refused` failed first: the
+check returned no problems.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — the five guide sentences agree
+
+Both guides say manifests, keep the class name `Option`, say `body`
+defaults to `None`, require two backticks, and say a channel declares no
+network id. Codex 37 is settled. A sentence with no code remains Third 40.
+
+`test_the_five_guide_sentences_agree`.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — SQL visibility has an unknown answer
+
+`kazmax_action_visibility` answers public, private, or unknown. A missing
+row is unknown. The governor refuses unknown, and it refuses a stored
+answer that does not match the registry. Third 14 is settled.
+
+`test_an_unknown_sql_visibility_is_refused` failed first: a missing SQL
+answer was "could not be read", and a false answer was allowed.
+`test_sql_visibility_is_public_private_or_unknown` passed on Postgres.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — a sentence the check writes carries a code
+
+A problem the check constructs has a code, Arabic and a remedy. A free
+sentence stays unclassified. An unexpected exception stays a free sentence.
+Third 40 is settled.
+
+`test_a_problem_the_check_writes_carries_a_code` failed first: the checkers
+still returned plain sentences.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — the intake drive stays with the other builder
+
+Second 26 stays partly. The check's half is proved. The missing half is
+the intake drive in conversations and runtime, which swallows an unexpected
+exception after the signature has bound. This copy does not change those
+modules.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
+### Review round — isolation stays a recorded debt
+
+Codex 24 is debt. Process-wide isolation is not built. An outside import
+and a constructed permit still fail the check.
+
+Conformance, outside conformance and the gates passed. Bluesky, Slack and
+Discord passed the module check. Mastodon failed it for the same reasons.
+
 ## The whole suite
 
 One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
-The schema loaded. 2,488 passed in 1438.62s.
+The schema loaded. 2,501 passed in 1606.34s.
 
-The first run, before the expectation fixes, was 2,483 passed and 5 failed.
-`test_adding_bluesky_keeps_the_company_choices_byte_for_byte`,
-`test_a_repeated_restore_keeps_the_organisation_off_and_reports_it`,
-`test_a_profile_off_is_stored_when_the_module_is_added` and
-`test_add_module_reports_the_committed_options` still named `bluesky.reply`,
-`bluesky.publish` and `bluesky.like`, which the profile no longer turns on.
-They now use `bluesky.direct_message`, `bluesky.mention` and
-`bluesky.deletion`, the options the profile does turn on.
-`test_adapter_stub_bodies_only_raise_not_wired` walked the nested recorder
-inside `XNetwork.for_check`. It now looks only at module-level classes.
-The negative control is unchanged. The second run passed.
+The first run was 6 failed. A network profile's terms notice was not an
+https page with a date. The installer test still expected a private action
+to be absent from the rule payload. An outside action was not installed
+before the governor read its visibility, and the company profile then
+required approval for that public action. Those tests now match the rules.
+The second run passed.
+
+Bluesky, Slack and Discord passed `python -m kazmax.testing`. Mastodon
+failed it for the same nine codes.
 
 ## Where the next starts
 
-The nine review items are committed. These settlement lines stay partly,
-and each says what is missing:
+This round is committed. The settlement table is the list. Still open here:
 
-- Codex 4: an extra floor from a module that owns no network, and a network
-  that declares no floors.
-- Codex 6: `Permit.allows` does not read the decision, and a call that does
-  not complete skips the five bad permits.
-- Codex 20 is settled. Codex 21 and 23 are settled.
-- Codex 24: isolation, journal use, consent and secret handling at the
-  adapter boundary.
-- Codex 31: record annotations.
-- Codex 32: the terms source is a non-empty string, not the platform's page.
-- Codex 37: five guide wording differences. A sentence with no code is
-  Third 40.
-- Second 18: only the check's half. Post-dispatch failures recorded UNKNOWN
-  belong to the other builder.
-- Second 20 and 22 are settled. Second 23 and 25 are settled.
-- Second 26: the intake drive still swallows an unexpected exception after
-  the signature has bound.
-- Second 27: json and bytea are not proved as copies.
-- Second 40 is settled.
-- Third 14: the SQL still has no separate unknown visibility.
-- Third 24, 25, 26, 27, 38 and 39 are settled.
-- Third 37: no test shows a profile that uses a network without turning its
-  network option on, and the terms page is the same gap as Codex 32.
-- Third 40: a plain string with no code is still unclassified.
+- Codex 24 is debt. Process-wide isolation is not built.
+- Second 18 stays partly. Post-dispatch failures recorded UNKNOWN belong
+  to the other builder.
+- Second 26 stays partly. The intake drive in conversations and runtime
+  still swallows an unexpected exception after the signature has bound.
+  This copy does not change those modules.
+- The other partly lines in the table were outside this round's list.
+
+## Round after 613cccf — the check the outside modules met
+
+23 Dec 2026, branch `grok-check`, on the combined tree. `docs/09-progress.md`
+was not edited. Modules, templates and examples were not edited.
+
+Each item failed a test first, then the check changed.
+
+- `eaa2a77` Slack 8. Channel and network calls use the port's annotations.
+  A connection is a `ChannelConnection`, a message an `OutgoingMessage`,
+  a file an `OutgoingFile`, and commands a tuple of `CommandSpec`. A
+  coroutine added on `ChannelPort` or `NetworkPort` is called.
+  `test_every_channel_and_network_method_is_called_with_the_ports_types`.
+- `6309174` and `11f165f`. The check passes the start registries, and one
+  call keeps one permit, context and account when those values already
+  match the port. A stub that checks a stored action can then raise
+  `NotWired`.
+- `0350908` Mastodon 5. `SIGNED_WEBHOOK` is asked only when intake is
+  `webhook`. A polling or stream verifier that can return true is refused
+  (`accepts_webhook`).
+  `test_a_polling_network_is_not_asked_for_a_signed_webhook`.
+- `d9f068c` Mastodon 11. A profile that leaves its own bound action off
+  names the action and the option in English, Arabic and both remedies.
+  `test_a_profile_that_leaves_its_bound_action_off_names_the_action_and_the_option`.
+- `16b1696` Hostile webhook bodies. Verification is false and does not
+  raise. An unsigned body is not parsed. After a signature that still
+  verifies, a malformed body is a typed refusal or an empty read.
+  `test_verification_is_false_for_a_hostile_body_and_an_unsigned_body_is_not_parsed`,
+  `test_a_signed_malformed_body_is_a_typed_refusal`.
+- `7d285ae` and `6c11902`. An uncovered text column is named
+  `table.column`, for content deletion and for erasing the person. The
+  older phrase `did not clear the copy` stays in the sentence.
+  `test_an_uncovered_text_column_is_named_with_its_table`.
+  `public_actions.visibility` is `code` in `tests/text_columns.toml`.
+- `a18e219` The binding supplies a stand-in settings reader. It answers
+  declared defaults, then the drive runs again at the strictest bound
+  (the minimum, or the maximum when there is no minimum).
+  `test_the_binding_supplies_declared_defaults_and_tries_the_strictest`.
+- `9d993dc` An option `requires` that names a module the manifest does not
+  require, and an import of another module's adapters inside a method
+  (including `import_module`), are refused with the file and the line.
+  `test_a_required_module_and_an_adapter_import_name_the_line`.
+- `c24d564` Docker stopped is one sentence in English and Arabic. The
+  module is not reported faulty. A missing image is still a problem.
+  `test_a_stopped_docker_is_one_sentence_and_not_a_module_fault`.
+
+The guides' check sections say the same for the signed webhook, hostile
+bodies, the settings reader, and a stopped Docker.
+
+### Module checks
+
+`python -m kazmax.testing`:
+
+- `bluesky.network` exit 0
+- `slack.channel` exit 0
+- `discord.channel` exit 0
+- `mastodon.network` exit 1
+
+Mastodon's refusals are `creates_a_permit`,
+`returned_instead_of_raising_notwired` (`fetch_new`, `reply`,
+`send_private`), `webhook_raised` (including the repeated header), and
+`no_binding` (`mastodon.reply`, `mastodon.send_private`).
+`option_not_wired` lines are notices. `not_fetchresult` is no longer
+among them: the stand-in reader lets `fetch_new` answer.
+
+### The suite
+
+Gates (`test_gates.py`, `test_kernel_gates.py`, `test_settlement_table.py`,
+`test_doc_paths.py`) exit 0. `scripts/gen_catalog.py --check` exit 0.
+
+The whole collection is 2,766 tests, in 12 parts, each with its own
+Postgres container. The first pass exited 0 for paths1, paths2, repair1,
+repair2 and conformance. The other parts failed. The causes that were
+this round's wording were fixed, and those tests were run again: the
+signed-webhook proofs (with intake `webhook`), the template checks, the
+staff-channel sentence, the terms notice, the text catalogue, the named
+column, and `test_organisation_settings.py` (exit 0 on
+`kazmax-grok-test`). `test_a_profile_off_is_stored_when_the_module_is_added`
+failed in the parallel part and passed alone (exit 0). The parallel
+`docker exec` errors in organisation settings did not repeat alone.
+
+### Where the next starts
+
+Codex 24 and Second 26 stay as the previous section says. Mastodon's
+module still raises `NotWired` from `verify_webhook` when a header is
+present, including a repeated header, and it still has no binding for
+`mastodon.reply` and `mastodon.send_private`. Those are in the module.

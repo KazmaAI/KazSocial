@@ -547,6 +547,21 @@ CODES: dict[str, Code] = {
         'Add fixtures.SIGNED_WEBHOOK with the secret, the body, the timestamp and the headers.',
         'أضف fixtures.SIGNED_WEBHOOK بالسر والجسم والوقت والترويسات.',
     ),
+    'bound_action_off': Code(
+        'الملف يترك إجراء مربوطا متوقفا.',
+        'Turn that action\'s option on in the profile that binds it.',
+        'شغّل خيار ذلك الإجراء في الملف الذي يربطه.',
+    ),
+    'webhook_arbitrary': Code(
+        'جسم موقّع تالف رفع استثناء غير مقصود.',
+        'After a valid signature, raise a typed refusal or return an empty read.',
+        'بعد توقيع صحيح، ارفع رفضا مصنفا أو أرجع قراءة فارغة.',
+    ),
+    'accepts_webhook': Code(
+        'وحدة بلا ويب هوك قبلت ويب هوك.',
+        'Keep verify_webhook returning false. A polling or stream module does not accept a webhook.',
+        'أبق verify_webhook ترجع false. وحدة السحب أو البث لا تقبل ويب هوك.',
+    ),
     'rejected_its_signed_webhook': Code(
         'التحقق رفض توقيع الوحدة نفسها.',
         'verify_webhook returns true for that fixture.',
@@ -632,10 +647,125 @@ CODES: dict[str, Code] = {
         'Set layer to 6. Layer 7 is the runtime.',
         'اجعل الطبقة 6. الطبقة 7 هي وقت التشغيل.',
     ),
+    'adapter_option': Code(
+        'خيار المحوّل لا يطابق الإجراء.',
+        'Point the adapter option at the action it carries.',
+        'وجّه خيار المحوّل إلى الإجراء الذي يحمله.',
+    ),
+    'intake_call': Code(
+        'fetch_new لا تقبل نداء الاستلام.',
+        'Give fetch_new the port signature for intake.',
+        'امنح fetch_new توقيع المنفذ للاستلام.',
+    ),
+    'role_fixtures': Code(
+        'أمثلة الأدوار غير متمايزة.',
+        'Give each role a fixture the others do not use.',
+        'امنح كل دور مثالا لا تستخدمه الأدوار الأخرى.',
+    ),
+    'profile_shape': Code(
+        'شكل ملف التعريف غير صالح.',
+        'Fix the profile field named in the English line.',
+        'أصلح حقل الملف المذكور في السطر الإنجليزي.',
+    ),
+    'network_option': Code(
+        'الملف يستخدم شبكة ولا يشغّل خيارها.',
+        'Turn that network option on.',
+        'شغّل خيار تلك الشبكة.',
+    ),
+    'outside_model': Code(
+        'نموذج خارجي لا يُشغَّل افتراضيا.',
+        'Leave an outside model off unless the organisation turns it on.',
+        'اترك النموذج الخارجي متوقفا إلا إذا شغّلته الجهة.',
+    ),
+    'needs_module': Code(
+        'الخيار يحتاج وحدته.',
+        'Enable the module that owns that id.',
+        'فعّل الوحدة التي تملك هذا المعرّف.',
+    ),
+    'turns_nothing_on': Code(
+        'الملف لا يشغّل شيئا.',
+        'Turn on the module and one action.',
+        'شغّل الوحدة وإجراءا واحدا.',
+    ),
+    'not_one_of': Code(
+        'الإعداد ليس من قيمه المعلنة.',
+        'Use one of the declared choices.',
+        'استخدم إحدى القيم المعلنة.',
+    ),
+    'not_email': Code(
+        'الإعداد ليس بريدا صالحا.',
+        'Use an email address.',
+        'استخدم عنوان بريد.',
+    ),
+    'not_token': Code(
+        'الإعداد ليس رمزا من نوعه.',
+        'Use a token of the declared type.',
+        'استخدم رمزا من النوع المعلن.',
+    ),
+    'setting_type': Code(
+        'الإعداد لا يطابق نوعه.',
+        'Use a value of the declared type.',
+        'استخدم قيمة من النوع المعلن.',
+    ),
+    'network_action': Code(
+        'الملف يشغّل شبكة بلا إجراء.',
+        'Turn on one action the network declares.',
+        'شغّل إجراءا تعلنه الشبكة.',
+    ),
+    'extends_chain': Code(
+        'سلسلة الامتداد مقطوعة.',
+        'Point extends at a profile that exists.',
+        'وجّه extends إلى ملف موجود.',
+    ),
+    'no_bilingual_title': Code(
+        'عنوان الملف ليس باللغتين.',
+        'Give the profile an English title and a different Arabic title.',
+        'امنح الملف عنوانا إنجليزيا وعنوانا عربيا مختلفا.',
+    ),
+    'platform_terms': Code(
+        'ملف الشبكة بلا شروط المنصة.',
+        'Record the terms in both languages, with a date and an https page. A person confirms the page.',
+        'سجّل الشروط باللغتين، مع تاريخ وصفحة https. شخص يؤكد الصفحة.',
+    ),
+    'no_version': Code(
+        'ملف التعريف بلا إصدار صالح.',
+        'Set version to text such as 0.1.0.',
+        'اجعل الإصدار نصا مثل 0.1.0.',
+    ),
+    'table_choice': Code(
+        'خيار الجدول ليس إجراءا.',
+        'Do not list a table option under options_on or options_off.',
+        'لا تضع خيار جدول تحت options_on أو options_off.',
+    ),
+    'cleared_another_account': Code(
+        'حذف يغيّر kind فقط مسح حسابا آخر.',
+        'A kind change clears only the tombstoned account.',
+        'تغيير kind يمسح فقط الحساب الذي له شاهد.',
+    ),
+    'cleared_a_content_row': Code(
+        'حذف شخص مسح صف محتوى.',
+        'A person tombstone does not clear a content row.',
+        'شاهد الشخص لا يمسح صف محتوى.',
+    ),
+    'not_the_deletion': Code(
+        'قيد آخر، لا الحذف، رفض النص.',
+        'The deletion trigger must be what refuses the text.',
+        'محفّز الحذف هو الذي يرفض النص.',
+    ),
+    'registry_refused': Code(
+        'بناء السجل رُفض.',
+        'Fix the declaration the English line names.',
+        'أصلح التصريح الذي يسميه السطر الإنجليزي.',
+    ),
     'unclassified': Code(
         'لا يطابق هذا العقد. راجع السطر الإنجليزي.',
         'Open the file named in the English line and fix that check.',
         'افتح الملف المذكور في السطر الإنجليزي وأصلح هذا الفحص.',
+    ),
+    'option_not_wired': Code(
+        'الخيار غير موصول بعد. تشغيله لا يجعله نافذا.',
+        'Leave it on only when the profile means to. Do not treat it as running.',
+        'اتركه مضاء فقط إن قصده الملف. لا تعامله على أنه يعمل.',
     ),
     'request_window': Code(
         'مهلة الطلب تبلغ التسليم البائد.',

@@ -113,6 +113,76 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
     run(scenario())
 
 
+def test_the_declared_master_key_path_builds_the_vault(tmp_path, monkeypatch) -> None:
+    """The install's master key file reaches the vault, and no adapter is told where it is."""
+    from kazmax.modules.runtime.services.registry import build_registry
+    from kazmax.modules.security.adapters.vault import BuiltinVault
+
+    seen: dict = {}
+    real = build_registry
+
+    def capture(modules, registries, config):
+        seen.update(config)
+        return real(modules, registries, config)
+
+    monkeypatch.setattr("kazmax.composition.build_registry", capture)
+    path = tmp_path / "master.key"
+    path.write_bytes(bytes(range(32)))
+    build_runtime(RuntimeNeeds(
+        database=_EmptyDatabase(), registries=_Registries(), modules=(),
+        models=object(), policies=object(), moderation=object(),
+        master_key_path=str(path),
+    ))
+    vault = seen["secrets"]
+    assert isinstance(vault, BuiltinVault)
+    assert vault.config["master_key_path"] == str(path)
+    assert "master_key_path" not in seen
+
+
+def test_the_runtime_reads_a_stored_connection_through_the_store_reader() -> None:
+    """The desk sees the adapter, settings and locale stored in the row, as the store reads it."""
+    from uuid import UUID, uuid4
+
+    from kazmax.kernel.context import Actor, ActorKind, Context
+    from kazmax.kernel.i18n import Locale
+    from kazmax.kernel.ids import TenantId
+
+    row = {
+        "id": uuid4(), "kind": "channel.telegram", "adapter": "channel.telegram.alt",
+        "name": "stored", "workspace_id": None, "status": "active",
+        "bot_token_ref_id": None, "signing_secret_ref_id": None, "app_id": "bot-9",
+        "settings": {"team": "desk"}, "mention_gated": False, "groups_allowed": True,
+        "linked_only": True, "default_locale": "ar", "extra_secret_refs": {},
+    }
+
+    class _Session:
+        async def fetch_all(self, sql, params=()):
+            return [row]
+
+    class _Database:
+        async def transaction(self, ctx, work):
+            return await work(_Session())
+
+    class _Registry:
+        def channel(self, adapter):
+            return object()
+
+    needs = _needs()
+    runtime = build_runtime(RuntimeNeeds(
+        database=_Database(), registries=_Registries(), modules=(), secrets=needs.secrets,
+        models=object(), policies=object(), moderation=object(), registry=_Registry(),
+    ))
+    ctx = Context(
+        tenant_id=TenantId(UUID("00000000-0000-7000-8000-0000000000f1")),
+        actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="reader",
+    )
+    desk = run(runtime.directory.desk_for(ctx))
+    assert desk.connection.adapter == "channel.telegram.alt"
+    assert dict(desk.connection.settings) == {"team": "desk"}
+    assert desk.connection.mention_gated is False
+    assert desk.connection.default_locale is Locale.AR
+
+
 def test_the_worker_runs_the_private_text_cleanup() -> None:
     """Second 16: the composition hands the real service to the worker's unit."""
     from kazmax.modules.conversations.services.private import PrivateTextService

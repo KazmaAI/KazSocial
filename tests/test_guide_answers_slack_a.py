@@ -408,6 +408,7 @@ def test_slack_8_the_check_calls_pure_methods_with_empty_values_and_stubs_with_r
     assert seen["parse_webhook"][0] == ({}, b"")
     assert seen["handshake"][0] == ({}, {}, b"")
     assert all(value not in (None, "", b"", {}) for value in seen["leave_chat"][0])
+    assert type(seen["leave_chat"][0][1]).__name__ == "ChannelConnection"
 
     for language, text in _sections("## 3.", "## 4.").items():
         for token in ('`b""`', "`{}`", '`""`', "`None`", f"`{NotWired.__name__}`", "`http`"):

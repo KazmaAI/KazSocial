@@ -25,6 +25,6 @@ inputs = ["mastodon.contact.email"]
 "governor.circuit.default" = "closed"
 
 [[notices]]
-en = "Read this server's current rules and mark the account as a bot before a reply is sent. The reading is examples/mastodon/TERMS.md."
-ar = "اقرأ قواعد هذا الخادم الحالية وعلّم الحساب كحساب آلي قبل إرسال الرد. القراءة في examples/mastodon/TERMS.md."
-source = "examples/mastodon/TERMS.md"
+en = "Read this server's current rules and mark the account as a bot before a reply is sent. Read on 18 December 2026. A person confirms this page is the server's."
+ar = "اقرأ قواعد هذا الخادم الحالية وعلّم الحساب كحساب آلي قبل إرسال الرد. تاريخ القراءة 18 ديسمبر 2026. شخص يؤكد أن هذه الصفحة للخادم."
+source = "https://docs.joinmastodon.org/api/guidelines/"

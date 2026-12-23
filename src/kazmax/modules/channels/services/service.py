@@ -11,10 +11,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazmax.kernel.context import Context
+from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.effects import EffectResult
-from kazmax.kernel.errors import not_wired
-from kazmax.kernel.ids import MemberId
+from kazmax.kernel.errors import ConfigError, not_wired
+from kazmax.kernel.ids import MemberId, new_id
 from kazmax.modules.channels.ports import (
     ChannelConnection,
     ChannelConnectionId,
@@ -35,6 +35,10 @@ from kazmax.modules.channels.ports import (
 )
 
 
+#: The one answer for an unknown key, a bad signature and a stale timestamp.
+_REFUSED = WebhookReply(status=401, body=b"refused")
+
+
 class ChannelService:
     """The one way messages come in from and go out to chat apps."""
 
@@ -44,12 +48,16 @@ class ChannelService:
         links: ChannelLinkStore,
         outbox: ChannelOutbox,
         channels: Mapping[str, ChannelPort],
+        desks: object | None = None,
     ) -> None:
         self.store = store
         self.links = links
         self.outbox = outbox
         #: Channel adapters by option id, as the wiring chose them.
         self.channels = channels
+        #: The desks, one per connection, with ``for_connection``: a webhook
+        #: is handled by the desk of the connection its key routed to.
+        self.desks = desks
 
     async def connect(self, ctx: Context, connection: ChannelConnection) -> ConnectionCheck:
         """Connect a bot or app: check it, register its webhook and command menu."""
@@ -66,8 +74,36 @@ class ChannelService:
     async def receive_webhook(
         self, webhook_key: str, headers: Mapping[str, str], query: Mapping[str, str], body: bytes
     ) -> WebhookReply:
-        """Take a raw webhook: answer handshakes, verify the signature, route, record, then hand on."""
-        not_wired("channel.webhooks.receive")
+        """Take a raw webhook: route it, answer a handshake, verify it, then hand it on.
+
+        The key is resolved to its organisation and connection by the store.
+        An unknown key, a bad signature and a stale timestamp get the same
+        refusal, and nothing is stored. A challenge with a body is verified like
+        every other body before it is answered; one that is only a query has
+        nothing to sign. A database fault raises, so the platform sends the
+        message again.
+        """
+        routed = await self.store.route(webhook_key)
+        if routed is None:
+            return _REFUSED
+        tenant_id, connection = routed
+        if self.desks is None:
+            raise ConfigError(
+                "Receiving a webhook needs the desks. استقبال خطاف ويب يحتاج المكاتب.",
+            )
+        ctx = Context(
+            tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()),
+            trace_id="channel-webhook",
+        )
+        desk = await self.desks.for_connection(ctx, connection)
+        if body and not await desk.verified(ctx, headers, body):
+            return _REFUSED
+        answer = await desk.handshake(headers, query, body)
+        if answer is not None:
+            return answer
+        if not await desk.receive(ctx, headers, body):
+            return _REFUSED
+        return WebhookReply(status=200)
 
     async def handle_incoming(
         self, ctx: Context, connection_id: ChannelConnectionId, message: IncomingMessage

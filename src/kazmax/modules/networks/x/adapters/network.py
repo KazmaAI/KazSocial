@@ -117,7 +117,8 @@ class XNetwork(Adapter, NetworkPort):
             id=ConnectedAccountId(new_id()), workspace_id=workspace_id, network=NetworkId("x.network"),
             external_id=str(owner.id), handle=owner.username, status=AccountStatus.CONNECTED,
             connected_at=datetime.now(timezone.utc), display_name=owner.name,
-            reply_window=ReplyWindow.UNKNOWN,
+            # X states no time limit. Its limit is the interaction: _asked.
+            reply_window=ReplyWindow.NONE,
         )
         saved = await self.config["store"].save_account(ctx, account)
         account = await self.config["store"].get_account(ctx, saved)
@@ -235,6 +236,7 @@ _DECLARED_FLOORS = (
     "x.floor.user_initiated_like",
     "x.floor.user_initiated_follow",
     "x.floor.user_initiated_list",
+    "x.floor.user_initiated_hide",
     "x.floor.automated_label",
     "x.floor.show_before_send",
     "x.floor.no_impersonation",
@@ -266,7 +268,7 @@ _FLOORS = (
     _floor("x.floor.engaged_first", "Reply only after the person engaged",
            "الرد فقط بعد أن يبدأ الشخص", ("conversations.reply",)),
     _floor("x.floor.one_reply", "One reply per interaction", "رد واحد لكل تفاعل",
-           ("conversations.reply",)),
+           ("conversations.reply", "conversations.send_private")),
     _floor("x.floor.post_quota", "The post quota is not used up", "حصة المنشورات لم تنفد",
            ("conversations.reply", "conversations.send_private")),
     _floor("x.floor.automated_label", "The account is labelled as automated",
@@ -327,14 +329,17 @@ async def _x_details(adapter, ctx, account: ConnectedAccount) -> None:
 async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
     store = adapter.config["store"]
     if proposed.action == "conversations.send_private":
-        wrote = await _wrote(adapter, ctx, proposed.person_id)
+        asked = await _asked(adapter, ctx, proposed)
+        held = await _slot_held(adapter, ctx, proposed.interaction_id)
         opted = False
         if proposed.person_id is not None:
             person = await store.get_person(ctx, proposed.person_id)
             opted = "never_reply" in person.tags or is_opt_out(proposed.text)
         return _cover((
-            _verdict("x.floor.private_after_contact", wrote,
-                     "A private message only after they wrote.", "رسالة خاصة فقط بعد أن يكتب الشخص."),
+            _verdict("x.floor.private_after_contact", asked,
+                     "A private message only answers one they sent.",
+                     "الرسالة الخاصة ترد فقط على رسالة أرسلها الشخص."),
+            _verdict("x.floor.one_reply", not held, "One reply per interaction.", "رد واحد لكل تفاعل."),
             _verdict("conversations.floor.private_opt_out", not opted,
                      "Opt-out words stop private messages.", "كلمات إيقاف الرسائل الخاصة توقفها."),
             await _label(adapter, ctx, proposed.account_id),
@@ -401,10 +406,17 @@ async def _slot_held(adapter, ctx, interaction_id) -> bool:
     return any(run.action_id in actions and run.status.value in holding for run in runs)
 
 
-async def _wrote(adapter, ctx, person_id) -> bool:
-    if person_id is None:
+async def _asked(adapter, ctx, proposed: ProposedAction) -> bool:
+    """Whether this send answers a private message this person sent this account.
+
+    X: once an interaction the person started has ended, no follow-up without
+    their permission. An earlier private message is therefore no permission.
+    """
+    if proposed.person_id is None or proposed.interaction_id is None:
         return False
-    count = await adapter.config["store"].person_interactions(
-        ctx, person_id, frozenset({"conversations.private_message"}),
+    found = await adapter.config["store"].get_interaction(ctx, proposed.interaction_id)
+    return (
+        found.kind == "conversations.private_message"
+        and found.person_id == proposed.person_id
+        and found.account_id == proposed.account_id
     )
-    return count > 0

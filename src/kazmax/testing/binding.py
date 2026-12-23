@@ -75,7 +75,85 @@ def _config() -> dict[str, object]:
     }
 
 
-def _config_for(modules: Sequence[ModuleInfo]) -> dict[str, object]:
+class _StandInSettings:
+    """The reader ``build_runtime`` would pass. Defaults, then each strictest bound."""
+
+    def __init__(self, modules: Sequence[ModuleInfo]) -> None:
+        self._default: dict[str, object] = {}
+        self._strict: dict[str, object] = {}
+        self._strict_on = False
+        for module in modules:
+            self._read_module(module)
+
+    def _read_module(self, module: ModuleInfo) -> None:
+        import importlib
+
+        try:
+            source = importlib.import_module(f"{module.package}.settings")
+        except ImportError:
+            return
+        for item in getattr(source, "SETTINGS", ()) or ():
+            setting_id = getattr(item, "id", None)
+            if not isinstance(setting_id, str):
+                continue
+            self._default[setting_id] = getattr(item, "default", None)
+            strict = _strict_bound(item)
+            if strict is not _NO_BOUND:
+                self._strict[setting_id] = strict
+
+    def has_bounds(self) -> bool:
+        return bool(self._strict)
+
+    @property
+    def strict(self) -> bool:
+        """Whether the strictest bounds are answered now."""
+        return self._strict_on
+
+    def use_strictest(self) -> None:
+        self._strict_on = True
+
+    async def value(self, ctx: object, setting_id: str) -> object:
+        del ctx
+        if self._strict_on and setting_id in self._strict:
+            return self._strict[setting_id]
+        if setting_id in self._default:
+            return self._default[setting_id]
+        from kazmax.kernel.i18n import Bilingual
+        from kazmax.modules.profiles.ports import SettingRefused
+
+        raise SettingRefused(
+            Bilingual("That setting is not declared.", "هذا الإعداد غير معلن."),
+            reason="setting_unknown",
+        )
+
+
+def _strict_bound(item: object) -> object:
+    """The strictest declared number, or ``_NO_BOUND`` when the setting has none."""
+    minimum = getattr(item, "minimum", None)
+    maximum = getattr(item, "maximum", None)
+    if type(minimum) is int:
+        return minimum
+    if type(maximum) is int:
+        return maximum
+    return _NO_BOUND
+
+
+_NO_BOUND = object()
+
+
+async def _also_strict(reader: object, drive: object) -> None:
+    """Run *drive* at the defaults, then again at the strictest bounded values."""
+    await drive()  # type: ignore[operator]
+    if not getattr(reader, "has_bounds", lambda: False)():
+        return
+    use = getattr(reader, "use_strictest", None)
+    if not callable(use):
+        return
+    use()
+    await drive()  # type: ignore[operator]
+
+
+def _config_for(modules: Sequence[ModuleInfo], reader: object | None = None) -> dict[str, object]:
     """The recording client, plus what each module supplies for its wired methods.
 
     An adapter offers ``for_check``. The check keeps its own client and fills
@@ -98,6 +176,8 @@ def _config_for(modules: Sequence[ModuleInfo]) -> dict[str, object]:
                     continue
                 for key, value in found.items():
                     config.setdefault(key, value)
+    if "settings" not in config:
+        config["settings"] = reader if reader is not None else _StandInSettings(modules)
     return config
 
 
@@ -203,18 +283,19 @@ class _Registry:
         return self._inner.intake(network_id)  # type: ignore[attr-defined]
 
 
-def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object] | str:
+def _built(installed: Sequence[ModuleInfo]) -> tuple[object, object, object] | str:
     from kazmax.kernel.errors import ConfigError
     from kazmax.kernel.registry import build_registries
     from kazmax.modules.runtime.services.registry import build_registry
 
     modules = tuple(installed)
+    reader = _StandInSettings(modules)
     try:
         registries = build_registries(modules)
-        registry = build_registry(modules, registries, _config_for(modules))
+        registry = build_registry(modules, registries, _config_for(modules, reader))
     except ConfigError as exc:
         return str(exc)
-    return registries, registry
+    return registries, registry, reader
 
 
 def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
@@ -224,8 +305,8 @@ def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]
 
     built = _built(installed)
     if isinstance(built, str):
-        return [f"{module.id}: {built}"]
-    registries, registry = built
+        return [coded("registry_refused", f"{module.id}: {built}")]
+    registries, registry, _reader = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
         if entry.kind is not RegistryKind.OPTIONS or entry.module != module.id:
@@ -237,11 +318,15 @@ def channel_runtime_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]
         try:
             adapter = registry.channel(entry.id)  # type: ignore[attr-defined]
         except Exception as exc:  # ConfigError, and a loader error
-            out.append(f"{module.id}: no adapter is reachable for {entry.id} ({exc})")
+            out.append(coded(
+                "no_adapter_is_reachable",
+                f"{module.id}: no adapter is reachable for {entry.id} ({exc})",
+            ))
             continue
         option_id = getattr(adapter, "option_id", "")
         if option_id != entry.id:
-            out.append(f"{module.id}: adapter option {option_id} is not {entry.id}")
+            out.append(coded("adapter_option",
+            f"{module.id}: adapter option {option_id} is not {entry.id}"))
     return out
 
 
@@ -260,8 +345,8 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
 
     built = _built(installed)
     if isinstance(built, str):
-        return [f"{module.id}: {built}"]
-    registries, registry = built
+        return [coded("registry_refused", f"{module.id}: {built}")]
+    registries, registry, reader = built
     out: list[str] = []
     for entry in registries.entries:  # type: ignore[attr-defined]
         if entry.kind is not RegistryKind.NETWORKS or entry.module != module.id:
@@ -269,14 +354,39 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
         try:
             adapter = registry.network(entry.id)  # type: ignore[attr-defined]
         except ConfigError as exc:
-            out.append(f"{module.id}: no adapter is reachable for {entry.id} ({exc})")
+            out.append(coded(
+                "no_adapter_is_reachable",
+                f"{module.id}: no adapter is reachable for {entry.id} ({exc})",
+            ))
             continue
         option_id = getattr(adapter, "option_id", "")
         if option_id != entry.id:
-            out.append(f"{module.id}: adapter option {option_id} is not {entry.id}")
+            out.append(coded("adapter_option",
+            f"{module.id}: adapter option {option_id} is not {entry.id}"))
         actions = _action_problems(module, registries, adapter, out)
-        await _drive(module, registries, registry, adapter, entry.id, actions, out)
+        await _run_drive(reader, module, registries, registry, adapter, entry.id, actions, out)
     return out
+
+
+async def _run_drive(
+    reader: object, module: ModuleInfo, registries: object, registry: object,
+    adapter: object, network_id: str, actions: list[tuple[str, str, str]], out: list[str],
+) -> None:
+    """Drive once at the defaults and once at the strictest bounds. Keep new problems."""
+
+    async def once() -> None:
+        await _drive(
+            module, registries, registry, adapter, network_id, actions, out,
+            strict=getattr(reader, "strict", False),
+        )
+
+    before = len(out)
+    await _also_strict(reader, once)
+    added = out[before:]
+    del out[before:]
+    for item in added:
+        if item not in out:
+            out.append(item)
 
 
 def _executable_actions(module: ModuleInfo, registries: object) -> set[str]:
@@ -321,7 +431,7 @@ def _action_problems(
     for item in declared:
         action, method, role = item[0], item[1], item[2]
         if action in seen:
-            out.append(f"{module.id}: {action} is bound twice")
+            out.append(coded("is_bound_twice", f"{module.id}: {action} is bound twice"))
         seen.add(action)
         try:
             registries.get(RegistryKind.ACTION_KINDS, action)  # type: ignore[attr-defined]
@@ -331,12 +441,12 @@ def _action_problems(
             ))
         fn = getattr(adapter, method, None)
         if fn is None:
-            out.append(f"{module.id}: {method} is not on the adapter")
+            out.append(coded("is_not_on_the_adapter", f"{module.id}: {method} is not on the adapter"))
             continue
         params = [p for p in inspect.signature(fn).parameters.values() if p.name != "self"]
         names = tuple(p.name for p in params)
         if not _role_fits(role, names):
-            out.append(f"{module.id}: {method} does not match role {role}")
+            out.append(coded("does_not_match_role", f"{module.id}: {method} does not match role {role}"))
             continue
         ready.append((action, method, role))
     for action in _executable_actions(module, registries):
@@ -389,10 +499,11 @@ def _load_anchor(anchor: str) -> object:
 async def _drive(
     module: ModuleInfo, registries: object, registry: object, adapter: object,
     network_id: str, actions: list[tuple[str, str, str]], out: list[str],
+    strict: bool = False,
 ) -> None:
     from kazmax.kernel.context import Actor, ActorKind, Context
     from kazmax.kernel.effects import EffectResult, Outcome
-    from kazmax.kernel.errors import NotWired, PolicyRefused
+    from kazmax.kernel.errors import NotWired, PolicyRefused, RefusedBeforeEffect
     from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
     from kazmax.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, ConversationId, Interaction,
@@ -419,7 +530,8 @@ async def _drive(
     except Exception:
         caps = None
     if isinstance(caps, NetworkCapabilities) and str(caps.network) != network_id:
-        out.append(f"{module.id}: capabilities names {caps.network}, not {network_id}")
+        out.append(coded("capabilities_names",
+            f"{module.id}: capabilities names {caps.network}, not {network_id}"))
     names = {method for _action, method, _role in actions}
     guard = _Guard(adapter, module.id, out, names)
     guarded = _Registry(registry, {network_id: guard})
@@ -428,7 +540,8 @@ async def _drive(
     mode = guarded.intake(network_id)
     fetch = getattr(adapter, "fetch_new", None)
     if mode != "webhook" and (fetch is None or not _binds(fetch, (ctx, account.id, None))):
-        out.append(f"{module.id}: fetch_new does not accept the intake call")
+        out.append(coded("intake_call",
+            f"{module.id}: fetch_new does not accept the intake call"))
     for variant in (0, 1):
         conversations.variant = variant
         try:
@@ -462,7 +575,7 @@ async def _drive(
             "content": content.text,
         }
         if len(set(fixtures.values())) != len(fixtures):
-            out.append(f"{module.id}: the role fixtures are not distinct")
+            out.append(coded("role_fixtures", f"{module.id}: the role fixtures are not distinct"))
         for action, method, role in actions:
             permit = _permit_for_check(
                 tenant, action, network_id, str(account.id), str(interaction.id),
@@ -473,7 +586,7 @@ async def _drive(
             fn = getattr(adapter, method, None)
             arguments = tuple(object() for _ in _ROLE_NAMES.get(role, ()))
             if fn is None or not arguments or not _binds(fn, arguments):
-                out.append(f"{module.id}: {method} does not match role {role}")
+                out.append(coded("does_not_match_role", f"{module.id}: {method} does not match role {role}"))
                 continue
             try:
                 covered = await perform_network(
@@ -483,9 +596,13 @@ async def _drive(
             except NotWired as exc:
                 if wired:
                     out.append(_wired_failure(module.id, action, method, exc))
+            except RefusedBeforeEffect as exc:
+                # At the strictest setting, keeping it may mean refusing the sample text.
+                if wired and not strict:
+                    out.append(_wired_failure(module.id, action, method, exc))
             except PolicyRefused as exc:
                 if getattr(exc, "policy_id", "") == "runtime.dispatch":
-                    out.append(f"{module.id}: {method} is not on the adapter")
+                    out.append(coded("is_not_on_the_adapter", f"{module.id}: {method} is not on the adapter"))
                 elif wired:
                     out.append(_wired_failure(module.id, action, method, exc))
             except TypeError as exc:
@@ -499,9 +616,6 @@ async def _drive(
                     f"{module.id}: {method} does not complete against its own simulator "
                     f"({covered.outcome.value})"
                 )
-                continue
-            if not (isinstance(covered, EffectResult) and covered.outcome is Outcome.DONE):
-                continue
             bad_permits = (
                 (
                     "wrong action",

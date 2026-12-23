@@ -211,17 +211,31 @@ class ApprovalDesk:
         issued = await self._store.issue_code(ctx, member_id, connection.kind, connection.id)
         return issued.code
 
-    async def receive(self, ctx: Context, headers, body: bytes) -> None:
-        """A verified webhook links a code or decides a card. A bad secret changes nothing."""
+    async def handshake(self, headers, query, body):
+        """The platform's challenge answer from this connection's adapter, or None."""
+        connection = self._connection()
+        return await self._adapter(connection).handshake(headers, query, body)
+
+    async def verified(self, ctx: Context, headers, body: bytes) -> bool:
+        """Whether the channel is open and the chat app signed this body. A failed read raises."""
         if not await self._open(ctx):
-            return
+            return False
         connection = self._connection()
         channel = self._adapter(connection)
         secret = await self._webhook_secret(ctx, connection, channel)
-        if not secret:
-            return
-        if not await channel.verify_webhook(headers, body, secret):
-            return
+        return await channel.verify_webhook(headers, body, secret) is True
+
+    async def receive(self, ctx: Context, headers, body: bytes) -> bool:
+        """A verified webhook links a code or decides a card.
+
+        True when the webhook verified, False when it was refused (a closed
+        channel or a bad signature). A bad secret changes nothing, and a
+        failed read raises.
+        """
+        if not await self.verified(ctx, headers, body):
+            return False
+        connection = self._connection()
+        channel = self._adapter(connection)
         for message in await channel.parse_webhook(headers, body):
             if message.kind is MessageKind.BUTTON_PRESS:
                 await self._press(ctx, connection, message)
@@ -233,6 +247,7 @@ class ApprovalDesk:
                     await self._link(ctx, connection, message)
         if self._wake is not None:
             self._wake(ctx)
+        return True
 
     async def open_request(
         self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,
@@ -302,22 +317,30 @@ class ApprovalDesk:
         await self._executed(ctx, request_id)
 
     async def _webhook_secret(self, ctx: Context, connection, channel) -> str:
-        """The webhook secret, through SecretStorePort.resolve. The store has no reveal."""
+        """The webhook secret, through SecretStorePort.resolve. The store has no reveal.
+
+        A reference that is absent, malformed or empty is a named refusal. A
+        failed read raises: it is never read as "no secret".
+        """
         ref = connection.secret_refs.get("webhook_secret", "")
+        if not isinstance(ref, str) or not ref:
+            raise ConfigError(
+                "The connection has no webhook secret. الاتصال بلا سر خطاف ويب.",
+            )
         vault = channel.config.get("secrets")
-        if not isinstance(ref, str) or not ref or vault is None:
-            return ""
+        if vault is None:
+            raise ConfigError("No secret store is configured. لا متجر أسرار معدّا.")
         try:
             parsed = parse_secret_uri(ref)
-        except ConfigError:
-            return ""
-        try:
-            value = await vault.resolve(ctx, parsed)
-        except ConfigError:
-            return ""
+        except ConfigError as exc:
+            raise ConfigError(
+                "The webhook secret is not a secret:// reference. "
+                "سر خطاف الويب ليس مرجع secret://.",
+            ) from exc
+        value = await vault.resolve(ctx, parsed)
         plain = value.reveal()
         if not isinstance(plain, str) or not plain.strip():
-            return ""
+            raise ConfigError("The webhook secret is empty. سر خطاف الويب فارغ.")
         return plain
 
     async def _require_open(self, ctx: Context) -> None:
@@ -327,21 +350,22 @@ class ApprovalDesk:
             )
 
     async def _open(self, ctx: Context) -> bool:
-        """The connection is active and its module and option are on."""
+        """The connection is active and its module and option are on.
+
+        A failed read raises: it is never answered as a closed channel.
+        """
         from kazmax.modules.profiles.ports import module_of, operation_open
 
         connection = self._connection()
         if connection.enabled is not True or self._database is None:
             return False
+
         async def read(session):
             return await session.fetch_value(
                 "select status from channel_connections where id = %s", (connection.id,),
             )
 
-        try:
-            status = await self._database.transaction(ctx, read)
-        except Exception:
-            return False
+        status = await self._database.transaction(ctx, read)
         if status != "active":
             return False
         option_id = str(connection.adapter)
@@ -500,7 +524,11 @@ class ApprovalDesk:
         await self._database.transaction(ctx, work)
 
     async def _may_review(self, ctx, member_id, request_id) -> bool:
-        """True only when this member may decide this request. A read error hides the draft."""
+        """True only when this member may decide this request.
+
+        A failed read raises, so the card is tried again instead of being
+        skipped for this reviewer in silence.
+        """
 
         async def work(session):
             return await session.fetch_value(
@@ -508,10 +536,7 @@ class ApprovalDesk:
                 (ctx.tenant_id, member_id, request_id),
             )
 
-        try:
-            return await self._database.transaction(ctx, work) is True
-        except Exception:
-            return False
+        return await self._database.transaction(ctx, work) is True
 
     async def _links(self, ctx: Context):
         connection = self._connection()

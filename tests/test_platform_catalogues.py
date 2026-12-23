@@ -109,6 +109,7 @@ def test_wired_options_are_few_and_real() -> None:
         "governor.store.postgres",
         "model.provider.ollama",
         "moderation.store.postgres",
+        "profiles.settings.read",
         "secrets.envelope.aes_gcm",
         "secrets.kms.local",
         "secrets.vault.builtin",

@@ -55,6 +55,7 @@ Worked examples, recorded in [docs/08-modules.md](08-modules.md):
 
 Your module records its own floors the same way, in `kinds.py`, with the
 page and the date in the notes. A staff channel declares no floors (section 5).
+A staff channel declares no network id, no interaction kind and no floor.
 
 ## 3. Start from the template
 
@@ -691,7 +692,16 @@ be refused. `external_id`, when set, must come back from `receive` or
 `parse_webhook`. The channel starter shows the shape in
 [templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
 Built-in wired verifiers are proved the same way. Telegram's fixture is
-`kazmax.modules.channels.telegram.fixtures`.
+`kazmax.modules.channels.telegram.fixtures`. The check asks for
+`SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream
+module is not asked. If its `verify_webhook` can return true, the check
+refuses it: that module still accepts a webhook. The check also feeds
+`verify_webhook` an empty body, bytes that are not UTF-8, JSON of the
+wrong shape, deep nesting, a NUL, a lone surrogate, an oversized number,
+and a missing or repeated header. Verification answers false and does not
+raise. A body that is not signed is not parsed. After a valid signature,
+a malformed body is a typed refusal or an empty read, not an arbitrary
+exception.
 
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazmax.tenant_id. The sample is
@@ -844,7 +854,14 @@ the removal. The SQL trigger clears the copy. The Python deletion method
 raises `NotWired` until it is wired. The check proves the SQL. `options_on`
 lists the module id, each public action that is not held, and the option
 that gates each shared action the module binds. A table option
-and a pure helper stay out.
+and a pure helper stay out. An option that is still a stub may be listed.
+Applying the profile, examining it before the write, and the module check
+each name that option in English and Arabic. The code is `option_not_wired`.
+The notice is not a refusal. The capability is not in force until the option
+is wired. A profile that turns a network on records the platform's terms in
+both languages, with the date they were read and an `https://` page. The
+check can see that the page is well formed and that a date is written. It
+cannot prove the page is the platform's own. A person confirms that.
 
 ### Turning the module on
 
@@ -874,7 +891,9 @@ by widening that pattern.
 A notice is a `[[notices]]` table with `en`, `ar` and an optional `source`.
 `source` says where the rule was read: a page address or a document path. A
 profile may carry several notices. A profile that turns a network on needs at
-least one whose `en` and `ar` differ and whose `source` is not empty.
+least one whose `en` and `ar` differ, each with the date the terms were
+read, and whose `source` is the platform's `https://` page. A document path
+is not enough for that one.
 
 `PROFILES` lives in `profiles.py`, next to `kinds.py`. Each item is a
 `Declaration`: the id, and a title in English and Arabic. The id is the
@@ -1122,10 +1141,11 @@ if __name__ == "guide_example":
     demo_setting_limit()
 ```
 
-The module check calls a wired method with no database. A wired method that
-reads a setting gets a stand-in reader from the adapter's `for_check` class
-method, which returns `{"settings": reader}`; without it the refusal fails the
-check.
+The module check calls a wired method with no database. It puts a stand-in
+reader in `config["settings"]`. The reader answers each declared `default`,
+and the check calls the wired methods again with the strictest value of
+each bounded setting (its `minimum`, or its `maximum` when it has no
+minimum). `for_check` may still supply other keys, such as a simulator.
 
 **The access token's reference.** A connected account holds no token; the
 network keeps tokens in the vault. Your module's own table, keyed by the
@@ -1255,9 +1275,11 @@ The command prints each step it finished, in English and Arabic: the
 module loaded, migrations applied on `kazmax-module-check`, row security
 checked as a non-superuser, the deletion behaviour proved (a network
 module only), and profiles validated. It does not print a step it
-skipped. If Docker or the image is not available, it exits non-zero and
-prints the problem in both languages. It does not print `No problems`
-for that run.
+skipped. If Docker is stopped, it prints one sentence in English and
+Arabic, does not report the module as faulty, does not print
+`No problems`, and exits with code 3: the module was not checked. If the image is missing, it exits non-zero and prints
+that problem in both languages. It does not print `No problems` for
+that run.
 
 When every step that applies has finished and nothing was refused, the
 last line is `No problems. لا مشكلات.`
@@ -1944,16 +1966,22 @@ Authorization header. Store neither the token nor a copy of it in a row.
 **INTAKE and a channel webhook.** `INTAKE` is a network's receiving mode
 (`polling`, `webhook`, `stream`). A staff channel does not set it. A channel's
 webhook is for `ApprovalDesk.receive`, which calls `verify_webhook` and then
-`parse_webhook`. The desk does not call `receive`: that is a network's. The
-webhook route is not wired yet: `hooks/channels/{webhook_key}` is only
-declared and `ChannelService.receive_webhook` raises `NotWired`, so no
-request from a chat app reaches the desk through KazmaX today.
+`parse_webhook`. The desk does not call `receive`: that is a network's.
+`ChannelService.receive_webhook`, on the runtime as `runtime.channels`, takes
+the raw request: the webhook key names one organisation and one connection,
+and that connection's desk handles it. `connections.create_connection` returns
+the key once, in `settings["webhook_key"]`; only its digest is stored. An
+unknown key, a bad signature and a stale timestamp get the same 401, and
+nothing is stored. A database fault raises: answer it with HTTP 503, so the
+chat app sends again. The HTTP address `hooks/channels/{webhook_key}` is
+declared and has no server yet: your own HTTP server calls `receive_webhook`.
 
 **A verification ping.** `handshake` computes the answer: return a
 `WebhookReply` the app accepts, and `parse_webhook` returns `()` for the ping.
-`handshake` is pure: an empty request returns `None`. Nothing calls
-`handshake` yet, because the route is not wired, so a ping is not answered
-today. Write it and test it anyway.
+`handshake` is pure: an empty request returns `None`. `receive_webhook` calls
+it. A request with a body is verified first, a ping included, so an unsigned
+ping gets 401 and no answer. A challenge that is only a query has no body to
+verify, and `handshake` answers it directly.
 
 **The endpoint of a send.** A stub sends nothing and names no host. There is
 no standard `endpoint` key, and the sample simulator answers no URL. When you
@@ -2133,7 +2161,8 @@ knowledge, the HTTP API, and the UI.
    modules whose ports you import, and `storage` when a migration references
    `tenants`.
 4. For a network, declare the network id, kinds, public actions and floors.
-   A staff channel declares no network id, no interaction kind and no floor.
+   For a channel, declare no network id. A staff channel declares no network id,
+   no interaction kind and no floor.
    Declare held ids. Titles are English and Arabic.
 5. Add one option per capability. Point each anchor at real code or a
    real table.

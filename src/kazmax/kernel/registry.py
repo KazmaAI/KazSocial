@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from kazmax.kernel.diagnostics import note
+from kazmax.kernel.diagnostics import Diagnostic, note
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo, find_modules
@@ -207,6 +207,62 @@ def _prefix_overlaps(modules: Sequence[ModuleInfo]) -> list[str]:
                 first, second = sorted([(ma, pa), (mb, pb)])
                 out.append(f"prefixes overlap: {first[1]} ({first[0]}) and {second[1]} ({second[0]})")
     return sorted(set(out))
+
+
+_TERMS_DAY = re.compile(r"(?<!\d)(?:[1-9]|[12]\d|3[01])(?!\d)")
+_TERMS_YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+
+
+def terms_notice_ready(notices: Sequence[object]) -> bool:
+    """A network's terms notice has both languages, an https page, and a date.
+
+    The check cannot prove the page is the platform's own. A person confirms that.
+    """
+    from urllib.parse import urlparse
+
+    for notice in notices:
+        text = getattr(notice, "text", None)
+        source = str(getattr(notice, "source", "") or "").strip()
+        en = str(getattr(text, "en", "") or "")
+        ar = str(getattr(text, "ar", "") or "")
+        page = urlparse(source)
+        dated = (
+            _TERMS_DAY.search(en) is not None and _TERMS_YEAR.search(en) is not None
+            and _TERMS_DAY.search(ar) is not None and _TERMS_YEAR.search(ar) is not None
+        )
+        if en and ar and en != ar and dated and page.scheme == "https" and page.hostname:
+            return True
+    return False
+
+
+def unwired_option_notices(
+    option_ids: Sequence[str], registries: Registries,
+) -> list[Diagnostic]:
+    """Options the profile turns on that do not run yet.
+
+    A notice, not a refusal. The option id is in both languages. The code is
+    ``option_not_wired``.
+    """
+    from kazmax.kernel.options import Status
+
+    found: list[Diagnostic] = []
+    for option_id in option_ids:
+        try:
+            option = registries.get(RegistryKind.OPTIONS, option_id)
+        except KeyError:
+            continue
+        status = getattr(option.value, "status", Status.STUB)
+        if status is Status.WIRED or str(status) == Status.WIRED.value:
+            continue
+        en = f"'{option_id}' is not wired yet. Turning it on does not put it in force."
+        ar = f"'{option_id}' غير موصول بعد. تشغيله لا يجعله نافذا."
+        found.append(Diagnostic(
+            en, "option_not_wired", ar,
+            "Leave it on only when the profile means to. Do not treat it as running.",
+            "اتركه مضاء فقط إن قصده الملف. لا تعامله على أنه يعمل.",
+            {"option_id": option_id},
+        ))
+    return found
 
 
 def registry_problems(modules: Sequence[ModuleInfo],

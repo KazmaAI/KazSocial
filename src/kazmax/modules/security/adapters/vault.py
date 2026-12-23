@@ -51,12 +51,14 @@ class BuiltinVault(Adapter, SecretStorePort):
 
     async def put(self, ctx: Context, name: str, value: SecretValue, *, purpose: str) -> SecretRef:
         ref_id, version = new_id(), 1
-        sealed = await self._cipher().seal(
-            ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
-            aad=self._aad(ctx.tenant_id, ref_id, version),
-        )
 
         async def work(session):
+            # Sealed in the writing transaction: the key's lock is held until the
+            # row is stored, so the key cannot be retired in between.
+            sealed = await self._cipher().seal(
+                ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
+                aad=self._aad(ctx.tenant_id, ref_id, version),
+            )
             await session.execute(
                 "insert into secret_refs (id, tenant_id, name, purpose, provider, current_version) "
                 "values (%s, %s, %s, %s, 'builtin', %s)",
@@ -77,26 +79,26 @@ class BuiltinVault(Adapter, SecretStorePort):
         return await self._database().transaction(ctx, work)
 
     async def resolve(self, ctx: Context, ref: SecretRef) -> SecretValue:
+        columns = (
+            "select v.version, v.algorithm, v.nonce, v.ciphertext, v.wrapped_data_key, "
+            "v.encryption_key_id, k.version as key_version "
+            "from secret_refs r "
+            "join vault_secrets v on v.tenant_id = r.tenant_id and v.secret_ref_id = r.id "
+            "join encryption_keys k on k.tenant_id = v.tenant_id "
+            "and k.id = v.encryption_key_id "
+            "where r.tenant_id = %s and r.id = %s and r.deleted_at is null "
+            "and v.destroyed_at is null "
+        )
+
         async def work(session):
             if ref.version is None:
+                # The current version only: a destroyed one never falls back to an older one.
                 return await session.fetch_one(
-                    "select v.version, v.algorithm, v.nonce, v.ciphertext, v.wrapped_data_key, "
-                    "v.encryption_key_id, k.version as key_version "
-                    "from vault_secrets v "
-                    "join encryption_keys k on k.tenant_id = v.tenant_id "
-                    "and k.id = v.encryption_key_id "
-                    "where v.tenant_id = %s and v.secret_ref_id = %s "
-                    "and v.destroyed_at is null order by v.version desc limit 1",
+                    columns + "and v.version = r.current_version",
                     (ctx.tenant_id, ref.id),
                 )
             return await session.fetch_one(
-                "select v.version, v.algorithm, v.nonce, v.ciphertext, v.wrapped_data_key, "
-                "v.encryption_key_id, k.version as key_version "
-                "from vault_secrets v "
-                "join encryption_keys k on k.tenant_id = v.tenant_id "
-                "and k.id = v.encryption_key_id "
-                "where v.tenant_id = %s and v.secret_ref_id = %s and v.version = %s "
-                "and v.destroyed_at is null",
+                columns + "and v.version = %s",
                 (ctx.tenant_id, ref.id, ref.version),
             )
 
@@ -120,22 +122,21 @@ class BuiltinVault(Adapter, SecretStorePort):
         return SecretValue(raw.decode())
 
     async def rotate(self, ctx: Context, ref: SecretRef, value: SecretValue) -> SecretRef:
-        current = await self._database().transaction(
-            ctx, lambda session: session.fetch_one(
+        async def work(session):
+            # The lock and the write are one transaction: a second rotation waits
+            # here and reads the version the first one committed.
+            current = await session.fetch_one(
                 "select current_version from secret_refs where tenant_id = %s and id = %s "
                 "and deleted_at is null for update",
                 (ctx.tenant_id, ref.id),
-            ),
-        )
-        if current is None:
-            raise ConfigError("The vault has no such secret. الخزنة لا تحوي هذا السر.")
-        version = int(current["current_version"]) + 1
-        sealed = await self._cipher().seal(
-            ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
-            aad=self._aad(ctx.tenant_id, ref.id, version),
-        )
-
-        async def work(session):
+            )
+            if current is None:
+                raise ConfigError("The vault has no such secret. الخزنة لا تحوي هذا السر.")
+            version = int(current["current_version"]) + 1
+            sealed = await self._cipher().seal(
+                ctx, value.reveal().encode(), purpose=KeyPurpose.VAULT,
+                aad=self._aad(ctx.tenant_id, ref.id, version),
+            )
             await session.execute(
                 "insert into vault_secrets (id, tenant_id, secret_ref_id, version, algorithm, "
                 "nonce, ciphertext, wrapped_data_key, encryption_key_id) "
@@ -177,14 +178,17 @@ class BuiltinVault(Adapter, SecretStorePort):
         )
 
     async def list_secrets(self, ctx: Context, *, prefix: str = "") -> list[SecretMeta]:
+        # The prefix is text the caller wrote, not a LIKE pattern: % and _ are literal.
+        pattern = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
         async def work(session):
             return await session.fetch_all(
                 "select r.id, r.name, r.purpose, r.created_at, r.rotated_at, r.rotation_days, "
                 "(select count(*) from vault_secrets v where v.tenant_id = r.tenant_id "
                 "and v.secret_ref_id = r.id and v.destroyed_at is null) as versions "
                 "from secret_refs r where r.tenant_id = %s and r.deleted_at is null "
-                "and r.name like %s order by r.name",
-                (ctx.tenant_id, prefix + "%"),
+                "and r.name like %s escape '\\' order by r.name",
+                (ctx.tenant_id, pattern),
             )
 
         rows = await self._database().transaction(ctx, work)

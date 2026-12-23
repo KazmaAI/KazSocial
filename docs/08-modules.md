@@ -743,7 +743,7 @@ is Grok through the xAI API, xAI's own terms apply as well.
 |---|---|
 | Reply automatically only to people who engaged first, at most one reply per interaction | `x.floor.engaged_first`, `x.floor.one_reply`. Summons and mentions qualify |
 | No automatic replies to random users, and no uninvited mentions | `x.floor.engaged_first`, `x.floor.no_uninvited_mention`. A watch never replies on its own |
-| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, unsubscribe, cancel, الغاء, إلغاء, توقف, إيقاف and ايقاف. They are compared after `kazmax.kernel.text.fold`, and only when the message is the word or starts with it. A sentence that contains the word does not opt the person out. Fold drops invisible format characters, including zero-width characters, the bidi marks U+200E and U+200F, the BOM and the soft hyphen. U+200C (ZWNJ) is dropped with them and is not kept as a joiner, so a phone that prefixes Arabic with U+200F still matches. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
+| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The send must answer a private message that this person sent to this account, once per message. An earlier private message is no permission. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, unsubscribe, cancel, الغاء, إلغاء, توقف, إيقاف and ايقاف. They are compared after `kazmax.kernel.text.fold`, and only when the message is the word or starts with it. A sentence that contains the word does not opt the person out. Fold drops invisible format characters, including zero-width characters, the bidi marks U+200E and U+200F, the BOM and the soft hyphen. U+200C (ZWNJ) is dropped with them and is not kept as a joiner, so a phone that prefixes Arabic with U+200F still matches. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
 | Storing DM content needs the person's express, informed consent | The text is `conv_interactions.text`. It is kept only with consent that is granted, not withdrawn, for `store_private_text`, and for that same person, or with an expiry a conversations job clears. A foreign key alone is not consent. `memory` keeps a copy only with the same consent |
 | No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". An account watch is active only while its consent is granted, not withdrawn, for `account_watch`, and for that same person. Whether a public company account may be watched without consent is an open question |
 | Do not track, alert on or monitor a protest, rally or community organising meeting | `x.floor.no_sensitive_event`. It applies to every monitor, stream rule, trend watch and spike alert |
@@ -755,6 +755,10 @@ is Grok through the xAI API, xAI's own terms apply as well.
 | Government use needs the Enterprise tier, and X may refuse it | The Government profile says so before install |
 | Label the account as automated, say in the bio who runs it, and link it to a person's account | `x.floor.automated_label`. It passes only when the stored label is `present`. Also `behaviour.automation_disclosure` and `XConnectionPolicy.require_automated_label` |
 | Likes, follows and list changes happen only when the signed-in person does them. No auto-like, bulk like, or sold engagement | `x.floor.user_initiated_like`, `x.floor.user_initiated_follow`, `x.floor.user_initiated_list` |
+| No automated hiding of replies | `x.floor.user_initiated_hide` |
+| After an interaction the person started ends, no follow-up DM or mention without their permission | `x.floor.private_after_contact`, `x.floor.one_reply`, `x.floor.no_uninvited_mention`. X does not say when an interaction ends, so each message is answered once and nothing is sent later |
+| Do not share publicly what a person wrote in a DM without their explicit consent | A private message is never answered in public. When `memory` is wired into the flows, what came from a private message never enters a public draft |
+| An automated DM that asks for personal information explains how it will be used | For the drafting instructions and the profile notices. Not enforced in code yet |
 | Do not display X content in an iframe | The UI renders a post, or uses X's own embed, and does not put the post in an iframe |
 | Do not store a location on its own. Keep it only with the post it belongs to | A network module does not split a geotag out of a post |
 | Do not ask for or store an X password | Sign-in is OAuth. The vault holds tokens, never a password |
@@ -2548,3 +2552,9 @@ renamed the catalogue copy so a lower module does not name a platform.
    records (`conversations` or `governor`) are settled during the move.
 8. **xAI terms.** Not yet read; needed only if Grok through the xAI API is
    offered as a model.
+9. **X: how long a private conversation stays open. Settled.** The owner
+   read the Automation Rules on help.x.com on 23 December 2026. They state no
+   time limit. They do say that no follow-up is sent after an interaction the
+   person started has ended. An X account's reply window is therefore `none`,
+   and `x.floor.private_after_contact` requires the private message that the
+   send answers. X does not define when an interaction ends.

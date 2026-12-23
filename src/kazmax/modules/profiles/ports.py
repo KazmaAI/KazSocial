@@ -25,6 +25,8 @@ class Notice:
 
     text: Bilingual
     source: str = ""
+    #: Empty for a notice the profile wrote. ``option_not_wired`` for a stub.
+    code: str = ""
 
 
 @dataclass(frozen=True, slots=True)

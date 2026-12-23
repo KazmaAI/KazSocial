@@ -436,10 +436,6 @@ def _press(card: str) -> bytes:
 # -- the two paths -----------------------------------------------------------------
 
 
-class _NoCard(AssertionError):
-    pass
-
-
 async def _walk(ready, private: bool, phase: str, fault: tuple[str, int] | None, ports):
     """The whole path, with *fault* on during *phase*. Returns the world and what was seen.
 
@@ -466,10 +462,7 @@ async def _walk(ready, private: bool, phase: str, fault: tuple[str, int] | None,
         seen[name] = world.reads.seen[start:]
         if name == "ask":
             assert world.sent == [], "sent before anybody approved"
-            if not await world.press():
-                stored = await world.stored()
-                assert "refused" not in stored.runs and "failed" not in stored.runs
-                raise _NoCard(f"no card was sent after the fault {fault}")
+            assert await world.press(), f"no card was sent after the fault {fault}"
     return world, seen
 
 
@@ -520,16 +513,12 @@ async def _sweep(ready, private: bool, phase: str, shard: int, ports) -> None:
     world, seen = await _walk(ready, private, "", None, ports)
     await _check_answered(world, None)
     found = Counter(seen[phase])
-    gate, aside, desk = _TABLES[private, phase]
-    decided = gate | aside | desk
-    assert len(decided) == len(gate) + len(aside) + len(desk), "a read has two decisions"
+    gate, aside = _TABLES[private, phase]
+    decided = gate | aside
+    assert len(decided) == len(gate) + len(aside), "a read has two decisions"
     assert set(found) - decided == set(), "a new read has no decision in the table"
     assert decided - set(found) == set(), "the table names a read that no longer happens"
     for point, count in sorted(found.items())[shard::_SHARDS]:
-        if point in desk:
-            with pytest.raises(_NoCard):
-                await _walk(ready, private, phase, (point, 0), ports)
-            continue
         for nth in range(min(count, _MAX_OCCURRENCES)):
             fault = (point, nth)
             world, _ = await _walk(ready, private, phase, fault, ports)
@@ -556,10 +545,8 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # GATE: nothing is sent while it fails, and the message is answered once after.
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
-# DESK: a read inside the channels desk, which this branch does not change. It
-#   answers "no" on a failed read, so no card goes out; nothing is sent and
-#   nothing is ended. Remove the line when the desk raises instead.
 _PRIVATE_GATE = frozenset("""
+decide.check_approval<decide.decide|kazmax_action_visibility
 decide.check_circuit<decide.decide|kazmax_tenant_setting_text
 decide.check_feature<decide.decide|kazmax_option_enabled
 decide.check_feature<decide.decide|kazmax_profile_read_lock
@@ -574,6 +561,7 @@ flow_sql.list_flows<loop.match|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
 flow_sql.runs_for_interaction<loop._runs_for_interaction|flow_runs
+flow_sql.runs_for_interaction<network._slot_held|flow_runs
 flow_sql.waiting_runs_without_cards<loop._drain_cards|flow_runs
 host._operational<host.account_open|kazmax_option_enabled
 host._operational<host.account_open|kazmax_profile_read_lock
@@ -630,6 +618,8 @@ store_sql.get_interaction<loop.match|conv_interactions
 store_sql.get_interaction<loop.match|kazmax_read_interaction_text
 store_sql.get_interaction<loop.run|conv_interactions
 store_sql.get_interaction<loop.run|kazmax_read_interaction_text
+store_sql.get_interaction<network._asked|conv_interactions
+store_sql.get_interaction<network._asked|kazmax_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<dispatch.network_target|conv_people
 store_sql.get_person<host._hand|conv_people
@@ -639,7 +629,6 @@ store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
-store_sql.person_interactions<network._wrote|conv_interactions
 store_sql.record_publication<loop.act|conv_drafts
 store_sql.release_interaction_text<host.drain|kazmax_release_interaction_text
 store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
@@ -649,24 +638,27 @@ _PRIVATE_ASIDE = frozenset("""
 loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
-_PRIVATE_DESK = frozenset("""
-""".split())
 _ASK_GATE = frozenset("""
 composition._stored<composition.desk_for|channel_connections
 composition._stored<composition.send_card|channel_connections
 decide._open_request<desk._request_id|approval_requests
 decide._open_request<desk._request_id|kazmax_resolve_approval_policy
 decide._permitting_request<decide.check_approval|approval_requests
-decide.check_approval<decide.decide|kazmax_action_is_public
+decide.check_approval<decide.decide|kazmax_action_visibility
 decide.check_approval<decide.decide|kazmax_tenant_setting_text
 decide.check_circuit<decide.decide|kazmax_tenant_setting_text
 decide.check_feature<decide.decide|kazmax_option_enabled
 decide.check_feature<decide.decide|kazmax_profile_read_lock
 decide.check_feature<decide.decide|profile_modules
+desk._may_review<desk.send_card|kazmax_member_may_review
 desk._open<desk._require_open|channel_connections
 desk._open<desk._require_open|kazmax_option_enabled
 desk._open<desk._require_open|kazmax_profile_read_lock
 desk._open<desk._require_open|profile_modules
+desk._open_in<desk._insert_card|channel_connections
+desk._open_in<desk._insert_card|kazmax_option_enabled
+desk._open_in<desk._insert_card|kazmax_profile_read_lock
+desk._open_in<desk._insert_card|profile_modules
 flow_sql.get_flow<loop.run|flows
 flow_sql.get_run<loop._wait|flow_runs
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
@@ -748,13 +740,6 @@ store_sql.versions<loop._resend_cards|conv_draft_versions
 """.split())
 _ASK_ASIDE = frozenset("""
 """.split())
-_ASK_DESK = frozenset("""
-desk._may_review<desk.send_card|kazmax_member_may_review
-desk._open_in<desk._insert_card|channel_connections
-desk._open_in<desk._insert_card|kazmax_option_enabled
-desk._open_in<desk._insert_card|kazmax_profile_read_lock
-desk._open_in<desk._insert_card|profile_modules
-""".split())
 _APPROVED_GATE = frozenset("""
 decide._claim_approval<decide.permit|approval_requests
 decide._permitting_request<decide.check_approval|approval_requests
@@ -835,11 +820,9 @@ store_sql.get_account<host.poll|conv_accounts
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
-_APPROVED_DESK = frozenset("""
-""".split())
 
 _TABLES = {
-    (True, "send"): (_PRIVATE_GATE, _PRIVATE_ASIDE, _PRIVATE_DESK),
-    (False, "ask"): (_ASK_GATE, _ASK_ASIDE, _ASK_DESK),
-    (False, "send"): (_APPROVED_GATE, _APPROVED_ASIDE, _APPROVED_DESK),
+    (True, "send"): (_PRIVATE_GATE, _PRIVATE_ASIDE),
+    (False, "ask"): (_ASK_GATE, _ASK_ASIDE),
+    (False, "send"): (_APPROVED_GATE, _APPROVED_ASIDE),
 }

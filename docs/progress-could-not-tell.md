@@ -45,6 +45,13 @@ machine. A read is failed from its first and second occurrence;
 It was checked to still catch: with `check_circuit` answering a plain deny for a
 failed read, four shards failed across the three paths.
 
+## Merged with `combine` (`bbd82f6`)
+
+In `decide.py` a failed read of the action's visibility is unread; the stored
+answer `unknown`, and one that does not match the registry, stay refusals. The
+desk now raises on a failed read, so its reads are in the gate table. X's floors
+add reads of the interaction and of its runs, and the table names them.
+
 ## Choices, each the stricter one
 
 - A read that stays broken is retried for ever, with a growing wait. An
@@ -88,10 +95,6 @@ failed read, four shards failed across the three paths.
   failed, so a long fault can end the asking. The send stays unknown, staff are
   told, and a person can resolve it.
 
-- `channels/services/desk.py` answers "no" on a failed read. Five read points
-  there leave no card sent (the `_DESK` table of the test); `_webhook_secret`
-  drops a webhook the same way. Nothing is sent and nothing is ended. That
-  module was not this branch's to change.
 - The audit log's port and service are still stubs. The two new changes write
   entries with `kazmax_audit_append`; nothing verifies the chain yet.
 - A retention policy with `deletion_wins` still overrides a legal hold. That is
