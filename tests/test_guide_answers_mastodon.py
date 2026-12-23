@@ -120,9 +120,13 @@ def test_the_token_reference_reaches_the_vault_through_the_composition_config(
         HttpClientPort, OutboundResponse, SecretStorePort, SecretValue, parse_secret_uri,
     )
 
-    # The one reference an account holds is to its webhook's signing secret, by
-    # design (conversations 0016). An access token is still nowhere on it.
-    held = [item.name for item in fields(ConnectedAccount) if item.name != "webhook_secret_ref"]
+    # An account holds two references, both for its webhook and by design: the
+    # signing secret and the challenge's secret (conversations 0016 and 0026).
+    # An access token is still nowhere on it.
+    held = [
+        item.name for item in fields(ConnectedAccount)
+        if item.name not in ("webhook_secret_ref", "webhook_challenge_ref")
+    ]
     assert not [name for name in held if re.search("token|secret|credential|ref", name)], held
 
     seen: dict[str, object] = {}

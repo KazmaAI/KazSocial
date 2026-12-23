@@ -95,6 +95,17 @@ class _Injected(SimpleNamespace):
     pass
 
 
+#: The lease of one approved reply: from here its send is under way.
+_LEASE = "loop._lease_completion<loop._complete_leased|kazmax_lease_completion_of"
+#: What the runtime reads to look for more work while a send is under way. One of
+#: these that fails starts nothing more, and does not cut that send off.
+_LOOKS = frozenset({
+    "flow_sql.due_completions<loop.look|kazmax_due_approval_completions",
+    "flow_sql.waiting_runs_without_cards<loop.look|flow_runs",
+    "loop.expire<loop.look|kazmax_expire_due_approvals",
+})
+
+
 class _Reads:
     """What was read while ``watching``, and the one read that fails."""
 
@@ -106,6 +117,8 @@ class _Reads:
         self.failed = 0
         #: What the platform had when the fault first struck, and what it has.
         self.sent_then = 0
+        #: Whether an approved reply had been leased, and not sent, by then.
+        self.under_way = False
         self.sent: list = []
 
     def note(self, sql: str) -> None:
@@ -120,6 +133,7 @@ class _Reads:
         if self.fault is not None and point == self.fault[0] and nth >= self.fault[1]:
             if not self.failed:
                 self.sent_then = len(self.sent)
+                self.under_way = self.counts[_LEASE] > len(self.sent)
             self.failed += 1
             raise psycopg.OperationalError("injected: the database did not answer")
 
@@ -471,7 +485,11 @@ async def _check_faulted(world: _World, phase: str, fault, aside: bool) -> None:
     stored = await world.stored()
     assert world.reads.failed, f"the read {fault} was not reached"
     if not aside:
-        assert len(world.sent) == world.reads.sent_then, f"sent while {fault} failed"
+        # A send already under way when a look for more work fails goes on, once.
+        going = int(fault[0] in _LOOKS and world.reads.under_way)
+        assert len(world.sent) - world.reads.sent_then in {0, going}, (
+            f"sent while {fault} failed"
+        )
     if phase == "ask":
         assert world.sent == [], f"sent before approval while {fault} failed"
     if not world.sent:
@@ -819,7 +837,6 @@ rule_sql.quiet_hours<decide.check_quota|quiet_hours
 rule_sql.subject_policies<decide.check_subject|subject_policies
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
-store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 store_sql.get_account<decide._issue_permit|conv_accounts
 store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
@@ -849,7 +866,9 @@ store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._publish_approved|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
+# The due accounts are read for new messages, beside an approved send and not for it.
 _APPROVED_ASIDE = frozenset("""
+store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 ports.tenant_active<host._operational|kazmax_tenant_active
