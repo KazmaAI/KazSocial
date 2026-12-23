@@ -59,6 +59,14 @@ MESSAGES: dict[str, B] = {
         "This is not set up correctly. An administrator needs to check the settings.",
         "الإعداد غير صحيح، ويلزم أن يراجع المسؤول الإعدادات.",
     ),
+    "error.storage_unavailable": B(
+        "The database did not answer. Try again shortly.",
+        "لم تستجب قاعدة البيانات. حاول بعد قليل.",
+    ),
+    "error.could_not_tell": B(
+        "Something needed could not be read, so nothing was decided. It will be tried again.",
+        "تعذّرت قراءة أمر لازم، فلم يُحسم شيء. ستُعاد المحاولة.",
+    ),
     "error.unauthenticated": B("Please sign in.", "يرجى تسجيل الدخول."),
     "error.session_expired": B(
         "Your session has ended. Please sign in again.", "انتهت جلستك، يرجى تسجيل الدخول مجددًا."

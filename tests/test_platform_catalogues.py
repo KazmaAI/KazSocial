@@ -109,6 +109,7 @@ def test_wired_options_are_few_and_real() -> None:
         "governor.store.postgres",
         "model.provider.ollama",
         "moderation.store.postgres",
+        "profiles.settings.change",
         "profiles.settings.read",
         "secrets.envelope.aes_gcm",
         "secrets.kms.local",
@@ -119,6 +120,7 @@ def test_wired_options_are_few_and_real() -> None:
         "storage.migrations.postgres",
         "storage.postgres",
         "storage.tenant_routes.postgres",
+        "tenancy.store.settings",
         "x.network",
         "x.sim.fake_x",
     ]
