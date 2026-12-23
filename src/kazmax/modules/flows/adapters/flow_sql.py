@@ -450,6 +450,7 @@ def _effect(row: dict) -> EffectRecord:
         finished_at=row["finished_at"],
         external_id=row["external_id"],
         detail=str(row["detail"] or ""),
+        started_at=row["started_at"],
     )
 
 
@@ -543,6 +544,39 @@ async def next_reconciliation_at(adapter, ctx) -> datetime | None:
             "where answer.tenant_id = %s and asked.ended_at is null",
             (ctx.tenant_id, ctx.tenant_id),
         )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def restore_slot(
+    adapter, ctx, answer_id, account_id, post_key: str, effect_id, waiting_run_id,
+):
+    """The slot of a send that left, put back when an absent answer released it.
+
+    Returns the slot's id, or None when another effect holds the key. A waiting
+    run that the answer ended waits again, so its send can settle it.
+    """
+
+    async def work(session):
+        await session.execute(
+            "insert into flow_answers (id, tenant_id, account_id, post_key, effect_id) "
+            "values (%s, %s, %s, %s, %s) on conflict (tenant_id, account_id, post_key) "
+            "do nothing",
+            (answer_id, ctx.tenant_id, account_id, post_key, effect_id),
+        )
+        held = await session.fetch_value(
+            "select id from flow_answers where tenant_id = %s and account_id = %s "
+            "and post_key = %s and effect_id = %s",
+            (ctx.tenant_id, account_id, post_key, effect_id),
+        )
+        if held is not None and waiting_run_id is not None:
+            await session.execute(
+                "update flow_runs set status = 'waiting_for_approval', answer_id = %s "
+                "where tenant_id = %s and id = %s and status in ('refused', 'failed') "
+                "and answer_id is null",
+                (held, ctx.tenant_id, waiting_run_id),
+            )
+        return held
 
     return await _db(adapter).transaction(ctx, work)
 

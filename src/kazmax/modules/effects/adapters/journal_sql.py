@@ -47,6 +47,7 @@ def _record(row: dict) -> EffectRecord:
         finished_at=row["finished_at"],
         external_id=row["external_id"],
         detail=str(row["detail"] or ""),
+        started_at=row["started_at"],
     )
 
 
@@ -113,8 +114,10 @@ async def finish(adapter, ctx, effect_id, result: EffectResult) -> EffectRecord:
     async def work(session):
         await session.execute(
             "update effect_journal set status = %s, external_id = %s, detail = %s, "
-            "finished_at = %s where id = %s and status in ('pending', 'running')",
-            (status.value, result.external_id, result.detail, finished, effect_id),
+            "finished_at = %s where id = %s and (status in ('pending', 'running') "
+            "or (status = 'reconciled_absent' and finished_at is null and %s))",
+            (status.value, result.external_id, result.detail, finished, effect_id,
+             status is not EffectStatus.REFUSED),
         )
         row = await session.fetch_one("select * from effect_journal where id = %s", (effect_id,))
         if row is None:
@@ -122,6 +125,19 @@ async def finish(adapter, ctx, effect_id, result: EffectResult) -> EffectRecord:
         return _record(row)
 
     return await _db(adapter).transaction(ctx, work)
+
+
+async def renew(adapter, ctx, effect_id, *, attempt: int) -> bool:
+    await _refuse_open_transaction(adapter)
+
+    async def work(session):
+        return await session.execute(
+            "update effect_journal set started_at = clock_timestamp() "
+            "where id = %s and status = 'running' and attempt = %s",
+            (effect_id, attempt),
+        )
+
+    return await _db(adapter).transaction(ctx, work) == 1
 
 
 async def refuse(adapter, ctx, effect_id, *, detail: str) -> EffectRecord:

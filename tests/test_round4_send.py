@@ -1,0 +1,192 @@
+"""Round 4 of the outside review: nothing is sent twice, and a send that left is
+never recorded as absent."""
+
+from __future__ import annotations
+
+import asyncio
+from uuid import uuid4
+
+import pytest
+
+import test_private_approval as private
+from test_private_approval import ready, run  # noqa: F401
+from kazmax.kernel.effects import EffectResult, Outcome
+from kazmax.kernel.errors import PolicyRefused
+from kazmax.modules.effects.ports import EffectIntent, EffectStatus, delivery_is_stale
+from kazmax.modules.effects.services import service as effect_service
+
+
+async def _value(world, sql: str) -> str:
+    return await world.ready.migrator.fetch_text(sql)
+
+
+async def _age(world, effect_id, column: str, ago: str = "90 seconds") -> None:
+    await world.ready.migrator.execute(
+        f"update effect_journal set {column} = now() - interval '{ago}' "
+        f"where id = '{effect_id}'")
+
+
+def _intent(world) -> EffectIntent:
+    return EffectIntent(
+        kind="channel.test", target=str(world.account_id), idempotency_key=f"round4:{uuid4()}",
+        request_digest="d",
+    )
+
+
+def _done(effect_id) -> EffectResult:
+    return EffectResult(Outcome.DONE, effect_id, external_id="sent-round4")
+
+
+# 1. A live retry is not reconciled as absent.
+
+def test_a_retry_is_judged_by_its_own_start(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-retry")
+        effects, journal = world.flows._effects, world.flows._effects._journal
+        first = (await journal.begin(world.ctx, _intent(world))).record
+        await journal.refuse(world.ctx, first.id, detail="wait")
+        await _age(world, first.id, "created_at")
+        retried = await journal.reclaim(world.ctx, first.id, reason="again")
+        assert retried.claimed
+
+        assert not delivery_is_stale(retried.record)
+        assert await _value(world, (
+            "select ask_from > now() from kazmax_unresolved_effects("
+            f"'{world.tenant}') where id = '{first.id}'")) == "t"
+        with pytest.raises(PolicyRefused):
+            await effects.record_reconciliation(
+                world.ctx, first.id, EffectResult(Outcome.REFUSED, first.id),
+                checked_by="test", account_id=world.account_id,
+            )
+        await _value(world, (
+            f"select status from kazmax_reconcile_effect('{world.tenant}', '{first.id}', "
+            f"'{world.account_id}', 'reconciled_absent', null, '', 'test')"))
+        assert (await journal.get(world.ctx, first.id)).status is EffectStatus.RUNNING
+
+    run(scenario())
+
+
+def test_a_live_send_renews_its_lease(ready, monkeypatch) -> None:  # noqa: F811
+    monkeypatch.setattr(effect_service, "LEASE_RENEW_S", 0.05)
+
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-lease")
+        effects = world.flows._effects
+        seen = []
+
+        async def slow(record):
+            await _age(world, record.id, "started_at")  # as if it ran for 90 s
+            await asyncio.sleep(0.5)
+            seen.append(delivery_is_stale(await effects.get(world.ctx, record.id)))
+            return _done(record.id)
+
+        result = await effects.perform(world.ctx, _intent(world), slow, autonomous=True)
+        assert result.outcome is Outcome.DONE and seen == [False]
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("outcome, stored", [
+    (Outcome.DONE, "done"), (Outcome.UNKNOWN, "unknown"), (Outcome.REFUSED, "reconciled_absent"),
+])
+def test_what_a_live_send_found_beats_an_absent_answer(ready, outcome, stored) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, f"r4-late-{outcome.value}")
+        effects = world.flows._effects
+
+        async def late(record):
+            await _age(world, record.id, "started_at")
+            await effects.record_reconciliation(
+                world.ctx, record.id, EffectResult(Outcome.REFUSED, record.id),
+                checked_by="test", account_id=world.account_id,
+            )
+            return EffectResult(outcome, record.id, external_id="late")
+
+        result = await effects.perform(world.ctx, _intent(world), late, autonomous=True)
+        assert await _value(
+            world, f"select status from effect_journal where id = '{result.effect_id}'",
+        ) == stored
+
+    run(scenario())
+
+
+def test_a_reply_answered_absent_while_it_was_leaving_is_recorded_sent(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-absent")
+        real, sent = world.sender.send_private, []
+
+        async def answered_absent(ctx, permit, account_id, thread, content):
+            effect_id = content.extras["effect_id"]
+            await _age(world, effect_id, "started_at")
+            account = await world.flows._conversations.get_account(ctx, account_id)
+            await world.flows._apply_reconciliation(
+                ctx, effect_id, account_id, str(account.network),
+                EffectResult(Outcome.REFUSED, effect_id), checked_by="test",
+            )
+            sent.append(content.text)
+            return await real(ctx, permit, account_id, thread, content)
+
+        world.sender.send_private = answered_absent
+        result = await private._send(world)
+        assert result.outcome is Outcome.DONE and len(sent) == 1
+        where = f"account_id = '{world.account_id}'"
+        assert await _value(world, (
+            f"select status from effect_journal where id = '{result.effect_id}'")) == "done"
+        assert await _value(world, (
+            f"select string_agg(state, ',') from conv_publications where {where}")) == "published"
+        assert await _value(world, (
+            f"select string_agg(status, ',') from flow_runs where {where}")) == "done"
+        assert await _value(world, (
+            f"select count(*) from flow_answers where {where} "
+            f"and effect_id = '{result.effect_id}'")) == "1"
+
+    run(scenario())
+
+
+def test_a_send_whose_lease_was_taken_does_not_leave(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, True, "r4-taken")
+        store = world.flows._conversations
+        record = store.record_publication
+
+        async def answered_before_dispatch(ctx, publication):
+            found = await record(ctx, publication)
+            await world.ready.migrator.execute(
+                "update effect_journal set status = 'reconciled_absent' "
+                f"where id = '{publication.effect_id}'")
+            return found
+
+        store.record_publication = answered_before_dispatch
+        result = await private._send(world)
+        assert world.sender.sent == [] and result.outcome is Outcome.REFUSED
+
+    run(scenario())
+
+
+def test_an_approved_reply_answered_absent_while_leaving_ends_as_sent(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, "private-reply", "r4-absent-wait")
+        real, sent = world.sender.send_private, []
+
+        async def answered_absent(ctx, permit, account_id, thread, content):
+            effect_id = content.extras["effect_id"]
+            await _age(world, effect_id, "started_at")
+            account = await world.flows._conversations.get_account(ctx, account_id)
+            await world.flows._apply_reconciliation(
+                ctx, effect_id, account_id, str(account.network),
+                EffectResult(Outcome.REFUSED, effect_id), checked_by="test",
+            )
+            sent.append(content.text)
+            return await real(ctx, permit, account_id, thread, content)
+
+        world.sender.send_private = answered_absent
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        await private._approve_and_resume(world)
+        assert len(sent) == 1
+        where = f"account_id = '{world.account_id}'"
+        assert await _value(world, (
+            f"select string_agg(status, ',') from flow_runs where {where}")) == "done"
+        assert await _value(world, (
+            f"select string_agg(state, ',') from conv_publications where {where}")) == "published"
+
+    run(scenario())

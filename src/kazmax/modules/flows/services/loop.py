@@ -58,6 +58,10 @@ logger = logging.getLogger(__name__)
 
 #: What the journal keeps for a send that stopped on a failed read. Nothing left,
 #: and effects 0008 and flows 0007 read the prefix: the same key runs again.
+_LEASE_LOST = (
+    "Another check answered for this send before it left. It was not sent. "
+    "أجاب فحص آخر عن هذا الإرسال قبل خروجه. لم يُرسل."
+)
 _SUSPENDED_SEND = "The organisation is suspended. الجهة موقوفة."
 _UNREAD_SEND = (
     "could-not-tell: a read failed, so nothing was sent. "
@@ -1997,6 +2001,16 @@ class FlowService:
                     )
                     raise nothing_left() from exc
                 content = replace(content, reply_token=token)
+            # Asked last: an attempt that lost its lease may have been answered
+            # as absent, and it does not leave.
+            try:
+                held = await self._effects.renew(ctx, journal)
+            except Exception as exc:
+                await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                raise nothing_left() from exc
+            if not held:
+                await note(PublicationState.FAILED, None, _LEASE_LOST)
+                return EffectResult(Outcome.REFUSED, journal.id, detail=_LEASE_LOST)
             try:
                 result = await perform_network(
                     adapter, method, role, ctx, permit, interaction, record.audience,
@@ -2058,6 +2072,22 @@ class FlowService:
             raise CouldNotTell("what the send needs")
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
+        elif (
+            owned["value"] and result.outcome in (Outcome.DONE, Outcome.UNKNOWN)
+            and result.detail != IN_FLIGHT_EFFECT
+        ):
+            # An absent answer given while it was leaving released the slot.
+            try:
+                held = await flow_sql.restore_slot(
+                    self._store, ctx, answer_id, interaction.account_id, post_key,
+                    result.effect_id, waiting_run_id,
+                )
+            except Exception as exc:  # the send is over: its outcome still stands
+                logger.warning("An answer slot was not restored: %s", type(exc).__name__)
+            else:
+                if held is None:  # another send holds the key: its run is the record
+                    return answer_id, post_key, result, False, True
+                answer_id = held
         return answer_id, post_key, result, owned["value"], (
             reached["value"] and not owned["value"]
         )

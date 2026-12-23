@@ -373,7 +373,8 @@ class _World:
                 "where status = 'claimed'",
                 "update domain_events set next_attempt_at = null where status = 'pending'",
                 "update flow_runs set card_next_attempt_at = null",
-                "update effect_journal set created_at = now() - interval '5 minutes' "
+                "update effect_journal set created_at = now() - interval '5 minutes', "
+                "started_at = now() - interval '5 minutes' "
                 "where status in ('pending', 'running')",
                 "update flow_reconciliations set next_at = now()",
             ):
@@ -647,6 +648,7 @@ store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
+flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 loop._record_due_executions<loop._resume_completed|kazmax_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
@@ -843,6 +845,7 @@ store_sql.versions<loop._publish_approved|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _APPROVED_ASIDE = frozenset("""
+flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 ports.tenant_active<host._operational|kazmax_tenant_active
 host._operational<host.poll|kazmax_option_enabled
