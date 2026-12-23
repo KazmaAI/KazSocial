@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import hashlib
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -226,6 +228,9 @@ class ConnectedAccount:
     connected_at: datetime
     display_name: str = ""
     reply_window: ReplyWindow = ReplyWindow.UNKNOWN
+    #: The vault reference of this account's webhook signing secret. Saving an
+    #: account without one keeps the stored one.
+    webhook_secret_ref: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1066,6 +1071,32 @@ class ConversationStorePort(Port):
         """When the earliest stored retry or claim lease is due, or None."""
 
 
+_WEBHOOK_SECRET: ContextVar[str | None] = ContextVar("kazmax_webhook_secret", default=None)
+
+
+def webhook_secret(config: Mapping[str, object]) -> str:
+    """The signing secret of the delivery being verified; a verifier reads it here.
+
+    For a connected account that stores its own secret this is that account's,
+    inside the one ``verify_webhook`` call and nowhere else. Otherwise it is
+    ``config["secret"]``, or empty. Keep it in no attribute and no log.
+    """
+    given = _WEBHOOK_SECRET.get()
+    if given is not None:
+        return given
+    return str(config.get("secret", "") or "")
+
+
+@contextmanager
+def verifying_with(secret: str) -> Iterator[None]:
+    """For the caller of ``verify_webhook``: the secret that one call checks against."""
+    token = _WEBHOOK_SECRET.set(secret)
+    try:
+        yield
+    finally:
+        _WEBHOOK_SECRET.reset(token)
+
+
 class NetworkPort(Port):
     """The contract every public network implements.
 
@@ -1123,7 +1154,9 @@ class NetworkPort(Port):
         """Whether a webhook really comes from the network, before the organisation is known.
 
         A signature check uses the secret and the body. It does not call the network.
-        An empty secret or a signature that cannot be proved is false.
+        An empty secret or a signature that cannot be proved is false. The secret
+        is :func:`webhook_secret`, which is the connected account's own when it
+        stores one.
         """
 
     @pure

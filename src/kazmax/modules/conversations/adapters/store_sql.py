@@ -198,6 +198,7 @@ def _account(row: dict) -> ConnectedAccount:
         connected_at=row["connected_at"],
         display_name=str(row["display_name"] or ""),
         reply_window=ReplyWindow(str(row["reply_window"])),
+        webhook_secret_ref=row["webhook_secret_ref"],
     )
 
 
@@ -295,16 +296,19 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
     async def work(session):
         row = await session.fetch_one(
             "insert into conv_accounts (id, tenant_id, workspace_id, network, reply_window, "
-            "external_id, handle, display_name, status, connected_at) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "external_id, handle, display_name, status, connected_at, webhook_secret_ref) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, network, external_id) do update set "
             "handle = excluded.handle, display_name = excluded.display_name, "
-            "status = excluded.status, reply_window = excluded.reply_window "
+            "status = excluded.status, reply_window = excluded.reply_window, "
+            "webhook_secret_ref = "
+            "coalesce(excluded.webhook_secret_ref, conv_accounts.webhook_secret_ref) "
             "returning id",
             (
                 account.id, ctx.tenant_id, account.workspace_id, str(account.network),
                 account.reply_window.value, account.external_id, account.handle,
                 account.display_name, account.status.value, account.connected_at,
+                account.webhook_secret_ref,
             ),
         )
         return ConnectedAccountId(row["id"])

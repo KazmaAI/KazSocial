@@ -121,6 +121,29 @@ class BuiltinVault(Adapter, SecretStorePort):
         )
         return SecretValue(raw.decode())
 
+    async def resolve_accepted(self, ctx: Context, ref: SecretRef) -> tuple[SecretValue, ...]:
+        """The current version, and the one before it until that one is destroyed."""
+        current = await self.resolve(ctx, SecretRef(ref.id))
+
+        async def work(session):
+            return await session.fetch_value(
+                "select v.version from secret_refs r join vault_secrets v "
+                "on v.tenant_id = r.tenant_id and v.secret_ref_id = r.id "
+                "and v.version = r.current_version - 1 "
+                "where r.tenant_id = %s and r.id = %s and r.deleted_at is null "
+                "and v.destroyed_at is null",
+                (ctx.tenant_id, ref.id),
+            )
+
+        previous = await self._database().transaction(ctx, work)
+        if previous is None:
+            return (current,)
+        try:
+            older = await self.resolve(ctx, SecretRef(ref.id, version=int(previous)))
+        except ConfigError:
+            return (current,)  # destroyed between the two reads
+        return (current, older)
+
     async def rotate(self, ctx: Context, ref: SecretRef, value: SecretValue) -> SecretRef:
         async def work(session):
             # The lock and the write are one transaction: a second rotation waits

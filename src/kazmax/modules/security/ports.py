@@ -750,6 +750,14 @@ class SecretStorePort(Port):
     async def resolve(self, ctx: Context, ref: SecretRef) -> SecretValue:
         """The value behind *ref* (its latest version unless *ref* names one)."""
 
+    async def resolve_accepted(self, ctx: Context, ref: SecretRef) -> tuple[SecretValue, ...]:
+        """The values an incoming signature may still be checked against, newest first.
+
+        The current one, then any older one this vault still accepts after a
+        rotation. A vault that keeps no older one answers the current one.
+        """
+        return (await self.resolve(ctx, ref),)
+
     @abstractmethod
     async def rotate(self, ctx: Context, ref: SecretRef, value: SecretValue) -> SecretRef:
         """Store a new version; the previous one stays readable until destroyed."""

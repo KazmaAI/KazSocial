@@ -37,3 +37,18 @@ Branch `line-inbound`, cut from `combine` at ccef151. Items are from
 - The Host drafts nothing for a blocked person. An account that is off still
   records blocks and deletions, never unblocks.
 - New port method: `ConversationStorePort.apply_events`.
+
+## Item 3: each account verifies with its own webhook secret (STUCK 11)
+
+- `ConnectedAccount.webhook_secret_ref` (migration 0016) holds the vault
+  reference. A module saves it with the account; saving without one keeps it.
+- `verify_webhook(headers, body)` keeps its signature. A verifier reads
+  `webhook_secret(self.config)`, which inside `Host.webhook` is the account's
+  secret, for that call only, and otherwise `config["secret"]`. A module that
+  reads `config["secret"]` itself works as before, but ignores the account's.
+- Nothing is cached. `SecretStorePort.resolve_accepted` gives the current value
+  and, in the built-in vault, the one before it until it is destroyed
+  (`destroy_version`). That is the whole acceptance rule: **the old secret is
+  accepted until someone destroys it**, or until the next rotation.
+- A secret that cannot be read raises `CouldNotTell`.
+- `runtime` now declares `security` in `requires`.

@@ -6,6 +6,8 @@ kinds, as a module does; nothing is guessed from a kind's name.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -26,9 +28,13 @@ from kazmax.modules.conversations.ports import (
     NetworkId,
     ReceivedInteraction,
     Visibility,
+    webhook_secret,
 )
 from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
 from kazmax.modules.runtime.services.host import Host
+from kazmax.modules.security.adapters.vault import BuiltinVault
+from kazmax.modules.security.ports import SecretValue
+from kazmax.modules.storage.ports import CouldNotTell
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 _NET = NetworkId("x.network")
@@ -135,6 +141,11 @@ async def _deliver(world, *items) -> None:
     await world.host.webhook(world.ctx, world.account.id, {}, b"{}")
 
 
+async def _drain(world) -> None:
+    """Hand on the account's stored work, with no time budget a busy machine could spend."""
+    await world.host.drain(world.ctx, world.account.id, budget_s=None)
+
+
 def _where(world, external: str) -> str:
     return f"account_id = '{world.account.id}' and external_id = '{external}'"
 
@@ -173,7 +184,7 @@ def test_a_reported_deletion_clears_the_message_and_cancels_its_work(ready, mode
         assert await _stored_text(ready, world, "m1") == "|true"
         assert await _tombstones(ready, world) == "1"
         assert await _work_status(ready, world, "m1") == "cancelled"
-        await repair._work(world.ctx, world.host, world.flows)
+        await _drain(world)
         assert world.flows.ran == []
         # The same deletion again is one deletion.
         if mode == "webhook":
@@ -217,7 +228,7 @@ def test_an_unknown_id_is_harmless_and_wins_when_its_message_arrives_later(ready
         # A deletion and its message in one delivery.
         await _deliver(world, _unsend("both"), _message("both"))
         assert await _stored_text(ready, world, "both") == "|true"
-        await repair._work(world.ctx, world.host, world.flows)
+        await _drain(world)
         assert len(world.flows.ran) == 1
 
     run(body())
@@ -342,7 +353,7 @@ def test_a_follow_or_unfollow_starts_no_work(ready) -> None:
     async def body() -> None:
         world = await _world(ready)
         await _deliver(world, _event("made.follow"), _event("made.unfollow"))
-        await repair._work(world.ctx, world.host, world.flows)
+        await _drain(world)
         assert world.flows.ran == []
         for table in ("conv_interactions", "conv_intake_work", "conv_threads"):
             assert await _count(ready, world, table) == "0", table
@@ -386,12 +397,12 @@ def test_a_new_message_clears_a_block_only_as_the_module_declares(ready) -> None
         await _deliver(world, _message(
             "m-old", kind="conversations.public_reply", at=_later(1)))
         assert await _blocked(world) is True
-        await repair._work(world.ctx, world.host, world.flows)
+        await _drain(world)
         assert world.flows.ran == [], "a blocked person's message is not drafted for"
         await _deliver(world, _message(
             "m-new", kind="conversations.public_reply", at=_later(10)))
         assert await _blocked(world) is False
-        await repair._work(world.ctx, world.host, world.flows)
+        await _drain(world)
         assert len(world.flows.ran) == 1
         # An older block that arrives after the newer message loses.
         await _deliver(world, _message(
@@ -423,5 +434,135 @@ def test_an_event_is_what_the_module_declares_never_what_its_name_says(ready) ->
         with pytest.raises(Exception, match="not registered"):
             await _deliver(world, _event("undeclared.block"))
         assert await _blocked(world) is None
+
+    run(body())
+
+
+# -- item 3: each connected account has its own webhook secret ----------------
+
+
+class _Signed(_Net):
+    """Verifies an HMAC of the body, with the secret it is given for the call."""
+
+    async def verify_webhook(self, headers, body) -> bool:
+        secret = webhook_secret(self.config)
+        if not secret:
+            return False
+        expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(headers.get("x-made", ""), expected)
+
+
+def _sign(secret: str, body: bytes) -> dict[str, str]:
+    return {"x-made": hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()}
+
+
+def _vault(ready):
+    return BuiltinVault({"database": ready.app, "master_key": bytes(range(32))})
+
+
+async def _signed_world(ready, adapter, secret: str | None):
+    """A new organisation and account on the one shared adapter."""
+    ctx, store = await _org(ready)
+    ref = None
+    if secret is not None:
+        ref = await adapter.config["secrets"].put(
+            ctx, "hook", SecretValue(secret), purpose="webhook")
+    account = await _account(ctx, store, webhook_secret_ref=None if ref is None else ref.id)
+    host = Host(_Routes(adapter, "webhook"), store, repair._Flows())
+    return SimpleNamespace(
+        ctx=ctx, store=store, account=account, adapter=adapter, host=host, ref=ref,
+    )
+
+
+async def _signed(world, secret: str, external: str) -> None:
+    body = external.encode()
+    world.adapter.items = (_message(external),)
+    await world.host.webhook(world.ctx, world.account.id, _sign(secret, body), body)
+
+
+async def _has(ready, world, external: str) -> bool:
+    return await ready.migrator.fetch_text(
+        f"select count(*)::text from conv_interactions where {_where(world, external)}") == "1"
+
+
+def test_one_adapter_verifies_each_account_with_its_own_secret(ready) -> None:
+    async def body() -> None:
+        adapter = _Signed()
+        adapter.config = {"secrets": _vault(ready), "secret": "install-wide-secret"}
+        first = await _signed_world(ready, adapter, "made-first-secret")
+        second = await _signed_world(ready, adapter, "made-second-secret")
+        for world, mine, other in (
+            (first, "made-first-secret", "made-second-secret"),
+            (second, "made-second-secret", "made-first-secret"),
+        ):
+            await _signed(world, mine, "own")
+            await _signed(world, other, "theirs")
+            await _signed(world, "install-wide-secret", "shared")
+            assert await _has(ready, world, "own")
+            assert not await _has(ready, world, "theirs")
+            assert not await _has(ready, world, "shared")
+        # The secret reaches that call only.
+        assert webhook_secret(adapter.config) == "install-wide-secret"
+
+    run(body())
+
+
+def test_a_rotated_secret_works_at_once_and_the_old_one_while_the_vault_says(ready) -> None:
+    async def body() -> None:
+        adapter = _Signed()
+        vault = _vault(ready)
+        adapter.config = {"secrets": vault}
+        world = await _signed_world(ready, adapter, "made-old-secret")
+        await vault.rotate(world.ctx, world.ref, SecretValue("made-new-secret"))
+        await _signed(world, "made-new-secret", "new")
+        await _signed(world, "made-old-secret", "old")
+        assert await _has(ready, world, "new") and await _has(ready, world, "old")
+        await vault.destroy_version(world.ctx, world.ref, 1)
+        await _signed(world, "made-old-secret", "after")
+        assert not await _has(ready, world, "after")
+        # Two rotations on, the first is not accepted.
+        await vault.rotate(world.ctx, world.ref, SecretValue("made-third-secret"))
+        await vault.rotate(world.ctx, world.ref, SecretValue("made-fourth-secret"))
+        await _signed(world, "made-new-secret", "two-back")
+        assert not await _has(ready, world, "two-back")
+
+    run(body())
+
+
+def test_a_secret_that_cannot_be_read_is_not_a_forgery(ready) -> None:
+    async def body() -> None:
+        adapter = _Signed()
+        vault = _vault(ready)
+        adapter.config = {"secrets": vault, "secret": "install-wide-secret"}
+        world = await _signed_world(ready, adapter, "made-secret")
+        await vault.delete(world.ctx, world.ref)
+        with pytest.raises(CouldNotTell):
+            await _signed(world, "made-secret", "m1")
+        adapter.config = {"secret": "install-wide-secret"}  # no vault at all
+        with pytest.raises(CouldNotTell):
+            await _signed(world, "install-wide-secret", "m1")
+        assert not await _has(ready, world, "m1")
+
+    run(body())
+
+
+def test_an_account_without_its_own_secret_uses_the_configuration(ready) -> None:
+    async def body() -> None:
+        adapter = _Signed()
+        adapter.config = {"secret": "install-wide-secret"}
+        world = await _signed_world(ready, adapter, None)
+        await _signed(world, "install-wide-secret", "m1")
+        assert await _has(ready, world, "m1")
+
+    run(body())
+
+
+def test_saving_an_account_again_keeps_its_secret_reference(ready) -> None:
+    async def body() -> None:
+        adapter = _Signed()
+        adapter.config = {"secrets": _vault(ready)}
+        world = await _signed_world(ready, adapter, "made-secret")
+        saved = await _account(world.ctx, world.store)
+        assert saved.webhook_secret_ref == world.ref.id
 
     run(body())

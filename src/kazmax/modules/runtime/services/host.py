@@ -16,11 +16,12 @@ from datetime import datetime, timezone
 from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
-from kazmax.modules.storage.ports import could_not_tell
+from kazmax.modules.security.ports import SecretRef, SecretRefId
+from kazmax.modules.storage.ports import CouldNotTell, could_not_tell
 from kazmax.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, EventEffect, IntakeCursor, IntakeReceive,
     Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId, PlatformEvent,
-    Visibility,
+    Visibility, verifying_with,
 )
 
 _STREAM = "intake"
@@ -104,7 +105,7 @@ class Host:
             )
         operational = await self._operational(ctx, account)
         adapter = self._registry.network(str(account.network))
-        if not await adapter.verify_webhook(headers, body):
+        if not await self._verified(ctx, account, adapter, headers, body):
             return 0
         received = await adapter.receive(headers, body)
         if operational:
@@ -126,6 +127,40 @@ class Host:
             ctx, account, received, last, IntakeReceive.WEBHOOK, previous,
         )
         return kept
+
+    async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
+        """The network's check, against this account's secret when it stores one.
+
+        Each value the vault accepts is tried in turn, newest first.
+        """
+        if account.webhook_secret_ref is None:
+            return await adapter.verify_webhook(headers, body)
+        for secret in await self._webhook_secrets(ctx, account, adapter):
+            with verifying_with(secret):
+                if await adapter.verify_webhook(headers, body) is True:
+                    return True
+        return False
+
+    async def _webhook_secrets(self, ctx, account, adapter) -> tuple[str, ...]:
+        """Read now, and kept by nobody: a rotation needs no restart.
+
+        A secret that cannot be read is not a forged delivery. It raises, so
+        the platform is asked to deliver again.
+        """
+        vault = getattr(adapter, "config", {}).get("secrets")
+        try:
+            ref = SecretRef(SecretRefId(account.webhook_secret_ref))
+            accepted = getattr(vault, "resolve_accepted", None)
+            values = (
+                await accepted(ctx, ref) if accepted is not None
+                else (await vault.resolve(ctx, ref),)
+            )
+            found = tuple(value.reveal() for value in values if value.reveal())
+        except Exception as exc:
+            raise CouldNotTell("the webhook secret") from exc
+        if not found:
+            raise CouldNotTell("the webhook secret")
+        return found
 
     async def settle(self, ctx, network_id: str, account_id, effect_id):
         """Ask the network that owns this effect, then record that answer. Not a retry.
