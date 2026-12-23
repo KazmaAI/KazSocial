@@ -30,6 +30,14 @@ async def _desk_world(ready, label: str):
     return world
 
 
+async def _unsend(world) -> None:
+    """The waiting run still owes its cards, as after a crash."""
+    world.flows._approvals = world.real_desk
+    await world.ready.migrator.execute(
+        "update flow_runs set cards_sent_at = null, card_next_attempt_at = null "
+        f"where tenant_id = '{world.tenant}'")
+
+
 def _worker_ctx(world) -> Context:
     """The context the worker builds: the organisation and no workspace."""
     return Context(
@@ -92,6 +100,15 @@ async def _card(ready, scope) -> list:
     return world.channel.cards
 
 
+async def _card_after_restart(ready, scope) -> list:
+    """The card was never sent; a worker with no workspace drains it."""
+    world = await _desk_world(ready, f"stop-again-{scope.value}")
+    await _unsend(world)
+    await _engage(world, scope, "channel.card")
+    await world.flows._drain_cards(_worker_ctx(world))
+    return world.channel.cards
+
+
 async def _send_after_restart(ready, scope) -> list:
     """Approved, then stopped before the worker resumes it."""
     world = await private._asking_world(ready, "private-reply", f"stop-resume-{scope.value}")
@@ -109,7 +126,7 @@ async def _send_after_restart(ready, scope) -> list:
 
 _ACTS = {
     "public-reply": _public_reply, "private-send": _private_send, "template": _template,
-    "card": _card,
+    "card": _card, "card-after-restart": _card_after_restart,
     "send-after-restart": _send_after_restart,
 }
 
@@ -153,6 +170,23 @@ def test_a_switch_of_one_action_lets_another_action_go(ready) -> None:  # noqa: 
     run(scenario())
 
 
+def test_a_card_is_not_sent_to_a_stopped_workspace_from_another_context(ready) -> None:  # noqa: F811
+    """The worker's cached context can carry another workspace."""
+
+    async def scenario() -> None:
+        world = await _desk_world(ready, "stop-other-ws")
+        await _unsend(world)
+        await _engage(world, KillScope.WORKSPACE, "")
+        ctx = Context(
+            tenant_id=TenantId(world.ctx.tenant_id), actor=Actor(ActorKind.SYSTEM, uuid4()),
+            trace_id="worker", workspace_id=uuid4(),
+        )
+        await world.flows._drain_cards(ctx)
+        assert world.channel.cards == []
+
+    run(scenario())
+
+
 @pytest.mark.parametrize("scope, given", [
     (KillScope.ACTION_TYPE, {}),
     (KillScope.ACTION_TYPE, {"action": "conversations.send_privat"}),
@@ -170,3 +204,4 @@ def test_a_switch_that_could_never_match_is_refused(ready, scope, given) -> None
             await _switches(world).engage(world.ctx, scope, "stop", **given)
 
     run(scenario())
+

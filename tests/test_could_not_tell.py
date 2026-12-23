@@ -713,6 +713,8 @@ rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
 rule_sql.engaged_for<decide.check_stop_all|kill_switches
 rule_sql.engaged_for<desk._require_clear|kill_switches
+desk._stored_workspaces<desk._require_clear|channel_connections
+desk._stored_workspaces<desk._require_clear|kazmax_account_workspace
 rule_sql.engaged_for<service.perform|kill_switches
 rule_sql.posting_caps<decide.check_quota|posting_caps
 rule_sql.quiet_hours<decide.check_quota|quiet_hours
