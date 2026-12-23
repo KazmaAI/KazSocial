@@ -654,6 +654,11 @@ CODES: dict[str, Code] = {
         'Verify with webhook_secret(self.config) on every call, and keep no secret.',
         'تحقق بـ webhook_secret(self.config) في كل نداء، ولا تحتفظ بأي سر.',
     ),
+    'sent_an_unavailable_template': Code(
+        'أُرسل قالب لم يعد معتمدا.',
+        'When template_name returns None, raise RefusedBeforeEffect and send nothing.',
+        'عندما ترجع template_name القيمة None ارفع RefusedBeforeEffect ولا ترسل شيئا.',
+    ),
     'did_not_return_a_boolean': Code(
         'التحقق لم يرجع قيمة منطقية.',
         'Return True or False.',

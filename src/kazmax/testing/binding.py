@@ -18,8 +18,8 @@ from pathlib import Path
 from kazmax.kernel.diagnostics import note as coded
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.options.gates import (
-    _other_secret, _signed_fixture,
-    StandInSettings, lent_stand_ins, raised_at, recorded_answer, wired_failure,
+    UNAVAILABLE_TEMPLATE, StandInSettings, _other_secret, _signed_fixture, lent_stand_ins,
+    raised_at, recorded_answer, wired_failure,
 )
 from kazmax.testing.support import interaction_kinds
 
@@ -723,6 +723,12 @@ async def _drive(
                     f"{module.id}: {method} does not complete against its own simulator "
                     f"({covered.outcome.value}): {_where(module, fn)}",
                 ))
+            needs = getattr(type(adapter), "runtime_needs", None) or {}
+            if method == "send_private" and wired and "template_name" in needs.get("store", ()):
+                await _template_sends(
+                    module, guard, method, role, ctx, permit, interaction, content,
+                    conversations, calls, strict, out,
+                )
             bad_permits = (
                 (
                     "wrong action",
@@ -994,3 +1000,46 @@ async def _signed_intake(
             f"{module.id}: {expected} was stored for account {said} when only another "
             "account's secret signed it",
         ))
+
+
+async def _template_sends(
+    module: ModuleInfo, guard: object, method: str, role: str, ctx: object, permit: object,
+    interaction: object, content: object, conversations: object, calls: list[object],
+    strict: bool, out: list[str],
+) -> None:
+    """Send an approved template, then one the store no longer has as approved.
+
+    The first has to finish. For the second the adapter is told None, and it has
+    to refuse before anything is sent.
+    """
+    from uuid import uuid4
+
+    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
+    from kazmax.modules.flows.services.dispatch import perform_network
+
+    for template_id, approved in ((uuid4(), True), (UNAVAILABLE_TEMPLATE, False)):
+        sent = len(calls)
+        result, failed = None, None
+        try:
+            result = await perform_network(
+                guard, method, role, ctx, permit, interaction,
+                interaction.person_id,  # type: ignore[attr-defined]
+                replace(content, template_id=template_id), conversations,  # type: ignore
+            )
+        except NotWired:
+            return
+        except Exception as exc:  # noqa: BLE001 - a refusal or a fault, told apart below
+            failed = exc
+        done = isinstance(result, EffectResult) and result.outcome is Outcome.DONE
+        if approved and not done and not (strict and isinstance(failed, RefusedBeforeEffect)):
+            out.append(coded(
+                "does_not_complete_against_its_own_simulator",
+                f"{module.id}: {method} does not send an approved template",
+            ))
+        if not approved and (done or len(calls) > sent):
+            out.append(coded(
+                "sent_an_unavailable_template",
+                f"{module.id}: {method} sent a template that template_name no longer returns",
+            ))
+

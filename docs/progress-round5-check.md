@@ -61,3 +61,14 @@ starter say so.
 Looked at: staff channels. Their intake is the desk's, takes one connection and
 has no account or kind to get wrong; their check is unchanged (the signed event
 parses, by external id). Polling and stream intake are driven as before.
+
+## 16. The check did not lend `template_name`
+
+Holds: the check lends it (a `TemplateName`, or None for one template), a test
+holds `gates._LENT` equal to `composition._LENDABLE`, and a wired
+`send_private` that declares it is called with an approved template, which has
+to finish, and with an unavailable one, after which nothing may be sent.
+
+Looked at: every entry of both catalogues (`store`, `journal`, `flows`); the
+others matched. If set S changes `template_name`, the stand-in here has to
+change with it.

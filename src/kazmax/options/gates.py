@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from uuid import UUID
 
 from kazmax.kernel.diagnostics import note
 from kazmax.kernel.base import is_pure
@@ -540,11 +541,24 @@ async def _stand_in_empty(ctx: object, item_id: object) -> tuple[object, ...]:
     return ()
 
 
+#: The one template the stand-in store no longer has as approved.
+UNAVAILABLE_TEMPLATE = UUID("00000000-0000-7000-8000-0000000000fe")
+
+
+async def _stand_in_template(ctx: object, account_id: object, template_id: object) -> object:
+    from kazmax.modules.conversations.ports import TemplateName
+
+    del ctx, account_id
+    return None if template_id == UNAVAILABLE_TEMPLATE else TemplateName("harbour_template", "en")
+
+
 #: The runtime's services a network may declare in ``runtime_needs``, stood in.
+#: ``tests/test_round5_check.py`` holds it to what the composition lends.
 _LENT = {
     "store": {
         "get_account": _stand_in_account, "save_account": _stand_in_saved,
         "get_person": _stand_in_person, "get_interaction": _stand_in_interaction,
+        "template_name": _stand_in_template,
     },
     "journal": {"get": _stand_in_none},
     "flows": {"runs_for_interaction": _stand_in_empty},

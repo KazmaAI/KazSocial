@@ -693,7 +693,10 @@ In `send_private` your adapter gets `content.template_id`. Declare
 `runtime_needs = {"store": ("template_name",)}` and call
 `await self.config["store"].template_name(ctx, account_id, content.template_id)`:
 it returns `name` and `language`, or None when the template is no longer
-approved, and then raise `RefusedBeforeEffect`.
+approved, and then raise `RefusedBeforeEffect`. The check lends
+`template_name` and calls a wired `send_private` once with an approved template
+and once with one that returns None: the first must finish, and the second must
+send nothing.
 
 **Reply tokens.** Set `reply_token` and `reply_token_expires_at` on the
 interaction in `receive`. At a send that answers that message,

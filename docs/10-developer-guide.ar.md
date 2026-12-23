@@ -621,7 +621,9 @@ None إن كان فارغا أو لم يطابق. ليس إعدادا ولا ق�
 `runtime_needs = {"store": ("template_name",)}` ونادِ
 `await self.config["store"].template_name(ctx, account_id, content.template_id)`:
 تعيد `name` و`language`، أو None إن لم يعد القالب معتمدا، وحينها ارمِ
-`RefusedBeforeEffect`.
+`RefusedBeforeEffect`. ويعير الفحص `template_name` وينادي `send_private`
+الموصولة مرة بقالب معتمد ومرة بقالب ترجع له None: يجب أن تكتمل الأولى، وألا
+ترسل الثانية شيئا.
 
 **رموز الرد.** عيّن `reply_token` و`reply_token_expires_at` على التفاعل في
 `receive`. عند الإرسال الذي يرد على تلك الرسالة تكون `content.reply_token.state`

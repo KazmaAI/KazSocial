@@ -216,3 +216,70 @@ def test_an_intake_that_stores_nothing_is_refused(tmp_path: Path, wrong: dict) -
         f"{key}{len(str(value or ''))}" for key, value in wrong.items())
     found = _hooked(tmp_path, package, **wrong)
     assert "signed_event_not_stored" in _codes(found), found
+
+
+# -- finding 16: the check lends what the composition lends ---------------------
+
+
+def test_the_check_lends_exactly_what_the_composition_lends() -> None:
+    from kazmax.composition import _LENDABLE
+    from kazmax.options.gates import _LENT
+
+    assert {name: set(calls) for name, calls in _LENT.items()} == {
+        name: set(calls) for name, calls in _LENDABLE.items()
+    }
+
+
+def _templated(tmp_path: Path, package: str, *, checks: bool) -> list:
+    """The problems of a network that sends approved templates in send_private."""
+    from kazmax.testing.network import problems
+
+    outside._network(tmp_path, package)
+    outside._wire(tmp_path, package)
+    outside._actions(tmp_path, package, method="send_private", role="conversation")
+    outside._bodies(tmp_path, package, outside._PORT_FETCH, "        not_wired(self.option_id)\n")
+    adapter = tmp_path / package / "adapters" / "network.py"
+    text = adapter.read_text(encoding="utf-8")
+    start = text.index("    async def send_private(")
+    end = text.index("\n    async def ", start + 10)
+    body = (
+        "    async def send_private(self, ctx, permit, account_id, conversation_external_id, "
+        "content):\n"
+        "        from datetime import datetime, timezone\n"
+        "        from uuid import uuid4\n"
+        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazmax.kernel.errors import RefusedBeforeEffect\n"
+        "        if not permit.allows(\n"
+        "            ctx.tenant_id, 'conversations.reply', 'sample.network', str(account_id),\n"
+        "            datetime.now(timezone.utc),\n"
+        "        ):\n"
+        "            raise RefusedBeforeEffect('no permit', reason='permit')\n"
+        "        if content.template_id is not None:\n"
+        "            found = await self.config['store'].template_name(\n"
+        "                ctx, account_id, content.template_id)\n"
+        + ("            if found is None:\n"
+           "                raise RefusedBeforeEffect('gone', reason='template')\n"
+           if checks else "")
+        + "        await self.config['http'].request(ctx, 'made-up')\n"
+        "        return EffectResult(Outcome.DONE, uuid4())\n"
+    )
+    text = text[:start] + body + text[end:]
+    text = text.replace(
+        "    option_id = \"sample.network\"\n",
+        "    option_id = \"sample.network\"\n"
+        "    runtime_needs = {\"store\": (\"template_name\",)}\n",
+    )
+    adapter.write_text(text, encoding="utf-8")
+    module, installed = outside._load(tmp_path, package, "sample.network")
+    return problems(module, installed)
+
+
+def test_a_module_that_resolves_templates_is_not_refused(tmp_path: Path) -> None:
+    found = _templated(tmp_path, "kx_r5_tpl_right", checks=True)
+    assert not [item for item in found if "template" in str(item) or "send_private" in str(item)], (
+        found)
+
+
+def test_a_module_that_sends_an_unavailable_template_is_refused(tmp_path: Path) -> None:
+    found = _templated(tmp_path, "kx_r5_tpl_wrong", checks=False)
+    assert "sent_an_unavailable_template" in _codes(found), found
