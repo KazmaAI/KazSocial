@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import datetime, timezone
 
-from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
+from kazmax.kernel.errors import (
+    ConfigError, KillSwitchEngaged, NotWired, PolicyRefused, RefusedBeforeEffect,
+)
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.runtime.ports import NetworkWebhookReply
@@ -89,14 +92,15 @@ class Host:
         previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
         cursor = None if previous is None else previous.cursor
         fetched = await adapter.fetch_new(ctx, account.id, cursor)
-        if not await self._operational(
+        # Removed or disabled while the fetch was awaited, or not.
+        operational = await self._operational(
             ctx, await self._conversations.get_account(ctx, account.id),
-        ):
-            # Removed or disabled while the fetch was awaited: store nothing.
-            return 0
-        return await self._keep(
-            ctx, account, fetched.interactions, fetched.cursor, IntakeReceive.POLLING, previous,
         )
+        await self._take(
+            ctx, account, adapter, fetched.interactions, operational,
+            polled=(fetched.cursor, previous),
+        )
+        return 0
 
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
         """Verify a webhook, parse it, and store it. A bad signature stores nothing.
@@ -115,7 +119,12 @@ class Host:
         adapter = self._registry.network(str(account.network))
         if not await self._verified(ctx, account, adapter, headers, body):
             return 0
-        received = await adapter.receive(headers, body)
+        # One account's secret verified this: an item that names none is its own.
+        received = tuple(
+            item if item.external_account_id
+            else replace(item, external_account_id=account.external_id)
+            for item in await adapter.receive(headers, body)
+        )
         await self._take(ctx, account, adapter, received, operational)
         return 0
 
@@ -147,27 +156,45 @@ class Host:
         """
         return await webhooks.receive(self, key, method, query, headers, body)
 
-    async def _take(self, ctx, account, adapter, received, operational: bool) -> int:
-        """Store one account's verified items. How many were taken."""
-        if operational:
+    async def _take(
+        self, ctx, account, adapter, received, operational: bool, *, polled=None,
+    ) -> int:
+        """Store one account's items, pushed or polled. How many were taken.
+
+        *polled* is a poll's ``(cursor, previous)``; a webhook has none.
+        """
+        if operational and polled is None:
             # Read again: removed or disabled while the webhook was awaited.
             operational = await self._operational(
                 ctx, await self._conversations.get_account(ctx, account.id),
             )
-        if not operational:
-            # Nothing is taken in, but a deletion is still honoured: the
-            # platform is told the delivery arrived, so it is not sent again.
-            await self._forget(ctx, account, adapter, received)
-            return sum(
-                self._effect(adapter, item) in _HONOURED for item in received
-            )
-        previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
-        messages = [item for item in received if self._effect(adapter, item) is None]
-        last = messages[-1].external_id if messages else (
-            None if previous is None else previous.cursor
-        )
-        await self._keep(ctx, account, received, last, IntakeReceive.WEBHOOK, previous)
-        return len(received)
+        if operational:
+            if polled is None:
+                via = IntakeReceive.WEBHOOK
+                previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
+                messages = [item for item in received if self._effect(adapter, item) is None]
+                last = messages[-1].external_id if messages else (
+                    None if previous is None else previous.cursor
+                )
+            else:
+                via, (last, previous) = IntakeReceive.POLLING, polled
+            try:
+                refused = await self._keep(ctx, account, received, last, via, previous)
+                return len(received) - refused
+            except PolicyRefused:
+                # The write rechecks under the account's lock: a disable that
+                # committed after the check above refuses it there. It still
+                # refuses, after the withdrawals are honoured.
+                if not await self._operational(
+                    ctx, await self._conversations.get_account(ctx, account.id),
+                ):
+                    await self._forget(ctx, account, adapter, received)
+                raise
+        # Nothing is taken in and no cursor moves, but a withdrawal is still
+        # honoured: a webhook is told the delivery arrived, so it is not sent
+        # again, and a poll may not run before a waiting reply does.
+        await self._forget(ctx, account, adapter, received)
+        return sum(self._effect(adapter, item) in _HONOURED for item in received)
 
     async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
         """The network's check, against this account's secret when it stores one.
@@ -455,10 +482,26 @@ class Host:
         if kept:
             await self._conversations.apply_events(ctx, account.id, tuple(kept))
 
+    async def _withdrawals(self, ctx, account, adapter, refused) -> None:
+        """What is honoured of this account's items that were refused.
+
+        A refusal of a report never costs a person their opt-out or a deletion.
+        """
+        await self._forget(ctx, account, adapter, tuple(
+            item for item in refused
+            if item.external_account_id == account.external_id
+            and str(item.network) == str(account.network)
+        ))
+
     async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
         now = self._clock()
         adapter = self._registry.network(str(account.network))
-        received, events = self._split(account, adapter, received)
+        try:
+            received, events = self._split(account, adapter, received)
+        except (PolicyRefused, RefusedBeforeEffect):
+            # Still refused whole: nothing of it is stored.
+            await self._withdrawals(ctx, account, adapter, received)
+            raise
         people: list[NetworkPerson] = []
         conversations: list[Conversation] = []
         stored = []
@@ -490,7 +533,7 @@ class Host:
             ))
         tokens = await self._sealed_tokens(ctx, adapter, zip(received, stored))
         cursor_id = new_id() if previous is None else previous.id
-        await self._conversations.advance_intake(ctx, IntakeCursor(
+        batch = await self._conversations.advance_intake(ctx, IntakeCursor(
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
             cursor=cursor, last_polled_at=now,
         ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
@@ -498,7 +541,10 @@ class Host:
             **({"reply_tokens": tokens} if tokens else {}))
         if self._wake is not None:
             self._wake(ctx, account.id)
-        return 0
+        refused = getattr(batch, "refused", 0)
+        if refused:
+            logger.warning("%d items disagreed with their thread's visibility.", refused)
+        return refused
 
     async def _sealed_tokens(self, ctx, adapter, pairs) -> tuple:
         """Seal each reply token before it reaches storage. None is stored in clear.
@@ -618,7 +664,6 @@ class Host:
                     await self._give_back(ctx, claim, error=type(exc).__name__, keep=True)
                     skipped.add(interaction_id)
                     continue
-                await self._conversations.release_interaction_text(ctx, interaction_id)
                 await self._conversations.finish_intake_work(ctx, claim)
                 continue
             except KillSwitchEngaged:
@@ -646,7 +691,6 @@ class Host:
             if lost.is_set():
                 skipped.add(interaction_id)
                 continue
-            await self._conversations.release_interaction_text(ctx, interaction_id)
             if not await self._conversations.finish_intake_work(ctx, claim):
                 # The token no longer held: the other worker owns the outcome.
                 skipped.add(interaction_id)

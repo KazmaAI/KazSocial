@@ -586,7 +586,10 @@ surrogate, whose identifier is longer than 1,024 bytes or has one, or whose
 time is missing or unreadable, is recorded without its text, its work marked
 `failed`, and the rest of the batch and the cursor go on. A batch that names
 another account or network, an unregistered kind or a visibility that is not
-the port's type is still refused whole.
+the port's type is still refused whole. Its opt-out words, edits and deletions
+of this account are honoured all the same. A webhook address
+(`receive_webhook`) instead drops such an item, counts it in `reply.dropped`
+and keeps the others.
 
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.
@@ -619,10 +622,20 @@ published changes nothing.
 one of the account's publications also marks that publication `deleted`.
 
 **Opt-out words.** On every network with private messages, the core records
-the opt-out. A private message that is one of `PRIVATE_OPT_OUT_WORDS`, or one
-of the organisation's own words, or starts with one, marks its sender
-`never_reply` in the same transaction that stores it, before anything is
-drafted. The words are compared with `kazmax.kernel.text.fold`. Your adapter
+the opt-out. A private message marks its sender `never_reply`, in the same
+transaction that stores it and before anything is drafted, when it asks for the
+messages to stop. `unsubscribe` and the organisation's own words count at the
+start of the message. So do `stop`, `توقف`, `إيقاف` and `ايقاف` when the word
+ends the message, when a sentence mark, a dash or a new line follows it
+("stop, I don't want this", "توقف، لا أريد هذا"), or when what follows can only
+be about contacting the person ("stop contacting me", "توقف عن مراسلتي"). A
+courtesy may stand before the word. "stop by tomorrow" and "توقف الجهاز" do not
+count. The other words are also ordinary speech ("Cancel my order, please"), so
+they count only when the message says nothing else: punctuation, a short
+courtesy ("please", "thanks", "من فضلك") or words that name the messages may
+stand beside them. A `/` or another mark before the word does not hide it
+(`/stop`, `/stop@some_bot`). When in doubt a message is an opt-out. What an adapter is about to send is still refused
+by the stricter `is_opt_out`, which counts any of the words at the start. The words are compared with `kazmax.kernel.text.fold`. Your adapter
 does nothing: report the message as it arrived, and do not report an opt-out
 as a block. An organisation adds its own words with
 `ConversationStorePort.add_opt_out_words`; it cannot remove the built-in ones.
@@ -636,8 +649,23 @@ waiting approval that answered the old ones, so none of them is sent, and
 hands the message to the flows again. A message that was already answered gets
 no second reply. An edit of a message that is not stored is a new message. An
 older edit, one by another person and one of a deleted message change nothing.
+An edit with the same words supersedes nothing, also after the stored private
+words are gone: the core keeps a salted digest of them, not the words.
 While the account or module is off, an edit clears the old words and the
-answers drafted for them, and stores no new words.
+answers drafted for them, and stores no new words. Where the organisation keeps no private text there is no digest, and an
+edit counts as new words.
+
+**One thread, one visibility.** A thread keeps the visibility it was first
+stored with. A new message that reports the other one, or a public message of a
+private kind, is not stored: it is counted (`IntakeBatch.refused`, and
+`reply.dropped` at a webhook address), the cursor records
+`thread_visibility`, its opt-out is still honoured, and the rest of the batch is
+taken in.
+
+**An edit must name the same message.** An edit whose `kind` or `visibility`
+differs from the stored message stores nothing of it: the old words are
+cleared, their drafts are superseded and nothing is queued. Give every message
+of the platform its own `external_id`, private ones too.
 
 **Webhook secrets.** Save each account with `webhook_secret_ref`, the vault id
 of its signing secret. In `verify_webhook`, read it with
@@ -718,7 +746,11 @@ challenge: it goes to `accept_challenge`, and what you return is the body.
 Anything else is a delivery: `verify_webhook` runs with the secret of each
 account of the address, and `receive` once. Each item goes to the account its
 `external_account_id` names, when that account's secret signed the body. A
-platform that puts several accounts in one body needs nothing more from you. An
+platform that puts several accounts in one body needs nothing more from you.
+When the body does not name the account at all, leave `external_account_id`
+empty: the item goes to the one account whose secret verified the delivery.
+When more than one account's secret verified it (they share a secret), the
+item is dropped and counted, never guessed. Give each account its own secret. An
 item naming any other account, or one that is switched off, is dropped and
 counted in `reply.dropped`; it never costs the others. Header names reach your
 adapter in lower case through this call. An organisation that is suspended is
@@ -1649,6 +1681,12 @@ reply waits for a person is `governor.public_approval`. Keep the id in
 **`start_connect` and `finish_connect`.** "Until" is a gate, not a ban. Keep
 both `NotWired` before the platform's page is read; once it states the
 parameters, wire them with those parameters. A password is never a setting.
+
+**Saving an account or a person again.** `save_account` connects a stored
+account again, or replaces its stored webhook secret reference, only when its
+`connected_at` is later than the stored one. Set it to now when you connect
+again or change a secret. `upsert_person` never lifts `never_reply` or a
+restriction, and a save with an older `last_seen` does not rename the person.
 
 **A token from the platform's console.** Such a platform has no connect call:
 leave both methods unwired. Put the signing secret and the access token in the

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.errors import PolicyRefused
 from kazmax.modules.conversations.adapters import store_sql
 from kazmax.modules.conversations.ports import ConnectedAccount, ConnectedAccountId
+from kazmax.modules.storage.ports import RouteKind
+
+_KIND = RouteKind.NETWORK_WEBHOOK.value
 
 
 async def set_webhook_address(
@@ -12,18 +16,47 @@ async def set_webhook_address(
 ) -> bytes | None:
     async def work(session):
         row = await session.fetch_one(
-            "select webhook_path_hash from conv_accounts "
+            "select network, webhook_path_hash from conv_accounts "
             "where tenant_id = %s and id = %s for update",
             (ctx.tenant_id, account_id),
         )
         if row is None:
             raise store_sql._missing("account")
+        before = row["webhook_path_hash"]
+        before = None if before is None else bytes(before)
+        # One change of one address at a time, taken in one order.
+        for value in sorted({item for item in (before, digest) if item is not None}):
+            await session.execute(
+                "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"kazmax-webhook:{ctx.tenant_id}:{value.hex()}",),
+            )
+        if digest is not None and digest != before:
+            if not await session.fetch_value(
+                "select kazmax_tenant_route_exists(%s, %s, %s)",
+                (ctx.tenant_id, _KIND, digest.hex()),
+            ) or await session.fetch_value(
+                "select 1 from conv_accounts where tenant_id = %s and webhook_path_hash = %s "
+                "and network <> %s limit 1",
+                (ctx.tenant_id, digest, row["network"]),
+            ):
+                raise PolicyRefused(
+                    "That address does not serve this organisation's accounts of this "
+                    "platform. هذا العنوان لا يخدم حسابات جهتك على هذه المنصة.",
+                    policy_id="runtime.intake",
+                )
         await session.execute(
             "update conv_accounts set webhook_path_hash = %s where tenant_id = %s and id = %s",
             (digest, ctx.tenant_id, account_id),
         )
-        before = row["webhook_path_hash"]
-        return None if before is None else bytes(before)
+        if before is not None and before != digest and not await session.fetch_value(
+            "select 1 from conv_accounts where tenant_id = %s and webhook_path_hash = %s limit 1",
+            (ctx.tenant_id, before),
+        ):
+            await session.execute(
+                "select kazmax_drop_tenant_route(%s, %s, %s)",
+                (ctx.tenant_id, _KIND, before.hex()),
+            )
+        return before
 
     return await store_sql._db(adapter).transaction(ctx, work)
 

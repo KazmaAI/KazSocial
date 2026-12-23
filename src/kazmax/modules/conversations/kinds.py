@@ -71,7 +71,9 @@ FLOORS = (
         "conversations.floor.private_opt_out",
         B("Opt-out words stop private messages", "كلمات إيقاف الرسائل الخاصة توقفها"),
         "The words are " + ", ".join(sorted(PRIVATE_OPT_OUT_WORDS))
-        + ". An organisation may add words. It cannot remove these.",
+        + ". An organisation may add words. It cannot remove these. In a message a "
+        "person sends, unsubscribe and an organisation's word count at its start; "
+        "the other words count when nothing but punctuation or a courtesy is beside them.",
     ),
     Declaration(
         "conversations.floor.reply_window",

@@ -16,10 +16,11 @@ import itertools
 import logging
 import secrets
 from collections.abc import Mapping
+from dataclasses import replace
 from uuid import UUID
 
 from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import answering_with, verifying_with
 from kazmax.modules.runtime.ports import NetworkWebhookReply
@@ -57,13 +58,11 @@ async def _webhook_account(host, ctx, account_id):
 
 
 async def _move(host, ctx, account_id, digest: bytes | None) -> bool:
-    """Point the account at *digest*. The address it left is closed when no account uses it."""
-    before = await host._conversations.set_webhook_address(ctx, account_id, digest)
-    if before is None:
-        return False
-    if before != digest and not await host._conversations.accounts_at_webhook(ctx, before):
-        await _routes(host).remove(ctx, RouteKind.NETWORK_WEBHOOK, before.hex())
-    return True
+    """Point the account at *digest*. The address it left is closed when no account uses it.
+
+    The store does both in one transaction, so a join and a close cannot cross.
+    """
+    return await host._conversations.set_webhook_address(ctx, account_id, digest) is not None
 
 
 async def open_address(host, ctx, account_id) -> str:
@@ -178,7 +177,18 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
     again = False
     taken = dropped = 0
     groups: dict[str, list] = {}
+    refused: dict[str, list] = {}
     for item in await adapter.receive(headers, body):
+        if not item.external_account_id:
+            # The platform named no account. It is the one whose secret
+            # verified the delivery, and with more than one it is never guessed.
+            if unread:
+                again = True
+                continue
+            if len(signed) != 1:
+                dropped += 1
+                continue
+            item = replace(item, external_account_id=next(iter(signed)))
         account = signed.get(item.external_account_id)
         if account is None:
             # An account whose secret could not be read is asked for again. Any
@@ -190,11 +200,14 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
             continue
         try:
             host._check_item(account, adapter, item)
-        except (PolicyRefused, ConfigError) as exc:
+        except (PolicyRefused, ConfigError, RefusedBeforeEffect) as exc:
             if could_not_tell(exc):
                 again = True
                 continue
+            if isinstance(exc, RefusedBeforeEffect) and exc.reason != "unregistered_interaction":
+                raise
             dropped += 1
+            refused.setdefault(account.external_id, []).append(item)
             continue
         groups.setdefault(account.external_id, []).append(item)
     for external_id, items in groups.items():
@@ -206,6 +219,12 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
             continue
         taken += count
         dropped += len(items) - count
+    for external_id, items in refused.items():
+        try:
+            await host._withdrawals(ctx, signed[external_id], adapter, items)
+        except Exception as exc:  # asked again, so that no opt-out is lost
+            logger.warning("A refused item's withdrawal was not kept: %s", type(exc).__name__)
+            again = True
     if dropped:
         logger.warning("%d webhook items were dropped.", dropped)
     return NetworkWebhookReply(

@@ -21,6 +21,7 @@ The rules every part follows:
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from abc import abstractmethod
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -129,6 +130,124 @@ def is_opt_out(text: str, words: Iterable[str] = ()) -> bool:
         if not nxt.isalnum():
             return True
     return False
+
+
+def _unmarked(text: str) -> str:
+    """*text* folded, without the marks before its first word (``/stop``)."""
+    folded = fold(text)
+    start = next((index for index, char in enumerate(folded) if char.isalnum()), len(folded))
+    return folded[start:]
+
+
+#: The built-in words that can only ask for messages to stop: one of them at the
+#: start of a message is enough. The others are also ordinary speech ("cancel my
+#: order", "توقف الجهاز") and count only when the message says nothing else.
+#:
+#: stop: "stop by tomorrow", "stop the payment". unsubscribe: only about being
+#: messaged. cancel: orders, bookings, payments. الغاء, إلغاء: the same, "إلغاء
+#: الطلب". توقف: "توقف الجهاز" (it stopped working). إيقاف, ايقاف: "إيقاف البطاقة".
+_ONLY_OPT_OUT: Final[frozenset[str]] = frozenset({"unsubscribe"})
+
+#: What may stand beside an ordinary word without changing what it asks: a short
+#: courtesy, or words that say it is the messages that are to stop.
+_BESIDE_OPT_OUT: Final[tuple[str, ...]] = (
+    "please", "pls", "plz", "thanks", "thank you", "thx", "now", "kindly",
+    "me", "sending", "messaging", "texting", "messages",
+    "sending me", "sending messages", "i don't want", "i do not want", "no more",
+    "من فضلك", "لو سمحت", "لو سمحتم", "رجاء", "رجاءً", "الرجاء", "أرجوك", "أرجو",
+    "شكرا", "شكراً", "الآن", "حالا", "لا أريد", "لا أريد رسائل", "الرسائل", "رسائل",
+    "مراسلتي", "الإرسال", "إرسال", "الاشتراك",
+)
+
+
+def _tokens(text: str) -> tuple[str, ...]:
+    """The words of *text*, folded, with every mark between them dropped."""
+    return tuple("".join(
+        char if char.isalnum() else " " for char in fold(text)
+    ).split())
+
+
+def _says_only_stop(text: str, words: Iterable[str]) -> bool:
+    """Whether *text* holds one of *words* and nothing but courtesy beside them."""
+    left = _tokens(text)
+    stops = {_tokens(word) for word in words}
+    allowed = sorted(
+        {_tokens(item) for item in _BESIDE_OPT_OUT} | stops, key=len, reverse=True,
+    )
+    found = False
+    while left:
+        part = next((item for item in allowed if item and left[:len(item)] == item), None)
+        if part is None:
+            return False
+        found = found or part in stops
+        left = left[len(part):]
+    return found
+
+
+#: These also ask to stop at the start of a message, when the word ends it, when
+#: a sentence mark follows, or when what follows can only be about contacting the
+#: person. A missed opt-out breaks a platform's terms and a false one costs one
+#: answer, so a doubtful message is an opt-out.
+_STOP_AT_START: Final[tuple[str, ...]] = ("stop", "توقف", "إيقاف", "ايقاف")
+_SENTENCE_MARKS: Final[str] = ".,!?;:،؛؟"
+_ABOUT_CONTACT: Final[tuple[str, ...]] = (
+    "contacting", "messaging", "texting", "writing", "bothering", "spamming",
+    "sending me", "sending messages", "messages",
+    "عن مراسلتي", "مراسلتي", "عن الإرسال", "عن إزعاجي", "إزعاجي", "إرسال الرسائل",
+    "عن إرسال الرسائل", "الرسائل", "رسائل", "عن التواصل معي",
+)
+_COURTESY: Final[tuple[str, ...]] = (
+    "please", "pls", "plz", "kindly", "من فضلك", "لو سمحت", "لو سمحتم", "رجاء",
+    "الرجاء", "أرجوك", "أرجو", "شكرا",
+)
+
+
+def _stops_at_start(text: str) -> bool:
+    """Whether *text* opens by asking to stop, after any courtesy."""
+    # A new line ends a sentence, and folding would lose it.
+    rest = _unmarked(". ".join(text.splitlines()))
+    courtesies = sorted((fold(item) for item in _COURTESY), key=len, reverse=True)
+    while True:
+        courtesy = next((
+            item for item in courtesies
+            if rest.startswith(item) and not rest[len(item):len(item) + 1].isalnum()
+        ), None)
+        if courtesy is None:
+            break
+        rest = _unmarked(rest[len(courtesy):])
+    for word in {fold(item) for item in _STOP_AT_START}:
+        if not rest.startswith(word) or rest[len(word):len(word) + 1].isalnum():
+            continue
+        after = rest[len(word):].lstrip()
+        if not after or after[0] in _SENTENCE_MARKS or unicodedata.category(after[0]) == "Pd":
+            return True
+        said = _tokens(after)
+        return any(said[:len(part)] == part for part in map(_tokens, _ABOUT_CONTACT))
+    return False
+
+
+def is_opt_out_request(text: str, words: Iterable[str] = ()) -> bool:
+    """True when a message a person sent asks for the messages to stop.
+
+    A ``/`` or another mark before the first word does not hide it. The words
+    in :data:`_ONLY_OPT_OUT`, and the organisation's own *words*, count at the
+    start of a message. ``stop`` and its Arabic words also count at the start
+    before a sentence mark or before words that can only be about contacting the
+    person. Otherwise a built-in word counts only when the message holds nothing
+    else but punctuation or a short courtesy.
+    :func:`is_opt_out` stays the floor on outgoing text.
+    """
+    folded = _unmarked(text)
+    starting = {_unmarked(word) for word in (*_ONLY_OPT_OUT, *words)}
+    for word in starting:
+        if word and folded.startswith(word) and not folded[len(word):len(word) + 1].isalnum():
+            return True
+    if _stops_at_start(text) or _says_only_stop(text, PRIVATE_OPT_OUT_WORDS):
+        return True
+    # A platform's command, such as "/stop@some_bot".
+    first = folded.split(" ", 1)[0]
+    name, at, _bot = first.partition("@")
+    return bool(at) and folded == first and name in {fold(w) for w in PRIVATE_OPT_OUT_WORDS}
 
 
 class LinkState(StrEnum):
@@ -517,6 +636,9 @@ class IntakeBatch:
 
     cursor: IntakeCursor
     interaction_ids: tuple[InteractionId, ...]
+    #: Items not stored because their visibility disagrees with their thread's,
+    #: or is public for a private kind. The cursor still moved past them.
+    refused: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -880,7 +1002,13 @@ class ConversationStorePort(Port):
 
     @abstractmethod
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
-        """Add or change a connected account."""
+        """Add or change a connected account.
+
+        A stored account that is not connected is connected again, and a stored
+        webhook secret reference is replaced, only by a save whose
+        ``connected_at`` is later than the stored one. So a copy read earlier
+        undoes neither.
+        """
 
     @abstractmethod
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
@@ -905,6 +1033,10 @@ class ConversationStorePort(Port):
         """Serve this account from the webhook address whose key has *digest*, or from none.
 
         Returns the digest it had before. Saving the account does not change it.
+        One transaction, one change of an address at a time: a new *digest* must
+        have the organisation's route and serve no other platform, or it is
+        refused, and the route of the digest left behind is removed when no
+        account uses it.
         """
 
     @abstractmethod
@@ -947,8 +1079,11 @@ class ConversationStorePort(Port):
     async def upsert_person(self, ctx: Context, person: NetworkPerson) -> NetworkPersonId:
         """Add a person, or update what is known; a new handle goes into the history.
 
-        This is the organisation's write. It may set tags, a restriction and an opt-out.
-        Intake uses :meth:`observe_person` and must not call this.
+        This is the organisation's write. It may set tags, a restriction and an
+        opt-out. It lifts neither a restriction nor an opt-out, and nothing else
+        does. A save whose ``last_seen`` is older than the stored one keeps the
+        stored handle, name and language. Intake uses :meth:`observe_person`
+        and must not call this.
         """
 
     @abstractmethod
@@ -1187,7 +1322,9 @@ class ConversationStorePort(Port):
         """Clear one interaction's text unless consent to keep it is valid.
 
         An expiry alone does not keep the text. Flows ask for this when a
-        reply is handled or refused, and a dismissal asks for it too.
+        reply is handled or refused, and a dismissal asks for it too. Words
+        that were edited and are still to be answered are kept until their
+        work ends or their expiry passes.
         """
 
     @abstractmethod
@@ -1208,6 +1345,8 @@ class ConversationStorePort(Port):
         replaces the stored words, when the edit is newer than the last one and
         by the same person: the drafts made for the old words are superseded
         and the work runs again. One that is not stored is a new message.
+        An edit whose kind or visibility differs from the stored message stores
+        no word: the old words are cleared and their drafts superseded.
 
         A private message that is an opt-out word (:func:`is_opt_out`, with the
         organisation's words) marks its sender ``never_reply`` in the same
@@ -1248,6 +1387,10 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def finish_intake_work(self, ctx: Context, claim: IntakeClaim) -> bool:
         """Mark claimed work done. Only the holder of the token can.
+
+        In the same transaction the temporary private text is released, as
+        :meth:`release_interaction_text` does it: never for a token that no
+        longer matches, and never for words edited since the claim.
 
         False when the token no longer matches: a slow worker cannot complete
         over the worker that claimed the row after its lease ended.
