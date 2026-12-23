@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 import test_gap_events as events
+import test_gap_webhook as webhooks
 import test_inbound_events as inbound
-from kazmax.kernel.errors import PolicyRefused
+from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import (
     AccountStatus,
@@ -264,5 +266,64 @@ def test_a_worker_that_lost_its_claim_releases_nothing(ready) -> None:  # noqa: 
         assert await _all_text(ready, world) == "private:words"
         assert await world.store.finish_intake_work(world.ctx, second)
         assert await _all_text(ready, world) == "private:"
+
+    run(body())
+
+
+# -- 10: one event of an unregistered kind -------------------------------------
+
+
+class _Kinds(webhooks._Platform):
+    """The made-up platform, each item with its own kind and words."""
+
+    async def receive(self, headers, body):
+        del headers
+        return tuple(
+            replace(
+                inbound._message(
+                    item["id"], account=item["account"], person=item["account"],
+                    text=item.get("text", "hello"),
+                    kind=item.get("kind", "conversations.mention")),
+                visibility=Visibility(item.get("visibility", "public")))
+            for item in json.loads(body))
+
+
+def test_an_unregistered_kind_drops_that_item_only(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await webhooks._platform(ready, ("one", "s1"), ("two", "s1"))
+        world.adapter.__class__ = _Kinds
+        key = await webhooks._address(world, "one", "two")
+        raw = json.dumps([
+            {"account": "one", "id": "m1"},
+            {"account": "two", "id": "m2", "kind": "made.new_thing"},
+            {"account": "two", "id": "m3", "kind": "made.new_dm", "text": "stop",
+             "visibility": "private"},
+        ]).encode()
+        reply = await webhooks._post(world, key, raw, "s1")
+        assert (reply.status, reply.taken, reply.dropped) == (200, 1, 2)
+        assert await webhooks._stored(ready, world, "m1") == 1
+        # The dropped private words still stop what they ask to stop.
+        assert await ready.migrator.fetch_text(
+            "select array_to_string(tags, ',') from conv_people "
+            f"where account_id = '{world.accounts['two'].id}'") == "never_reply"
+
+    run(body())
+
+
+@pytest.mark.parametrize("mode", ["webhook", "polling"])
+def test_a_batch_refused_whole_still_honours_its_opt_out(ready, mode) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready, mode)
+        world.adapter.items = (
+            events._private("dm1", "stop"),
+            inbound._message("m2", kind="made.new_thing"),
+        )
+        with pytest.raises(RefusedBeforeEffect):
+            if mode == "webhook":
+                await world.host.webhook(world.ctx, world.account.id, {}, b"{}")
+            else:
+                await world.host.poll(world.ctx, world.account.id)
+        assert await events._tags(ready, world) == "never_reply"
+        assert await _all_text(ready, world) == ""
 
     run(body())

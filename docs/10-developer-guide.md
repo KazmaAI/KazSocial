@@ -570,7 +570,10 @@ surrogate, whose identifier is longer than 1,024 bytes or has one, or whose
 time is missing or unreadable, is recorded without its text, its work marked
 `failed`, and the rest of the batch and the cursor go on. A batch that names
 another account or network, an unregistered kind or a visibility that is not
-the port's type is still refused whole.
+the port's type is still refused whole. Its opt-out words, edits and deletions
+of this account are honoured all the same. A webhook address
+(`receive_webhook`) instead drops such an item, counts it in `reply.dropped`
+and keeps the others.
 
 The runtime builds the Host; your module does not. The adapter the runtime
 uses is the one the registry returns for the account's network.

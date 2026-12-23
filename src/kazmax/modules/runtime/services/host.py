@@ -13,7 +13,9 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, NotWired, PolicyRefused
+from kazmax.kernel.errors import (
+    ConfigError, KillSwitchEngaged, NotWired, PolicyRefused, RefusedBeforeEffect,
+)
 from kazmax.kernel.ids import new_id
 from kazmax.kernel.registry import RegistryKind, require
 from kazmax.modules.runtime.ports import NetworkWebhookReply
@@ -455,10 +457,26 @@ class Host:
         if kept:
             await self._conversations.apply_events(ctx, account.id, tuple(kept))
 
+    async def _withdrawals(self, ctx, account, adapter, refused) -> None:
+        """What is honoured of this account's items that were refused.
+
+        A refusal of a report never costs a person their opt-out or a deletion.
+        """
+        await self._forget(ctx, account, adapter, tuple(
+            item for item in refused
+            if item.external_account_id == account.external_id
+            and str(item.network) == str(account.network)
+        ))
+
     async def _keep(self, ctx, account, received, cursor, via: IntakeReceive, previous) -> int:
         now = self._clock()
         adapter = self._registry.network(str(account.network))
-        received, events = self._split(account, adapter, received)
+        try:
+            received, events = self._split(account, adapter, received)
+        except (PolicyRefused, RefusedBeforeEffect):
+            # Still refused whole: nothing of it is stored.
+            await self._withdrawals(ctx, account, adapter, received)
+            raise
         people: list[NetworkPerson] = []
         conversations: list[Conversation] = []
         stored = []

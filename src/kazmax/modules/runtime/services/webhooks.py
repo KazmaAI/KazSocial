@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from uuid import UUID
 
 from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import ConfigError, PolicyRefused
+from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import answering_with, verifying_with
 from kazmax.modules.runtime.ports import NetworkWebhookReply
@@ -178,6 +178,7 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
     again = False
     taken = dropped = 0
     groups: dict[str, list] = {}
+    refused: dict[str, list] = {}
     for item in await adapter.receive(headers, body):
         account = signed.get(item.external_account_id)
         if account is None:
@@ -190,11 +191,14 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
             continue
         try:
             host._check_item(account, adapter, item)
-        except (PolicyRefused, ConfigError) as exc:
+        except (PolicyRefused, ConfigError, RefusedBeforeEffect) as exc:
             if could_not_tell(exc):
                 again = True
                 continue
+            if isinstance(exc, RefusedBeforeEffect) and exc.reason != "unregistered_interaction":
+                raise
             dropped += 1
+            refused.setdefault(account.external_id, []).append(item)
             continue
         groups.setdefault(account.external_id, []).append(item)
     for external_id, items in groups.items():
@@ -206,6 +210,12 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
             continue
         taken += count
         dropped += len(items) - count
+    for external_id, items in refused.items():
+        try:
+            await host._withdrawals(ctx, signed[external_id], adapter, items)
+        except Exception as exc:  # asked again, so that no opt-out is lost
+            logger.warning("A refused item's withdrawal was not kept: %s", type(exc).__name__)
+            again = True
     if dropped:
         logger.warning("%d webhook items were dropped.", dropped)
     return NetworkWebhookReply(
