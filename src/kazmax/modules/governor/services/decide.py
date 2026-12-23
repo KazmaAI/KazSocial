@@ -61,6 +61,11 @@ def _policy_scope_refused(exc: BaseException) -> bool:
         "the required approval policy does not apply" in text
         or "approval policies conflict" in text
     )
+#: Per stored visibility: the setting, and its name in English and Arabic.
+_APPROVAL_SETTINGS = {
+    "public": ("governor.public_approval", "Public", "العلن"),
+    "private": ("governor.private_approval", "Private", "الخاص"),
+}
 _NO_DATABASE = (
     "The database is not configured.",
     "قاعدة البيانات غير مهيأة.",
@@ -634,21 +639,22 @@ class Governor:
                 "The stored visibility does not match the registry.",
                 "الظهور المخزّن لا يطابق السجل.",
             )
-        if stored == "private":
-            return None
+        # A public and a private action each have their own setting, read the
+        # same way. A setting that is not there is never a permission.
+        key, name, ar_name = _APPROVAL_SETTINGS[stored]
         try:
-            setting = await self._setting(ctx, "governor.public_approval")
+            setting = await self._setting(ctx, key)
         except _NoDatabase:
             return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
         except Exception:
             return self._unread(
                 ctx, proposed, None, CheckStep.APPROVAL,
-                "Public approval could not be read.", "تعذّر قراءة اعتماد العلن.",
+                f"{name} approval could not be read.", f"تعذّر قراءة اعتماد {ar_name}.",
             )
         if setting is None:
             return self._deny(
                 ctx, proposed, None, CheckStep.APPROVAL,
-                "Public approval is not set.", "اعتماد العلن غير مضبوط.",
+                f"{name} approval is not set.", f"اعتماد {ar_name} غير مضبوط.",
             )
         if setting == "none":
             return None
@@ -675,7 +681,7 @@ class Governor:
             )
         return self._deny(
             ctx, proposed, None, CheckStep.APPROVAL,
-            "Public approval is not a known value.", "قيمة اعتماد العلن غير معروفة.",
+            f"{name} approval is not a known value.", f"قيمة اعتماد {ar_name} غير معروفة.",
         )
 
     async def _open_request(
@@ -694,6 +700,11 @@ class Governor:
         account = await self._people.get_account(ctx, proposed.account_id)
         request_id = new_id()
         now = datetime.now(timezone.utc)
+        summary = (
+            "A private reply is waiting."
+            if action_visibility(self._registries, proposed.action) == "private"
+            else "A public reply is waiting."
+        )
 
         async def work(session):
             try:
@@ -727,7 +738,7 @@ class Governor:
                 (
                     request_id, ctx.tenant_id, policy_id, account.workspace_id,
                     proposed.interaction_id, draft_id, version, required,
-                    now + timedelta(seconds=seconds), "A public reply is waiting.",
+                    now + timedelta(seconds=seconds), summary,
                     proposed.action, content_digest(proposed.text), proposed.account_id,
                 ),
             )
@@ -764,7 +775,7 @@ class Governor:
                     (
                         request_id, ctx.tenant_id, policy_id, account.workspace_id,
                         proposed.interaction_id, draft_id, version, required,
-                        now + timedelta(seconds=seconds), "A public reply is waiting.",
+                        now + timedelta(seconds=seconds), summary,
                         proposed.action, content_digest(proposed.text), proposed.account_id,
                     ),
                 )

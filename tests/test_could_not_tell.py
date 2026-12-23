@@ -547,6 +547,7 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
 decide.check_approval<decide.decide|kazmax_action_visibility
+decide.check_approval<decide.decide|kazmax_tenant_setting_text
 decide.check_circuit<decide.decide|kazmax_tenant_setting_text
 decide.check_feature<decide.decide|kazmax_option_enabled
 decide.check_feature<decide.decide|kazmax_profile_read_lock

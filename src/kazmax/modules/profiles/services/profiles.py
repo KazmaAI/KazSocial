@@ -392,6 +392,7 @@ def setting_refusal(registries: Registries, key: str, value: object) -> ProfileP
 #: The settings whose declared choices are listed from the loosest to the strictest.
 _STRICTNESS = {
     "governor.public_approval": ("none", "required"),
+    "governor.private_approval": ("none", "required"),
     "governor.circuit.default": ("open", "allowlist", "closed"),
 }
 

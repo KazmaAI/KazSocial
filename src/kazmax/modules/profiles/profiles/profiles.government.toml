@@ -29,6 +29,7 @@ inputs = ["privacy.residency.region"]
 # Every public action needs approval. The circuit is closed.
 # Data stays in the country: residency is enforced above.
 "governor.public_approval" = "required"
+"governor.private_approval" = "required"
 "governor.circuit.default" = "closed"
 
 [[notices]]
