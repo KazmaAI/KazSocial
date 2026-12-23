@@ -183,11 +183,13 @@ class Host:
                 return len(received)
             except PolicyRefused:
                 # The write rechecks under the account's lock: a disable that
-                # committed after the check above refuses it there.
-                if await self._operational(
+                # committed after the check above refuses it there. It still
+                # refuses, after the withdrawals are honoured.
+                if not await self._operational(
                     ctx, await self._conversations.get_account(ctx, account.id),
                 ):
-                    raise
+                    await self._forget(ctx, account, adapter, received)
+                raise
         # Nothing is taken in and no cursor moves, but a withdrawal is still
         # honoured: a webhook is told the delivery arrived, so it is not sent
         # again, and a poll may not run before a waiting reply does.

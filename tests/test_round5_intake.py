@@ -415,7 +415,12 @@ def test_a_poll_disabled_meanwhile_still_honours_an_opt_out(ready, moment) -> No
                 return await advance(*args, **kwargs)
 
             world.store.advance_intake = late
-        assert await world.host.poll(world.ctx, world.account.id) == 0
+        if moment == "during the fetch":
+            assert await world.host.poll(world.ctx, world.account.id) == 0
+        else:
+            # The write itself refused it, and still does.
+            with pytest.raises(PolicyRefused):
+                await world.host.poll(world.ctx, world.account.id)
         assert await events._tags(ready, world) == "never_reply"
         assert await _all_text(ready, world) == ""
         assert await world.store.intake_cursor(world.ctx, world.account.id, "intake") is None
@@ -600,5 +605,22 @@ def test_an_opt_out_keeps_no_digest(ready) -> None:  # noqa: F811
         assert await ready.migrator.fetch_text(
             "select bool_and(text_digest is null)::text from conv_interactions "
             f"where account_id = '{world.account.id}' and external_id = 'dm1'") == "true"
+
+    run(body())
+
+
+def test_an_expired_private_message_keeps_no_digest(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(world, events._private("dm1", "my private words"))
+        claim = await world.store.claim_intake_work(world.ctx, world.account.id, ())
+        assert await world.store.finish_intake_work(world.ctx, claim)
+        await ready.migrator.execute(
+            "update conv_interactions set text_expires_at = now() - interval '1 second' "
+            f"where account_id = '{world.account.id}'")
+        await world.store.clear_expired_private_text(world.ctx)
+        assert await ready.migrator.fetch_text(
+            "select (text_digest is null)::text from conv_interactions "
+            f"where account_id = '{world.account.id}'") == "true"
 
     run(body())

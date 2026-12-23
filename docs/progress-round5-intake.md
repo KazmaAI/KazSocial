@@ -48,7 +48,8 @@ change of an address at a time, and its route goes with its last account. The
 channel service's routes were not looked at.
 
 **12. A disable during a poll or a delivery** goes through one function:
-nothing is taken in, no cursor moves, withdrawals are honoured. Left: the X
+nothing is taken in, no cursor moves, withdrawals are honoured. A disable that
+commits during the write itself still raises `PolicyRefused`, after them. Left: the X
 module's own poll paths (`networks/x/services`) do not go through the Host.
 
 **13. A delivery report** marks nothing after 30 days, and housekeeping removes
