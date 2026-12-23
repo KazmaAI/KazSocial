@@ -638,6 +638,7 @@ store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.record_publication<loop.act|conv_drafts
 store_sql.release_interaction_text<host.drain|kazmax_release_interaction_text
 store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
+store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
@@ -819,6 +820,7 @@ store_sql.get_person<network._check|conv_people
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.record_publication<loop.act|conv_drafts
 store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
+store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._publish_approved|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
 """.split())

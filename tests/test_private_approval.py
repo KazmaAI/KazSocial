@@ -9,6 +9,7 @@ from __future__ import annotations
 import tomllib
 from dataclasses import fields, replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -617,5 +618,124 @@ def test_a_block_that_arrives_while_the_draft_is_written_is_told_to_staff(ready)
         assert world.sender.sent == [] and ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
         assert "blocked the account" in told
+
+    run(scenario())
+
+
+# -- the platform's reply token ----------------------------------------------
+
+
+class _Vault:
+    """Opens a sealed token made by ``_hold_token``. It can be made to fail."""
+
+    def __init__(self) -> None:
+        self.fail = False
+
+    async def open_value(self, ctx, sealed: bytes, *, aad: bytes):
+        del ctx, aad
+        if self.fail:
+            raise ConnectionError("no answer")
+        return SimpleNamespace(reveal=lambda: sealed.decode())
+
+
+async def _hold_token(world, *, ends: str = "1 hour") -> None:
+    await world.ready.migrator.execute(
+        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+        "insert into conv_reply_tokens "
+        "(id, tenant_id, account_id, interaction_id, state, sealed, expires_at) values "
+        f"('{new_id()}', '{world.tenant}', '{world.account_id}', '{world.interaction.id}', "
+        f"'held', convert_to('made-up-token', 'UTF8'), now() + interval '{ends}');\n"
+        "reset kazmax.tenant_id;"
+    )
+
+
+async def _token_state(world) -> str:
+    return await world.ready.migrator.fetch_text(
+        f"select state from conv_reply_tokens where interaction_id = '{world.interaction.id}'"
+    )
+
+
+def _tokens(world, *, then: Exception | None = None) -> tuple[_Vault, list]:
+    """The adapter has a vault, and notes the token of each send it is given."""
+    vault, seen = _Vault(), []
+    world.sender.config = {"secrets": vault}
+    for method in ("reply", "send_private"):
+        send = getattr(world.sender, method)
+
+        async def noting(ctx, permit, account_id, target, content, _send=send):
+            seen.append((content.reply_token.state.value, content.reply_token.value))
+            if then is not None:
+                raise then
+            return await _send(ctx, permit, account_id, target, content)
+
+        setattr(world.sender, method, noting)
+    return vault, seen
+
+
+async def _sending_world(ready, private: bool, label: str):
+    world = await repair._matrix_world(
+        ready, private=private, action=_SEND if private else "conversations.reply", label=label,
+    )
+    await _set(world, "none")
+    await _set(world, "none", "governor.public_approval")
+    return world
+
+
+@pytest.mark.parametrize("private", [False, True], ids=["public", "private"])
+@pytest.mark.parametrize("ends, seen_as", [
+    ("1 hour", ("ready", "made-up-token")), ("-1 second", ("expired", "")),
+], ids=["live", "expired"])
+def test_the_send_is_given_its_messages_token(ready, private, ends, seen_as) -> None:
+    async def scenario() -> None:
+        world = await _sending_world(ready, private, f"token-{private}-{seen_as[0]}")
+        await _hold_token(world, ends=ends)
+        _vault, seen = _tokens(world)
+        await repair._route_automatic(
+            world, "flows.send_private" if private else "flows.answer",
+        )
+        assert seen == [seen_as]
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("name", ["public-reply", "private-reply"])
+def test_an_approved_reply_is_given_the_token(ready, name) -> None:
+    async def scenario() -> None:
+        world = await _asking_world(ready, name, f"token-{name}")
+        await _hold_token(world)
+        _vault, seen = _tokens(world)
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert await _token_state(world) == "held"
+        await _approve_and_resume(world)
+        assert seen == [("ready", "made-up-token")]
+
+    run(scenario())
+
+
+def test_an_unknown_outcome_leaves_no_token_for_a_second_send(ready) -> None:
+    async def scenario() -> None:
+        world = await _sending_world(ready, True, "token-unknown")
+        await _hold_token(world)
+        _vault, seen = _tokens(world, then=ConnectionError("cut off"))
+        assert (await _send(world)).outcome is Outcome.UNKNOWN
+        assert await _token_state(world) == "used"
+        await _send(world)
+        assert seen == [("ready", "made-up-token")]
+
+    run(scenario())
+
+
+def test_a_token_that_cannot_be_read_keeps_the_reply_and_the_token(ready) -> None:
+    async def scenario() -> None:
+        world = await _sending_world(ready, True, "token-unread")
+        await _hold_token(world)
+        vault, seen = _tokens(world)
+        vault.fail = True
+        with pytest.raises(CouldNotTell):
+            await _send(world)
+        assert seen == [] and await _token_state(world) == "held"
+        vault.fail = False
+        assert (await _send(world)).outcome is Outcome.DONE
+        assert seen == [("ready", "made-up-token")]
 
     run(scenario())

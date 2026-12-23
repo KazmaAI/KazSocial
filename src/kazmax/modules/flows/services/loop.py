@@ -33,6 +33,7 @@ from kazmax.modules.behaviour.ports import DraftKind
 from kazmax.modules.conversations.ports import (
     ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort, Draft, DraftBrief,
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
+    take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
     PublicationState, ReplyWindow, ThreadStatus, Visibility, action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
@@ -244,6 +245,9 @@ _GAVE_UP = (
     "The approved reply could not be sent after several tries.",
     "تعذّر إرسال الرد المعتمد بعد عدة محاولات.",
 )
+
+#: The action roles that answer a message or its sender.
+_ANSWERING_ROLES = frozenset({"in_reply_to", "person", "conversation"})
 
 _CLOSED_PERSON = "This person opted out or is restricted. هذا الشخص أوقف الرسائل أو مقيّد."
 _BLOCKED = "conversations.person.blocked"
@@ -1843,6 +1847,21 @@ class FlowService:
                 if is_answer(exc):
                     raise
                 raise nothing_left() from exc
+            if role in _ANSWERING_ROLES:
+                # The message's short-lived token, once and only for the send
+                # that answers it. A send of unknown outcome finds it used.
+                try:
+                    token = await take_reply_token(
+                        self._conversations,
+                        (getattr(adapter, "config", None) or {}).get("secrets"), ctx,
+                        interaction.account_id, interaction.id,
+                    )
+                except Exception as exc:
+                    await self._conversations.set_publication_state(
+                        ctx, publication_id, PublicationState.FAILED, None, _UNREAD_SEND,
+                    )
+                    raise nothing_left() from exc
+                content = replace(content, reply_token=token)
             try:
                 result = await perform_network(
                     adapter, method, role, ctx, permit, interaction, record.audience,

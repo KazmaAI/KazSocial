@@ -33,6 +33,7 @@ from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
 
 from kazmax.kernel.context import Context
+from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.registry import RegistryKind
 from kazmax.kernel.effects import EffectResult
 from kazmax.kernel.i18n import Bilingual
@@ -1136,6 +1137,27 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def next_intake_work_at(self, ctx: Context) -> datetime | None:
         """When the earliest stored retry or claim lease is due, or None."""
+
+
+async def take_reply_token(
+    store: ConversationStorePort, vault: object, ctx: Context,
+    account_id: ConnectedAccountId, interaction_id: InteractionId,
+) -> ReplyToken:
+    """The token of the message a send answers. *vault* is the SecretStorePort.
+
+    Call it once, at the send, and put the result on ``OutgoingContent``. It
+    raises when it cannot be read or unsealed, and then the token stays.
+    """
+
+    async def opened(token_id: UUID, sealed: bytes) -> str:
+        if vault is None:
+            raise ConfigError("No vault is configured. لا خزنة مهيأة.")
+        value = await vault.open_value(  # type: ignore[attr-defined]
+            ctx, sealed, aad=reply_token_aad(ctx.tenant_id, token_id),
+        )
+        return value.reveal()
+
+    return await store.take_reply_token(ctx, account_id, interaction_id, opened)
 
 
 _WEBHOOK_SECRET: ContextVar[str | None] = ContextVar("kazmax_webhook_secret", default=None)

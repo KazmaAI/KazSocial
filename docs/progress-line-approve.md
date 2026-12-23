@@ -145,3 +145,15 @@ Arabic:
 - Choice: a message from a person already blocked is not drafted (the Host's
   rule), and no run or event is made for it. A direct `send_private` or
   `reply_now` raises the reason to its caller.
+
+## Item 8: the send is given its message's reply token
+
+- `FlowService._deliver` takes the token after `record_publication` and before
+  the adapter, and puts it on `content.reply_token`. Only for the roles that
+  answer (`in_reply_to`, `person`, `conversation`). A token that cannot be read
+  means nothing left: the reply is kept, and so is the token.
+- `take_reply_token` moved to `conversations/ports.py`: the gate lets a module
+  import only another module's ports. `services/reply_tokens.py` re-exports it.
+- The token is taken before the adapter is called, so a send the adapter
+  refuses before anything left (a rate limit) has used it. Its rerun is given
+  `spent`.
