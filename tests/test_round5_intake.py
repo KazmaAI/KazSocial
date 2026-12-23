@@ -757,3 +757,71 @@ class _Threaded(webhooks._Platform):
                 Visibility.PRIVATE if item.get("private") else Visibility.PUBLIC),
                 external_account_id="one")
             for item in json.loads(body))
+
+
+# -- follow-up 3: the digest of words already released -------------------------
+
+
+async def _digests(ready, world) -> str:
+    return await ready.migrator.fetch_text(
+        "select string_agg((text = '')::text || ':' || (text_digest is null)::text, ',') "
+        f"from conv_interactions where account_id = '{world.account.id}'")
+
+
+async def _released(ready, world) -> None:
+    await inbound._deliver(world, events._private("dm1", "my private words"))
+    claim = await world.store.claim_intake_work(world.ctx, world.account.id, ())
+    assert await world.store.finish_intake_work(world.ctx, claim)
+    assert await _digests(ready, world) == "true:false"
+
+
+def test_released_then_expired_keeps_no_digest(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await _released(ready, world)
+        await ready.migrator.execute(
+            "update conv_interactions set text_expires_at = now() - interval '1 second' "
+            f"where account_id = '{world.account.id}'")
+        await world.store.clear_expired_private_text(world.ctx)
+        assert await _digests(ready, world) == "true:true"
+
+    run(body())
+
+
+def test_consent_withdrawn_after_the_release_keeps_no_digest(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await _released(ready, world)
+        consent, tenant = new_id(), world.ctx.tenant_id
+        await ready.migrator.execute(
+            "update conv_people set subject_key_hash = decode('01020304', 'hex') "
+            f"where account_id = '{world.account.id}'")
+        await ready.migrator.execute(
+            "insert into consent_records (id, tenant_id, subject_kind, subject_key_hash, "
+            f"purpose, granted) values ('{consent}', '{tenant}', 'audience_person', "
+            "decode('01020304', 'hex'), 'store_private_text', true)")
+        await ready.migrator.execute(
+            f"update conv_interactions set consent_record_id = '{consent}' "
+            f"where account_id = '{world.account.id}'")
+        assert await _digests(ready, world) == "true:false"
+        await ready.migrator.execute(
+            f"update consent_records set withdrawn_at = now() where id = '{consent}'")
+        assert await _digests(ready, world) == "true:true"
+
+    run(body())
+
+
+def test_an_organisation_that_keeps_no_private_text_keeps_no_digest(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await ready.migrator.execute(
+            "insert into tenant_settings (id, tenant_id, key, value) values "
+            f"('{new_id()}', '{world.ctx.tenant_id}', "
+            "'conversations.private_text.max_days', '0') "
+            "on conflict (tenant_id, key) do update set value = excluded.value")
+        await inbound._deliver(world, events._private("dm1", "my private words"))
+        assert await _digests(ready, world) == "true:true"
+        await inbound._deliver(world, _private_edit("dm1", "other private words"))
+        assert await _digests(ready, world) == "true:true"
+
+    run(body())

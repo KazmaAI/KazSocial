@@ -935,7 +935,7 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
         "update conv_interactions set text = %s, text_expires_at = %s, language = %s, "
         "edited_at = %s, revision = revision + 1, source_erased_at = null, "
         "text_digest = %s where tenant_id = %s and id = %s",
-        (text, expires, item.language, item.edited_at, _word_digest(item.text),
+        (text, expires, item.language, item.edited_at, _word_digest(text),
          ctx.tenant_id, found),
     )
     await _supersede(session, ctx, found)
@@ -1581,7 +1581,7 @@ async def advance_intake(
                     item.external_id, item.visibility.value, item.occurred_at, item.received_at,
                     item.person_id, item.conversation_id, text, item.consent_record_id,
                     expires, item.language, item.in_reply_to_external_id, item.edited_at,
-                    _word_digest(item.text),
+                    _word_digest(text),
                 ),
             )
             row = await session.fetch_one(
