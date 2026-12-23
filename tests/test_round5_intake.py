@@ -26,6 +26,7 @@ from kazmax.modules.conversations.ports import (
     PublicationState,
     SealedReplyToken,
     Visibility,
+    is_opt_out,
     is_opt_out_request,
 )
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
@@ -494,3 +495,51 @@ def test_an_item_naming_no_account_is_never_guessed(ready) -> None:  # noqa: F81
 @pytest.mark.parametrize("text", ["/stop", "/stop@some_bot", "...stop", "#unsubscribe", "/إيقاف"])
 def test_a_mark_does_not_hide_an_opt_out_word(text) -> None:
     assert is_opt_out_request(text), text
+
+
+# -- added 11: ordinary speech does not opt out --------------------------------
+
+
+@pytest.mark.parametrize("text", [
+    "STOP", "/stop", "/stop@some_bot", "  ...stop!", '"Unsubscribe" please', "stop.",
+    "Stop, please.", "please stop", "cancel, thanks", "Stop sending me messages",
+    "stop messaging me", "Unsubscribe me from this list",
+    "توقف", "توقف، لا أريد", "إيقاف من فضلك", "إلغاء الاشتراك", "/إيقاف", "الغاء شكرا",
+    "من فضلك توقف",
+])
+def test_these_ask_for_the_messages_to_stop(text) -> None:
+    assert is_opt_out_request(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "Cancel my order, please", "Cancel nothing, where is my parcel?", "cancel it",
+    "Stop by the shop tomorrow?", "please do not stop", "I want to stop the payment",
+    "Stop, that is the wrong address", "stopwatch", "please don't cancel",
+    "thanks", "please", "لا أريد",
+    "إلغاء الطلب من فضلك", "توقف الجهاز عن العمل", "إيقاف البطاقة المفقودة", "ألغاز",
+    "إلغاء الاشتراك في الباقة المدفوعة وإعادة المبلغ", "/start", "stop@example.com is mine",
+])
+def test_these_are_ordinary_customer_sentences(text) -> None:
+    assert not is_opt_out_request(text), text
+
+
+def test_the_organisations_word_still_counts_at_the_start() -> None:
+    assert is_opt_out_request("Basta with it", ("basta",))
+    assert is_opt_out_request("/basta", ("basta",))
+
+
+def test_the_floor_on_outgoing_text_is_no_looser() -> None:
+    for text in ("cancel my order", "stop by tomorrow", "توقف الجهاز", "unsubscribe"):
+        assert is_opt_out(text), text
+
+
+def test_a_command_opts_out_and_a_cancelled_order_does_not(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await events._world(ready)
+        await inbound._deliver(
+            world, events._private("a", "Cancel my order, please", person="a"),
+            events._private("b", "/stop@some_bot", person="b"))
+        assert await events._tags(ready, world, "a") == ""
+        assert await events._tags(ready, world, "b") == "never_reply"
+
+    run(body())

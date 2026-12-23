@@ -606,10 +606,16 @@ published changes nothing.
 one of the account's publications also marks that publication `deleted`.
 
 **Opt-out words.** On every network with private messages, the core records
-the opt-out. A private message that is one of `PRIVATE_OPT_OUT_WORDS`, or one
-of the organisation's own words, or starts with one, marks its sender
-`never_reply` in the same transaction that stores it, before anything is
-drafted. The words are compared with `kazmax.kernel.text.fold`. Your adapter
+the opt-out. A private message marks its sender `never_reply`, in the same
+transaction that stores it and before anything is drafted, when it asks for the
+messages to stop. `unsubscribe` and the organisation's own words count at the
+start of the message. The other `PRIVATE_OPT_OUT_WORDS` are also ordinary
+speech ("Cancel my order, please"), so they count only when the message says
+nothing else: punctuation, a short courtesy ("please", "thanks", "من فضلك") or
+words that name the messages ("stop sending me messages", "توقف، لا أريد") may
+stand beside them. A `/` or another mark before the word does not hide it
+(`/stop`, `/stop@some_bot`). What an adapter is about to send is still refused
+by the stricter `is_opt_out`, which counts any of the words at the start. The words are compared with `kazmax.kernel.text.fold`. Your adapter
 does nothing: report the message as it arrived, and do not report an opt-out
 as a block. An organisation adds its own words with
 `ConversationStorePort.add_opt_out_words`; it cannot remove the built-in ones.

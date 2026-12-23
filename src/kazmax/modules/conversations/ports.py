@@ -138,13 +138,71 @@ def _unmarked(text: str) -> str:
     return folded[start:]
 
 
+#: The built-in words that can only ask for messages to stop: one of them at the
+#: start of a message is enough. The others are also ordinary speech ("cancel my
+#: order", "توقف الجهاز") and count only when the message says nothing else.
+#:
+#: stop: "stop by tomorrow", "stop the payment". unsubscribe: only about being
+#: messaged. cancel: orders, bookings, payments. الغاء, إلغاء: the same, "إلغاء
+#: الطلب". توقف: "توقف الجهاز" (it stopped working). إيقاف, ايقاف: "إيقاف البطاقة".
+_ONLY_OPT_OUT: Final[frozenset[str]] = frozenset({"unsubscribe"})
+
+#: What may stand beside an ordinary word without changing what it asks: a short
+#: courtesy, or words that say it is the messages that are to stop.
+_BESIDE_OPT_OUT: Final[tuple[str, ...]] = (
+    "please", "pls", "plz", "thanks", "thank you", "thx", "now", "kindly",
+    "me", "sending", "messaging", "texting", "messages",
+    "sending me", "sending messages", "i don't want", "i do not want", "no more",
+    "من فضلك", "لو سمحت", "لو سمحتم", "رجاء", "رجاءً", "الرجاء", "أرجوك", "أرجو",
+    "شكرا", "شكراً", "الآن", "حالا", "لا أريد", "لا أريد رسائل", "الرسائل", "رسائل",
+    "مراسلتي", "الإرسال", "إرسال", "الاشتراك",
+)
+
+
+def _tokens(text: str) -> tuple[str, ...]:
+    """The words of *text*, folded, with every mark between them dropped."""
+    return tuple("".join(
+        char if char.isalnum() else " " for char in fold(text)
+    ).split())
+
+
+def _says_only_stop(text: str, words: Iterable[str]) -> bool:
+    """Whether *text* holds one of *words* and nothing but courtesy beside them."""
+    left = _tokens(text)
+    stops = {_tokens(word) for word in words}
+    allowed = sorted(
+        {_tokens(item) for item in _BESIDE_OPT_OUT} | stops, key=len, reverse=True,
+    )
+    found = False
+    while left:
+        part = next((item for item in allowed if item and left[:len(item)] == item), None)
+        if part is None:
+            return False
+        found = found or part in stops
+        left = left[len(part):]
+    return found
+
+
 def is_opt_out_request(text: str, words: Iterable[str] = ()) -> bool:
     """True when a message a person sent asks for the messages to stop.
 
-    As :func:`is_opt_out`, and a ``/`` or another mark before the first word
-    does not hide it. :func:`is_opt_out` stays the floor on outgoing text.
+    A ``/`` or another mark before the first word does not hide it. The words
+    in :data:`_ONLY_OPT_OUT`, and the organisation's own *words*, count at the
+    start of a message. Every other built-in word counts only when the message
+    holds nothing else but punctuation or a short courtesy.
+    :func:`is_opt_out` stays the floor on outgoing text.
     """
-    return is_opt_out(_unmarked(text), [_unmarked(word) for word in words])
+    folded = _unmarked(text)
+    starting = {_unmarked(word) for word in (*_ONLY_OPT_OUT, *words)}
+    for word in starting:
+        if word and folded.startswith(word) and not folded[len(word):len(word) + 1].isalnum():
+            return True
+    if _says_only_stop(text, PRIVATE_OPT_OUT_WORDS):
+        return True
+    # A platform's command, such as "/stop@some_bot".
+    first = folded.split(" ", 1)[0]
+    name, at, _bot = first.partition("@")
+    return bool(at) and folded == first and name in {fold(w) for w in PRIVATE_OPT_OUT_WORDS}
 
 
 class LinkState(StrEnum):
