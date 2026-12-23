@@ -16,6 +16,7 @@ from kazmax.kernel.effects import EffectResult, Outcome
 from kazmax.kernel.errors import PolicyRefused
 from kazmax.kernel.ids import new_id
 from kazmax.modules.conversations.ports import Conversation, ConversationId, Visibility
+from kazmax.modules.storage.ports import NotYet
 from kazmax.modules.effects.ports import EffectIntent, EffectStatus, delivery_is_stale
 from kazmax.modules.effects.services import service as effect_service
 from test_reply_record_failures import _failing_record
@@ -300,5 +301,45 @@ def test_only_a_later_report_moves_the_reply_window(ready) -> None:  # noqa: F81
         assert await after(6, None) == 7  # a later one that states no window
         assert await after(3, 8) == 7  # older than the last, newer than the window's
         assert await after(8, 1) == 1  # a later one may shorten it
+
+    run(scenario())
+
+
+# 15. No deferred attempt starts after the bound.
+
+async def _a_day_later(world) -> None:
+    await world.ready.migrator.execute(
+        "update effect_journal set created_at = now() - interval '25 hours' "
+        f"where tenant_id = '{world.tenant}' and target = '{world.account_id}'")
+
+
+def test_an_automatic_retry_started_past_the_bound_does_not_leave(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "r4-late-auto")
+        calls = private._limited(world, times=1)  # asks for one hour, once
+        with pytest.raises(NotYet):
+            await repair._route_automatic(world, "flows.answer")
+        await _a_day_later(world)  # the worker was away
+        await repair._route_automatic(world, "flows.answer")
+        ended = await private._run_of(world)
+        assert world.sender.sent == [] and len(calls) == 1
+        assert ended.status.value == "refused"
+        (told,) = await private._told(world, ended.id)
+        assert "longer than a reply may wait" in told, told
+
+    run(scenario())
+
+
+def test_an_approved_retry_started_past_the_bound_does_not_leave(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world, calls = await private._rate_limited_approval(ready, "r4-late-approved")
+        await _a_day_later(world)
+        await private._due_now(world)
+        await world.flows._resume_completed(world.ctx)
+        ended = await private._run_of(world)
+        assert world.sender.sent == [] and len(calls) == 1
+        assert ended.status.value == "refused"
+        (told,) = await private._told(world, ended.id)
+        assert "longer than a reply may wait" in told, told
 
     run(scenario())

@@ -58,6 +58,10 @@ logger = logging.getLogger(__name__)
 
 #: What the journal keeps for a send that stopped on a failed read. Nothing left,
 #: and effects 0008 and flows 0007 read the prefix: the same key runs again.
+_WAITED_TOO_LONG = (
+    "This reply waited longer than a reply may wait. It was not sent. "
+    "انتظر هذا الرد أطول مما يجوز أن ينتظره رد. لم يُرسل."
+)
 _LEASE_LOST = (
     "Another check answered for this send before it left. It was not sent. "
     "أجاب فحص آخر عن هذا الإرسال قبل خروجه. لم يُرسل."
@@ -241,6 +245,11 @@ def _may_wait(first_attempt: datetime, not_before: datetime) -> bool:
     """True when waiting until then stays inside the bound from the first attempt."""
     until = max(_aware(not_before), datetime.now(timezone.utc))
     return until <= _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
+
+
+def _overdue(first_attempt: datetime) -> bool:
+    """True when an attempt that starts now is past the bound from the first one."""
+    return datetime.now(timezone.utc) > _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
 
 
 def _reason(text: str, code: str | None = None) -> tuple[str, str]:
@@ -871,7 +880,8 @@ class FlowService:
                     reason=(
                         _reason(result.detail, _BLOCKED)
                         if result.detail == _PRIVATE_REFUSAL[_BLOCKED]
-                        else _reason(result.detail) if result.detail == _WAIT_TOO_LONG
+                        else _reason(result.detail)
+                        if result.detail in (_WAIT_TOO_LONG, _WAITED_TOO_LONG)
                         else None
                     ),
                 )
@@ -1956,6 +1966,10 @@ class FlowService:
                 template_id=_template_id(version) if record.semantics.private else None,
                 extras={"effect_id": journal.id},
             )
+            # Read now, not when the wait was asked for: a worker that was away
+            # must not send long after the bound.
+            if journal.attempt > 1 and _overdue(journal.created_at):
+                return EffectResult(Outcome.REFUSED, journal.id, detail=_WAITED_TOO_LONG)
             if approval_request_id is not None:
                 # The votes are counted again: a voter may have left since.
                 try:
