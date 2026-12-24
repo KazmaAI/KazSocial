@@ -59,6 +59,7 @@ class _Named(_Shared):
                 display_name="Their Name",
                 **({"kind": item["kind"]} if "kind" in item else {}),
                 **({"in_reply_to_external_id": item["answers"]} if "answers" in item else {}),
+                **({"withdrawals_only": True} if item.get("only") else {}),
                 **({"edited_at": datetime.now(timezone.utc),
                     "edit_external_id": item["edit_id"]} if "edit_id" in item else {}),
             )
@@ -230,6 +231,23 @@ def test_an_unnamed_request_to_stop_is_recorded_for_each_account(ready) -> None:
         assert await _texts(ready, at.world) == ""
         # The platform's id and the request: no word, handle or name.
         assert await _people(ready, at.world) == "p1/p1//never_reply,p1/p1//never_reply"
+
+    run(body())
+
+
+def test_a_message_only_seen_is_read_for_its_request_to_stop_alone(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        at = await _address_of(ready, "a", adapter=_Named)
+        name = at.names[0]
+        reply = await at.post(
+            {"account": name, "id": "m1", "text": "stop", "only": True},
+            {"account": name, "id": "m2", "text": "their words", "person": "p2", "only": True},
+            {"account": name, "id": "m3", "text": "for us", "person": "p3"})
+        assert (reply.status, reply.taken, reply.dropped) == (200, 3, 0)
+        assert await _texts(ready, at.world) == "for us"
+        assert await _count(ready, "conv_intake_work", at.world) == 1
+        people = await _people(ready, at.world)
+        assert "never_reply" in people and people.startswith("p1/") and "p2" not in people
 
     run(body())
 

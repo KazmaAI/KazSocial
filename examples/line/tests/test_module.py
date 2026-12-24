@@ -46,7 +46,10 @@ def test_events_and_messages_and_the_reply_token() -> None:
         {**line.unfollow(AT, 10), "mode": "standby"})
     found = run(adapter.receive(headers, body))
     assert [item.kind for item in found] == [
-        "line.message", "line.unsend", "line.follow", "line.unfollow", "line.unfollow"]
+        "line.message", "line.unsend", "line.follow", "line.unfollow",
+        "line.message", "line.unfollow"]
+    assert [item.withdrawals_only for item in found] == [False] * 4 + [True, False]
+    assert found[4].reply_token == "" and found[4].conversation_external_id is None
     assert adapter.EVENT_EFFECTS == {
         "line.follow": EventEffect.UNBLOCKS, "line.unfollow": EventEffect.BLOCKS,
         "line.unsend": EventEffect.DELETES,
