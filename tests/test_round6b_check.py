@@ -119,7 +119,7 @@ def _claiming(base, table: str):
                 return one, many
 
             if await self.config["database"].transaction(ctx, claim) != (1, 2):
-                raise RefusedBeforeEffect(Bilingual("Taken.", "مأخوذ."))
+                raise RefusedBeforeEffect("Taken.", reason="taken")
             return SentMessage("made-up", chat_id)
 
     return Claiming

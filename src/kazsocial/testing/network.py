@@ -44,7 +44,8 @@ _CLOSED = (
 )
 _TABLE_CHECK = re.compile(rf"\s*(?:constraint\s+\w+\s+)?{_CLOSED}\s*", re.IGNORECASE)
 _TEXT_COLUMN = re.compile(
-    r"\s*(\w+)\s+(?:text|varchar|character\s+varying|citext|bpchar|char|character)\b(?:\s*\(\s*\d+\s*\))?(?!\s*(?:\[|array\b))",
+    r"\s*(\w+)\s+(?:text|varchar|character\s+varying|citext|bpchar|char|character)\b"
+    r"(?:\s*\(\s*\d+\s*\))?(?!\s*(?:\[|array\b))",
     re.IGNORECASE,
 )
 _TABLE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?\w+\s*\(", re.IGNORECASE)

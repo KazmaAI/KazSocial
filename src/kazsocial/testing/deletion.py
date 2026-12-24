@@ -14,7 +14,8 @@ column can hold words, and so is a copy, unless its type is known to hold none
 (:data:`_NO_WORDS`, and arrays of those) or the database itself limits it to a
 closed set: an enum type, a CHECK of literals, or a CHECK that limits a
 reference to a form such as ``secret://``. The probe is written in a form of
-the column's own type and compared with what the database stored. A name ending in ``_ref`` is not an exemption, and
+the column's own type and compared with what the database stored. A name
+ending in ``_ref`` is not an exemption, and
 neither is a foreign key. A module's fixtures supply values; they never
 exempt a column.
 """
@@ -87,11 +88,13 @@ class _Type:
         return not self.enum and self.base not in _NO_WORDS
 
 
-def _types(run: Callable[[str], str], table: str) -> dict[str, _Type]:
+def _types(
+    run: Callable[[str], str], table: str, columns: list[tuple[str, str]] | None = None,
+) -> dict[str, _Type]:
     """Column name -> its type, from ``information_schema`` and ``pg_type``."""
     found = {
         name: _Type(udt.removeprefix("_"), array=udt.startswith("_"))
-        for name, udt in _columns(run, table)
+        for name, udt in (_columns(run, table) if columns is None else columns)
     }
     query = (
         "select a.attname || '|' || l.typtype::text || '|' || l.typname || '|' || "
@@ -442,7 +445,7 @@ def _content_columns(
     that limits a reference to a form such as ``secret://``. A name and a
     foreign key do not.
     """
-    types = _types(run, table)
+    types = _types(run, table, columns)
     definitions = _checks(run, table)
     closed = _closed_columns(definitions)
     text_names = {

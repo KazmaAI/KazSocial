@@ -815,7 +815,8 @@ def readiness_problems(
     """What startup and the module check both refuse, without changing anything.
 
     The request window, the platform layer, the single home of each SDK, the
-    spelling of each network id and the call shape of each port method. *port_methods* is ``(label, implementation, port method)``.
+    spelling of each network id and the call shape of each port method.
+    *port_methods* is ``(label, implementation, port method)``.
     """
     out = list(request_window_problems(request_timeout_files(modules)))
     out.extend(platform_layer_problems(modules))

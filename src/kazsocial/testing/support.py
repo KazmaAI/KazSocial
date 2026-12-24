@@ -127,7 +127,9 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
 
 def _names(problem: str, module: ModuleInfo) -> bool:
     """Whether a readiness problem names *module*, by its id or its package."""
-    return problem.startswith((f"{module.id}:", f"{module.id}/", f"{module.package}:"))
+    package = getattr(module, "package", module.id)
+    names = (f"{module.id}:", f"{module.id}/", f"{package}:")
+    return problem.startswith(names)
 
 
 def others_faults(
