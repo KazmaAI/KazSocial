@@ -565,6 +565,7 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
+loop._send_key<loop._record|kazsocial_effect_status
 decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
 decide.check_feature<decide.recheck|kazsocial_option_enabled
 decide.check_feature<decide.recheck|kazsocial_profile_read_lock
@@ -672,7 +673,7 @@ store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
-store_sql.record_publication<loop.act|conv_drafts
+store_sql.record_publication<loop.record_attempt|conv_drafts
 store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
 store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
@@ -686,6 +687,8 @@ loop._record_due_executions<loop.look|kazsocial_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _ASK_GATE = frozenset("""
+flow_sql.held_since<loop._wait|flow_holds
+loop._send_key<loop._record|kazsocial_effect_status
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
@@ -811,6 +814,8 @@ desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
 _APPROVED_GATE = frozenset("""
+flow_sql.mark_send_tried<loop._publish_approved|flow_runs
+loop._send_key<loop._record|kazsocial_effect_status
 decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
 decide.check_feature<decide.recheck|kazsocial_option_enabled
 decide.check_feature<decide.recheck|kazsocial_profile_read_lock
@@ -891,7 +896,7 @@ store_sql.stop_pending<loop._person_closed|conv_opt_out_reports
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
-store_sql.record_publication<loop.act|conv_drafts
+store_sql.record_publication<loop.record_attempt|conv_drafts
 store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
 store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._publish_approved|conv_draft_versions
