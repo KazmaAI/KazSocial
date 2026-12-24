@@ -539,7 +539,7 @@ async def _another_account(world):
     now = datetime.now(timezone.utc)
     account_id = await world.store.save_account(world.ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(world.workspace)),
-        network=NetworkId("x.network"), external_id=f"b-{world.label}", handle="second",
+        network=NetworkId("x.network"), external_id=f"b-{world.label}-{uuid4().hex[:8]}", handle="second",
         status=AccountStatus.CONNECTED, connected_at=now, reply_window=ReplyWindow.NONE,
     ))
     person_id = await world.store.upsert_person(world.ctx, NetworkPerson(

@@ -282,14 +282,14 @@ class _Kinds(webhooks._Platform):
 
     async def receive(self, headers, body):
         del headers
-        return tuple(
+        return self.named(tuple(
             replace(
                 inbound._message(
                     item["id"], account=item["account"], person=item["account"],
                     text=item.get("text", "hello"),
                     kind=item.get("kind", "conversations.mention")),
                 visibility=Visibility(item.get("visibility", "public")))
-            for item in json.loads(body))
+            for item in json.loads(body)))
 
 
 def test_an_unregistered_kind_drops_that_item_only(ready) -> None:  # noqa: F811
@@ -456,9 +456,9 @@ class _Nameless(webhooks._Platform):
 
     async def receive(self, headers, body):
         del headers
-        return tuple(
+        return self.named(tuple(
             inbound._message(item["id"], account=item.get("account", ""), person="p1")
-            for item in json.loads(body))
+            for item in json.loads(body)))
 
 
 def test_an_item_naming_no_account_is_stored_only_where_one_account_is(ready) -> None:  # noqa: F811
@@ -477,6 +477,18 @@ def test_an_item_naming_no_account_is_stored_only_where_one_account_is(ready) ->
             {"x-made": webhooks._signed("s1", b'[{"id":"m3"}]')["X-Made"]},
             b'[{"id":"m3"}]') == 0
         assert await webhooks._stored(ready, world, "m3") == 1
+
+    run(body())
+
+
+def test_an_item_naming_no_account_is_stored_at_an_address_with_one(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await webhooks._platform(ready, ("one", "s1"))
+        world.adapter.__class__ = _Nameless
+        key = await webhooks._address(world, "one")
+        reply = await webhooks._post(world, key, b'[{"id":"m1"}]', "s1")
+        assert (reply.status, reply.taken, reply.dropped) == (200, 1, 0)
+        assert await webhooks._stored(ready, world, "m1") == 1
 
     run(body())
 
@@ -749,12 +761,12 @@ def test_a_webhook_address_counts_the_refused_item(ready) -> None:  # noqa: F811
 class _Threaded(webhooks._Platform):
     async def receive(self, headers, body):
         del headers
-        return tuple(
+        return self.named(tuple(
             replace(_in_thread(
                 item["id"], item["thread"],
                 Visibility.PRIVATE if item.get("private") else Visibility.PUBLIC),
                 external_account_id="one")
-            for item in json.loads(body))
+            for item in json.loads(body)))
 
 
 # -- follow-up 3: the digest of words already released -------------------------

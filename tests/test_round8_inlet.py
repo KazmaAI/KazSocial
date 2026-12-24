@@ -1,6 +1,6 @@
 """Round 8, the inlet (docs/progress-round8-inlet.md).
 
-One webhook address for several organisations, the deletion proof's first
+A report that names no account, the deletion proof's first
 insert, and the module check's first poll. Every platform here is made up.
 """
 
@@ -12,65 +12,50 @@ from uuid import uuid4
 import pytest
 
 from test_round7_check import _SEED, _database, _fresh, _prove, _table
-from test_round7_inlet import _items, _org, _said, _shared, _texts, _two_organisations
+from test_round7_inlet import _items, _org, _texts
 import test_gap_webhook as hook
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# -- 1: whose is a report at a shared address ---------------------------------
+# -- 1: whose is an unnamed report --------------------------------------------
 
 
-@pytest.mark.parametrize("item", [
-    {"id": "m9"},
-    {"id": "u1", "kind": "made.unblock", "text": ""},
-], ids=["message", "unblock"])
-def test_an_unnamed_report_two_organisations_could_own_reaches_neither(ready, item) -> None:  # noqa: F811
+async def _pair(ready, label: str):
+    """One organisation, two accounts, one address."""
+    world = await _org(ready, f"{label}-a", f"{label}-b")
+    key = await hook._address(world, f"{label}-a", f"{label}-b")
+
+    async def post(*items: dict):
+        return await hook._post(world, key, _items(*items), "app-secret")
+
+    return world, post
+
+
+@pytest.mark.parametrize("text, status", [("banana", 200), ("stop", 503)],
+                         ids=["ordinary", "stop"])
+def test_an_unreadable_secret_and_an_unnamed_report(ready, text, status) -> None:  # noqa: F811
     async def body() -> None:
-        first, second, keys = await _two_organisations(ready, f"r8-{item['id']}")
-        reply = await _shared(first, keys, _items({"account": "", **item}))
-        assert (reply.status, reply.taken, reply.dropped) == (200, 0, 1)
-        assert await _texts(ready, first) == ""
-        assert await _texts(ready, second) == ""
-
-    run(body())
-
-
-def test_the_one_verified_account_of_two_addresses_takes_no_unnamed(ready) -> None:  # noqa: F811
-    async def body() -> None:
-        first = await _org(ready, "r8-only")
-        second = await _org(ready, "r8-other", secret="another-app")
-        keys = [await hook._address(first, "r8-only"), await hook._address(second, "r8-other")]
-        reply = await _shared(first, keys, _items({"account": "", "id": "m1"}))
-        assert (reply.status, reply.taken, reply.dropped) == (200, 0, 1)
-        assert await _texts(ready, first) == ""
-        assert await _texts(ready, second) == ""
-
-    run(body())
-
-
-def test_an_unreadable_secret_elsewhere_holds_the_unnamed_back(ready) -> None:  # noqa: F811
-    async def body() -> None:
-        first, second, keys = await _two_organisations(ready, "r8-unread")
+        world, post = await _pair(ready, f"r8-unread-{status}")
         await ready.migrator.execute(
             f"update conv_accounts set webhook_secret_ref = '{uuid4()}' "
-            f"where tenant_id = '{second.ctx.tenant_id}'")
-        # A request to stop: the one report a later delivery could still apply.
-        reply = await _shared(first, keys, _items({"account": "", "id": "m1", "text": "stop"}))
-        assert (reply.status, reply.taken) == (503, 0)
-        assert await _texts(ready, first) == ""
+            f"where id = '{world.accounts[f'r8-unread-{status}-b'].id}'")
+        # Only a request to stop could a later delivery still apply.
+        reply = await post({"account": "", "id": "m1", "text": text})
+        assert (reply.status, reply.taken, reply.dropped) == (status, 0, 1)
+        assert await _texts(ready, world) == ""
 
     run(body())
 
 
 def test_a_dropped_report_is_counted_beside_one_that_reached_both(ready) -> None:  # noqa: F811
     async def body() -> None:
-        first, _second, keys = await _two_organisations(ready, "r8-count")
-        reply = await _shared(first, keys, _items(
+        _world, post = await _pair(ready, "r8-count")
+        reply = await post(
             {"account": "", "id": "d1", "kind": "made.gone", "person": "p1", "text": ""},
             {"account": "", "id": "m1"},
-        ))
+        )
         assert (reply.status, reply.taken, reply.dropped) == (200, 2, 1)
 
     run(body())

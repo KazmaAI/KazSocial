@@ -50,15 +50,13 @@ def test_newest_first_in_pages_of_one_account(ready) -> None:  # noqa: F811
         assert walked == everything
 
         assert await _ids(world, kinds=frozenset({"conversations.public_reply"})) == ["reply"]
-        other = await inbound._account(world.ctx, world.store, "other")
+        other = await inbound._account(world.ctx, world.store, inbound.own(world.ctx, "other"))
         assert await _ids(world, account=other.id) == []
         assert (await _page(world, limit=0)).items[0].external_id == "reply"  # at least one
         with pytest.raises(ConfigError):
             await _page(world, cursor="not a cursor")
 
         # Another organisation that knows the account's id finds nothing in it.
-        # One platform id in two organisations, as an upgrade can leave it.
-        await ready.migrator.execute("delete from conv_account_holders")
         stranger = await inbound._world(ready)
         assert await _ids(stranger, account=world.account.id) == []
         assert await stranger.store.interaction_by_external_id(
@@ -75,7 +73,7 @@ def test_one_message_is_found_by_the_platforms_id(ready) -> None:  # noqa: F811
         found = await find(world.ctx, world.account.id, "m1")
         assert found.external_id == "m1" and found.text == "hello"
         assert await find(world.ctx, world.account.id, "m2") is None
-        other = await inbound._account(world.ctx, world.store, "other")
+        other = await inbound._account(world.ctx, world.store, inbound.own(world.ctx, "other"))
         assert await find(world.ctx, other.id, "m1") is None
         # An id too long to store is found by what it was stored as.
         long = "x" * 5000

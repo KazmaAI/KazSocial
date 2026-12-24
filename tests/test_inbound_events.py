@@ -58,6 +58,14 @@ class _Net:
     def __init__(self) -> None:
         self.items: tuple = ()
         self.config: dict = {}
+        #: A short account name in a made-up item -> that account's platform id.
+        self.names: dict[str, str] = {}
+
+    def named(self, items) -> tuple:
+        return tuple(
+            replace(item, external_account_id=self.names.get(
+                item.external_account_id, item.external_account_id))
+            for item in items)
 
     async def verify_webhook(self, headers, body) -> bool:
         del headers, body
@@ -65,11 +73,11 @@ class _Net:
 
     async def receive(self, headers, body):
         del headers, body
-        return tuple(self.items)
+        return self.named(self.items)
 
     async def fetch_new(self, ctx, account_id, cursor):
         del ctx, account_id, cursor
-        return FetchResult(interactions=tuple(self.items), cursor="next")
+        return FetchResult(interactions=self.named(self.items), cursor="next")
 
 
 class _Routes:
@@ -109,11 +117,24 @@ async def _org(ready):
     return ctx, store
 
 
+def own(ctx, name: str) -> str:
+    """A made-up platform id no other organisation of this database holds."""
+    return f"{name}-{ctx.tenant_id.hex[-12:]}"
+
+
+#: Long ago: a message a test dates in the past is still written after it.
+_CONNECTED = datetime(2020, 1, 1, tzinfo=timezone.utc)
+
+
 async def _account(ctx, store, external: str = "acct", **more) -> ConnectedAccount:
+    """*external* "acct", the default, gets this organisation's own platform id."""
+    handle = more.pop("handle", external)
+    if external == "acct":
+        external = own(ctx, external)
     account_id = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(ctx.workspace_id),
-        network=_NET, external_id=external, handle=external, status=AccountStatus.CONNECTED,
-        connected_at=datetime.now(timezone.utc), **more,
+        network=_NET, external_id=external, handle=handle, status=AccountStatus.CONNECTED,
+        connected_at=_CONNECTED, **more,
     ))
     return await store.get_account(ctx, account_id)
 
@@ -122,6 +143,7 @@ async def _world(ready, mode: str = "webhook"):
     ctx, store = await _org(ready)
     account = await _account(ctx, store)
     adapter, flows = _Net(), repair._Flows()
+    adapter.names["acct"] = account.external_id
     host = Host(_Routes(adapter, mode), store, flows)
     return SimpleNamespace(
         ctx=ctx, store=store, account=account, adapter=adapter, flows=flows, host=host,
@@ -207,7 +229,8 @@ def test_a_deletion_closes_the_draft_and_the_card_and_tells_staff(ready) -> None
         account = await ready.migrator.fetch_text(
             f"select account_id::text from conv_interactions where id = '{case['interaction']}'")
         adapter = _Net()
-        adapter.items = (_unsend("post-erase", account="acct-erase"),)
+        adapter.items = (_unsend(
+            "post-erase", account=f"acct-erase-{repair._RESUME_TENANT[-12:]}"),)
         host = Host(_Routes(adapter, "webhook"), world.store, world.flows)
         await host.webhook(world.ctx, ConnectedAccountId(UUID(account)), {}, b"{}")
 
@@ -241,11 +264,9 @@ def test_an_unknown_id_is_harmless_and_wins_when_its_message_arrives_later(ready
 
 def test_a_deletion_stays_inside_its_account_and_organisation(ready) -> None:
     async def body() -> None:
-        first = await _world(ready)
-        # One platform id in two organisations, as an upgrade can leave it.
-        await ready.migrator.execute("delete from conv_account_holders")
-        second = await _world(ready)
-        other = await _account(first.ctx, first.store, "acct-two")
+        first, second = await _world(ready), await _world(ready)
+        other = await _account(first.ctx, first.store, own(first.ctx, "acct-two"))
+        first.adapter.names["acct-two"] = other.external_id
         sibling = SimpleNamespace(**{**vars(first), "account": other})
         await _deliver(first, _message("same"))
         await _deliver(second, _message("same"))
@@ -424,7 +445,8 @@ def test_a_new_message_clears_a_block_only_as_the_module_declares(ready) -> None
 def test_a_block_stays_inside_its_account_and_is_kept_while_it_is_off(ready) -> None:
     async def body() -> None:
         world = await _world(ready)
-        other = await _account(world.ctx, world.store, "acct-two")
+        other = await _account(world.ctx, world.store, own(world.ctx, "acct-two"))
+        world.adapter.names["acct-two"] = other.external_id
         sibling = SimpleNamespace(**{**vars(world), "account": other})
         await _deliver(sibling, _message("hi", account="acct-two"))
         await ready.migrator.execute(
@@ -484,7 +506,7 @@ async def _signed_world(ready, adapter, secret: str | None):
 
 async def _signed(world, secret: str, external: str) -> None:
     body = external.encode()
-    world.adapter.items = (_message(external),)
+    world.adapter.items = (_message(external, account=world.account.external_id),)
     await world.host.webhook(world.ctx, world.account.id, _sign(secret, body), body)
 
 
@@ -498,8 +520,6 @@ def test_one_adapter_verifies_each_account_with_its_own_secret(ready) -> None:
         adapter = _Signed()
         adapter.config = {"secrets": _vault(ready), "secret": "install-wide-secret"}
         first = await _signed_world(ready, adapter, "made-first-secret")
-        # One platform id in two organisations, as an upgrade can leave it.
-        await ready.migrator.execute("delete from conv_account_holders")
         second = await _signed_world(ready, adapter, "made-second-secret")
         for world, mine, other in (
             (first, "made-first-secret", "made-second-secret"),
@@ -696,10 +716,7 @@ def test_a_token_is_erased_with_its_message_or_person(ready) -> None:
 
 def test_a_token_is_taken_by_its_own_account_and_by_one_send(ready) -> None:
     async def body() -> None:
-        world = await _token_world(ready)
-        # One platform id in two organisations, as an upgrade can leave it.
-        await ready.migrator.execute("delete from conv_account_holders")
-        other = await _token_world(ready)
+        world, other = await _token_world(ready), await _token_world(ready)
         await _deliver(world, _with_token("m1"))
         interaction = await _interaction_id(ready, world, "m1")
         # Another organisation, and this organisation naming another account.

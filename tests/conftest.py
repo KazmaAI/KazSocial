@@ -99,20 +99,6 @@ def intelligence_options() -> tuple[object, ...]:
     return (*OPTIONS, *(o for o in all_options() if o.area in INTELLIGENCE_MODULES))
 
 
-@pytest.fixture(autouse=True)
-def _no_account_held_yet(request: pytest.FixtureRequest) -> None:
-    """The tests of one module share a database, and their made-up platform ids
-    repeat. One organisation holds a platform account on an installation, so each
-    test starts with no holder, whatever the tests before it connected."""
-    if "ready" not in request.fixturenames:
-        return
-    migrator = getattr(request.getfixturevalue("ready"), "migrator", None)
-    if migrator is not None:
-        from test_runtime_repair import run
-
-        run(migrator.execute("delete from conv_account_holders"))
-
-
 @pytest.fixture
 def sample_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SampleTree:
     """An empty package for sample modules, importable for this test only."""

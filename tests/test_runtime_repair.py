@@ -1079,7 +1079,7 @@ async def _delivery_world(ready: SimpleNamespace, label: str, *, hold: bool = Tr
     now = datetime.now(timezone.utc)
     account_id = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RACE_WORKSPACE)),
-        network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+        network=NetworkId("x.network"), external_id=f"acct-{label}-{uuid4().hex[:8]}", handle=label,
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     person_id = await store.upsert_person(ctx, NetworkPerson(
@@ -2450,7 +2450,7 @@ async def _waiting_reply(ready: SimpleNamespace, world, label: str, text: str) -
     now = datetime.now(timezone.utc)
     account_id = await world.store.save_account(world.ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
-        network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+        network=NetworkId("x.network"), external_id=f"acct-{label}-{_RESUME_TENANT[-12:]}", handle=label,
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     person_id = await world.store.upsert_person(world.ctx, NetworkPerson(
@@ -4468,12 +4468,12 @@ async def _reconcile_org(ready: SimpleNamespace, label: str):
     now = datetime.now(timezone.utc)
     account_a = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(workspace)),
-        network=NetworkId("x.network"), external_id=f"a-{label}", handle=f"a-{label}",
+        network=NetworkId("x.network"), external_id=f"a-{label}-{uuid4().hex[:8]}", handle=f"a-{label}",
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     account_b = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(workspace)),
-        network=NetworkId("whatsapp.network"), external_id=f"b-{label}", handle=f"b-{label}",
+        network=NetworkId("whatsapp.network"), external_id=f"b-{label}-{uuid4().hex[:8]}", handle=f"b-{label}",
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     interaction = str(uuid4())
@@ -5283,7 +5283,7 @@ async def _outside_action_send(ready: SimpleNamespace) -> None:
     now = datetime.now(timezone.utc)
     account_id = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_ACTION_WORKSPACE)),
-        network=NetworkId("x.network"), external_id="acct-outside", handle="outside",
+        network=NetworkId("x.network"), external_id=f"acct-outside-{uuid4().hex[:8]}", handle="outside",
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     person_id = await store.upsert_person(ctx, NetworkPerson(
@@ -5415,7 +5415,7 @@ async def _recovery_sends_the_own_action(ready: SimpleNamespace) -> None:
     now = datetime.now(timezone.utc)
     account_id = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
-        network=NetworkId("x.network"), external_id="acct-like", handle="like",
+        network=NetworkId("x.network"), external_id=f"acct-like-{uuid4().hex[:8]}", handle="like",
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     person_id = await store.upsert_person(ctx, NetworkPerson(
@@ -6324,7 +6324,7 @@ async def _guide_world(ready: SimpleNamespace):
     now = datetime.now(timezone.utc)
     account = ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
-        network=NetworkId("x.network"), external_id="acct-guide", handle="guide",
+        network=NetworkId("x.network"), external_id=f"acct-guide-{uuid4().hex[:8]}", handle="guide",
         status=AccountStatus.CONNECTED, connected_at=now,
     )
     cursor = IntakeCursor(
@@ -6365,7 +6365,7 @@ async def _card_facts(ready: SimpleNamespace, world, label: str, text: str):
     now = datetime.now(timezone.utc)
     account_id = await world.store.save_account(world.ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(_RESUME_WORKSPACE)),
-        network=NetworkId("x.network"), external_id=f"acct-card-{label}", handle=label,
+        network=NetworkId("x.network"), external_id=f"acct-card-{label}-{uuid4().hex[:8]}", handle=label,
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     person_id = await world.store.upsert_person(world.ctx, NetworkPerson(
@@ -7713,7 +7713,7 @@ async def _matrix_world(
     now = datetime.now(timezone.utc)
     account_id = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(str(workspace))),
-        network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+        network=NetworkId("x.network"), external_id=f"acct-{label}-{uuid4().hex[:8]}", handle=label,
         status=AccountStatus.CONNECTED, connected_at=now, reply_window=ReplyWindow.NONE,
     ))
     person_id = await store.upsert_person(ctx, NetworkPerson(
@@ -8005,7 +8005,7 @@ async def _v_wrong_draft(world):
 async def _v_wrong_account(world):
     other = await world.store.save_account(world.ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(world.workspace)),
-        network=NetworkId("x.network"), external_id=f"other-{world.label}", handle="other",
+        network=NetworkId("x.network"), external_id=f"other-{world.label}-{uuid4().hex[:8]}", handle="other",
         status=AccountStatus.CONNECTED, connected_at=world.now, reply_window=ReplyWindow.NONE,
     ))
     world.account_id = other
@@ -8388,7 +8388,7 @@ async def _cross_account_draft(ready: SimpleNamespace) -> None:
     now = datetime.now(timezone.utc)
     other_account = await world.store.save_account(world.ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(world.ctx.workspace_id),
-        network=NetworkId("x.network"), external_id="acct-other", handle="other",
+        network=NetworkId("x.network"), external_id=f"acct-other-{uuid4().hex[:8]}", handle="other",
         status=AccountStatus.CONNECTED, connected_at=now, reply_window=ReplyWindow.NONE,
     ))
     other_person = await world.store.upsert_person(world.ctx, NetworkPerson(
@@ -8463,7 +8463,7 @@ async def _intake_order(ready: SimpleNamespace, table: str, column: str, label: 
     now = datetime.now(timezone.utc)
     account = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
-        network=NetworkId("x.network"), external_id=f"acct-order-{label}", handle="order",
+        network=NetworkId("x.network"), external_id=f"acct-order-{label}-{uuid4().hex[:8]}", handle="order",
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     suffix = uuid4().hex[:6]
@@ -8552,7 +8552,7 @@ async def _claim_world(ready: SimpleNamespace, label: str):
     now = datetime.now(timezone.utc)
     account = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
-        network=NetworkId("x.network"), external_id=f"acct-claim-{label}", handle="claim",
+        network=NetworkId("x.network"), external_id=f"acct-claim-{label}-{uuid4().hex[:8]}", handle="claim",
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     external = f"claim-{label}-{uuid4().hex[:6]}"

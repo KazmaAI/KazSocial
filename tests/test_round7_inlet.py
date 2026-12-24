@@ -38,14 +38,14 @@ class _Shared(hook._Platform):
 
     async def receive(self, headers, body):
         del headers
-        return tuple(
+        return self.named(tuple(
             inbound._message(
                 item["id"], account=item["account"], person=item.get("person", "p1"),
                 text=item.get("text", "my words"),
                 **({"kind": item["kind"]} if "kind" in item else {}),
             )
             for item in json.loads(body)
-        )
+        ))
 
 
 def _items(*items: dict) -> bytes:
@@ -60,7 +60,7 @@ async def _org(ready, *accounts, secret: str = "app-secret", adapter=None):
     """An organisation whose accounts all use the one application's secret."""
     world = await hook._platform(ready, *((name, secret) for name in accounts))
     shared = (adapter or _Shared)()
-    shared.config = world.adapter.config
+    shared.config, shared.names = world.adapter.config, world.adapter.names
     world.adapter = world.host._registry.adapter = shared
     return world
 
@@ -76,7 +76,7 @@ async def _texts(ready, world) -> str:
     ))
 
 
-# -- 3: one address, many organisations ---------------------------------------
+# -- 3: one address, one organisation -----------------------------------------
 
 
 async def _two_organisations(ready, label: str):
@@ -86,58 +86,55 @@ async def _two_organisations(ready, label: str):
     return first, second, keys
 
 
-async def _shared(world, keys, body: bytes, secret: str = "app-secret"):
-    return await world.host.receive_shared_webhook(
-        keys, "POST", {}, hook._signed(secret, body), body)
-
-
-def test_each_organisation_at_one_address_takes_its_own_items(ready) -> None:  # noqa: F811
+def test_each_organisations_address_takes_its_own_items_only(ready) -> None:  # noqa: F811
     async def body() -> None:
         first, second, keys = await _two_organisations(ready, "own")
+        with pytest.raises(PolicyRefused):
+            await second.host.join_webhook(second.ctx, second.accounts["own-b"].id, keys[0])
         sent = _items(_said("own-a", "m1"), _said("own-b", "m2"), _said("nobody", "m3"))
-        reply = await _shared(first, keys, sent)
-        assert (reply.status, reply.taken, reply.dropped) == (200, 2, 1)
-        assert await _texts(ready, first) == "m1=my words"
-        assert await _texts(ready, second) == "m2=my words"
-
-    run(body())
-
-
-def test_one_that_cannot_take_it_now_has_the_platform_send_again(ready) -> None:  # noqa: F811
-    async def body() -> None:
-        first, second, keys = await _two_organisations(ready, "later")
-        # The second organisation's secret cannot be read.
-        await ready.migrator.execute(
-            f"update conv_accounts set webhook_secret_ref = '{uuid4()}' "
-            f"where tenant_id = '{second.ctx.tenant_id}'")
-        reply = await _shared(first, keys, _items(_said("later-a", "m1"), _said("later-b", "m2")))
-        assert reply.status == 503
+        reply = await hook._post(first, keys[0], sent, "app-secret")
+        assert (reply.status, reply.taken, reply.dropped) == (200, 1, 2)
         assert await _texts(ready, first) == "m1=my words"
         assert await _texts(ready, second) == ""
 
     run(body())
 
 
-def test_a_delivery_is_refused_only_when_every_organisation_refuses(ready) -> None:  # noqa: F811
+def test_an_account_that_cannot_be_checked_has_the_platform_send_again(ready) -> None:  # noqa: F811
     async def body() -> None:
-        first, _second, keys = await _two_organisations(ready, "all")
-        sent = _items(_said("all-a", "m1"))
-        forged = await _shared(first, keys, sent, "another-secret")
-        unknown = await _shared(first, ["no-such-key"], sent)
-        nobody = await _shared(first, [], sent)
-        assert [(r.status, r.body) for r in (forged, unknown, nobody)] == [(401, b"refused")] * 3
-        mixed = await _shared(first, ["no-such-key", *keys], sent)
-        assert mixed.status == 200
+        world = await _org(ready, "later-a", "later-b")
+        key = await hook._address(world, "later-a", "later-b")
+        # The second account's secret cannot be read.
+        await ready.migrator.execute(
+            f"update conv_accounts set webhook_secret_ref = '{uuid4()}' "
+            f"where id = '{world.accounts['later-b'].id}'")
+        sent = _items(_said("later-a", "m1"), _said("later-b", "m2"))
+        reply = await hook._post(world, key, sent, "app-secret")
+        assert reply.status == 503
+        assert await _texts(ready, world) == "m1=my words"
 
     run(body())
 
 
-def test_a_challenge_at_a_shared_address_is_answered_once(ready) -> None:  # noqa: F811
+def test_a_forged_delivery_and_an_unknown_key_look_the_same(ready) -> None:  # noqa: F811
     async def body() -> None:
-        first, _second, keys = await _two_organisations(ready, "ask")
-        reply = await first.host.receive_shared_webhook(
-            ["no-such-key", *keys], "GET", {"challenge": "echo-me"}, {}, b"")
-        assert (reply.status, reply.body) == (200, b"echo-me")
+        first, _second, keys = await _two_organisations(ready, "all")
+        sent = _items(_said("all-a", "m1"))
+        forged = await hook._post(first, keys[0], sent, "another-secret")
+        unknown = await hook._post(first, "no-such-key", sent, "app-secret")
+        assert [(r.status, r.body) for r in (forged, unknown)] == [(401, b"refused")] * 2
+        assert await _texts(ready, first) == ""
+
+    run(body())
+
+
+def test_each_organisations_address_answers_its_own_challenge(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        first, second, keys = await _two_organisations(ready, "ask")
+        for world, key in zip((first, second), keys, strict=True):
+            reply = await world.host.receive_webhook(
+                key, "GET", {"challenge": "echo-me"}, {}, b"")
+            assert (reply.status, reply.body) == (200, b"echo-me")
 
     run(body())
 

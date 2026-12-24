@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -73,10 +73,10 @@ class _Platform(inbound._Net):
 
     async def receive(self, headers, body):
         del headers
-        return tuple(
+        return self.named(tuple(
             inbound._message(item["id"], account=item["account"], person=item["account"])
             for item in json.loads(body)
-        )
+        ))
 
 
 async def _disconnect(world, external: str) -> None:
@@ -103,8 +103,11 @@ async def _platform(ready, *accounts: tuple[str, str | None]):
         if secret is not None:
             ref = await adapter.config["secrets"].put(
                 ctx, f"hook-{external}", SecretValue(secret), purpose="webhook")
+        # The test names the account "one"; the platform id is this organisation's own.
         saved[external] = await inbound._account(
-            ctx, store, external, webhook_secret_ref=None if ref is None else ref.id)
+            ctx, store, inbound.own(ctx, external), handle=external,
+            webhook_secret_ref=None if ref is None else ref.id)
+        adapter.names[external] = saved[external].external_id
     routes = PostgresTenantRoutes({"database": ready.app})
     host = Host(inbound._Routes(adapter, "webhook"), store, repair._Flows(), routes=routes)
     return SimpleNamespace(
@@ -204,6 +207,7 @@ def test_a_failed_delivery_of_a_switched_off_account_is_taken(ready) -> None:
         world = await _platform(ready, ("off", "made-app"))
         failing = Failing()
         failing.config = world.adapter.config
+        failing.names = world.adapter.names
         world.host._registry.adapter = failing
         key = await _address(world, "off")
         await _disconnect(world, "off")
@@ -224,7 +228,7 @@ def test_one_accounts_fault_is_asked_again_and_the_others_are_kept(ready, monkey
         keep = world.host._keep
 
         async def fails_for_one(ctx, account, *args):
-            if account.external_id == "one":
+            if account.handle == "one":
                 raise OSError("the database is away")
             return await keep(ctx, account, *args)
 
@@ -296,10 +300,10 @@ def test_an_address_is_closed_with_its_last_account_and_replaced_by_a_new_one(re
 def test_another_organisations_address_cannot_be_joined_or_reached(ready) -> None:
     async def body() -> None:
         mine = await _platform(ready, ("one", "made-app"))
-        theirs = await _platform(ready, ("two", "made-app"))
+        theirs = await _platform(ready, ("one", "made-app"))
         key = await _address(mine, "one")
         with pytest.raises(PolicyRefused):
-            await theirs.host.join_webhook(theirs.ctx, theirs.accounts["two"].id, key)
+            await theirs.host.join_webhook(theirs.ctx, theirs.accounts["one"].id, key)
         await _post(mine, key, _body(("one", "own")), "made-app")
         assert await _stored(ready, mine, "own") == 1
         assert await _stored(ready, theirs, "own") == 0
@@ -429,7 +433,7 @@ async def _also(world, *, account_id=None, person_id=None, label: str):
     if account_id is None:
         account_id = await store.save_account(world.ctx, ConnectedAccount(
             id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(world.workspace)),
-            network=NetworkId("x.network"), external_id=f"acct-{label}", handle=label,
+            network=NetworkId("x.network"), external_id=f"acct-{label}-{uuid4().hex[:8]}", handle=label,
             status=AccountStatus.CONNECTED, connected_at=now, reply_window=ReplyWindow.NONE,
         ))
         person_id = None

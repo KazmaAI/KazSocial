@@ -45,7 +45,7 @@ from kazsocial.modules.conversations.ports import (
 )
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.models.adapters.ollama import OllamaProvider
-from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.networks.x.adapters.simulator import FakeX, _box
 from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from test_company_path import _model, _serve, ready  # noqa: F401  (the module fixture)
@@ -258,6 +258,9 @@ class _World:
                 "http": http, "allow_private": True,
             })
         api = FakeX()
+        # One organisation holds a platform account: no two simulators of this
+        # module may hand out the same ids.
+        _box(api)["n"] = uuid4().int % 10**8
         network = runtime.registry.network("x.network")
         network.config.update({
             "store": runtime.store, "api": api, "journal": runtime.journal,

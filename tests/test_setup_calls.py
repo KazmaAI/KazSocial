@@ -26,7 +26,7 @@ from kazsocial.modules.effects.ports import EffectId, EffectIntent
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
 from kazsocial.modules.networks.x.adapters.network import XNetwork
-from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.networks.x.adapters.simulator import FakeX, _box
 from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 from kazsocial.modules.storage.ports import RouteKind
@@ -408,6 +408,9 @@ def test_an_adapter_is_lent_only_what_it_declares_before_the_first_call(ready) -
         workspace = await s.org.create_workspace(owner, "Desk")
         ctx = ctx.in_workspace(workspace.id)
         api = FakeX()
+        # One organisation holds a platform account: no two simulators of this
+        # module may hand out the same ids.
+        _box(api)["n"] = uuid4().int % 10**8
         runtime = _runtime(ready, **{"x.network": {"api": api}})
         network = runtime.registry.network("x.network")
         lent = {name: network.config[name] for name in ("store", "journal", "flows")}
@@ -521,6 +524,9 @@ async def _world(ready, tmp_path, *, during_generation=None):
         ctx, "chat-webhook", SecretValue(script.HOOK_SECRET), purpose="channel")
     http = PinnedHttpClient()
     api = FakeX()
+    # One organisation holds a platform account: no two simulators of this
+    # module may hand out the same ids.
+    _box(api)["n"] = uuid4().int % 10**8
     model = OllamaProvider({"base_url": stand, "model": "local", "http": http})
     generations: list[int] = []
     chat = model.complete

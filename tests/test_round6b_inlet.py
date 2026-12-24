@@ -307,6 +307,7 @@ def test_a_refused_poll_asks_for_a_sign_in_once_and_resumes(ready) -> None:  # n
     async def body() -> None:
         world = await inbound._world(ready, "polling")
         adapter = world.host._registry.adapter = _Polls()
+        adapter.names = world.adapter.names
         adapter.fault = DeliveryNotStarted("No network.")
         with pytest.raises(DeliveryNotStarted):
             await world.host.poll(world.ctx, world.account.id)
