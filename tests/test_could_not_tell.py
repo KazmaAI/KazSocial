@@ -665,6 +665,7 @@ store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<dispatch.network_target|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
+store_sql.stop_pending<loop._person_closed|conv_opt_out_reports
 store_sql.get_person<loop._private_problem|conv_people
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
@@ -791,6 +792,7 @@ store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
+store_sql.stop_pending<loop._person_closed|conv_opt_out_reports
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
@@ -882,6 +884,7 @@ store_sql.get_interaction<network._check|kazsocial_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<loop._person_closed|conv_people
+store_sql.stop_pending<loop._person_closed|conv_opt_out_reports
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work

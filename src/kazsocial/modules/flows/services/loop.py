@@ -2906,6 +2906,7 @@ class FlowService:
             return None
         try:
             person = await self._conversations.get_person(ctx, person_id)
+            pending = await self._conversations.stop_pending(ctx, person_id)
         except Exception as exc:
             raise CouldNotTell("the person") from exc
         if getattr(person, "restricted", False):
@@ -2914,7 +2915,7 @@ class FlowService:
             return _BLOCKED
         if "never_reply" in tuple(getattr(person, "tags", ()) or ()):
             return "conversations.floor.private_opt_out"
-        if getattr(person, "stop_pending", False):
+        if pending:
             # Neither a yes nor a no yet: the work waits for the send's outcome.
             raise CouldNotTell("whether the person asked to stop")
         return None

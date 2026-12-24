@@ -438,10 +438,6 @@ class NetworkPerson:
     #: The person blocked the account, by the newest event the platform timed.
     #: The store keeps it; saving a person does not change it.
     blocked_us: bool = False
-    #: A request to stop answered a post that was still on its way, and it is
-    #: not yet known whether that post was the account's. Nothing is sent until
-    #: it is. Only ``get_person`` reads it.
-    stop_pending: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1124,6 +1120,14 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:
         """One person."""
+
+    @abstractmethod
+    async def stop_pending(self, ctx: Context, person_id: NetworkPersonId) -> bool:
+        """Whether a request to stop from this person still waits for an outcome.
+
+        It answered a post that was on its way, and it is not yet known whether
+        that post was the account's. Nothing is sent to the person until it is.
+        """
 
     @abstractmethod
     async def people(

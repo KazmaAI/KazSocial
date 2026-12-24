@@ -111,6 +111,9 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:
         self._not_wired()
 
+    async def stop_pending(self, ctx: Context, person_id: NetworkPersonId) -> bool:
+        self._not_wired()
+
     async def people(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
     ) -> PageOf[NetworkPerson]:

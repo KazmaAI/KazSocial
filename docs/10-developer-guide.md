@@ -674,7 +674,7 @@ account's handle, or a reply to one of its publications. So set
 before the post it answers has its id: the core keeps who asked and the id, no
 words, for 30 days, and applies it when a publication takes that id. Until the
 posts that were then on their way have an id or a result, nothing is sent to
-that person (`NetworkPerson.stop_pending`).
+that person (`ConversationStorePort.stop_pending`).
 
 **An edited message.** When the platform reports that a person changed a
 message, report it as the message itself, with its usual kind and the same

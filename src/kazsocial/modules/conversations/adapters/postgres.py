@@ -115,6 +115,9 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def get_person(self, ctx: Context, person_id: NetworkPersonId) -> NetworkPerson:
         return await store_sql.get_person(self, ctx, person_id)
 
+    async def stop_pending(self, ctx: Context, person_id: NetworkPersonId) -> bool:
+        return await store_sql.stop_pending(self, ctx, person_id)
+
     async def people(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
     ) -> PageOf[NetworkPerson]:

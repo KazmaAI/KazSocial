@@ -16,7 +16,8 @@ id, the sender's network id, and the publications then on their way. No words.
 30 days, as a delivery report. The publication that takes the id marks the
 sender `never_reply` in the same transaction. While one of those publications
 has no id and no outcome, nothing is sent to that person: the work waits
-(`NetworkPerson.stop_pending`). The check is made again just before the network
+(`ConversationStorePort.stop_pending`, a new
+port method). The check is made again just before the network
 call. Intake holds the answered id, shared, so the two cannot miss each other.
 
 **5. A private message of a private kind, reported public, lost its opt-out

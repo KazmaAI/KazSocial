@@ -237,7 +237,6 @@ def _person(row: dict) -> NetworkPerson:
         subject_key_hash=row["subject_key_hash"],
         deleted_on_network_at=row["deleted_on_network_at"],
         blocked_us=bool(row["blocked_us"]),
-        stop_pending=bool(row.get("stop_pending", False)),
     )
 
 
@@ -499,23 +498,30 @@ async def observe_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId
 
 async def get_person(adapter, ctx, person_id: NetworkPersonId) -> NetworkPerson:
     async def work(session):
-        # Held while a post that was on its way may still turn out to be the one
-        # this person answered with a request to stop.
-        row = await session.fetch_one(
-            "select p.*, held.stop_pending from conv_people p, lateral (select exists ("
-            "select 1 from conv_opt_out_reports r join conv_publications o "
-            "on o.tenant_id = r.tenant_id and o.account_id = r.account_id "
-            "and o.id = any (r.candidates) "
-            "where r.tenant_id = p.tenant_id and r.account_id = p.account_id "
-            "and r.external_user_id = p.external_user_id "
-            "and r.reported_at >= now() - %s::interval "
-            "and o.external_id is null and o.state in " + _UNSETTLED +
-            ") as stop_pending) held where p.id = %s",
-            (_REPORT_KEPT, person_id),
-        )
+        row = await session.fetch_one("select * from conv_people where id = %s", (person_id,))
         if row is None:
             raise _missing("person")
         return _person(row)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def stop_pending(adapter, ctx, person_id: NetworkPersonId) -> bool:
+    """Whether a post that was on its way may still turn out to be the one this
+    person answered with a request to stop."""
+
+    async def work(session):
+        return bool(await session.fetch_value(
+            "select exists (select 1 from conv_opt_out_reports r join conv_people p "
+            "on p.tenant_id = r.tenant_id and p.account_id = r.account_id "
+            "and p.external_user_id = r.external_user_id "
+            "join conv_publications o on o.tenant_id = r.tenant_id "
+            "and o.account_id = r.account_id and o.id = any (r.candidates) "
+            "where p.tenant_id = %s and p.id = %s "
+            "and r.reported_at >= now() - %s::interval "
+            "and o.external_id is null and o.state in " + _UNSETTLED + ")",
+            (ctx.tenant_id, person_id, _REPORT_KEPT),
+        ))
 
     return await _db(adapter).transaction(ctx, work)
 
