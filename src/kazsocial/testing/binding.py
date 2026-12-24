@@ -1235,7 +1235,8 @@ async def _signed_intake(
     Two accounts share the address, and one of them holds the fixture's secret.
     The named item has to reach storage, and nothing may be stored under the
     account whose secret did not sign. Which account an item names is the
-    core's to keep; an item that names none is said to be unproved.
+    core's to keep. An item that names none is tried at an address with that one
+    account, and whose it is is said to be unproved.
     """
     from uuid import uuid4
 
@@ -1285,17 +1286,17 @@ async def _signed_intake(
         )
 
     class _Routes:
-        async def resolve(self, kind: object, key: str) -> object:
+        async def resolve_state(self, kind: object, key: str) -> tuple[object, bool]:
             del kind, key
-            return tenant
+            return tenant, True
 
     #: What receive returned, in either delivery.
     parsed: list = []
 
-    async def deliver(named: str, second: str) -> tuple[set, tuple, object]:
+    async def deliver(named: str, second: str, alone: bool = False) -> tuple[set, tuple, object]:
         refs = (uuid4(), uuid4())
         accounts = (account(said, refs[0]), account(said + "-other", refs[1]))
-        conversations = _Hooked(accounts, registries)
+        conversations = _Hooked(accounts[:1] if alone else accounts, registries)
         saved = dict(config)
         try:
             config["secrets"] = _Vault({refs[0]: named, refs[1]: second})
@@ -1317,6 +1318,14 @@ async def _signed_intake(
         return conversations.stored, (accounts[0].id, accounts[1].id), reply
 
     stored, (mine, theirs), reply = await deliver(secret, other)
+    # The core stores an item that names no account only at an address with one.
+    alone = (mine, expected) not in stored and any(
+        getattr(item, "external_id", "") == expected
+        and not getattr(item, "external_account_id", "") for item in parsed)
+    if alone:
+        shared = {item for account_id, item in stored if account_id == theirs}
+        stored, (mine, theirs), reply = await deliver(secret, other, True)
+        stored = stored | {(theirs, item) for item in shared}
     if (mine, expected) not in stored:
         out.append(coded(
             "signed_event_not_stored",
@@ -1334,6 +1343,9 @@ async def _signed_intake(
     wrong = {item for account_id, item in stored if account_id == theirs}
     stored, (mine, _theirs), _reply = await deliver(other, secret)
     wrong |= {item for account_id, item in stored if account_id == mine}
+    if alone:
+        stored, _accounts, _reply = await deliver(other, secret, True)
+        wrong |= {item for _account_id, item in stored}
     if wrong:
         out.append(coded(
             "another_accounts_secret_was_accepted",
@@ -1358,10 +1370,9 @@ def _note_unnamed(adapter: object, network_id: str, parsed: list) -> None:
     ids = ", ".join(unnamed)
     _webhook_notes[network_id] = (
         f"It was not proved whose {ids} is: receive of {network_id} gives it no "
-        "external_account_id. At an address where more than one account's secret signs "
-        "it, the core does not store it. "
+        "external_account_id. The core stores it only at an address with one account. "
         f"لم يثبت لمن {ids}: لا يعطيه receive في {network_id} قيمة external_account_id. "
-        "وعلى عنوان يوقّع عليه سر أكثر من حساب لا تخزّنه النواة."
+        "ولا تخزّنه النواة إلا على عنوان فيه حساب واحد."
     )
 
 
