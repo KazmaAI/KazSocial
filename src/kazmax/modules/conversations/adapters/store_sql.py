@@ -1256,16 +1256,20 @@ def _check_interaction(registries, account_id, account_network: str, item: Inter
     )
 
 
-async def _hold_ids(session, ctx, account_id, external_ids) -> None:
+async def _hold_ids(session, ctx, account_id, external_ids, shared=()) -> None:
     """One writer at a time for each message id, until this transaction ends.
 
     A deletion and its message may arrive on two workers. Without this, each
     could miss the other's uncommitted row and the words would stay. Taken in
-    one order, before any row is written.
+    one order, before any row is written. A name in *shared* only is held
+    together with the other writers that share it: batches with the same
+    people go on side by side, and a deletion of one of them waits for them.
     """
-    for external in sorted(set(external_ids)):
+    alone = set(external_ids)
+    for external in sorted(alone | set(shared)):
+        lock = "pg_advisory_xact_lock" if external in alone else "pg_advisory_xact_lock_shared"
         await session.execute(
-            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            f"select {lock}(hashtextextended(%s, 0))",
             (f"kazmax-intake:{ctx.tenant_id}:{account_id}:{external}",),
         )
 
@@ -1412,20 +1416,17 @@ async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
         if at is not None:
             latest[person.external_user_id] = max(at, latest.get(person.external_user_id, at))
     for external, at in sorted(latest.items()):
-        back = await session.fetch_one(
-            "update conv_network_deletions set lifted_at = now() "
+        # One statement: nothing is read into the process that a fault could leave unsaid.
+        await session.execute(
+            "with back as (update conv_network_deletions set lifted_at = now() "
             "where tenant_id = %s and account_id = %s and external_id = %s "
             "and subject = 'person' and kind = 'deleted' and lifted_at is null "
-            "and network_at < %s returning id",
-            (ctx.tenant_id, account_id, external, at),
-        )
-        if back is None:
-            continue
-        await session.execute(
-            "update conv_people set external_user_id = 'gone:' || id::text "
-            "where tenant_id = %s and account_id = %s and external_user_id = %s "
-            "and not (%s = any (tags))",
-            (ctx.tenant_id, account_id, external, _OPTED_OUT),
+            "and network_at < %s returning external_id) "
+            "update conv_people p set external_user_id = 'gone:' || p.id::text from back "
+            "where p.tenant_id = %s and p.account_id = %s "
+            "and p.external_user_id = back.external_id and not (%s = any (p.tags))",
+            (ctx.tenant_id, account_id, external, at,
+             ctx.tenant_id, account_id, _OPTED_OUT),
         )
 
 
@@ -1605,8 +1606,9 @@ async def advance_intake(
         await _hold_ids(session, ctx, cursor.account_id, (
             *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
-            *(_person_key(_identifier(person.external_user_id)[0]) for person in people),
-        ))
+        ), shared=[
+            _person_key(_identifier(person.external_user_id)[0]) for person in people
+        ])
         await _delete_reported(session, ctx, cursor.account_id, events)
         await _delete_people(session, ctx, cursor.account_id, events)
         await _report_undelivered(session, ctx, cursor.account_id, events)

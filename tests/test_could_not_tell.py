@@ -750,6 +750,7 @@ store.policies<decide.check_moderation|moderation_policies
 store_postgres.card_recipients<desk._links|channel_links
 store_sql._hold_ids<store_sql.advance_intake|?
 store_sql._observe_person<store_sql.advance_intake|conv_people
+store_sql._opt_out_words<store_sql.advance_intake|conv_opt_out_words
 store_sql.advance_intake<host._keep|conv_accounts
 store_sql.advance_intake<host._keep|conv_interactions
 store_sql.advance_intake<host._keep|conv_private_kinds
