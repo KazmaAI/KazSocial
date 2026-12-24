@@ -10,7 +10,17 @@ is ``EffectService.record_reconciliation``, which maps the network's
 
 from __future__ import annotations
 
-from kazsocial.kernel.errors import RefusedBeforeEffect
+from kazsocial.kernel import callguard
+from kazsocial.kernel.effects import Outcome
+from kazsocial.kernel.errors import DeliveryNotStarted, DeliveryUnknown, RefusedBeforeEffect
+
+#: What a call is recorded as when its adapter reports something the guard saw
+#: to be untrue.
+_UNSURE = (
+    "The call may have sent something, so its outcome is unknown. "
+    "ربما أرسل النداء شيئا، فنتيجته غير معروفة."
+)
+_NOT_SENT = "The send was stopped before anything left. أوقف الإرسال قبل خروج شيء."
 
 
 async def network_target(role: str, ctx, interaction, audience, conversations) -> tuple:
@@ -39,7 +49,13 @@ async def perform_network(
     adapter, method: str, role: str, ctx, permit, interaction, audience, content, conversations,
     *, target: tuple | None = None,
 ):
-    """Call the adapter method the network declared for this action."""
+    """Call the adapter method the network declared for this action.
+
+    This is the one place a permit goes to an adapter, so the call runs under
+    ``kernel.callguard``. What the guard saw overrides what the adapter
+    reports: a refused request is never recorded as sent, and a write with no
+    answer is never recorded as "nothing was done".
+    """
     fn = getattr(adapter, method, None)
     if fn is None:
         raise RefusedBeforeEffect(
@@ -49,9 +65,22 @@ async def perform_network(
     if target is None:
         target = await network_target(role, ctx, interaction, audience, conversations)
     account_id = interaction.account_id
-    if role == "external":
-        return await fn(ctx, permit, account_id, *target)
-    return await fn(ctx, permit, account_id, *target, content)
+    said = () if role == "external" else (content,)
+    with callguard.during(permit) as guard:
+        try:
+            result = await fn(ctx, permit, account_id, *target, *said)
+        except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
+            # Either claim lets the send be tried again.
+            if guard.lost or (guard.broke and guard.wrote):
+                raise DeliveryUnknown(_UNSURE) from exc
+            raise
+    if guard.broke:
+        if guard.wrote:
+            raise DeliveryUnknown(_UNSURE)
+        raise RefusedBeforeEffect(_NOT_SENT, reason="could_not_tell")
+    if guard.lost and getattr(result, "outcome", None) == Outcome.REFUSED:
+        raise DeliveryUnknown(_UNSURE)
+    return result
 
 
 async def _conversation_external(conversations, ctx, interaction) -> str:

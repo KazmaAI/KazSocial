@@ -253,6 +253,11 @@ def _copy(dest: Path, kind: str, name: str) -> None:
     assert copied.returncode == 0, copied.stderr
 
 
+def _by_hand(dest: Path) -> None:
+    """Keep the starter's hand-written triggers (0001), which 0002 replaces."""
+    next(dest.rglob("0002_keep_copy.sql")).unlink()
+
+
 def test_each_copy_gets_its_own_private_kind_uuid(tmp_path: Path) -> None:
     """The sample private-kind uuid is not copied."""
     import re
@@ -672,6 +677,7 @@ def test_the_old_deletion_body_fails_the_check(tmp_path: Path) -> None:
     python = sys.executable
     dest = tmp_path / "network"
     _copy(dest, "network", "creek")
+    _by_hand(dest)
     sql_path = next(dest.rglob("0001_notes.sql"))
     text = sql_path.read_text(encoding="utf-8")
     assert "if NEW.lifted_at is not null then" in text
@@ -716,6 +722,7 @@ def test_a_tombstone_that_accepts_text_fails_the_check(tmp_path: Path) -> None:
     """A trigger that lets text back onto an active tombstone is refused."""
     dest = tmp_path / "network"
     _copy(dest, "network", "ford")
+    _by_hand(dest)
     sql_path = next(dest.rglob("0001_notes.sql"))
     text = sql_path.read_text(encoding="utf-8")
     assert "active tombstone refuses text" in text
@@ -731,6 +738,7 @@ def test_a_tombstone_that_accepts_text_fails_the_check(tmp_path: Path) -> None:
 def test_a_trigger_that_clears_every_row_fails_the_check(tmp_path: Path) -> None:
     dest = tmp_path / "network"
     _copy(dest, "network", "glen")
+    _by_hand(dest)
     sql_path = next(dest.rglob("0001_notes.sql"))
     text = sql_path.read_text(encoding="utf-8")
     assert "and external_id = NEW.external_id;" in text
@@ -784,6 +792,7 @@ def test_a_pattern_constrained_content_column_is_proved_with_its_value(tmp_path:
     """
     dest = tmp_path / "network"
     _copy(dest, "network", "moss")
+    _by_hand(dest)
     sql_path = next(dest.rglob("0001_notes.sql"))
     text = sql_path.read_text(encoding="utf-8")
     assert "    body text not null default ''," in text
@@ -819,6 +828,7 @@ def test_rows_does_not_exempt_a_content_column_from_the_deletion_proof(tmp_path:
     """A module cannot take its body out of the proof by naming it in ROWS."""
     dest = tmp_path / "network"
     _copy(dest, "network", "moss")
+    _by_hand(dest)
     (dest / "kazsocial_moss_network" / "fixtures.py").write_text(
         'ROWS = {"moss_notes": {"body": "kept"}}\n',
         encoding="utf-8", newline="\n",

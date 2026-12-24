@@ -335,6 +335,8 @@ def _wharf(tmp_path: Path, extra_sql: str) -> subprocess.CompletedProcess:
         check=True, capture_output=True, cwd=ROOT,
     )
     package = copy / "kazsocial_wharf_network"
+    # The columns are added to the hand-written triggers, which 0002 replaces.
+    (package / "migrations" / "0002_keep_copy.sql").unlink()
     sql = package / "migrations" / "0001_notes.sql"
     text = sql.read_text(encoding="utf-8")
     assert "    body text not null default '',\n" in text and "NEW.body <> ''" in text

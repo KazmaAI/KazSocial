@@ -29,7 +29,10 @@ class XdkApiClient(Adapter, XApiPort):
     Before it is wired (AGENTS.md, "The X API client"), check that the SDK lets
     this adapter turn off its own retries for every write, send through
     KazSocial's pinned HTTP transport, and see each response's status and
-    ``x-rate-limit-*`` headers. It is the only X client. ``xdk`` is imported
+    ``x-rate-limit-*`` headers. That transport must also ask
+    ``kazsocial.kernel.callguard.current()`` before each request leaves and tell
+    it how the request ended, as the pinned client does: without it a permitted
+    call through XDK is unguarded. It is the only X client. ``xdk`` is imported
     inside methods only, and only in this adapter package.
     """
 

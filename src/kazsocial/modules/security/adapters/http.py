@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from dataclasses import replace
 from urllib.parse import SplitResult, urljoin, urlsplit
 
+from kazsocial.kernel import callguard
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.effects import request_exceeds_delivery
@@ -226,12 +227,29 @@ async def _exchange(
     log.info("metric http_request target=%s", redact_secrets(target))
     timeout = httpx.Timeout(request.timeout_s)
     started = time.perf_counter()
+    # During a permitted call the guard is asked before anything leaves, and is
+    # told how the request ended. Without a permit there is none.
+    guard = callguard.current()
+    departure = None if guard is None else guard.departs(
+        request.method, request.url, request.headers, request.body, request.delivers_nothing,
+    )
+    gone = False  # this hop's request left
+    blocked = False  # the guard stopped it at the last moment
+    status: int | None = None
+    unclear = False
 
     async def trace(event: str, info: object) -> None:
+        nonlocal gone, blocked
         del info
         # From here on the other side may have the request.
         if event.endswith("send_request_headers.started"):
-            left[0] = True
+            if departure is not None:
+                try:
+                    departure.recheck()
+                except BaseException:
+                    blocked = True
+                    raise
+            left[0] = gone = True
 
     class _Pin(httpx.AsyncBaseTransport):
         def __init__(self) -> None:
@@ -252,6 +270,7 @@ async def _exchange(
             async with client.stream(
                 request.method, request.url, headers=dict(request.headers), content=request.body,
             ) as response:
+                status = response.status_code
                 declared = response.headers.get("content-length")
                 if declared and declared.isdigit() and int(declared) > request.max_bytes:
                     raise DeliveryUnknown("The response is too large. الاستجابة أكبر من الحد.")
@@ -267,16 +286,29 @@ async def _exchange(
                     status=response.status_code, headers=headers, body=b"".join(chunks),
                     peer_ip=address, elapsed_ms=(time.perf_counter() - started) * 1000,
                 )
-    except (DeliveryUnknown, DeliveryNotStarted):
+    except DeliveryUnknown:
+        unclear = True
+        raise
+    except (DeliveryNotStarted, RefusedBeforeEffect):
         raise
     except Exception as exc:
         _scrub(exc)
         name = type(exc).__name__
         if "ConnectError" in name or "ConnectTimeout" in name:
             raise DeliveryNotStarted("The connection failed. فشل الاتصال.") from None
+        unclear = True
         if "Timeout" in name:
             raise DeliveryUnknown("The request timed out. انتهت مهلة الطلب.") from None
         raise DeliveryUnknown("The connection failed. فشل الاتصال.") from None
+    finally:
+        # Also on a cancel: a request that left and was not answered is lost.
+        if departure is not None:
+            if status is not None and (status < 500 and not (unclear and status < 400)):
+                departure.answered(status)
+            elif status is not None or gone or (unclear and not blocked):
+                departure.lost()
+            else:
+                departure.withdrawn()
 
 
 class PinnedHttpClient(Adapter, HttpClientPort):

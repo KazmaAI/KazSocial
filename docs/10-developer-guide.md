@@ -266,7 +266,8 @@ after each:
   are the guide's examples and may go. No test imports the file;
 - the profile's notices: they cite `example.com` and a made-up date, and say
   `terms_read = false`. Write the platform's page and the day you read it;
-- `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql` and the
+- `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql`,
+  `migrations/0002_keep_copy.sql` and the
   option `place.table.notes`: a stored table of your own. A module that stores
   no content needs none of them;
 - `place.private_note` and its option: only for a network with private
@@ -1400,6 +1401,27 @@ A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazsocial.tenant_id. The sample is
 [templates/network/kazsocial_place_network/migrations/0001_notes.sql](../templates/network/kazsocial_place_network/migrations/0001_notes.sql).
 
+**The triggers in one call.** A table that keeps a copy of a message's words
+needs no hand-written trigger. Give it `tenant_id uuid`, `account_id uuid` and
+`external_id text`, all not null, `external_id` being the message's id on the
+network, and call the conversations module's function in your migration:
+
+```sql
+select kazsocial_keep_copy('river_notes', array['body']);
+```
+
+It installs both triggers, with the lock. The columns are cleared (to NULL
+where they take it, else to an empty value) when the message is deleted or its
+author erased, `cleared_at` is stamped when the table has that column, and text
+written after the deletion is refused. It names only the columns you give it,
+so name every column that holds words. Call it once per table, after the table
+is created. Before a later migration renames or drops that table or one of
+those columns, drop the trigger `kazsocial_copy_<table>` from
+`conv_network_deletions` and from the table, then call it again. It does not
+clear a copy when a message is edited or its retention time passes. The
+network starter's `0002_keep_copy.sql` shows it. Writing the triggers by hand,
+as below, stays allowed.
+
 A deletion on the network is a tombstone in `conv_network_deletions`. It
 stores no content. Your trigger is:
 
@@ -1528,6 +1550,46 @@ the reply is kept and tried again.
 An adapter sends the approved text and adds nothing to it: no signature, no
 disclosure line, no link. What a platform requires in every message belongs in
 the draft, where the reviewer sees it before approving.
+
+**What the core stops while your adapter sends.** Send every request through
+`config["http"]`, the client the core gives. While a call that carries a
+permit runs, that client refuses, before anything leaves:
+
+- any request once the permit has ended, by the real clock;
+- any further request that can write after one got no definite answer (a
+  timeout, a connection lost after sending, a 5xx);
+- a request that can write, identical to one already answered with success
+  (2xx or 303) in this call. Identical means the method, URL and body, a
+  `Bearer`, `Bot`, `Basic` or `token` credential, and the headers that name an
+  operation or a part (`Content-Range`, `Upload-Offset`, `SOAPAction`,
+  `X-Amz-Target`, `X-HTTP-Method-Override`). After a 4xx the same request may
+  go again, so renewing an expired token and repeating works.
+
+A request can write unless its method is GET, HEAD or OPTIONS. A POST that
+posts, sends and changes nothing anyone sees, such as a token renewal or a
+status query, says so with `OutboundRequest(..., delivers_nothing=True)`. It
+is then held to the permit only. Set it on such a POST when you poll one,
+renew a token by one, or call a platform that answers an error with status
+200: without it the second identical request is refused, and a lost answer to
+it stops the rest of the call. Never set it on a request that delivers.
+
+The refusal is `RefusedBeforeEffect` when nothing that can write has left, and
+`DeliveryUnknown` otherwise. Let it pass. If you catch it and report success,
+the core does not believe you: the call is recorded as refused or unknown.
+After a write with no answer, a refusal you report or raise is recorded as
+unknown too, so that nothing is sent twice. A task you start inside the call
+is held to the same rules until the call has returned and the permit has
+ended.
+
+**What the core cannot stop.** A request made with any other client, or with
+`config["http"]` outside the permitted call. A send by GET. A repeat whose
+body or URL differs, such as a new idempotency key or a new multipart
+boundary each time. A second send that is not identical. A careless reading
+of a 4xx or of a 200 that reports an error. A harmful module: it runs in the
+same process as the core and can do what the core can. Modules from strangers
+need a process of their own, which does not exist yet.
+
+**Before a module is used, a person other than its author reviews it.**
 
 A wired `reconcile` may answer `unknown` every time: that is the right answer
 for a platform with no way to look a send up. Never guess from the time passed.
@@ -3852,3 +3914,4 @@ knowledge, the HTTP API, and the UI.
 11. Run `python -m kazsocial.testing` and your own tests. Both must be clean.
 12. Ship the package. Leave the contract `draft` until a working path runs
     through it.
+13. A person other than the author reviews the module before it is used.

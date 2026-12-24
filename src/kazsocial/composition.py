@@ -338,6 +338,8 @@ async def prepare_runtime_role(migrations: object, name: str, password: str) -> 
         f"grant usage on schema public to {name}",
         f"grant select, insert, update, delete on all tables in schema public to {name}",
         f"grant execute on all functions in schema public to {name}",
+        # Only a migration calls it: it changes what a table does.
+        f"revoke all on function kazsocial_keep_copy(regclass, text[]) from {name}",
         _no_shared_writes(name),
         f"revoke all on {_OWNER_ONLY} from {name}",
         _still_narrow(name),

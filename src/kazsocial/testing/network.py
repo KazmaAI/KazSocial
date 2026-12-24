@@ -27,6 +27,9 @@ _DELETION_TRIGGER = re.compile(
     r"create\s+trigger\s+\w+\b[^;]*?\bon\s+conv_network_deletions\b",
     re.IGNORECASE | re.DOTALL,
 )
+#: The conversations module's function that installs both triggers. The proof
+#: against a database then shows what they do.
+_KEEP_COPY = re.compile(r"\bkazsocial_keep_copy\s*\(", re.IGNORECASE)
 # "update of lifted_at" does not fire when a before trigger clears lifted_at
 # and the statement only sets kind. Kind must be in the column list, or the
 # trigger must fire for every column.
@@ -140,7 +143,7 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
     if _keeps_copy(sql):
         if not has_deletion_handler(module):
             out.append(note("no_on_network_deletion", f"{module.id}: no on_network_deletion"))
-        if not _DELETION_TRIGGER.search(sql):
+        if not (_DELETION_TRIGGER.search(sql) or _KEEP_COPY.search(sql)):
             out.append(note("no_sql_trigger",
             f"{module.id}: no SQL trigger on conv_network_deletions"))
         for cols in _UPDATE_OF.findall(sql):
