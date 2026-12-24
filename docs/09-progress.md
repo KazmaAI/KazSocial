@@ -1186,6 +1186,26 @@ nothing is built. Leave them so until the owner asks.
 
 These are left for the steps named; none of them blocks step 5.
 
+Found by the seventh outside review (24 Dec 2026), rated medium or low, and left
+for later work by the owner's rule:
+
+- **Medium. `new_module.py` can write a prefix it did not check.** A network
+  named `whatsapp` with the prefix `place.` ends with `whatsapp.`: the name is
+  replaced after the prefix. Protect what was already replaced, and check the
+  finished manifest.
+- **Medium. Both guides' `connect_and_receive` example** ignores the id that
+  `save_account` returns. For an account that is already stored it then opens
+  the webhook under an id that does not exist. Use the returned id.
+- **Medium. A failed read of the account uses up one of the eight asks** about
+  an unknown outcome (`flow_sql` lease, `host.py`). Staff are still told.
+- **Medium. Two local runs of `scripts/run_tests.py` at once** remove each
+  other's database containers: the names depend on the part only. GitHub's
+  runs are not affected.
+- **Medium. The count of collected tests ignores the class name,** so two
+  classes in one file with a method of the same name hide a missing one.
+- **Low. A button press that the chat app delivers twice is answered twice.**
+  The decision counts once.
+
 - **A platform whose webhook challenge word differs for each account** (VK)
   cannot be declared: the words are one value for the module. RSA signatures and
   bearer tokens checked against a key set cannot be declared either.
