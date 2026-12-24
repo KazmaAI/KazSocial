@@ -10,6 +10,7 @@ secret signed the body.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import hmac
@@ -46,6 +47,12 @@ _EVERY_ACCOUNT = frozenset(
 
 #: The longest answer a network may make for one delivery.
 _MAX_ANSWER = 4_096
+
+#: The longest one address may take to be read and then to prove a body, and one
+#: organisation's items to be stored. Each has its own, side by side, so that one
+#: organisation's wait never holds up another. A wait that ends is not an answer.
+_VERIFY_WAIT_S = 10.0
+_STORE_WAIT_S = 20.0
 
 
 def _digest(key: str) -> bytes:
@@ -128,6 +135,8 @@ class _Proof:
     reports: list = field(default_factory=list)
     #: Messages given to no account: only what they withdraw is honoured.
     said: list = field(default_factory=list)
+    #: The signature was not checked for every account in time.
+    late: bool = False
 
 
 async def receive_shared(
@@ -146,8 +155,16 @@ async def receive_shared(
 async def _receive_shared(host, keys, method, query, headers, body) -> NetworkWebhookReply:
     if str(method).upper() in ("GET", "HEAD") or not body:
         again = False
-        for key in keys:
-            reply = await receive(host, key, method, query, headers, body)
+        for reply in await asyncio.gather(*(
+            asyncio.wait_for(
+                receive(host, key, method, query, headers, body), _VERIFY_WAIT_S)
+            for key in keys
+        ), return_exceptions=True):
+            if isinstance(reply, TimeoutError):
+                again = True
+                continue
+            if isinstance(reply, BaseException):
+                raise reply
             if reply.challenge and reply.status == 200:
                 return reply
             again = again or reply.status == 503
@@ -155,27 +172,38 @@ async def _receive_shared(host, keys, method, query, headers, body) -> NetworkWe
     lowered = _lowered(headers)
     if lowered is None:
         return _REFUSED
+
+    async def look(key):
+        way = await asyncio.wait_for(_open(host, key), _VERIFY_WAIT_S)
+        if way is None:
+            return None
+        with addressed_as(address_of(host._webhook_url, key)):
+            fields = _challenge_fields(way, lowered, body)
+            if fields is not None:
+                return await asyncio.wait_for(
+                    _body_challenge(host, way, lowered, body, fields), _VERIFY_WAIT_S)
+            return await _verify(host, way, lowered, body)
+
     # Every address is verified before anything is stored: whose an item is
     # depends on all of them.
     proofs: list[_Proof] = []
-    lost = False
-    for key in keys:
-        try:
-            way = await _open(host, key)
-            if way is None:
-                continue
-            with addressed_as(address_of(host._webhook_url, key)):
-                fields = _challenge_fields(way, lowered, body)
-                if fields is not None:
-                    reply = await _body_challenge(host, way, lowered, body, fields)
-                    if reply.status == 200:
-                        return reply
-                    continue
-                proofs.append(await _verify(host, way, lowered, body))
-        except Exception as exc:  # it is not known what this address holds
-            logger.warning("A network webhook was not handled: %s", type(exc).__name__)
+    lost = shut = False
+    for found in await asyncio.gather(*map(look, keys), return_exceptions=True):
+        if isinstance(found, _Proof):
+            proofs.append(found)
+        elif isinstance(found, NetworkWebhookReply):
+            if found.status == 200:
+                return found
+            shut = True
+        elif found is None:
+            # Suspended, closed or off: whose its accounts are is not asked.
+            shut = True
+        elif isinstance(found, Exception):  # it is not known what this address holds
+            logger.warning("A network webhook was not handled: %s", type(found).__name__)
             lost = True
-    return await _hand_out(host, proofs, lowered, body, lost)
+        else:
+            raise found
+    return await _hand_out(host, proofs, lowered, body, lost, shut)
 
 
 async def receive(
@@ -326,12 +354,25 @@ def _names_someone(words: str, items) -> bool:
 
 async def _verify(host, way: _Way, headers, body) -> _Proof:
     proof = _Proof(way, {}, {})
-    for account in way.accounts:
-        try:
-            if await host._verified(way.ctx, account, way.adapter, headers, body):
-                proof.signed[account.external_id] = account
-        except CouldNotTell:
-            proof.unread[account.external_id] = account
+    waiting = list(way.accounts)
+
+    async def each() -> None:
+        while waiting:
+            account = waiting[0]
+            try:
+                if await host._verified(way.ctx, account, way.adapter, headers, body):
+                    proof.signed[account.external_id] = account
+            except CouldNotTell:
+                proof.unread[account.external_id] = account
+            waiting.pop(0)
+
+    try:
+        await asyncio.wait_for(each(), _VERIFY_WAIT_S)
+    except TimeoutError:
+        # What was not checked is as unknown as a secret that cannot be read.
+        logger.warning("A network webhook's signature was not checked in time.")
+        proof.late = True
+        proof.unread.update((account.external_id, account) for account in waiting)
     return proof
 
 
@@ -343,12 +384,24 @@ def _unnamed(item):
     return replace(item, handle="", display_name="")
 
 
-def _decide(host, proofs, received, lost: bool, dropped: set) -> bool:
+def _say(proofs, item) -> None:
+    """A message given to no account: what it withdraws is honoured by each that signed.
+
+    A request to stop only takes away. No name or handle is copied to an account
+    the person may never have met, and the words are read, never stored.
+    """
+    for proof in proofs:
+        proof.said.extend(
+            _unnamed(replace(item, external_account_id=each)) for each in proof.signed)
+
+
+def _decide(host, proofs, received, lost: bool, shut: bool, dropped: set) -> bool:
     """Put each item on the accounts it is for. True when it must be sent again.
 
-    *lost* says that an address could not be looked at.
+    *lost* says that an address could not be looked at, and *shut* that one is
+    not open: either may hold the account a report that names none is for.
     """
-    again = False
+    again = hidden = False
     total = sum(len(proof.signed) for proof in proofs)
     unread_any = lost or any(proof.unread for proof in proofs)
     for network, items in received.items():
@@ -371,15 +424,22 @@ def _decide(host, proofs, received, lost: bool, dropped: set) -> bool:
                         proof.reports.extend(
                             (mark, replace(item, external_account_id=each))
                             for each in proof.signed)
-                elif unread_any:
-                    again = True
-                elif total != 1:
-                    dropped.add(mark)
-                else:
+                elif not unread_any and not shut and total == 1:
                     for proof in here:
                         proof.reports.extend(
                             (mark, replace(item, external_account_id=each))
                             for each in proof.signed)
+                else:
+                    if unread_any:
+                        again = True
+                        # It comes again. An edit applied now would withdraw the
+                        # words that the retry is meant to store.
+                        item = replace(item, edited_at=None)
+                    else:
+                        dropped.add(mark)
+                        hidden = hidden or shut
+                    if effect is None:
+                        _say(here, item)
                 continue
             found = [proof for proof in here if name in proof.signed]
             # An account whose secret could not be read is asked for again.
@@ -389,6 +449,8 @@ def _decide(host, proofs, received, lost: bool, dropped: set) -> bool:
                 chosen = found
             elif lost or any(_live(account) for account in unread):
                 again = True
+                if effect is None:
+                    _say(found, replace(item, edited_at=None))
                 continue
             else:
                 holders = [proof for proof in found if _live(proof.signed[name])]
@@ -411,6 +473,11 @@ def _decide(host, proofs, received, lost: bool, dropped: set) -> bool:
                     again = True
                 else:
                     dropped.add(mark)
+    if hidden:
+        logger.warning(
+            "A report that names no account was given to nobody: one of the addresses "
+            "served at a shared webhook URL is not open. Take out the key of one that "
+            "was closed.")
     return again
 
 
@@ -437,6 +504,15 @@ async def _store(host, proof: _Proof, dropped: set, kept: set) -> tuple[int, int
             continue
         kept.add(mark)
         groups.setdefault(account.external_id, []).append(item)
+    for item in proof.said:
+        refused.setdefault(item.external_account_id, []).append(item)
+    # First: messages that wait on a row never hold back a request to stop.
+    for external_id, items in refused.items():
+        try:
+            await host._withdrawals(ctx, proof.signed[external_id], adapter, items)
+        except Exception as exc:  # asked again, so that no opt-out is lost
+            logger.warning("A refused item's withdrawal was not kept: %s", type(exc).__name__)
+            again = True
     for external_id, items in groups.items():
         try:
             count = await host._take(ctx, proof.signed[external_id], adapter, tuple(items), True)
@@ -446,23 +522,16 @@ async def _store(host, proof: _Proof, dropped: set, kept: set) -> tuple[int, int
             continue
         taken += count
         short += len(items) - count
-    for item in proof.said:
-        refused.setdefault(item.external_account_id, []).append(item)
-    for external_id, items in refused.items():
-        try:
-            await host._withdrawals(ctx, proof.signed[external_id], adapter, items)
-        except Exception as exc:  # asked again, so that no opt-out is lost
-            logger.warning("A refused item's withdrawal was not kept: %s", type(exc).__name__)
-            again = True
     return taken, short, again
 
 
 async def _hand_out(
-    host, proofs: list[_Proof], headers, body: bytes, lost: bool,
+    host, proofs: list[_Proof], headers, body: bytes, lost: bool, shut: bool = False,
 ) -> NetworkWebhookReply:
     # An organisation with no proof and a secret that could not be read is asked
     # for again, whatever the others took.
-    again = lost or any(proof.unread and not proof.signed for proof in proofs)
+    again = lost or any(
+        proof.late or (proof.unread and not proof.signed) for proof in proofs)
     proofs = [proof for proof in proofs if proof.signed or proof.unread]
     if not any(proof.signed for proof in proofs):
         if again:
@@ -475,16 +544,23 @@ async def _hand_out(
                 await proof.way.adapter.receive(headers, body))
     dropped: set = set()
     kept: set = set()
-    again = _decide(host, proofs, received, lost, dropped) or again
+    again = _decide(host, proofs, received, lost, shut, dropped) or again
     taken = short = 0
     took = None
-    for proof in proofs:
-        try:
-            count, missed, later = await _store(host, proof, dropped, kept)
-        except Exception as exc:  # one organisation never costs the others
-            logger.warning("A network webhook was not handled: %s", type(exc).__name__)
+    # Side by side, each in its own time. What is cut off is stored whole or not
+    # at all, and comes again.
+    stored = await asyncio.gather(*(
+        asyncio.wait_for(_store(host, proof, dropped, kept), _STORE_WAIT_S)
+        for proof in proofs
+    ), return_exceptions=True)
+    for proof, result in zip(proofs, stored):
+        if isinstance(result, Exception):  # one organisation never costs the others
+            logger.warning("A network webhook was not handled: %s", type(result).__name__)
             again = True
             continue
+        if isinstance(result, BaseException):
+            raise result
+        count, missed, later = result
         taken += count
         short += missed
         again = again or later

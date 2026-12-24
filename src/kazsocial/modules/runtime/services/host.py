@@ -46,6 +46,9 @@ RECONCILE_ATTEMPTS = 8
 #: The longest one question to a platform may take.
 RECONCILE_TIMEOUT_S = 30.0
 
+#: The longest one scheduled clearing, or one network's content limit, may take.
+CLEARING_TIMEOUT_S = 30.0
+
 #: The longest one item may run before its claim goes back with a retry. It is
 #: longer than a real send takes: a model call, then a network call whose own
 #: timeout is far shorter. A caller may set it, up to the maximum.
@@ -228,12 +231,24 @@ class Host:
     async def apply_content_limits(self, ctx) -> int:
         """Clear what is older than its platform allows. How many messages.
 
-        Whether or not the account or the module is switched on.
+        Whether or not the account or the module is switched on. Each network has
+        its own time, and one that fails or hangs does not stop the next: what it
+        cleared stays cleared, and the failure is raised at the end.
         """
         limits = getattr(self._registry, "content_limits", None)
         total = 0
+        failed = None
         for network, age in (limits() if limits is not None else {}).items():
-            total += await self._conversations.clear_content_older_than(ctx, network, age)
+            try:
+                total += await asyncio.wait_for(
+                    self._conversations.clear_content_older_than(ctx, network, age),
+                    CLEARING_TIMEOUT_S,
+                )
+            except Exception as exc:  # a timeout included
+                logger.warning("A network's content limit was not applied: %s", type(exc).__name__)
+                failed = exc
+        if failed is not None:
+            raise failed
         return total
 
     async def _take(

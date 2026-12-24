@@ -1028,7 +1028,7 @@ declared effect:
 | `BLOCKS` | Goes to every one of them, with no handle or name: it only stops sending. A newer unblock or an `UNBLOCKING_KINDS` message lifts it on that account. |
 | `UNBLOCKS` | Dropped: a guess would allow a send. |
 | `DELIVERY_FAILED` | Dropped: it changes one particular send. |
-| `NOTHING`, and every message and edit | Dropped. Nothing is guessed. |
+| `NOTHING`, and every message and edit | Dropped. Nothing is guessed. A request to stop in it is honoured by every one of them, with no handle or name, and its words are not stored. |
 
 If one account's secret cannot be read, the others get the report and the answer
 is 503, so it comes again. Where several organisations share one address, each
@@ -1047,14 +1047,27 @@ reply = await runtime.host.receive_shared_webhook(keys, method, query, headers, 
 `keys` are the keys of every address served at that URL. Each organisation proves
 the signature with its own secret and takes only its own items; nothing in the
 answer or in the log tells one about another. Every address is verified before
-anything is stored. A report that names no account, other than a deletion or a
+anything is stored, each organisation's address in its own time: one that does
+not answer within 10 seconds counts as unreadable, and each organisation's
+storing has 20 seconds of its own. What was cut off makes the answer 503.
+
+A report that names no account, other than a deletion or a
 block, is stored only when exactly one account of all the organisations verified
 the body; with more, nobody gets it and it is counted as dropped. When a secret
 of any of them cannot be read, such a report waits and the answer is 503. The
 same holds for a message naming a platform account that two organisations hold
 connected: the secret cannot say whose it is, so neither stores it (an opt-out
 in it is still honoured by both). Disconnect it in the organisation that no
-longer has it. The one answer is 503 when any of
+longer has it.
+
+Every key you list counts as an organisation that could own a report that names
+no account. While any of them is not open (its organisation is suspended, its
+address is closed or unknown), such a report, other than a deletion or a block,
+is given to nobody, counted as dropped, and the log says so. It is not sent
+again. A request to stop in it is still honoured by every account that verified.
+Take out the key of an address you closed. Named reports are not affected.
+
+The one answer is 503 when any of
 them could not take it now (the platform sends it again, and a repeat changes
 nothing for those that took it), 401 only when all refuse, and otherwise 200. A
 challenge is answered once. `reply.dropped` counts the items none of them took.
@@ -1482,7 +1495,9 @@ touched. `erase_account` by hand erases and leaves the account connected:
 disconnect it first when nothing new may come in. Your own tables follow
 `conv_network_deletions` as for any deletion.
 
-**A storage limit.** `CONTENT_MAX_AGE` is a positive `timedelta`, or the module
+**A storage limit.** Each network's limit is applied in its own time (30
+seconds a run); one that fails or does not finish never holds back the next, and
+the rest is cleared on a later run. `CONTENT_MAX_AGE` is a positive `timedelta`, or the module
 check and `build_runtime` refuse it. The age is counted from when the message
 was stored. The worker applies it on the schedule that clears expired private
 text, also while the account or the module is switched off. It clears the
