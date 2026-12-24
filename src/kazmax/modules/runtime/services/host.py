@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -79,30 +80,34 @@ class Host:
             else min(float(item_deadline_s), ITEM_DEADLINE_MAX_S)
         )
 
-    async def poll(self, ctx, account_id) -> int:
+    async def poll(self, ctx, account_id, *, database=None) -> int:
         """Read new interactions for one account. How many were handed to flows.
 
         Nothing is handed here: the batch is stored, the worker is woken, and
-        this returns 0.
+        this returns 0. *database* is held around the reads and the writes, and
+        never while the platform is asked.
         """
-        account = await self._conversations.get_account(ctx, account_id)
-        mode = self._guard(str(account.network))
-        if not await self._operational(ctx, account):
-            return 0
-        if mode != "polling":
-            return 0
-        adapter = self._registry.network(str(account.network))
-        previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
+        held = nullcontext() if database is None else database
+        async with held:
+            account = await self._conversations.get_account(ctx, account_id)
+            mode = self._guard(str(account.network))
+            if not await self._operational(ctx, account):
+                return 0
+            if mode != "polling":
+                return 0
+            adapter = self._registry.network(str(account.network))
+            previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
         cursor = None if previous is None else previous.cursor
         fetched = await adapter.fetch_new(ctx, account.id, cursor)
-        # Removed or disabled while the fetch was awaited, or not.
-        operational = await self._operational(
-            ctx, await self._conversations.get_account(ctx, account.id),
-        )
-        await self._take(
-            ctx, account, adapter, fetched.interactions, operational,
-            polled=(fetched.cursor, previous),
-        )
+        async with held:
+            # Removed or disabled while the fetch was awaited, or not.
+            operational = await self._operational(
+                ctx, await self._conversations.get_account(ctx, account.id),
+            )
+            await self._take(
+                ctx, account, adapter, fetched.interactions, operational,
+                polled=(fetched.cursor, previous),
+            )
         return 0
 
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:

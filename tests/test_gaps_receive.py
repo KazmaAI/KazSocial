@@ -401,3 +401,64 @@ def test_closed_accounts_are_left_alone_and_stop_gives_claims_back(ready) -> Non
         assert (await _schedule(ready, busy.account))[0] > 0
 
     run(body())
+
+
+def test_many_polls_leave_most_database_connections_free(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        adapter = _Polled()
+        orgs = [await _polled_org(ready, adapter, f"a-many-{n}") for n in range(12)]
+        adapter.behaviour[str(orgs[0].account.id)] = "hang"
+        runtime = _runtime(ready, adapter, poll_deadline_s=4.0)
+        pool = runtime.database.pool_limit
+        inside, most = 0, 0
+
+        def counted(call):
+            async def used(*args, **kwargs):
+                nonlocal inside, most
+                inside, most = inside + 1, max(most, inside + 1)
+                try:
+                    await asyncio.sleep(0.05)
+                    return await call(*args, **kwargs)
+                finally:
+                    inside -= 1
+            return used
+
+        host = runtime.host
+        # Only a poll calls these. The worker reads the accounts for its own work too.
+        for name in ("claim_polls", "finish_poll", "_take"):
+            setattr(host, name, counted(getattr(host, name)))
+        await runtime.start()
+        try:
+            for org in orgs[1:]:
+                await _until(_stored(ready, org))
+        finally:
+            await runtime.stop()
+        assert 1 <= most <= max(1, pool // 3)
+
+    run(body())
+
+
+def test_no_more_accounts_are_claimed_while_too_many_polls_run() -> None:
+    from kazmax.modules.runtime.services.poller import MAX_POLLS, Poller
+
+    async def body() -> None:
+        host = SimpleNamespace(claimed=0)
+
+        async def active(ctx):
+            return True
+
+        async def claim(ctx, networks, lease_s):
+            host.claimed += 1
+            return (), None
+
+        host.organisation_active, host.claim_polls = active, claim
+        poller = Poller(host, tuple)
+        poller._polls = {("t", str(n)): None for n in range(MAX_POLLS)}
+        ctx = SimpleNamespace(tenant_id="t")
+        await poller._claim("t", ctx, {"x.network": 60.0})
+        assert host.claimed == 0
+        poller._polls.popitem()
+        await poller._claim("t", ctx, {"x.network": 60.0})
+        assert host.claimed == 1
+
+    asyncio.run(body())

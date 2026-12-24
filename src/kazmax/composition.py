@@ -715,6 +715,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         max_units=_unit_bound(needs), maintenance=maintenance.clear_expired_private_text,
         maintenance_s=needs.maintenance_s, poll_s=needs.poll_s,
         poll_deadline_s=needs.poll_deadline_s,
+        pool_limit=getattr(needs.database, "pool_limit", None),
     )
     holder.append(worker)
     return Runtime(

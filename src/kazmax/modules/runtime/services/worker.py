@@ -171,6 +171,7 @@ class RuntimeWorker:
         maintenance_timeout_s: float | None = None, reconcile_timeout_s: float | None = None,
         stalled_after_s: float | None = None, read_timeout_s: float | None = None,
         poll_s: float | None = None, poll_deadline_s: float | None = None,
+        pool_limit: int | None = None,
     ) -> None:
         from kazmax.modules.runtime.settings import (
             idle_seconds,
@@ -241,6 +242,7 @@ class RuntimeWorker:
         self._poller = Poller(
             host, lambda: [organisation.ctx for organisation in self._organisations.values()],
             interval_s=poll_s, look_s=self._idle_s, deadline_s=poll_deadline_s,
+            pool_limit=pool_limit,
         )
 
     def wake(self, ctx, account_id=None) -> None:

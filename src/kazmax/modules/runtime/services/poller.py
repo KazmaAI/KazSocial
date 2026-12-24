@@ -4,7 +4,9 @@ One poller serves every organisation the worker knows. Each account is claimed
 in the database with the database's clock, so two workers never poll it at
 once and its next time survives a restart. Each poll is its own task with a
 deadline: one that fails or hangs delays no other account or organisation, and
-none of the worker's other work, which never waits for this.
+none of the worker's other work, which never waits for this. Only a few polls
+use the database at once, so most of its connections stay free. Waiting for a
+platform holds none.
 
 Receiving is not an outward action, so the stop switch does not hold it, and a
 disabled module or a disconnected account is treated as ``Host.poll`` treats
@@ -32,6 +34,10 @@ _BACKOFF_MAX_S = 3600.0
 _SUSPENDED_S = 60.0
 #: The longest one of the poller's own reads or writes may take.
 _STORE_TIMEOUT_S = 30.0
+#: No more accounts are claimed while this many polls run.
+MAX_POLLS = 64
+#: Polls use at most one in this many of the database's connections.
+_POOL_SHARE = 3
 #: The loop looks at what it knows this often. It reads storage only when due.
 _TICK_S = 1.0
 _MIN_TICK_S = 0.05
@@ -43,6 +49,7 @@ class Poller:
     def __init__(
         self, host, organisations, *, interval_s: float | None = None,
         look_s: float = 30.0, deadline_s: float | None = None,
+        pool_limit: int | None = None,
     ) -> None:
         from kazmax.modules.runtime.settings import poll_seconds
 
@@ -55,6 +62,8 @@ class Poller:
         self._deadline_s = (
             POLL_DEADLINE_S if deadline_s is None or not deadline_s > 0 else float(deadline_s)
         )
+        #: Held by every use of the database, and by nothing that waits for a platform.
+        self._database = asyncio.Semaphore(max(1, (pool_limit or 1) // _POOL_SHARE))
         self._task: asyncio.Task | None = None
         self._claims: dict[str, asyncio.Task] = {}
         self._polls: dict[tuple[str, str], asyncio.Task] = {}
@@ -117,7 +126,10 @@ class Poller:
         loop = asyncio.get_running_loop()
         wait = self._look_s
         try:
-            async with asyncio.timeout(_STORE_TIMEOUT_S):
+            async with self._database, asyncio.timeout(_STORE_TIMEOUT_S):
+                if len(self._polls) >= MAX_POLLS:
+                    wait = _TICK_S
+                    return
                 if not await self._host.organisation_active(ctx):
                     wait = _SUSPENDED_S
                     return
@@ -142,7 +154,7 @@ class Poller:
 
     async def _poll(self, ctx, account_id, token, interval: float, failures: int) -> None:
         """One account's poll, its deadline, and when it runs next."""
-        poll = asyncio.create_task(self._host.poll(ctx, account_id))
+        poll = asyncio.create_task(self._host.poll(ctx, account_id, database=self._database))
         delay, failed = interval, False
         try:
             done, _ = await asyncio.wait({poll}, timeout=self._deadline_s)
@@ -165,7 +177,7 @@ class Poller:
             logger.warning("A poll of account %s failed: %s", account_id, type(exc).__name__)
         finally:
             try:
-                async with asyncio.timeout(_STORE_TIMEOUT_S):
+                async with asyncio.timeout(_STORE_TIMEOUT_S), self._database:
                     await self._host.finish_poll(ctx, account_id, token, delay, failed)
             except Exception as exc:  # the claim ends by itself
                 logger.warning("A poll could not be recorded: %s", type(exc).__name__)
