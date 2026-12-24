@@ -13,7 +13,8 @@ Tests: `tests/test_round6_guide.py`.
   A raised refusal and a failed intake say the same. The guide says one
   `HTTP_ANSWER` answers every request. `for_check` already allowed a client with
   different answers: the network starter now has `PlaceAnswers`.
-- **13.** The terms problem names the profile and what each notice lacks. The
+- **13.** The terms problem's "what to do" names the profile and what each notice
+  lacks (the problem line stays the built-in validator's own sentence). The
   guide shows one complete notice.
 - **1.** Deleting `simulator.py` broke `tests/test_module.py`. Each starter now
   has `tests/test_simulator.py`, deleted with the simulator.

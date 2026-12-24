@@ -220,7 +220,7 @@ python -m venv .clean
 **ما يحمله قالب الشبكة وهو عينة فقط.** كل سطر شيء واحد يُحذف مع ما يتبعه.
 شغّل اختباراتك والفحص بعد كل حذف:
 
-- `simulator.py` مع `tests/test_simulator.py`: لا يستورد المحاكي شيء آخر. وفي
+- `simulator.py` مع اختباراته `test_simulator.py`: لا يستورد المحاكي شيء آخر. وفي
   قالب القناة الزوج نفسه؛
 - `http_call.py`: لا يستورده شيء، فاحذفه وحده؛
 - `checks.py`: يستورد المحول `empty_secret_refused` و `outward_action`. أبقهما،
@@ -235,7 +235,7 @@ python -m venv .clean
   تزيله هنا وفي ترحيلها؛
 - `fixtures.py`: القيم التي يستعملها الفحص، تعيد كتابتها.
 
-`tests/test_module.py` يختبر المحول وملف التعريف ولا يستورد شيئا من العينات
+`test_module.py` يختبر المحول وملف التعريف ولا يستورد شيئا من العينات
 أعلاه.
 
 ### المعرّفات والبيان والأنواع
@@ -1998,7 +1998,7 @@ python -m kazsocial.testing river.network
 اختباراتك تعيش بجانب الحزمة، لا داخلها، حتى لا يستوردها الفحص. اختبارات
 القالب هي `templates/network/tests/test_module.py` و
 `templates/channel/tests/test_module.py`، وبجانب كل منهما
-`tests/test_simulator.py` للمحاكي. لا تفتح مقبسا.
+`test_simulator.py` للمحاكي. لا تفتح مقبسا.
 
 ### من القالب إلى طريق يعمل
 

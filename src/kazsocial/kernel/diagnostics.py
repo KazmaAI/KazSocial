@@ -218,7 +218,7 @@ CODES: dict[str, Code] = {
         'تحقق من التصريح بـ Permit.allows قبل أي طلب، ولا ترسل شيئا حين يرفض.',
     ),
     'intake_did_not_complete': Code(
-        'لم يكتمل الاستقبال. {detail}',
+        'لم يكتمل الاستقبال.',
         'Run the intake against your simulator and fix what it raises. Name this account and '
         'network, and a declared interaction kind.',
         'شغّل الاستقبال على المحاكي وأصلح ما يرفعه. سمّ هذا الحساب وهذه الشبكة ونوع تفاعل معلنا.',
@@ -519,7 +519,7 @@ CODES: dict[str, Code] = {
         'معرّف الشبكة ومعرّف خيار المحول معرّف واحد.',
     ),
     'does_not_complete_against_its_own_simulator': Code(
-        'الإجراء لا يكتمل في الفحص. {detail}',
+        'الإجراء لا يكتمل في الفحص.',
         'With a permit that covers the call, the action returns EffectResult(Outcome.DONE). '
         'When the requests need different answers, give the check your own client in for_check.',
         'بإذن يغطي النداء، يرجع الإجراء EffectResult(Outcome.DONE). '
@@ -834,7 +834,7 @@ CODES: dict[str, Code] = {
         'امنح الملف عنوانا إنجليزيا وعنوانا عربيا مختلفا.',
     ),
     'platform_terms': Code(
-        'ملف الشبكة بلا شروط المنصة. {detail}',
+        'ملف الشبكة بلا شروط المنصة.',
         'In one notice, write the date you read the terms in both texts, en and ar, set source to '
         'the https page, and set terms_read to that day. A person confirms the page.',
         'في إشعار واحد اكتب تاريخ قراءتك للشروط في النصين en و ar، واجعل source صفحة https، '
@@ -898,10 +898,15 @@ def note(code: str, en: str, **fields: str) -> Diagnostic:
     """The problem *en*, with the Arabic and the remedy stored for *code*."""
     spec = CODES[code]
     named = {key: str(value) for key, value in fields.items()}
-    ar = spec.ar.replace("{detail}", named.get("detail", "")).strip()
-    return Diagnostic(
-        en, code, ar, spec.do_en, spec.do_ar, named,
-    )
+    ar, do_en, do_ar = spec.ar, spec.do_en, spec.do_ar
+    if "detail" in named:
+        # Put where the sentence asks for it, or after it.
+        ar = (ar.replace("{detail}", named["detail"]) if "{detail}" in ar
+              else f"{ar} {named['detail']}")
+    if "missing" in named:
+        do_en = f"{do_en} {named['missing']}"
+        do_ar = f"{do_ar} {named['missing_ar']}"
+    return Diagnostic(en, code, ar, do_en, do_ar, named)
 
 
 def with_module(module_id: str, item: str) -> str:

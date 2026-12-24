@@ -183,11 +183,13 @@ def _terms_sentences(
         said.append(f"notice {number} lacks: {', '.join(en)}")
         said_ar.append(f"الإشعار {number} ينقصه: {'، '.join(ar)}")
     missing = "; ".join(said) or "it has no notice"
+    # The problem line is the built-in validator's own; what is missing goes
+    # with what to do.
     return [note(
         "platform_terms",
-        "A profile that turns a network on must record the platform terms. "
-        f"Profile '{profile_id}': {missing}.",
-        detail=f"الملف '{profile_id}': {'؛ '.join(said_ar) or 'لا إشعار فيه'}.",
+        "A profile that turns a network on must record the platform terms.",
+        missing=f"Profile '{profile_id}': {missing}.",
+        missing_ar=f"الملف '{profile_id}': {'؛ '.join(said_ar) or 'لا إشعار فيه'}.",
     )]
 
 

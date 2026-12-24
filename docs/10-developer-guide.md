@@ -245,7 +245,7 @@ The entry point name is the module id. For the network starter that id is
 thing to delete together with what belongs to it. Run your tests and the check
 after each:
 
-- `simulator.py` with `tests/test_simulator.py`: nothing else imports the
+- `simulator.py` with its tests, `test_simulator.py`: nothing else imports the
   simulator. The channel starter has the same pair;
 - `http_call.py`: nothing imports it, delete it by itself;
 - `checks.py`: the adapter imports `empty_secret_refused` and `outward_action`.
@@ -260,7 +260,7 @@ after each:
   messages. A public-only network removes it here and in its migration;
 - `fixtures.py`: the values the check uses, yours to rewrite.
 
-`tests/test_module.py` tests the adapter and the profile and imports none of
+`test_module.py` tests the adapter and the profile and imports none of
 the samples above.
 
 ### Ids, the manifest, and kinds
@@ -2166,7 +2166,7 @@ Your own tests live next to the package, not inside it, so the check does
 not import them. The starter's tests are
 `templates/network/tests/test_module.py` and
 `templates/channel/tests/test_module.py`, with
-`tests/test_simulator.py` beside each for the simulator. They do not open a
+`test_simulator.py` beside each for the simulator. They do not open a
 socket.
 
 ### From the starter to a working path
