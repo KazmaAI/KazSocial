@@ -19,7 +19,9 @@ came only from not being able to run anything on the development PC.
 3. **missing** A person leaving the conversation. `EventEffect` has `BLOCKS`,
    `DELETES`, `DELETES_PERSON`, none for "gone from the conversation". I report
    `BLOCKS` and check membership before the send. The guide does not say what
-   `BLOCKS` does to a reply that is already waiting.
+   `BLOCKS` does to a reply that is already waiting. (Observed in the end to
+   end run: pressing approve afterwards sent nothing and recorded no
+   publication.)
 4. **missing** A deactivated account. Matrix's API does not report it (the
    deactivation endpoint says erasure sends no redactions), so
    `DELETES_PERSON` cannot be raised. Not the guide's fault; but the guide
@@ -81,6 +83,32 @@ came only from not being able to run anything on the development PC.
     leaves a `conv_publications` row in state `failed` with the reason, then a
     second row `published`. The guide says "The reply waits"; it does not say a
     failed publication is recorded.
-16. No local checks: three test-side mistakes of mine (a simulator clock that
+16. **unclear** No local checks: three test-side mistakes of mine (a simulator clock that
     was not strictly increasing, and 13 and 14) each needed a run of several
     minutes to see.
+17. **unclear** Section 4 says the check calls wired methods against "a client
+    that ... answers status 200" and section 3 says "a simulator that answers
+    only for ids it knows must know the ids the check sends". Neither says the
+    error "against its own simulator" means the check's stand-in when the
+    adapter has no `for_check`.
+
+## What worked at the first try
+
+`new_module.py` (ids, prefix, Arabic title, entry point, private-kind uuid);
+installing the copy; the table, row security and private-kind migration; the
+manifest, options and profile loading; `runtime_needs`; polling started by
+`runtime.start()` for two accounts; the guide's "empty database to one
+approved reply" steps with my network swapped in, `add_module` included; the
+approval card, one press, one send; edits, redactions, opt-out words in both
+languages, the rate limit on poll and on send, and `reconcile` after a lost
+answer. Second run: module check "No problems", 7 tests, 20 of 20 end to end
+(run 51599491922).
+
+## Not proved
+
+Nothing was run against a real homeserver. What a real server answers for a
+refused `since` token, and whether it echoes `unsigned.transaction_id` on an
+initial sync for a lost send, are assumptions built into my simulator. The
+terms of homeservers other than matrix.org were not read. The full text of the
+Client-Server specification page was read only in parts (it is too long for one
+fetch); the rest came from the specification's source files.
