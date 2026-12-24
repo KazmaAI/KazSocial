@@ -211,8 +211,8 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def honour_reports(
         self, ctx: Context, account_id: ConnectedAccountId,
         reports: tuple[ReceivedInteraction, ...],
-    ) -> None:
-        await store_sql.honour_reports(self, ctx, account_id, reports)
+    ) -> int:
+        return await store_sql.honour_reports(self, ctx, account_id, reports)
 
     async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
         return await store_sql.opt_out_words(self, ctx)

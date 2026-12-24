@@ -269,6 +269,7 @@ def _read_pool_settings(config: Mapping[str, object]) -> PoolSettings:
             "acquire_timeout_s": raw.acquire_timeout_s,
             "idle_timeout_s": raw.idle_timeout_s,
             "max_lifetime_s": raw.max_lifetime_s,
+            "statement_timeout_ms": raw.statement_timeout_ms,
         }
     elif isinstance(raw, Mapping):
         given = dict(raw)
@@ -295,7 +296,15 @@ def _read_pool_settings(config: Mapping[str, object]) -> PoolSettings:
     max_size = integer("max_size", 10)
     if min_size > max_size:
         raise ConfigError(_POOL_ORDER)
+    try:
+        statement_timeout_ms = int(value(  # type: ignore[call-overload]
+            "statement_timeout_ms", PoolSettings().statement_timeout_ms))
+    except (TypeError, ValueError):
+        statement_timeout_ms = -1
+    if statement_timeout_ms < 0:
+        raise ConfigError(_POOL_SETTING.format(name="storage.pool.statement_timeout_ms"))
     return PoolSettings(
+        statement_timeout_ms=statement_timeout_ms,
         min_size=min_size,
         max_size=max_size,
         acquire_timeout_s=float(integer("acquire_timeout_s", 10)),
@@ -814,13 +823,18 @@ class PostgresDatabase(Adapter, DatabasePort):
         """Give this transaction's statements the pool's deadline.
 
         A statement that waits for ever keeps its task from ending, whatever
-        cancels it. A limit the role or the database already sets is kept.
+        cancels it. The shorter of the configured limit and one the role or the
+        database sets is in force. A configured 0 adds none.
         """
-        await conn.execute(  # type: ignore[attr-defined]
-            "select set_config('statement_timeout', %s, true) "
-            "where current_setting('statement_timeout') = '0'",
-            (str(self._settings().statement_timeout_ms),),
-        )
+        limit = self._settings().statement_timeout_ms
+        if limit:
+            # pg_settings gives this setting in milliseconds; 0 is no limit.
+            await conn.execute(  # type: ignore[attr-defined]
+                "select set_config('statement_timeout', %s, true) from pg_settings "
+                "where name = 'statement_timeout' "
+                "and (setting::bigint = 0 or setting::bigint > %s)",
+                (str(limit), limit),
+            )
 
     async def tenant_ids(self) -> list[TenantId]:
         async def work(session):

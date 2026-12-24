@@ -358,11 +358,12 @@ def _decide(host, way, signed, unread, received):
     platform must send again.
     """
     given: dict[str, list] = {name: [] for name in signed}
-    stops: dict[str, list] = {name: [] for name in signed}
+    #: What is only honoured: requests to stop and edits that withdraw words.
+    withdrawn: dict[str, list] = {name: [] for name in signed}
     dropped: set[int] = set()
     again = guessed = False
     # A report that names no account can be only for an address's one account.
-    alone = len(way.accounts) == 1
+    alone = len(way.accounts) == 1 and not way.accounts[0].address_shared
     for mark, item in enumerate(received):
         name = item.external_account_id
         if name:
@@ -383,26 +384,36 @@ def _decide(host, way, signed, unread, received):
                 given[each].append((mark, replace(item, external_account_id=each)))
             continue
         dropped.add(mark)
-        if effect is None and _asks_to_stop(item):
-            again = again or bool(unread)
-            # The request alone: no name, and no edit, so no row about a message.
-            for each in signed:
-                stops[each].append(replace(
-                    item, external_account_id=each, handle="", display_name="", edited_at=None))
-        else:
-            guessed = True
+        guessed = True
+        if effect is not None:
+            continue
+        bare = replace(item, handle="", display_name="")
+        stop, edit = _asks_to_stop(item), item.edited_at is not None
+        again = again or ((stop or edit) and bool(unread))
+        for each in signed:
+            if stop:
+                # The request alone: no edit, so no row about a message.
+                withdrawn[each].append(replace(bare, external_account_id=each, edited_at=None))
+            if edit:
+                # The message of that id and author loses its words. The new
+                # ones are not passed on.
+                withdrawn[each].append(replace(bare, external_account_id=each, text=""))
     if guessed:
         logger.warning(
-            "A report names no account and several share this webhook address, so it was "
-            "not stored. This platform needs an address for each account.")
-    return given, stops, dropped, again
+            "A report names no account and this webhook address has served several, so it "
+            "was not stored. This platform needs an address per account: open a new one.")
+    return given, withdrawn, dropped, again
 
 
-async def _take_in(host, way, account, given, stops, tally: _Tally, dropped, kept) -> None:
+async def _take_in(host, way, account, given, withdrawn, tally: _Tally, dropped, kept) -> None:
     """One account's items: what takes away first, then what is stored, then what was refused."""
     ctx, adapter = way.ctx, way.adapter
-    if stops:
-        await host._conversations.honour_reports(ctx, account.id, tuple(stops))
+    if withdrawn:
+        applied = await host._conversations.honour_reports(
+            ctx, account.id, tuple(withdrawn)) or 0
+        if not way.active:
+            # Nothing else would say that a suspended organisation took it.
+            tally.taken += applied
     items, refused = [], []
     for mark, item in given:
         try:
@@ -426,15 +437,8 @@ async def _take_in(host, way, account, given, stops, tally: _Tally, dropped, kep
             logger.warning("A webhook's items were not stored: %s", type(exc).__name__)
             tally.again = True
         else:
-            if not (way.active and _live(account)):
-                # Nothing is stored here, yet a request to stop and an edit's
-                # retraction were honoured too.
-                count += sum(
-                    host._effect(adapter, item) is None
-                    and (item.edited_at is not None or _asks_to_stop(item))
-                    for item in items)
             tally.taken += count
-            tally.short += len(items) - count
+            tally.short += max(len(items) - count, 0)
             tally.took = tally.took or bool(count and way.active)
     # After the storing: the other way round, the words just withdrawn would be stored again.
     if refused:
@@ -449,7 +453,7 @@ async def _deliver(host, way, headers, body, gate) -> NetworkWebhookReply:
         return _REFUSED
     received = tuple(await asyncio.wait_for(
         way.adapter.receive(headers, body), _ADAPTER_WAIT_S))
-    given, stops, dropped, again = _decide(host, way, signed, unread, received)
+    given, withdrawn, dropped, again = _decide(host, way, signed, unread, received)
     tally = _Tally(again=again)
     kept: set[int] = set()
 
@@ -457,13 +461,13 @@ async def _deliver(host, way, headers, body, gate) -> NetworkWebhookReply:
         try:
             async with gate:
                 await asyncio.wait_for(_take_in(
-                    host, way, signed[name], given[name], stops[name], tally, dropped, kept,
+                    host, way, signed[name], given[name], withdrawn[name], tally, dropped, kept,
                 ), _ACCOUNT_WAIT_S)
         except Exception as exc:  # one account never costs the others
             logger.warning("A webhook's items were not handled: %s", type(exc).__name__)
             tally.again = True
 
-    await asyncio.gather(*(one(name) for name in signed if given[name] or stops[name]))
+    await asyncio.gather(*(one(name) for name in signed if given[name] or withdrawn[name]))
     # One that any account kept was not dropped.
     lost = len(dropped - kept) + tally.short
     if lost:

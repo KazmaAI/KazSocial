@@ -21,7 +21,7 @@ create policy conv_account_holders_tenant on conv_account_holders using (tenant_
 
 -- Without the platform's id an account could not be held.
 alter table conv_accounts add constraint conv_accounts_named
-    check (status = 'disconnected' or btrim(external_id) <> '');
+    check (status = 'disconnected' or external_id !~ '^\s*$');
 
 create function kazsocial_account_key(p_network text, p_external text)
     returns text

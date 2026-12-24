@@ -8,18 +8,27 @@
 
 alter table conv_accounts add column first_connected_at timestamptz;
 
+-- Set when the account is first connected, never on a record of one that is
+-- not. A further connection of the same platform account in this organisation
+-- takes the first one's time, so that what was sent between the two is
+-- answered.
 create function kazsocial_first_connection()
     returns trigger
     language plpgsql
     as $$
 begin
-    NEW.first_connected_at := NEW.connected_at;
+    if NEW.first_connected_at is null and NEW.status = 'connected' then
+        NEW.first_connected_at := coalesce((
+            select min(a.first_connected_at) from conv_accounts a
+            where a.tenant_id = NEW.tenant_id and a.network = NEW.network
+              and a.external_id = NEW.external_id), NEW.connected_at);
+    end if;
     return NEW;
 end;
 $$;
 
 create trigger conv_accounts_first_connection
-    before insert on conv_accounts
+    before insert or update of status, connected_at on conv_accounts
     for each row execute function kazsocial_first_connection();
 
 -- Wherever work is made or queued again: intake, an edit, a release.

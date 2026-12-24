@@ -411,6 +411,9 @@ class ConnectedAccount:
     #: The vault reference of the secret this account's webhook challenge is
     #: compared with (a verify token). Saving without one keeps the stored one.
     webhook_challenge_ref: UUID | None = None
+    #: Its webhook address has served more than one account. Set by the
+    #: database: a save does not choose it.
+    address_shared: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1280,8 +1283,10 @@ class ConversationStorePort(Port):
     async def honour_reports(
         self, ctx: Context, account_id: ConnectedAccountId,
         reports: tuple[ReceivedInteraction, ...],
-    ) -> None:
+    ) -> int:
         """What must be honoured of messages that are otherwise not taken in.
+
+        Returns how many of *reports* asked to stop or withdrew words.
 
         A private opt-out word marks its sender, as :meth:`advance_intake`
         does. An edit of a stored message clears the old words and supersedes

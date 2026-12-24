@@ -63,6 +63,10 @@ _HONOURED = (
     EventEffect.DELIVERY_FAILED,
 )
 
+#: What a suspended organisation still takes of events: what a person withdraws.
+#: Requests to stop and edits that withdraw words are honoured beside these.
+_WHILE_SUSPENDED = (EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS)
+
 
 class _Closed(Exception):
     """The work's account or module closed after its claim: the work is kept."""
@@ -276,8 +280,7 @@ class Host:
         # Nothing is taken in and no cursor moves, but a withdrawal is still
         # honoured: a webhook is told the delivery arrived, so it is not sent
         # again, and a poll may not run before a waiting reply does.
-        await self._forget(ctx, account, adapter, received)
-        return sum(self._effect(adapter, item) in _HONOURED for item in received)
+        return await self._forget(ctx, account, adapter, received)
 
     async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
         """The network's check, against this account's secret when it stores one.
@@ -574,16 +577,27 @@ class Host:
             detail=item.text if effect is EventEffect.DELIVERY_FAILED else "",
         )
 
-    async def _forget(self, ctx, account, adapter, received) -> None:
-        """What is honoured of a delivery that is otherwise not taken in.
+    async def _forget(self, ctx, account, adapter, received) -> int:
+        """What is honoured of a delivery that is otherwise not taken in. How many.
 
         Deletions, blocks, failed sends, the opt-out words of this account's
-        private messages, and that a message of this account was edited.
+        private messages, and that a message of this account was edited. A
+        suspended organisation takes only what people withdraw: not the report
+        that a send failed.
         """
+        honoured = _HONOURED
+        database = self._database()
+        if (
+            database is not None
+            and any(self._effect(adapter, item) is EventEffect.DELIVERY_FAILED
+                    for item in received)
+            and not await tenant_active(database, ctx)
+        ):
+            honoured = _WHILE_SUSPENDED
         kept, said = [], []
         for item in received:
             effect = self._effect(adapter, item)
-            if effect in _HONOURED:
+            if effect in honoured:
                 self._check_names(account, item)
                 kept.append(self._event(effect, item))
             elif (
@@ -592,10 +606,13 @@ class Host:
                 and str(item.network) == str(account.network)
             ):
                 said.append(item)
+        applied = 0
         if said:
-            await self._conversations.honour_reports(ctx, account.id, tuple(said))
+            applied = await self._conversations.honour_reports(
+                ctx, account.id, tuple(said)) or 0
         if kept:
             await self._conversations.apply_events(ctx, account.id, tuple(kept))
+        return applied + len(kept)
 
     async def _withdrawals(self, ctx, account, adapter, refused) -> None:
         """What is honoured of this account's items that were refused.
