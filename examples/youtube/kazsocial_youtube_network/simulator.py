@@ -33,6 +33,8 @@ class YouTubeSimulator:
         self.expired: set[str] = set()
         self.clock: datetime | None = None
         self.default_channel = ""
+        #: The module check sends made-up tokens and revokes them: accept them all.
+        self.lenient = False
         self._serial = 0
         self._issued = 0
 
@@ -97,7 +99,7 @@ class YouTubeSimulator:
             if form.get("grant_type") == "authorization_code":
                 refresh = f"refresh-{self.default_channel}"
                 self.tokens[refresh] = self.default_channel
-            if refresh in self.revoked or (refresh not in self.tokens and self.tokens):
+            if not self.lenient and (refresh in self.revoked or refresh not in self.tokens):
                 return self._answer(400, {"error": "invalid_grant"})
             self._issued += 1
             access = f"access-{self._issued}|{self.tokens.get(refresh, self.default_channel)}"
@@ -191,6 +193,7 @@ def for_check_simulator() -> YouTubeSimulator:
     sim = YouTubeSimulator()
     at = datetime.fromtimestamp(1700000000, timezone.utc)
     sim.clock = at
+    sim.lenient = True
     sim.add_channel("harbour-account", "harbour")
     sim.add_comment(
         "harbour-account", "person-harbour", "A made-up comment.",

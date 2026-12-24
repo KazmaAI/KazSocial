@@ -157,8 +157,7 @@ class YoutubeNetwork(Adapter, NetworkPort):
         row = await self._token_row(ctx, account_id)
         if row is None or row["purge"]:
             raise CredentialsRefused(
-                "The YouTube sign-in was removed. أزيل تسجيل الدخول إلى يوتيوب.",
-                reason="credentials_refused")
+                "The YouTube sign-in was removed. أزيل تسجيل الدخول إلى يوتيوب.")
         refresh = await self.config["secrets"].resolve(ctx, _ref(row["refresh_ref"]))
         found = await self._http(
             ctx, "POST", self.config.get("token_url", _TOKEN),
@@ -170,8 +169,7 @@ class YoutubeNetwork(Adapter, NetworkPort):
             }).encode())
         if found.status == 400 and b"invalid_grant" in found.body:
             raise CredentialsRefused(
-                "Google refused the sign-in. رفضت Google تسجيل الدخول.",
-                reason="credentials_refused")
+                "Google refused the sign-in. رفضت Google تسجيل الدخول.")
         if found.status != 200:
             raise ConfigError("Google's token service failed. تعذرت خدمة رموز Google.")
         data = json.loads(found.body)
@@ -191,8 +189,7 @@ class YoutubeNetwork(Adapter, NetworkPort):
             self._access.pop((str(ctx.tenant_id), str(account_id)), None)
         if found.status == 401:
             raise CredentialsRefused(
-                "YouTube refused the sign-in. رفض يوتيوب تسجيل الدخول.",
-                reason="credentials_refused")
+                "YouTube refused the sign-in. رفض يوتيوب تسجيل الدخول.")
         if found.status == 200:
             return 200, json.loads(found.body)
         reason = _reason(found.body)
@@ -377,8 +374,7 @@ class YoutubeNetwork(Adapter, NetworkPort):
             return FetchResult(
                 tuple(self._removed(account, row["external_id"]) for row in rows), cursor)
         raise CredentialsRefused(
-            "The YouTube sign-in was removed. أزيل تسجيل الدخول إلى يوتيوب.",
-            reason="credentials_refused")
+            "The YouTube sign-in was removed. أزيل تسجيل الدخول إلى يوتيوب.")
 
     async def _poll(self, ctx, account, cursor) -> FetchResult:
         started = self._now()
@@ -435,7 +431,7 @@ class YoutubeNetwork(Adapter, NetworkPort):
             ctx, account_id, [in_reply_to_external_id], send=True)).get(in_reply_to_external_id)
         if live is None:
             raise ContentGone(
-                "The comment no longer exists. لم يعد التعليق موجودا.", reason="content_gone")
+                "The comment no longer exists. لم يعد التعليق موجودا.")
         snippet = live["snippet"]
         if snippet.get("moderationStatus"):
             return refused("The comment is held or rejected. التعليق محجوز أو مرفوض.")
@@ -482,7 +478,7 @@ class YoutubeNetwork(Adapter, NetworkPort):
         self._refusals(reason)
         if reason == "parentCommentNotFound":
             raise ContentGone(
-                "The comment no longer exists. لم يعد التعليق موجودا.", reason="content_gone")
+                "The comment no longer exists. لم يعد التعليق موجودا.")
         if found.status in (400, 403, 404) and reason != "processingFailure":
             return refused(f"YouTube refused the reply: {reason}")
         return unknown(f"YouTube answered {found.status}.")
