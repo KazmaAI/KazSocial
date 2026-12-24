@@ -237,6 +237,9 @@ async def _exchange(
     blocked = False  # the guard stopped it at the last moment
     status: int | None = None
     unclear = False
+    whole = False  # the answer's body was read to its end
+    if departure is not None and departure.write:
+        left.append(departure)
 
     async def trace(event: str, info: object) -> None:
         nonlocal gone, blocked
@@ -281,6 +284,7 @@ async def _exchange(
                     if size > request.max_bytes:
                         raise DeliveryUnknown("The response is too large. الاستجابة أكبر من الحد.")
                     chunks.append(chunk)
+                whole = True
                 headers = {key.lower(): value for key, value in response.headers.items()}
                 return OutboundResponse(
                     status=response.status_code, headers=headers, body=b"".join(chunks),
@@ -300,6 +304,11 @@ async def _exchange(
         if "Timeout" in name:
             raise DeliveryUnknown("The request timed out. انتهت مهلة الطلب.") from None
         raise DeliveryUnknown("The connection failed. فشل الاتصال.") from None
+    except BaseException:
+        # A cancel: a status whose answer was not read whole says nothing.
+        if not whole:
+            status = None
+        raise
     finally:
         # Also on a cancel: a request that left and was not answered is lost.
         if departure is not None:
@@ -361,7 +370,8 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             )
         if request.max_bytes <= 0:
             raise DeliveryNotStarted("The response limit is not set. حد الاستجابة غير محدد.")
-        # Set once any hop's request may have reached the other side.
+        # First: set once any hop's request may have reached the other side.
+        # After it: the guard's departures of the write being redirected.
         left = [False]
         try:
             async with asyncio.timeout(request.timeout_s):
@@ -400,6 +410,10 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             response = await _exchange(current, verdict.addresses[0], left)
             # An answer proves the request left, whatever the transport reported.
             left[0] = True
+            if 400 <= response.status < 500:
+                # Refused where 307 or 308 sent it: the redirects wrote nothing.
+                for departure in left[1:]:
+                    departure.passed_on()
             followed = current.follow_checked_redirects and response.status in _REDIRECTS
             location = response.headers.get("location", "")
             if not followed or not location or hop == _HOPS:
@@ -408,6 +422,8 @@ class PinnedHttpClient(Adapter, HttpClientPort):
                 return response
             method, body, headers = current.method, current.body, dict(current.headers)
             if response.status in {301, 302, 303}:
+                # Not the same write any more: what was redirected stays accepted.
+                del left[1:]
                 method, body = "GET", None
                 headers = {
                     key: value for key, value in headers.items()

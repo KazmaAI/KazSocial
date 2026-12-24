@@ -8,9 +8,12 @@ client the core gives an adapter asks it before every request leaves:
   connection, a 5xx), no further request that can write leaves;
 * a request that can write and was answered with success does not leave again.
 
-A 4xx is a definite refusal: that request wrote nothing. After a write that was
-answered with success, "nothing was done" is believed only when the last write
-of the call was refused that way (:attr:`CallGuard.refusal_stands`).
+A 4xx is a definite refusal: that request wrote nothing. Once any request
+that can write was answered with success, or with a redirect, "nothing was
+done" is never believed (:attr:`CallGuard.refusal_stands`). A 307 or 308 that
+the client follows takes the answer of its target instead.
+
+Once the call has returned, nothing that can write leaves under its guard.
 
 "Can write" is every method but GET, HEAD and OPTIONS, unless the request says
 it delivers nothing (``OutboundRequest.delivers_nothing``). No rule guesses
@@ -33,6 +36,7 @@ from kazsocial.kernel.errors import DeliveryUnknown, RefusedBeforeEffect
 from kazsocial.kernel.permit import Permit
 
 _READS = frozenset({"GET", "HEAD", "OPTIONS"})
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
 #: Credentials that stay the same from one request to the next, so a renewed one
 #: makes a new request. A signature made per request is not among them.
 _STABLE_SCHEMES = ("bearer ", "bot ", "basic ", "token ")
@@ -45,6 +49,11 @@ _EXPIRED = "The permit ran out. انتهى التصريح."
 _LOST = (
     "An earlier request of this call got no answer, so nothing more is written. "
     "طلب سابق في هذا النداء بلا جواب، فلا يُكتب شيء بعده."
+)
+_OVER = (
+    "The send this task was started in is over, so it writes nothing. Start a "
+    "long-lived task outside a send. انتهى الإرسال الذي بدأت فيه هذه المهمة "
+    "فلا تكتب شيئا. ابدأ المهمة طويلة العمر خارج الإرسال."
 )
 _AGAIN = (
     "This request was already sent in this call. أُرسل هذا الطلب من قبل في هذا النداء."
@@ -76,6 +85,8 @@ class CallGuard:
         self.lost = False
         #: The guard refused something, so the call must not be recorded as sent.
         self.broke = False
+        #: A request that can write was offered to the guard during the call.
+        self.saw_write = False
         #: Every request that can write which left, or may be leaving, in order.
         self._writes: list[Departure] = []
         self._done: set[bytes] = set()
@@ -91,7 +102,7 @@ class CallGuard:
         """Whether "nothing was done" can still be said of the whole call."""
         if self.lost or self._flying:
             return False
-        return not any(item.accepted for item in self._writes) or self._writes[-1].refused
+        return not any(item.accepted for item in self._writes)
 
     def live(self) -> bool:
         permit = self.permit
@@ -101,7 +112,15 @@ class CallGuard:
         )
 
     def check(self, write: bool) -> None:
-        """Refuse when the permit no longer allows."""
+        """Refuse when the call has returned, or the permit no longer allows.
+
+        After the call, a read passes: the call has nothing more to do with it.
+        """
+        if self.ended:
+            if write:
+                # This request has not left, whatever the call itself sent.
+                raise RefusedBeforeEffect(_OVER, reason="could_not_tell")
+            return
         if not self.live():
             self._refuse(write, _EXPIRED)
 
@@ -114,6 +133,7 @@ class CallGuard:
         self.check(write)
         if not write:
             return Departure(self, None)
+        self.saw_write = True
         if self.lost:
             self._refuse(True, _LOST)
         key = _identity(method, url, headers, body)
@@ -149,27 +169,40 @@ class Departure:
         return self.key is not None
 
     def recheck(self) -> None:
-        """Ask again at the last moment: connecting took time.
-
-        Not of a task that outlived its call: once that permit has ended, the
-        call has nothing more to do with what the task sends (:func:`current`).
-        """
-        if not self.guard.live() and not self.guard.ended:
-            # This request has not left, so it does not count against itself.
-            self.withdrawn()
-            self.guard._refuse(self.write, _EXPIRED)
+        """Ask again at the last moment: connecting took time."""
+        guard = self.guard
+        if self.write:
+            late = guard.ended or guard.lost or not guard.live()
+        else:
+            late = not guard.ended and not guard.live()
+        if not late:
+            return
+        # This request has not left, so it does not count against itself.
+        self.withdrawn()
+        guard.check(self.write)
+        guard._refuse(True, _LOST)
 
     def answered(self, status: int) -> None:
-        """The other side answered. A 4xx is a definite refusal and changes nothing."""
+        """The other side answered. A 4xx is a definite refusal and changes nothing.
+
+        A redirect counts as accepted: the other side may have done the write
+        before pointing elsewhere (:meth:`passed_on` takes that back).
+        """
         if not self._over():
             return
         if status >= 500:
             self.guard.lost = True
         elif 400 <= status < 500:
             self.refused = True
-        elif 200 <= status < 300 or status == 303:
+        elif 200 <= status < 300 or status in _REDIRECTS:
             self.guard._done.add(self.key)  # type: ignore[arg-type]
             self.accepted = True
+
+    def passed_on(self) -> None:
+        """A redirect the client followed with the same write, and it was refused there."""
+        self.accepted = False
+        self.refused = True
+        self.guard._done.discard(self.key)  # type: ignore[arg-type]
 
     def lost(self) -> None:
         """It left and no answer says what happened."""
@@ -195,14 +228,10 @@ _ACTIVE: ContextVar[CallGuard | None] = ContextVar("kazsocial_call_guard", defau
 def current() -> CallGuard | None:
     """The guard of the permitted call this code runs in, if any.
 
-    A task the adapter started inside the call keeps the guard. Once the call
-    has returned and its permit has run out, there is nothing left to guard, so
-    a long-lived task (a token renewal loop) is not refused for ever.
+    A task the adapter started inside the call keeps the guard, also after the
+    call has returned: it may read, and it may never write with it.
     """
-    guard = _ACTIVE.get()
-    if guard is not None and guard.ended and not guard.live():
-        return None
-    return guard
+    return _ACTIVE.get()
 
 
 @contextmanager

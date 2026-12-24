@@ -1,16 +1,18 @@
--- 0060_keep_copy: one call gives a module's copies of message text their triggers.
+-- 0050_keep_copy: one call gives a module's copies of message text their triggers.
 --
 -- A module's migration calls
 --     select kazsocial_keep_copy('river_notes', array['body']);
 -- on a table of its own that has tenant_id, account_id and external_id (the
 -- message's id on the network). It installs what the network starter wrote by
 -- hand, and clears the copies when the message's author is erased too: the
--- copies are cleared, and a late write is refused. Everything is scoped to the
--- organisation and the account.
+-- copies are cleared, and a late write is refused. A copy with words is taken
+-- only for a message already stored, on an account that is not closed: without
+-- the stored message no erasure would ever find the copy. Everything is scoped
+-- to the organisation and the account.
 --
--- The locks are those of 0045's order: the message's id, then its author's id,
--- the ones intake, deletion and erasure take before any row. A writer and a
--- deletion therefore cannot pass each other, and no lock is added.
+-- The locks are those of 0045's order: the account's row for share, then the
+-- message's id, then its author's id, as intake, deletion and erasure take
+-- them. A writer and a deletion therefore cannot pass each other.
 
 -- What a write of words holds. A module that changes a stored copy calls it
 -- first, before the row is locked, in the same transaction.
@@ -22,6 +24,8 @@ create function kazsocial_copy_hold(p_tenant uuid, p_account uuid, p_external te
 declare
     author text;
 begin
+    -- For share: a close under way commits first, and is then seen.
+    perform 1 from conv_accounts where tenant_id = p_tenant and id = p_account for share;
     perform kazsocial_hold_external(p_tenant, p_account, p_external);
     -- Read after that lock: the message may have just come in.
     select p.external_user_id into author
@@ -108,6 +112,13 @@ begin
     if not holds then
         return NEW;
     end if;
+    -- Another organisation's row, which row security refuses after this: the
+    -- reads below would see nothing and hide that refusal.
+    if row_security_active(TG_RELID)
+        and NEW.tenant_id::text is distinct from current_setting('kazsocial.tenant_id', true)
+    then
+        return NEW;
+    end if;
     perform kazsocial_copy_hold(NEW.tenant_id, NEW.account_id, NEW.external_id);
     -- Read after the locks: a deletion that held one has committed by now.
     if exists (
@@ -136,6 +147,17 @@ begin
                          or d.kind = 'deleted' and i.occurred_at <= d.network_at)))
     ) then
         raise exception 'active tombstone refuses text';
+    end if;
+    if not exists (
+        select 1 from conv_interactions i
+        join conv_accounts a on a.tenant_id = i.tenant_id and a.id = i.account_id
+        where i.tenant_id = NEW.tenant_id
+          and i.account_id = NEW.account_id
+          and i.external_id = NEW.external_id
+          and a.withdrawn_at is null
+    ) then
+        raise exception 'no stored message of an open account takes this copy: store the '
+            'message first';
     end if;
     return NEW;
 end;
@@ -169,6 +191,10 @@ begin
     end if;
     if coalesce(cardinality(p_columns), 0) = 0 then
         raise exception 'kazsocial_keep_copy: name the columns of % that hold words', v_table;
+    end if;
+    if cardinality(p_columns) <> (select count(distinct c) from unnest(p_columns) as c) then
+        raise exception 'kazsocial_keep_copy: a column of % is named twice, or is null',
+            v_table;
     end if;
     if (select count(*) from pg_attribute a
         where a.attrelid = p_table and not a.attisdropped and a.attnotnull

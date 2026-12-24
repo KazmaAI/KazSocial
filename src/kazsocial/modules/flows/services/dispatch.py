@@ -10,9 +10,13 @@ is ``EffectService.record_reconciliation``, which maps the network's
 
 from __future__ import annotations
 
+import logging
+
 from kazsocial.kernel import callguard
 from kazsocial.kernel.effects import Outcome
 from kazsocial.kernel.errors import DeliveryNotStarted, DeliveryUnknown, RefusedBeforeEffect
+
+logger = logging.getLogger(__name__)
 
 #: What a call is recorded as when its adapter reports something the guard saw
 #: to be untrue.
@@ -80,6 +84,12 @@ async def perform_network(
         raise RefusedBeforeEffect(_NOT_SENT, reason="could_not_tell")
     if getattr(result, "outcome", None) == Outcome.REFUSED and not guard.refusal_stands:
         raise DeliveryUnknown(_UNSURE)
+    if getattr(result, "outcome", None) == Outcome.DONE and not guard.saw_write:
+        # Sent from a queue or worker of the module's own, or with another
+        # client: the guard cannot see it. Only said, since a client may do so.
+        logger.warning(
+            "%s on %s reported done, and no write passed the core's HTTP client",
+            permit.action, permit.network)
     return result
 
 

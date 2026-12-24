@@ -23,10 +23,29 @@ copy and a deletion pass each other.
   adapter raises or returns is recorded unknown.
 - `OutboundRequest.delivers_nothing`: for a POST that delivers nothing (token
   renewal, status query).
-- After a write answered with success, "nothing was done", raised or returned,
-  stands only when the last request that can write got a 4xx. A request answered
-  4xx did not write, so a permit that ends after a 401 or 429 is a refusal.
-- `kazsocial_keep_copy(table, columns)` (conversations 0060): both triggers. The
+- Once any request that can write was answered with success or a redirect,
+  "nothing was done", raised or returned, is never believed. An upload or other
+  preparation says `delivers_nothing=True`. Only a 307 or 308 the client follows
+  with the same request takes the target's answer. A request answered 4xx did not
+  write, so a permit that ends after a 401 or 429 is a refusal.
+- A cancel before the whole answer was read is a lost write. The last look before
+  the headers leave refuses a write after a lost answer too.
+- After the call returned, a task the adapter left behind may read and never
+  writes with that guard, before or after the permit's end.
+- A `DONE` with no write seen by the guard is logged, no more (X's client does
+  not pass here yet; the simulators are logged too).
+- A copy with words is taken only for a stored message on an account that is not
+  closed. The copy's hold takes the account's row for share first. The module
+  check's deletion proof and row-security row now store the message first
+  (`testing/deletion.py`, `testing/check.py`). Neither the starter nor the
+  Mastodon example has code that writes a copy.
+- A column named twice is refused.
+- The migration is conversations `0050_keep_copy.sql`. On this branch 0046 to
+  0049 are missing, so the gate for consecutive migration numbers
+  (`test_module_tables_are_owned_secured_and_linked_downwards`) fails until the
+  branches are joined.
+- No shipped example sends in several steps with a POST that only prepares.
+- `kazsocial_keep_copy(table, columns)` (conversations 0050): both triggers. The
   runtime role may not call it. The network starter and the Mastodon example
   make the call in their 0001 (nothing is installed anywhere). The check accepts
   the call where it asks for a trigger in the text.
@@ -54,18 +73,24 @@ not tied to one call by any new code.
   `delivers_nothing`: parts of a file with the same bytes, a status asked again,
   a platform that answers an error with status 200. A retry with a platform's
   idempotency key after a lost answer is refused too.
-- A token renewal sent without the flag counts as a write. An answered one makes
-  a later failure that is not a 4xx unknown.
-- A 3xx answered write counts as written, also a 307 before a refused target.
-- A task the adapter starts is held to the call's rules until the permit ends,
-  so unrelated work it does in those seconds is held too.
-- Not stopped: another HTTP client; a send by GET; a repeat whose body or URL
-  differs; a background retry after the permit ended; an adapter that reads a
-  lost answer or a 200 error as success.
+- A token renewal sent without the flag counts as a write: an answered one means
+  the call can no longer be refused.
+- A long-lived task first started inside a send can never write. It is told to
+  start outside a send.
+- Not stopped: another HTTP client; a send through a module's own queue or
+  worker; a send by GET; a repeat whose body or URL differs; an adapter that
+  reads a lost answer or a 200 error as success.
 - X through XDK is not wired. Its transport must ask the guard when it is.
-- Copies: nothing clears a copy when a message is edited or its retention time
-  passes. A person's deletion does not clear a copy keyed by an id of an edit.
-  Triggers written by hand cover content only. Bluesky keeps no copy.
+- `CredentialsRefused` marks the sign-in only after the journal's row, so a crash
+  between them leaves it unmarked.
+- The Mastodon example lacks `ACTION_METHODS`, and `_fetch` returns its own page
+  instead of `FetchResult`: it does not pass the module check's binding. Its
+  journal test here calls the adapter directly and proves neither.
+- Copies: only of received messages, so none of the organisation's own posts.
+  Nothing clears a copy when a message is edited or its retention time passes. A
+  person's deletion does not clear a copy keyed by an id of an edit. Triggers
+  written by hand cover content only. Bluesky keeps no copy. An id the core
+  stored as `unreadable:` has no SQL form, so a copy goes under the stored id.
 - Deadlocks left, which Postgres ends: a module's update of a copy without
   `kazsocial_copy_hold` (row, then lock), and a module's transaction that writes
   copies of several messages in another order than the core's. The guide says
@@ -76,8 +101,8 @@ not tied to one call by any new code.
 - Write copies at read committed. A stricter isolation can miss a deletion it
   waited for. A unique index on a cleared column that takes no NULL stops an
   erasure; the guide says not to make one.
-- `testing/network.py` was changed (another builder's area): without it the text
-  rule refuses a module that only calls the function.
+- `testing/` was changed (another builder's area): the text rule accepts the one
+  call, and the proof stores messages before copies.
 
 ## Tests changed
 
@@ -86,3 +111,10 @@ puts them into a copy for the tests that plant a fault in them: five in
 `test_module_template.py` and `_wharf` in `test_round6b_check.py`.
 `_NOTE_PACKAGES` in `test_schema_postgres.py` names the new triggers, so its two
 note tests now run the function, the concurrency one included.
+
+Second review: `test_deletion_proof.py`'s made database accepts the insert of a
+stored message. In `test_round9_guard.py` an upload before a refused create is
+now marked `delivers_nothing`, a left-behind task is refused instead of let
+through, and the database tests store their messages first. The note tests of
+`test_schema_postgres.py` store message 42, and `apply_sql` there has a time
+limit.

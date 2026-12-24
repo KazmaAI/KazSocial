@@ -699,6 +699,19 @@ def _clone(
     )
 
 
+def _message(
+    run: Callable[[str], str], tenant: str, account: str, external: str,
+) -> None:
+    """The stored message a copy is of: ``kazsocial_keep_copy`` takes no other."""
+    run(
+        "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+        "external_id, visibility, occurred_at, received_at) values "
+        f"({_sql(str(uuid.uuid4()))}, {_sql(tenant)}, {_sql(account)}, 'check', 'check', "
+        f"{_sql(external)}, 'public', now() - interval '1 hour', now()) "
+        "on conflict (tenant_id, account_id, external_id) do nothing;"
+    )
+
+
 def _tombstone(
     run: Callable[[str], str], row_id: str, tenant: str, account: str, external: str,
     subject: str = "content", kind: str = "suspended",
@@ -886,6 +899,8 @@ def _prove_table(
         return _unwritten(module, table, (words,), types)
     probe, control, other_word = words
     extra = [f"external_id = {_sql(external)}"] if "external_id" in names else []
+    for made in (external, control_external):
+        _message(run, tenant, account, made)
     if extra and not _assign(run, table, target_id, extra):
         return note(
             "external_id_refused",
@@ -970,6 +985,7 @@ def _prove_table(
         f"{_sql('other-' + other_account)}, 'other', now() from conv_accounts "
         f"where id = {_sql(account)};"
     )
+    _message(run, tenant, other_account, subject)
     other = {"id": other_id, "account_id": other_account, **probe}
     if "external_id" in names:
         other["external_id"] = subject
@@ -1016,11 +1032,12 @@ def _prove_table(
                 f"{module.id}: a constraint, not the deletion, refused text in {table}.{column}",
             )
     if "external_id" in names:
-        rehearsal = str(uuid.uuid4())
+        rehearsal, rehearsed = str(uuid.uuid4()), _made_id("reh", width)
+        _message(run, tenant, account, rehearsed)
         try:
             _insert_copy(run, table, control_id, {
                 "id": rehearsal,
-                "external_id": _made_id("reh", width),
+                "external_id": rehearsed,
                 **probe,
             })
         except RuntimeError:
@@ -1100,6 +1117,7 @@ def _prove_table(
     if "external_id" not in names:
         return ""
     fresh, fresh_id = _made_id("del", width), str(uuid.uuid4())
+    _message(run, tenant, account, fresh)
     try:
         _insert_copy(run, table, control_id, {"id": fresh_id, "external_id": fresh, **probe})
     except RuntimeError:
@@ -1146,6 +1164,7 @@ def _first_insert(
 
     def shaped() -> tuple[str, str, dict[str, str]]:
         row_id, external = str(uuid.uuid4()), _made_id("new", width)
+        _message(run, tenant, account, external)
         row = {"id": row_id, "external_id": external, **probe}
         return row_id, external, {**_fresh_unique(run, table, row), **row}
 

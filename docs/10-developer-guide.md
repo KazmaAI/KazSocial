@@ -1419,13 +1419,23 @@ gets no copy either, also when they have come back. It names only the columns yo
 so name every column that holds words. Call it once per table, after the table
 is created. Before a later migration renames or drops that table or one of
 those columns, drop the trigger `kazsocial_copy_<table>` from
-`conv_network_deletions` and from the table, then call it again. It does not
+`conv_network_deletions` and from the table, then call it again. Where that name
+would pass 63 bytes it is `kazsocial_copy_` and the md5 of `schema.table`. It does not
 clear a copy when a message is edited or its retention time passes. The
 network starter's `0001_notes.sql` shows it. Writing the triggers by hand,
 as below, stays allowed.
 
-A write of a copy takes the message's and its author's locks until its
-transaction ends. Write copies one message to a transaction, at the default
+**Store the message first.** A copy with words is taken only for a message
+already stored, on an account that is not closed; otherwise the write is
+refused. Without the stored message no erasure would find the copy. So copies
+are written after intake has stored the message, and a module that needs one
+before that must do without. An id the core had to replace (longer than 1,024
+bytes, or one the database cannot hold, stored as `unreadable:` and a hash) is
+not the id the network sent: copy under the id the stored message has, not the
+network's.
+
+A write of a copy takes a share lock on the account's row and the message's and
+its author's locks until its transaction ends. Write copies one message to a transaction, at the default
 read committed isolation: a stricter one reads a state from before the
 deletion it waited for. Before you change a stored copy, run
 `select kazsocial_copy_hold(tenant_id, account_id, external_id)` first in the
@@ -1597,34 +1607,47 @@ permit runs, that client refuses, before anything leaves:
 
 - any request once the permit has ended, by the real clock;
 - any further request that can write after one got no definite answer (a
-  timeout, a connection lost after sending, a 5xx);
+  timeout, a connection lost or a cancel before the whole answer was read, a
+  5xx);
 - a request that can write, identical to one already answered with success
-  (2xx or 303) in this call. Identical means the method, URL and body, a
-  `Bearer`, `Bot`, `Basic` or `token` credential, and the headers that name an
+  (2xx) or a redirect in this call. Identical means the method, URL and body,
+  a `Bearer`, `Bot`, `Basic` or `token` credential, and the headers that name an
   operation or a part (`Content-Range`, `Upload-Offset`, `SOAPAction`,
   `X-Amz-Target`, `X-HTTP-Method-Override`). After a 4xx the same request may
   go again, so renewing an expired token and repeating works.
 
 A request can write unless its method is GET, HEAD or OPTIONS. A POST that
-posts, sends and changes nothing anyone sees, such as a token renewal or a
-status query, says so with `OutboundRequest(..., delivers_nothing=True)`. It
-is then held to the permit only. Set it on every part of an upload, on a
-status question and on a token renewal that is not a GET, and when a platform
-answers an error with status 200. Without it a second identical request is
-refused (two parts of a file may hold the same bytes), a lost answer stops the
-rest of the call, and an answered success makes a later failure unknown. Never
-set it on a request that delivers.
+posts, sends and changes nothing anyone sees, such as an upload, another
+preparation, a token renewal or a status query, says so with
+`OutboundRequest(..., delivers_nothing=True)`. It is then held to the permit
+only. Set it on every part of an upload, on every step that only prepares the
+send, and when a platform answers an error with status 200. Without it a second
+identical request is refused (two parts of a file may hold the same bytes), a
+lost answer stops the rest of the call, and an answered success means the call
+can no longer be refused. Never set it on a request that delivers.
 
 The refusal is `RefusedBeforeEffect` when no request that can write may have
-done anything (none left, or each got a 4xx), and `DeliveryUnknown` otherwise. Let it pass. If you catch it and report success,
-the core does not believe you: the call is recorded as refused or unknown.
-After a write with no answer, a refusal you report or raise is recorded as
-unknown too, so that nothing is sent twice. The same holds once a write was
-answered with success, unless the last request that can write was refused with
-a 4xx: an upload that succeeds and a post that is then refused stays a
-refusal; a post that succeeds and a read that then fails does not. A task you start inside the call
-is held to the same rules until the call has returned and the permit has
-ended.
+done anything (none left, or each got a 4xx), and `DeliveryUnknown` otherwise.
+Let it pass. If you catch it and report success, the core does not believe you:
+the call is recorded as refused or unknown. After a write with no answer, a
+refusal you report or raise is recorded as unknown too, so that nothing is sent
+twice.
+
+**Once any request that can write was answered with success, nothing is a
+refusal.** Return `DONE`, or the result is recorded as unknown, also when a
+later request got a 4xx. A redirect answer (301, 302, 303, 307, 308) counts as
+such a success: the platform may have written before pointing elsewhere. Only
+when the client itself follows a 307 or 308 with the same request and the
+target refuses it with a 4xx is it a refusal.
+
+**After the call, nothing is written.** A task you start inside a send keeps the
+send's guard. Once the send has returned it may read, and every request of it
+that can write is refused, also while the permit still runs. Start a long-lived
+task, such as a token renewal loop, outside a send.
+
+**A send leaves in the call itself.** Do not hand it to a queue or a worker of
+your own: the core cannot see what that sends, or when. A call reported `DONE`
+with no write through `config["http"]` is only logged.
 
 **What the core cannot stop.** A request made with any other client, or with
 `config["http"]` outside the permitted call. A send by GET. A repeat whose
