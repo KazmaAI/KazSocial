@@ -18,7 +18,7 @@ import pytest
 from kazsocial.kernel.base import Adapter, Port
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.loader import find_builtin
-from kazsocial.kernel.options import Area, Option, Status
+from kazsocial.options.model import Area, Option, Status
 from kazsocial.options import gates as option_gates
 
 ROOT = Path(__file__).resolve().parents[1]
