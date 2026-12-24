@@ -161,20 +161,22 @@ class Governor:
         if isinstance(proposed, ProposedAction):
             require_action(self._registries, proposed.action)
         found = await self.check_stop_all(ctx, proposed)
+        # A floor that wants a person, crisis watch and a careful subject ask
+        # for one and end nothing: the checks after them still run, and the
+        # approval step looks for the yes they need.
+        watch = None
         if found is None:
             found = await self.check_network_floors(ctx, proposed)
+            if found is not None and found.outcome is Outcome.ASK:
+                watch, found = found, None
         if found is None:
             found = await self.check_circuit(ctx, proposed, use, asked_by=asked_by)
         if found is None:
             found = await self.check_feature(ctx, proposed)
-        # Crisis watch and a careful subject ask for a person and end nothing:
-        # the checks after them still run, and the approval step looks for the
-        # yes they need.
-        watch = None
         if found is None:
             found = await self.check_quota(ctx, proposed)
             if found is not None and found.outcome is Outcome.ASK:
-                watch, found = found, None
+                watch, found = watch or found, None
         if found is None:
             found = await self.check_subject(ctx, proposed)
             if found is not None and found.outcome is Outcome.ASK:
@@ -225,7 +227,9 @@ class Governor:
             if found is None:
                 continue
             if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
-                watched = watched or found.step in (CheckStep.QUOTA, CheckStep.SUBJECT)
+                watched = watched or found.step in (
+                    CheckStep.NETWORK_FLOOR, CheckStep.QUOTA, CheckStep.SUBJECT,
+                )
                 continue
             return found
         if request_id is None:
@@ -391,7 +395,8 @@ class Governor:
         the registry. A missing id, an unknown id or a duplicate refuses. A
         network that declares no floors is refused, the same as the check.
         A floor declared by a module that owns no network, such as the shared
-        opt-out, may be answered as well.
+        opt-out, may be answered as well. A floor that needs a person answers
+        ASK; any refusal among the verdicts wins over it.
         """
         try:
             account = await self._people.get_account(ctx, proposed.account_id)
@@ -412,6 +417,7 @@ class Governor:
             if problem is not None:
                 en, ar = _FLOOR_GAP[problem]
                 return self._deny(ctx, proposed, None, CheckStep.NETWORK_FLOOR, en, ar)
+            asks = []
             for verdict in verdicts:
                 if floor_verdict_problem(verdict) is not None:
                     return self._deny(
@@ -420,9 +426,19 @@ class Governor:
                     )
                 if verdict.allowed is True:
                     continue
+                if verdict.needs_person:
+                    asks.append(verdict)
+                    continue
                 return self._decision(
                     ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR, verdict.reason,
                     (verdict.floor_id,),
+                )
+            if asks:
+                return self._decision(
+                    ctx, proposed, None, Outcome.ASK, CheckStep.NETWORK_FLOOR,
+                    asks[0].reason
+                    or _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."),
+                    tuple(item.floor_id for item in asks),
                 )
         except Exception as exc:
             refused = self._deny if isinstance(exc, SettingRefused) and not could_not_tell(exc) \

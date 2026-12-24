@@ -331,9 +331,12 @@ def test_a_reply_waiting_on_cleared_words_ends_and_staff_are_told(ready) -> None
         world = await private._asking_world(ready, "public-reply", "r8-limit-waiting")
         await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
         waiting = await private._run_of(world)
-        await _age(ready, "conv_interactions", world.account_id)
-        await world.store.clear_content_older_than(world.ctx, "x.network", timedelta(days=30))
-        await private._approve_and_resume(world)
+
+        async def age_and_clear(world) -> None:
+            await _age(ready, "conv_interactions", world.account_id)
+            await world.store.clear_content_older_than(world.ctx, "x.network", timedelta(days=30))
+
+        await private._approve_and_resume(world, age_and_clear)
         assert world.sender.sent == []
         told = await private._told(world, waiting.id)
         assert len(told) == 1 and "longer than its platform allows" in told[0], told

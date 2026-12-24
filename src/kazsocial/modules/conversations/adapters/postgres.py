@@ -6,7 +6,7 @@ The conv_* tables of this module, under row-level security; psycopg, imported in
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -78,8 +78,21 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
+        *, withdrawn: bool = False,
     ) -> bool:
-        return await store_sql.require_sign_in(self, ctx, account_id, connected_at)
+        return await store_sql.require_sign_in(
+            self, ctx, account_id, connected_at, withdrawn=withdrawn)
+
+    async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
+        return await store_sql.erase_account(self, ctx, account_id)
+
+    async def erase_due(self, ctx: Context) -> int:
+        return await store_sql.erase_due(self, ctx)
+
+    async def clear_content_older_than(
+        self, ctx: Context, network: str, age: timedelta,
+    ) -> int:
+        return await store_sql.clear_content_older_than(self, ctx, network, age)
 
     async def set_webhook_address(
         self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,

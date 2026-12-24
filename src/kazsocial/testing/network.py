@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 
 from kazsocial.kernel.diagnostics import note, with_module
+from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.kernel.sql import module_sql
 from kazsocial.modules.conversations.ports import (
@@ -158,6 +159,7 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
         out.append(note("is_not_an_interaction_kind",
             f"{module.id}: private kind {kind} is not an interaction kind"))
     out.extend(_intake_problems(module))
+    out.extend(_limit_problems(module))
     out.extend(_uuid_problems(module, installed))
     from kazsocial.testing.binding import network_runtime_problems
 
@@ -265,6 +267,19 @@ def _interval_problems(module: ModuleInfo) -> list[str]:
         except PollIntervalError:
             return [note("poll_interval",
                      f"{module.id}: POLL_INTERVAL_S is not a number of seconds from 0 to 86400")]
+    return []
+
+
+def _limit_problems(module: ModuleInfo) -> list[str]:
+    """``CONTENT_MAX_AGE``, when an adapter declares one, is a positive timedelta."""
+    from kazsocial.modules.runtime.services.registry import content_max_age
+
+    for cls in adapter_subclasses(module, NetworkPort):
+        try:
+            content_max_age(cls)
+        except ConfigError:
+            return [note("content_max_age",
+                     f"{module.id}: CONTENT_MAX_AGE is not a positive timedelta")]
     return []
 
 

@@ -11,7 +11,7 @@ import secrets
 import json
 import logging
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from uuid import UUID
 
 from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
@@ -348,17 +348,41 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
     return await _db(adapter).transaction(ctx, work)
 
 
-async def require_sign_in(adapter, ctx, account_id, connected_at: datetime) -> bool:
+_SIGN_IN_REFUSED = (
+    "The platform refused the sign-in of this account. "
+    "Sign in again: its messages and replies wait.",
+    "رفضت المنصة تسجيل دخول هذا الحساب. سجّل الدخول من جديد: رسائله وردوده تنتظر.",
+)
+_CONSENT_WITHDRAWN = (
+    "The owner withdrew consent. The account is disconnected and what its "
+    "people wrote is erased.",
+    "سحب المالك موافقته. فُصل الحساب ويُمحى ما كتبه أصحابه.",
+)
+
+
+async def require_sign_in(
+    adapter, ctx, account_id, connected_at: datetime, *, withdrawn: bool = False,
+) -> bool:
     async def work(session):
         # Only the sign-in that was refused: a later one stands.
-        row = await session.fetch_one(
-            "update conv_accounts set status = 'needs_reauth' "
-            "where tenant_id = %s and id = %s and status = 'connected' "
-            "and connected_at <= %s returning id",
-            (ctx.tenant_id, account_id, connected_at),
-        )
+        if withdrawn:
+            row = await session.fetch_one(
+                "update conv_accounts set status = 'disconnected', erase_due_at = now() "
+                "where tenant_id = %s and id = %s and status <> 'disconnected' "
+                "and connected_at <= %s returning id",
+                (ctx.tenant_id, account_id, connected_at),
+            )
+        else:
+            row = await session.fetch_one(
+                "update conv_accounts set status = 'needs_reauth' "
+                "where tenant_id = %s and id = %s and status = 'connected' "
+                "and connected_at <= %s returning id",
+                (ctx.tenant_id, account_id, connected_at),
+            )
         if row is None:
             return False
+        status = AccountStatus.DISCONNECTED if withdrawn else AccountStatus.NEEDS_REAUTH
+        said = _CONSENT_WITHDRAWN if withdrawn else _SIGN_IN_REFUSED
         await session.execute(
             "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
             (
@@ -366,17 +390,150 @@ async def require_sign_in(adapter, ctx, account_id, connected_at: datetime) -> b
                 "connected_account", str(account_id),
                 json.dumps({
                     "account_id": str(account_id),
-                    "status": AccountStatus.NEEDS_REAUTH.value,
-                    "reason_en": "The platform refused the sign-in of this account. "
-                                 "Sign in again: its messages and replies wait.",
-                    "reason_ar": "رفضت المنصة تسجيل دخول هذا الحساب. "
-                                 "سجّل الدخول من جديد: رسائله وردوده تنتظر.",
+                    "status": status.value,
+                    "reason_en": said[0],
+                    "reason_ar": said[1],
                 }, ensure_ascii=False),
             ),
         )
         return True
 
-    return await _db(adapter).transaction(ctx, work)
+    changed = await _db(adapter).transaction(ctx, work)
+    if changed and withdrawn:
+        try:
+            await _finish_erasing(adapter, ctx, account_id)
+        except Exception as exc:  # recorded: the scheduled run finishes it
+            logger.warning("An account is not erased yet: %s", type(exc).__name__)
+    return changed
+
+
+#: People or messages erased in one transaction.
+_ERASE_BATCH = 100
+
+
+async def erase_account(adapter, ctx, account_id) -> int:
+    async def work(session):
+        return await session.fetch_one(
+            "update conv_accounts set erase_due_at = now() "
+            "where tenant_id = %s and id = %s returning id",
+            (ctx.tenant_id, account_id),
+        )
+
+    if await _db(adapter).transaction(ctx, work) is None:
+        raise _missing("account")
+    return await _finish_erasing(adapter, ctx, account_id)
+
+
+async def erase_due(adapter, ctx) -> int:
+    async def work(session):
+        rows = await session.fetch_all(
+            "select id from conv_accounts where tenant_id = %s and erase_due_at is not null "
+            "order by erase_due_at, id",
+            (ctx.tenant_id,),
+        )
+        return [row["id"] for row in rows]
+
+    done, failed = 0, None
+    for account_id in await _db(adapter).transaction(ctx, work):
+        try:
+            done += await _finish_erasing(adapter, ctx, account_id)
+        except Exception as exc:  # one account never holds up the others
+            failed = exc
+    if failed is not None:
+        raise failed
+    return done
+
+
+async def _finish_erasing(adapter, ctx, account_id) -> int:
+    """Batch after batch, until nothing stored by ``erase_due_at`` holds anything."""
+    total = 0
+    while True:
+        done = await _db(adapter).transaction(
+            ctx, lambda session: _erase_batch(session, ctx, account_id))
+        if done is None:
+            return total
+        total += done
+
+
+async def _erase_batch(session, ctx, account_id) -> int | None:
+    """One batch: people first, then messages left. None when the account is done.
+
+    A person goes as one the network reported deleted, so the row that keeps a
+    request to stop, or a block, stays as it does then.
+    """
+    due = await session.fetch_value(
+        "select erase_due_at from conv_accounts where tenant_id = %s and id = %s for share",
+        (ctx.tenant_id, account_id),
+    )
+    if due is None:
+        return None
+    people = await session.fetch_all(
+        "select p.external_user_id from conv_people p "
+        "where p.tenant_id = %s and p.account_id = %s and p.created_at <= %s "
+        "and p.external_user_id <> '' and left(p.external_user_id, 5) <> 'gone:' "
+        # One already erased, with nothing since, is not erased again.
+        "and (p.deleted_on_network_at is null or exists ("
+        "select 1 from conv_interactions i where i.tenant_id = p.tenant_id "
+        "and i.person_id = p.id and i.deleted_on_network_at is null)) and not exists ("
+        "select 1 from conv_network_deletions d where d.tenant_id = p.tenant_id "
+        "and d.account_id = p.account_id and d.external_id = p.external_user_id "
+        "and d.subject = 'person' and d.kind = 'deleted' and d.network_at >= %s) "
+        "order by p.external_user_id limit %s",
+        (ctx.tenant_id, account_id, due, due, _ERASE_BATCH),
+    )
+    if people:
+        found = tuple(
+            PlatformEvent(
+                effect=EventEffect.DELETES_PERSON, external_id="", occurred_at=due,
+                external_user_id=str(row["external_user_id"]),
+            )
+            for row in people
+        )
+        await _hold_ids(session, ctx, account_id, _held_by(found))
+        await _delete_people(session, ctx, account_id, found)
+        return len(found)
+    messages = [
+        str(row["external_id"]) for row in await session.fetch_all(
+            "select external_id from conv_interactions "
+            "where tenant_id = %s and account_id = %s and created_at <= %s "
+            "and deleted_on_network_at is null order by external_id limit %s",
+            (ctx.tenant_id, account_id, due, _ERASE_BATCH),
+        )
+    ]
+    if messages:
+        await _hold_ids(session, ctx, account_id, messages, deleted=messages)
+        for external in messages:
+            await _tombstone(session, ctx, account_id, external, due)
+        # An older tombstone for the id changes nothing: the row is marked too,
+        # so that no batch finds it again.
+        await session.execute(
+            "update conv_interactions set text = '', deleted_on_network_at = %s "
+            "where tenant_id = %s and account_id = %s and external_id = any(%s) "
+            "and deleted_on_network_at is null",
+            (due, ctx.tenant_id, account_id, messages),
+        )
+        return len(messages)
+    await session.execute(
+        "update conv_accounts set erase_due_at = null "
+        "where tenant_id = %s and id = %s and erase_due_at = %s",
+        (ctx.tenant_id, account_id, due),
+    )
+    return None
+
+
+async def clear_content_older_than(adapter, ctx, network: str, age: timedelta) -> int:
+    total = 0
+    while True:
+        async def work(session):
+            return int(await session.fetch_value(
+                "select kazsocial_clear_old_content(%s, %s, %s::interval, %s)",
+                (ctx.tenant_id, network, f"{age.total_seconds()} seconds", _ERASE_BATCH),
+            ) or 0)
+
+        done = await _db(adapter).transaction(ctx, work)
+        total += done
+        if done < _ERASE_BATCH:
+            return total
 
 
 async def get_account(adapter, ctx, account_id: ConnectedAccountId) -> ConnectedAccount:

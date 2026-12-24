@@ -23,7 +23,8 @@ from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazsocial.kernel.errors import (
-    ConfigError, ContentGone, CredentialsRefused, DeliveryNotStarted, DeliveryUnknown, KillSwitchEngaged,
+    ConfigError, ConsentWithdrawn, ContentGone, CredentialsRefused, DeliveryNotStarted,
+    DeliveryUnknown, KillSwitchEngaged,
     NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazsocial.kernel.fence import FenceSource, FencedText
@@ -1472,7 +1473,7 @@ class FlowService:
         marked unsent first, so a stop on the way still ends with cards going out.
         """
         if self._governor is None or decision.step not in (
-            CheckStep.QUOTA, CheckStep.SUBJECT, CheckStep.APPROVAL,
+            CheckStep.NETWORK_FLOOR, CheckStep.QUOTA, CheckStep.SUBJECT, CheckStep.APPROVAL,
         ):
             return False
         state = await self._waiting(ctx, waiting)
@@ -2537,7 +2538,7 @@ class FlowService:
         """
         _require_bound_permit(permit, record)
         interaction, draft, version = record.interaction, record.draft, record.version
-        closed = await self._final_gate(ctx, record)
+        closed = await self._final_gate(ctx, record, approval_request_id)
         post_key = _delivery_key(interaction)
         if closed:
             return (
@@ -2856,6 +2857,7 @@ class FlowService:
                     # The sign-in the send was made with, read before it.
                     await self._conversations.require_sign_in(
                         ctx, interaction.account_id, record.account.connected_at,
+                        withdrawn=isinstance(signed_out[0], ConsentWithdrawn),
                     )
                 raise _SignInNeeded()
             if suspended["value"]:
@@ -2945,14 +2947,17 @@ class FlowService:
 
         return str(await database.transaction(ctx, work) or "")
 
-    async def _final_gate(self, ctx, record: SendRecord) -> str | None:
+    async def _final_gate(
+        self, ctx, record: SendRecord, approval_request_id=None,
+    ) -> str | None:
         """The last check before a network call. None means the send may proceed.
 
         Every path through ``_deliver`` uses this, including recovery after a
         claim. The interaction is read again first: it may have been deleted on
         its network since the record was built. The feature, the person's
         opt-out and restriction, and the network floors are read again. A floor
-        grants only when it is a real ``FloorVerdict`` and ``allowed is True``.
+        grants only when it is a real ``FloorVerdict`` and ``allowed is True``,
+        or it wants a person and a person approved this send's request.
         """
         # Raised, not returned as a refusal: the work waits for the organisation.
         await self._require_active(ctx)
@@ -2977,7 +2982,7 @@ class FlowService:
             closed = await self._person_closed(ctx, person_id)
             if closed:
                 return _PRIVATE_REFUSAL.get(closed, _CLOSED_PERSON)
-        if await self._floors_closed(ctx, record):
+        if await self._floors_closed(ctx, record, approval_request_id):
             return "A network floor refuses this. قاعدة الشبكة ترفض هذا."
         return None
 
@@ -3013,7 +3018,9 @@ class FlowService:
             raise CouldNotTell("the switches")
         return decision is None
 
-    async def _floors_closed(self, ctx, record: SendRecord) -> bool:
+    async def _floors_closed(
+        self, ctx, record: SendRecord, approval_request_id=None,
+    ) -> bool:
         """True when the adapter's floors do not all grant this send."""
         try:
             adapter = self._adapter_for(str(record.account.network))
@@ -3029,7 +3036,14 @@ class FlowService:
             if declared is None or floor_gap(declared, verdicts, self._registries) is not None:
                 return True
             for verdict in verdicts:
-                if floor_verdict_problem(verdict) is not None or verdict.allowed is not True:
+                if floor_verdict_problem(verdict) is not None:
+                    return True
+                if verdict.allowed is True:
+                    continue
+                if not (
+                    verdict.needs_person and approval_request_id is not None
+                    and await self._governor._a_person_approved(ctx, approval_request_id)
+                ):
                     return True
         except Exception as exc:
             if not is_answer(exc):
@@ -3058,8 +3072,11 @@ class FlowService:
             return
         try:
             found = await reconcile(ctx, account.id, stored.id)
-        except CredentialsRefused:
-            await self._conversations.require_sign_in(ctx, account.id, account.connected_at)
+        except CredentialsRefused as exc:
+            await self._conversations.require_sign_in(
+                ctx, account.id, account.connected_at,
+                withdrawn=isinstance(exc, ConsentWithdrawn),
+            )
             return
         except Exception:
             return

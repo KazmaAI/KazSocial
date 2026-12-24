@@ -428,9 +428,14 @@ async def _floor_fact_problems(
     kinds = sorted(interaction_kinds(module)) or ["conversations.mention"]
 
     async def allowed(proposed: object) -> set[str] | None:
+        """What each floor grants, as two marks: passes, and at most waits for a person."""
         try:
             verdicts = await adapter.check(ctx, proposed)  # type: ignore[attr-defined]
-            return {str(item.floor_id) for item in verdicts if item.allowed}
+            return (
+                {str(item.floor_id) for item in verdicts if item.allowed}
+                | {f"{item.floor_id}|open" for item in verdicts
+                   if item.allowed or getattr(item, "needs_person", False) is True}
+            )
         except Exception:  # noqa: BLE001 - the governor denies what it cannot read
             return None
 
@@ -452,7 +457,7 @@ async def _floor_fact_problems(
                 if missing is None:
                     continue
                 read = passing if refused is None else passing - refused
-                ignored.update((floor_id, fact) for floor_id in read & missing)
+                ignored.update((mark.split("|")[0], fact) for mark in read & missing)
     for floor_id, fact in sorted(ignored):
         out.append(coded(
             "floor_ignores_a_missing_fact",
