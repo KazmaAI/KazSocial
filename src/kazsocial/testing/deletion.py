@@ -97,6 +97,8 @@ class _Type:
     length: int | None = None
     #: The database computes it. The proof reads it and never writes it.
     generated: bool = False
+    #: A generated column's expression, on one line.
+    expression: str = ""
 
     @property
     def holds_words(self) -> bool:
@@ -115,7 +117,11 @@ def _types(
         "select a.attname || '|' || l.typtype::text || '|' || l.typname || '|' || "
         "(f.typcategory = 'A' and f.typelem <> 0)::text || '|' || "
         "coalesce(nullif(a.atttypmod, -1), nullif(t.typtypmod, -1), -1)::text || '|' || "
-        "(a.attgenerated <> '' or a.attidentity = 'a')::text "
+        "(a.attgenerated <> '' or a.attidentity = 'a')::text || '|' || "
+        # Last, because an expression can hold the separator.
+        "case when a.attgenerated <> '' then coalesce((select "
+        "translate(pg_get_expr(x.adbin, x.adrelid), E'\\n\\r', '  ') from pg_attrdef x "
+        "where x.adrelid = a.attrelid and x.adnum = a.attnum), '') else '' end "
         "from pg_attribute a "
         "join pg_class c on c.oid = a.attrelid "
         "join pg_namespace n on n.oid = c.relnamespace "
@@ -129,18 +135,20 @@ def _types(
         "and a.attnum > 0 and not a.attisdropped order by a.attnum;"
     )
     for line in run(query).splitlines():
-        parts = line.strip().split("|")
+        parts = line.strip().split("|", 6)
         if len(parts) < 2 or parts[0] not in found:
             continue
         known = found[parts[0]]
         base, array, length, generated = known.base, known.array, None, False
-        if len(parts) == 6:
+        expression = ""
+        if len(parts) == 7:
             base, array = parts[2], parts[3] in {"t", "true"}
             typmod = int(parts[4])
             if base in {"varchar", "bpchar"} and typmod > 4:
                 length = typmod - 4
             generated = parts[5] in {"t", "true"}
-        found[parts[0]] = _Type(base, array, parts[1] == "e", length, generated)
+            expression = parts[6]
+        found[parts[0]] = _Type(base, array, parts[1] == "e", length, generated, expression)
     return found
 
 
@@ -222,30 +230,20 @@ def _domain_checks(run: Callable[[str], str], table: str) -> list[str]:
     return found
 
 
-def _sources(
-    run: Callable[[str], str], table: str, names: Sequence[str],
-) -> dict[str, tuple[str, ...]]:
+def _sources(types: Mapping[str, _Type]) -> dict[str, tuple[str, ...]]:
     """Generated column -> the columns its expression names.
 
     A word of the expression that is also a column name counts, so the answer
     can name too many columns and never too few.
     """
-    query = (
-        "select a.attname || '|' || translate(pg_get_expr(d.adbin, d.adrelid), E'\\n\\r', '  ') "
-        "from pg_attribute a "
-        "join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum "
-        "join pg_class r on r.oid = a.attrelid "
-        "join pg_namespace n on n.oid = r.relnamespace "
-        f"where n.nspname = 'public' and r.relname = '{table}' and a.attgenerated <> '';"
-    )
     found: dict[str, tuple[str, ...]] = {}
-    for line in run(query).splitlines():
-        name, bar, expression = line.strip().partition("|")
-        if not bar:
+    for name, kind in types.items():
+        if not kind.expression:
             continue
         # A string and a one-word cast are not columns.
-        words = set(_WORD.findall(re.sub(r"::\w+", " ", re.sub(_LITERAL, " ", expression))))
-        found[name] = tuple(other for other in names if other != name and other in words)
+        words = set(_WORD.findall(
+            re.sub(r"::\w+", " ", re.sub(_LITERAL, " ", kind.expression))))
+        found[name] = tuple(other for other in types if other != name and other in words)
     return found
 
 
@@ -531,7 +529,7 @@ def _content_columns(
         and name not in closed and name not in forms
     ]
     # A generated column computed only from what holds no words is not a copy.
-    sources = _sources(run, table, [name for name, _udt in columns])
+    sources = _sources(types)
     worded = {name for name, _udt in columns if types[name].holds_words} - closed - forms
     names = [name for name in names if name not in sources or worded & set(sources[name])]
     if "body" in names:
@@ -904,7 +902,7 @@ def _prove_table(
             ]
         empty = [column for column in wrong if types[column].generated]
         if written and empty == wrong:
-            return _left_empty(module, table, empty[0], _sources(run, table, sorted(names)))
+            return _left_empty(module, table, empty[0], _sources(types))
         wrong = [column for column in wrong if not types[column].generated]
         return _unwritten(module, table, wrong or list(probe) or columns, types)
     overrides = {"id": control_id, **control}
@@ -1021,10 +1019,11 @@ def _prove_table(
                     f"{module.id}: an insert failed before a tombstone")
         # The rehearsal row holds the probe. Left there, a unique column would
         # refuse the next insert, and the last write, instead of the deletion.
-        try:
-            run(f"delete from {table} where id = {_sql(rehearsal)};")
-        except RuntimeError:
-            pass  # The module keeps its rows. The proof goes on beside this one.
+        if set(probe) & _unique_columns(run, table):
+            try:
+                run(f"delete from {table} where id = {_sql(rehearsal)};")
+            except RuntimeError:
+                pass  # The module keeps its rows. The proof goes on beside this one.
         inserted = str(uuid.uuid4())
         try:
             _insert_copy(run, table, control_id, {
