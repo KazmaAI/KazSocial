@@ -259,6 +259,7 @@ def _interaction(row: dict) -> Interaction:
         in_reply_to_external_id=row["in_reply_to_external_id"],
         deleted_on_network_at=row["deleted_on_network_at"],
         edited_at=row["edited_at"], revision=int(row["revision"]),
+        unreadable=bool(row["unreadable"]),
     )
 
 
@@ -343,6 +344,37 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             ),
         )
         return ConnectedAccountId(row["id"])
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def require_sign_in(adapter, ctx, account_id, connected_at: datetime) -> bool:
+    async def work(session):
+        # Only the sign-in that was refused: a later one stands.
+        row = await session.fetch_one(
+            "update conv_accounts set status = 'needs_reauth' "
+            "where tenant_id = %s and id = %s and status = 'connected' "
+            "and connected_at <= %s returning id",
+            (ctx.tenant_id, account_id, connected_at),
+        )
+        if row is None:
+            return False
+        await session.execute(
+            "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+            (
+                ctx.tenant_id, new_id(), "conversations.account_status_changed",
+                "connected_account", str(account_id),
+                json.dumps({
+                    "account_id": str(account_id),
+                    "status": AccountStatus.NEEDS_REAUTH.value,
+                    "reason_en": "The platform refused the sign-in of this account. "
+                                 "Sign in again: its messages and replies wait.",
+                    "reason_ar": "رفضت المنصة تسجيل دخول هذا الحساب. "
+                                 "سجّل الدخول من جديد: رسائله وردوده تنتظر.",
+                }, ensure_ascii=False),
+            ),
+        )
+        return True
 
     return await _db(adapter).transaction(ctx, work)
 
@@ -885,9 +917,13 @@ async def _asked_to_stop(session, ctx, account_id, reports, words, private_kinds
     for report in reports:
         if not isinstance(report.text, str):
             continue
+        # A private message may open with the account's handle too.
         if (
             report.visibility is not Visibility.PUBLIC or report.kind in private_kinds
-        ) and is_opt_out_request(report.text, words):
+        ) and any(
+            is_opt_out_request(said, words)
+            for said in (report.text, without_leading_mentions(report.text))
+        ):
             asked.append(report)
             continue
         if report.visibility is Visibility.PRIVATE:
@@ -997,7 +1033,7 @@ async def _supersede(session, ctx, interaction_id) -> None:
 async def _stored_message(session, ctx, account_id, external_id: str):
     return await session.fetch_one(
         "select id, text, text_digest, kind, visibility, edited_at, person_id, deleted_on_network_at, "
-        "received_at, consent_record_id from conv_interactions "
+        "received_at, consent_record_id, unreadable from conv_interactions "
         "where tenant_id = %s and account_id = %s and external_id = %s for update",
         (ctx.tenant_id, account_id, external_id),
     )
@@ -1050,6 +1086,16 @@ async def _withdraw(session, ctx, interaction_id, edited_at) -> None:
     )
 
 
+_UNREADABLE = "the message cannot be read"
+
+
+async def _mark_unreadable(session, ctx, interaction_id) -> None:
+    await session.execute(
+        "update conv_interactions set unreadable = true where tenant_id = %s and id = %s",
+        (ctx.tenant_id, interaction_id),
+    )
+
+
 def _newer_edit(row, edited_at) -> bool:
     """Whether this edit changes a message that is still there."""
     return row["deleted_on_network_at"] is None and (
@@ -1077,7 +1123,12 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
         logger.warning("An edit of another kind or visibility kept no words.")
         await _withdraw(session, ctx, found, item.edited_at)
         return found
-    if not bad and _same_words(row, item.text):
+    if item.unreadable:
+        await _withdraw(session, ctx, found, item.edited_at)
+        await _mark_unreadable(session, ctx, found)
+        return found
+    # An unreadable message has no words to be the same as: it is read now.
+    if not bad and not row["unreadable"] and _same_words(row, item.text):
         await session.execute(
             "update conv_interactions set edited_at = %s where tenant_id = %s and id = %s",
             (item.edited_at, ctx.tenant_id, found),
@@ -1096,7 +1147,7 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
     await session.execute(
         "update conv_interactions set text = %s, text_expires_at = %s, language = %s, "
         "edited_at = %s, revision = revision + 1, source_erased_at = null, "
-        "text_digest = %s where tenant_id = %s and id = %s",
+        "unreadable = false, text_digest = %s where tenant_id = %s and id = %s",
         (text, expires, item.language, item.edited_at, _word_digest(text),
          ctx.tenant_id, found),
     )
@@ -1127,10 +1178,23 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
     return found
 
 
+def _edit_ids(reports) -> list[str]:
+    """Each edit among *reports*: its own id and its message's, held together."""
+    return [
+        _identifier(value)[0] for report in reports if report.edited_at is not None
+        for value in (report.external_id, report.edit_external_id) if value
+    ]
+
+
 async def _retract(session, ctx, account_id, report) -> None:
     """An edit that is not taken in: the old words go, and their answer with them."""
     external = _identifier(report.external_id)[0]
     await _hold_ids(session, ctx, account_id, (external,))
+    if await _stored_message(session, ctx, account_id, external) is not None:
+        await _note_edit_id(
+            session, ctx, account_id, external, report.edit_external_id,
+            lambda author: author == _identifier(report.external_user_id)[0],
+        )
     row = await _stored_message(session, ctx, account_id, external)
     edited_at = _time(report.edited_at)
     if row is None or edited_at is None or not _newer_edit(row, edited_at):
@@ -1142,6 +1206,10 @@ async def _retract(session, ctx, account_id, report) -> None:
     if author is not None and author != _identifier(report.external_user_id)[0]:
         return
     text, bad = _message(report.text)
+    if report.unreadable:
+        await _withdraw(session, ctx, row["id"], edited_at)
+        await _mark_unreadable(session, ctx, row["id"])
+        return
     if (
         not bad and text and report.kind == row["kind"]
         and getattr(report.visibility, "value", None) == row["visibility"]
@@ -1164,7 +1232,7 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         if network is None:
             raise _missing("account")
         now = datetime.now(timezone.utc)
-        await _hold_ids(session, ctx, account_id, (), shared=_answered(reports))
+        await _hold_ids(session, ctx, account_id, _edit_ids(reports), shared=_answered(reports))
 
         def author(report):
             return _identifier(report.external_user_id)[0]
@@ -1392,7 +1460,7 @@ def _check_interaction(registries, account_id, account_network: str, item: Inter
     )
 
 
-async def _hold_ids(session, ctx, account_id, external_ids, shared=()) -> None:
+async def _hold_ids(session, ctx, account_id, external_ids, shared=(), deleted=()) -> None:
     """One writer at a time for each message id, until this transaction ends.
 
     A deletion and its message may arrive on two workers. Without this, each
@@ -1400,8 +1468,17 @@ async def _hold_ids(session, ctx, account_id, external_ids, shared=()) -> None:
     one order, before any row is written. A name in *shared* only is held
     together with the other writers that share it: batches with the same
     people go on side by side, and a deletion of one of them waits for them.
+    *deleted* are the ids a deletion names: the messages they stand for, as the
+    ids of their edits, are looked up first, to be in that order too.
     """
     alone = set(external_ids)
+    named = list(deleted)
+    while named:
+        named = [
+            found for found in await _messages_of(session, ctx, account_id, named)
+            if found not in alone
+        ]
+        alone.update(named)
     for external in sorted(alone | set(shared)):
         lock = "pg_advisory_xact_lock" if external in alone else "pg_advisory_xact_lock_shared"
         await session.execute(
@@ -1410,27 +1487,83 @@ async def _hold_ids(session, ctx, account_id, external_ids, shared=()) -> None:
         )
 
 
+async def _messages_of(session, ctx, account_id, edit_ids) -> list[str]:
+    """The messages that any of *edit_ids* stands for, in one order."""
+    rows = await session.fetch_all(
+        "select distinct external_id from conv_edit_ids where tenant_id = %s "
+        "and account_id = %s and edit_external_id = any(%s)",
+        (ctx.tenant_id, account_id, list(edit_ids)),
+    )
+    return sorted(str(row["external_id"]) for row in rows)
+
+
 async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | None) -> int:
     """Record one content deletion; how many stored messages it cleared now.
 
     The database's triggers clear the words and close what quotes them. The
-    time is the platform's, never later than the database's clock.
+    time is the platform's, never later than the database's clock. The id of an
+    edit stands for the message it changed. Each id is taken once: a sender who
+    chooses ids can make two edits name each other.
     """
-    touched = await session.fetch_value(
-        "select count(*) from conv_interactions where tenant_id = %s and account_id = %s "
-        "and external_id = %s and deleted_on_network_at is null",
-        (ctx.tenant_id, account_id, external_id),
+    seen, waiting, cleared = {external_id}, [external_id], 0
+    while waiting:
+        current = waiting.pop(0)
+        if current != external_id:
+            # A first report of that message may be coming in just now.
+            await _hold_ids(session, ctx, account_id, (current,))
+        cleared += int(await session.fetch_value(
+            "select count(*) from conv_interactions where tenant_id = %s and account_id = %s "
+            "and external_id = %s and deleted_on_network_at is null",
+            (ctx.tenant_id, account_id, current),
+        ) or 0)
+        await session.execute(
+            "insert into conv_network_deletions "
+            "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
+            "values (%s, %s, %s, %s, 'content', 'deleted', least(%s::timestamptz, now())) "
+            "on conflict (tenant_id, account_id, external_id, subject) do update "
+            "set kind = 'deleted' where conv_network_deletions.kind <> 'deleted'",
+            (new_id(), ctx.tenant_id, account_id, current,
+             _time(at) or datetime.now(timezone.utc)),
+        )
+        for found in await _messages_of(session, ctx, account_id, (current,)):
+            if found not in seen:
+                seen.add(found)
+                waiting.append(found)
+    return cleared
+
+
+async def _note_edit_id(session, ctx, account_id, report_id, edit_id, is_author) -> None:
+    """Remember the id of an edit of *report_id*, and apply a deletion of it
+    that arrived first.
+
+    *is_author* says whether the stored message's person made the edit: another
+    person's edit gives them no id to delete the message by.
+    """
+    external = _identifier(report_id)[0]
+    edit = _identifier(edit_id or "")[0]
+    if not external or not edit or edit == external:
+        return
+    author = await session.fetch_value(
+        "select p.external_user_id from conv_interactions i join conv_people p "
+        "on p.tenant_id = i.tenant_id and p.id = i.person_id "
+        "where i.tenant_id = %s and i.account_id = %s and i.external_id = %s",
+        (ctx.tenant_id, account_id, external),
     )
+    if author is not None and not is_author(str(author)):
+        return
     await session.execute(
-        "insert into conv_network_deletions "
-        "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
-        "values (%s, %s, %s, %s, 'content', 'deleted', least(%s::timestamptz, now())) "
-        "on conflict (tenant_id, account_id, external_id, subject) do update "
-        "set kind = 'deleted' where conv_network_deletions.kind <> 'deleted'",
-        (new_id(), ctx.tenant_id, account_id, external_id,
-         _time(at) or datetime.now(timezone.utc)),
+        "insert into conv_edit_ids (tenant_id, account_id, edit_external_id, external_id) "
+        "values (%s, %s, %s, %s) "
+        "on conflict (tenant_id, account_id, edit_external_id, external_id) do nothing",
+        (ctx.tenant_id, account_id, edit, external),
     )
-    return int(touched or 0)
+    at = await session.fetch_value(
+        "select network_at from conv_network_deletions where tenant_id = %s "
+        "and account_id = %s and external_id = %s and subject = 'content'",
+        (ctx.tenant_id, account_id, edit),
+    )
+    if at is not None:
+        await _tombstone(session, ctx, account_id, external, at)
 
 
 async def _delete_reported(session, ctx, account_id, events) -> list[str]:
@@ -1485,6 +1618,14 @@ async def _report_undelivered(session, ctx, account_id, events) -> None:
 def _person_key(external_user_id: str) -> str:
     """The name a person is held under, apart from every message id."""
     return f"person:{external_user_id}"
+
+
+def _deleted_by(events) -> list[str]:
+    """The ids the reported deletions name."""
+    return [
+        _identifier(event.external_id)[0] for event in events
+        if event.effect is EventEffect.DELETES
+    ]
 
 
 def _held_by(events) -> list[str]:
@@ -1635,7 +1776,8 @@ async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ..
         )
         if network is None:
             raise _missing("account")
-        await _hold_ids(session, ctx, account_id, _held_by(events))
+        await _hold_ids(
+            session, ctx, account_id, _held_by(events), deleted=_deleted_by(events))
         await _delete_reported(session, ctx, account_id, events)
         await _delete_people(session, ctx, account_id, events)
         await _report_undelivered(session, ctx, account_id, events)
@@ -1649,7 +1791,7 @@ async def mark_content_deleted(adapter, ctx, account_id, external_id: str, at: d
     external_id = _identifier(external_id)[0]
 
     async def work(session):
-        await _hold_ids(session, ctx, account_id, (external_id,))
+        await _hold_ids(session, ctx, account_id, (external_id,), deleted=(external_id,))
         return await _tombstone(session, ctx, account_id, external_id, at)
 
     return await _db(adapter).transaction(ctx, work)
@@ -1709,6 +1851,7 @@ async def advance_intake(
     adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
     events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
+    edit_ids=None,
 ):
     """Store the events, people, threads, interactions, pending work and cursor.
 
@@ -1719,6 +1862,8 @@ async def advance_intake(
     fixed order (external id), so two workers holding the same batch in
     another order cannot deadlock.
     """
+
+    edit_ids = edit_ids or {}
 
     async def work(session):
         account = await session.fetch_one(
@@ -1731,7 +1876,10 @@ async def advance_intake(
         account_network = str(account["network"])
         # The same transaction that writes rechecks the account and its module
         # and option, under the account's lock: a removal that commits first wins.
-        if str(account["status"]) != AccountStatus.CONNECTED.value:
+        # One that needs signing in is still delivered to; its work waits.
+        if str(account["status"]) not in (
+            AccountStatus.CONNECTED.value, AccountStatus.NEEDS_REAUTH.value,
+        ):
             raise PolicyRefused(
                 "The account is not connected. الحساب غير متصل.",
                 policy_id="runtime.intake",
@@ -1754,10 +1902,14 @@ async def advance_intake(
         await _hold_ids(session, ctx, cursor.account_id, (
             *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
+            *(
+                _identifier(edit_ids[item.id])[0] for item in interactions
+                if item.id in edit_ids
+            ),
         ), shared=[
             *(_person_key(_identifier(person.external_user_id)[0]) for person in people),
             *_answered(interactions),
-        ])
+        ], deleted=_deleted_by(events))
         await _delete_reported(session, ctx, cursor.account_id, events)
         await _delete_people(session, ctx, cursor.account_id, events)
         await _report_undelivered(session, ctx, cursor.account_id, events)
@@ -1837,7 +1989,17 @@ async def advance_intake(
                     item.conversation_id, item.conversation_id,
                 ),
             )
+            if item.unreadable:
+                item = replace(item, text="", language=None)
             if item.edited_at is not None:
+                editor = external_of.get(item.person_id) or next(
+                    (external_of.get(old) for old, new in person_ids.items()
+                     if new == item.person_id), None,
+                )
+                await _note_edit_id(
+                    session, ctx, item.account_id, item.external_id, edit_ids.get(item.id),
+                    lambda author: author == editor,
+                )
                 edited = await _apply_edit(
                     session, ctx, item, bad, tokens.get(item.id), immediate,
                 )
@@ -1855,15 +2017,16 @@ async def advance_intake(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
                 "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
                 "text, consent_record_id, text_expires_at, language, in_reply_to_external_id, "
-                "edited_at, text_digest) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "edited_at, text_digest, unreadable) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                "%s) "
                 "on conflict (tenant_id, account_id, external_id) do nothing",
                 (
                     item.id, ctx.tenant_id, item.account_id, str(item.network), item.kind,
                     item.external_id, item.visibility.value, item.occurred_at, item.received_at,
                     item.person_id, item.conversation_id, text, item.consent_record_id,
                     expires, item.language, item.in_reply_to_external_id, item.edited_at,
-                    _word_digest(text),
+                    _word_digest(text), item.unreadable,
                 ),
             )
             row = await session.fetch_one(
@@ -1878,6 +2041,9 @@ async def advance_intake(
             # An unreadable item is on record and nothing is drafted from it;
             # nor from one the network deleted before it arrived.
             status, reason = ("failed", "unreadable_item") if bad else ("pending", "")
+            if item.unreadable:
+                # Nothing to answer: no flow runs and no model is given it.
+                status, reason = "cancelled", _UNREADABLE
             if row["deleted_on_network_at"] is not None:
                 status, reason = "cancelled", "the content was deleted on its network"
             elif not bad and item.id in tokens and _same_message(row, item):

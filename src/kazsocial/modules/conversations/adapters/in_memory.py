@@ -62,6 +62,11 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
         self._not_wired()
 
+    async def require_sign_in(
+        self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
+    ) -> bool:
+        self._not_wired()
+
     async def set_webhook_address(
         self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
     ) -> bytes | None:
@@ -260,6 +265,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple = (),
+        edit_ids: dict | None = None,
     ) -> IntakeBatch:
         self._not_wired()
 

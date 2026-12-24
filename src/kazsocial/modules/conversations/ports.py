@@ -495,6 +495,9 @@ class Interaction:
     #: When the person last changed the words, and how many times.
     edited_at: datetime | None = None
     revision: int = 0
+    #: It arrived and cannot be read. Staff see that it came; it has no words,
+    #: no flow runs for it and no model is given it.
+    unreadable: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -902,6 +905,16 @@ class ReceivedInteraction:
     #: Set when this reports that the person edited the message with this
     #: ``external_id``: the time of the edit, with the new words in ``text``.
     edited_at: datetime | None = None
+    #: The id the platform gave the edit itself, where it gives one. A deletion
+    #: that names it clears the message.
+    edit_external_id: str | None = None
+    #: The message arrived and cannot be read, as under end-to-end encryption.
+    #: It carries no words: ``text`` is dropped.
+    unreadable: bool = False
+
+    def __post_init__(self) -> None:
+        if self.unreadable:
+            object.__setattr__(self, "text", "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1047,6 +1060,17 @@ class ConversationStorePort(Port):
         self, ctx: Context, account_id: ConnectedAccountId, status: AccountStatus,
     ) -> None:
         """Record what the network says about the account."""
+
+    @abstractmethod
+    async def require_sign_in(
+        self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
+    ) -> bool:
+        """The platform refused the credentials of the sign-in made at *connected_at*.
+
+        A connected account becomes ``needs_reauth`` and staff are told, once,
+        in the same transaction. A later sign-in is left as it is. True when
+        this call changed it.
+        """
 
     @abstractmethod
     async def set_webhook_address(
@@ -1362,6 +1386,7 @@ class ConversationStorePort(Port):
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
         events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
+        edit_ids: Mapping[InteractionId, str] | None = None,
     ) -> IntakeBatch:
         """Store *events*, *people*, *conversations*, *interactions*, their pending work and *cursor*
         in one transaction.
@@ -1377,6 +1402,8 @@ class ConversationStorePort(Port):
         and the work runs again. One that is not stored is a new message.
         An edit whose kind or visibility differs from the stored message stores
         no word: the old words are cleared and their drafts superseded.
+        *edit_ids* gives, for an interaction, the platform's own id of that edit:
+        a deletion that names it, also an earlier one, deletes the message.
 
         A private message that is an opt-out word (:func:`is_opt_out`, with the
         organisation's words) marks its sender ``never_reply`` in the same
@@ -1385,7 +1412,8 @@ class ConversationStorePort(Port):
         The returned ids are the stored rows. A repeat keeps the row already
         stored, and its id, and does not open new work when that work is
         already claimed or done. The cursor never moves in a transaction
-        that does not store the interactions that read covered. An empty
+        that does not store the interactions that read covered. An account that
+        needs signing in still takes in what the platform delivers. An empty
         batch is allowed: a read that found nothing still covered that range.
         An interaction that names a freshly built person or conversation keeps
         the stored id after the write. A failure at any step stores none of it.

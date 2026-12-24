@@ -648,6 +648,7 @@ store_sql.get_account<decide._with_facts|conv_accounts
 store_sql.get_account<host.account_open|conv_accounts
 store_sql.get_account<host.poll|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
+store_sql.get_account<loop._require_signed_in|conv_accounts
 store_sql.get_account<loop.match|conv_accounts
 store_sql.get_interaction<decide._stored|conv_interactions
 store_sql.get_interaction<decide._stored|kazsocial_read_interaction_text
@@ -777,6 +778,7 @@ store_sql.get_account<decide._with_facts|conv_accounts
 store_sql.get_account<host.account_open|conv_accounts
 store_sql.get_account<host.poll|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
+store_sql.get_account<loop._require_signed_in|conv_accounts
 store_sql.get_account<loop.match|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._resend_cards|conv_drafts
@@ -873,6 +875,7 @@ store_sql.get_account<decide.check_network_floors|conv_accounts
 store_sql.get_account<decide.check_quota|conv_accounts
 store_sql.get_account<decide.check_stop_all|conv_accounts
 store_sql.get_account<decide._with_facts|conv_accounts
+store_sql.get_account<loop._require_signed_in|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._publish_approved|conv_drafts

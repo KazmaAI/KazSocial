@@ -23,8 +23,8 @@ from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazsocial.kernel.errors import (
-    ConfigError, DeliveryNotStarted, DeliveryUnknown, KillSwitchEngaged, NotWired,
-    PolicyRefused, RefusedBeforeEffect, not_wired,
+    ConfigError, CredentialsRefused, DeliveryNotStarted, DeliveryUnknown, KillSwitchEngaged,
+    NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazsocial.kernel.fence import FenceSource, FencedText
 from kazsocial.kernel.i18n import Locale
@@ -32,7 +32,8 @@ from kazsocial.kernel.ids import new_id
 from kazsocial.modules.agent.ports import AgentRequest
 from kazsocial.modules.behaviour.ports import DraftKind
 from kazsocial.modules.conversations.ports import (
-    ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort, Draft, DraftBrief,
+    AccountStatus, ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort,
+    Draft, DraftBrief,
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
     take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
@@ -83,6 +84,11 @@ _NOT_YET = (
 _WAIT_TOO_LONG = (
     "The platform asks to wait longer than a reply may wait. "
     "تطلب المنصة انتظارا أطول مما يجوز أن ينتظره رد."
+)
+#: The journal's detail for a send whose account needs signing in again.
+_SIGNED_OUT = (
+    "could-not-tell: the account needs signing in again, so nothing was sent. It waits. "
+    "يحتاج الحساب إلى تسجيل الدخول من جديد، فلم يُرسل شيء. إنه ينتظر."
 )
 #: The journal's detail for a send quiet hours hold at the handoff.
 _HELD = (
@@ -394,6 +400,22 @@ _REVOKED = {
 }
 
 
+#: An account that needs signing in is looked at again after this long.
+_SIGN_IN_LOOK_S = 60.0
+
+
+class _SignInNeeded(NotYet):
+    """The account needs signing in again. Nothing left, and the reply waits."""
+
+    def __init__(self) -> None:
+        super().__init__(datetime.now(timezone.utc) + timedelta(seconds=_SIGN_IN_LOOK_S))
+        self.safe_message = (
+            "The account needs signing in again. Nothing was sent. "
+            "يحتاج الحساب إلى تسجيل الدخول من جديد. لم يُرسل شيء."
+        )
+        self.args = (self.safe_message,)
+
+
 class _QuietHold(NotYet):
     """Quiet hours hold this. It waits like any "not before", and says why."""
 
@@ -488,6 +510,10 @@ class FlowService:
         await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
 
+    async def _return_reconciliation(self, ctx, effect_id) -> None:
+        """The platform refused the sign-in: that lease was not an attempt."""
+        await flow_sql.return_reconciliation(self._store, ctx, effect_id)
+
     async def _give_up_reconciling(self, ctx, effect_id, account_id, network_id) -> None:
         """No answer within the bound: unknown, and a person must look."""
         await flow_sql.give_up(self._store, ctx, effect_id, account_id, network_id)
@@ -564,6 +590,12 @@ class FlowService:
         ``ConversationStorePort.release_interaction_text``.
         """
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        if getattr(interaction, "unreadable", False):
+            raise PolicyRefused(
+                "This message cannot be read, so nothing is written for it. "
+                "لا يمكن قراءة هذه الرسالة، فلا يُكتب لها شيء.",
+                policy_id="flows.unreadable",
+            )
         self._refuse_closed(await self._closed_person(ctx, interaction))
         if getattr(interaction, "revision", 0):
             # An edit of a message that was already answered gets no second reply.
@@ -953,6 +985,8 @@ class FlowService:
     async def _execute_route(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
     ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
+        # Before anything is decided or claimed: a refusal here would end the work.
+        await self._require_signed_in(ctx, record.interaction.account_id)
         self._refuse_public(record)
         if record.semantics.private:
             self._refuse_private(await self._private_problem(ctx, record))
@@ -964,6 +998,8 @@ class FlowService:
                 requires_approval=record.approval_required or waiting is not None,
                 approval_policy_id=record.approval_policy_id,
             )
+        if decision.outcome is GovernorOutcome.DENY:
+            await self._require_signed_in(ctx, record.interaction.account_id)
         if decision.unread:
             # Not a no: no refused run, no release, no end for a waiting run.
             raise CouldNotTell("what the governor needs")
@@ -2316,6 +2352,7 @@ class FlowService:
         later: list[datetime] = []
         suspended = {"value": False}
         stopped: list[str] = []
+        signed_out: list[CredentialsRefused | None] = []
 
         def nothing_left():
             unread["value"] = True
@@ -2430,6 +2467,11 @@ class FlowService:
             # approval this send needs and the flow that sends it.
             try:
                 changed = await self._changed_meanwhile(ctx, record, permit.decision_id)
+            except _SignInNeeded as exc:
+                signed_out.append(None)
+                await note(PublicationState.FAILED, None, _SIGNED_OUT)
+                unread["value"] = True
+                raise RefusedBeforeEffect(_SIGNED_OUT, reason="could_not_tell") from exc
             except NotYet as exc:
                 # Quiet hours began on the way. It waits, within the same bound.
                 try:
@@ -2475,6 +2517,11 @@ class FlowService:
                     adapter, method, role, ctx, permit, interaction, record.audience,
                     content, self._conversations, target=target,
                 )
+            except CredentialsRefused as exc:
+                signed_out.append(exc)
+                await note(PublicationState.FAILED, None, _SIGNED_OUT)
+                unread["value"] = True
+                raise RefusedBeforeEffect(_SIGNED_OUT, reason="could_not_tell") from exc
             except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
                 await note(
                     PublicationState.FAILED, None, exc.safe_message,
@@ -2524,6 +2571,13 @@ class FlowService:
                 await self._store.release_answer(
                     ctx, interaction.account_id, post_key, result.effect_id,
                 )
+            if signed_out:
+                if signed_out[0] is not None:
+                    # The sign-in the send was made with, read before it.
+                    await self._conversations.require_sign_in(
+                        ctx, interaction.account_id, record.account.connected_at,
+                    )
+                raise _SignInNeeded()
             if suspended["value"]:
                 raise KillSwitchEngaged("suspended")
             if stopped:
@@ -2583,6 +2637,8 @@ class FlowService:
         )
         if found is None:
             return ""
+        # A sign-in refused meanwhile is no change of a setting: the send waits.
+        await self._require_signed_in(ctx, record.interaction.account_id)
         if found.unread:
             raise CouldNotTell("what the governor needs")
         if found.outcome is GovernorOutcome.HOLD and found.not_before is not None:
@@ -2624,6 +2680,7 @@ class FlowService:
         if getattr(fresh, "deleted_on_network_at", None) is not None:
             return "The interaction was deleted on its network. حُذف التفاعل على شبكته."
         if not await self._outward_open(ctx, record):
+            await self._require_signed_in(ctx, record.interaction.account_id)
             return "The action is switched off. الإجراء متوقف."
         if record.semantics.private:
             problem = await self._private_problem(ctx, record)
@@ -2650,6 +2707,12 @@ class FlowService:
     async def _require_active(self, ctx) -> None:
         if not await self._active(ctx):
             raise KillSwitchEngaged("suspended")
+
+    async def _require_signed_in(self, ctx, account_id) -> None:
+        """Raises, so that the work is kept, while the account needs a new sign-in."""
+        account = await self._conversations.get_account(ctx, account_id)
+        if getattr(account, "status", None) is AccountStatus.NEEDS_REAUTH:
+            raise _SignInNeeded()
 
     async def _outward_open(self, ctx, record: SendRecord) -> bool:
         """The feature step again, immediately before the network call."""
@@ -2710,6 +2773,9 @@ class FlowService:
             return
         try:
             found = await reconcile(ctx, account.id, stored.id)
+        except CredentialsRefused:
+            await self._conversations.require_sign_in(ctx, account.id, account.connected_at)
+            return
         except Exception:
             return
         if getattr(found, "effect_id", None) != stored.id:

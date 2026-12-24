@@ -567,6 +567,10 @@ async def _runs_of_effect(session, ctx, effect_id) -> list[dict]:
     )
 
 
+#: A send of an account that needs signing in is asked about after the sign-in.
+_SIGNED_OUT = "kazsocial_needs_sign_in({0}.tenant_id, {0}.account_id)"
+
+
 async def lease_reconciliations(adapter, ctx, *, limit: int = 10) -> list[dict]:
     """The unsettled sends due to be asked about, each leased for its next wait.
 
@@ -593,13 +597,27 @@ async def lease_reconciliations(adapter, ctx, *, limit: int = 10) -> list[dict]:
             "select due.effect_id from flow_reconciliations due "
             "join kazsocial_unresolved_effects(%s) open on open.id = due.effect_id "
             "where due.tenant_id = %s and due.ended_at is null and due.next_at <= now() "
-            "and open.ask_from <= now() order by due.next_at limit %s "
+            "and open.ask_from <= now() and not " + _SIGNED_OUT.format("due")
+            + " order by due.next_at limit %s "
             "for update of due skip locked) "
             "returning effect_id, account_id, attempts",
             (ctx.tenant_id, ctx.tenant_id, ctx.tenant_id, limit),
         )
 
     return await _db(adapter).transaction(ctx, work)
+
+
+async def return_reconciliation(adapter, ctx, effect_id) -> None:
+    """Give back the attempt a lease counted, when nothing could be asked."""
+
+    async def work(session):
+        await session.execute(
+            "update flow_reconciliations set attempts = greatest(attempts - 1, 0) "
+            "where tenant_id = %s and effect_id = %s and ended_at is null",
+            (ctx.tenant_id, effect_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
 
 
 async def next_reconciliation_at(adapter, ctx) -> datetime | None:
@@ -612,7 +630,8 @@ async def next_reconciliation_at(adapter, ctx) -> datetime | None:
             "join flow_answers answer on answer.effect_id = open.id "
             "left join flow_reconciliations asked "
             "on asked.tenant_id = answer.tenant_id and asked.effect_id = open.id "
-            "where answer.tenant_id = %s and asked.ended_at is null",
+            "where answer.tenant_id = %s and asked.ended_at is null and not "
+            + _SIGNED_OUT.format("answer"),
             (ctx.tenant_id, ctx.tenant_id),
         )
 

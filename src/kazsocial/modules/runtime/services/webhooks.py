@@ -137,7 +137,7 @@ async def _receive(host, key, method, query, headers, body) -> NetworkWebhookRep
 async def _challenge(host, ctx, adapter, accounts, query) -> NetworkWebhookReply:
     unread = False
     for account in accounts:
-        if not await host._operational(ctx, account):
+        if not await host._operational(ctx, account, delivery=True):
             continue
         try:
             signing = (None,) if account.webhook_secret_ref is None else (

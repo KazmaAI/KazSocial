@@ -16,7 +16,8 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from kazsocial.kernel.errors import (
-    ConfigError, KillSwitchEngaged, NotWired, PolicyRefused, RefusedBeforeEffect,
+    ConfigError, CredentialsRefused, KillSwitchEngaged, NotWired, PolicyRefused,
+    RefusedBeforeEffect,
 )
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind, require
@@ -60,6 +61,10 @@ _HONOURED = (
 )
 
 
+class _Closed(Exception):
+    """The work's account or module closed after its claim: the work is kept."""
+
+
 class Host:
     """Routes an account to its network adapter and stores what that adapter reports."""
 
@@ -99,11 +104,17 @@ class Host:
             adapter = self._registry.network(str(account.network))
             previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
         cursor = None if previous is None else previous.cursor
-        fetched = await adapter.fetch_new(ctx, account.id, cursor)
+        try:
+            fetched = await adapter.fetch_new(ctx, account.id, cursor)
+        except CredentialsRefused:
+            # Not a failure to try again later: nothing is asked until a new sign-in.
+            async with held:
+                await self.sign_in_needed(ctx, account)
+            return 0
         async with held:
             # Removed or disabled while the fetch was awaited, or not.
             operational = await self._operational(
-                ctx, await self._conversations.get_account(ctx, account.id),
+                ctx, await self._conversations.get_account(ctx, account.id), delivery=True,
             )
             await self._take(
                 ctx, account, adapter, fetched.interactions, operational,
@@ -124,7 +135,7 @@ class Host:
                 "This network does not receive webhooks. هذه الشبكة لا تستقبل خطافات.",
                 policy_id="runtime.intake",
             )
-        operational = await self._operational(ctx, account)
+        operational = await self._operational(ctx, account, delivery=True)
         adapter = self._registry.network(str(account.network))
         if not await self._verified(ctx, account, adapter, headers, body):
             return 0
@@ -175,7 +186,7 @@ class Host:
         if operational and polled is None:
             # Read again: removed or disabled while the webhook was awaited.
             operational = await self._operational(
-                ctx, await self._conversations.get_account(ctx, account.id),
+                ctx, await self._conversations.get_account(ctx, account.id), delivery=True,
             )
         if operational:
             if polled is None:
@@ -195,7 +206,7 @@ class Host:
                 # committed after the check above refuses it there. It still
                 # refuses, after the withdrawals are honoured.
                 if not await self._operational(
-                    ctx, await self._conversations.get_account(ctx, account.id),
+                    ctx, await self._conversations.get_account(ctx, account.id), delivery=True,
                 ):
                     await self._forget(ctx, account, adapter, received)
                 raise
@@ -286,7 +297,11 @@ class Host:
                 policy_id="effects.reconcile",
             )
         adapter = self._registry.network(str(account.network))
-        result = await adapter.reconcile(ctx, account.id, stored.id)
+        try:
+            result = await adapter.reconcile(ctx, account.id, stored.id)
+        except CredentialsRefused:
+            await self.sign_in_needed(ctx, account)
+            raise
         if getattr(result, "effect_id", None) != stored.id:
             raise PolicyRefused(
                 "The check names another effect. الفحص يسمي إجراء آخر.",
@@ -316,12 +331,19 @@ class Host:
             effect_id, account_id = row["effect_id"], row["account_id"]
             try:
                 account = await self._conversations.get_account(ctx, account_id)
+                if str(getattr(account, "status", "")) == "needs_reauth":
+                    # Asked after the new sign-in: nothing was asked, so none is counted.
+                    await self._flows._return_reconciliation(ctx, effect_id)
+                    return False
                 if row["attempts"] <= RECONCILE_ATTEMPTS:
                     try:
                         await asyncio.wait_for(
                             self.settle(ctx, str(account.network), account.id, effect_id),
                             RECONCILE_TIMEOUT_S,
                         )
+                    except CredentialsRefused:
+                        await self._flows._return_reconciliation(ctx, effect_id)
+                        return False
                     except Exception as exc:  # not wired, down or slow: no answer
                         logger.warning("A send could not be reconciled: %s", type(exc).__name__)
                 stored = await self._effects.get(ctx, effect_id)
@@ -351,15 +373,29 @@ class Host:
         config = getattr(self._conversations, "config", None)
         return config.get("database") if isinstance(config, dict) else None
 
-    async def _operational(self, ctx, account) -> bool:
+    async def sign_in_needed(self, ctx, account) -> None:
+        """The platform refused the credentials *account* was read with.
+
+        Call it too around an adapter call of your own that raises
+        ``CredentialsRefused``, with the account as read before the call.
+        """
+        if await self._conversations.require_sign_in(ctx, account.id, account.connected_at):
+            logger.warning("Account %s needs signing in again.", account.id)
+
+    async def _operational(self, ctx, account, *, delivery: bool = False) -> bool:
         """The organisation is active, the account connected, its module and option on.
 
         A missing row is off. ``kept_floors`` does not keep intake running.
+        With *delivery*, an account that needs signing in counts as connected:
+        what a platform delivers is stored, and waits.
         """
         from kazsocial.modules.conversations.ports import AccountStatus
         from kazsocial.modules.profiles.ports import module_of, operation_open
 
-        if getattr(account, "status", None) is not AccountStatus.CONNECTED:
+        status = getattr(account, "status", None)
+        if status is not AccountStatus.CONNECTED and not (
+            delivery and status is AccountStatus.NEEDS_REAUTH
+        ):
             return False
         conversations = self._conversations
         database = self._database()
@@ -513,6 +549,7 @@ class Host:
         people: list[NetworkPerson] = []
         conversations: list[Conversation] = []
         stored = []
+        edit_ids: dict[InteractionId, str] = {}
         for item in received:
             person_id = NetworkPersonId(new_id())
             people.append(NetworkPerson(
@@ -537,8 +574,10 @@ class Host:
                 visibility=item.visibility, occurred_at=item.occurred_at, received_at=now,
                 person_id=person_id, conversation_id=conversation_id, text=item.text,
                 language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
-                edited_at=item.edited_at,
+                edited_at=item.edited_at, unreadable=item.unreadable,
             ))
+            if item.edited_at is not None and item.edit_external_id:
+                edit_ids[stored[-1].id] = item.edit_external_id
         tokens = await self._sealed_tokens(ctx, adapter, zip(received, stored))
         cursor_id = new_id() if previous is None else previous.id
         batch = await self._conversations.advance_intake(ctx, IntakeCursor(
@@ -546,7 +585,8 @@ class Host:
             cursor=cursor, last_polled_at=now,
         ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
             **({"events": tuple(events)} if events else {}),
-            **({"reply_tokens": tokens} if tokens else {}))
+            **({"reply_tokens": tokens} if tokens else {}),
+            **({"edit_ids": edit_ids} if edit_ids else {}))
         if self._wake is not None:
             self._wake(ctx, account.id)
         refused = getattr(batch, "refused", 0)
@@ -692,6 +732,10 @@ class Host:
                     continue
                 await self._conversations.finish_intake_work(ctx, claim)
                 continue
+            except _Closed:
+                await self._settle(hand)
+                await self._give_back(ctx, claim, retry=False)
+                break
             except KillSwitchEngaged:
                 await self._settle(hand)
                 await self._give_back(ctx, claim, retry=False)
@@ -769,7 +813,8 @@ class Host:
             # Suspended since the claim: the work is kept, not finished.
             if not await self.organisation_active(ctx):
                 raise KillSwitchEngaged("suspended")
-            return False
+            # Switched off or signed out, perhaps for a while: not finished.
+            raise _Closed
         lookup = getattr(self._flows, "_runs_for_interaction", None)
         if lookup is not None:
             runs = await lookup(ctx, interaction_id)

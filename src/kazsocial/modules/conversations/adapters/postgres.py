@@ -76,6 +76,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     ) -> None:
         self._not_wired()
 
+    async def require_sign_in(
+        self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
+    ) -> bool:
+        return await store_sql.require_sign_in(self, ctx, account_id, connected_at)
+
     async def set_webhook_address(
         self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
     ) -> bytes | None:
@@ -269,10 +274,12 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
         events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
+        edit_ids: Mapping[InteractionId, str] | None = None,
     ) -> IntakeBatch:
         return await store_sql.advance_intake(
             self, ctx, cursor, interactions, people=people, conversations=conversations,
             events=events, reply_tokens=reply_tokens,
+            edit_ids=edit_ids,
         )
 
     async def claim_intake_work(

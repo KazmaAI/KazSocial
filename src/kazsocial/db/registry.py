@@ -172,6 +172,7 @@ TABLES: dict[str, TableInfo] = {
     "conv_opt_out_reports": _t("conversations", D.CONNECTED_ACCOUNTS),
     "conv_private_kinds": _g("conversations", D.SYSTEM),
     "conv_network_deletions": _t("conversations", D.NETWORK_CONTENT, True),
+    "conv_edit_ids": _t("conversations", D.NETWORK_CONTENT),
     "conv_message_templates": _t("conversations", D.NETWORK_CONTENT),
     "instagram_account_details": _t("instagram", D.CONNECTED_ACCOUNTS),
     "whatsapp_account_details": _t("whatsapp", D.CONNECTED_ACCOUNTS),
