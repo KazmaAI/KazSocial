@@ -6,6 +6,7 @@ A method the path does not call stays on the class and raises NotWired.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import secrets
 import json
@@ -312,20 +313,7 @@ def _publication(row: dict) -> Publication:
 
 async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAccountId:
     async def work(session):
-        """The account's id, and False when an old erasing must be finished first."""
-        # A sign-in newer than a withdrawn one reopens the account, but not
-        # before what was withdrawn is erased: the erasing would take the words
-        # its people write under the new sign-in. The row stays locked until
-        # the save, so no withdrawal is recorded in between.
-        old = await session.fetch_one(
-            "select id, erase_due_at is not null "
-            "and coalesce(withdrawn_connected_at < %s::timestamptz, false) as unfinished "
-            "from conv_accounts where tenant_id = %s and network = %s and external_id = %s "
-            "for update",
-            (account.connected_at, ctx.tenant_id, str(account.network), account.external_id),
-        )
-        if old is not None and old["unfinished"]:
-            return ConnectedAccountId(old["id"]), False
+        """The account's id, and False when an old withdrawal must be finished first."""
         row = await session.fetch_one(
             "insert into conv_accounts (id, tenant_id, workspace_id, network, reply_window, "
             "external_id, handle, display_name, status, connected_at, webhook_secret_ref, "
@@ -334,12 +322,12 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             "on conflict (tenant_id, network, external_id) do update set "
             "handle = excluded.handle, display_name = excluded.display_name, "
             "reply_window = excluded.reply_window, "
-            # A copy read earlier carries no later connection time: it cannot
-            # connect the account again or bring an old secret back.
-            "status = case when excluded.status = 'connected' "
-            "and conv_accounts.status <> 'connected' "
-            "and excluded.connected_at <= conv_accounts.connected_at "
-            "then conv_accounts.status else excluded.status end, "
+            # A copy of an older sign-in never changes the status. One of the
+            # same sign-in cannot connect again, nor reopen a disconnected one.
+            "status = case when excluded.connected_at > conv_accounts.connected_at "
+            "or (excluded.connected_at = conv_accounts.connected_at "
+            "and excluded.status <> 'connected' and conv_accounts.status <> 'disconnected') "
+            "then excluded.status else conv_accounts.status end, "
             "webhook_secret_ref = case when conv_accounts.webhook_secret_ref is null "
             "or excluded.connected_at > conv_accounts.connected_at "
             "then coalesce(excluded.webhook_secret_ref, conv_accounts.webhook_secret_ref) "
@@ -349,6 +337,14 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             "then coalesce(excluded.webhook_challenge_ref, conv_accounts.webhook_challenge_ref) "
             "else conv_accounts.webhook_challenge_ref end, "
             "connected_at = greatest(conv_accounts.connected_at, excluded.connected_at) "
+            # Nothing is saved over a withdrawal not yet acted on, nor a newer
+            # sign-in over words still to be erased. Asked of the row as it is
+            # now, also one another writer made just before this statement.
+            "where not exists (select 1 from conv_platform_facts f "
+            "where f.tenant_id = conv_accounts.tenant_id and f.account_id = conv_accounts.id "
+            "and f.kind = 'consent_withdrawn') "
+            "and not (conv_accounts.erase_due_at is not null and coalesce("
+            "conv_accounts.withdrawn_connected_at < excluded.connected_at, false)) "
             "returning id",
             (
                 account.id, ctx.tenant_id, account.workspace_id, str(account.network),
@@ -357,13 +353,21 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
                 account.webhook_secret_ref, account.webhook_challenge_ref,
             ),
         )
-        return ConnectedAccountId(row["id"]), True
+        if row is not None:
+            return ConnectedAccountId(row["id"]), True
+        row = await session.fetch_one(
+            "select id from conv_accounts "
+            "where tenant_id = %s and network = %s and external_id = %s",
+            (ctx.tenant_id, str(account.network), account.external_id),
+        )
+        return ConnectedAccountId(row["id"]), False
 
     while True:
         account_id, saved = await _db(adapter).transaction(ctx, work)
         if saved:
             return account_id
-        # A failure here fails the sign-in: the account stays disconnected.
+        # A failure here fails the sign-in: the account stays as it is.
+        await _apply_facts(adapter, ctx, account_id)
         await _finish_erasing(adapter, ctx, account_id)
 
 
@@ -383,48 +387,40 @@ async def require_sign_in(
     adapter, ctx, account_id, connected_at: datetime, *, withdrawn: bool = False,
     erase: bool = True,
 ) -> bool:
-    async def work(session):
-        # Only the sign-in that was refused: a later one stands.
-        if withdrawn:
-            # Whatever the status is by now. Once for each sign-in: the mark
-            # keeps the account disconnected until a newer one (0045).
-            row = await session.fetch_one(
-                "update conv_accounts set status = 'disconnected', erase_due_at = now(), "
-                "withdrawn_connected_at = %s "
-                "where tenant_id = %s and id = %s and connected_at <= %s "
-                "and (withdrawn_connected_at is null "
-                "or withdrawn_connected_at < connected_at) returning id",
-                (connected_at, ctx.tenant_id, account_id, connected_at),
-            )
-        else:
+    if not withdrawn:
+        async def work(session):
+            # Only the sign-in that was refused: a later one stands.
             row = await session.fetch_one(
                 "update conv_accounts set status = 'needs_reauth' "
                 "where tenant_id = %s and id = %s and status = 'connected' "
                 "and connected_at <= %s returning id",
                 (ctx.tenant_id, account_id, connected_at),
             )
-        if row is None:
-            return False
-        status = AccountStatus.DISCONNECTED if withdrawn else AccountStatus.NEEDS_REAUTH
-        said = _CONSENT_WITHDRAWN if withdrawn else _SIGN_IN_REFUSED
-        await session.execute(
-            "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
-            (
-                ctx.tenant_id, new_id(), "conversations.account_status_changed",
-                "connected_account", str(account_id),
-                json.dumps({
-                    "account_id": str(account_id),
-                    "status": status.value,
-                    "reason_en": said[0],
-                    "reason_ar": said[1],
-                }, ensure_ascii=False),
-            ),
-        )
-        return True
+            if row is None:
+                return False
+            await _status_event(
+                session, ctx, account_id, AccountStatus.NEEDS_REAUTH, _SIGN_IN_REFUSED)
+            return True
 
-    changed = await _db(adapter).transaction(ctx, work)
-    # Also when this call recorded nothing: one that only recorded may be first.
-    if withdrawn and erase:
+        return await _db(adapter).transaction(ctx, work)
+
+    async def record(session):
+        await session.execute(
+            "insert into conv_platform_facts (id, tenant_id, account_id, kind, connected_at) "
+            "values (%s, %s, %s, 'consent_withdrawn', %s) " + _FACT_AGAIN,
+            (new_id(), ctx.tenant_id, account_id, connected_at),
+        )
+
+    # Kept first: from here the scheduled upkeep acts on it, whatever stops this.
+    await _db(adapter).transaction(ctx, record)
+    try:
+        changed = await _disconnect(adapter, ctx, account_id, connected_at)
+    except Exception as exc:
+        logger.warning("A withdrawal is not acted on yet: %s", type(exc).__name__)
+        return False
+    # Also when this call changed nothing: one that only disconnected may have
+    # been first.
+    if erase:
         try:
             await _finish_erasing(adapter, ctx, account_id)
         except Exception as exc:  # recorded: the scheduled run finishes it
@@ -432,14 +428,101 @@ async def require_sign_in(
     return changed
 
 
+#: One row for each thing to act on. A withdrawal keeps the newest sign-in.
+_FACT_AGAIN = (
+    "on conflict (tenant_id, account_id, kind, external_id) do update set "
+    "connected_at = greatest(conv_platform_facts.connected_at, excluded.connected_at)"
+)
+
+
+async def _status_event(session, ctx, account_id, status, said) -> None:
+    await session.execute(
+        "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+        (
+            ctx.tenant_id, new_id(), "conversations.account_status_changed",
+            "connected_account", str(account_id),
+            json.dumps({
+                "account_id": str(account_id),
+                "status": status.value,
+                "reason_en": said[0],
+                "reason_ar": said[1],
+            }, ensure_ascii=False),
+        ),
+    )
+
+
+async def _lock_account(session, ctx, account_id) -> None:
+    """One writer at a time: waits for every intake and every other eraser.
+
+    Taken before the time is read, so what was stored before it is older. It
+    lets a row that names the account be added meanwhile.
+    """
+    await session.execute(
+        "select 1 from conv_accounts where tenant_id = %s and id = %s for no key update",
+        (ctx.tenant_id, account_id),
+    )
+
+
+async def _disconnect(adapter, ctx, account_id, connected_at: datetime) -> bool:
+    """Act on a withdrawal of one sign-in, and drop its row. False when nothing changed."""
+
+    async def work(session):
+        await _lock_account(session, ctx, account_id)
+        # Whatever the status is by now. Once for each sign-in: the mark keeps
+        # the account disconnected until a newer one (0045).
+        row = await session.fetch_one(
+            "update conv_accounts set status = 'disconnected', "
+            "erase_due_at = clock_timestamp(), withdrawn_connected_at = %s "
+            "where tenant_id = %s and id = %s and connected_at <= %s "
+            "and (withdrawn_connected_at is null "
+            "or withdrawn_connected_at < connected_at) returning id",
+            (connected_at, ctx.tenant_id, account_id, connected_at),
+        )
+        await session.execute(
+            "delete from conv_platform_facts where tenant_id = %s and account_id = %s "
+            "and kind = 'consent_withdrawn' and connected_at <= %s",
+            (ctx.tenant_id, account_id, connected_at),
+        )
+        if row is None:
+            return False
+        await _status_event(
+            session, ctx, account_id, AccountStatus.DISCONNECTED, _CONSENT_WITHDRAWN)
+        return True
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def _apply_facts(adapter, ctx, account_id) -> None:
+    """Act on what a platform said of this account and nobody has finished."""
+
+    async def work(session):
+        return await session.fetch_all(
+            "select kind, external_id, connected_at from conv_platform_facts "
+            "where tenant_id = %s and account_id = %s order by kind, created_at, id",
+            (ctx.tenant_id, account_id),
+        )
+
+    for fact in await _db(adapter).transaction(ctx, work):
+        if fact["kind"] == "consent_withdrawn":
+            await _disconnect(adapter, ctx, account_id, fact["connected_at"])
+        else:
+            await mark_content_deleted(
+                adapter, ctx, account_id, str(fact["external_id"]), datetime.now(timezone.utc))
+
+
 #: People or messages erased in one transaction.
 _ERASE_BATCH = 100
+#: The longest one account has of a scheduled run before the next has its turn.
+_ERASE_TURN_S = 10.0
+#: Where each organisation's last scheduled run started.
+_ERASE_TURNS: dict[object, int] = {}
 
 
 async def erase_account(adapter, ctx, account_id) -> int:
     async def work(session):
+        await _lock_account(session, ctx, account_id)
         return await session.fetch_one(
-            "update conv_accounts set erase_due_at = now() "
+            "update conv_accounts set erase_due_at = clock_timestamp() "
             "where tenant_id = %s and id = %s returning id",
             (ctx.tenant_id, account_id),
         )
@@ -452,16 +535,36 @@ async def erase_account(adapter, ctx, account_id) -> int:
 async def erase_due(adapter, ctx) -> int:
     async def work(session):
         rows = await session.fetch_all(
-            "select id from conv_accounts where tenant_id = %s and erase_due_at is not null "
-            "order by erase_due_at, id",
+            "select a.id from conv_accounts a where a.tenant_id = %s "
+            "and (a.erase_due_at is not null or exists (select 1 from conv_platform_facts f "
+            "where f.tenant_id = a.tenant_id and f.account_id = a.id)) order by a.id",
             (ctx.tenant_id,),
         )
         return [row["id"] for row in rows]
 
-    done, failed = 0, None
-    for account_id in await _db(adapter).transaction(ctx, work):
+    async def turn(account_id) -> int:
+        failed = None
         try:
-            done += await _finish_erasing(adapter, ctx, account_id)
+            await _apply_facts(adapter, ctx, account_id)
+        except Exception as exc:  # what is owed to be erased is erased all the same
+            failed = exc
+        done = await _finish_erasing(adapter, ctx, account_id)
+        if failed is not None:
+            raise failed
+        return done
+
+    due = await _db(adapter).transaction(ctx, work)
+    if not due:
+        return 0
+    # Another account first each run, and each for a bounded time: one that
+    # hangs does not keep the others waiting, also when the run is cut short.
+    first = _ERASE_TURNS.get(ctx.tenant_id, 0)
+    _ERASE_TURNS[ctx.tenant_id] = first + 1
+    start = first % len(due)
+    done, failed = 0, None
+    for account_id in due[start:] + due[:start]:
+        try:
+            done += await asyncio.wait_for(turn(account_id), _ERASE_TURN_S)
         except Exception as exc:  # one account never holds up the others
             failed = exc
     if failed is not None:
@@ -471,23 +574,28 @@ async def erase_due(adapter, ctx) -> int:
 
 async def _finish_erasing(adapter, ctx, account_id) -> int:
     """Batch after batch, until nothing stored by ``erase_due_at`` holds anything."""
-    total = 0
+    total, before = 0, None
     while True:
-        done = await _db(adapter).transaction(
+        taken = await _db(adapter).transaction(
             ctx, lambda session: _erase_batch(session, ctx, account_id))
-        if done is None:
+        if taken is None:
             return total
-        total += done
+        if taken == before:
+            raise ConfigError("An erasure made no progress. المحو لا يتقدم.")
+        total, before = total + len(taken), taken
 
 
-async def _erase_batch(session, ctx, account_id) -> int | None:
+async def _erase_batch(session, ctx, account_id) -> tuple[str, ...] | None:
     """One batch: people first, then messages left. None when the account is done.
+
+    Returns the ids it took, as they are stored.
 
     A person goes as one the network reported deleted, so the row that keeps a
     request to stop, or a block, stays as it does then.
     """
     due = await session.fetch_value(
-        "select erase_due_at from conv_accounts where tenant_id = %s and id = %s for share",
+        "select erase_due_at from conv_accounts where tenant_id = %s and id = %s "
+        "for no key update",
         (ctx.tenant_id, account_id),
     )
     if due is None:
@@ -510,13 +618,14 @@ async def _erase_batch(session, ctx, account_id) -> int | None:
         found = tuple(
             PlatformEvent(
                 effect=EventEffect.DELETES_PERSON, external_id="", occurred_at=due,
-                external_user_id=str(row["external_user_id"]),
+                external_user_id=_StoredId(row["external_user_id"]),
             )
             for row in people
         )
-        await _hold_ids(session, ctx, account_id, _held_by(found))
+        named = tuple(str(row["external_user_id"]) for row in people)
+        await _hold_ids(session, ctx, account_id, [_person_key(name) for name in named])
         await _delete_people(session, ctx, account_id, found)
-        return len(found)
+        return tuple(_person_key(name) for name in named)
     # Every message with no content tombstone, also one already marked deleted
     # with its person: a module's copy is cleared by the tombstone for its id.
     messages = [
@@ -543,7 +652,7 @@ async def _erase_batch(session, ctx, account_id) -> int | None:
             "and deleted_on_network_at is null",
             (due, ctx.tenant_id, account_id, messages),
         )
-        return len(messages)
+        return tuple(f"message:{external}" for external in messages)
     # A name no reported deletion can reach, such as one kept under an empty id.
     await session.execute(
         "delete from conv_handles h using conv_people p "
@@ -966,6 +1075,7 @@ async def record_publication(adapter, ctx, publication: Publication) -> Publicat
 
 async def set_publication_state(
     adapter, ctx, publication_id, state: PublicationState, external_id, detail: str,
+    *, withdrawn_since: datetime | None = None, gone_id: str | None = None,
 ) -> None:
     published = datetime.now(timezone.utc) if state is PublicationState.PUBLISHED else None
 
@@ -977,6 +1087,20 @@ async def set_publication_state(
         )
         if count == 0:
             raise _missing("publication")
+        # What the platform said, stored with the note or not at all.
+        for kind, external, since, said in (
+            ("consent_withdrawn", "", withdrawn_since, withdrawn_since is not None),
+            ("message_gone", gone_id, None, gone_id is not None),
+        ):
+            if not said:
+                continue
+            await session.execute(
+                "insert into conv_platform_facts "
+                "(id, tenant_id, account_id, kind, external_id, connected_at) "
+                "select %s, tenant_id, account_id, %s, %s, %s::timestamptz "
+                "from conv_publications where id = %s " + _FACT_AGAIN,
+                (new_id(), kind, external, since, publication_id),
+            )
 
     await _db(adapter).transaction(ctx, work)
 
@@ -1442,7 +1566,15 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         if network is None:
             raise _missing("account")
         now = datetime.now(timezone.utc)
-        await _hold_ids(session, ctx, account_id, _edit_ids(reports), shared=_answered(reports))
+        # The people who wrote are held alone, so that none is moved aside as a
+        # returning person between the look for them and the tag.
+        await _hold_ids(
+            session, ctx, account_id,
+            (*_edit_ids(reports), *(
+                _person_key(_identifier(report.external_user_id)[0]) for report in reports
+            )),
+            shared=_answered(reports),
+        )
 
         def author(report):
             return _identifier(report.external_user_id)[0]
@@ -1608,6 +1740,7 @@ async def intake_cursor(adapter, ctx, account_id, stream: str):
             cursor=row["cursor"],
             last_polled_at=row["last_polled_at"],
             last_error_code=str(row["last_error_code"] or ""),
+            signed_in_at=row["signed_in_at"],
         )
 
     return await _db(adapter).transaction(ctx, work)
@@ -1823,7 +1956,8 @@ async def _meet_edit_ids(session, ctx, account_id, external: str, person_id) -> 
     )
     if not rows:
         return
-    author = await session.fetch_value(
+    # A message with no person has no author to report an edit of it.
+    author = "" if person_id is None else await session.fetch_value(
         "select external_user_id from conv_people where tenant_id = %s and id = %s",
         (ctx.tenant_id, person_id),
     )
@@ -1890,6 +2024,10 @@ async def _report_undelivered(session, ctx, account_id, events) -> None:
         )
 
 
+class _StoredId(str):
+    """A person's id read from storage: used as it is, never cleaned again."""
+
+
 def _person_key(external_user_id: str) -> str:
     """The name a person is held under, apart from every message id."""
     return f"person:{external_user_id}"
@@ -1925,7 +2063,10 @@ async def _delete_people(session, ctx, account_id, events) -> None:
     for event in events:
         if event.effect is not EventEffect.DELETES_PERSON:
             continue
-        external = _identifier(event.external_user_id)[0]
+        external = event.external_user_id
+        external = (
+            str(external) if isinstance(external, _StoredId) else _identifier(external)[0]
+        )
         if not external:
             logger.warning("A %s event named nobody.", event.effect.value)
             continue
@@ -2067,7 +2208,13 @@ async def mark_content_deleted(adapter, ctx, account_id, external_id: str, at: d
 
     async def work(session):
         await _hold_ids(session, ctx, account_id, (external_id,), deleted=(external_id,))
-        return await _tombstone(session, ctx, account_id, external_id, at)
+        cleared = await _tombstone(session, ctx, account_id, external_id, at)
+        await session.execute(
+            "delete from conv_platform_facts where tenant_id = %s and account_id = %s "
+            "and kind = 'message_gone' and external_id = %s",
+            (ctx.tenant_id, account_id, external_id),
+        )
+        return cleared
 
     return await _db(adapter).transaction(ctx, work)
 
@@ -2142,7 +2289,7 @@ async def advance_intake(
 
     async def work(session):
         account = await session.fetch_one(
-            "select network, status from conv_accounts "
+            "select network, status, connected_at from conv_accounts "
             "where tenant_id = %s and id = %s for share",
             (ctx.tenant_id, cursor.account_id),
         )
@@ -2157,6 +2304,15 @@ async def advance_intake(
         ):
             raise PolicyRefused(
                 "The account is not connected. الحساب غير متصل.",
+                policy_id="runtime.intake",
+            )
+        # What was fetched or verified under an older sign-in is not content of
+        # this one. The caller honours what it withdraws.
+        since = cursor.signed_in_at
+        if since is not None and since < account["connected_at"]:
+            raise PolicyRefused(
+                "The account signed in again since this was read. "
+                "سُجّل دخول الحساب من جديد بعد قراءة هذا.",
                 policy_id="runtime.intake",
             )
         from kazsocial.modules.profiles.ports import module_of, operation_open_in
@@ -2189,6 +2345,9 @@ async def advance_intake(
         await _delete_people(session, ctx, cursor.account_id, events)
         await _report_undelivered(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
+        # An empty id names nobody: no person, name or handle is stored for it.
+        nobody = {person.id for person, _bad in cleaned_people if not person.external_user_id}
+        cleaned_people = [pair for pair in cleaned_people if pair[0].id not in nobody]
         # The platform's own time, before a missing one is filled with now.
         seen = {person.id: _time(person.last_seen) for person in people}
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
@@ -2224,6 +2383,8 @@ async def advance_intake(
         external_of = {person.id: person.external_user_id for person, _bad in cleaned_people}
 
         async def person_of(item):
+            if item.person_id in nobody:
+                return None
             return person_ids.get(item.person_id, item.person_id)
 
         await _record_opt_outs(
@@ -2259,7 +2420,8 @@ async def advance_intake(
                 item, bad = replace(item, text=""), True
             item = replace(
                 item,
-                person_id=person_ids.get(item.person_id, item.person_id),
+                person_id=None if item.person_id in nobody else person_ids.get(
+                    item.person_id, item.person_id),
                 conversation_id=conversation_ids.get(
                     item.conversation_id, item.conversation_id,
                 ),
@@ -2339,15 +2501,17 @@ async def advance_intake(
         )
         await session.execute(
             "insert into conv_intake_cursors (id, tenant_id, account_id, stream, cursor, "
-            "last_polled_at, last_error_code, receive_via) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s) "
+            "last_polled_at, last_error_code, receive_via, signed_in_at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, account_id, stream) do update set "
             "cursor = excluded.cursor, last_polled_at = excluded.last_polled_at, "
-            "last_error_code = excluded.last_error_code, receive_via = excluded.receive_via",
+            "last_error_code = excluded.last_error_code, receive_via = excluded.receive_via, "
+            "signed_in_at = excluded.signed_in_at",
             (
                 cursor.id, ctx.tenant_id, cursor.account_id, cursor.stream,
                 None if cursor.cursor is None else _clean(str(cursor.cursor)),
                 cursor.last_polled_at, stored_cursor.last_error_code, cursor.receive_via.value,
+                cursor.signed_in_at,
             ),
         )
         return IntakeBatch(

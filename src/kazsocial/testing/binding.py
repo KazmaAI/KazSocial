@@ -961,12 +961,9 @@ class _Conversations:
     async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
         del ctx, account_id, events
 
-    async def require_sign_in(
-        self, ctx: object, account_id: object, connected_at: object = None,
-        *, withdrawn: bool = False, erase: bool = True,
-    ) -> bool:
+    async def require_sign_in(self, ctx: object, account_id: object, seen: object = None) -> bool:
         """Nothing is stored, so what the adapter raised is what is reported."""
-        del ctx, account_id, connected_at, withdrawn, erase
+        del ctx, account_id, seen
         return False
 
     async def claim_intake_work(

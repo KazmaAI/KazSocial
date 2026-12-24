@@ -265,9 +265,15 @@ class Host:
                 # The write rechecks under the account's lock: a disable that
                 # committed after the check above refuses it there. It still
                 # refuses, after the withdrawals are honoured.
-                if not await self._operational(
-                    ctx, await self._conversations.get_account(ctx, account.id), delivery=True,
-                ):
+                now = await self._conversations.get_account(ctx, account.id)
+                if now.connected_at > account.connected_at:
+                    # Read before a new sign-in: only what is withdrawn counts,
+                    # with no name. A platform is not asked to send it again.
+                    await self._forget(ctx, account, adapter, tuple(
+                        replace(item, handle="", display_name="") for item in received
+                    ))
+                    return sum(self._effect(adapter, item) in _HONOURED for item in received)
+                if not await self._operational(ctx, now, delivery=True):
                     await self._forget(ctx, account, adapter, received)
                 raise
         # Nothing is taken in and no cursor moves, but a withdrawal is still
@@ -650,7 +656,7 @@ class Host:
         cursor_id = new_id() if previous is None else previous.id
         batch = await self._conversations.advance_intake(ctx, IntakeCursor(
             id=cursor_id, account_id=account.id, stream=_STREAM, receive_via=via,
-            cursor=cursor, last_polled_at=now,
+            cursor=cursor, last_polled_at=now, signed_in_at=account.connected_at,
         ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
             **({"events": tuple(events)} if events else {}),
             **({"reply_tokens": tokens} if tokens else {}),

@@ -1472,19 +1472,27 @@ core does the erasing and the holding.
 
 **Withdrawn consent.** Raise `ConsentWithdrawn` only when the platform itself
 says the owner took the consent back. A token that expired, or any answer that
-does not say so, is `CredentialsRefused`, which erases nothing. The erasing is
-recorded in the same transaction that disconnects the account, whatever its
-status was, and a send stores it before anything else it writes: when the
-erasing fails or the process stops, the worker finishes it on its schedule. A
+does not say so, is `CredentialsRefused`, which erases nothing. KazSocial first
+stores what the platform said, for that sign-in, and then disconnects the
+account and erases; what is cut short the worker does on its schedule. A
+`ContentGone` is stored the same way before the words are cleared. When a send
+cannot store either, it ends unknown, not refused; if the database stays away
+through every retry, it is heard again only when the platform says it again. A
 disconnected account takes no new message, though a deletion it still delivers
-is honoured. No save of an older sign-in opens it again. A new sign-in saved
-with a later `connected_at` connects it again, after the erasing still owed is
-finished; while it cannot be finished, that save raises. Every message of the
-account gets a content tombstone, also one already cleared with its person. The account
-of another sign-in, and every other account of the organisation, is not
-touched. `erase_account` by hand erases and leaves the account connected:
-disconnect it first when nothing new may come in. Your own tables follow
+is honoured. No save of an older sign-in opens it again or changes its status.
+A new sign-in saved with a later `connected_at` connects it again, after the
+erasing still owed is finished; while it cannot be finished, that save raises.
+What was fetched or verified under the older sign-in and is stored after the
+new one is refused; its deletions, blocks and requests to stop still count.
+Every message of the account gets a content tombstone, also one already cleared
+with its person. No other account of the organisation is touched.
+`erase_account` by hand erases and leaves the account connected: disconnect it
+first when nothing new may come in. Your own tables follow
 `conv_network_deletions` as for any deletion.
+
+**A message with no author.** An empty `external_user_id` names nobody. The
+message is stored with no person, name or handle, and a request to stop in it
+is recorded against no one. Always report the platform's id of the author.
 
 **A storage limit.** `CONTENT_MAX_AGE` is a positive `timedelta`, or the module
 check and `build_runtime` refuse it. The age is counted from when the message

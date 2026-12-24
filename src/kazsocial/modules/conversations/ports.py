@@ -628,6 +628,9 @@ class IntakeCursor:
     cursor: str | None = None
     last_polled_at: datetime | None = None
     last_error_code: str = ""
+    #: The ``connected_at`` of the sign-in this was read under. ``advance_intake``
+    #: refuses content read under an older sign-in than the account has.
+    signed_in_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1355,9 +1358,16 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState,
-        external_id: str | None, detail: str,
+        external_id: str | None, detail: str, *, withdrawn_since: datetime | None = None,
+        gone_id: str | None = None,
     ) -> None:
-        """Record what happened, and the network's id when it is known."""
+        """Record what happened, and the network's id when it is known.
+
+        *withdrawn_since* and *gone_id* are what the platform said of this send:
+        consent withdrawn for the sign-in connected at that time, or the message
+        with that id gone. Stored in the same transaction, and acted on by
+        ``erase_due`` when nothing else gets to it.
+        """
 
     @abstractmethod
     async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:

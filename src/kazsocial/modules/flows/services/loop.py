@@ -91,10 +91,10 @@ _SIGNED_OUT = (
     "could-not-tell: the account needs signing in again, so nothing was sent. It waits. "
     "يحتاج الحساب إلى تسجيل الدخول من جديد، فلم يُرسل شيء. إنه ينتظر."
 )
-#: The detail of a send refused as withdrawn while that could not be stored.
+#: The detail of a send whose platform answer could not be stored with its note.
 _NOT_STORED = (
-    "The platform withdrew consent and it could not be recorded. The send is asked about again. "
-    "سحبت المنصة الموافقة وتعذّر تسجيل ذلك. سيُسأل عن الإرسال من جديد."
+    "The platform's answer could not be recorded. The send is asked about again. "
+    "تعذّر تسجيل رد المنصة. سيُسأل عن الإرسال من جديد."
 )
 #: The journal's detail for a send quiet hours hold at the handoff.
 _HELD = (
@@ -565,7 +565,6 @@ class FlowService:
 
     async def _lease_reconciliations(self, ctx) -> list:
         """The unsettled sends due to be asked about, leased for their next wait."""
-        await self._forget_gone_due(ctx)
         await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
 
@@ -1132,21 +1131,6 @@ class FlowService:
     async def _forget_gone(self, ctx, interaction) -> None:
         """Clear a message the platform says is gone, as a reported deletion does."""
         await self._clear_gone(ctx, interaction.account_id, interaction.external_id)
-
-    async def _forget_gone_due(self, ctx) -> None:
-        """Clear what a crash or a failed clearing left behind.
-
-        The send's stored outcome says the message is gone, so it is asked for
-        until the words are gone. Clearing twice changes nothing.
-        """
-        try:
-            found = await flow_sql.gone_not_cleared(self._store, ctx, _CONTENT_GONE)
-        except Exception as exc:  # asked again on the next pass
-            logger.warning("Messages gone from their platform were not read: %s",
-                           type(exc).__name__)
-            return
-        for account_id, external_id in found:
-            await self._clear_gone(ctx, account_id, external_id)
 
     async def _clear_gone(self, ctx, account_id, external_id: str) -> None:
         try:
@@ -2704,7 +2688,7 @@ class FlowService:
 
         unwritten: list[tuple] = []
 
-        async def note(state, external_id, detail) -> None:
+        async def note(state, external_id, detail, **told) -> bool:
             """Write what became of this send on its own record. It never raises.
 
             What the network did is already known here. A record that could not
@@ -2712,11 +2696,25 @@ class FlowService:
             """
             try:
                 await self._conversations.set_publication_state(
-                    ctx, publication_id, state, external_id, detail,
+                    ctx, publication_id, state, external_id, detail, **told,
                 )
             except Exception as exc:
                 logger.warning("A publication was not updated: %s", type(exc).__name__)
-                unwritten.append((state, external_id, detail))
+                unwritten.append((state, external_id, detail, told))
+                return False
+            return True
+
+        async def note_said(journal, detail: str, **told) -> EffectResult | None:
+            """Note a send with what the platform said of it, both or neither.
+
+            When neither is stored the send must not be settled as refused: it
+            ends unknown, and the write is tried twice more.
+            """
+            if await note(PublicationState.FAILED, None, detail, **told):
+                return None
+            unwritten.clear()
+            await note(PublicationState.OUTCOME_UNKNOWN, None, _NOT_STORED, **told)
+            return EffectResult(Outcome.UNKNOWN, journal.id, detail=_NOT_STORED)
 
         async def record_attempt(journal) -> None:
             await self._conversations.record_publication(ctx, Publication(
@@ -2893,24 +2891,28 @@ class FlowService:
                 )
             except CredentialsRefused as exc:
                 if isinstance(exc, ConsentWithdrawn):
-                    # Stored before anything that can fail or stop loses it.
+                    unsaid = await note_said(
+                        journal, _SIGNED_OUT, withdrawn_since=record.account.connected_at)
+                    if unsaid is not None:
+                        return unsaid
                     try:
+                        # Disconnect now. The erasing waits for the journal.
                         await self._conversations.require_sign_in(
                             ctx, interaction.account_id, record.account.connected_at,
                             withdrawn=True, erase=False,
                         )
-                    except Exception as failed:
-                        # Not stored, so the send is not settled as refused:
-                        # the platform is asked about it, and says it again.
-                        logger.warning("A withdrawal was not stored: %s", type(failed).__name__)
-                        await note(PublicationState.OUTCOME_UNKNOWN, None, _NOT_STORED)
-                        return EffectResult(Outcome.UNKNOWN, journal.id, detail=_NOT_STORED)
+                    except Exception as failed:  # stored: the upkeep acts on it
+                        logger.warning("An account is not disconnected yet: %s",
+                                       type(failed).__name__)
+                else:
+                    await note(PublicationState.FAILED, None, _SIGNED_OUT)
                 signed_out.append(exc)
-                await note(PublicationState.FAILED, None, _SIGNED_OUT)
                 unread["value"] = True
                 raise RefusedBeforeEffect(_SIGNED_OUT, reason="could_not_tell") from exc
             except ContentGone:
-                await note(PublicationState.FAILED, None, _CONTENT_GONE)
+                unsaid = await note_said(journal, _CONTENT_GONE, gone_id=interaction.external_id)
+                if unsaid is not None:
+                    return unsaid
                 return EffectResult(Outcome.REFUSED, journal.id, detail=_CONTENT_GONE)
             except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
                 await note(
@@ -2960,7 +2962,9 @@ class FlowService:
                 raise CouldNotTell("the permit in time") from exc
             raise
         if unwritten:
-            await note(*unwritten[0])  # once more, now that the journal has the outcome
+            state, external_id, detail, told = unwritten[0]
+            # once more, now that the journal has the outcome
+            await note(state, external_id, detail, **told)
         if unread["value"]:
             # The journal row is refused and reusable. An automatic send holds
             # no slot; a waiting run keeps its own.

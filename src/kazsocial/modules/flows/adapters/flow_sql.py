@@ -686,19 +686,6 @@ async def slot_of(adapter, ctx, account_id, post_key: str) -> tuple | None:
     return await _db(adapter).transaction(ctx, work)
 
 
-async def gone_not_cleared(adapter, ctx, detail: str) -> list[tuple]:
-    """Messages a send found gone whose words are still stored."""
-
-    async def work(session):
-        rows = await session.fetch_all(
-            "select account_id, external_id from kazsocial_gone_not_cleared(%s, %s)",
-            (ctx.tenant_id, detail),
-        )
-        return [(row["account_id"], str(row["external_id"])) for row in rows]
-
-    return await _db(adapter).transaction(ctx, work)
-
-
 async def restore_slot(
     adapter, ctx, answer_id, account_id, post_key: str, effect_id, waiting_run_id,
 ):

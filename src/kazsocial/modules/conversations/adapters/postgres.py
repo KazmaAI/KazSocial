@@ -237,10 +237,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
-        detail: str,
+        detail: str, *, withdrawn_since: datetime | None = None, gone_id: str | None = None,
     ) -> None:
         await store_sql.set_publication_state(
             self, ctx, publication_id, state, external_id, detail,
+            withdrawn_since=withdrawn_since, gone_id=gone_id,
         )
 
     async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:
