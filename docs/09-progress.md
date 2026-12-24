@@ -11,8 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 24 Dec 2026, on `main`. The full run is on GitHub Actions:
-3,587 tests in 32 independent parts (3,591 on Windows, which has two event
-loops to try). The catalogue is 2,709 options. Finish line: two clean proof rounds in a row, each
+3,934 tests in 32 independent parts (3,938 on Windows, which has two event
+loops to try). The catalogue is 2,710 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
 
@@ -44,6 +44,17 @@ What is merged, each with its own record:
 | `docs/progress-round5-check.md` | The check drives a signed webhook through intake; a runtime role with indirect rights is refused |
 | `docs/progress-gaps-receive.md` | Polled networks are read on a schedule, a deleted person is erased, and a public request to stop counts |
 | `docs/progress-gaps-staff.md` | Staff cards lose removed words, quiet hours hold a reply, plain refusals, and a module says whether the terms were read |
+| `docs/progress-round6-quiet.md` | Quiet hours, crisis watch and approvals that wait |
+| `docs/progress-round6-poller.md` | Polling: deadlines, schedules and accounts that hang |
+| `docs/progress-round6-people.md` | Blocks, early requests to stop and deleted people |
+| `docs/progress-round6-checks.md` | The module check and the start of an installation |
+| `docs/progress-round6-deploy.md` | The image prepares its own database, from locked packages |
+| `docs/progress-round6-guide.md` | What an outside Matrix builder could not learn from the guide |
+| `docs/progress-round6b-send.md` | A second draft, a closed circuit, daily limits, expired approvals and permits |
+| `docs/progress-round6b-desk.md` | Link codes in groups, answered presses, and the Discord and Slack examples |
+| `docs/progress-round6b-check.md` | The module check: correct modules pass, and every column with words is proved deleted |
+| `docs/progress-round6b-inlet.md` | Deleted edits, unreadable messages, and an account that needs a new sign-in |
+| `docs/progress-round6b-edge.md` | Webhook challenges and signatures as data, who may remove whom, and lookalike addresses |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
@@ -56,8 +67,15 @@ core gaps it showed are closed: see the two `progress-gap` records.
 The fifth outside review found 20 problems, and the fixes of all 20 are
 merged (the three `progress-round5` records). Outside developers built Telegram
 and Reddit modules from the guide alone, and the gaps they showed are closed
-(the two `progress-gaps` records). Next: the project is renamed to KazSocial
-(decision 1), and the sixth proof round runs. No round has been clean yet.
+(the two `progress-gaps` records). The project is renamed to KazSocial
+(decision 1).
+
+The sixth proof round was not clean. An outside review found 24 problems, a
+second, deeper one confirmed 36 more, and an outside developer built a Matrix
+module from the guide alone and listed 18 places where it stuck. They are
+repaired in the `progress-round6` and `progress-round6b` records, apart from
+what those records list as open and installations made under the old name, of
+which there are none. Next: the seventh proof round.
 
 One exception to "the stop-all switch is checked first": replacing a staff card
 whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
@@ -1163,6 +1181,14 @@ nothing is built. Leave them so until the owner asks.
 
 These are left for the steps named; none of them blocks step 5.
 
+- **A platform whose webhook challenge word differs for each account** (VK)
+  cannot be declared: the words are one value for the module. RSA signatures and
+  bearer tokens checked against a key set cannot be declared either.
+- **A module cannot join a conversation** through the journal, so on Matrix a
+  person accepts each invitation in the platform's app.
+- **The image runs the database step only.** The API, worker, scheduler and
+  dispatcher roles are not wired.
+- **A staff text decision** (`approve <id>`) is not answered in the chat app.
 - **Templates with parameters**, and a screen or flow that sends a template.
 - **A suspended organisation's network webhook** is answered 401, so a deletion
   the platform reports meanwhile is not recorded by that path.
@@ -1387,6 +1413,10 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **24 Dec 2026**, the sixth proof round's repairs: 24 findings of an outside
+  review, 36 of a deeper one, and what an outside Matrix builder stuck on. Each
+  second repair was read by an independent reviewer and corrected. A subject
+  policy that says "careful" no longer blocks a reply a person approved.
 - **24 Dec 2026**, the project took its name, KazSocial, everywhere: the package,
   the settings, the database names, the examples and the documents.
 - **24 Dec 2026**, the full run moved to GitHub Actions: a pull request runs

@@ -1362,7 +1362,9 @@ class FlowService:
         lapsed, and ``_end_if_lapsed`` refuses the run first. The cards are
         marked unsent first, so a stop on the way still ends with cards going out.
         """
-        if self._governor is None or decision.step not in (CheckStep.QUOTA, CheckStep.APPROVAL):
+        if self._governor is None or decision.step not in (
+            CheckStep.QUOTA, CheckStep.SUBJECT, CheckStep.APPROVAL,
+        ):
             return False
         state = await self._waiting(ctx, waiting)
         if state.request_id is None or not await self._governor._unvoted(ctx, state.request_id):

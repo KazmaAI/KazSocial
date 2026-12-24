@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -329,6 +330,34 @@ def test_watch_over_an_approval_nobody_gave_asks_a_person(ready) -> None:  # noq
         ) == "pending 1"
         await repair._matrix_approve(world, state.request_id)
         await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["A drafted reply."]
+        assert (await private._run_of(world)).status.value == "done"
+
+    run(scenario())
+
+
+# -- a careful subject asks a person, and a person's yes sends the reply ---------------
+
+
+def test_a_careful_subject_waits_for_a_person_and_then_sends(  # noqa: F811
+    ready, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from kazsocial.modules.governor.ports import SubjectLevel
+    from kazsocial.modules.governor.services import decide
+
+    async def careful(self, ctx, account_id, text, outgoing):
+        return SubjectLevel.CAREFUL
+
+    monkeypatch.setattr(decide.SubjectPolicyService, "decide", careful)
+
+    async def scenario() -> None:
+        world, rules = await quiet._watched(ready, "r6b-careful", False)
+        rules.level = CrisisLevel.NONE
+        rules.subjects = (SimpleNamespace(archived=False),)
+        await repair._route_automatic(world, "flows.answer")
+        assert world.sender.sent == []
+        assert (await private._run_of(world)).status.value == "waiting_for_approval"
+        await private._approve_and_resume(world)
         assert world.sender.sent == ["A drafted reply."]
         assert (await private._run_of(world)).status.value == "done"
 

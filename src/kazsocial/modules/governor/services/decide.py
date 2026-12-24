@@ -167,8 +167,9 @@ class Governor:
             found = await self.check_circuit(ctx, proposed, use, asked_by=asked_by)
         if found is None:
             found = await self.check_feature(ctx, proposed)
-        # Crisis watch asks for a person and ends nothing: the checks after it
-        # still run, and the approval step looks for the yes it needs.
+        # Crisis watch and a careful subject ask for a person and end nothing:
+        # the checks after them still run, and the approval step looks for the
+        # yes they need.
         watch = None
         if found is None:
             found = await self.check_quota(ctx, proposed)
@@ -176,6 +177,8 @@ class Governor:
                 watch, found = found, None
         if found is None:
             found = await self.check_subject(ctx, proposed)
+            if found is not None and found.outcome is Outcome.ASK:
+                watch, found = watch or found, None
         if found is None:
             found = await self.check_moderation(ctx, proposed)
         if found is None:
@@ -222,7 +225,7 @@ class Governor:
             if found is None:
                 continue
             if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
-                watched = watched or found.step is CheckStep.QUOTA
+                watched = watched or found.step in (CheckStep.QUOTA, CheckStep.SUBJECT)
                 continue
             return found
         if request_id is None:
