@@ -283,3 +283,44 @@ def test_a_guard_that_drops_the_row_is_a_refusal(tmp_path: Path) -> None:
         layer=6, kernel="0.1.0",
     ), "sample_network", tmp_path, builtin=False)
     assert prove_deletion(_database, module, _TENANT, _ACCOUNT, tables=("kx_copy",)) == []
+
+
+# -- a sign-in refused during the simulated intake ----------------------------
+
+
+@pytest.mark.parametrize("name", ["CredentialsRefused", "ConsentWithdrawn"])
+def test_an_intake_that_loses_its_sign_in_is_reported(tmp_path: Path, name: str) -> None:
+    fetch = (
+        f"        from kazsocial.kernel.errors import {name}\n"
+        f"        raise {name}('made up')\n"
+    )
+    found = _polls(tmp_path, f"kx_r9_{name.lower()}", fetch)
+    assert any("did not complete" in item and name in item for item in found), found
+
+
+def test_the_sign_in_stand_in_takes_what_the_host_passes() -> None:
+    import inspect
+
+    from kazsocial.testing.binding import _Conversations
+
+    taken = inspect.signature(_Conversations.require_sign_in).parameters
+    assert list(taken) == [
+        "self", "ctx", "account_id", "connected_at", "withdrawn", "erase"]
+
+
+# -- an item that names no account, beside one that does ----------------------
+
+
+def test_a_report_that_only_takes_away_may_go_to_whoever_signed(tmp_path: Path) -> None:
+    """A platform may send a deletion that names no account beside a named message."""
+    items = (
+        "        from kazsocial.modules.conversations.ports import EventEffect\n\n"
+        "        type(self).EVENT_EFFECTS = {\n"
+        "            'conversations.mention': EventEffect.DELETES_PERSON}\n\n"
+        + _TWO.replace("def item(account, external):",
+                       "def item(account, external, kind='sample.private_note'):")
+        .replace("kind='sample.private_note', external_id", "kind=kind, external_id")
+        .replace("item('', 'made-up-2'))", "item('', 'made-up-2', 'conversations.mention'))")
+    )
+    found = _hooked(tmp_path, "kx_r9_takes", items=items)
+    assert "another_accounts_secret_was_accepted" not in _codes(found), found
