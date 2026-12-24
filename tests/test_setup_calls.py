@@ -1002,21 +1002,14 @@ def test_a_reviewer_suspended_after_the_card_cannot_approve(ready, tmp_path, mon
         dsn = await admin.reveal_connection(ready.migrator.config["dsn_ref"])
         await ready.migrator.execute(f"create database {name}")
         try:
-            # The script's press is taken and counts for nothing, so no reply leaves.
-            with pytest.raises(AssertionError):
+            # The script's press is taken and counts for nothing: it waits for a
+            # reply that never leaves, and fails on its own "one reply" check.
+            with pytest.raises(AssertionError, match=r"^\(\)$"):
                 await script.main(make_conninfo(dsn, dbname=name), tmp_path / "master.key")
             assert any(
                 "your membership is not active" in str(sent.get("text", ""))
                 for sent in script.Stand.cards if "callback_query_id" in sent
             )
-
-            async def account(session):
-                return await session.fetch_value("select id from conv_accounts")
-
-            ctx = seen["ctx"]
-            found = await seen["database"].transaction(ctx, account)
-            await asyncio.sleep(2)  # several of the worker's idle checks
-            assert await seen["api"].sim_published(ctx, found) == ()
         finally:
             await seen["runtime"].stop()
             await ready.migrator.execute(f"drop database {name} with (force)")
