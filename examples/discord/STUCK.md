@@ -229,6 +229,14 @@ Both guides are translations of one text; I read the English one and did not
 read `docs/10-developer-guide.ar.md`. Nothing here depends on the language of
 the guide.
 
+## Since this record
+
+The approval desk now sends and reads Discord's cards. Items 5, 6, 7, 8 and 20
+are settled: a button's `custom_id` is the desk's payload unchanged,
+`parse_webhook` returns `IncomingMessage`, `ApprovalDesk.receive` records the
+decision and calls `acknowledge`, and a card is posted to the member's direct
+message under the config key `api_base`.
+
 ## Scope
 
 - I did not update `docs/09-progress.md`, though the repository's agent

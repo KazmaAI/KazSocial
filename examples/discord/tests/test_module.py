@@ -17,7 +17,7 @@ from kazsocial.kernel.loader import find_modules
 from kazsocial.kernel.registry import registries_at_start
 from kazsocial.modules.profiles.adapters.settings import OrganisationSettings
 from kazsocial_discord_channel.adapters.channel import DiscordChannel
-from kazsocial_discord_channel.checks import empty_secret_refused, parse_custom_id
+from kazsocial_discord_channel.checks import empty_secret_refused
 from kazsocial_discord_channel.links import LinkCodes, hash_code
 from kazsocial_discord_channel.simulator import DiscordChannelSimulator
 
@@ -49,17 +49,11 @@ class SimulatorHttp:
         return self.simulator.receive(request)
 
 
-def _card(version: str = "1", draft: str = "draft-1") -> object:
-    from kazsocial.modules.channels.ports import Button, OutgoingCard
+def _card(card_id: str = "00000000-0000-7000-8000-000000000001") -> object:
+    """The card the desk itself builds."""
+    from kazsocial.modules.channels.services.desk import approval_card
 
-    return OutgoingCard(
-        title="Approve a draft",
-        body="made-up draft text",
-        buttons=(
-            Button("Approve", f"kazsocial:{draft}:{version}:approve"),
-            Button("Reject", f"kazsocial:{draft}:{version}:reject"),
-        ),
-    )
+    return approval_card("made-up draft text", card_id)
 
 
 class _Stored:
@@ -175,15 +169,16 @@ def test_send_card_posts_once_and_records_the_bound_card() -> None:
     sim = DiscordChannelSimulator()
     http = SimulatorHttp(sim)
     adapter = DiscordChannel({"http": http, "simulator": sim, "settings": _settings()})
-    sent = asyncio.run(adapter.send_card(_ORGANISATION, object(), "chat-1", _card()))
-    assert sent.chat_id == "made-up-chat"
+    card = _card()
+    sent = asyncio.run(adapter.send_card(_ORGANISATION, object(), "chat-1", card))
+    assert sent.chat_id == "chat-1"
     assert sent.external_id
     assert len(http.calls) == 1
     request = http.calls[0]
-    assert request.url.startswith("https://127.0.0.1/")
+    assert request.url == "https://127.0.0.1/discord/api/channels/chat-1/messages"
     assert request.allow_private is True
-    assert sim.cards[0]["draft_id"] == "draft-1"
-    assert sim.cards[0]["version"] == "1"
+    row = sim.cards[0]["components"][0]["components"]
+    assert [button["custom_id"] for button in row] == [b.payload for b in card.buttons]
 
 
 def test_a_token_is_resolved_from_the_vault_and_only_used_in_the_header() -> None:
@@ -215,40 +210,30 @@ def test_a_token_is_resolved_from_the_vault_and_only_used_in_the_header() -> Non
     assert store.refs[0].uri() == "secret://00000000-0000-7000-8000-0000000000aa"
 
 
-def test_a_card_that_is_not_bound_is_refused() -> None:
-    from kazsocial.modules.channels.ports import Button, OutgoingCard
+def test_a_card_with_no_words_is_refused() -> None:
+    from kazsocial.modules.channels.ports import OutgoingCard
 
     sim = DiscordChannelSimulator()
     adapter = DiscordChannel({
         "http": SimulatorHttp(sim), "simulator": sim, "settings": _settings(),
     })
-    unbound = OutgoingCard(title="Approve", body="text", buttons=(Button("Approve", "approve"),))
+    empty = OutgoingCard(title="Approve", body="  ")
     with pytest.raises(NotWired):
-        asyncio.run(adapter.send_card(None, object(), "chat-1", unbound))
-    disagreeing = OutgoingCard(
-        title="Approve",
-        body="text",
-        buttons=(
-            Button("Approve", "kazsocial:draft-1:1:approve"),
-            Button("Reject", "kazsocial:draft-1:2:reject"),
-        ),
-    )
-    with pytest.raises(NotWired):
-        asyncio.run(adapter.send_card(None, object(), "chat-1", disagreeing))
+        asyncio.run(adapter.send_card(None, object(), "chat-1", empty))
     assert sim.cards == []
 
 
-def test_the_decision_names_the_version_the_card_showed() -> None:
+def test_a_press_carries_the_payload_the_card_had() -> None:
     sim = DiscordChannelSimulator()
-    sim.send_card(
-        "approve", "draft-1", "1", ("Approve", "Reject"),
-        ("kazsocial:draft-1:1:approve", "kazsocial:draft-1:1:reject"),
-    )
-    decision = sim.click(0, "Approve", "made-up-user-1")
-    assert decision == {
-        "draft_id": "draft-1", "version": "1",
-        "decision": "approve", "user_id": "made-up-user-1",
-    }
+    adapter = DiscordChannel({"http": SimulatorHttp(sim), "settings": _settings()})
+    card = _card()
+    asyncio.run(adapter.send_card(_ORGANISATION, object(), "chat-1", card))
+    press = sim.click(0, "Approve", "made-up-user-1")
+    (message,) = asyncio.run(adapter.parse_webhook({}, json.dumps(press).encode()))
+    assert message.button_payload == card.buttons[0].payload
+    assert message.sender_id == "made-up-user-1" and message.callback_ref
+    asyncio.run(adapter.acknowledge(_ORGANISATION, object(), message.callback_ref, "ok"))
+    assert sim.requests[-1]["url"].endswith("/callback")
     with pytest.raises(ValueError, match="unknown button"):
         sim.click(0, "Maybe", "made-up-user-1")
 
@@ -269,24 +254,24 @@ def test_a_link_code_works_once() -> None:
     assert hash_code("abc") == hash_code("abc") != "abc"
 
 
-def test_parse_webhook_reads_a_component_decision() -> None:
+def test_parse_webhook_reads_a_press_and_the_link_command() -> None:
+    from kazsocial.modules.channels.ports import ChatType, MessageKind
+
     adapter = DiscordChannel()
     assert asyncio.run(adapter.parse_webhook({}, b"")) == ()
     assert asyncio.run(adapter.parse_webhook({}, b'{"type": 1}')) == ()
     assert asyncio.run(adapter.parse_webhook({}, b"not json")) == ()
-    body = json.dumps({
-        "id": "made-up-interaction-1",
-        "type": 3,
-        "channel_id": "made-up-chat",
-        "member": {"user": {"id": "made-up-user-1"}},
-        "data": {"component_type": 2, "custom_id": "kazsocial:draft-1:1:approve"},
-    }).encode("utf-8")
-    found = asyncio.run(adapter.parse_webhook({}, body))
-    assert len(found) == 1
-    assert found[0].draft_id == "draft-1"
-    assert found[0].draft_version == "1"
-    assert found[0].decision == "approve"
-    assert found[0].discord_user_id == "made-up-user-1"
+    link = {
+        "id": "made-up-interaction-1", "type": 2, "channel_id": "made-up-chat",
+        "user": {"id": "made-up-user-1"},
+        "data": {"name": "link", "options": [{"name": "code", "value": "ab12cd34"}]},
+    }
+    (command,) = asyncio.run(adapter.parse_webhook({}, json.dumps(link).encode()))
+    assert command.kind is MessageKind.COMMAND and command.args == ("ab12cd34",)
+    assert command.chat_type is ChatType.DIRECT
+    in_a_server = dict(link, guild_id="g", member={"user": {"id": "made-up-user-1"}})
+    (shared,) = asyncio.run(adapter.parse_webhook({}, json.dumps(in_a_server).encode()))
+    assert shared.chat_type is not ChatType.DIRECT
 
 
 def test_the_registry_walkthrough_sends_a_card() -> None:
@@ -300,8 +285,8 @@ def test_the_registry_walkthrough_sends_a_card() -> None:
     sent = asyncio.run(
         registry.channel("discord.channel").send_card(_ORGANISATION, object(), "chat-1", _card())
     )
-    assert sent.chat_id == "made-up-chat"
-    assert sim.cards[0]["version"] == "1"
+    assert sent.chat_id == "chat-1"
+    assert len(sim.cards) == 1
 
 
 def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
@@ -343,9 +328,8 @@ def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
         registry.channel("discord.channel").send_card(_ORGANISATION, object(), "chat-1", card)
     )
     assert sent.external_id
-    decision = sim.click(0, "Reject", "made-up-user-2")
-    assert decision["decision"] == "reject"
-    assert decision["version"] == "1"
+    press = sim.click(0, "Reject", "made-up-user-2")
+    assert press["data"]["custom_id"] == card.buttons[1].payload
 
 
 class _CardDb:
@@ -377,9 +361,9 @@ class _CardSession:
         return None
 
     async def fetch_value(self, sql: str, args: object) -> object:
-        """Nothing bars this member from deciding."""
-        del sql, args
-        return None
+        """The organisation is active, and nothing bars this member from deciding."""
+        del args
+        return True if "kazsocial_tenant_active" in sql else None
 
     async def execute(self, sql: str, args: object) -> None:
         self.db.updates.append(sql)
@@ -396,33 +380,35 @@ def test_a_replayed_signed_request_changes_nothing() -> None:
     from kazsocial.modules.channels.ports import ChannelConnection
     from kazsocial.modules.channels.services.desk import ApprovalDesk
 
+    card = "00000000-0000-7000-8000-000000000001"
     body = json.dumps({
         "id": "made-up-interaction-1",
+        "token": "made-up-interaction-token",
         "type": 3,
         "channel_id": "made-up-chat",
-        "member": {"user": {"id": "made-up-user-1"}},
-        "data": {"component_type": 2, "custom_id": "kazsocial:draft-1:1:approve"},
+        "user": {"id": "made-up-user-1"},
+        "data": {"component_type": 2, "custom_id": f"approve:{card}"},
     }).encode("utf-8")
     headers, body, key = _signed(body)
     adapter = DiscordChannel({"now": int(_TIMESTAMP)})
     assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
-    assert asyncio.run(adapter.verify_webhook(headers, body, key)) is True
-    first = asyncio.run(adapter.parse_webhook(headers, body))
-    second = asyncio.run(adapter.parse_webhook(headers, body))
-    read = lambda found: [(d.draft_id, d.draft_version, d.decision) for d in found]
-    assert read(first) == read(second) and len(first) == 1
 
     db = _CardDb()
     desk = ApprovalDesk(db, adapter, None, None)  # type: ignore[arg-type]
-    connection = ChannelConnection(
+    desk.connection = ChannelConnection(
         id=uuid.uuid4(), kind="discord.channel", name="desk", adapter="discord.channel",
     )
+
+    async def verified(ctx, headers, body):
+        return await adapter.verify_webhook(headers, body, key)
+
+    desk.verified = verified
     ctx = Context(
         tenant_id=TenantId(uuid.uuid4()), actor=Actor(ActorKind.SYSTEM, uuid.uuid4()),
         trace_id="replay",
     )
-    asyncio.run(desk._decide(ctx, connection, "made-up-user-1", "approve", "card-1"))
-    asyncio.run(desk._decide(ctx, connection, "made-up-user-1", "approve", "card-1"))
+    assert asyncio.run(desk.receive(ctx, headers, body)) is True
+    assert asyncio.run(desk.receive(ctx, headers, body)) is True
     assert db.status == "accepted"
     assert len(db.updates) == 1
 

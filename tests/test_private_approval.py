@@ -1142,7 +1142,12 @@ def test_a_suspended_members_press_is_an_ordinary_refusal(ready) -> None:
         bound = SimpleNamespace(id=connection)
         message = SimpleNamespace(
             kind=MessageKind.BUTTON_PRESS, sender_id="u1", button_payload=f"approve:{card}",
+            callback_ref="cb",
         )
+        answers: list[str] = []
+
+        async def acknowledge(ctx, connection, callback_ref, text=None):
+            answers.append(text)
 
         async def parse_webhook(headers, body):
             return (message,)
@@ -1152,7 +1157,9 @@ def test_a_suspended_members_press_is_an_ordinary_refusal(ready) -> None:
 
         desk = ApprovalDesk(
             world.ready.app,
-            SimpleNamespace(parse_webhook=parse_webhook, handshake=handshake),
+            SimpleNamespace(
+                parse_webhook=parse_webhook, handshake=handshake, acknowledge=acknowledge,
+            ),
             None, None, links=links,
         )
         desk._bound = bound
@@ -1171,11 +1178,10 @@ def test_a_suspended_members_press_is_an_ordinary_refusal(ready) -> None:
                 return desk
 
         service = ChannelService(_Route(), None, None, {}, desks=_Desks())
-        with pytest.raises(PolicyRefused) as refused:
-            await service.receive_webhook("k", {}, {}, b"{}")
-        said = str(refused.value.safe_message)
+        # The delivery is taken, so it is not sent again, and the presser is told.
+        assert (await service.receive_webhook("k", {}, {}, b"{}")).status == 200
+        (said,) = answers
         assert "not active" in said and "غير نشط" in said
-        assert refused.value.__cause__ is None and refused.value.__context__ is None
         for leak in ("RaiseException", "CONTEXT", "PL/pgSQL", "kazsocial_"):
             assert leak not in said
         assert world.sender.sent == []

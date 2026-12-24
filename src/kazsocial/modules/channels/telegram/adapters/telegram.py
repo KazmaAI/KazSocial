@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.modules.channels.ports import (
     ChannelConnection,
     ChannelPort,
@@ -23,6 +23,7 @@ from kazsocial.modules.channels.ports import (
     OutgoingCard,
     OutgoingFile,
     OutgoingMessage,
+    RefusedByApp,
     SentMessage,
     WebhookReply,
 )
@@ -168,7 +169,11 @@ class TelegramChannel(Adapter, ChannelPort):
     async def acknowledge(
         self, ctx: Context, connection: ChannelConnection, callback_ref: str, text: str | None = None
     ) -> None:
-        self._not_wired()
+        """answerCallbackQuery: the press stops waiting, and *text* is shown to the presser."""
+        payload = {"callback_query_id": callback_ref}
+        if text:
+            payload["text"] = text[:200]  # the Bot API's limit
+        await _call(self, ctx, connection, "answerCallbackQuery", payload)
 
     async def send_file(
         self, ctx: Context, connection: ChannelConnection, chat_id: str, file: OutgoingFile
@@ -227,6 +232,18 @@ def _id(value: object) -> str:
     return str(value)
 
 
+def _chat_type(chat: object) -> ChatType:
+    """Only ``private`` is a chat that one person reads.
+
+    A group, a supergroup, a channel, and a kind that is missing or unknown are
+    not: a link code typed there never makes it anybody's private chat.
+    """
+    kind = _field(chat, "type")
+    if kind == "private":
+        return ChatType.DIRECT
+    return ChatType.CHANNEL if kind == "channel" else ChatType.GROUP
+
+
 def _incoming(payload: object, now) -> IncomingMessage | None:
     """The message or button press in one update, or None for any other shape."""
     query = _field(payload, "callback_query")
@@ -238,7 +255,8 @@ def _incoming(payload: object, now) -> IncomingMessage | None:
         if not (chat and sender and press and isinstance(data, str)):
             return None
         return IncomingMessage(
-            kind=MessageKind.BUTTON_PRESS, chat_id=chat, chat_type=ChatType.DIRECT,
+            kind=MessageKind.BUTTON_PRESS, chat_id=chat,
+            chat_type=_chat_type(_field(query, "message", "chat")),
             sender_id=sender, external_id=press, received_at=now,
             button_payload=data, callback_ref=press,
         )
@@ -249,7 +267,8 @@ def _incoming(payload: object, now) -> IncomingMessage | None:
     if not (chat and sender and number and isinstance(text, str)):
         return None
     return IncomingMessage(
-        kind=MessageKind.TEXT, chat_id=chat, chat_type=ChatType.DIRECT,
+        kind=MessageKind.TEXT, chat_id=chat,
+        chat_type=_chat_type(_field(payload, "message", "chat")),
         sender_id=sender, external_id=number, received_at=now, text=text,
     )
 
@@ -273,24 +292,38 @@ async def _call(
 
     from kazsocial.modules.security.ports import OutboundRequest
 
-    http = adapter.config.get("http")
-    if http is None:
-        raise ConfigError("The HTTP client is not configured. عميل HTTP غير مهيأ.")
-    base = str(adapter.config.get("base_url", "")).rstrip("/")
-    parsed = urlsplit(base)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise ConfigError("The channel address is not set. عنوان القناة غير محدد.")
-    token = await _token(adapter, ctx, connection)
-    timeout = float(adapter.config.get("timeout_s", 30))
-    response = await http.request(ctx, OutboundRequest(
-        method="POST",
-        url=f"{base}/bot{token}/{method}",
-        headers={"content-type": "application/json"},
-        body=json.dumps(payload).encode(),
-        timeout_s=timeout,
-        allow_http=parsed.scheme == "http",
-        allow_private=bool(adapter.config.get("allow_private", False)),
-    ))
+    # Everything up to the request can fail only before anything leaves.
+    try:
+        http = adapter.config.get("http")
+        if http is None:
+            raise ConfigError("The HTTP client is not configured. عميل HTTP غير مهيأ.")
+        base = str(adapter.config.get("base_url", "")).rstrip("/")
+        parsed = urlsplit(base)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ConfigError("The channel address is not set. عنوان القناة غير محدد.")
+        token = await _token(adapter, ctx, connection)
+        request = OutboundRequest(
+            method="POST",
+            url=f"{base}/bot{token}/{method}",
+            headers={"content-type": "application/json"},
+            body=json.dumps(payload).encode(),
+            timeout_s=float(adapter.config.get("timeout_s", 30)),
+            allow_http=parsed.scheme == "http",
+            allow_private=bool(adapter.config.get("allow_private", False)),
+        )
+    except Exception as exc:
+        raise RefusedBeforeEffect(
+            "Nothing was sent: the channel is not ready. لم يُرسل شيء: القناة غير جاهزة.",
+            reason="channel_not_ready",
+        ) from exc
+    response = await http.request(ctx, request)
+    # Telegram answered and did nothing: too many requests, or a token or
+    # address that an administrator can still put right.
+    if response.status in (401, 404, 429):
+        raise RefusedBeforeEffect(
+            "The chat app refused the send for now. رفض تطبيق المحادثة الإرسال الآن.",
+            reason="chat_refused_for_now",
+        )
     try:
         data = json.loads(response.body.decode())
     except (UnicodeError, json.JSONDecodeError):
@@ -300,6 +333,13 @@ async def _call(
         and "message is not modified" in str(data.get("description", ""))
     ):
         return None  # it already says this
+    # A bad request or a blocked bot: the same call would be refused again.
+    if response.status in (400, 403) and isinstance(data, dict) and data.get("ok") is False:
+        raise RefusedByApp(
+            "The chat app refused the send. رفض تطبيق المحادثة الإرسال.",
+            reason="chat_refused",
+        )
+    # Anything else that is not a clear success may have been delivered.
     if response.status >= 400 or not isinstance(data, dict) or not data.get("ok"):
         raise ConfigError("The channel refused the send. رفضت القناة الإرسال.")
     return data.get("result")

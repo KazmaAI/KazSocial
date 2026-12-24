@@ -2712,8 +2712,13 @@ carried, and `callback_ref` is what `acknowledge` takes. For a network,
 
 **Acknowledging a press.** `acknowledge` answers within the app's deadline.
 It returns nothing: the acknowledgement is the answer. `callback_ref` comes
-from the parsed message, and `text` is optional. An app that needs no
-acknowledgement leaves the method `NotWired`, as an outward stub.
+from the parsed message, and `text` is optional. `ApprovalDesk.receive` calls it
+once for each press that carries a `callback_ref`, after the decision is
+stored, with a short English and Arabic `text` that says whether the press was
+counted. It waits at most 2.5 seconds. A failure or a timeout is logged and
+changes nothing about the decision. An app that needs no acknowledgement leaves
+the method `NotWired`, as an outward stub. An app that must be answered in the
+body of the HTTP reply, with no call of its own, is not supported.
 
 <!-- contract:acknowledge -->
 `acknowledge(ctx, connection, callback_ref, text=None)`
@@ -2728,7 +2733,10 @@ acknowledgement leaves the method `NotWired`, as an outward stub.
 
 **Linking a member.** `ApprovalDesk.issue_code(ctx, member_id)` issues the
 one-time code; the member types it in a direct chat, and
-`ApprovalDesk.receive` reads it and redeems it. The production store is
+`ApprovalDesk.receive` reads it and redeems it. Set `chat_type` to
+`ChatType.DIRECT` only for a chat the sender alone reads: a code seen anywhere
+else is spent and links nobody, and approval cards go to the chat that linked.
+A kind you do not know is not direct. The production store is
 `PostgresChannelLinks` in
 [kazsocial.modules.channels.adapters.store_postgres](../src/kazsocial/modules/channels/adapters/store_postgres.py),
 implementing `ChannelLinkStore`: `issue_code`, `redeem_code`,
@@ -2868,7 +2876,9 @@ the raw request: the webhook key names one organisation and one connection,
 and that connection's desk handles it. `connections.create_connection` returns
 the key once, in `settings["webhook_key"]`; only its digest is stored. An
 unknown key, a bad signature and a stale timestamp get the same 401, and
-nothing is stored. A database fault raises: answer it with HTTP 503, so the
+nothing is stored. A press or a message the organisation's rules refuse does
+not raise: the delivery is answered 200, the other messages in it are handled,
+and the presser is told through `acknowledge`. A database fault raises: answer it with HTTP 503, so the
 chat app sends again. The HTTP address `hooks/channels/{webhook_key}` is
 declared and has no server yet: your own HTTP server calls `receive_webhook`.
 
@@ -2892,7 +2902,13 @@ accepts an answer or `NotWired`, not another error. The method's own option
 may still say wired. At run time the effect journal records a `NotWired`
 raised inside a send as an unknown outcome, which is never retried. A real
 send refused before anything left raises `RefusedBeforeEffect`, which the
-journal records as refused.
+journal records as refused, and the card is tried again. Raise it for a token
+that cannot be read and for an answered "too many requests" too. When the chat
+app answered and would refuse the same call again (a blocked bot, a chat that
+does not exist), raise `RefusedByApp` from
+`kazsocial.modules.channels.ports`: the card is settled and not tried again.
+When it is not known whether the card arrived (a timeout, a server error, an
+unreadable answer), raise anything else: an unknown send is never repeated.
 
 **A privacy policy.** A module ships none. The organisation publishes its
 own; the module records the platform's terms and its data duties in

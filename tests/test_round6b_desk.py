@@ -400,7 +400,10 @@ def test_the_discord_example_links_sends_and_decides_through_the_desk(ready) -> 
             f"('{connection}', '{world.tenant}', '{world.workspace}', 'discord.channel', "
             f"'discord', '{bot[9:]}', '{hook[9:]}', 'active');\n"
             "insert into profile_modules (id, tenant_id, module_id, enabled) values "
-            f"('{new_id()}', '{world.tenant}', 'discord.channel', true) on conflict do nothing")
+            f"('{new_id()}', '{world.tenant}', 'discord.channel', true) on conflict do nothing;\n"
+            "insert into profile_options (id, tenant_id, option_id, enabled) values "
+            f"('{new_id()}', '{world.tenant}', 'discord.channel', true) "
+            "on conflict (tenant_id, option_id) do update set enabled = true")
         # The reviewer's link is made again below, through Discord.
         await ready.migrator.execute(
             "update channel_links set revoked_at = now() "

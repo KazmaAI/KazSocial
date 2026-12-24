@@ -7,7 +7,7 @@ import hashlib
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -23,7 +23,7 @@ from kazsocial.modules.storage.ports import tenant_active
 from kazsocial.modules.security.ports import parse_secret_uri
 from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazsocial.modules.channels.ports import (
-    Button, Capability, ChannelConnection, MessageKind, OutgoingCard,
+    Button, Capability, ChannelConnection, MessageKind, OutgoingCard, RefusedByApp,
 )
 from kazsocial.modules.conversations.ports import ProposedAction
 from kazsocial.modules.governor.ports import CARD_CLEANUP
@@ -155,7 +155,9 @@ def link_code(message) -> str | None:
         words = [str(message.command), *(str(arg) for arg in message.args)]
     if not words:
         return None
-    if words[0].lower().lstrip("/") == "link":
+    # In a group a command may name the bot ("/link@the_bot"). The code is
+    # still read there, so that it is burned.
+    if words[0].lower().lstrip("/").split("@", 1)[0] == "link":
         words = words[1:]
     if len(words) != 1 or _LINK_CODE.fullmatch(words[0].strip().lower()) is None:
         return None
@@ -176,6 +178,28 @@ _MAY_NOT_DECIDE = (
     "Your decision was not counted: you may not decide this request now. "
     "لم يُحتسب قرارك: لا يمكنك البت في هذا الطلب الآن."
 )
+
+
+#: What a presser is told when the press was counted, or changed nothing.
+_COUNTED = "Your decision was recorded. سُجّل قرارك."
+_NOT_OPEN = (
+    "Your decision was not counted: this card is not open for you. "
+    "لم يُحتسب قرارك: هذه البطاقة غير مفتوحة لك."
+)
+_EXPIRED = (
+    "Your decision was not counted: this card has expired. "
+    "لم يُحتسب قرارك: انتهت صلاحية هذه البطاقة."
+)
+_ALREADY = (
+    "Your decision was not counted: you already decided this request. "
+    "لم يُحتسب قرارك: سبق أن بتتّ في هذا الطلب."
+)
+#: The longest one answer to a press may take. Chat apps wait a few seconds.
+_ACK_DEADLINE_S = 2.5
+#: Marks a sent card whose message row could not be written, to write it later.
+_NOTE_OWED = "Sent; its record is still to be written. أُرسلت وسجلها لم يُكتب بعد."
+#: The waits before each try to record a sent card.
+_NOTE_TRIES_S = (0.0, 0.2, 1.0)
 
 
 def _require_text(version) -> None:
@@ -314,14 +338,25 @@ class ApprovalDesk:
             if asks and not await tenant_active(self._database, ctx):
                 # A suspended organisation accepts no press, decision or link.
                 return False
+            # A refusal is the answer to one message. It never stops the
+            # others, and never makes the chat app send the delivery again.
+            # A database fault raises, so that it is sent again.
             if message.kind is MessageKind.BUTTON_PRESS:
-                await self._press(ctx, connection, message)
-            elif message.text:
-                decision = decision_command(message.text)
-                if decision is not None:
-                    await self._decide(ctx, connection, message.sender_id, *decision)
-                else:
-                    await self._link(ctx, connection, message)
+                try:
+                    told = await self._press(ctx, connection, message)
+                except PolicyRefused as refused:
+                    logger.info("A button press was refused: %s", refused.policy_id)
+                    told = str(refused.safe_message)
+                await self._acknowledge(ctx, connection, message.callback_ref, told)
+            elif message.text or getattr(message, "command", None):
+                try:
+                    decision = decision_command(message.text)
+                    if decision is not None:
+                        await self._decide(ctx, connection, message.sender_id, *decision)
+                    else:
+                        await self._link(ctx, connection, message)
+                except PolicyRefused as refused:
+                    logger.info("A chat message was refused: %s", refused.policy_id)
         if self._wake is not None:
             self._wake(ctx)
         return True
@@ -542,6 +577,31 @@ class ApprovalDesk:
         connection = self._connection()
 
         async def claim(session):
+            # A card that left while its row could not be written is written now,
+            # from the journal, so that its words can be cleared like any other.
+            # Words already gone are blanked by the table's own trigger, which
+            # queues the card below.
+            await session.execute(
+                "insert into channel_messages (id, tenant_id, connection_id, direction, "
+                "external_chat_id, external_message_id, member_id, kind, body, "
+                "approval_request_id, effect_id, sent_at) "
+                "select gen_random_uuid(), e.tenant_id, l.connection_id, 'outbound', "
+                "l.external_chat_id, e.external_id, l.member_id, 'card', "
+                "nullif(v.text, ''), c.approval_request_id, e.id, e.finished_at "
+                "from effect_journal e "
+                "join channel_approval_cards c on c.tenant_id = e.tenant_id "
+                "and e.idempotency_key = 'channel.card:' || c.approval_request_id::text "
+                "|| ':' || c.link_id::text "
+                "join channel_links l on l.tenant_id = c.tenant_id and l.id = c.link_id "
+                "left join conv_draft_versions v on v.tenant_id = c.tenant_id "
+                "and v.draft_id = c.draft_id and v.number = c.draft_version "
+                "where e.tenant_id = %s and e.kind = 'channel.card' and e.status = 'done' "
+                "and e.detail = %s and l.connection_id = %s "
+                "and l.external_chat_id is not null and not exists ("
+                "select 1 from channel_messages m where m.tenant_id = e.tenant_id "
+                "and m.effect_id = e.id) on conflict do nothing",
+                (ctx.tenant_id, _NOTE_OWED, connection.id),
+            )
             return await session.fetch_all(
                 "update channel_card_cleanups set attempts = attempts + 1, "
                 "next_attempt_at = now() "
@@ -688,27 +748,36 @@ class ApprovalDesk:
         async def act(record):
             # The stored card's id: a retry finds the row of the first try, and
             # its buttons must name that row.
-            card_id = await self._insert_card(
+            stored = await self._insert_card(
                 ctx, request_id, link, draft.id, version.number, new_id(),
             )
-            if card_id is None:
+            if stored is None:
                 # Closed for good: nothing is sent and it is not tried again.
                 return EffectResult(
                     Outcome.REFUSED, record.id,
                     detail="The card for this request is closed. بطاقة هذا الطلب مغلقة.",
                 )
+            card_id, expires_at = stored
             connection = self._connection()
-            card = approval_card(
+            card = replace(approval_card(
                 text, card_id, _locale(connection.default_locale),
                 buttons=Capability.BUTTONS in channel_capabilities(
                     connection.kind, self._registries, str(connection.adapter),
                 ),
+            ), expires_at=expires_at)
+            try:
+                sent = await self._adapter(connection).send_card(
+                    ctx, connection, str(link.direct_chat_id), card,
+                )
+            except RefusedByApp as exc:  # settled: it would be refused again
+                return EffectResult(Outcome.REFUSED, record.id, detail=exc.safe_message)
+            # The card is out: whatever happens to its row, the journal keeps its id.
+            noted = await self._note_sent(
+                ctx, link, sent.external_id, text, request_id, record.id,
             )
-            sent = await self._adapter(connection).send_card(
-                ctx, connection, str(link.direct_chat_id), card,
+            return EffectResult(
+                Outcome.DONE, record.id, sent.external_id, "" if noted else _NOTE_OWED,
             )
-            await self._note(ctx, link, sent.external_id, text, request_id)
-            return EffectResult(Outcome.DONE, record.id, sent.external_id)
 
         return await effects.perform(ctx, intent, act, autonomous=True, retry_refused=True)
 
@@ -743,20 +812,43 @@ class ApprovalDesk:
         if self._cards_changed is not None:
             await self._cards_changed(ctx)
 
-    async def _press(self, ctx: Context, connection: ChannelConnection, message) -> None:
-        payload = message.button_payload or ""
-        if ":" not in payload:
+    async def _press(self, ctx: Context, connection: ChannelConnection, message) -> str:
+        """Decide from one press. What the presser is told."""
+        action, _, card_id = (message.button_payload or "").partition(":")
+        try:
+            card_id = str(UUID(card_id))
+        except ValueError:  # not a button of ours
+            return _NOT_OPEN
+        return await self._decide(ctx, connection, message.sender_id, action, card_id)
+
+    async def _acknowledge(self, ctx, connection, callback_ref, text: str) -> None:
+        """Answer one press, once and in time. A failed answer changes nothing.
+
+        It is the answer to the chat app's own request, with fixed words only,
+        so it is not a journaled effect and leaves no unknown outcome behind.
+        """
+        if not callback_ref:
             return
-        action, card_id = payload.split(":", 1)
-        await self._decide(ctx, connection, message.sender_id, action, card_id)
+        try:
+            await asyncio.wait_for(
+                self._adapter(connection).acknowledge(ctx, connection, callback_ref, text),
+                _ACK_DEADLINE_S,
+            )
+        except NotWired:  # this chat app needs no answer
+            pass
+        except Exception as exc:
+            logger.warning("A button press was not answered: %s", type(exc).__name__)
 
     async def _decide(
         self, ctx: Context, connection: ChannelConnection, sender_id: str, action: str,
         card_id: str,
-    ) -> None:
-        """One decision, from a button press or a text command, for a linked member."""
+    ) -> str:
+        """One decision, from a button press or a text command, for a linked member.
+
+        What the member is told. A member who may not decide raises.
+        """
         if action not in {"approve", "reject"}:
-            return
+            return _NOT_OPEN
         status = "accepted" if action == "approve" else "rejected"
 
         async def work(session):
@@ -766,7 +858,7 @@ class ApprovalDesk:
                 (connection.id, sender_id),
             )
             if link is None:
-                return
+                return _NOT_OPEN, None
             card = await session.fetch_one(
                 "select link_id, member_id, status, expires_at, channel, "
                 "approval_request_id from channel_approval_cards where id = %s",
@@ -778,7 +870,7 @@ class ApprovalDesk:
                 and str(card["link_id"]) == str(link["id"])
             )
             if not same or card["status"] != "pending":
-                return
+                return _NOT_OPEN, None
             expires = card["expires_at"]
             if expires is not None and expires <= datetime.now(timezone.utc):
                 await session.execute(
@@ -786,27 +878,34 @@ class ApprovalDesk:
                     "and link_id = %s",
                     (card_id, link["id"]),
                 )
-                return
+                return _EXPIRED, None
             # The rule the database would enforce, asked first: a member who may
             # not decide gets a refusal, not the database's own error.
             blocked = await session.fetch_value(
-                "select kazsocial_approval_block(%s, %s, %s)",
-                (ctx.tenant_id, link["member_id"], card["approval_request_id"]),
+                "select coalesce(kazsocial_approval_block(%s, %s, %s), "
+                "case when exists (select 1 from approval_decisions where tenant_id = %s "
+                "and request_id = %s and decided_by = %s) then 'already decided' end)",
+                (ctx.tenant_id, link["member_id"], card["approval_request_id"],
+                 ctx.tenant_id, card["approval_request_id"], link["member_id"]),
             )
             if blocked is not None:
-                return str(blocked)
+                return None, str(blocked)
             await session.execute(
                 "update channel_approval_cards set status = %s where id = %s and link_id = %s "
                 "and channel = %s",
                 (status, card_id, link["id"], card["channel"]),
             )
+            return _COUNTED, None
 
-        blocked = await self._database.transaction(ctx, work)
+        told, blocked = await self._database.transaction(ctx, work)
         if blocked is not None:
             raise PolicyRefused(
-                _NOT_ACTIVE if blocked == "the member is not active" else _MAY_NOT_DECIDE,
+                {"the member is not active": _NOT_ACTIVE, "already decided": _ALREADY}.get(
+                    blocked, _MAY_NOT_DECIDE,
+                ),
                 policy_id="approval.member",
             )
+        return told
 
     async def _may_review(self, ctx, member_id, request_id) -> bool:
         """True only when this member may decide this request.
@@ -829,8 +928,8 @@ class ApprovalDesk:
 
     async def _insert_card(
         self, ctx, request_id, link, draft_id, number, card_id,
-    ) -> str | None:
-        """Store this link's card, or reuse the open one, and return its id.
+    ) -> tuple[str, datetime | None] | None:
+        """Store this link's card, or reuse the open one. Its id and expiry.
 
         A card is stored before it is sent, so a try that failed left one. It is
         reused while nobody has decided it, for the same version, and its day
@@ -846,7 +945,7 @@ class ApprovalDesk:
                     "The channel is switched off. القناة متوقفة.", reason="channel_closed",
                 )
             channel_id = self._connection().adapter
-            return await session.fetch_value(
+            return await session.fetch_one(
                 "insert into channel_approval_cards as card "
                 "(id, tenant_id, approval_request_id, link_id, "
                 "member_id, draft_id, draft_version, channel, expires_at) "
@@ -854,7 +953,7 @@ class ApprovalDesk:
                 "on conflict (tenant_id, approval_request_id, link_id) do update "
                 "set expires_at = excluded.expires_at "
                 "where card.status = 'pending' and card.draft_version = excluded.draft_version "
-                "returning card.id",
+                "returning card.id, card.expires_at",
                 (
                     card_id, ctx.tenant_id, request_id, link.id, link.member_id,
                     draft_id, number, channel_id,
@@ -873,7 +972,7 @@ class ApprovalDesk:
                 "The channel could not be read. تعذّرت قراءة القناة.",
                 reason="channel_unreadable",
             ) from exc
-        return None if stored is None else str(stored)
+        return None if stored is None else (str(stored["id"]), stored["expires_at"])
 
     async def _open_in(self, session, ctx: Context) -> bool:
         """The connection is active and its module and option are on, in this transaction."""
@@ -894,18 +993,29 @@ class ApprovalDesk:
             return False
         return await operation_open_in(session, ctx, module_id, option_id)
 
-    async def _note(self, ctx, link, external_id, text, request_id) -> None:
+    async def _note_sent(self, ctx, link, external_id, text, request_id, effect_id) -> bool:
+        """Record a card that left, trying a few times. False when it is still owed."""
+        for wait in _NOTE_TRIES_S:
+            await asyncio.sleep(wait)
+            try:
+                await self._note(ctx, link, external_id, text, request_id, effect_id)
+                return True
+            except Exception as exc:
+                logger.warning("A sent card was not recorded: %s", type(exc).__name__)
+        return False
+
+    async def _note(self, ctx, link, external_id, text, request_id, effect_id) -> None:
         connection = self._connection()
 
         async def work(session):
             await session.execute(
                 "insert into channel_messages (id, tenant_id, connection_id, direction, "
                 "external_chat_id, external_message_id, member_id, kind, body, "
-                "approval_request_id, sent_at) "
-                "values (%s, %s, %s, 'outbound', %s, %s, %s, 'card', %s, %s, now())",
+                "approval_request_id, effect_id, sent_at) "
+                "values (%s, %s, %s, 'outbound', %s, %s, %s, 'card', %s, %s, %s, now())",
                 (
                     new_id(), ctx.tenant_id, connection.id, str(link.direct_chat_id),
-                    external_id, link.member_id, text, request_id,
+                    external_id, link.member_id, text, request_id, effect_id,
                 ),
             )
 

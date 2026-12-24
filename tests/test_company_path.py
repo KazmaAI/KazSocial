@@ -172,7 +172,10 @@ async def _path(ready: SimpleNamespace) -> None:
         await model.wait_closed()
         await channel_server.wait_closed()
     assert urls and saw_token and all(saw_token)
-    assert all("/bot***/sendMessage" in url and _TOKEN not in url for url in urls)
+    assert all(
+        url.endswith(("/bot***/sendMessage", "/bot***/answerCallbackQuery")) and _TOKEN not in url
+        for url in urls
+    )
 
 
 async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connection_id, members, urls):
@@ -381,7 +384,8 @@ def _hook(secret: str) -> dict[str, str]:
 
 def _message(user: str, chat: str, text: str) -> bytes:
     return json.dumps({
-        "message": {"message_id": 1, "text": text, "chat": {"id": chat}, "from": {"id": user}},
+        "message": {"message_id": 1, "text": text, "chat": {"id": chat, "type": "private"},
+                    "from": {"id": user}},
     }).encode()
 
 
@@ -389,7 +393,7 @@ def _press(user: str, card) -> bytes:
     return json.dumps({
         "callback_query": {
             "id": "cb", "data": f"approve:{card}", "from": {"id": user},
-            "message": {"message_id": 2, "chat": {"id": user}},
+            "message": {"message_id": 2, "chat": {"id": user, "type": "private"}},
         },
     }).encode()
 
@@ -732,6 +736,10 @@ class _QuietDb:
         class Session:
             async def execute(self, sql, args):
                 del sql, args
+
+            async def fetch_one(self, sql, args):
+                del sql, args
+                return {"id": new_id(), "expires_at": None}
 
             async def fetch_value(self, sql, args):
                 del args
