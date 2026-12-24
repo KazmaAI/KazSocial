@@ -238,7 +238,8 @@ class InstagramNetwork(Adapter, NetworkPort, InstagramPort):
 
     async def floors(self, ctx):
         del ctx
-        actions = ("igdm.reply", "conversations.reply", "conversations.send_private", "igdm.private_reply")
+        actions = (
+            "igdm.reply", "conversations.reply", "conversations.send_private", "igdm.private_reply")
         return tuple(NetworkFloor(item.id, item.title, actions, item.notes) for item in FLOORS)
 
     async def check(self, ctx, proposed):
@@ -339,15 +340,23 @@ class InstagramNetwork(Adapter, NetworkPort, InstagramPort):
             outcome=Outcome.UNKNOWN, effect_id=effect_id, detail=f"status {response.status}")
 
     async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):
-        if not covered(permit, ctx, account_id, ("igdm.reply", "conversations.reply")):
+        """A public reply to a comment, or the one private reply to it: the permit says which."""
+        actions = ("igdm.reply", "conversations.reply", "igdm.private_reply")
+        if not covered(permit, ctx, account_id, actions):
             return EffectResult(outcome=Outcome.REFUSED, effect_id=uuid4(), detail="no permit")
+        if permit.action == "igdm.private_reply":
+            recipient = {"comment_id": in_reply_to_external_id}
+            return await self._message(ctx, account_id, recipient, content)
         path = f"{quote(str(in_reply_to_external_id), safe='')}/replies?"
         return await self._post(
             ctx, account_id, path + urlencode({"message": content.text}), None, "id", content)
 
     async def send_private(self, ctx, permit, account_id, conversation_external_id, content):
-        if not covered(permit, ctx, account_id, ("conversations.send_private", "igdm.private_reply")):
+        if not covered(permit, ctx, account_id, ("conversations.send_private",)):
             return EffectResult(outcome=Outcome.REFUSED, effect_id=uuid4(), detail="no permit")
+        return await self._message(ctx, account_id, {"id": conversation_external_id}, content)
+
+    async def _message(self, ctx, account_id, recipient: dict, content):
         settings = self.config.get("settings")
         if settings is None:
             raise RefusedBeforeEffect(
@@ -357,10 +366,8 @@ class InstagramNetwork(Adapter, NetworkPort, InstagramPort):
             raise RefusedBeforeEffect(
                 "The message is longer than Instagram takes. الرسالة أطول مما يقبله إنستغرام.",
                 reason="reply_too_long")
-        key = "comment_id" if permit.action == "igdm.private_reply" else "id"
-        body = json.dumps({
-            "recipient": {key: conversation_external_id}, "message": {"text": content.text},
-        }).encode("utf-8")
+        said = {"recipient": recipient, "message": {"text": content.text}}
+        body = json.dumps(said).encode("utf-8")
         return await self._post(ctx, account_id, "me/messages", body, "message_id", content)
 
     async def reconcile(self, ctx, account_id, effect_id):

@@ -39,15 +39,15 @@ FLOORS = (
     Declaration(
         "igdm.floor.engaged_first",
         B("Answer only a person who wrote first", "لا يُجاب إلا من كتب أولا"),
-        "A user must have messaged the account first: developers.facebook.com/docs/instagram-platform/"
-        "instagram-api-with-instagram-login/messaging-api, read 24 December 2026.",
+        "A user must have messaged the account first: developers.facebook.com/docs/"
+        "instagram-platform/instagram-api-with-instagram-login/messaging-api, read 24 December 2026.",
     ),
     Declaration(
         "igdm.floor.reply_window",
         B("Meta's reply windows", "نوافذ الرد لدى ميتا"),
-        "24 hours after a message (developers.facebook.com/devpolicy/ 5.6.1.a); one private reply "
-        "within 7 days of a comment (developers.facebook.com/documentation/instagram-platform/"
-        "private-replies). Read 24 December 2026.",
+        "24 hours after a message (developers.facebook.com/devpolicy/ 5.6.1.a); one private "
+        "reply within 7 days of a comment (developers.facebook.com/documentation/"
+        "instagram-platform/private-replies). Read 24 December 2026.",
     ),
     Declaration(
         "igdm.floor.disclosure",
@@ -77,5 +77,5 @@ ACTION_METHODS = (
     ("igdm.reply", "reply", "in_reply_to"),
     ("conversations.reply", "reply", "in_reply_to"),
     ("conversations.send_private", "send_private", "conversation"),
-    ("igdm.private_reply", "send_private", "in_reply_to"),
+    ("igdm.private_reply", "reply", "in_reply_to"),
 )

@@ -11,7 +11,8 @@ _PKG = "kazsocial_instagram_network"
 
 def _py(option_id: str, en: str, ar: str, anchor: str, notes: str = "", *, action: str = "",
         status: Status = Status.WIRED) -> Option:
-    return Option(option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes, action=action, status=status)
+    return Option(
+        option_id, _AREA, B(en, ar), "py:" + anchor, notes=notes, action=action, status=status)
 
 
 OPTIONS = (
@@ -23,9 +24,11 @@ OPTIONS = (
         f"{_PKG}.kinds:ACTION_KINDS", action="igdm.reply"),
     _py("igdm.private_reply", "Private reply to a comment", "رد خاص على تعليق",
         f"{_PKG}.kinds:ACTION_KINDS", action="igdm.private_reply"),
-    _py("igdm.floor.engaged_first", "Answer only a person who wrote first", "لا يُجاب إلا من كتب أولا",
+    _py("igdm.floor.engaged_first", "Answer only a person who wrote first",
+        "لا يُجاب إلا من كتب أولا",
         f"{_PKG}.kinds:FLOORS"),
-    _py("igdm.floor.reply_window", "Meta's reply windows", "نوافذ الرد لدى ميتا", f"{_PKG}.kinds:FLOORS"),
+    _py("igdm.floor.reply_window", "Meta's reply windows", "نوافذ الرد لدى ميتا",
+        f"{_PKG}.kinds:FLOORS"),
     _py("igdm.floor.disclosure", "A private message says it is automated",
         "الرسالة الخاصة تصرح بأنها آلية", f"{_PKG}.kinds:FLOORS"),
     _py("igdm.floor.not_blocked", "Do not write to a person who blocked us", "لا يُكتب لمن حظرنا",
