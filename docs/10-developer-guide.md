@@ -2201,9 +2201,10 @@ table is read through the `DatabasePort` under the key `database`. Parse
 the reference, `await store.resolve(ctx, ref)`, then call `reveal` on the
 value. Send the string only in the header. Where a platform takes the token in
 the URL path, know what is masked: the pinned client masks a path segment that
-begins `/bot` (`/bot<token>`), and drops the query and any user info from the
-URLs it logs. A token in any other place in a path is logged as it is. Do not
-publish a module that would put one there.
+begins `/bot` (`/bot<token>`), one of 16 characters or more that holds a digit,
+and any of 32 or more. It drops the query and any user info from the URLs it
+logs. A shorter token in a path is logged as it is. Do not publish a module that
+would put one there.
 
 **A value of one account that is not a secret,** such as the address of its
 server. KazSocial has no per-account settings: a setting is for the whole

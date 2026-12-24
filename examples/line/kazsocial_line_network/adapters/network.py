@@ -104,12 +104,14 @@ def _text(value: object) -> str:
 
 
 def _when(event: dict) -> datetime | None:
-    """LINE sends milliseconds as a whole number."""
+    """LINE sends milliseconds as a whole number. One too late to add a window to is none."""
     stamp = event.get("timestamp")
     if type(stamp) is not int:
         return None
     try:
-        return datetime.fromtimestamp(stamp / 1000, timezone.utc)
+        at = datetime.fromtimestamp(stamp / 1000, timezone.utc)
+        _ = at + PUSH_WINDOW
+        return at
     except (ValueError, OverflowError, OSError):
         return None
 
@@ -126,6 +128,8 @@ def _interaction(destination: str, event: dict) -> ReceivedInteraction | None:
     others of the same delivery, an unsend among them, are still read.
     """
     user, at, kind = _user(event), _when(event), event.get("type")
+    if at is None and kind in ("unfollow", "unsend"):
+        at = datetime.now(timezone.utc)  # a wrong time never costs a person a withdrawal
     if not isinstance(kind, str) or not user or at is None:
         return None
     if kind not in _IN_STANDBY and _standby(event.get("mode")):
