@@ -47,8 +47,9 @@ clock is moved.
 
 ## Still open
 
-- A subject marked careful has the shape of finding 12: it asks before the
-  approval step, so an approval does not send it. Nothing leaves. Not changed.
+- A subject marked careful would have the shape of finding 12 (it asks before
+  the approval step) once the subject classifier is wired; today any subject
+  policy refuses as unread. Not changed.
 - A blackout row's `account_id` and `scope` columns are not read: such a
   blackout covers more than it says. Not changed.
 - A held automatic reply whose message is deleted or erased ends with that

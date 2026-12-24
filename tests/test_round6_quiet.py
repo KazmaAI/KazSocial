@@ -16,9 +16,9 @@ import test_private_approval as private
 import test_runtime_repair as repair
 from kazsocial.kernel.errors import PolicyRefused
 from kazsocial.kernel.ids import new_id
+from kazsocial.modules.governor.adapters.postgres import PostgresPolicyStore
 from kazsocial.modules.governor.ports import (
     BlackoutPeriod, BlackoutReason, CrisisLevel, CrisisMode, Outcome, QuietAction, QuietHours,
-    SubjectLevel, SubjectPolicy,
 )
 from kazsocial.modules.governor.services.decide import _inside, _quiet_ends
 from kazsocial.modules.storage.ports import NotYet
@@ -124,6 +124,13 @@ def test_the_end_agrees_with_the_clock_over_a_time_change(start, end, moment, en
 # -- 13: a rule of one workspace never touches another ------------------------------
 
 
+async def _stored_rules(ready, label: str):
+    """A sending world whose governor reads the rules from the database."""
+    world = await private._sending_world(ready, False, label)
+    world.governor._policies = PostgresPolicyStore({"database": ready.app})
+    return world
+
+
 async def _other_workspace(world) -> str:
     other = new_id()
     await world.ready.migrator.execute(
@@ -159,7 +166,7 @@ async def _blackout_row(world, workspace: str | None) -> None:
 @pytest.mark.parametrize("rule", [_quiet_row, _blackout_row], ids=["quiet", "blackout"])
 def test_a_rule_of_another_workspace_does_not_apply(ready, rule) -> None:  # noqa: F811
     async def scenario() -> None:
-        world = await private._sending_world(ready, False, f"r6-other-{rule.__name__}")
+        world = await _stored_rules(ready, f"r6-other-{rule.__name__}")
         await rule(world, await _other_workspace(world))
         await repair._route_automatic(world, "flows.answer")
         assert len(world.sender.sent) == 1
@@ -174,7 +181,7 @@ def test_a_rule_of_another_workspace_does_not_apply(ready, rule) -> None:  # noq
 ], ids=["quiet-own", "blackout-own", "blackout-organisation"])
 def test_a_rule_that_covers_the_account_applies(ready, rule, where, refusal) -> None:  # noqa: F811
     async def scenario() -> None:
-        world = await private._sending_world(ready, False, f"r6-own-{rule.__name__}-{where}")
+        world = await _stored_rules(ready, f"r6-own-{rule.__name__}-{where}")
         await rule(world, None if where == "organisation" else await _own_workspace(world))
         with pytest.raises(refusal):
             await repair._route_automatic(world, "flows.answer")
@@ -254,17 +261,22 @@ def test_an_approval_during_crisis_watch_sends_once(ready, is_private) -> None: 
 
 def test_every_other_check_still_runs_after_crisis_watch(ready) -> None:  # noqa: F811
     async def scenario() -> None:
-        world, rules = await _watched(ready, "r6-watch-subject", False)
+        world, _rules = await _watched(ready, "r6-watch-moderation", False)
         await repair._route_automatic(world, "flows.answer")
 
         async def forbid(world) -> None:
-            text = (await world.store.versions(world.ctx, world.desk_draft))[-1].text
-            rules.subjects = (SubjectPolicy(
-                id=new_id(), subject="all", terms=(text.split()[0].strip(".,"),),
-                level=SubjectLevel.FORBIDDEN,
-            ),)
+            # A policy with nothing to classify the text refuses.
+            real = world.governor._moderation
 
-        world.desk_draft = (await private._run_of(world)).draft_id
+            class _Moderation:
+                def __getattr__(inner, name):
+                    return getattr(real, name)
+
+                async def policies(inner, ctx, stage):
+                    return (object(),)
+
+            world.governor._moderation = _Moderation()
+
         await private._approve_and_resume(world, forbid)
         assert world.sender.sent == []
         assert (await private._run_of(world)).status.value == "refused"
@@ -286,6 +298,11 @@ def test_an_approval_nobody_gave_does_not_satisfy_crisis_watch(ready) -> None:  
     async def scenario() -> None:
         world, _rules = await _watched(ready, "r6-watch-nobody", False)
         await _no_person_policy(world)
+        # The request is opened by the store's own SQL, which reads the stored level.
+        await world.ready.migrator.execute(
+            "insert into crisis_modes (id, tenant_id, workspace_id, level) values "
+            f"('{new_id()}', '{world.tenant}', '{world.workspace}', 'watch')"
+        )
         await repair._route_automatic(world, "flows.answer")
         await world.flows._resume_completed(world.ctx)
         assert world.sender.sent == []
