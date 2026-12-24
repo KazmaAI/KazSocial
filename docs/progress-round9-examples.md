@@ -20,5 +20,6 @@ owner's PC runs no tests and the month's GitHub minutes are used up.
 - **Left, low:** an ordinary path name of 16 characters or more with a digit is
   masked in the metric too. A LINE block without an event id is dropped; LINE
   always sends one.
-- **Open: a LINE account in standby** does not pass on a private "stop". It needs a
-  report the core only reads for what it withdraws.
+- **A LINE account in standby passes on a private "stop".** The module reports a
+  message with `withdrawals_only=True`: the core reads it only for what it
+  withdraws, and stores, answers and counts as intake nothing of it.

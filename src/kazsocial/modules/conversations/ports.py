@@ -940,6 +940,10 @@ class ReceivedInteraction:
     #: The message arrived and cannot be read, as under end-to-end encryption.
     #: It carries no words: ``text`` is dropped.
     unreadable: bool = False
+    #: The account saw this but is not the one to handle it, as while another
+    #: service holds the chat. Only what it withdraws is honoured: a request to
+    #: stop, an edit, a deletion, a block. Nothing is stored or answered.
+    withdrawals_only: bool = False
 
     def __post_init__(self) -> None:
         if self.unreadable:

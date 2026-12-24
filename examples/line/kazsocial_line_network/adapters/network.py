@@ -74,8 +74,9 @@ _RATE_LIMITED = "The API rate limit has been exceeded"
 #: "Send reply message" and "Error messages": an expired or used reply token.
 _BAD_TOKEN = "Invalid reply token"
 _NETWORK = "line.network"
-#: A standby channel takes nothing in, but still honours what withdraws consent.
-_IN_STANDBY = frozenset({"unfollow", "unsend"})
+#: A standby channel takes nothing in, but still honours what withdraws consent:
+#: of a message only a request to stop (``withdrawals_only``).
+_IN_STANDBY = frozenset({"unfollow", "unsend", "message"})
 _EVENTS = {"follow": "line.follow", "unfollow": "line.unfollow"}
 
 
@@ -153,9 +154,13 @@ def _interaction(destination: str, event: dict) -> ReceivedInteraction | None:
         if not isinstance(text, str) or not isinstance(token, str | None):
             return None
         extra["text"] = text
-        extra["conversation_external_id"] = user
-        extra["reply_window_ends_at"] = at + PUSH_WINDOW
-        if token:
+        standby = _standby(event.get("mode"))
+        if standby:
+            extra["withdrawals_only"] = True
+        else:
+            extra["conversation_external_id"] = user
+            extra["reply_window_ends_at"] = at + PUSH_WINDOW
+        if token and not standby:
             extra["reply_token"] = token
             extra["reply_token_expires_at"] = at + REPLY_TOKEN_LIFE
     elif kind == "unsend":

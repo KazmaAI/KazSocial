@@ -257,6 +257,13 @@ class Host:
                 ctx, await self._conversations.get_account(ctx, account.id), delivery=True,
             )
         if operational:
+            seen = tuple(item for item in received if item.withdrawals_only)
+            if seen:
+                # Before the rest is stored, so that no cursor passes a request to stop.
+                await self._forget(ctx, account, adapter, seen)
+                received = tuple(item for item in received if not item.withdrawals_only)
+                if not received and polled is None:
+                    return len(seen)
             if polled is None:
                 via = IntakeReceive.WEBHOOK
                 previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
@@ -268,7 +275,7 @@ class Host:
                 via, (last, previous) = IntakeReceive.POLLING, polled
             try:
                 refused = await self._keep(ctx, account, received, last, via, previous)
-                return len(received) - refused
+                return len(seen) + len(received) - refused
             except PolicyRefused:
                 # The write rechecks under the account's lock: a disable that
                 # committed after the check above refuses it there. It still
